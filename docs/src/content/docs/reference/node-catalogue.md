@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **155 distinct node types** across **164 type-and-version pairs**: 151 types (158 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **156 distinct node types** across **165 type-and-version pairs**: 152 types (159 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -18,6 +18,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | Type | Name | Versions | Category | Source | n8n equivalent |
 | --- | --- | --- | --- | --- | --- |
 | [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
+| [`kilasflow.agentSkill`](#kilasflowagentskill) | Agent Skill | 1 | AI | builtin | — |
 | [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
 | [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
 | [`kilasflow.airtableTool`](#kilasflowairtabletool) | Airtable Tool | 1 | AI | builtin | — |
@@ -198,6 +199,39 @@ Parameters:
 | `returnIntermediateSteps` | boolean | no | `false` | Include the full ordered message list, tool turns included, in the output item. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the prompt, for a vision model to read. The attachments are also carried through to the output item. Turn off for a model that reads text only. |
 | `enableStreaming` | boolean | no | `false` | Stream the model's response in real time as it generates text. |
+
+## kilasflow.agentSkill
+
+Gives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use.
+
+| | |
+| --- | --- |
+| Display name | Agent Skill |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `skill` (ai_skill) |
+| Credentials | — |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | Read one before you connect it. Its scripts are run by the agent itself, in its own shell, so they need a Coding Agent whose permission allows the command, and their interpreter on the machine the agent runs on. |
+| `source` | options | no | `written` |  Options: `written`, `repository`. |
+| `skill` | string | no | `---
+name: release-notes
+description: Writes release notes from the git history. Use when asked for a changelog or release notes.
+---
+
+1. Read the commits since the last tag.
+2. Group them into Added, Changed and Fixed.
+3. Leave out anything a user would not notice.
+` | The whole file: a name and a description between two lines of ---, then the instructions. The agent chooses a skill by its description, so say when to use it. |
+| `repositoryUrl` | string | no | — | A public repository, as https://github.com/owner/repository. |
+| `path` | string | no | — | The folder that holds the skill's SKILL.md, such as skills/pdf. Empty is the repository's root. |
+| `commit` | string | no | — | The whole 40 character commit ID. The skill stays as it was at that commit until you change it here. |
 
 ## kilasflow.aggregate
 
@@ -689,7 +723,7 @@ Gives Claude Code or OpenCode a task to do in a folder, and returns its answer a
 | Display name | Coding Agent |
 | Category | AI (transform) |
 | Versions | `1` |
-| Inputs | `main` (main) |
+| Inputs | `main` (main), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `skills` (ai_skill, Skills), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | `anthropicApi`, `anthropicApi`, `openAiApi`, `openRouterApi` |
 | n8n equivalent | — |
@@ -699,19 +733,21 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | Text from an item, a web page or a file in the folder can tell the agent to do something else. Give it the narrowest permission that does the job, and look at what it changed before you use it. |
-| `agent` | options | no | `claudeCode` | The program that does the work. The server's operator installs it; it runs on an API key, not on a personal subscription. Options: `claudeCode`, `openCode`. |
+| `agent` | options | no | `claudeCode` | The program that does the work. The server's operator installs it. Options: `claudeCode`, `openCode`. |
 | `prompt` | string | yes | — | The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item. |
+| `authentication` | options | no | `apiKey` | A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys. Options: `apiKey`, `subscription`. |
+| `subscription` | options | no | `chatGpt` |  Options: `chatGpt`, `githubCopilot`. |
 | `provider` | options | no | `anthropic` |  Options: `anthropic`, `openAi`, `openRouter`. |
 | `model` | string | no | — | A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one. |
 | `folder` | string | yes | `workspace` | The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs. |
 | `permission` | options | no | `readOnly` | What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows. Options: `readOnly`, `edit`, `commands`, `full`. |
 | `commands` | string | no | — | One command to a line, such as npm test or go test *; end it with a space and * to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder. |
-| `sessionId` | string | no | — | The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one. |
+| `sessionId` | string | no | — | The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one, or goes on with what a connected memory holds. |
 | `options` | collection | no | `{}` |  |
 | `options.instructions` | string | no | — | Standing rules added to the agent's own, such as how to write code here. |
 | `options.repositoryUrl` | string | no | — | A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is. |
 | `options.branch` | string | no | — | The branch to clone. Empty is the repository's default. |
-| `options.outputSchema` | json | no | — | A JSON Schema the answer has to fit, returned as `structured`. Claude Code only. |
+| `options.outputSchema` | json | no | — | A JSON Schema the answer has to fit, returned as `structured`. An Output Parser connected to the node says the same and is used in its place. |
 | `options.maxTurns` | number | no | `20` | How many times the agent may call the model. It can lower the server's limit, never raise it. |
 | `options.maxBudgetUsd` | number | no | `1` | Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know. |
 | `options.runTimeoutSeconds` | number | no | `600` |  |
@@ -4686,7 +4722,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation, so two workflows may share a label as long as they are in different tenants. |
+| `path` | string | yes | — | A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
 | `deliveryIdHeader` | string | no | — | Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | `httpMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint, which is how n8n's v2.1 webhook works. |

@@ -17,13 +17,16 @@ Next.js and SvelteKit. One script sets them up with Docker.
 
 ## Before you start
 
-- **KilasFlow, built from source.** [Building from
-  source](/start/install/#building-from-source) makes `bin/kilasflow`. You need
-  Go 1.27, Node 24 and pnpm 10.
+- **KilasFlow, from [Installation](/start/install/).** Docker is enough: the image
+  you built there is `kilasflow:local`. A binary you [built
+  yourself](/start/install/#building-from-source) works too.
+- **Node 24 and pnpm 10**, for the host and the SDK.
 - **`openssl` and `curl`.**
 - **Two terminals**, both in the root of the checkout.
+- **Port 8080 free.** If KilasFlow is still running from before, stop it with
+  `docker compose down`. Your data stays.
 
-CI runs every command on this page against a fresh build, and does step 5 in a
+CI runs every command on this page against the latest code, and does step 5 in a
 browser.
 
 ## 1. Write the settings
@@ -62,7 +65,17 @@ own server:
 
 ## 2. Start KilasFlow
 
-In the first terminal:
+In the first terminal, with Docker:
+
+<!-- snippet: e2e server-docker -->
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 --env-file .env.quickstart \
+  -e KILASFLOW_SERVER_HOST=0.0.0.0 \
+  -e KILASFLOW_DATABASE_DSN=/app/data/quickstart.db \
+  kilasflow:local
+```
+
+Or with the binary:
 
 <!-- snippet: e2e server -->
 ```sh
@@ -70,7 +83,8 @@ set -a; . ./.env.quickstart; set +a
 ./bin/kilasflow
 ```
 
-It is ready when the log says `http server listening`. Leave it running.
+It is ready when the log says `http server listening`. Leave it running. The Docker
+one forgets everything when you stop it, which is what you want here.
 
 ## 3. Make two customers
 
@@ -141,11 +155,12 @@ editor: workflow-saved
 Your page hears what happens in the editor (the `editor:` lines) and can follow a
 run as it goes (the indented ones).
 
-Click **Fire signup webhook** to have the host start the workflow itself. A new
-row appears under **Datastore · signups**.
+Click **Fire signup webhook** to have the host start the workflow itself. When the
+run is done, the host writes a row, and it appears under **Datastore · signups**.
 
 Then open **http://localhost:4174/t/birch**. That is the other customer: another
-name, another colour, and nothing of Acme's in sight.
+name, another colour, another language (Birch's editor is in Indonesian), and
+nothing of Acme's in sight.
 
 ## What the host did
 
@@ -254,7 +269,7 @@ The rules in full are in [Embed sessions in depth](/guides/embed-sessions/).
 | What you see | Cause |
 | --- | --- |
 | The server stops at once and names the operator key | `KILASFLOW_AUTH_OPERATOR_KEY` is not shaped `kfa1_<hex>_<secret>`. |
-| The host stops with `acme has no API key` | Step 3 did not write the two `TENANT_…_API_KEY` lines. Check that step 2 is still running, then repeat step 3 with a new `.env.quickstart` and an empty `quickstart-data`. |
+| The host stops with `acme has no API key` | Step 3 did not write the two `TENANT_…_API_KEY` lines. Stop both servers, go back to the root of the checkout, run the [clean up](#clean-up) line and start again from step 1. |
 | The editor area stays empty | The page's origin is not in `KILASFLOW_EMBED_ALLOWED_ORIGINS` exactly. `http://localhost:4174` and `http://127.0.0.1:4174` are two origins. |
 | The host answers `500` and the error names a `422` | The host's origin (`http://localhost:` and its `PORT`) is not in the allowlist. |
 | Saving answers `403` behind a proxy | Set `KILASFLOW_SERVER_PUBLIC_URL` ([operator checklist](/guides/embedding/#operator-checklist)). |
@@ -271,16 +286,18 @@ rm -rf .env.quickstart quickstart-data sdk/examples/reference-host/.reference-st
 
 ## With a published version
 
-This page builds everything from source. For a real product you use a release: the
+This page runs the latest code. For a real product you use a release: the
 KilasFlow image and the SDK with the same version number. CI does not run this
-variant. `v0.1.0` with SDK `0.1.0` is the first pair; look for a newer one on the
+variant.
+
+`v0.1.0` with SDK `0.1.0` is the first pair. Look for a newer one on the
 [tags page](https://github.com/kilaslab/kilas-flow/tags) and with
 `npm view @kilaslab/flow-sdk versions`, because `0.1.0` has none of what the
-changelog lists after it. Two steps change:
+changelog lists after it. Keep your checkout on `main`, where this page's host is.
+Two steps change:
 
-- **Step 2.** In `.env.quickstart`, set `KILASFLOW_SERVER_HOST=0.0.0.0` and remove
-  the `KILASFLOW_DATABASE_DSN` line. Then run
-  `docker run --rm -p 8080:8080 --env-file .env.quickstart -v quickstart:/app/data ghcr.io/kilaslab/kilasflow:v0.1.0`.
+- **Step 2.** Use the Docker command with `ghcr.io/kilaslab/kilasflow:v0.1.0` in
+  place of `kilasflow:local`.
 - **Step 4.** Skip the first line, and in the host's folder run
   `npm install --save-exact @kilaslab/flow-sdk@0.1.0` in place of `npm install`.
 

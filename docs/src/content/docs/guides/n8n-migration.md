@@ -20,6 +20,233 @@ before the workflow can be activated.
 To import one now, go to [the migration, step by
 step](#the-migration-step-by-step).
 
+## The migration, step by step
+
+### 1. Export from n8n
+
+Use n8n's own workflow export. The importer reads the standard document: `name`,
+`nodes`, `connections`, `tags`, plus `settings`, `pinData`, `meta` and
+`staticData` (the tags and `pinData` are kept; see
+[Document-level elements](#document-level-elements)). There is no KilasFlow-specific export
+format and nothing to install on the n8n side.
+
+:::caution[Two nodes with the same name cannot be imported]
+n8n keys its connections by node **name**, not by id, so two nodes sharing a
+name make the graph ambiguous. The importer refuses the whole file rather than
+importing something that routes wrongly. Rename one of them in n8n and export
+again.
+:::
+
+### 2. Import
+
+```bash
+curl -sS -X POST https://your-host/api/v1/workflows/import \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --slurpfile wf ./my-workflow.json \
+        '{format:"n8n", workflow:$wf[0], name:"My workflow (imported)"}')"
+```
+
+The workflow is saved through the ordinary draft path: the same validation, the
+same revision history, no import-specific write route. A malformed file comes
+back as `422` with the exact reason. Anything else comes back as `201` with a
+`Location` header and this body:
+
+```json
+{
+  "workflow": { "id": "wf_01J…", "name": "My workflow (imported)", "…": "…" },
+  "unsupported": [
+    {
+      "severity": "blocking",
+      "nodeName": "Send message",
+      "nodeId": "n8n-node-0a1b2c3d",
+      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
+      "typeVersion": 202502,
+      "field": "credentials",
+      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: create a KilasFlow \"WAHA\" credential (type wahaApi) and attach it before activating."
+    },
+    {
+      "severity": "dropped",
+      "field": "pinData",
+      "nodeName": "Renamed in this workflow",
+      "reason": "the workflow pins data for \"Renamed in this workflow\", which is not a node in this workflow; the pin was not carried"
+    }
+  ],
+  "webhooks": [
+    {
+      "nodeId": "n8n-node-4e5f6a7b",
+      "method": "POST",
+      "path": "waha-trigger",
+      "url": "/webhook/9f2c1ae0b41d6c8e5a7f30b2d4e19c86"
+    }
+  ]
+}
+```
+
+The report is part of a **success** response, not an error. An import that
+carried most of a workflow and named the rest is far more useful than one that
+refused the whole file over a single node.
+
+**Workflows that call other workflows.** An Execute Workflow node or an AI
+workflow tool names its sub-workflow by its n8n workflow ID, which means
+nothing on this server, so on its own each such call imports with a blocking
+`workflowId` entry. To move a set of workflows together, import each
+sub-workflow first, note the `workflow.id` it was given, and import the caller
+with `workflowIds`, a map from n8n workflow IDs to those KilasFlow IDs:
+
+```bash
+curl -sS -X POST https://your-host/api/v1/workflows/import \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -n --slurpfile wf ./caller.json \
+        '{format:"n8n", workflow:$wf[0], workflowIds:{"aBc123XyZ":"wf_01J…"}}')"
+```
+
+A call that names a mapped ID, picked by ID, from n8n's list or as an n8n
+workflow URL, imports calling the KilasFlow workflow, and its entry goes. An
+ID the map leaves out keeps its entry, and `{{ $workflow.id }}` needs no map.
+Every KilasFlow workflow in the map must exist in your workspace, or the
+import answers `422` and saves nothing. A sub-workflow typed into the node as
+JSON, or read from a file or a URL, still imports blocked: save it as a
+workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
+same map, and its `workflowReferences` lists the n8n workflow IDs a document
+calls, each with the nodes that call it and the KilasFlow workflow the map
+sends it to, so you can see what to map before you import.
+
+In the dashboard, **Import n8n** does this for you. Once you choose a file,
+enter a URL or paste the export, the dialog previews it and, under **Called
+workflows**, lists each n8n workflow ID it calls with the nodes that call it.
+Pick the KilasFlow workflow that replaces each one (import the sub-workflows
+first, so they are there to pick); the preview runs again with your map and
+says whether each call is now mapped or still blocked by something else, and
+**Import workflow** sends the map as `workflowIds`. An ID left on *Not mapped*
+imports blocked as above. One import maps at most 200 IDs.
+
+**Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
+straight onto a KilasFlow canvas. The editor sends them to
+`POST /api/v1/workflows/convert`, which runs the importer described here and
+saves nothing, so a paste arrives exactly as an import would make it: mapped
+node types, `=` values as expressions, placeholders for what has no
+equivalent. The same report opens from the status line under "View paste
+report". It leaves out n8n's instance metadata, because the workflow you paste
+into keeps its own settings. The pasted nodes are part of your unsaved draft
+until you save.
+
+### 3. Read the diagnostics
+
+Sort by severity and start at the top:
+
+```bash
+… | jq '.unsupported | group_by(.severity) | map({severity: .[0].severity, count: length})'
+```
+
+If there are no `blocking` entries, the workflow will activate. If there are,
+each one names the node to open.
+
+### 4. Recreate credentials
+
+**Credentials are never carried, and this is deliberate.** An n8n credential
+reference is `{id, name}` scoped to the instance it came from: the id names a
+row in somebody else's database and means nothing here. Carrying it would leave
+a node that looks configured and fails at run time, which is the worst of both
+outcomes.
+
+So the reference is dropped and the node arrives visibly unbound, but not
+silently. The diagnostic names the credential **type** and the **name** the
+workflow was authored against, so you know what to create:
+
+> this node used `wahaApi` "WAHA account", `postgres` "Production DB" in n8n.
+> Credential identifiers belong to the instance they came from, so the node was
+> imported unbound: create a KilasFlow "PostgreSQL" credential (type postgres)
+> and attach it; create a KilasFlow "WAHA" credential (type wahaApi) and attach
+> it before activating.
+
+A type n8n has and KilasFlow does not is named as such ("KilasFlow has no
+`anthropicApi` credential type"), so you know to pick another way in rather
+than look for it in the type list.
+
+Create the equivalent credential in KilasFlow and attach it to the node. In
+practice this is the single largest category of blocking diagnostics on a real
+import, and there is no way around it: the secrets were never in the export
+file in the first place.
+
+The editor does this from the report itself. Open **Import report** in the
+editor's toolbar (or the paste report, for nodes pasted from n8n): an entry
+about a missing credential has **Attach credential**, which lists this
+workspace's credentials of the type the importer named, and offers the same
+**New … credential** form a node's own credential picker opens. The pick goes
+on every node the entry names, exactly as picking it in each node's picker
+would, and the entry then reads as resolved; save the workflow to keep it. The
+API carries the same list as `credentialTypes` on the import issue, so a
+client of its own can offer the same choice.
+
+### 5. Re-point your webhooks
+
+**Every webhook URL changes, and nothing outside KilasFlow will find out unless
+you tell it.**
+
+n8n mints its own route and stores it as an opaque `webhookId`, so an imported
+trigger carries no path at all. A trigger with no path binds no route,
+which means the workflow activates and receives nothing. The importer therefore
+invents a label from the node's own name, slug-cased, and reports it as
+`dropped` because a value you did not write should never appear in your workflow
+silently. Rename the label freely; it is only a label.
+
+The public URL is a separate thing: a route of sixteen random bytes, minted per
+tenant, per workflow, per trigger node, and returned in the import response's
+`webhooks` array. Prefix it with your host and that is the address to configure
+in the sending system:
+
+```
+https://your-host/webhook/9f2c1ae0b41d6c8e5a7f30b2d4e19c86
+```
+
+Two properties of that route are worth understanding, because they explain why
+the template's original path could not simply be reused:
+
+**It is opaque, so it is not guessable.** A webhook endpoint is very often
+unauthenticated, and an unguessable route is a real defence for one.
+
+**It is per tenant and per workflow, so templates do not collide.** An n8n
+template ships a hardcoded path. Importing the same template twice (for a
+second client, say) would have both workflows claiming the same endpoint, and
+the second activation would fail. Keeping the template's path as a display
+label and routing on a minted route means both imports keep the path they came
+with and neither collides. Within one tenant the old rule still holds: two
+active workflows cannot claim the same label.
+
+The route is minted the first time it is needed and reused forever after.
+That is at import, which is why the URL is already in the import response.
+Deactivating and reactivating a workflow does **not** change its URL, because a
+route minted per activation would break every sender already configured against
+it. The address does not *answer*, though, until the workflow is active: the
+routable binding is created inside the activation transaction, so there is no
+window in which a workflow is active but unroutable, or routable but inactive.
+
+:::tip[Import each source instance into its own tenant]
+Because webhook labels are unique per tenant and routes are globally unique and
+opaque, an agency migrating several clients off separate n8n instances should
+give each client its own KilasFlow tenant. The same template then imports
+cleanly for every one of them, each with its own distinct URL, with no renaming
+and no collisions. See [Embedding and multi-tenancy](/guides/embedding/).
+:::
+
+### 6. Activate and verify
+
+Activation compiles the workflow. If a `blocking` diagnostic is still
+outstanding, compilation fails and names the node. For an unsupported placeholder
+it reports:
+
+> this node was imported from `n8n-nodes-base.editImage`, which KilasFlow
+> does not support. Replace it before activating or running this workflow
+
+Once it activates, run it once by hand before pointing live traffic at it. The
+diagnostics tell you what crossed and what did not. What they cannot tell you is
+whether a `lossy` difference matters to the nodes downstream of it. A query
+replacement re-bound as separate values is fine unless one of them contained a
+comma, and an error workflow carried as the workflow id it named only resolves if
+that workflow was imported here as well.
+
 ## Before you start: what carries
 
 The advertised subset is a hand-written list rather than a pattern match,
@@ -2756,233 +2983,6 @@ error-handling set was dropped for exactly as long as the runner did not honour
 it, and the importer stopped reporting it in the same change that taught the
 runner the modes. That is why those diagnostics disappear on their own rather
 than being curated away.
-
-## The migration, step by step
-
-### 1. Export from n8n
-
-Use n8n's own workflow export. The importer reads the standard document: `name`,
-`nodes`, `connections`, `tags`, plus `settings`, `pinData`, `meta` and
-`staticData` (the tags and `pinData` are kept; see
-[Document-level elements](#document-level-elements)). There is no KilasFlow-specific export
-format and nothing to install on the n8n side.
-
-:::caution[Two nodes with the same name cannot be imported]
-n8n keys its connections by node **name**, not by id, so two nodes sharing a
-name make the graph ambiguous. The importer refuses the whole file rather than
-importing something that routes wrongly. Rename one of them in n8n and export
-again.
-:::
-
-### 2. Import
-
-```bash
-curl -sS -X POST https://your-host/api/v1/workflows/import \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d "$(jq -n --slurpfile wf ./my-workflow.json \
-        '{format:"n8n", workflow:$wf[0], name:"My workflow (imported)"}')"
-```
-
-The workflow is saved through the ordinary draft path: the same validation, the
-same revision history, no import-specific write route. A malformed file comes
-back as `422` with the exact reason. Anything else comes back as `201` with a
-`Location` header and this body:
-
-```json
-{
-  "workflow": { "id": "wf_01J…", "name": "My workflow (imported)", "…": "…" },
-  "unsupported": [
-    {
-      "severity": "blocking",
-      "nodeName": "Send message",
-      "nodeId": "n8n-node-0a1b2c3d",
-      "type": "@devlikeapro/n8n-nodes-waha.WAHA",
-      "typeVersion": 202502,
-      "field": "credentials",
-      "reason": "this node used wahaApi \"WAHA account\" in n8n. Credential identifiers belong to the instance they came from, so the node was imported unbound: create a KilasFlow \"WAHA\" credential (type wahaApi) and attach it before activating."
-    },
-    {
-      "severity": "dropped",
-      "field": "pinData",
-      "nodeName": "Renamed in this workflow",
-      "reason": "the workflow pins data for \"Renamed in this workflow\", which is not a node in this workflow; the pin was not carried"
-    }
-  ],
-  "webhooks": [
-    {
-      "nodeId": "n8n-node-4e5f6a7b",
-      "method": "POST",
-      "path": "waha-trigger",
-      "url": "/webhook/9f2c1ae0b41d6c8e5a7f30b2d4e19c86"
-    }
-  ]
-}
-```
-
-The report is part of a **success** response, not an error. An import that
-carried most of a workflow and named the rest is far more useful than one that
-refused the whole file over a single node.
-
-**Workflows that call other workflows.** An Execute Workflow node or an AI
-workflow tool names its sub-workflow by its n8n workflow ID, which means
-nothing on this server, so on its own each such call imports with a blocking
-`workflowId` entry. To move a set of workflows together, import each
-sub-workflow first, note the `workflow.id` it was given, and import the caller
-with `workflowIds`, a map from n8n workflow IDs to those KilasFlow IDs:
-
-```bash
-curl -sS -X POST https://your-host/api/v1/workflows/import \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d "$(jq -n --slurpfile wf ./caller.json \
-        '{format:"n8n", workflow:$wf[0], workflowIds:{"aBc123XyZ":"wf_01J…"}}')"
-```
-
-A call that names a mapped ID, picked by ID, from n8n's list or as an n8n
-workflow URL, imports calling the KilasFlow workflow, and its entry goes. An
-ID the map leaves out keeps its entry, and `{{ $workflow.id }}` needs no map.
-Every KilasFlow workflow in the map must exist in your workspace, or the
-import answers `422` and saves nothing. A sub-workflow typed into the node as
-JSON, or read from a file or a URL, still imports blocked: save it as a
-workflow and point the node at it. `POST /api/v1/workflows/convert` takes the
-same map, and its `workflowReferences` lists the n8n workflow IDs a document
-calls, each with the nodes that call it and the KilasFlow workflow the map
-sends it to, so you can see what to map before you import.
-
-In the dashboard, **Import n8n** does this for you. Once you choose a file,
-enter a URL or paste the export, the dialog previews it and, under **Called
-workflows**, lists each n8n workflow ID it calls with the nodes that call it.
-Pick the KilasFlow workflow that replaces each one (import the sub-workflows
-first, so they are there to pick); the preview runs again with your map and
-says whether each call is now mapped or still blocked by something else, and
-**Import workflow** sends the map as `workflowIds`. An ID left on *Not mapped*
-imports blocked as above. One import maps at most 200 IDs.
-
-**Pasting instead of importing.** Nodes copied on an n8n canvas can be pasted
-straight onto a KilasFlow canvas. The editor sends them to
-`POST /api/v1/workflows/convert`, which runs the importer described here and
-saves nothing, so a paste arrives exactly as an import would make it: mapped
-node types, `=` values as expressions, placeholders for what has no
-equivalent. The same report opens from the status line under "View paste
-report". It leaves out n8n's instance metadata, because the workflow you paste
-into keeps its own settings. The pasted nodes are part of your unsaved draft
-until you save.
-
-### 3. Read the diagnostics
-
-Sort by severity and start at the top:
-
-```bash
-… | jq '.unsupported | group_by(.severity) | map({severity: .[0].severity, count: length})'
-```
-
-If there are no `blocking` entries, the workflow will activate. If there are,
-each one names the node to open.
-
-### 4. Recreate credentials
-
-**Credentials are never carried, and this is deliberate.** An n8n credential
-reference is `{id, name}` scoped to the instance it came from: the id names a
-row in somebody else's database and means nothing here. Carrying it would leave
-a node that looks configured and fails at run time, which is the worst of both
-outcomes.
-
-So the reference is dropped and the node arrives visibly unbound, but not
-silently. The diagnostic names the credential **type** and the **name** the
-workflow was authored against, so you know what to create:
-
-> this node used `wahaApi` "WAHA account", `postgres` "Production DB" in n8n.
-> Credential identifiers belong to the instance they came from, so the node was
-> imported unbound: create a KilasFlow "PostgreSQL" credential (type postgres)
-> and attach it; create a KilasFlow "WAHA" credential (type wahaApi) and attach
-> it before activating.
-
-A type n8n has and KilasFlow does not is named as such ("KilasFlow has no
-`anthropicApi` credential type"), so you know to pick another way in rather
-than look for it in the type list.
-
-Create the equivalent credential in KilasFlow and attach it to the node. In
-practice this is the single largest category of blocking diagnostics on a real
-import, and there is no way around it: the secrets were never in the export
-file in the first place.
-
-The editor does this from the report itself. Open **Import report** in the
-editor's toolbar (or the paste report, for nodes pasted from n8n): an entry
-about a missing credential has **Attach credential**, which lists this
-workspace's credentials of the type the importer named, and offers the same
-**New … credential** form a node's own credential picker opens. The pick goes
-on every node the entry names, exactly as picking it in each node's picker
-would, and the entry then reads as resolved; save the workflow to keep it. The
-API carries the same list as `credentialTypes` on the import issue, so a
-client of its own can offer the same choice.
-
-### 5. Re-point your webhooks
-
-**Every webhook URL changes, and nothing outside KilasFlow will find out unless
-you tell it.**
-
-n8n mints its own route and stores it as an opaque `webhookId`, so an imported
-trigger carries no path at all. A trigger with no path binds no route,
-which means the workflow activates and receives nothing. The importer therefore
-invents a label from the node's own name, slug-cased, and reports it as
-`dropped` because a value you did not write should never appear in your workflow
-silently. Rename the label freely; it is only a label.
-
-The public URL is a separate thing: a route of sixteen random bytes, minted per
-tenant, per workflow, per trigger node, and returned in the import response's
-`webhooks` array. Prefix it with your host and that is the address to configure
-in the sending system:
-
-```
-https://your-host/webhook/9f2c1ae0b41d6c8e5a7f30b2d4e19c86
-```
-
-Two properties of that route are worth understanding, because they explain why
-the template's original path could not simply be reused:
-
-**It is opaque, so it is not guessable.** A webhook endpoint is very often
-unauthenticated, and an unguessable route is a real defence for one.
-
-**It is per tenant and per workflow, so templates do not collide.** An n8n
-template ships a hardcoded path. Importing the same template twice (for a
-second client, say) would have both workflows claiming the same endpoint, and
-the second activation would fail. Keeping the template's path as a display
-label and routing on a minted route means both imports keep the path they came
-with and neither collides. Within one tenant the old rule still holds: two
-active workflows cannot claim the same label.
-
-The route is minted the first time it is needed and reused forever after.
-That is at import, which is why the URL is already in the import response.
-Deactivating and reactivating a workflow does **not** change its URL, because a
-route minted per activation would break every sender already configured against
-it. The address does not *answer*, though, until the workflow is active: the
-routable binding is created inside the activation transaction, so there is no
-window in which a workflow is active but unroutable, or routable but inactive.
-
-:::tip[Import each source instance into its own tenant]
-Because webhook labels are unique per tenant and routes are globally unique and
-opaque, an agency migrating several clients off separate n8n instances should
-give each client its own KilasFlow tenant. The same template then imports
-cleanly for every one of them, each with its own distinct URL, with no renaming
-and no collisions. See [Embedding and multi-tenancy](/guides/embedding/).
-:::
-
-### 6. Activate and verify
-
-Activation compiles the workflow. If a `blocking` diagnostic is still
-outstanding, compilation fails and names the node. For an unsupported placeholder
-it reports:
-
-> this node was imported from `n8n-nodes-base.editImage`, which KilasFlow
-> does not support. Replace it before activating or running this workflow
-
-Once it activates, run it once by hand before pointing live traffic at it. The
-diagnostics tell you what crossed and what did not. What they cannot tell you is
-whether a `lossy` difference matters to the nodes downstream of it. A query
-replacement re-bound as separate values is fine unless one of them contained a
-comma, and an error workflow carried as the workflow id it named only resolves if
-that workflow was imported here as well.
 
 ## Expressions
 

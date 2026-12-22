@@ -90,11 +90,11 @@ public URL is an opaque route minted per tenant, workflow, and trigger
 node, stable across deactivation and reactivation, so two tenants
 importing the same template never collide.
 
-One tenant cannot claim the same endpoint label twice: activating a second
-workflow with the same `path` is refused, because the label routes within
-the tenant. Re-provisioning under a fixed label therefore retires the
-previous workflow (deactivate, then delete) before importing. The
-reference host does exactly that on boot.
+Nothing stops two active workflows of one tenant from using the same `path`:
+each has its own route, and both answer. So when you provision a workflow
+again, retire the previous one first (deactivate, then delete), or senders that
+still hold the old address keep starting it. The reference host does that on
+boot.
 
 ### 2. Store a credential, attach it to the trigger
 
