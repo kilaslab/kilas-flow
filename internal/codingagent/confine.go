@@ -1,0 +1,35 @@
+package codingagent
+
+// domain is what an agent's process may reach once it is confined. Anything not
+// listed is closed, to it and to everything it starts.
+type domain struct {
+	// Read holds directories and files that may be read, and run.
+	Read []string `json:"read"`
+	// Write holds directories in which files may also be created, changed and
+	// removed.
+	Write []string `json:"write"`
+	// Ports are the TCP ports that may be connected to. Only the run's own
+	// loopback proxies are ever listed: everything else an agent reaches, it
+	// reaches through them.
+	Ports []int `json:"ports"`
+}
+
+// systemReadPaths are what a program needs to start at all: libraries, tools,
+// certificates, and what a runtime asks the kernel about the machine.
+//
+// /proc itself is not among them, though much expects it: a process's directory
+// there holds its environment, and landlock was seen not to refuse reading that
+// of a process outside the domain. A program the agent starts therefore has no
+// /proc/self, which costs a shell its `<(…)`.
+var systemReadPaths = []string{
+	"/usr", "/bin", "/sbin", "/lib", "/lib64", "/lib32", "/opt", "/nix/store", "/etc",
+	"/proc/cpuinfo", "/proc/meminfo", "/proc/stat", "/proc/loadavg", "/proc/uptime", "/proc/version", "/proc/filesystems", "/proc/sys",
+	"/sys/devices/system", "/sys/fs/cgroup", "/sys/kernel/mm/transparent_hugepage",
+	// /etc/resolv.conf is a link to here where systemd manages it.
+	"/run/systemd/resolve",
+}
+
+// devicePaths may be read and written; a shell without /dev/null runs nothing.
+var devicePaths = []string{
+	"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/tty", "/dev/ptmx", "/dev/pts",
+}
