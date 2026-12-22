@@ -39,7 +39,11 @@ cleanup() {
 	docker rm -f "$app_container" >/dev/null 2>&1 || true
 	$compose down -v --remove-orphans >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+# Exiting is what runs cleanup. Without it an interrupted pull would count as
+# one failed try and the script would carry on.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # A registry blob that fails to download is not a verdict on the image under
 # test: one did on 2026-12-22 and turned main red with no code at fault. Three
