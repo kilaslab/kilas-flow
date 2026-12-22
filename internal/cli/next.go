@@ -38,6 +38,10 @@ var nextActions = map[string]string{
 	"install_conflict":    "pass --force to overwrite the files, or install somewhere else with --target " + skillsDirTarget + "<path>",
 	"skills_drift":        "replace the installed copy with `kilasflow skills install --force`, passing the same --target and --scope",
 	"invalid_pack":        "fix each problem `kilasflow pack validate <path> --json` lists under error.detail.issues, then validate again",
+	"digest_required":     "read the pack's files, compare the digest with the one its author published, then approve it: `kilasflow pack install <directory> --sha256 <digest> --yes`",
+	"digest_mismatch":     "do not install it: get the pack again from its author, and compare the digest with the one they published",
+	"already_installed":   "pass --replace to put this pack in its place",
+	"pack_busy":           "wait for the other run to finish, then run it again",
 	"mcp_catalogue":       "this binary is damaged: install kilasflow again, and report it with `kilasflow version`",
 	"mcp_transport":       "restart `kilasflow mcp serve` from the MCP client",
 	"unexpected_response": "the server and this CLI disagree about the API: compare `kilasflow version` with `kilasflow health`, and upgrade the older one",
@@ -52,6 +56,15 @@ var nextActions = map[string]string{
 // that verb: a missing revision answers "workflow not found", and an unknown
 // --node answers without the ids the trace does hold.
 var verbNextActions = map[string]map[string]string{
+	"pack install": {
+		"error": "nothing was installed: fix what the message names and run it again; `kilasflow pack list` shows what the packs directory holds",
+	},
+	"pack uninstall": {
+		"error": "nothing was removed: fix what the message names and run it again; `kilasflow pack list` shows what the packs directory holds",
+	},
+	"pack list": {
+		"error": "fix what the message names and run it again",
+	},
 	"tenant users disable": {
 		"not_found": "check both ids; `kilasflow tenant list` lists the tenants and `kilasflow tenant users <tenant id>` the accounts of one",
 	},

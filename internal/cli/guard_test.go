@@ -242,9 +242,8 @@ type guardedInvocation struct {
 // the table the three gate tests below drive, so every guarded verb is proven
 // against a real socket rather than one of them standing in for the rest.
 //
-// `pack install` is not here: the design marks it guarded, but the pack surface
-// is a local loader with no `install` operation behind it, so there is nothing
-// for a verb to drive.
+// The guarded verbs that change this machine instead of driving an operation are
+// in localGuardedVerbs: there is no request to prove anything about.
 func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 	t.Helper()
 
@@ -414,6 +413,10 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 	}
 }
 
+// localGuardedVerbs are guarded and call no server. verbs_pack_install_test.go
+// drives them.
+var localGuardedVerbs = map[string]bool{"pack install": true, "pack uninstall": true}
+
 // guardedRegistryVerbs returns the guarded verbs the binary actually registers,
 // and fails when the set is not the one the test table describes.
 func guardedRegistryVerbs(t *testing.T, want map[string]guardedInvocation) map[string]Verb {
@@ -421,7 +424,17 @@ func guardedRegistryVerbs(t *testing.T, want map[string]guardedInvocation) map[s
 
 	guarded := map[string]Verb{}
 	for _, verb := range registry() {
+		if verb.Local != localGuardedVerbs[verb.Path] {
+			t.Errorf("verb %q Local = %v: a local verb skips the authority gate, so the list is spelled out here", verb.Path, verb.Local)
+		}
 		if !verb.Guarded {
+			continue
+		}
+		if localGuardedVerbs[verb.Path] {
+			if !verb.Local || verb.Operation != "" || verb.Refusal == "" {
+				t.Errorf("local guarded verb %q: Local = %v, operation %q, refusal %q; want true, none and a sentence", verb.Path, verb.Local, verb.Operation, verb.Refusal)
+			}
+
 			continue
 		}
 		guarded[verb.Path] = verb

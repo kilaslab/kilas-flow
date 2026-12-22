@@ -33,4 +33,4 @@ The rest of the surface:
 
 # Notes
 
-- `pack install` stays out: no server operation is behind it, and installing code on a multi-tenant server is a design of its own.
+- `pack install` stays out: no server operation is behind it, and installing code on a multi-tenant server is a design of its own. Done since as a local operator command: FEAT-pk7n3s.

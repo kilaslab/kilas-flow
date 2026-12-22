@@ -218,7 +218,8 @@ $ nodepackgen validate packs/acme-notes
 nodepackgen: packs are valid
 ```
 
-Then restart the server with `packs.dir` pointing at the parent directory —
+Then restart the server with `packs.dir` pointing at the parent directory, or
+put the pack into the directory it already reads with `kilasflow pack install` —
 the full steps, and what the operator accepts by approving the checksum, are
 in [Build nodes for your API](/guides/build-nodes-for-your-api/). The pack's
 `generator` provenance block names the source document and its SHA-256; do

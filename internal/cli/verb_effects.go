@@ -190,9 +190,14 @@ var localVerbEffects = map[string]verbEffect{
 	"help":          {readOnly: true},
 	"context":       {readOnly: true},
 	"pack validate": {readOnly: true},
+	"pack list":     {readOnly: true},
 	"skills list":   {readOnly: true},
 	"skills show":   {readOnly: true},
 	"skills check":  {readOnly: true},
+	// They change the packs directory a server reads at startup, and an install
+	// with --replace or an uninstall removes the pack that was there.
+	"pack install":   {destructive: true, localMutator: true},
+	"pack uninstall": {destructive: true, localMutator: true},
 	// It writes the bundle to --out, which may already hold a file.
 	"skills export": {destructive: true, idempotent: true},
 	// --force overwrites files that differ from the bundle.
