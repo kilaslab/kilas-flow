@@ -129,6 +129,8 @@ type GORMExecutionStore struct {
 	// outbox routes the execution.completed and execution.failed events a
 	// terminal transition writes in its own transaction. Nil writes none.
 	outbox atomic.Pointer[OutboxRouter]
+	// leases decides when a claim may take over a run whose lease has ended.
+	leases leaseClock
 }
 
 // WithOutbox registers the router that decides which settled executions
@@ -800,6 +802,9 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 	found := false
 	recovered := false
 	now := time.Now().UTC()
+	// expired is the instant a lease must have ended by to be taken over: now,
+	// except just after the wall clock was stepped forward (see leaseClock).
+	expired := store.leases.expiry(now, time.Since(monotonicStart), leaseUntil.Sub(now))
 	var settledCrashed []execution.Record
 	err = store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// A loop rather than one candidate: a row past its reclaim cap is
@@ -845,7 +850,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			if err != nil {
 				return err
 			}
-			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, now)
+			candidate, ok, err := nextClaimCandidate(tx, preferred, fair, excluded, expired)
 			if err != nil {
 				return err
 			}
@@ -855,7 +860,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			reclaimingExpiredLease := candidate.Status == string(execution.StatusRunning)
 			if reclaimingExpiredLease && candidate.ReclaimCount+1 > MaxExecutionReclaims {
 				scans++
-				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now)
+				crashed, err := settleCrashedExecution(tx, store.outboxRouter(), candidate, now, expired)
 				if err != nil {
 					return err
 				}
@@ -895,7 +900,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 			}
 			result := tx.Model(&executionModel{}).
 				Where("id = ? AND tenant_id = ? AND (status = ? OR ((status = ? OR status = ?) AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))",
-					candidate.ID, candidate.TenantID, string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), now).
+					candidate.ID, candidate.TenantID, string(execution.StatusQueued), string(execution.StatusRunning), string(execution.StatusCancelling), expired).
 				Updates(claim)
 			if result.Error != nil {
 				return fmt.Errorf("claim execution: %w", result.Error)
@@ -978,7 +983,7 @@ func (store *GORMExecutionStore) ClaimNext(ctx context.Context, workerID string,
 // It returns the record as persisted, or nil when no row changed (another
 // worker settled or claimed it first), so the caller can report exactly the
 // executions this call ended.
-func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now time.Time) (*execution.Record, error) {
+func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executionModel, now, expired time.Time) (*execution.Record, error) {
 	reclaims := candidate.ReclaimCount
 	message := fmt.Sprintf("execution was abandoned by its worker %d times and is not being run again; re-queue it to try once more", reclaims)
 	errorPayload, err := json.Marshal(map[string]string{"code": "execution.crashed", "message": message})
@@ -987,7 +992,7 @@ func settleCrashedExecution(tx *gorm.DB, router OutboxRouter, candidate executio
 	}
 	result := tx.Model(&executionModel{}).
 		Where("id = ? AND tenant_id = ? AND status = ? AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?",
-			candidate.ID, candidate.TenantID, string(execution.StatusRunning), now).
+			candidate.ID, candidate.TenantID, string(execution.StatusRunning), expired).
 		Updates(map[string]any{
 			"status":           string(execution.StatusFailed),
 			"output":           []byte("null"),

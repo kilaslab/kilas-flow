@@ -160,14 +160,15 @@ Five behaviours make this work:
 What breaks it:
 
 - **Clock skew.** Leases compare wall clocks across processes: a worker
-  whose clock runs ahead considers other workers' leases expired early and
-  reclaims executions that are still running. Persistence stays
-  at-most-once (fencing), but the graph's side effects — HTTP calls, sent
-  messages — happen twice. Run NTP on every worker, and keep
-  `execution.default_timeout` comfortably above both the skew and the
-  longest run: the same timeout bounds one run end to end and the lease it
-  holds, so a workflow that runs longer than its lease is reclaimed
-  mid-flight by design.
+  whose clock runs ahead of the others by more than a lease (twice
+  `execution.default_timeout`, 30 seconds at least, renewed every third of
+  that) considers their leases expired and reclaims executions that are still
+  running. Persistence stays at-most-once (fencing), but the graph's side
+  effects (HTTP calls, sent messages) happen twice. Run NTP on every worker.
+  A clock that *jumps* ahead is another matter and is taken care of: when a
+  laptop wakes, a paused virtual machine resumes or NTP makes a large
+  correction, a process judges leases by the clock as it was for one lease
+  longer, so the workers that are alive have time to renew.
 - **SQLite.** One writer, no `LISTEN`/`NOTIFY`, one file: never point two
   processes at the same SQLite database. Multi-worker topologies require
   the PostgreSQL driver.
