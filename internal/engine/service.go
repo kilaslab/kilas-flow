@@ -704,6 +704,8 @@ type leaseHeartbeat struct {
 	stopped bool
 	// until is the wall-clock time the lease last renewed runs out.
 	until time.Time
+	// lost runs once, when a renewal finds the execution is another worker's.
+	lost func()
 }
 
 // startLeaseHeartbeat renews one execution's lease until Stop is called.
@@ -728,7 +730,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	}
 	beat := &leaseHeartbeat{
 		service: service, tenant: tenant, executionID: record.ID, owner: record.LeaseOwner,
-		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease),
+		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease), lost: lostFence,
 	}
 	service.heartbeatsMu.Lock()
 	if service.heartbeats == nil {
@@ -761,9 +763,6 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 				continue
 			}
 			if !held {
-				if lostFence != nil {
-					lostFence()
-				}
 				return
 			}
 		}
@@ -773,7 +772,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 
 // renew extends the lease by its whole length from now; with onlyOverdue it
 // does so only when less than half of it is left. False means this worker no
-// longer holds the execution.
+// longer holds the execution, which ends the heartbeat and stops the run.
 func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, error) {
 	beat.mu.Lock()
 	defer beat.mu.Unlock()
@@ -781,17 +780,28 @@ func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, 
 	// Round(0) compares wall-clock times, which is what the row holds: the
 	// monotonic clock may have seen none of the hour a laptop slept.
 	left := beat.until.Round(0).Sub(time.Now().Round(0))
-	if beat.stopped || (onlyOverdue && left > lease/2) {
+	if beat.stopped {
+		return false, nil
+	}
+	if onlyOverdue && left > lease/2 {
 		return true, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	until := time.Now().Add(lease)
 	held, err := beat.service.executions.ExtendLease(ctx, beat.tenant, beat.executionID, beat.owner, until.UTC())
-	if err == nil && held {
+	switch {
+	case err != nil:
+		return false, err
+	case held:
 		beat.until = until
+	default:
+		beat.stopped = true
+		if beat.lost != nil {
+			beat.lost()
+		}
 	}
-	return held, err
+	return held, nil
 }
 
 // renewOverdueLeases renews the leases of this process that its heartbeats
@@ -811,7 +821,6 @@ func (service *Service) renewOverdueLeases(ctx context.Context) error {
 	}
 	service.heartbeatsMu.Unlock()
 	for _, beat := range beats {
-		// A lease that is lost is the heartbeat's to act on: it stops the run.
 		if _, err := beat.renew(ctx, true); err != nil {
 			return fmt.Errorf("renew the lease of a running execution: %w", err)
 		}

@@ -383,6 +383,51 @@ func TestAProcessThatWasSuspendedDoesNotTakeOverItsOwnRun(t *testing.T) {
 	}
 }
 
+// Suspended for longer than its lease, the process finds that another worker
+// took the run over. It stops its own copy at the next claim rather than a
+// third of a lease later.
+func TestAProcessThatLostItsRunWhileSuspendedStopsIt(t *testing.T) {
+	sandbox := newEngineSandbox(t, "kilasflow.db")
+	tenant := repository.TenantScope{ID: "tenant-lost"}
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := sandbox.executors.Register("test.lease", engine.ExecutorFunc(blocker.execute)); err != nil {
+		t.Fatalf("Register(lease executor) error = %v", err)
+	}
+	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_lost")
+	const lease = time.Hour
+	service, err := engine.NewService(engine.ServiceDeps{
+		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
+		WorkerID: "suspended", DefaultTimeout: time.Minute, LeaseDuration: lease,
+	})
+	if err != nil {
+		t.Fatalf("NewService() error = %v", err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = service.RunOnce(sandbox.ctx)
+		close(done)
+	}()
+	select {
+	case <-blocker.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run never reached its node")
+	}
+
+	service.AgeLeasesForTest(2 * lease)
+	if err := sandbox.db.Exec("UPDATE executions SET lease_owner = 'another/lease' WHERE id = ?", queued.ID).Error; err != nil {
+		t.Fatalf("hand the run to another worker: %v", err)
+	}
+	if worked, err := service.RunOnce(sandbox.ctx); worked || err != nil {
+		t.Fatalf("RunOnce() = %v, %v, want nothing to claim", worked, err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run went on although another worker holds it")
+	}
+}
+
 // failingTraceStore refuses the trace write, which is the failure mode a run
 // index collision used to produce.
 //
