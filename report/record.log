@@ -10,25 +10,25 @@ Running 83 tests using 2 workers
 [dark-1440] › visual/focus-ring.spec.ts:14:1 › the primary button focus ring is a separate 2px ring on the surface
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/focus-ring.spec.ts/focus-primary-button.png, writing actual.
 
+[3/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: button
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/button.png, writing actual.
 
-[3/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
-[4/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
-[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/input.png, writing actual.
-
-[5/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[4/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: icon-button
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/icon-button.png, writing actual.
 
-[6/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
-[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
-A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/switch.png, writing actual.
+[5/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: input
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/input.png, writing actual.
 
-[7/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[6/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: select
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/select.png, writing actual.
+
+[7/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
+[dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: switch
+A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/switch.png, writing actual.
 
 [8/83] [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: menu-item
 [dark-1440] › visual/state-matrix.spec.ts:13:2 › state matrix: tab
@@ -57,10 +57,10 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
 
-[15/83] [dark-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
 [dark-1440] › visual/theme-subtree.spec.ts:12:1 › a light subtree in the dark page renders light surfaces, canvas and edges
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/theme-subtree.spec.ts/theme-subtree.png, writing actual.
 
+[15/83] [dark-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
 [16/83] [dark-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[]}
@@ -190,10 +190,10 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/canvas-node.png, writing actual.
 
 [41/83] [light-1440] › visual/state-matrix.spec.ts:98:1 › run states: motion runs on the motion tokens, and stands still under reduced motion
-[42/83] [light-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
 [light-1440] › visual/state-matrix.spec.ts:56:1 › run states: one node per state, and each still reads through a greyscale filter
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state.png, writing actual.
 
+[42/83] [light-1440] › visual/surfaces.spec.ts:430:2 › product surfaces › workflows list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/state-matrix.spec.ts/run-state-greyscale.png, writing actual.
 
 [43/83] [light-1440] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
@@ -290,12 +290,14 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 [dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
 DESIGN-BUDGET {"surface":"editor-agent","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
 
+[dark-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
+DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
+
+[dark-1280] › visual/surfaces.spec.ts:438:2 › product surfaces › editor with a nine-node agent workflow
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-agent.png, writing actual.
 
 [59/83] [dark-1280] › visual/surfaces.spec.ts:451:2 › product surfaces › inspector open
 [dark-1280] › visual/surfaces.spec.ts:445:2 › product surfaces › editor with a sticky-heavy template
-DESIGN-BUDGET {"surface":"editor-stickies","project":"dark-1280","fontSizes":["11px","12px","13px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[]}
-
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1280/surfaces.spec.ts/editor-stickies.png, writing actual.
 
 [60/83] [dark-1280] › visual/surfaces.spec.ts:459:2 › product surfaces › node picker
@@ -447,4 +449,4 @@ DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
 
-  83 passed (1.4m)
+  83 passed (1.8m)
