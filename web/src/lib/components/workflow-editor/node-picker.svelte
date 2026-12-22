@@ -7,7 +7,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 
 	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
-	import { buildPickerRows, firstPickerRows, PICKER_ROWS_PER_FRAME, rowsToFill } from '#lib/workflow-editor/picker-rows.js';
+	import { buildPickerRows, firstPickerRows, movePickerCursor, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
 	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
@@ -51,6 +51,7 @@
 	let query = $state('');
 	let searchInput = $state<HTMLInputElement>();
 	let dialogElement = $state<HTMLDivElement>();
+	let listElement = $state<HTMLDivElement>();
 	let returnFocus = $state<HTMLElement | null>(null);
 	let wasOpen = $state(false);
 	// Which row the arrow keys are on. The search box keeps focus and points at
@@ -86,8 +87,6 @@
 		untrack(() => {
 			if (isOpen) {
 				if (!present || leaving) query = '';
-				// Here and not after the update that opens the panel: the row last
-				// pointed at would have it draw the list down to that row at once.
 				activeIndex = 0;
 				if (!present) drawnRows = rowsToFill(globalThis.innerHeight);
 				present = true;
@@ -100,12 +99,12 @@
 
 	// The list is drawn in steps as the picker opens (FEAT-ys734v AC2): what
 	// fills the panel in its first frame, the rest a few rows a frame below the
-	// fold. The arrow keys may run ahead of it, so the rows up to the active
-	// one are always there: aria-activedescendant must name a row that exists.
-	const shownGroups = $derived(firstPickerRows(rows.groups, Math.max(drawnRows, activeIndex + 1)));
+	// fold. The arrow keys may run ahead of it: movePickerCursor draws the list
+	// down to the row they land on.
+	const shownGroups = $derived(firstPickerRows(rows.groups, drawnRows));
 	$effect(() => {
 		if (!present || leaving || drawnRows >= rows.flat.length) return;
-		return afterNextPaint(() => (drawnRows += PICKER_ROWS_PER_FRAME));
+		return afterNextPaint(() => (drawnRows += PICKER_ROWS_PER_STEP));
 	});
 
 	// The exit's own animations say when it is over: the token durations in
@@ -124,6 +123,8 @@
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
 			void tick().then(() => searchInput?.focus());
+			// Reopened while it was leaving, the list is where it was scrolled to.
+			void revealActive();
 		}
 		wasOpen = open;
 	});
@@ -137,7 +138,39 @@
 		if (lastQueryKey === key) return;
 		lastQueryKey = key;
 		activeIndex = 0;
+		void revealActive();
 	});
+
+	/**
+	 * Scrolls the list to the row the highlight was just moved to. Only what
+	 * moves it from the keyboard calls this: a row under the pointer is in
+	 * sight already, and scrolling would pull it from under the pointer.
+	 */
+	async function revealActive() {
+		await tick();
+		const row = listElement?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+		if (!listElement || !row) return;
+		if (activeIndex === 0) {
+			// With the heading and the padding above it, not just the row.
+			listElement.scrollTop = 0;
+			return;
+		}
+		const top = listElement.getBoundingClientRect().top;
+		const box = row.getBoundingClientRect();
+		const pinned = row.parentElement?.querySelector('h3')?.offsetHeight ?? 0;
+		listElement.scrollTop = scrollTopToReveal({ scrollTop: listElement.scrollTop, height: listElement.clientHeight }, { top: box.top - top, bottom: box.bottom - top }, pinned);
+	}
+
+	// A browser may send a mousemove for a pointer that did not move when the
+	// list scrolls under it; that one must not take the highlight off the row
+	// the arrow keys just reached.
+	let pointerAt = '';
+	function pointAt(event: MouseEvent, index: number) {
+		const at = `${event.screenX},${event.screenY}`;
+		if (at === pointerAt) return;
+		pointerAt = at;
+		activeIndex = index;
+	}
 
 	function close() {
 		open = false;
@@ -156,25 +189,17 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
+		const moved = movePickerCursor({ active: activeIndex, drawn: drawnRows }, event.key, rows.flat.length);
+		if (moved) {
+			event.preventDefault();
+			activeIndex = moved.active;
+			drawnRows = moved.drawn;
+			void revealActive();
+			return;
+		}
 		switch (event.key) {
 			case 'Escape':
 				close();
-				return;
-			case 'ArrowDown':
-				event.preventDefault();
-				activeIndex = Math.min(activeIndex + 1, rows.flat.length - 1);
-				return;
-			case 'ArrowUp':
-				event.preventDefault();
-				activeIndex = Math.max(activeIndex - 1, 0);
-				return;
-			case 'Home':
-				event.preventDefault();
-				activeIndex = 0;
-				return;
-			case 'End':
-				event.preventDefault();
-				activeIndex = Math.max(rows.flat.length - 1, 0);
 				return;
 			case 'Enter': {
 				// "Type a name, press Enter" is how a node creator is used; it
@@ -247,7 +272,7 @@
 				/>
 			</div>
 
-			<div id="node-picker-list" role="listbox" aria-label={m.canvas_picker_list_aria()} class="min-h-0 flex-1 overflow-y-auto p-1">
+			<div id="node-picker-list" bind:this={listElement} role="listbox" aria-label={m.canvas_picker_list_aria()} class="min-h-0 flex-1 overflow-y-auto p-1">
 				{#if rows.flat.length === 0}
 					<p class="px-3 py-10 text-center text-xs text-muted-foreground">
 						{#if query.trim()}{m.canvas_picker_no_match({ query: query.trim() })}{:else}{m.canvas_picker_no_candidates()}{/if}
@@ -291,7 +316,7 @@
 									aria-selected={row.index === activeIndex}
 									class="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors aria-selected:bg-(--kf-hover) aria-selected:shadow-[inset_2px_0_0_var(--kf-selection)] focus-visible:bg-(--kf-hover) focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
 									onclick={() => choose(row.definition)}
-									onmousemove={() => (activeIndex = row.index)}
+									onmousemove={(event) => pointAt(event, row.index)}
 								>
 									<NodeIcon definition={row.definition} />
 									<span class="min-w-0 flex-1">

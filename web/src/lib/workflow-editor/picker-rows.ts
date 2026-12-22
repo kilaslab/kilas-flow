@@ -56,8 +56,8 @@ export function buildPickerRows(entries: CatalogEntry[], suggestedType: string |
 
 /** A picker row's least height in CSS pixels (its `min-h-10`). */
 export const PICKER_ROW_PX = 40;
-/** Rows the picker adds to its list per frame once it is open. */
-export const PICKER_ROWS_PER_FRAME = 12;
+/** Rows the picker adds to its list per step once it is open; a step is the two frames `afterNextPaint` waits. */
+export const PICKER_ROWS_PER_STEP = 12;
 
 /**
  * How many rows the picker draws in the frame that opens it: enough to fill a
@@ -83,6 +83,41 @@ export function firstPickerRows(groups: PickerGroup[], limit: number): PickerGro
 		room -= group.rows.length;
 	}
 	return shown;
+}
+
+/** Where the picker's keyboard is: the row it is on, and how many rows of the list are drawn. */
+export type PickerCursor = { active: number; drawn: number };
+
+/**
+ * The cursor after `key` in a list of `count` rows, or null for a key that
+ * does not move it. A move below what is drawn draws the list down to the row
+ * it lands on, in the same update, because aria-activedescendant must name a
+ * row that exists; a move back up leaves those rows drawn, so End then Home
+ * while the list is still being built does not take them down again.
+ */
+export function movePickerCursor(cursor: PickerCursor, key: string, count: number): PickerCursor | null {
+	const target = { ArrowDown: cursor.active + 1, ArrowUp: cursor.active - 1, Home: 0, End: count - 1 }[key];
+	if (target === undefined) return null;
+	const active = Math.max(0, Math.min(target, count - 1));
+	return { active, drawn: Math.max(cursor.drawn, active + 1) };
+}
+
+/**
+ * The list's scrollTop that shows a row, moving no further than it must.
+ * `row` is measured from the top of the list's visible part, and `pinned` is
+ * the height of the group heading stuck there, which would cover the row.
+ *
+ * Worked out here rather than left to scrollIntoView, which also scrolls
+ * every clipped ancestor: while the panel slides in from the right its rows
+ * are still past the canvas's edge, and the canvas would scroll sideways.
+ */
+export function scrollTopToReveal(view: { scrollTop: number; height: number }, row: { top: number; bottom: number }, pinned: number): number {
+	const above = row.top - pinned;
+	const below = row.bottom - view.height;
+	if (above < 0) return Math.max(0, view.scrollTop + above);
+	// In a list too short for heading and row together, the row's top wins.
+	if (below > 0) return view.scrollTop + Math.min(below, above);
+	return view.scrollTop;
 }
 
 /**

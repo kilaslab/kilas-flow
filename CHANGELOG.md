@@ -745,7 +745,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - The node inspector and the node picker open more smoothly beside a large
   canvas. The inspector's fields are built in the frame after its column
   opens, the picker draws the rows that fill its panel first and the rest a
-  few a frame, and the canvas has a layer of its own, so a panel sliding over
+  few at a time, and the canvas has a layer of its own, so a panel sliding over
   it no longer has every step under it painted again. On a 300-node canvas in
   CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
   the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
