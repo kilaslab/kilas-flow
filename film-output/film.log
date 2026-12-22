@@ -1,154 +1,24 @@
 
-Running 10 tests using 1 worker
+Running 4 tests using 1 worker
 
-[1/10] film/embed.spec.ts:132:1 › two customers of one SaaS, each in its own brand
-[2/10] film/film.spec.ts:163:2 › macro › chat typing, close
-film/film.spec.ts:163:2 › macro › chat typing, close
-FILM chat-type: 1154 frames over 3.79 film seconds (rate 10)
+[1/4] film/film.spec.ts:127:2 › macro › node picker
+film/film.spec.ts:127:2 › macro › node picker
+picker scroll took 10420 ms
 
-[3/10] film/film.spec.ts:176:2 › macro › node picker
-film/film.spec.ts:176:2 › macro › node picker
-picker scroll took 26007 ms
+FILM picker: 636 frames over 5.42 film seconds (rate 4)
 
-FILM picker: 1222 frames over 4.05 film seconds (rate 10)
+[2/4] film/film.spec.ts:169:2 › macro › node view, items paired
+film/film.spec.ts:169:2 › macro › node view, items paired
+FILM node-view: 295 frames over 5.31 film seconds (rate 4)
 
-[4/10] film/film.spec.ts:215:2 › macro › node view, items paired
-  1) film/film.spec.ts:215:2 › macro › node view, items paired ─────────────────────────────────────
+[3/4] film/film.spec.ts:350:1 › chat run, wide
+film/film.spec.ts:350:1 › chat run, wide
+FILM chat-run: 520 frames over 5.44 film seconds (rate 4)
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+[4/4] film/film.spec.ts:372:1 › orders run, wide
+film/film.spec.ts:372:1 › orders run, wide
+FILM orders-run: 597 frames over 4.93 film seconds (rate 4)
 
-    Locator: locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 60000ms
-    Error: element(s) not found
+FILM orders 200
 
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]') with timeout 60000ms
-      - waiting for locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]')
-
-
-      218 | 		await expect(graphNode(page, 'price')).toBeVisible();
-      219 | 		await page.getByTestId('toolbar-run').click();
-    > 220 | 		await expect(graphNode(page, 'log').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
-          | 		                                                                  ^
-      221 | 		await graphNode(page, 'price').dblclick();
-      222 | 		const view = page.getByTestId('node-view');
-      223 | 		await expect(view).toBeVisible();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/film/film.spec.ts:220:69
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    film/test-results/film-macro-node-view-items-paired/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: film/test-results/film-macro-node-view-items-paired/error-context.md
-
-    Error Context: film/test-results/film-macro-node-view-items-paired/error-context.md
-
-
-[5/10] film/film.spec.ts:240:2 › macro › api monitoring
-film/film.spec.ts:240:2 › macro › api monitoring
-FILM api statuses {"200":343,"201":46,"400":3,"401":1}
-
-[6/10] film/film.spec.ts:300:2 › macro › data table
-[7/10] film/film.spec.ts:319:2 › macro › chat widget on a shop page
-film/film.spec.ts:319:2 › macro › chat widget on a shop page
-FILM widget: 1311 frames over 4.81 film seconds (rate 9)
-
-[8/10] film/film.spec.ts:396:1 › chat run, wide
-  2) film/film.spec.ts:396:1 › chat run, wide ──────────────────────────────────────────────────────
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('workflow-chat-messages').locator('[data-role="assistant"]')
-    Expected substring: "set one aside"
-    Timeout: 120000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" getByTestId('workflow-chat-messages').locator('[data-role="assistant"]') with timeout 120000ms
-      - waiting for getByTestId('workflow-chat-messages').locator('[data-role="assistant"]')
-
-
-      409 | 	await rec.hold(0.2);
-      410 | 	await rec.glide(send.x + 60, send.y - 150, 0.6);
-    > 411 | 	await expect(page.getByTestId('workflow-chat-messages').locator('[data-role="assistant"]')).toContainText('set one aside', { timeout: 120_000 });
-          | 	                                                                                            ^
-      412 | 	rec.mark('answered');
-      413 | 	await rec.hold(2);
-      414 | 	await rec.end();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/film/film.spec.ts:411:94
-
-    Error: cdpSession.send: Target page, context or browser has been closed
-
-       at recorder.ts:113
-
-      111 | 			while (this.running) {
-      112 | 				const at = Date.now();
-    > 113 | 				const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true });
-          | 				                       ^
-      114 | 				const index = String(this.stamps.length).padStart(5, '0');
-      115 | 				this.stamps.push((at - this.start) / this.rate / 1000);
-      116 | 				await writeFile(join(dir, `${index}.jpg`), Buffer.from(shot.data, 'base64'));
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/film/recorder.ts:113:28
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    film/test-results/film-chat-run-wide/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: film/test-results/film-chat-run-wide/error-context.md
-
-    Error Context: film/test-results/film-chat-run-wide/error-context.md
-
-
-[9/10] film/film.spec.ts:459:1 › orders run, wide
-  3) film/film.spec.ts:459:1 › orders run, wide ────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator: locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]')
-    Expected: "succeeded"
-    Timeout: 120000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveAttribute" locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]') with timeout 120000ms
-      - waiting for locator('[data-testid="workflow-canvas"]').locator('.svelte-flow__node[data-id="log"]').locator('[data-run-status]')
-
-
-      474 | 	await rec.hold(0.15);
-      475 | 	await rec.glide(run.x - 40, run.y + 210, 0.8);
-    > 476 | 	await expect(graphNode(page, 'log').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded', { timeout: 120_000 });
-          | 	                                                                  ^
-      477 | 	rec.mark('done');
-      478 | 	await rec.hold(2.2);
-      479 | 	await rec.end();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/film/film.spec.ts:476:68
-
-    Error: cdpSession.send: Target page, context or browser has been closed
-
-       at recorder.ts:113
-
-      111 | 			while (this.running) {
-      112 | 				const at = Date.now();
-    > 113 | 				const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true });
-          | 				                       ^
-      114 | 				const index = String(this.stamps.length).padStart(5, '0');
-      115 | 				this.stamps.push((at - this.start) / this.rate / 1000);
-      116 | 				await writeFile(join(dir, `${index}.jpg`), Buffer.from(shot.data, 'base64'));
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/film/recorder.ts:113:28
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    film/test-results/film-orders-run-wide/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: film/test-results/film-orders-run-wide/error-context.md
-
-    Error Context: film/test-results/film-orders-run-wide/error-context.md
-
-
-[10/10] film/film.spec.ts:485:1 › api reference
-  3 failed
-    film/film.spec.ts:215:2 › macro › node view, items paired ──────────────────────────────────────
-    film/film.spec.ts:396:1 › chat run, wide ───────────────────────────────────────────────────────
-    film/film.spec.ts:459:1 › orders run, wide ─────────────────────────────────────────────────────
-  7 passed (8.3m)
+  4 passed (2.1m)
