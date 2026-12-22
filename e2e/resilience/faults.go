@@ -134,11 +134,23 @@ func scenarios() []scenario {
 				return nil
 			},
 			act: func(ctx context.Context, bench *bench) error {
-				pause(ctx, 5*time.Second)
-				bench.lines[0].freeze()
-				pause(ctx, 45*time.Second)
-				bench.lines[0].thaw()
-				return nil
+				// Cut off between two runs, a worker has nothing to lose, so try
+				// again until it holds one.
+				for range 20 {
+					pause(ctx, 3*time.Second)
+					bench.lines[0].freeze()
+					held, err := bench.stuck(ctx)
+					if err != nil {
+						return err
+					}
+					if held > 0 {
+						pause(ctx, 42*time.Second)
+						bench.lines[0].thaw()
+						return nil
+					}
+					bench.lines[0].thaw()
+				}
+				return errors.New("the worker never held a run when it was cut off")
 			},
 		},
 		{
@@ -204,6 +216,30 @@ func behindProxy(_ context.Context, bench *bench) error {
 	bench.lines = append(bench.lines, line)
 	bench.DSN = bench.server.dsn(line.address())
 	return nil
+}
+
+// stuck counts the runs that are executing now and still are after three
+// seconds, which is longer than any run here takes.
+func (bench *bench) stuck(ctx context.Context) (int, error) {
+	db, err := bench.openDatabase()
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	const running = "SELECT id FROM executions WHERE status = 'running'"
+	before, err := column(ctx, db, running)
+	if err != nil {
+		return 0, err
+	}
+	pause(ctx, 3*time.Second)
+	after, err := column(ctx, db, running)
+	count := 0
+	for _, id := range after {
+		if slices.Contains(before, id) {
+			count++
+		}
+	}
+	return count, err
 }
 
 func pause(ctx context.Context, length time.Duration) {
