@@ -182,7 +182,9 @@ and the message has to be sent again.
 In a split [API and worker deployment](/operate/deployment/#roles) the process
 that takes the message stores its files and a worker reads them, so
 `binary.root` must be storage they share. Without it the run fails and says
-that the file is not in the worker's binary storage.
+that the file is not in the worker's binary storage. Two installations with
+different databases must not share it: see
+[roles and sizing](/operate/deploy-for-saas/#roles-and-sizing).
 
 Executions recorded by a build from before this change keep the base64 copy
 their input was stored with until they are deleted or pruned. The executions
@@ -369,7 +371,8 @@ messages then stream back as the answer to that message.
   `error` chunk, the next message starts a new run, and the earlier run is
   left to finish on its own (a run waiting on a Wait node or a form included).
 - The session itself is remembered for 25 hours from its last message, and
-  at least an hour past the end of a wait its run pauses on.
+  at least an hour past the end of a question its run waits on, whether or not
+  the visitor was still connected when the run asked it.
 - A run that finished or failed is not resumed either, nor is a run waiting
   on something else (a Wait node, a form) once the chat timeout after the
   previous message has passed: the message starts a new run, which the

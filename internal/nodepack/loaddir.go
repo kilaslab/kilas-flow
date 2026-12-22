@@ -67,6 +67,10 @@ const ChecksumName = "pack.sha256"
 // operator would give a pack are skipped.
 const WorkPrefix = ".kilasflow-pack-"
 
+// PreviousPrefix starts the name of the directory a replace moves the installed
+// pack into until the new one is in its place.
+const PreviousPrefix = WorkPrefix + "previous-"
+
 // DirDeps is everything a directory-loaded pack registers into.
 //
 // Grouped rather than passed as seven parameters because the point is that
@@ -146,6 +150,62 @@ func ListPackDirs(dir string) ([]PackDir, error) {
 		dirs = append(dirs, PackDir{Parent: dir, Name: entry.Name()})
 	}
 	return dirs, nil
+}
+
+// InterruptedReplace is a pack a replace moved aside and never cleared: the
+// process died in between, or it is running right now.
+type InterruptedReplace struct {
+	// Pack is the name the pack was installed under.
+	Pack string
+	// Path is where its files are now.
+	Path string
+	// Live reports that a pack is installed under that name, so what is left
+	// is only the old copy. Otherwise the server runs without the pack.
+	Live bool
+}
+
+// String says what is left and what happens to it.
+func (left InterruptedReplace) String() string {
+	if left.Live {
+		return fmt.Sprintf("a replace of pack %q did not finish clearing up: the new pack is in place, and the old one's files are still in %s; "+
+			"the next pack install or uninstall removes them", left.Pack, left.Path)
+	}
+
+	return fmt.Sprintf("a replace of pack %q was interrupted: the pack is not installed, and its files are in %s; "+
+		"the next pack install or uninstall puts it back, or move it to its place yourself, and then restart the server", left.Pack, left.Path)
+}
+
+// InterruptedReplaces lists what interrupted replaces left in a packs
+// directory. The loader passes over it in silence, so whoever loads or lists
+// the directory asks here for what is missing from it. An empty dir and an
+// absent one hold nothing.
+func InterruptedReplaces(dir string) ([]InterruptedReplace, error) {
+	if strings.TrimSpace(dir) == "" {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("list node packs in %q: %w", dir, err)
+	}
+	var found []InterruptedReplace
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), PreviousPrefix) {
+			continue
+		}
+		aside := filepath.Join(dir, entry.Name())
+		packs, err := os.ReadDir(aside)
+		if err != nil {
+			return found, fmt.Errorf("read what an interrupted replace left in %s: %w", aside, err)
+		}
+		for _, pack := range packs {
+			_, err := os.Lstat(filepath.Join(dir, pack.Name()))
+			found = append(found, InterruptedReplace{Pack: pack.Name(), Path: filepath.Join(aside, pack.Name()), Live: err == nil})
+		}
+	}
+	return found, nil
 }
 
 // LoadPacks installs exactly the pack directories it is given, the way LoadDir

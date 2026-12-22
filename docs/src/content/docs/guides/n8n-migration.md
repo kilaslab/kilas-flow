@@ -115,8 +115,10 @@ named in the report:
   - `options.limitWaitTime` is carried, and at the limit the run goes on with
     the node's items, as in n8n. A wait here lasts 7 days at most, so a longer
     interval is set to 7 days and reported. A time written with no offset, which
-    n8n reads in the workflow's timezone, is read as UTC here and reported; an
-    interval of 0 and a specified time left empty are reported as blocking. A wait
+    n8n reads in the workflow's timezone, is read as UTC here and reported, and so
+    is a time more than 7 days after the import: until it is 7 days away, a run
+    fails at the node before it asks. An interval of 0, and a specified time left
+    empty, unreadable or already past, are reported as blocking. A wait
     with no limit is reported too: here it lasts 24 hours, and the run then
     fails. Only a free-text reply is waited for: a `responseType` of
     `approval` or a form is carried, reported as blocking, and refused when
@@ -2244,7 +2246,9 @@ nodes that sign with a cloud account instead of an API key.
 - **AWS Bedrock** keeps `model` and the options `additionalModelRequestFields`,
   `maxRetries` and `timeout` (milliseconds), with an `aws` credential. Titan
   takes one text a request, so up to five requests run at once; Cohere's models
-  take 96 texts a request. A `model` of any other family is refused, and the ARN
+  take 96 texts a request. Cohere's v3 models cut a text over their own limit
+  (512 tokens) without an error, so split long documents first, or add
+  `{"truncate": "NONE"}` to the request fields to have such a text refused. A `model` of any other family is refused, and the ARN
   of a provisioned model or an application inference profile is read as Titan,
   as n8n reads it. The import blocks a node with no model, and one that signed in
   with AWS (Assume Role): only an access key is implemented.
@@ -2260,7 +2264,8 @@ nodes that sign with a cloud account instead of an API key.
   signed in with n8n's `googleVertexAiApi` credential.
 
 Both send a throttled request (429) or a server error again, twice unless the
-Bedrock node's `maxRetries` says otherwise, waiting as the provider asks.
+Bedrock node's `maxRetries` says otherwise (10 at most), waiting as the provider
+asks. The same holds for the token Google Vertex signs in with.
 
 The Anthropic Chat Model imports onto a native node that speaks Anthropic's
 Messages API, tool use and thinking included, with an `anthropicApi` credential.

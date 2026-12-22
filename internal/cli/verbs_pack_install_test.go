@@ -137,6 +137,25 @@ func TestPackInstallLifecycle(t *testing.T) {
 	}
 }
 
+// Whether anybody but the pack itself vouched for its digest is a field of the
+// report, not something to work out from a file's name.
+func TestPackInstallSaysWhenOnlyThePackVouchedForItsDigest(t *testing.T) {
+	host := newPackHost(t)
+	preview := func(args ...string) string {
+		return host.want(ExitOK, "", append([]string{"install", host.source, "--dir", "packs", "--dry-run"}, args...)...)
+	}
+	if output := preview("--sha256", host.digest); !strings.Contains(output, `"selfAttested":false`) {
+		t.Errorf("an approved digest reads as self-attested: %s", output)
+	}
+	host.write("src/acme/pack.sha256", host.digest)
+	if output := preview(); !strings.Contains(output, `"selfAttested":true`) {
+		t.Errorf("the pack's own digest does not read as self-attested: %s", output)
+	}
+	if output := preview("--sha256", host.digest); !strings.Contains(output, `"selfAttested":false`) {
+		t.Errorf("a digest approved beside the pack's own reads as self-attested: %s", output)
+	}
+}
+
 // An unset shell variable in --sha256 "$APPROVED" must not fall back to the
 // digest the pack brought along.
 func TestPackInstallRefusesAnEmptyApproval(t *testing.T) {
@@ -316,7 +335,20 @@ func TestAPackCannotWriteToTheOperatorsTerminal(t *testing.T) {
 		t.Errorf("the report hides the name, or does not say what the pack's own digest proves:\n%s", report)
 	}
 	run(ExitFailure, "install", host.source, "--dir", "packs", "--dry-run")
-	run(ExitOK, "list", "--dir", "packs")
+	host.write("packs/.kilasflow-pack-previous-1/acme/pack.json", "{}")
+	if listed := run(ExitOK, "list", "--dir", "packs"); !strings.Contains(listed, `warning: a replace of pack "acme" was interrupted`) {
+		t.Errorf("the list does not say which pack an interrupted replace left aside:\n%s", listed)
+	}
+
+	// A pack that is only being checked wrote its fields and the name of the
+	// directory it was unpacked into, and the report repeats both.
+	host.write("src/bad\x1b[2K\u202e/pack.json", `{"type":"pack.acme","\u001b[2K\u202e\u009b":1}`)
+	for _, format := range [][]string{nil, {"--json"}} {
+		checked := run(ExitFailure, append([]string{"validate", filepath.Join(host.dir, "src", "bad\x1b[2K\u202e")}, format...)...)
+		if !strings.Contains(checked, `bad\x1b[2K`) && !strings.Contains(checked, `bad\\x1b[2K`) {
+			t.Errorf("the report does not name the directory it checked:\n%s", checked)
+		}
+	}
 
 	link := filepath.Join(host.source, "link\x1b[31m")
 	if err := os.Symlink("pack.json", link); err != nil {

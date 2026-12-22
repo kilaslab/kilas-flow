@@ -257,7 +257,10 @@ Two behaviours matter:
   suits a job runner.
 
 Each tenant has a run allowance of `ratelimit.run_per_minute` (120 by default).
-Over it, the answer is `429` with `Retry-After`.
+Over it, the answer is `429` with `Retry-After`. A run spends it once, when it is
+queued. Continuing a run that waits, by an approval, a call to its resume link, a
+form or a reply through `POST /executions/{id}/chat-reply`, spends nothing: each
+wait is answered once, and the run it belongs to was counted.
 
 ## Make retries safe
 

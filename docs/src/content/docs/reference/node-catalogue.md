@@ -1122,7 +1122,7 @@ Parameters:
 | `model` | string | yes | — | The ID of a Titan or Cohere embedding model, such as amazon.titan-embed-text-v2:0, or of an inference profile, such as us.cohere.embed-v4:0. The model has to be available in the credential's region. |
 | `options` | collection | no | — | An option you do not add keeps n8n's default. |
 | `options.additionalModelRequestFields` | json | no | `{}` | A JSON object added to each request, such as {"dimensions": 512} for Titan v2 or {"output_dimension": 512} for Cohere v4. |
-| `options.maxRetries` | number | no | `2` | How many more times a throttled or failed request is sent. |
+| `options.maxRetries` | number | no | `2` | How many more times a throttled or failed request is sent, 10 at most. |
 | `options.timeout` | number | no | `60000` | How long one request may take, in milliseconds. 0 allows this deployment's model ceiling; more than that is refused. |
 
 ## kilasflow.embeddingsAzureOpenAi

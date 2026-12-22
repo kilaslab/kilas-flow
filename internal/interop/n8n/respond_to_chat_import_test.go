@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -168,7 +169,7 @@ func TestRespondToChatImportReportsWhatDiffers(t *testing.T) {
 			"options.limitWaitTime", n8n.SeverityLossy, "up to 30 days for the reply; a wait here lasts 7 days at most"},
 		{"a wait limit just past 7 days", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"resumeAmount":169}}}}`, "",
 			"options.limitWaitTime", n8n.SeverityLossy, "up to 169 hours"},
-		{"a wait limit at a time with no offset", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":"2027-01-01T09:00:00"}}}}`, "",
+		{"a wait limit at a time with no offset", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":"2026-12-25T09:00:00"}}}}`, "",
 			"options.limitWaitTime", n8n.SeverityLossy, "read as UTC here"},
 		{"a wait limit of nothing", "1.2", `{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"resumeAmount":0}}}}`, "",
 			"options.limitWaitTime", n8n.SeverityBlocking, "leaves no time to answer"},
@@ -234,6 +235,61 @@ func TestRespondToChatImportReportsWhatDiffers(t *testing.T) {
 	}
 	if _, carried := respondNode(t, result).Parameters["responseType"]; carried {
 		t.Errorf("a free-text responseType was carried; the node waits for free text without it")
+	}
+}
+
+// A limit at a written time is judged on the day of the import: what the node
+// refuses at every run, what it refuses until the date comes within reach, and
+// what it cannot read at all are each said as they are, and the date stays.
+func TestRespondToChatImportReportsALimitAtATimeItCannotKeep(t *testing.T) {
+	t.Parallel()
+	now := n8n.ImportNowForTest
+	at := func(moment time.Time) string { return `"` + moment.Format(time.RFC3339) + `"` }
+	lossy, blocking := n8n.SeverityLossy, n8n.SeverityBlocking
+	type said struct {
+		severity n8n.IssueSeverity
+		says     string
+	}
+	for name, tc := range map[string]struct {
+		date    string
+		want    []said
+		refused bool
+	}{
+		"within reach":              {date: at(now.Add(time.Hour))},
+		"with an offset":            {date: `"2026-12-23T09:00:00+07:00"`},
+		"7 days away":               {date: at(now.Add(7 * 24 * time.Hour))},
+		"an offset with no seconds": {date: `"2026-12-23T09:00+07:00"`, want: []said{{blocking, "cannot be read as a date"}}, refused: true},
+		"now":                       {date: at(now), want: []said{{blocking, "already passed"}}},
+		"past":                      {date: `"2020-01-01T00:00:00Z"`, want: []said{{blocking, "every run fails at this node before it asks"}}},
+		"past in UTC only":          {date: `"2026-12-22T15:30:00+07:00"`, want: []said{{blocking, "already passed"}}},
+		"past, with no offset":      {date: `"2020-01-01T00:00:00"`, want: []said{{lossy, "read as UTC here"}, {blocking, "already passed"}}},
+		"just past 7 days":          {date: at(now.Add(7*24*time.Hour + time.Second)), want: []said{{lossy, "more than 7 days away"}}},
+		"far off":                   {date: `"2027-03-08T09:00:00Z"`, want: []said{{lossy, "before 2027-03-01 09:00 UTC fails before it asks"}}},
+		"no date":                   {date: `"soon"`, want: []said{{blocking, `"soon", which cannot be read as a date`}}, refused: true},
+		"no kind of date":           {date: `true`, want: []said{{blocking, "cannot be read as a date"}}, refused: true},
+	} {
+		result := importFixture(t, respondWorkflow("1.2",
+			`{"message":"Hi","operation":"sendAndWait","options":{"limitWaitTime":{"values":{"limitType":"atSpecifiedTime","maxDateAndTime":`+tc.date+`}}}}`, ""))
+		var got []said
+		for _, issue := range result.Unsupported {
+			if issue.NodeName == respondName {
+				got = append(got, said{issue.Severity, issue.Reason})
+			}
+		}
+		matches := len(got) == len(tc.want)
+		for index := 0; matches && index < len(got); index++ {
+			matches = got[index].severity == tc.want[index].severity && strings.Contains(got[index].says, tc.want[index].says)
+		}
+		if !matches {
+			t.Errorf("%s: issues = %v, want %v", name, got, tc.want)
+		}
+		options, _ := respondNode(t, result).Parameters["options"].(map[string]any)
+		if carried := jsonOf(options); !strings.Contains(carried, `"maxDateAndTime":`+tc.date) {
+			t.Errorf("%s: options = %s, want the date as written", name, carried)
+		}
+		if err := compileRespondImport(t, result); (err != nil) != tc.refused {
+			t.Errorf("%s: Compile() error = %v, want refused %v", name, err, tc.refused)
+		}
 	}
 }
 

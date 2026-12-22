@@ -81,6 +81,26 @@ test('the embedded chat answers a question a run asks, with a token the host ref
 	expect((await hostEvents(page)).filter((event) => event.type === 'kilasflow:execution-started')).toHaveLength(1);
 });
 
+test('an answer after the limit of its question starts a new run, and the host hears of no failure', async ({ page, server, stub }) => {
+	const workflow = await createWorkflow(server.baseURL, askingChatWorkflowDocument('E2E Embed Ask Limit', 5));
+	const session = await createEmbedSession(server.baseURL, { workflowId: workflow.id, origin: stub.origin, actor: { id: 'user-ada' } });
+	const chat = await openEditor(page, { serverURL: server.baseURL, hostURL: stub.url('/host'), workflowId: workflow.id, session });
+
+	await chat.say('a shirt');
+	await expect(chat.answers).toHaveCount(1, { timeout: 30_000 });
+	await expect(chat.waiting).toBeVisible();
+	await expect(chat.waiting).toHaveCount(0, { timeout: 15_000 });
+
+	const refused = page.waitForResponse((response) => response.url().endsWith('/chat-reply'));
+	await chat.say('Large');
+	expect((await refused).status()).toBe(409);
+	await expect(chat.answers).toHaveCount(2, { timeout: 30_000 });
+	await expect(chat.answers.nth(1)).toContainText('Which size?');
+	const events = await hostEvents(page);
+	expect(events.filter((event) => event.type === 'kilasflow:execution-started')).toHaveLength(2);
+	expect(events.filter((event) => event.type === 'kilasflow:error')).toEqual([]);
+});
+
 test('Reset session tells the host that the waiting run ended', async ({ page, server, stub }) => {
 	const workflow = await createWorkflow(server.baseURL, askingChatWorkflowDocument('E2E Embed Reset'));
 	const session = await createEmbedSession(server.baseURL, { workflowId: workflow.id, origin: stub.origin, actor: { id: 'user-ada' } });

@@ -228,7 +228,7 @@ func runPackList(ctx *Context, args []string) error {
 		return err
 	}
 	flags, _ := ctx.VerbFlags.(*packTargetFlags)
-	target, _, err := packTarget(ctx, *flags)
+	target, warnings, err := packTarget(ctx, *flags)
 	if err != nil {
 		return err
 	}
@@ -236,6 +236,7 @@ func runPackList(ctx *Context, args []string) error {
 	if err != nil {
 		return packError(err)
 	}
+	listing.Warnings = append(listing.Warnings, warnings...)
 	names := make([]string, 0, len(listing.Packs))
 	for _, pack := range listing.Packs {
 		names = append(names, pack.Name)
@@ -369,7 +370,7 @@ func humanPackInstall(w io.Writer, data any) {
 		verdict = "nothing changed: this is what an install would do"
 	}
 	approval := report.ApprovedBy
-	if approval == nodepack.ChecksumName {
+	if report.SelfAttested {
 		approval = "nobody but the pack's own " + nodepack.ChecksumName + ", which proves the files belong together and not who made them " +
 			"(--sha256 holds it to the digest its author published)"
 	}
@@ -432,4 +433,5 @@ func humanPackList(w io.Writer, data any) {
 	if len(listing.Ignored) > 0 {
 		fmt.Fprintf(w, "ignored by the server: %s\n", plainText(strings.Join(listing.Ignored, ", ")))
 	}
+	printPackNotes(w, listing.Warnings, nil)
 }

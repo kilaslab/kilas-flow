@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/datetime"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -181,7 +182,7 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 				continue
 			}
 			if waits {
-				limit, limitIssues := respondToChatLimitToKilas(field, value)
+				limit, limitIssues := respondToChatLimitToKilas(field, value, importClock())
 				issues = append(issues, limitIssues...)
 				if limit != nil {
 					limited = true
@@ -245,6 +246,10 @@ func respondToChatToKilas(node Node) (map[string]any, []Unsupported) {
 // engine.MaxWaitTTL.
 const respondToChatMaxWait = 7 * 24 * time.Hour
 
+// importClock is when an import happens, which decides what is said of a limit
+// at a written time. A test sets it.
+var importClock = time.Now
+
 // respondToChatUnits are the units a wait limit is counted in.
 var respondToChatUnits = map[string]time.Duration{
 	"seconds": time.Second, "minutes": time.Minute, "hours": time.Hour, "days": 24 * time.Hour,
@@ -253,10 +258,12 @@ var respondToChatUnits = map[string]time.Duration{
 // respondToChatLimitToKilas carries the limit on a node that waits. nil is a
 // limit n8n did not read: one with no values.
 //
-// What this server's node would refuse is said: a limit past 7 days is cut to
-// 7 days, since the run then goes on as n8n's did, only sooner; one that
-// ends no wait is carried as written and blocks the save.
-func respondToChatLimitToKilas(field string, value any) (any, []Unsupported) {
+// What this server's node would refuse is said: an interval past 7 days is cut
+// to 7 days, since the run then goes on as n8n's did, only sooner; one that
+// ends no wait is carried as written and blocks the save. A specified time
+// means something only beside now: one already past, or further off than a
+// wait lasts, is carried as written with what a run does with it.
+func respondToChatLimitToKilas(field string, value any, now time.Time) (any, []Unsupported) {
 	limit, isMap := value.(map[string]any)
 	if !isMap {
 		if text, isText := value.(string); isText && strings.HasPrefix(text, "=") {
@@ -289,16 +296,10 @@ func respondToChatLimitToKilas(field string, value any) (any, []Unsupported) {
 		if date == nil || date == "" {
 			return refused("the limit on how long the node waits is at a specified time, with no time set")
 		}
-		if text, literal := date.(string); literal {
-			if _, err := time.Parse(time.RFC3339, text); err != nil {
-				return result, []Unsupported{{
-					Severity: SeverityLossy, Field: field,
-					Reason: fmt.Sprintf("the limit %s names no offset: n8n read it in the workflow's timezone, and it is read as UTC here. "+
-						"Write the offset, such as +07:00, to keep the moment", text),
-				}}
-			}
+		if expression.IsExpression(date) {
+			return result, nil
 		}
-		return result, nil
+		return result, respondToChatLimitTimeIssues(field, date, now)
 	default:
 		// An expression, or a type neither has.
 		return result, nil
@@ -326,6 +327,46 @@ func respondToChatLimitToKilas(field string, value any) (any, []Unsupported) {
 		}}
 	}
 	return result, nil
+}
+
+// respondToChatLimitTimeIssues says what this server makes of a limit at a
+// written time, read as the node reads it (nodes.waitLimit).
+func respondToChatLimitTimeIssues(field string, date any, now time.Time) []Unsupported {
+	until, err := datetime.Parse(date, time.UTC)
+	if err != nil {
+		return []Unsupported{{
+			Severity: SeverityBlocking, Field: field,
+			Reason: fmt.Sprintf("the limit on how long the node waits is at %q, which cannot be read as a date and time, "+
+				"so the limit was carried as written and the workflow cannot be saved until it is set, "+
+				"such as 2027-01-01T09:00:00+07:00", fmt.Sprint(date)),
+		}}
+	}
+	var issues []Unsupported
+	// A time that names its offset is the same moment wherever it is read.
+	elsewhere, _ := datetime.Parse(date, time.FixedZone("", 3600))
+	if !elsewhere.Equal(until) {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: field,
+			Reason: fmt.Sprintf("the limit %v names no offset: n8n read it in the workflow's timezone, and it is read as UTC here. "+
+				"Write the offset, such as +07:00, to keep the moment", date),
+		})
+	}
+	switch {
+	case !until.After(now):
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: field,
+			Reason: fmt.Sprintf("the limit %v has already passed. It was carried as written, and every run fails at this node "+
+				"before it asks: set a later time, or an interval", date),
+		})
+	case until.Sub(now) > respondToChatMaxWait:
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: field,
+			Reason: fmt.Sprintf("the limit %v is more than 7 days away, and a wait here lasts 7 days at most. It was carried as "+
+				"written, and a run that reaches this node before %s fails before it asks: set an earlier time, or an interval",
+				date, until.Add(-respondToChatMaxWait).UTC().Format("2006-01-02 15:04 UTC")),
+		})
+	}
+	return issues
 }
 
 // respondToChatOutputIssues reports where a Respond to Chat node's output

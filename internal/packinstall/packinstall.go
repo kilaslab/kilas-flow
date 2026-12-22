@@ -19,7 +19,7 @@ import (
 const (
 	lockName       = nodepack.WorkPrefix + "lock"
 	stagingPrefix  = nodepack.WorkPrefix + "staging-"
-	previousPrefix = nodepack.WorkPrefix + "previous-"
+	previousPrefix = nodepack.PreviousPrefix
 	removedPrefix  = nodepack.WorkPrefix + "removed-"
 )
 
@@ -94,6 +94,9 @@ type InstallReport struct {
 	// ApprovedBy says where the approved digest came from: "--sha256" or
 	// "pack.sha256".
 	ApprovedBy string `json:"approvedBy"`
+	// SelfAttested is true when nothing but the pack's own pack.sha256 vouched
+	// for the digest: the files belong together, and nobody said whose they are.
+	SelfAttested bool `json:"selfAttested"`
 	// Replaced is the pack that was there before, or nil.
 	Replaced *Previous `json:"replaced"`
 	// NoLongerServed is a node type and version the replaced pack served and
@@ -145,7 +148,7 @@ func Install(ctx context.Context, target Target, options InstallOptions) (*Insta
 	}
 
 	report := &InstallReport{
-		DryRun: options.DryRun, Dir: dir, ApprovedBy: approvedBy,
+		DryRun: options.DryRun, Dir: dir, ApprovedBy: approvedBy, SelfAttested: approvedBy == nodepack.ChecksumName,
 		Pack: describe(name, read.manifest, read.pack), NoLongerServed: []string{},
 		Skipped: append([]string{}, read.skipped...), Warnings: []string{}, NextSteps: []string{RestartNote},
 	}
@@ -333,6 +336,9 @@ type Listing struct {
 	// Ignored are entries a server passes over although somebody may take one
 	// for a pack: a symbolic link, a stray file, an unfinished install.
 	Ignored []string `json:"ignored"`
+	// Warnings are packs an interrupted replace left aside, which the server
+	// passes over too.
+	Warnings []string `json:"warnings"`
 }
 
 // List reads a packs directory and changes nothing. An absent directory holds
@@ -346,7 +352,7 @@ func List(ctx context.Context, target Target) (*Listing, error) {
 	if err != nil {
 		return nil, refuse(KindFailed, "%v", err)
 	}
-	listing := &Listing{Dir: dir, Loads: true, Packs: []Installed{}, Ignored: []string{}}
+	listing := &Listing{Dir: dir, Loads: true, Packs: []Installed{}, Ignored: []string{}, Warnings: []string{}}
 	loaded := map[string]bool{lockName: true}
 	for _, pack := range packs {
 		loaded[pack.Name] = true
@@ -365,6 +371,13 @@ func List(ctx context.Context, target Target) (*Listing, error) {
 		if !loaded[entry.Name()] {
 			listing.Ignored = append(listing.Ignored, entry.Name())
 		}
+	}
+	interrupted, err := nodepack.InterruptedReplaces(dir)
+	if err != nil {
+		listing.Warnings = append(listing.Warnings, err.Error())
+	}
+	for _, left := range interrupted {
+		listing.Warnings = append(listing.Warnings, left.String())
 	}
 	if _, err := boot(ctx, packs, target.VisibleTo); err != nil {
 		listing.Loads, listing.Problem = false, err.Error()

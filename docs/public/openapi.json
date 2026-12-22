@@ -3461,7 +3461,7 @@
             "type": "string"
           },
           "approvalUrl": {
-            "description": "The approval page, for a run waiting on an approval only",
+            "description": "The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key",
             "type": "string"
           },
           "cancellationRequestedAt": {
@@ -3520,6 +3520,7 @@
             "type": "string"
           },
           "resumeUrl": {
+            "description": "The link a call resumes a waiting run with. Absent for an embed session and a scoped API key",
             "type": "string"
           },
           "retryOf": {

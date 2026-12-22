@@ -1144,6 +1144,11 @@ server then warns at boot, and every node that needs a payload names
 this key and its environment variable instead of failing with a message
 nobody can act on.
 
+Every process of one installation shares it, and nothing else may: a
+server deletes files whose execution its own database does not have,
+so an installation with another database, a staging copy included,
+needs a directory of its own.
+
 ### binary.max_bytes
 
 - Type: `integer (bytes)`

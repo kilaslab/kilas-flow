@@ -65,7 +65,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   change something are not MCP tools. See the
   [Agent CLI](docs/src/content/docs/reference/cli.md#kilasflow-pack-install-uninstall-and-list).
   The pack loader now ignores directories whose name starts with
-  `.kilasflow-pack-`, which an unfinished install leaves.
+  `.kilasflow-pack-`, which an unfinished install leaves; `pack list` and the
+  startup log name a pack that an interrupted `--replace` left aside. The install
+  report's `selfAttested` says when only the pack's own `pack.sha256` vouched for
+  its digest, and `pack validate` shows control characters in a manifest as text.
 
 - **`datastore columns add` takes every column type,** with `--unique`,
   `--required`, `--default`, `--option`, `--references` and `--accept`.
@@ -93,7 +96,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   by default, with the `googleApi` service account the Google Sheets node uses,
   which gains an optional Region. Both batch to the model's limits with up to five
   requests at once, embed stored text and a search for their own purpose where
-  the model tells them apart, and send a throttled request again. An AWS key is
+  the model tells them apart, and send a throttled request again, a request for
+  Google's token included, 10 times at most. An AWS key is
   held to its own region's Bedrock and STS hosts (which
   `GET /api/v1/credential-types` spells in a new `defaultDomainPatterns`), and a region, model, project or
   location that is not one is refused before anything is sent. n8n's
@@ -103,16 +107,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   AWS or Google account.
 
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
   after 24 hours, and the visitor's next message starts a new run. It holds
   across a restart, on the public chat and in the canvas Chat panel, where a
   waiting run's `resumeAt` says when. The n8n importer carries it, sets a longer
-  one to 7 days and says so; export writes it back. The editor shows such a
+  one to 7 days and says so, and names a limit at a time that is already past,
+  too far off or unreadable; export writes it back. The editor shows such a
   single set of fields as controls rather than JSON, Notion's page filter
-  included. For every send and wait (Gmail and Telegram too), an amount an
-  expression gives as text now counts, and one that is no number is refused by
+  included. The chat remembers the session for as long as the question waits,
+  whether or not the visitor was still connected when it was asked. For every
+  send and wait (Gmail and Telegram too), an amount an expression gives as text
+  now counts, and one that is no number is refused by
   name. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#when-nobody-answers).
 
 - **The embedded editor's Chat panel answers a Respond to Chat question.** A node
@@ -121,6 +129,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `workflow:run` scope. Only a session with the `actor.id` that started the run
   may answer, so one end user never answers another's run, and the question
   stays open across token refreshes that keep the same actor. A session with no
+  actor is told so when the node would ask. A message sent after a question's
+  own limit starts a new run, and the host hears of that run and of no error.
+  Approvals, forms and webhook waits
+  stay closed to every embed session. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
   actor is told so when the node would ask. Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
@@ -1006,6 +1019,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   owner's published revision included; a tenant-wide agent token may use it
   only to list and read. The node reaches every workflow and execution of the
   workspace, and a run carries no caller of its own.
+
+- Scoped keys and embed sessions no longer receive a wait's resume links:
+  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them, and
+  keeps `resumeAt` and `waitingChatMessage`. The tenant's own key and a
+  signed-in member read the links as before.
 
 - An API endpoint with no authentication now counts a caller toward its *Rate
   Limit (per caller)* before the workspace's own webhook allowance is touched,

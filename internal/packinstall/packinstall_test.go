@@ -770,7 +770,14 @@ func TestAnInstallTidiesUpAfterAKilledOne(t *testing.T) {
 	if _, err := f.served(); err != nil {
 		t.Fatalf("an interrupted install stops the server: %v", err)
 	}
+	listing, err := List(context.Background(), f.target())
+	if err != nil || len(listing.Warnings) != 1 || !strings.Contains(listing.Warnings[0], `"acme"`) || !strings.Contains(listing.Warnings[0], "not installed") {
+		t.Errorf("List() = %+v, %v, want a warning that acme is missing", listing, err)
+	}
 	report := f.mustInstall(InstallOptions{Source: f.source("beta", requestPack(t, "pack.beta", nil))})
+	if listing, err = List(context.Background(), f.target()); err != nil || len(listing.Warnings) != 0 {
+		t.Errorf("List() after the next install = %+v, %v, want nothing left to warn about", listing, err)
+	}
 	if len(report.Warnings) != 1 || !strings.Contains(report.Warnings[0], `"acme"`) {
 		t.Errorf("Warnings = %v, want the restored pack named", report.Warnings)
 	}

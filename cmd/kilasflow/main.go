@@ -412,6 +412,7 @@ func run(args []string) error {
 		})); err != nil {
 		return fmt.Errorf("register the module pack executor: %w", err)
 	}
+	warnInterruptedPackReplaces(log, cfg.Packs.Dir)
 	if err := nodepack.LoadDir(nodepack.DirDeps{
 		Definitions: nodeRegistry, Routes: routes, Triggers: packTriggers,
 		Deliveries: webhookTriggers, Lifecycles: webhookLifecycles,
@@ -2127,6 +2128,19 @@ func startChatMemoryPruner(ctx context.Context, store *repository.GORMChatMemory
 			}
 		}
 	}()
+}
+
+// warnInterruptedPackReplaces says which packs an interrupted `kilasflow pack
+// install --replace` left aside. The loader passes over them, so without this
+// the server would start without a pack and say nothing.
+func warnInterruptedPackReplaces(log *slog.Logger, dir string) {
+	interrupted, err := nodepack.InterruptedReplaces(dir)
+	if err != nil {
+		log.Warn("what an interrupted pack install left in the packs directory could not be read", "dir", dir, "error", err)
+	}
+	for _, left := range interrupted {
+		log.Warn(left.String(), "pack", left.Pack, "installed", left.Live)
+	}
 }
 
 // databaseCeiling is the deployment's bound on what a SQL node's parameters

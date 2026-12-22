@@ -121,7 +121,7 @@ Fields of the `ExecutionResource` body:
 | `actorKeyId` | no | `string` | Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. |
 | `actorKind` | no | `string` | Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. |
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
-| `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
+| `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key |
 | `cancellationRequestedAt` | no | `string` | — |
 | `customData` | no | `object` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
@@ -135,7 +135,7 @@ Fields of the `ExecutionResource` body:
 | `output` | no |  | — |
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit |
-| `resumeUrl` | no | `string` | — |
+| `resumeUrl` | no | `string` | The link a call resumes a waiting run with. Absent for an embed session and a scoped API key |
 | `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |
@@ -445,7 +445,7 @@ Fields of the `ExecutionResource` body:
 | `actorKeyId` | no | `string` | Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. |
 | `actorKind` | no | `string` | Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. |
 | `actorLabel` | no | `string` | Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. |
-| `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only |
+| `approvalUrl` | no | `string` | The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key |
 | `cancellationRequestedAt` | no | `string` | — |
 | `customData` | no | `object` | Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. |
 | `destinationMode` | no | `string` | Whether a partial run executed its destination node (inclusive) or only the nodes before it (exclusive). |
@@ -459,7 +459,7 @@ Fields of the `ExecutionResource` body:
 | `output` | no |  | — |
 | `parentExecutionId` | no | `string` | The execution that called this one, for a sub-workflow run |
 | `resumeAt` | no | `string` | When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit |
-| `resumeUrl` | no | `string` | — |
+| `resumeUrl` | no | `string` | The link a call resumes a waiting run with. Absent for an embed session and a scoped API key |
 | `retryOf` | no | `string` | The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. |
 | `reusedExecutionId` | no | `string` | The earlier manual run whose node outputs a partial run was allowed to reuse. A node run with status reused was fed from it. |
 | `startedAt` | yes | `string` | — |

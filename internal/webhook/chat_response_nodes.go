@@ -111,13 +111,16 @@ func chatSessionKey(caller ChatCaller, sessionID string) string {
 // chatSessionWindow is how long a chat remembers a session's last run after
 // its last message: as long as a Respond to Chat node with no limit waits (the
 // engine's default wait), and an hour more for the run to get there. A longer
-// limit (options.limitWaitTime) is remembered through extendChatSession. Every message renews it, so the claim's expiry less this
+// limit (options.limitWaitTime) is remembered by the engine, which stretches
+// the claim as the run suspends (see repository.SuspendWaitParams), and by
+// extendChatSession. Every message renews it, so the claim's expiry less this
 // window is when the session's last message arrived.
-const chatSessionWindow = engine.DefaultApprovalTTL + time.Hour
+const chatSessionWindow = engine.DefaultApprovalTTL + engine.ChatSessionMargin
 
 // chatWaitMargin is how long past a Respond to Chat node's wait a session is
-// still remembered. The stream stretches the claim to the wait's end plus this
-// margin on every chat pause it sees (see extendChatSession); with the default
+// still remembered. The engine, as the run suspends, and the stream, on every
+// chat pause it sees (see extendChatSession), stretch the claim to the wait's
+// end plus this margin; with the default
 // wait that is always later than the window the last message renewed the
 // claim for, by however long the run took to pause, so the stretch is the
 // rule rather than the exception. It is chatSessionWindow less the default
@@ -623,8 +626,10 @@ func (handler *Handler) chatMessagesSince(ctx context.Context, tenant repository
 
 // extendChatSession keeps the session remembered until at least until, while
 // its claim still names executionID: a run that pauses on a wait outlasting
-// the claim stays resumable for as long as it waits. The stream calls it on
-// every chat pause it sees, with the wait's end plus chatWaitMargin, which
+// the claim stays resumable for as long as it waits. The engine does the same
+// as the run suspends; a run that got there before the chat had pointed the
+// claim at it is what this is for. The stream calls it on every chat pause it
+// sees, and once more as it ends without one (see keepChatSessionLeft), with the wait's end plus chatWaitMargin, which
 // with the default wait outlasts the claim whenever the run took any time to
 // pause; the store only ever lengthens the claim. It has an accept step's
 // time of its own, and a store that cannot extend keeps the claim as it is.
@@ -641,11 +646,38 @@ func (handler *Handler) extendChatSession(r *http.Request, binding repository.We
 	}
 }
 
+// keepChatSessionLeft keeps the session for a wait the stream did not see,
+// because the visitor left or the chat timeout passed first. It runs after the
+// claim names the run, and the engine stretches a claim that already does, so
+// whichever of the two came last keeps it.
+func (handler *Handler) keepChatSessionLeft(r *http.Request, binding repository.WebhookBinding, tenant repository.TenantScope, key, executionID string) {
+	resumer, ok := handler.runner.(ChatResumer)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
+	wait, err := resumer.ActiveWait(ctx, tenant, executionID)
+	if err != nil || wait.Mode != engine.WaitModeChat {
+		return
+	}
+	handler.extendChatSession(r, binding, key, executionID, wait.ExpiresAt.Add(chatWaitMargin))
+}
+
 // streamChatResponders follows a run of a chat answered by Respond to Chat
 // nodes and streams its messages, until it finishes or pauses on the chat.
 // Each message is sent once, whichever read found it first. key is the
 // session's claim, kept for as long as a wait the run pauses on lasts.
 func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, key string, record execution.Record, since int) {
+	tenant := repository.TenantScope{ID: binding.TenantID}
+	// settled is set once the run ended or its question was seen: a stream
+	// that ends before either still has the session to keep.
+	settled := false
+	defer func() {
+		if !settled {
+			handler.keepChatSessionLeft(r, binding, tenant, key, record.ID)
+		}
+	}()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -671,7 +703,6 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 	}
 
 	ctx := r.Context()
-	tenant := repository.TenantScope{ID: binding.TenantID}
 	timeout := handler.limits.ChatTimeout
 	if timeout <= 0 {
 		timeout = defaultChatTimeout
@@ -710,6 +741,7 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 		}
 		switch {
 		case terminal(status):
+			settled = true
 			finished, err := handler.runner.Get(ctx, tenant, record.ID)
 			if err != nil {
 				chunks.fail(binding.NodeID, "Error in workflow")
@@ -750,6 +782,7 @@ func (handler *Handler) streamChatResponders(w http.ResponseWriter, r, released 
 				chunks.fail(wait.NodeID, "Error in workflow")
 				return
 			}
+			settled = true
 			handler.extendChatSession(r, binding, key, record.ID, wait.ExpiresAt.Add(chatWaitMargin))
 			messages, err := handler.chatMessagesSince(ctx, tenant, record.ID, since)
 			if err != nil {

@@ -52,3 +52,7 @@ Option 2, without a pending scope: the server mints the execution's ID, stores t
 - **Split roles.** `binary.root` must now be shared for chats with uploads. It already had to be for downloads and file answers.
 
 Evidence: `internal/webhook/chat_files_record_test.go` reads every row of every table on SQLite and PostgreSQL and finds neither the contents nor their base64 while a run is queued, waiting, resumed, cancelled in the queue, taken over by another worker, finished and retried. There is no in-memory execution store in this repository to test. On the built binary with SQLite, the database file and its WAL held no trace of an uploaded file, and its bytes were gone from `binary.root` once the execution was deleted.
+
+# Follow-up (2026-12-22)
+
+`binary.root` must not be shared between installations with different databases: the sweep would take the other's marks for orphans. This is documented (Deploy for SaaS, Chat Trigger, the setting itself) and not enforced. No identity of a database is stored today, one would need a migration, and a staging copy restored from production would carry the same identity, which is the likeliest way to share the directory by mistake.

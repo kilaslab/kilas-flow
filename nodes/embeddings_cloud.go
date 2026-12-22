@@ -127,7 +127,7 @@ func bedrockEmbeddingsParameters() []node.PropertyDefinition {
 				{
 					Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
 					TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
-					Description: "How many more times a throttled or failed request is sent.",
+					Description: "How many more times a throttled or failed request is sent, 10 at most.",
 				},
 				{
 					Key: ModelOptionTimeout, Label: "Timeout", Kind: node.PropertyNumber, Default: float64(60000),

@@ -17,7 +17,7 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | `output` | what the run produced, keyed as the engine recorded it |
 | `error` | a structured `{code, message}` object, present on a failed run |
 | `nodeRuns[]` | one entry per node invocation, in execution order |
-| `resumeUrl` / `approvalUrl` | present only while `status` is `waiting`; the machine link and the human page that end the suspension |
+| `resumeUrl` / `approvalUrl` | present only while `status` is `waiting`; the machine link and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
 
 Redaction runs on the way out (and on the way into storage for node runs), so a
 credential-shaped value appears as `[redacted]`: a visible marker rather than an

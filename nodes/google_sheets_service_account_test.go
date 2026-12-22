@@ -71,6 +71,10 @@ type fakeGoogleToken struct {
 	mu     sync.Mutex
 	claims []map[string]any
 	refuse string // when set, every exchange is refused with this error
+	// asked counts the requests, and fail answers one in the endpoint's place
+	// when it returns true.
+	asked int
+	fail  func(asked int, w http.ResponseWriter) bool
 }
 
 func newFakeGoogleToken(t *testing.T) *fakeGoogleToken {
@@ -84,6 +88,10 @@ func newFakeGoogleToken(t *testing.T) *fakeGoogleToken {
 func (fake *fakeGoogleToken) serve(w http.ResponseWriter, r *http.Request) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
+	fake.asked++
+	if fake.fail != nil && fake.fail(fake.asked, w) {
+		return
+	}
 	if err := r.ParseForm(); err != nil || r.Method != http.MethodPost {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return

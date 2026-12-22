@@ -966,9 +966,10 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 		if linker, ok := handler.controller.(waitingLinker); ok {
 			if links, found := linker.WaitingLinks(ctx, handler.tenants.Resolve(ctx), record.ID); found {
 				// Either link answers the wait for whoever holds it, with no
-				// session behind the call, and an embed session may answer
-				// none (see the /resume arm of the authority gate).
-				if _, embedded := middleware.EmbedSessionFrom(ctx); !embedded {
+				// session or key behind the call, and an embed session or a
+				// scoped key may answer none (see the /resume arm of the
+				// authority gate).
+				if _, _, _, confined := confinedCaller(ctx); !confined {
 					resource.ResumeURL = links.ResumeURL
 					resource.ApprovalURL = links.ApprovalURL
 				}

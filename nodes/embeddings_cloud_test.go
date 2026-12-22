@@ -484,6 +484,10 @@ func TestAThrottledBedrockCallIsSignedAgainAndSentAgain(t *testing.T) {
 	if err := run(cloud, map[string]any{"maxRetries": float64(0)}); err == nil || len(cloud.recorded()) != 1 {
 		t.Errorf("no retries allowed: %v after %d requests, want the first refusal", err, len(cloud.recorded()))
 	}
+	cloud = throttle(100)
+	if err := run(cloud, map[string]any{"maxRetries": float64(1_000_000)}); err == nil || len(cloud.recorded()) != 11 {
+		t.Errorf("a million retries: %v after %d requests, want the refusal after the 10 followed", err, len(cloud.recorded()))
+	}
 }
 
 // One failure stops the batches still waiting, and is what is reported; a
@@ -690,6 +694,64 @@ func TestVertexEmbedsWithATokenMintedFromTheServiceAccount(t *testing.T) {
 	}
 	if claims[0]["iss"] != serviceAccountEmail || claims[0]["scope"] != credentials.GoogleCloudPlatformScope || claims[0]["sub"] != nil {
 		t.Errorf("claims = %v, want the account itself and the Cloud scope", claims[0])
+	}
+}
+
+// The token endpoint gets the chances predict has: a throttle, a server error
+// and a broken connection are asked again as the endpoint paces it, and a
+// refusal of the account is not.
+func TestVertexAsksForItsTokenAgainAfterAPassingFailure(t *testing.T) {
+	t.Parallel()
+	status := func(code int, retryAfter string) func(w http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			if retryAfter != "" {
+				w.Header().Set("Retry-After", retryAfter)
+			}
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(`{"error":"backend","error_description":"Try again."}`))
+		}
+	}
+	hangUp := func(http.ResponseWriter) { panic(http.ErrAbortHandler) }
+	for name, test := range map[string]struct {
+		fail     func(w http.ResponseWriter)
+		times    int
+		asked    int
+		wantErr  string
+		wantWait time.Duration
+	}{
+		"throttled":        {fail: status(http.StatusTooManyRequests, "3"), times: 2, asked: 3, wantWait: 3 * time.Second},
+		"unavailable":      {fail: status(http.StatusServiceUnavailable, ""), times: 2, asked: 3},
+		"cut off":          {fail: hangUp, times: 2, asked: 3},
+		"down throughout":  {fail: status(http.StatusServiceUnavailable, ""), times: 9, asked: 3, wantErr: "status 503"},
+		"an unknown robot": {fail: status(http.StatusUnauthorized, ""), times: 1, asked: 1, wantErr: "status 401"},
+	} {
+		vertex := newFakeVertex(t)
+		vertex.google.fail = func(asked int, w http.ResponseWriter) bool {
+			if asked > test.times {
+				return false
+			}
+			test.fail(w)
+			return true
+		}
+		var waits []time.Duration
+		executor := vertex.executor().WithClockForTest(time.Now, func(_ context.Context, wait time.Duration) error {
+			waits = append(waits, wait)
+			return nil
+		})
+		_, err := executor.EmbedFromDescriptor(context.Background(), "E", vertexDescriptor(t, map[string]any{}),
+			engine.Request{Credentials: resolverFor("googleApi", vertexFields(t))}, []string{"text 0"})
+		if test.wantErr == "" && err != nil || test.wantErr != "" && (err == nil || !strings.Contains(err.Error(), test.wantErr)) {
+			t.Errorf("%s: error = %v, want %q", name, err, test.wantErr)
+		}
+		vertex.google.mu.Lock()
+		asked := vertex.google.asked
+		vertex.google.mu.Unlock()
+		if asked != test.asked || len(waits) != test.asked-1 {
+			t.Errorf("%s: asked for a token %d times after waits of %v, want %d times", name, asked, waits, test.asked)
+		}
+		if test.wantWait > 0 && len(waits) > 0 && waits[0] != test.wantWait {
+			t.Errorf("%s: waited %v, want the %v asked", name, waits[0], test.wantWait)
+		}
 	}
 }
 

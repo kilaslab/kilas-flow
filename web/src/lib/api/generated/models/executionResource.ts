@@ -21,7 +21,7 @@ export interface ExecutionResource {
   actorKind?: ExecutionResourceActorKind;
   /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
-  /** The approval page, for a run waiting on an approval only */
+  /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;
   cancellationRequestedAt?: string;
   /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved. */
@@ -43,6 +43,7 @@ export interface ExecutionResource {
   parentExecutionId?: string;
   /** When a waiting run resumes on its own: a timer wait, or a chat question whose wait has a limit */
   resumeAt?: string;
+  /** The link a call resumes a waiting run with. Absent for an embed session and a scoped API key */
   resumeUrl?: string;
   /** The execution this one retries. The identifier is kept after that execution is deleted, so it may name a run that no longer exists. */
   retryOf?: string;
