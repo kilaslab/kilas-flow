@@ -65,6 +65,8 @@
         "kilasflow credential get",
         "kilasflow credential list",
         "kilasflow credential test",
+        "kilasflow credential test-payload",
+        "kilasflow credential types",
         "kilasflow credential update",
         "kilasflow workflow get"
       ],
@@ -106,9 +108,14 @@
         "kilasflow datastore columns add",
         "kilasflow datastore columns drop",
         "kilasflow datastore columns rename",
+        "kilasflow datastore columns unique",
         "kilasflow datastore create",
         "kilasflow datastore delete",
+        "kilasflow datastore endpoint-workflow",
         "kilasflow datastore export",
+        "kilasflow datastore files clear",
+        "kilasflow datastore files download",
+        "kilasflow datastore files upload",
         "kilasflow datastore get",
         "kilasflow datastore list",
         "kilasflow datastore rename",
@@ -117,12 +124,15 @@
       "operations": [
         "add-datastore-column",
         "clear-datastore",
+        "clear-datastore-file",
         "create-datastore",
         "delete-datastore",
         "delete-datastore-column",
         "delete-datastore-rows",
+        "download-datastore-file",
         "export-datastore-rows",
         "get-datastore",
+        "get-datastore-endpoint-workflow",
         "get-datastore-row",
         "import-datastore-rows",
         "increment-datastore-rows",
@@ -133,6 +143,7 @@
         "rename-datastore-column",
         "set-datastore-column-unique",
         "update-datastore-rows",
+        "upload-datastore-file",
         "upsert-datastore-row"
       ],
       "nodes": [
@@ -159,7 +170,9 @@
       "commands": [
         "kilasflow api",
         "kilasflow context",
+        "kilasflow exec binary",
         "kilasflow exec cancel",
+        "kilasflow exec document",
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow exec tail",
@@ -172,6 +185,8 @@
       "operations": [
         "cancel-execution",
         "get-execution",
+        "get-execution-binary",
+        "get-execution-document",
         "get-workflow",
         "get-workflow-version",
         "list-executions",
@@ -279,18 +294,26 @@
       "description": "Use when a node parameter must read or transform a value from the data flowing through a workflow, or when an expression was refused, resolved to null, or read a field from the wrong item. Triggers on \"{{ }}\", \"$json\", \"$node\", \"$now\", Luxon, \"expression error\".",
       "path": "skills/kilasflow-expressions/SKILL.md",
       "commands": [
-        "kilasflow api",
         "kilasflow exec get",
         "kilasflow exec trace",
         "kilasflow node describe",
-        "kilasflow run"
+        "kilasflow node grammar",
+        "kilasflow run",
+        "kilasflow variable create",
+        "kilasflow variable delete",
+        "kilasflow variable list",
+        "kilasflow variable update"
       ],
       "operations": [
+        "create-variable",
+        "delete-variable",
         "get-execution",
         "get-expression-grammar",
         "list-node-types",
+        "list-variables",
         "run-workflow",
-        "stream-execution-events"
+        "stream-execution-events",
+        "update-variable"
       ],
       "nodes": [
         "kilasflow.code",
@@ -364,6 +387,7 @@
       "path": "skills/kilasflow-import-export/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow workflow convert",
         "kilasflow workflow diagnostics",
         "kilasflow workflow export",
         "kilasflow workflow get",
@@ -371,6 +395,7 @@
         "kilasflow workflow versions"
       ],
       "operations": [
+        "convert-workflow-fragment",
         "export-workflow",
         "get-workflow",
         "import-workflow",
@@ -401,8 +426,10 @@
       "commands": [
         "kilasflow api",
         "kilasflow node describe",
+        "kilasflow node icon",
         "kilasflow node list",
         "kilasflow node options",
+        "kilasflow node schema",
         "kilasflow run",
         "kilasflow workflow get"
       ],
@@ -502,6 +529,7 @@
       "path": "skills/kilasflow-triggers/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow event publish",
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
@@ -520,6 +548,7 @@
         "list-schedules",
         "list-workflow-publish-events",
         "list-workflow-webhooks",
+        "publish-event",
         "run-workflow"
       ],
       "nodes": [
@@ -555,6 +584,7 @@
         "kilasflow exec list",
         "kilasflow run",
         "kilasflow workflow activate",
+        "kilasflow workflow contract",
         "kilasflow workflow create",
         "kilasflow workflow deactivate",
         "kilasflow workflow delete",
@@ -565,6 +595,8 @@
         "kilasflow workflow get-version",
         "kilasflow workflow list",
         "kilasflow workflow publish-events",
+        "kilasflow workflow run-draft",
+        "kilasflow workflow set-metadata",
         "kilasflow workflow validate",
         "kilasflow workflow versions"
       ],
@@ -574,6 +606,7 @@
         "deactivate-workflow",
         "export-workflow",
         "get-workflow",
+        "get-workflow-contract",
         "get-workflow-version",
         "import-workflow",
         "list-workflow-publish-events",
@@ -581,6 +614,8 @@
         "list-workflows",
         "restore-workflow-version",
         "run-workflow",
+        "run-workflow-draft",
+        "set-workflow-metadata",
         "update-workflow",
         "workflow-diagnostics"
       ],

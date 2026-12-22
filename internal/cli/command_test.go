@@ -266,6 +266,30 @@ func TestPhaseOneCommandTree(t *testing.T) {
 		"skills check":             "",
 		"skills export":            "",
 		"mcp serve":                "",
+
+		// The verbs over the operations only `api` used to reach.
+		"workflow run-draft":          "run-workflow-draft",
+		"workflow convert":            "convert-workflow-fragment",
+		"workflow contract":           "get-workflow-contract",
+		"workflow set-metadata":       "set-workflow-metadata",
+		"exec document":               "get-execution-document",
+		"exec binary":                 "get-execution-binary",
+		"exec chat-reply":             "reply-to-execution-chat",
+		"event publish":               "publish-event",
+		"node schema":                 "load-node-property-schema",
+		"node icon":                   "get-node-icon",
+		"node grammar":                "get-expression-grammar",
+		"credential types":            "list-credential-types",
+		"credential test-payload":     "test-credential-payload",
+		"datastore columns unique":    "set-datastore-column-unique",
+		"datastore endpoint-workflow": "get-datastore-endpoint-workflow",
+		"datastore files upload":      "upload-datastore-file",
+		"datastore files download":    "download-datastore-file",
+		"datastore files clear":       "clear-datastore-file",
+		"variable list":               "list-variables",
+		"variable create":             "create-variable",
+		"variable update":             "update-variable",
+		"variable delete":             "delete-variable",
 	}
 
 	// local are the verbs whose Operation names no API call: they either need

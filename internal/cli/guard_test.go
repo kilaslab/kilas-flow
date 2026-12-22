@@ -319,6 +319,26 @@ func guardedInvocations(t *testing.T) map[string]guardedInvocation {
 			operation: "delete-datastore-column", args: []string{"ds_1", "note"},
 			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/columns/note",
 		},
+		"datastore columns unique": {
+			operation: "set-datastore-column-unique", args: []string{"ds_1", "note", "--unique", "true"},
+			method: http.MethodPut, path: apiPrefix + "/datastores/ds_1/columns/note/unique",
+		},
+		"datastore files clear": {
+			operation: "clear-datastore-file", args: []string{"ds_1", "7", "invoice"},
+			method: http.MethodDelete, path: apiPrefix + "/datastores/ds_1/rows/7/files/invoice",
+		},
+		"variable create": {
+			operation: "create-variable", args: []string{"REGION", "--value", "jakarta"},
+			method: http.MethodPost, path: apiPrefix + "/variables",
+		},
+		"variable update": {
+			operation: "update-variable", args: []string{"var_1", "--key", "REGION", "--value", "bandung"},
+			method: http.MethodPut, path: apiPrefix + "/variables/var_1",
+		},
+		"variable delete": {
+			operation: "delete-variable", args: []string{"var_1"},
+			method: http.MethodDelete, path: apiPrefix + "/variables/var_1",
+		},
 		"tenant delete": {
 			operation: "delete-tenant", args: []string{"acme"},
 			method: http.MethodDelete, path: apiPrefix + "/tenants/acme",
@@ -463,6 +483,9 @@ func TestGuardedVerbRefusesAScopedTokenEvenWithYes(t *testing.T) {
 	guarded := guardedRegistryVerbs(t, want)
 
 	for _, path := range sortedGuardedPaths(want) {
+		if guarded[path].ConsentOnly {
+			continue // TestAConsentOnlyVerbLetsAScopedTokenThrough
+		}
 		invocation := want[path]
 
 		t.Run(path, func(t *testing.T) {

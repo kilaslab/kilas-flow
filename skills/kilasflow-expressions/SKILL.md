@@ -3,13 +3,21 @@ name: kilasflow-expressions
 description: Use when a node parameter must read or transform a value from the data flowing through a workflow, or when an expression was refused, resolved to null, or read a field from the wrong item. Triggers on "{{ }}", "$json", "$node", "$now", Luxon, "expression error".
 kilasflow_skills_version: 1
 kilasflow_commands:
-  - kilasflow api
   - kilasflow node describe
+  - kilasflow node grammar
+  - kilasflow variable list
+  - kilasflow variable create
+  - kilasflow variable update
+  - kilasflow variable delete
   - kilasflow run
   - kilasflow exec get
   - kilasflow exec trace
 kilasflow_operations:
   - get-expression-grammar
+  - list-variables
+  - create-variable
+  - update-variable
+  - delete-variable
   - list-node-types
   - run-workflow
   - get-execution
@@ -34,7 +42,7 @@ kilasflow_not_shipped: []
 
 ## Non-negotiables
 
-1. The allowlist is the server's, not yours. A body must begin with a root on a fixed list, and every call resolves against a closed set of names. Read the live list with `kilasflow api get-expression-grammar` (`get-expression-grammar`) before writing a root or a function you have not seen served: a name recalled from another tool resolves to nothing here.
+1. The allowlist is the server's, not yours. A body must begin with a root on a fixed list, and every call resolves against a closed set of names. Read the live list with `kilasflow node grammar` (`get-expression-grammar`) before writing a root or a function you have not seen served: a name recalled from another tool resolves to nothing here.
 2. A parameter is evaluated only when it carries the marker: `{"mode": "expression", "value": "{{ … }}"}`. A plain string containing `{{ }}` is still data. n8n's leading `=` is translated by the importer and never reaches the evaluator.
 3. Prove an expression before you trust it. `get-expression-grammar` returns the surface rather than a value, so evaluate against a finished run instead: `kilasflow debug eval --execution <executionId> --node <nodeId> '<expression>'` (`eval-expression`) reads the node's stored trace, and a fresh `kilasflow run <workflowId> --wait` (`run-workflow`) produces one to read.
 4. `$env` is not the process environment and an expression is not where a secret goes: `$env` reaches only variables exported as `KILASFLOW_WORKFLOW_ENV_*`, and a credential is attached to a node by id.
@@ -43,6 +51,7 @@ kilasflow_not_shipped: []
 
 - Start from the validated example: `kilasflow skills show kilasflow-expressions --reference EXAMPLE.md` computes values in two Set nodes, reads one node from the next by name, and keeps a plain `{{ }}` string as text.
 - Read the parameter you are about to fill: `kilasflow node describe <type>` (`list-node-types`) prints the keys, their kinds and which of them accept a value. The body of an expression parameter may mix literal text with `{{ }}` placeholders.
+- A value many workflows share is a variable, read as `$vars.KEY`: `kilasflow variable list` (`list-variables`) prints them, and `kilasflow variable create <key> --value <text> --yes` (`create-variable`), `kilasflow variable update <variableId> --value <text> --yes` (`update-variable`) and `kilasflow variable delete <variableId> --yes` (`delete-variable`) change what every workflow reads from its next run on. It is stored as plain text, so never a secret.
 - The current item is `$json`: `{{ $json.email }}`. A path that does not exist resolves to undefined — null on its own, nothing when mixed with text — while a structural mistake names the path and fails the node (docs: reference/expression-grammar).
 - An earlier node's corresponding item is `$node["Name"].json.field`: the paired item when the runtime recorded lineage, otherwise the item at the same position, and never the first item.
 - A node's whole output is reached through `$('Name')`: `.first()`, `.last()`, `.all()` and `.params` answer for a node that has produced output in this run, while `$('Name').item` is the single paired item and refuses with a reason when that node emitted several or lost provenance (docs: concepts/items-and-lineage).

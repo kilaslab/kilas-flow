@@ -120,12 +120,12 @@ func datastoreVerbs() []Verb {
 			Path:      "datastore columns add",
 			Example:   `kilasflow datastore columns add "$DATASTORE_ID" note --type string --yes`,
 			Operation: "add-datastore-column",
-			Summary:   "append one column to a data table (`<datastoreId> <name> --type <type>`, guarded)",
+			Summary:   "append one column to a data table (`<datastoreId> <name> --type <type>`; `--unique`, `--required`, `--default`, `--option`, `--references` and `--accept` describe it, guarded)",
 			Args:      []Arg{arg("datastore id"), arg("column name")},
 			Guarded:   true,
 			Refusal:   "changes a data table's schema",
 			Flags:     registerDatastoreColumnFlags,
-			Choices:   map[string]Choice{"type": choice("string", "number", "boolean", "date")},
+			Choices:   map[string]Choice{"type": choice(datastoreColumnTypes...)},
 			Run:       runDatastoreColumnAdd,
 			Human:     humanDatastoreColumn,
 		},
@@ -288,17 +288,54 @@ func humanDatastoreResource(w io.Writer, data any) {
 	})
 }
 
-// datastoreColumnFlags carry the type of the column being added.
+// datastoreColumnTypes are the column types the API takes, held to the engine's
+// own list by TestMCPClosedSetsAreEnums.
+var datastoreColumnTypes = []string{
+	"string", "number", "integer", "decimal", "boolean", "date", "dateOnly", "options", "json", "reference", "file",
+}
+
+// datastoreColumnFlags describe the column being added.
 type datastoreColumnFlags struct {
-	columnType string
+	columnType   string
+	unique       bool
+	required     bool
+	defaultValue string
+	options      *textFlags
+	references   string
+	accept       *textFlags
+}
+
+// textFlags collects a repeatable flag's values in the order they were given.
+type textFlags struct{ values []string }
+
+// String renders the flag as it would be written on a command line.
+func (t *textFlags) String() string {
+	if t == nil {
+		return ""
+	}
+
+	return strings.Join(t.values, ",")
+}
+
+// Set records one value.
+func (t *textFlags) Set(value string) error {
+	t.values = append(t.values, value)
+
+	return nil
 }
 
 // registerDatastoreColumnFlags attaches --type. It has no default: the API's
 // column types are a closed set the server validates, and a CLI that guessed one
 // would be choosing the type of a column the caller is about to fill.
 func registerDatastoreColumnFlags(fs *flag.FlagSet) any {
-	flags := &datastoreColumnFlags{}
-	fs.StringVar(&flags.columnType, "type", "", "column type: string, number, boolean or date")
+	flags := &datastoreColumnFlags{options: &textFlags{}, accept: &textFlags{}}
+	fs.StringVar(&flags.columnType, "type", "", "column type: "+strings.Join(datastoreColumnTypes, ", ")+" (required)")
+	fs.BoolVar(&flags.unique, "unique", false, "refuse a second row with the same value; not for boolean or json columns")
+	fs.BoolVar(&flags.required, "required", false, "every row must hold a value; a table that has rows also needs --default")
+	fs.StringVar(&flags.defaultValue, "default", "", "value a row takes when it gives none, as JSON; text that is not JSON is sent as a string")
+	fs.Var(flags.options, "option", "one allowed value of an options column (repeatable)")
+	fs.StringVar(&flags.references, "references", "", "id of the data table a reference column points into")
+	fs.Var(flags.accept, "accept", "a media type a file column accepts, such as application/pdf or image/* (repeatable); none accepts any")
 
 	return flags
 }
@@ -314,6 +351,29 @@ type datastoreNameBody struct {
 type datastoreColumnBody struct {
 	Name string `json:"name"`
 	Type string `json:"type,omitempty"`
+}
+
+// datastoreColumnInput is a column being added: its name and type, and what
+// else the API lets a new column say.
+type datastoreColumnInput struct {
+	datastoreColumnBody
+	Unique     bool            `json:"unique,omitempty"`
+	Required   bool            `json:"required,omitempty"`
+	Default    json.RawMessage `json:"default,omitempty"`
+	Options    []string        `json:"options,omitempty"`
+	References string          `json:"references,omitempty"`
+	Accept     []string        `json:"accept,omitempty"`
+}
+
+// jsonOrString is a flag's value as JSON: itself when it is JSON, and a JSON
+// string otherwise, which is how the API reads a filter value in a query.
+func jsonOrString(value string) json.RawMessage {
+	if json.Valid([]byte(value)) {
+		return json.RawMessage(value)
+	}
+	encoded, _ := json.Marshal(value)
+
+	return encoded
 }
 
 // runDatastoreCreate creates an empty data table.
@@ -407,10 +467,21 @@ func runDatastoreColumnAdd(ctx *Context, args []string) error {
 		return usageError("the datastore columns add verb was registered without its flags")
 	}
 	if strings.TrimSpace(flags.columnType) == "" {
-		return usageError("no column type: pass --type string|number|boolean|date")
+		return usageError("no column type: pass --type %s", strings.Join(datastoreColumnTypes, "|"))
 	}
 
-	body, err := json.Marshal(datastoreColumnBody{Name: name, Type: flags.columnType})
+	column := datastoreColumnInput{
+		datastoreColumnBody: datastoreColumnBody{Name: name, Type: flags.columnType},
+		Unique:              flags.unique,
+		Required:            flags.required,
+		Options:             flags.options.values,
+		References:          strings.TrimSpace(flags.references),
+		Accept:              flags.accept.values,
+	}
+	if ctx.Flags.wasProvided("default") {
+		column.Default = jsonOrString(flags.defaultValue)
+	}
+	body, err := json.Marshal(column)
 	if err != nil {
 		return err
 	}

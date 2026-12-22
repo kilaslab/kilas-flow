@@ -4,6 +4,7 @@ description: Use when a workflow has to be started by something other than you â
 kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow run
+  - kilasflow event publish
   - kilasflow schedule list
   - kilasflow workflow activate
   - kilasflow workflow deactivate
@@ -14,6 +15,7 @@ kilasflow_commands:
   - kilasflow api
 kilasflow_operations:
   - run-workflow
+  - publish-event
   - list-schedules
   - get-workflow
   - list-workflow-publish-events
@@ -62,6 +64,7 @@ kilasflow_not_shipped:
 - Start one yourself with `kilasflow run <workflowId>` (`run-workflow`): `--input` or `--input-file` for the item, `--trigger <nodeId>` to start from one trigger only, `--wait` to follow it and exit non-zero on a failed run (`--poll` sets the read-back interval; the global `--timeout` is the wait deadline, five minutes when you name none). A workflow that declares several triggers otherwise fires all of them with the same item.
 - A trigger node it cannot start from is refused, not ignored: the answer is 422 with the node named, and `/triggerNodeId` as the path â€” a disabled node, a node this workflow does not have, or a node something feeds into.
 - Schedules are rows that activation keeps in step with the document. Read them with `kilasflow schedule list` (`list-schedules`, `--limit` and `--cursor`) and look at `cron`, `active` and `nextRunAt`. A schedule finer than the 15-second tick fires once per tick, not more often.
+- Start every workflow that listens for something that happened in your own system with one call: `kilasflow event publish <type> --payload '<json>'` (`publish-event`) runs the active revision of each workflow whose event trigger lists the type, and answers which ran. Add `--idempotency-key <key>` or `--event-id <id>` so a retry starts nothing twice.
 - The publish trail is a read: `kilasflow workflow publish-events <workflowId>` (`list-workflow-publish-events`) records `published`, `unpublished` and `restored` with the actor and the reason. Activation writes one; deactivation writes the version that stopped serving.
 - Confirm a delivery became a run with `kilasflow exec list --workflow <workflowId> --trigger webhook` (`list-executions`, `--status` is repeatable) and read the record with `kilasflow exec get <executionId>` (`get-execution`).
 - Turning a workflow on is a guarded verb: `kilasflow workflow activate <workflowId> --yes` (`activate-workflow`) publishes the endpoint and exits 3 with `confirmation_required` without `--yes`, which is passed only on the user's explicit instruction. `kilasflow workflow deactivate <workflowId> --yes` (`deactivate-workflow`, idempotent, retains the pinned revision) turns it off. Activation's answer carries `notices[]`, one per trigger that still needs you to paste a URL somewhere.

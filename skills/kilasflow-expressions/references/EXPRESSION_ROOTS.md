@@ -150,5 +150,5 @@ root or callable surfaces as a failed node run — `node.failed` with a
 
 The grammar and the item model are documented beside the product (docs:
 reference/expression-grammar, concepts/expressions, concepts/items-and-lineage).
-`kilasflow api get-expression-grammar` is the live list for the instance in front
+`kilasflow node grammar` is the live list for the instance in front
 of you.

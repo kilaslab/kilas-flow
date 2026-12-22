@@ -25,7 +25,7 @@ into a chat; a skill, a document and a command line never carry it.
 
 - `name` is the display name; `type` is a credential type id and is immutable
   after creation; `fields` holds the type's fields as strings. The types and
-  their fields are served: `kilasflow api list-credential-types` prints every
+  their fields are served: `kilasflow credential types` prints every
   type with each field's `key`, whether it is `required` and whether it is
   `secret`.
 - `allowedDomains` scopes where the credential may be sent. A generic HTTP type is

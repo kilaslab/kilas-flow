@@ -23,11 +23,7 @@ import (
 // context. The rule is kept where it can be: every verb still names the
 // operation it calls, and the tree test asserts the two share theirs.
 //
-// Deliberately absent: `node icons`, `node grammar` and `node schema-lookup`.
-// The icon and grammar operations are browser needs, and loading a resource
-// mapper's columns is a sibling of `node options` that no caller has needed
-// yet; `kilasflow api get-node-icon`, `api get-expression-grammar` and
-// `api load-node-property-schema` reach all three today.
+// `node schema`, `node icon` and `node grammar` are in verbs_node_detail.go.
 func nodeVerbs() []Verb {
 	return []Verb{
 		{
@@ -76,7 +72,7 @@ type nodeOptionsFlags struct {
 // registerNodeOptionsFlags attaches the load-options parameters.
 func registerNodeOptionsFlags(fs *flag.FlagSet) any {
 	flags := &nodeOptionsFlags{params: newPairFlags()}
-	fs.StringVar(&flags.property, "property", "", "the property whose options to load (required)")
+	fs.StringVar(&flags.property, "property", "", "the property to load, by its key (required)")
 	fs.StringVar(&flags.version, "version", "", "node type version; defaults to the registered one")
 	fs.StringVar(&flags.mode, "mode", "", "for a resource locator, the mode whose list to load")
 	fs.StringVar(&flags.credentialID, "credential", "", "credential id to resolve against, from your own tenant")
@@ -323,6 +319,12 @@ func lastSegments(types []string) []string {
 // the request's `parameters`; `workflowId`, which bounds an embed session's
 // lookup, is the one member left to `kilasflow api load-node-property-options`.
 func runNodeOptions(ctx *Context, args []string) error {
+	return loadNodeProperty(ctx, args, "load-options")
+}
+
+// loadNodeProperty is the shared body of `node options` and `node schema`: two
+// operations that take the same request and differ in what they answer.
+func loadNodeProperty(ctx *Context, args []string, operation string) error {
 	nodeType, err := requireOneID(args, "node type")
 	if err != nil {
 		return err
@@ -330,7 +332,7 @@ func runNodeOptions(ctx *Context, args []string) error {
 
 	flags, ok := ctx.VerbFlags.(*nodeOptionsFlags)
 	if !ok {
-		return usageError("the node options verb was registered without its flags")
+		return usageError("the %s verb was registered without its flags", ctx.Verb.Path)
 	}
 	if strings.TrimSpace(flags.property) == "" {
 		return usageError("no property: pass --property <key>")
@@ -358,7 +360,7 @@ func runNodeOptions(ctx *Context, args []string) error {
 		return &ExitError{Code: ExitFailure, ErrCode: "error", Message: "could not encode the request body: " + err.Error()}
 	}
 
-	path := "/node-types/" + url.PathEscape(nodeType) + "/load-options"
+	path := "/node-types/" + url.PathEscape(nodeType) + "/" + operation
 
 	resp, err := ctx.Client.Do(ctx.Ctx, http.MethodPost, apiPath(path), nil, nil, body)
 	if err != nil {

@@ -6,6 +6,7 @@ kilasflow_commands:
   - kilasflow workflow import
   - kilasflow workflow export
   - kilasflow workflow diagnostics
+  - kilasflow workflow convert
   - kilasflow workflow versions
   - kilasflow workflow get
   - kilasflow api
@@ -13,6 +14,7 @@ kilasflow_operations:
   - export-workflow
   - import-workflow
   - workflow-diagnostics
+  - convert-workflow-fragment
   - get-workflow
   - list-workflow-versions
 kilasflow_nodes:
@@ -38,6 +40,7 @@ kilasflow_not_shipped:
 - Start from the validated example: `kilasflow skills show kilasflow-import-export --reference EXAMPLE.md` is a document built only from mapped node types, with what changes at the border spelled out. A test exports it, requires `lossy[]` to be empty and imports it again.
 - Export with `kilasflow workflow export <workflowId> --format n8n` (`export-workflow`). The response carries `format`, the n8n `workflow` document, `lossy[]` and `supportedMappings[]`. When you need the file n8n itself imports, `--out <path>` writes the **bare** n8n document — no format, no lossy, no supportedMappings around it — with `lossy[]` in the CLI's envelope; `--out -` streams the document to stdout and puts the report on stderr; and `--all --out-dir <dir>` writes one bare document per workflow, named by workflow id. Any format other than `n8n` is a 422.
 - Import with `kilasflow workflow import --file <workflow.json> --yes` (`import-workflow`, `POST /workflows/import`). The CLI wraps the file in `{"format": "n8n", "workflow": …}` itself, so the export goes in exactly as it came out of n8n; `--dir <directory>` imports every `.json` in it in name order, stopping at the first file the server refuses and naming it. The verb is guarded — `--yes` and a tenant-wide key. The answer is 201 with a `Location`, the saved workflow, `unsupported[]` and `webhooks[]` — the public addresses its triggers will answer on once activated.
+- See what an import would make of a document before importing it: `kilasflow workflow convert --file <workflow.json>` (`convert-workflow-fragment`) answers the nodes, the connections and the same report, and saves nothing.
 - Read the stored report with `kilasflow workflow diagnostics <workflowId>` (`workflow-diagnostics`) and `--version-id` for an older revision; a revision id comes from `kilasflow workflow versions <workflowId>` (`list-workflow-versions`). The report is per revision, and an empty `source` is what separates "never imported" from "imported cleanly".
 - Read `supportedMappings[]` from an export instead of recalling a table: it is the advertised subset, `n8n-nodes-base.x ↔ kilasflow.y`, written down and tested rather than derived.
 - Read every issue by its severity: `blocking` (the workflow cannot run as imported), `lossy` (carried differently, the workflow still activates) and `dropped` (not carried at all). references/MAPPING_LIMITS.md says what each severity costs you.

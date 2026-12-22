@@ -31,8 +31,8 @@ Two rules keep it honest:
 
 The examples on this page run as written. The ids a server issues are shell
 variables — `$WORKFLOW_ID`, `$VERSION_ID`, `$EXECUTION_ID`, `$CREDENTIAL_ID`,
-`$IN_USE_CREDENTIAL_ID` (a credential a workflow attaches), `$DATASTORE_ID` and
-`$CURSOR` — which you fill from the command that made them (`--quiet` prints
+`$IN_USE_CREDENTIAL_ID` (a credential a workflow attaches), `$BINARY_ID` (a file
+an execution's item carries), `$DATASTORE_ID`, `$VARIABLE_ID` and `$CURSOR` — which you fill from the command that made them (`--quiet` prints
 just the id); `$TOKEN` is an API token you hold. A trailing
 `# exit N` says the example ends with that exit code, and every example without
 one exits 0. `make smoke-cli-examples` runs each of them against a booted
@@ -88,6 +88,10 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow workflow activate` | `activate-workflow` | available, *guarded* |
 | `kilasflow workflow deactivate` | `deactivate-workflow` | available, *guarded* |
 | `kilasflow workflow delete` | `delete-workflow` | available, *guarded* |
+| `kilasflow workflow run-draft` | `run-workflow-draft` | available |
+| `kilasflow workflow convert` | `convert-workflow-fragment` | available |
+| `kilasflow workflow contract` | `get-workflow-contract` | available |
+| `kilasflow workflow set-metadata` | `set-workflow-metadata` | available |
 | `kilasflow run` | `run-workflow` | available |
 | `kilasflow exec list` | `list-executions` | available |
 | `kilasflow exec get` | `get-execution` | available |
@@ -96,16 +100,25 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow exec cancel` | `cancel-execution` | available |
 | `kilasflow exec retry` | `retry-execution` | available |
 | `kilasflow exec delete` | `delete-execution` | available, *guarded* |
+| `kilasflow exec document` | `get-execution-document` | available |
+| `kilasflow exec binary` | `get-execution-binary` | available |
+| `kilasflow exec chat-reply` | `reply-to-execution-chat` | available |
+| `kilasflow event publish` | `publish-event` | available |
 | `kilasflow debug eval` | `eval-expression` | available |
 | `kilasflow node list` | `list-node-types` | available |
 | `kilasflow node describe` | `list-node-types` (the catalogue, reduced to one entry) | available |
 | `kilasflow node options` | `load-node-property-options` | available |
+| `kilasflow node schema` | `load-node-property-schema` | available |
+| `kilasflow node icon` | `get-node-icon` | available |
+| `kilasflow node grammar` | `get-expression-grammar` | available |
 | `kilasflow credential list` | `list-credentials` | available |
 | `kilasflow credential get` | `get-credential` | available |
 | `kilasflow credential test` | `test-credential` | available |
 | `kilasflow credential create` | `create-credential` | available, *guarded* |
 | `kilasflow credential update` | `update-credential` | available, *guarded* |
 | `kilasflow credential delete` | `delete-credential` | available, *guarded* |
+| `kilasflow credential types` | `list-credential-types` | available |
+| `kilasflow credential test-payload` | `test-credential-payload` | available |
 | `kilasflow datastore list` | `list-datastores` | available |
 | `kilasflow datastore get` | `get-datastore` | available |
 | `kilasflow datastore rows` | `list-datastore-rows` | available |
@@ -117,6 +130,15 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow datastore columns add` | `add-datastore-column` | available, *guarded* |
 | `kilasflow datastore columns rename` | `rename-datastore-column` | available, *guarded* |
 | `kilasflow datastore columns drop` | `delete-datastore-column` | available, *guarded* |
+| `kilasflow datastore columns unique` | `set-datastore-column-unique` | available, *guarded* |
+| `kilasflow datastore endpoint-workflow` | `get-datastore-endpoint-workflow` | available |
+| `kilasflow datastore files upload` | `upload-datastore-file` | available |
+| `kilasflow datastore files download` | `download-datastore-file` | available |
+| `kilasflow datastore files clear` | `clear-datastore-file` | available, *guarded* (`--yes` only) |
+| `kilasflow variable list` | `list-variables` | available |
+| `kilasflow variable create` | `create-variable` | available, *guarded* (`--yes` only) |
+| `kilasflow variable update` | `update-variable` | available, *guarded* (`--yes` only) |
+| `kilasflow variable delete` | `delete-variable` | available, *guarded* (`--yes` only) |
 | `kilasflow schedule list` | `list-schedules` | available |
 | `kilasflow tenant list` | `list-tenants` | available |
 | `kilasflow tenant get` | `get-tenant` | available |
@@ -133,8 +155,7 @@ Two things the design's tree lists are deliberately absent:
   through `kilasflow api create-tenant-api-key`; `pack install` has **no server
   operation behind it at all** — the pack surface is a local loader — so there
   is nothing for a verb to drive, guarded or not.
-- `kilasflow embed session create`, `kilasflow node icons|grammar`,
-  `kilasflow credential types`, `kilasflow schedule create|update|delete`,
+- `kilasflow embed session create`, `kilasflow schedule create|update|delete`,
   `kilasflow tenant create` — no verb. There is a useful operation behind each
   one and no caller that reaches for it often enough to justify a name, so
   `kilasflow api <operation-id>` is the answer rather than a release.
@@ -142,6 +163,11 @@ Two things the design's tree lists are deliberately absent:
   (`FEAT-77rveq`): the operation it would wrap (`GET /workflows/{id}/webhooks`,
   `list-workflow-webhooks`) is served today and is reachable through
   `kilasflow api list-workflow-webhooks`.
+
+- An OAuth sign-in for a credential (`start-credential-oauth`). The operation
+  answers an address and a cookie, and the provider's answer is accepted only
+  from a browser that holds the cookie, so an address obtained here would fail
+  for whoever opened it. A person presses Connect in the editor.
 
 The mutating verbs that have no command of their own — `workflow
 update|restore|import`, `schedule create|update|delete`, the
@@ -205,7 +231,8 @@ kilasflow api not-an-operation                  # exit 2: refused before anythin
   `deactivate-workflow`, `delete-workflow`, `delete-execution`,
   `create/update/delete-credential`,
   `create/rename/delete/clear-datastore`, the column operations,
-  `delete-tenant`), `api` asks for the same `--yes` and the same tenant-wide
+  `set-datastore-column-unique`, `clear-datastore-file`,
+  `create/update/delete-variable`, `delete-tenant`), `api` asks for the same `--yes` and the same tenant-wide
   key that verb would, before `/api/openapi.json` is even read: without
   `--yes` the call is refused with exit 3 (`confirmation_required`) and sends
   nothing at all, and `--yes` on a scoped agent token is still refused with
@@ -409,6 +436,36 @@ kilasflow workflow get "$WORKFLOW_ID"                 # exit 4: it is gone
 - Deliberately absent: `update`, `restore`, `import`. Every one of them is
   reachable today through `kilasflow api <operation-id>`.
 
+### Around the document
+
+```bash
+kilasflow workflow run-draft "$WORKFLOW_ID" --file patch.json --wait   # runs it; saves nothing
+kilasflow workflow run-draft "$WORKFLOW_ID" --file patch.json --destination-node set --destination-mode exclusive --quiet
+kilasflow workflow convert --file n8n.json                             # canonical nodes and the report; saves nothing
+kilasflow workflow contract "$WORKFLOW_ID"
+kilasflow workflow set-metadata "$WORKFLOW_ID" --metadata '{"folder":"billing"}'
+```
+
+- `workflow run-draft` runs the document in `--file` as a manual run of the
+  workflow, without a save: no revision is created. It is the way to try an edit
+  before making it. The document is checked as a save would check it, its `id`
+  is dropped the way `workflow validate` drops it, and the caller needs both the
+  write and the run scope. `--input`, `--input-file`, `--trigger`, `--wait` and
+  `--poll` are the ones [`run`](#kilasflow-run) takes, with the same exit codes.
+  `--destination-node <nodeId>` runs only up to that node, and
+  `--destination-mode exclusive` stops before it. `--test` marks the run as a
+  test run.
+- `workflow convert` translates n8n JSON, nodes copied from its canvas or a whole
+  export, with the translator `workflow import` uses, and answers the nodes, the
+  connections and the import report. `--workflow n8nId=workflowId` (repeatable)
+  replaces an n8n workflow id in Execute Workflow nodes.
+- `workflow contract` reads the input schema a workflow's sub-workflow trigger
+  declares and the output schema in its settings. A side it does not declare
+  says `declared: false`.
+- `workflow set-metadata` replaces the host's own labels on a workflow. The
+  object is the whole metadata: a key it leaves out is removed, and `{}` clears
+  it. No revision is made. The server takes it from a tenant-wide key only.
+
 ## `kilasflow run`
 
 Starts a run, and optionally waits for it.
@@ -510,6 +567,47 @@ kilasflow exec delete "$EXECUTION_ID" --yes
 - Both stream verbs are bounded on purpose. A feed for a live run never closes
   on its own, and an agent that cannot set a deadline on it cannot use it.
 
+### What a run left behind
+
+```bash
+kilasflow exec document "$EXECUTION_ID"                               # the document it ran
+kilasflow exec binary "$EXECUTION_ID" "$BINARY_ID"                    # the file, in the envelope
+kilasflow exec binary "$EXECUTION_ID" "$BINARY_ID" --out orders.json  # the file, on disk
+kilasflow exec chat-reply "$EXECUTION_ID" --session chat-1 --message "Yes, ship it"   # exit 3: an API key may not answer the editor's chat
+```
+
+- `exec document` answers the document the execution ran: its revision's, or the
+  draft's for a `workflow run-draft`, which no revision holds.
+- `exec binary` reads a file one of the run's items carries. The id is the `id`
+  in the item's `binary` data, as `exec get` prints it. Without `--out` the
+  envelope carries `{name, contentType, bytes}` and the content: `text` when the
+  file is text, `base64` when it is not, so any file survives the JSON around
+  it. `--out <path>` writes the file `0600` and reports `{path, bytes,
+  contentType}`; `--out -` streams the raw bytes. `node icon` and `datastore
+  files download` answer the same way.
+- `exec chat-reply` answers a question a Respond to Chat node is waiting on, in a
+  run the editor's test chat started. `--session` is the `sessionId` of the
+  message that started the run. **The server takes the reply only from someone
+  who can use that chat**: a signed-in member, or anyone on an instance with
+  authentication off. An API key gets `scope_denied`.
+
+## `kilasflow event`
+
+```bash
+kilasflow event publish order.paid --payload '{"orderId":"A-1"}'
+kilasflow event publish order.paid --payload @payload.json --idempotency-key order-A-1
+```
+
+- `event publish <type>` starts every **active** workflow whose event trigger
+  lists that type, exactly as written, and answers which ran. An event nobody
+  listens for is accepted and matches nothing. It is not guarded, for the reason
+  `run` is not: what it can start has already been activated.
+- `--payload` is any JSON value, `@<file>`, or `-` for stdin. `--event-id` is
+  your own id for the event: the same one published again within five minutes
+  reaches each workflow once. `--occurred-at` is an RFC 3339 time and defaults to
+  now. `--idempotency-key` makes a retry safe: the same key with the same request
+  is answered with the first outcome and starts nothing again.
+
 ## `kilasflow debug`
 
 Answering a question about a run without starting another one.
@@ -566,6 +664,9 @@ kilasflow node options kilasflow.lmChatOpenAi --property model --mode list --par
 kilasflow node describe httpRequest              # a bare name resolves to the one type it names: kilasflow.httpRequest
 kilasflow node describe n8n-nodes-base.httpRequest   # an n8n type name resolves the same way
 kilasflow node describe htpRequst                # exit 4: nothing by that name; the message names the closest types
+kilasflow node grammar                           # the roots and functions an expression may use
+kilasflow node icon kilasflow.openAi --theme dark --out icon.svg
+kilasflow node schema kilasflow.datastore --property columns --param dataTableId="$DATASTORE_ID"
 ```
 
 - `node list` and `node describe` drive the same operation. `describe` needs no
@@ -602,6 +703,13 @@ kilasflow node describe htpRequst                # exit 4: nothing by that name;
   list with a `reason` saying so. `workflowId`, which only bounds an embed
   session's lookup, is the one member of the request left to `kilasflow api
   load-node-property-options`.
+- `node schema` is the sibling of `node options` for a resource mapper: it answers
+  the columns the mapper maps onto, each with its type and whether it is
+  required, and takes the same flags. A property that is not a resource mapper is
+  refused with exit 2.
+- `node icon` reads the artwork a node ships, answered the way
+  [`exec binary`](#what-a-run-left-behind) answers a file. A node whose `icon` in
+  the catalogue starts with `builtin:` ships none and exits 4.
 - The catalogue is not paged (the operation takes no parameters), so neither
   verb takes `--limit` or `--cursor`.
 
@@ -614,6 +722,8 @@ kilasflow credential test "$CREDENTIAL_ID" --quiet   # true / false
 kilasflow credential create --file credential.json --yes --quiet   # the new id
 kilasflow credential update "$CREDENTIAL_ID" --file credential.json --yes
 kilasflow credential delete "$CREDENTIAL_ID" --yes
+kilasflow credential types                                # each type and the fields it takes
+kilasflow credential test-payload httpHeaderAuth --file credential-fields.json   # probes fields; stores nothing
 kilasflow credential create --file credential.json        # exit 3: a guarded verb without --yes
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --yes   # exit 5: a workflow still attaches it
 kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
@@ -641,9 +751,12 @@ kilasflow credential delete "$IN_USE_CREDENTIAL_ID" --force --yes
   (`location` `workflows/<id>`). `kilasflow credential get` lists the same
   workflows under `usedBy`. `--force` deletes it anyway; it does not replace
   `--yes`, which the guard still asks for.
-- Deliberately absent: `types` (the catalogue is reachable through
-  `kilasflow api list-credential-types`, and `kilasflow api
-  test-credential-payload` tests an unsaved one).
+- `credential types` lists the types this server knows, each with the fields a
+  `create` document needs; `--quiet` prints one type per line.
+- `credential test-payload <type> --file <path>|-` probes fields that have not
+  been stored: `{fields, credentialId?, allowedDomains?}`. A field sent as the
+  redaction placeholder resolves against `credentialId`, so an edit is tested
+  with the secret that is stored. The verdict reads like `credential test`'s.
 
 ## `kilasflow datastore`
 
@@ -658,6 +771,10 @@ kilasflow datastore rename "$DATASTORE_ID" orders-2026 --yes
 kilasflow datastore columns add "$DATASTORE_ID" note --type string --yes
 kilasflow datastore columns rename "$DATASTORE_ID" note memo --yes
 kilasflow datastore columns drop "$DATASTORE_ID" memo --yes
+kilasflow datastore columns add "$DATASTORE_ID" status --type options --option open --option closed --default open --yes
+kilasflow datastore columns add "$DATASTORE_ID" sku --type string --yes
+kilasflow datastore columns unique "$DATASTORE_ID" sku --unique true --yes
+kilasflow datastore endpoint-workflow "$DATASTORE_ID" --resource orders --operations list,get
 kilasflow datastore clear "$DATASTORE_ID" --yes                # reports the rows removed
 kilasflow datastore delete "$DATASTORE_ID" --yes
 kilasflow datastore delete "$DATASTORE_ID"                     # exit 3: a guarded verb without --yes
@@ -679,13 +796,64 @@ kilasflow datastore delete "$DATASTORE_ID"                     # exit 3: a guard
   tenant-wide key — see [Guardrails](#guardrails).
 - `create` takes the name as its argument, because the API's own description of
   the operation is that columns are added afterwards. `columns add` takes the
-  column name and `--type string|number|boolean|date`; `columns rename` takes
+  column name and `--type`: `string`, `number`, `integer`, `decimal`, `boolean`,
+  `date` (an instant), `dateOnly`, `options`, `json`, `reference` or `file`.
+  `--unique`, `--required` and `--default <json>` apply to most of them;
+  `--option <value>` (repeatable) lists an `options` column's values,
+  `--references <datastoreId>` names a `reference` column's table, and
+  `--accept <type/subtype>` (repeatable) limits a `file` column. `columns unique`
+  changes the rule on a column that exists, and exits 5 when the rows already
+  repeat a value. `columns rename` takes
   the datastore, the column and the new name; `columns drop` takes the datastore
   and the column. `delete` and `columns drop` answer 204, so their `data` is
   `{id, status}`; `clear` reports the rows it removed as `{deleted}`.
 - Row writes (`insert`, `update`, `upsert`, `delete`, `increment`, and the CSV
   import) have no verb: they are row data rather than the tenant's schema, and
   they are reachable through `kilasflow api <operation-id>`.
+
+- `datastore endpoint-workflow` answers a workflow document that serves the table
+  as a REST API, under `data.document`, and saves nothing: `workflow create`
+  saves it. `--authentication none` answers any caller; the default asks for an
+  endpoint key.
+
+### Files in a data table
+
+A `file` column holds one uploaded file per row.
+
+```bash
+kilasflow datastore columns add "$DATASTORE_ID" invoice --type file --yes
+kilasflow api insert-datastore-row --path id="$DATASTORE_ID" --body '{"values":{}}'   # row 1
+kilasflow datastore files upload "$DATASTORE_ID" 1 invoice --text "paid" --name note.txt
+kilasflow datastore files upload "$DATASTORE_ID" 1 invoice --from payload.json
+kilasflow datastore files download "$DATASTORE_ID" 1 invoice --out note.txt
+kilasflow datastore files clear "$DATASTORE_ID" 1 invoice --yes
+```
+
+- `files upload` takes the file one way: `--from <path>|-`, `--text <content>`, or
+  `--base64 <content>` for a caller with no file to name, such as an MCP client
+  on another machine. It replaces the file the cell held and answers the row.
+- `files download` answers the way [`exec binary`](#what-a-run-left-behind) does.
+- `files clear` deletes the file. It needs `--yes`, and a scoped token that may
+  write rows may do it.
+
+## `kilasflow variable`
+
+The tenant's variables, which every workflow reads as `$vars.KEY`.
+
+```bash
+kilasflow variable list
+kilasflow variable create REGION --value jakarta --yes --quiet   # the new id
+kilasflow variable update "$VARIABLE_ID" --value bandung --yes
+kilasflow variable delete "$VARIABLE_ID" --yes
+```
+
+- A variable is plain text that `variable list` prints, so a secret belongs in a
+  [credential](#kilasflow-credential).
+- `create` needs `--value`, which may be empty. `update` changes the `--value`,
+  the `--key` or both, and keeps what was left out.
+- The three writes need `--yes`: a change reaches every workflow that reads the
+  variable from its next run on. A scoped token that holds `workflow:write` may
+  make them, as it may through the API.
 
 ## `kilasflow schedule`
 
@@ -1255,6 +1423,12 @@ the `scopes` list on the caller's own identity (`auth whoami` / `GET
 the verb's operation, so a scoped token never reaches a mutation the server
 would then have to refuse.
 
+**Consent without authority.** A few verbs ask for `--yes` and take a scoped
+token: `variable create|update|delete` and `datastore files clear`. The server
+lets a token with the right scope do them, so the CLI does not turn it away; the
+deletion or the change still needs saying out loud. The command tree marks them
+*guarded* (`--yes` only).
+
 The order of the two matters in one direction: without `--yes` nothing is sent
 at all, not even the identity read, because a refusal about consent costs the
 caller nothing. With `--yes` on a scoped token, the answer is
@@ -1266,7 +1440,8 @@ Every guarded verb carries its refusal sentence in the verb registry, and
 `kilasflow help` marks each of them `[requires --yes]`. As of this build they
 are: `workflow activate|deactivate|delete`,
 `credential create|update|delete`, `datastore create|rename|delete|columns
-add|columns rename|columns drop|clear`, and `tenant delete`. `pack install` also
+add|columns rename|columns drop|columns unique|files clear|clear`,
+`variable create|update|delete`, and `tenant delete`. `pack install` also
 carries the mark in the design but has no server operation behind it — the pack
 surface is a local loader — so there is nothing for a verb to guard yet.
 

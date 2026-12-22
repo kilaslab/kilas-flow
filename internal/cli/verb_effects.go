@@ -74,6 +74,29 @@ var verbOperationMethods = map[string]string{
 	"get-tenant":                   http.MethodGet,
 	"list-tenant-users":            http.MethodGet,
 	"delete-tenant":                http.MethodDelete,
+
+	"set-workflow-metadata":           http.MethodPut,
+	"get-workflow-contract":           http.MethodGet,
+	"convert-workflow-fragment":       http.MethodPost,
+	"run-workflow-draft":              http.MethodPost,
+	"get-execution-document":          http.MethodGet,
+	"get-execution-binary":            http.MethodGet,
+	"reply-to-execution-chat":         http.MethodPost,
+	"publish-event":                   http.MethodPost,
+	"load-node-property-schema":       http.MethodPost,
+	"get-node-icon":                   http.MethodGet,
+	"get-expression-grammar":          http.MethodGet,
+	"list-credential-types":           http.MethodGet,
+	"test-credential-payload":         http.MethodPost,
+	"set-datastore-column-unique":     http.MethodPut,
+	"get-datastore-endpoint-workflow": http.MethodGet,
+	"upload-datastore-file":           http.MethodPut,
+	"download-datastore-file":         http.MethodGet,
+	"clear-datastore-file":            http.MethodDelete,
+	"list-variables":                  http.MethodGet,
+	"create-variable":                 http.MethodPost,
+	"update-variable":                 http.MethodPut,
+	"delete-variable":                 http.MethodDelete,
 }
 
 // readingPosts are operations served as POST that change nothing: they take a
@@ -85,6 +108,8 @@ var readingPosts = map[string]bool{
 	"validate-workflow-document": true,
 	"eval-expression":            true,
 	"load-node-property-options": true,
+	"load-node-property-schema":  true,
+	"convert-workflow-fragment":  true,
 }
 
 // idempotentPosts are writes served as POST whose second call, with the same
@@ -107,6 +132,8 @@ var overwritingWrites = map[string]bool{
 	"update-datastore-rows": true,
 	"upsert-datastore-row":  true,
 	"import-datastore-rows": true,
+	"set-workflow-metadata": true,
+	"upload-datastore-file": true,
 }
 
 // localVerbEffects describes the verbs that drive no API operation. They read

@@ -247,7 +247,7 @@ func TestMCPClosedSetsAreEnums(t *testing.T) {
 		return found
 	}
 
-	if got := property("datastore_columns_add", "type")["enum"]; !slices.Equal(got.([]string), []string{"string", "number", "boolean", "date"}) {
+	if got := property("datastore_columns_add", "type")["enum"]; !slices.Equal(got.([]string), datastoreColumnTypes) {
 		t.Errorf("datastore_columns_add type enum = %v", got)
 	}
 	items, _ := property("exec_list", "status")["items"].(map[string]any)
@@ -278,6 +278,8 @@ func TestMCPClosedSetsAreEnums(t *testing.T) {
 	columns := []string{
 		string(datastore.ColumnString), string(datastore.ColumnNumber),
 		string(datastore.ColumnBoolean), string(datastore.ColumnDate),
+		string(datastore.ColumnInteger), string(datastore.ColumnDecimal), string(datastore.ColumnDateOnly),
+		string(datastore.ColumnOptions), string(datastore.ColumnJSON), string(datastore.ColumnReference), string(datastore.ColumnFile),
 	}
 	declared := registryVerb(t, "datastore columns add").Choices["type"].Values
 	if !sameSet(declared, columns) {
@@ -532,7 +534,10 @@ func TestMCPInlineDocumentsAreOfferedWhereverFileIs(t *testing.T) {
 			documents[tool.name], _ = property["description"].(string)
 		}
 	}
-	want := []string{"credential_create", "credential_update", "workflow_create", "workflow_import", "workflow_validate"}
+	want := []string{
+		"credential_create", "credential_test_payload", "credential_update", "workflow_convert", "workflow_create",
+		"workflow_import", "workflow_run_draft", "workflow_validate",
+	}
 	got := make([]string, 0, len(documents))
 	for name := range documents {
 		got = append(got, name)

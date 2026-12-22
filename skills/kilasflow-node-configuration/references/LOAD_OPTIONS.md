@@ -18,7 +18,7 @@ An option list is one verb away, including the parameters it depends on:
 ```bash
 kilasflow node options kilasflow.postgres --property table --mode list --param schema=public --credential <credentialId>
 kilasflow node options kilasflow.lmChatOpenAi --property model --mode list --parameters '{"baseUrl":"https://api.openai.com/v1"}' --credential <credentialId>
-kilasflow api load-node-property-schema --path type=<type> --body @mapper.json
+kilasflow node schema <type> --property <key> --param <name>=<value>
 ```
 
 `kilasflow.postgres` is the worked example worth knowing: its `table` locator's
