@@ -192,6 +192,7 @@ test.describe('macro', () => {
 	});
 
 	test('api monitoring', async ({ page, kf }) => {
+		await page.setViewportSize({ width: 960, height: 660 });
 		const v1 = async (method: string, path: string, body?: unknown) => {
 			const response = await fetch(`${kf.baseURL}/api/v1${path}`, {
 				method,
@@ -348,6 +349,7 @@ const SHOP_PAGE = `
 <div class="card"><h2>Free shipping</h2><p>On every subscription across Indonesia.</p></div></section>`;
 
 test('chat run, wide', async ({ page, kf }) => {
+	await page.setViewportSize({ width: 960, height: 660 });
 	await openAssistant(page, kf);
 	await page.getByTestId('workflow-chat-input').fill(QUESTION);
 	await settle(page);

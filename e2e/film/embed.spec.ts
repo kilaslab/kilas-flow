@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type FrameLocator, type Page } from '@playwright/test';
 
 import { freePort, operatorKey, startServer, type E2EServer } from '../helpers/server';
-import { still } from './recorder';
+import { pageKit, Recorder, sleep, still } from './recorder';
 import { expr, node, wire } from './flows';
 import { provisionTenants } from '../../examples/provision.mjs';
 
@@ -123,7 +123,8 @@ async function stopExample(running: { server: E2EServer; app?: ChildProcess } | 
 }
 
 async function signIn(browser: Browser, appUrl: string, user: 'ana' | 'vic' | 'bima'): Promise<Page> {
-	const page = await browser.newPage({ viewport: { width: 1360, height: 850 }, deviceScaleFactor: 2 });
+	const page = await browser.newPage({ viewport: { width: 1200, height: 750 }, deviceScaleFactor: 2 });
+	await page.addInitScript(pageKit);
 	await page.goto(`${appUrl}/login`);
 	await page.getByTestId(`login-${user}`).click();
 	await page.waitForURL(/\/automations$/);
@@ -171,9 +172,10 @@ function shipping(slug: 'acme' | 'birch', table: string) {
 
 test('two customers of one SaaS, each in its own brand', async ({ browser }) => {
 	process.env.KILASFLOW_FILM_OUTBOUND = '1';
+	let delay = 0;
 	const api = createServer((request, response) => {
 		request.resume();
-		request.on('end', () => response.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'));
+		request.on('end', async () => (await sleep(delay), response).writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'));
 	}).listen(80, '127.0.0.1');
 	await once(api, 'listening');
 	const running = await startExample(APPS.find((app) => app.name === 'sveltekit')!);
@@ -200,10 +202,24 @@ test('two customers of one SaaS, each in its own brand', async ({ browser }) => 
 			const editor = frame(page, 'editor');
 			await expect(editor.locator('.svelte-flow__node').filter({ hasText: WORDS[slug].tell })).toBeVisible({ timeout: 30_000 });
 			await still(page, `embed-${slug}-idle`);
-			await editor.getByRole('button', { name: slug === 'acme' ? 'Execute workflow' : 'Jalankan alur kerja' }).click();
-			await page.waitForTimeout(4_000);
-			await editor.locator('.svelte-flow__pane').click({ position: { x: 40, y: 40 } });
-			await page.mouse.move(5, 5);
+			// The recording, at a fifth of the speed, played back at full speed.
+			const box = (await editor.getByRole('button', { name: slug === 'acme' ? 'Execute workflow' : 'Jalankan alur kerja' }).boundingBox())!;
+			const run = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+			const rate = 5;
+			delay = 0.42 * 1000 * rate;
+			const rec = new Recorder(page, `embed-run-${slug}`, rate);
+			await rec.begin({ x: run.x + 210, y: run.y - 60 });
+			await rec.glide(run.x + 30, run.y + 4, 0.7);
+			rec.mark('run');
+			await page.mouse.down();
+			await page.mouse.up();
+			await rec.hold(0.15);
+			await rec.glide(run.x + 170, run.y - 20, 0.8);
+			await expect(editor.getByText(slug === 'acme' ? 'Run succeeded.' : 'Proses berhasil.').first()).toBeVisible({ timeout: 90_000 });
+			rec.mark('done');
+			await rec.hold(1.6);
+			await rec.end();
+			delay = 0;
 			await still(page, `embed-${slug}`);
 			await page.close();
 		}

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        theme: [light]
+        theme: [light, dark]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -52,7 +52,7 @@ jobs:
           FILM_THEME: ${{ matrix.theme }}
         run: |
           set -o pipefail
-          scenes="$(cat film/scenes.txt)"
+          scenes="$(cat film/scenes.txt)"; [ "$FILM_THEME" = light ] && scenes="$scenes|two customers"
           pnpm exec playwright test -c playwright.film.config.ts -g "$scenes" 2>&1 | tee /tmp/film.log
       - name: Encode
         if: always()
@@ -82,7 +82,7 @@ jobs:
           theme="${{ matrix.theme }}"
           cp /tmp/film.log "e2e/film/output/$theme/film.log" || true
           for d in e2e/film/test-results/*/; do for f in "$d"*.png "$d"error-context.md; do [ -f "$f" ] && cp "$f" "e2e/film/output/$theme/failed-$(basename "$d")-$(basename "$f")" || true; done; done
-          branch="site-lab/footage-embed"
+          branch="site-lab/footage-$theme"
           remote="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           out="$RUNNER_TEMP/out"
           git config --global user.name "github-actions[bot]"
