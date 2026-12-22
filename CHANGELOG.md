@@ -951,6 +951,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
 
+- A node whose settings are invalid keeps its "!" mark on the canvas after a run. The badge of the last run used to take its place, which left a red ring as the only sign, hard to tell from a red logo such as Gmail's; the mark now moves to the other corner.
+
 - An imported n8n Extract From File text or JSON read with no destination
   field now writes to `data`, n8n's default, instead of the native node's
   `text`, so the nodes after it find the file's contents. A read's `encoding`
