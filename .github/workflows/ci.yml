@@ -521,6 +521,11 @@ jobs:
       # non-root image serves and can write to a bind mount.
       - run: make smoke-docker
 
+      # Builds the coding agents' container from that image and runs the agents'
+      # own programs in it, against a scripted model with no network. The image
+      # stays on this runner: nothing here publishes one.
+      - run: make smoke-agent-runner
+
   smoke-postgres:
     name: Smoke (PostgreSQL)
     runs-on: ubuntu-latest

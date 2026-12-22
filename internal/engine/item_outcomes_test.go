@@ -202,3 +202,30 @@ func TestDollarItemOnAWholeBatchNodesOutcomesPairsWithTheItemThatFailed(t *testi
 		}
 	}
 }
+
+// A node run an item at a time is told where each item stands.
+func TestAnItemKnowsItsPlaceInTheNodesInput(t *testing.T) {
+	catalog := testCatalog(t, startType("test.start", "Start"), stepType("test.step", "Each"))
+	var offsets []int
+	for _, onError := range []string{"stopWorkflow", "continueRegularOutput"} {
+		ir := compileDoc(t, catalog, workflow.Document{
+			SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_places", Name: "Places",
+			Nodes: []workflow.Node{
+				{ID: "start", Name: "Start", Type: "test.start", TypeVersion: workflow.V(1)},
+				{ID: "each", Name: "Each", Type: "test.step", TypeVersion: workflow.V(1), Settings: map[string]any{"onError": onError}},
+			},
+			Connections: []workflow.Connection{mainEdge("c1", "start", "main", "each")},
+			Settings:    map[string]any{},
+		})
+		executors := threeItemStart(t, "test.step", func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+			offsets = append(offsets, request.ItemOffset)
+			return workflow.NodeOutput{input["main"]}, nil
+		})
+		if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fmt.Sprint(offsets) != "[0 0 1 2]" {
+		t.Errorf("offsets = %v, want the whole batch at 0, then each item at its own", offsets)
+	}
+}

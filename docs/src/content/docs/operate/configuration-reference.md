@@ -1766,3 +1766,233 @@ Another tenant's conversations are never counted or evicted. A
 tenant's limits.maxChatMemoryMessages setting replaces it for that
 tenant. The in-process store (memory_store: memory) keeps its own
 ceiling of 1000 conversations per tenant instead.
+
+## codingagent
+
+CodingAgent configures the Coding Agent node, which gives Claude Code or
+OpenCode a task to do in a folder. It is the one node that starts a program
+a workflow directs, so it is off until an operator says where that may
+happen; the guide, guides/coding-agent, walks through both ways.
+
+`kilasflow agent-runner` reads the same section, on the machine or in the
+container it runs in: there `mode` means nothing, and everything else but
+`runner_url` is the runner's own.
+
+The section name is one word because envKeyToPath treats the first
+underscore as the section separator.
+
+### codingagent.mode
+
+- Type: `string`
+- Default: `'off'`
+- Environment: `KILASFLOW_CODINGAGENT_MODE`
+- Required: no
+
+Mode says where agents run: `off`, `host` or `runner`.
+
+`host` starts them on this machine, as this server's user. The kernel
+confines each run to its folder (see confine), and still a workflow's
+author then has a program running beside KilasFlow: choose it on a
+machine set aside for this, whose workflow authors you trust.
+
+`runner` hands runs to a `kilasflow agent-runner` at runner_url, in
+another container or on another machine, which holds neither the
+database nor the encryption key. It is the way to go when more than one
+customer uses the server, and the only one for the published image, which
+holds no agent.
+
+### codingagent.tenants
+
+- Type: `string list`
+- Default: `[]`
+- Environment: `KILASFLOW_CODINGAGENT_TENANTS`
+- Required: no
+
+Tenants lists the tenants whose workflows may run agents. Empty, the
+default, is the one tenant of a server without customers, `default`.
+`"*"` is every tenant, whose agents then share a machine with only the
+kernel's confinement between them. An embed session and a scoped API key
+may never use the node, whatever this says.
+
+### codingagent.max_permission
+
+- Type: `string`
+- Default: `'edit'`
+- Environment: `KILASFLOW_CODINGAGENT_MAX_PERMISSION`
+- Required: no
+
+MaxPermission is the most a node may let its agent do: `readOnly`,
+`edit`, `commands` (edit, and run the commands the node lists) or `full`
+(edit, and run any command).
+
+### codingagent.workspace_root
+
+- Type: `string`
+- Default: `'./data/agents/workspaces'`
+- Environment: `KILASFLOW_CODINGAGENT_WORKSPACE_ROOT`
+- Required: no
+
+WorkspaceRoot is where the folders agents work in are, each tenant's in a
+directory of its own. It must hold nothing else of KilasFlow's.
+
+### codingagent.shared_workspace
+
+- Type: `bool`
+- Default: `false`
+- Environment: `KILASFLOW_CODINGAGENT_SHARED_WORKSPACE`
+- Required: no
+
+SharedWorkspace drops the tenant's own directory, so a node's folder is
+one directly inside workspace_root, such as a checkout already there. It
+needs exactly one tenant.
+
+### codingagent.state_root
+
+- Type: `string`
+- Default: `'./data/agents/state'`
+- Environment: `KILASFLOW_CODINGAGENT_STATE_ROOT`
+- Required: no
+
+StateRoot holds the agents' conversations and their scratch.
+
+### codingagent.claude_path
+
+- Type: `string`
+- Default: `'claude'`
+- Environment: `KILASFLOW_CODINGAGENT_CLAUDE_PATH`
+- Required: no
+
+ClaudePath is Claude Code's program, a path or a name on PATH. KilasFlow
+ships no agent: install the ones you want. Empty switches it off.
+
+### codingagent.opencode_path
+
+- Type: `string`
+- Default: `'opencode'`
+- Environment: `KILASFLOW_CODINGAGENT_OPENCODE_PATH`
+- Required: no
+
+OpenCodePath is OpenCode's program, like claude_path.
+
+### codingagent.confine
+
+- Type: `bool`
+- Default: `true`
+- Environment: `KILASFLOW_CODINGAGENT_CONFINE`
+- Required: no
+
+Confine keeps each agent, and everything it starts, to its folder, its
+own scratch and the system's programs, through the kernel's landlock. It
+needs Linux 6.2, and the server refuses to start without it. Turned off,
+an agent that may run commands can do whatever the user it runs as can,
+which includes reading other tenants' folders.
+
+### codingagent.read_paths
+
+- Type: `string list`
+- Default: `[]`
+- Environment: `KILASFLOW_CODINGAGENT_READ_PATHS`
+- Required: no
+
+ReadPaths are directories a confined agent may also read and run programs
+from, such as a toolchain in a home directory.
+
+### codingagent.network
+
+- Type: `bool`
+- Default: `false`
+- Environment: `KILASFLOW_CODINGAGENT_NETWORK`
+- Required: no
+
+Network lets the commands an agent runs reach the internet, through a web
+proxy that applies the outbound section's rules: its allowed hosts, and no
+private address. Off, only the model can be reached. On a kernel before
+Linux 6.7 a program that ignores the proxy is not stopped.
+
+### codingagent.timeout
+
+- Type: `duration`
+- Default: `15m0s`
+- Environment: `KILASFLOW_CODINGAGENT_TIMEOUT`
+- Required: no
+
+Timeout is the longest one run may take. The workflow's own time limit
+(execution.default_timeout, or its settings) ends a run too.
+
+### codingagent.max_turns
+
+- Type: `integer`
+- Default: `50`
+- Environment: `KILASFLOW_CODINGAGENT_MAX_TURNS`
+- Required: no
+
+MaxTurns is the most times one run may call the model.
+
+### codingagent.max_budget_usd
+
+- Type: `number`
+- Default: `5`
+- Environment: `KILASFLOW_CODINGAGENT_MAX_BUDGET_USD`
+- Required: no
+
+MaxBudgetUSD is the most one run may cost, by the agent's own estimate at
+list prices in US dollars.
+
+### codingagent.max_output_bytes
+
+- Type: `integer (bytes)`
+- Default: `33554432`
+- Environment: `KILASFLOW_CODINGAGENT_MAX_OUTPUT_BYTES`
+- Required: no
+
+MaxOutputBytes is the most one agent may print in a run.
+
+### codingagent.max_concurrent
+
+- Type: `integer`
+- Default: `2`
+- Environment: `KILASFLOW_CODINGAGENT_MAX_CONCURRENT`
+- Required: no
+
+MaxConcurrent is how many agents run at once; the others wait, on their
+workflow's time.
+
+### codingagent.session_retention
+
+- Type: `duration`
+- Default: `168h0m0s`
+- Environment: `KILASFLOW_CODINGAGENT_SESSION_RETENTION`
+- Required: no
+
+SessionRetention is how long a conversation nobody continues is kept.
+
+### codingagent.runner_url
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_CODINGAGENT_RUNNER_URL`
+- Required: no
+
+RunnerURL is where the runner listens, for mode `runner`. Runs carry API
+keys, so it must be https unless the host is on this machine or a private
+network.
+
+### codingagent.runner_token_env
+
+- Type: `string`
+- Default: `'KILASFLOW_CODINGAGENT_RUNNER_TOKEN'`
+- Environment: `KILASFLOW_CODINGAGENT_RUNNER_TOKEN_ENV`
+- Required: no
+
+RunnerTokenEnv names the environment variable holding the secret the
+server and its runner share, at least 32 characters
+(`openssl rand -hex 32`). It never comes from the config file.
+
+### codingagent.runner_listen
+
+- Type: `string`
+- Default: `'127.0.0.1:8090'`
+- Environment: `KILASFLOW_CODINGAGENT_RUNNER_LISTEN`
+- Required: no
+
+RunnerListen is the address `kilasflow agent-runner` listens on.

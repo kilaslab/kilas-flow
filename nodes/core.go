@@ -206,6 +206,9 @@ func RegisterAll(registry *node.Registry) error {
 		executeWorkflowTrigger(),
 		foreignCodeNode(),
 		jsCodeNode(),
+		// Claude Code or OpenCode on a folder, off unless the operator says
+		// where they run.
+		codingAgentNode(),
 	} {
 		if err := registry.Register(definition); err != nil {
 			return err

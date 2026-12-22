@@ -127,6 +127,7 @@ var catalogueAliases = map[string][]string{
 
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
+	"kilasflow.codingAgent":          {"claude code", "opencode", "coding", "code agent", "repository", "code review", "execute command", "shell"},
 	"kilasflow.chainLlm":             {"llm", "prompt", "completion", "gpt", "chain"},
 	"kilasflow.informationExtractor": {"extract", "entities", "structured", "json", "parse"},
 	"kilasflow.textClassifier":       {"classify", "categorize", "category", "label", "intent", "route"},

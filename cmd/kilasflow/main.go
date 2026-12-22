@@ -31,6 +31,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/cli"
+	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
@@ -80,11 +81,24 @@ func main() {
 		os.Exit(jsworker.Serve(os.Stdin, os.Stdout))
 	}
 
+	// So is the process that holds a coding agent, and the one that confines
+	// itself and becomes it.
+	if code, handled := codingagent.ServeRole(); handled {
+		os.Exit(code)
+	}
+
 	// `kilasflow` with no subcommand, or with only flags, still serves: the
 	// container entrypoint and every Compose file depend on it. CLI verbs never
 	// parse the server's flags; when the CLI does not claim the invocation it
 	// returns handled=false and run() takes over.
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == agentRunnerVerb {
+		if err := runAgentRunner(args[1:]); err != nil {
+			reportFatal(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if code, handled := cli.Run(cli.Env{Args: args, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv, TTY: cli.IsTTY(os.Stdout), Version: version}); handled {
 		os.Exit(code)
 	}
@@ -318,6 +332,13 @@ func run(args []string) error {
 		return err
 	}
 	defer closeJavaScript()
+	// Off by default. Where it is on, its runs end with the executions they
+	// belong to, which have drained when run() returns.
+	agents, err := setupCodingAgents(cfg, *configPath, role, log)
+	if err != nil {
+		return err
+	}
+	defer agents.close()
 	agentMemory, err := buildAgentMemory(ctx, cfg.AI, role, db, log)
 	if err != nil {
 		return err
@@ -329,6 +350,7 @@ func run(args []string) error {
 		nodes.WithCodeCaches(codeArtifacts, moduleCache),
 		nodes.WithNodeCatalog(nodeRegistry),
 		nodes.WithFilesRoot(cfg.Files.Root, cfg.Binary.MaxBytes),
+		nodes.WithCodingAgents(agents.Runner),
 		javaScript); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}
@@ -516,7 +538,7 @@ func run(args []string) error {
 	// What this deployment cannot run, for the node catalogue to stamp on the
 	// way out. The sidecar report is appended only when it was booted, so a
 	// declined sidecar leaves the Code-node answer exactly as it was.
-	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code))
+	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), agents.report)
 	if sidecarRuntime != nil {
 		availability = mergeAvailability(availability, sidecarRuntime.Availability)
 	}
@@ -1179,6 +1201,7 @@ func run(args []string) error {
 		// The Read/Write Files from Disk node's folders: without files.root
 		// there is nothing to remove and the step finds nothing.
 		Files:    nodes.NewReadWriteFileExecutor(cfg.Files.Root, cfg.Binary.MaxBytes),
+		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
 		Triggers: triggerCoordinator,
 		// The same catalogue read the workflow handler's lifecycleIDs does, so

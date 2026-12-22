@@ -1,0 +1,56 @@
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import type { Page } from '@playwright/test';
+
+import { test, expect } from '../fixtures';
+import { codingAgentDocument, scriptedCodingAgent } from '../helpers/coding-agent';
+import { createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
+import { startServer } from '../helpers/server';
+import { forceTheme, type KfTheme } from '../visual/fixtures';
+
+// The Coding Agent node, in both themes: its fields, and a finished run. The
+// agent is a stand-in that prints what Claude Code prints; no model is called.
+
+const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), 'output');
+
+async function shoot(page: Page, name: string): Promise<void> {
+	await mkdir(OUTPUT, { recursive: true });
+	await page.evaluate(() => document.fonts.ready);
+	await page.waitForTimeout(600);
+	await page.screenshot({ path: join(OUTPUT, `${name}.png`) });
+}
+
+for (const [first, theme] of [
+	[41, 'light'],
+	[44, 'dark']
+] as [number, KfTheme][]) {
+	test(`${first} the Coding Agent node, ${theme}`, async ({ page }) => {
+		const server = await startServer({ codingAgent: await scriptedCodingAgent() });
+		try {
+			await forceTheme(page, theme);
+			const workflow = await createWorkflow(
+				server.baseURL,
+				await codingAgentDocument(server.baseURL, 'Fix failing cart', { permission: 'commands', commands: 'npm test', model: 'sonnet' })
+			);
+			await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+			await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="agent"]').click();
+			await expect(page.getByRole('region', { name: 'Fix the cart properties' })).toBeVisible();
+			await shoot(page, `${first}-coding-agent-${theme}`);
+
+			const id = await runWorkflow(server.baseURL, workflow.id);
+			await waitForExecution(server.baseURL, id);
+			await page.goto(`${server.baseURL}/executions/${id}`);
+			await page.locator('[data-testid="execution-canvas"] .svelte-flow__node').filter({ hasText: 'Fix the cart' }).first().click();
+			const inspector = page.getByRole('complementary', { name: 'Node data' });
+			await expect(inspector).toContainText('the 14 cart tests pass');
+			await shoot(page, `${first + 1}-coding-agent-run-${theme}`);
+			await inspector.getByRole('tab', { name: 'Console' }).click();
+			await expect(inspector.getByRole('tabpanel', { name: 'Console' })).toContainText('npm test');
+			await shoot(page, `${first + 2}-coding-agent-console-${theme}`);
+		} finally {
+			await server.close();
+		}
+	});
+}
