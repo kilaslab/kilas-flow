@@ -1100,6 +1100,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   answered `401`, as if the sign-in were no good, and the page of a waiting
   form said that the form was gone. All of them are now `503` with
   `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- A Code node's run no longer stands still until its time limit, about once in
+  several hundred thousand runs. A fault in Go 1.26 and later
+  ([go.dev/issue/81759](https://go.dev/issue/81759)) could stop the worker
+  process that ran the code; the worker no longer reads in the way that meets it.
 - **A webhook delivery is no longer lost when the server or its database dies
   while accepting it.** The delivery's identifier was remembered before its run
   was stored, so when a crash fell between the two, the sender's retries were
