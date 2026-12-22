@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Definition } from '#lib/api/generated/models/index.js';
 
 import { catalogEntries, searchCatalog } from './catalog';
-import { buildPickerRows } from './picker-rows';
+import { buildPickerRows, firstPickerRows, PICKER_ROW_PX, rowsToFill } from './picker-rows';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -134,5 +134,38 @@ describe('buildPickerRows', () => {
 		const variant = { ...catalog[0], variant: { mode: 'tool', parameters: { mode: 'tool' }, label: 'AI Agent (as tool)' } };
 		const { groups } = buildPickerRows([variant], 'kilasflow.agent');
 		expect(groups.some((group) => group.suggested)).toBe(false);
+	});
+});
+
+describe('drawing the list in steps (FEAT-ys734v AC2)', () => {
+	const { flat, groups } = buildPickerRows(catalogEntries(catalog));
+	const ids = (limit: number) => firstPickerRows(groups, limit).flatMap((group) => group.rows.map((row) => row.id));
+
+	it('draws the first rows in list order at every step, never one the list lacks', () => {
+		for (let limit = 0; limit <= flat.length + 3; limit += 1) {
+			expect(ids(limit), `limit ${limit}`).toEqual(flat.slice(0, limit).map((row) => row.id));
+		}
+	});
+
+	it('draws no heading without a row under it', () => {
+		for (let limit = 0; limit <= flat.length; limit += 1) {
+			for (const group of firstPickerRows(groups, limit)) expect(group.rows.length, `limit ${limit}`).toBeGreaterThan(0);
+		}
+	});
+
+	it('hands back whole groups untouched, so a later step redraws none of them', () => {
+		const first = groups[0];
+		expect(firstPickerRows(groups, first.rows.length)).toEqual([first]);
+		expect(firstPickerRows(groups, first.rows.length)[0]).toBe(first);
+		expect(first.rows.length).toBeGreaterThan(1);
+		firstPickerRows(groups, 1);
+		expect(groups[0].rows).toHaveLength(first.rows.length);
+	});
+
+	it('fills a panel of any height, and draws at least one row', () => {
+		for (const height of [1, 39, 40, 41, 720, 2160]) expect(rowsToFill(height) * PICKER_ROW_PX).toBeGreaterThanOrEqual(height);
+		expect(rowsToFill(0)).toBe(1);
+		// Not the whole catalogue: that is what held the first frame.
+		expect(rowsToFill(1080)).toBeLessThan(40);
 	});
 });

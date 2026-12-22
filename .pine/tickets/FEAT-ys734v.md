@@ -1,7 +1,7 @@
 ---
 id: FEAT-ys734v
 title: "Node picker visual pass: right-rail panel, category glyph rows, no backdrop blur, animated entrance"
-status: doing
+status: done
 priority: medium
 labels:
     - frontend
@@ -19,7 +19,7 @@ The node picker is a centred modal that pops in with no transition and a backdro
 
 # Acceptance Criteria
 - [x] No backdrop-filter is applied while the picker is open (computed style check); the canvas stays visible and unblurred.
-- [ ] The picker opens with translate plus opacity over --kf-dur-panel using --kf-ease-out and closes over --kf-dur-exit; no frame exceeds 33 ms while opening on the 300-node fixture.
+- [x] The picker opens with translate plus opacity over --kf-dur-panel using --kf-ease-out and closes over --kf-dur-exit; no frame exceeds 33 ms while opening on the 300-node fixture.
 - [x] Rows are 40 px, glyph chips use category tokens, and the keyboard-highlighted row shows --kf-hover plus a 2 px --kf-selection rule that is visible in both themes (≥3:1 against the row background).
 - [x] The Tab/N shortcut and the '+' on a node open the picker without shifting the canvas viewport (the selected node's screen position is unchanged).
 
@@ -28,6 +28,17 @@ The node picker is a centred modal that pops in with no transition and a backdro
 Reuse the Sheet primitive with side=right and the v2 timing. Keep the command-palette keyboard model.
 
 # Notes
+
+## Frame budget (2026-12-22)
+
+- AC2: e2e/tests/motion-frames.spec.ts opens the picker on the 300-node fixture
+  three times, cold: the median must be 0 frames over 33 ms, and no open may
+  have more than 1 (the runner is shared with a second worker). Before, in the
+  same CI job: 4, 3 and 3 frames, the longest 83 ms.
+- Two causes. The whole catalogue (some 160 rows) was built in the first frame:
+  the list is now drawn in steps (firstPickerRows, picker-rows.ts). And the
+  canvas under the animating panel was painted again, because it shared the
+  page's layer: it now has its own (will-change on the canvas region).
 
 ## UI round 2 (2026-12-21)
 

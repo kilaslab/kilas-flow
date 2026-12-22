@@ -17,7 +17,7 @@ function html(address: WebhookAddress, onRetry?: () => void, endpoint?: boolean)
 	return rendered.body.replace(/<!--.*?-->/g, '');
 }
 
-const ABSENT = ['needs-path', 'needs-save', 'loading', 'unavailable', 'unbound'] as const;
+const ABSENT: WebhookAddress[] = [{ kind: 'needs-path' }, { kind: 'needs-save' }, { kind: 'loading', urlLength: 65, live: false }, { kind: 'unavailable' }, { kind: 'unbound' }];
 
 describe('a ready address', () => {
 	const ready: WebhookAddress = { kind: 'ready', url: 'https://flow.example.com/webhook/abc123', live: true };
@@ -49,8 +49,8 @@ describe('a ready address', () => {
 
 describe('an address that is not there', () => {
 	it('never renders a URL or a copy button', () => {
-		for (const kind of ABSENT) {
-			const markup = html({ kind });
+		for (const address of ABSENT) {
+			const markup = html(address);
 
 			expect(markup).not.toContain('data-testid="webhook-url"');
 			expect(markup).not.toContain('Copy URL');
@@ -59,7 +59,7 @@ describe('an address that is not there', () => {
 	});
 
 	it('gives each state its own sentence', () => {
-		const sentences = ABSENT.map((kind) => html({ kind }).replace(/<[^>]*>/g, '').trim());
+		const sentences = ABSENT.map((address) => html(address).replace(/<[^>]*>/g, '').trim());
 
 		expect(new Set(sentences).size).toBe(sentences.length);
 	});
@@ -73,13 +73,23 @@ describe('an address that is not there', () => {
 
 describe('an address being looked up', () => {
 	it('holds the ready answer’s rows in skeleton blocks and says what it is doing to screen readers only', () => {
-		const markup = html({ kind: 'loading' });
+		const markup = html({ kind: 'loading', urlLength: 45, live: false });
 
 		expect(markup).toContain('<p role="status" class="sr-only">Looking up the public URL…</p>');
 		expect(markup).toContain('data-testid="webhook-address-skeleton"');
-		// The URL row at the copy button's 28 px, then the 16 px live line.
-		expect(markup).toMatch(/class="kf-skeleton block h-7 min-w-0 flex-1 rounded"/);
-		expect(markup).toMatch(/class="kf-skeleton block h-7 w-20 shrink-0 rounded-md"/);
-		expect(markup).toMatch(/class="kf-skeleton block h-4 w-28 rounded-sm"/);
+		// The URL row holds as much text as the address will, set like it (so it
+		// wraps to as many lines), beside the copy button's box; then the live
+		// line's own sentence. None of it is visible or read out.
+		expect(markup).toContain(`<span class="invisible">${'0'.repeat(45)}</span>`);
+		expect(markup).toMatch(/class="kf-skeleton block h-7 w-22 shrink-0 rounded-md"/);
+		expect(markup).toMatch(/<span aria-hidden="true" class="kf-skeleton[^"]*"><span class="size-1.5 shrink-0"><\/span><span class="invisible">Not live yet/);
+		expect(html({ kind: 'loading', urlLength: 45, live: true })).toMatch(/<span class="invisible">Live/);
+		const ready = html({ kind: 'ready', url: 'https://flow.example.com/webhook/abc123', live: false });
+		const url = /<code class="([^"]*)" data-testid="webhook-url"/.exec(ready)![1].split(' ');
+		const block = /class="([^"]*)"><span class="invisible">0/.exec(markup)![1].split(' ');
+		for (const setting of ['min-w-0', 'flex-1', 'break-all', 'border', 'px-1', 'py-1', 'font-mono', 'text-2xs', 'leading-4']) {
+			expect(url, setting).toContain(setting);
+			expect(block, setting).toContain(setting);
+		}
 	});
 });

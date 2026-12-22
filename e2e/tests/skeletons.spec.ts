@@ -201,6 +201,59 @@ test.describe('with motion', () => {
 		const shift = await layoutShift(page);
 		expect(shift.total, JSON.stringify(shift.entries)).toBeLessThanOrEqual(CLS_BUDGET);
 	});
+
+	for (const { live, width } of [
+		{ live: false, width: 'its default width' },
+		{ live: true, width: 'its default width' },
+		{ live: false, width: 'its widest' }
+	]) {
+		test(`a ${live ? 'live' : 'saved'} webhook’s address loads behind a skeleton, and lands without moving the fields under it, the inspector at ${width}`, async ({ page, server }) => {
+			const workflow = await createWorkflow(server.baseURL, {
+				schemaVersion: 1,
+				name: 'E2E Skeleton Webhook',
+				nodes: [{ id: 'hook', name: 'Webhook', type: 'kilasflow.webhook', typeVersion: 1, position: { x: 0, y: 0 }, parameters: { path: 'skeleton', httpMethod: 'POST' } }],
+				connections: [],
+				settings: {}
+			});
+			if (live) {
+				const activated = await fetch(`${server.baseURL}/api/v1/workflows/${workflow.id}/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+				expect(activated.ok, `activate: ${activated.status}`).toBe(true);
+			}
+			if (width === 'its widest') await page.addInitScript(() => localStorage.setItem('kilasflow.rail.width', '560'));
+			await recordLayoutShift(page);
+			await holdBack(page, `/api/v1/workflows/${workflow.id}/webhooks`);
+			await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+			await page.locator(`${CANVAS} .svelte-flow__node[data-id="hook"]`).click();
+
+			const panel = page.getByRole('region', { name: 'Webhook properties' });
+			const card = panel.getByTestId('webhook-address');
+			const skeleton = panel.getByTestId('webhook-address-skeleton');
+			await expect(skeleton).toBeAttached();
+			await expect(card.getByRole('status')).toHaveClass(/sr-only/);
+			const shimmer = ms(await token(page, '--kf-shimmer'));
+			const running = await animationsUnder(page, '[data-testid="webhook-address"]');
+			expect(running.length).toBeGreaterThan(0);
+			for (const animation of running) expect(animation).toEqual({ name: 'kf-shimmer', duration: shimmer });
+			// The panel's own entrance is over before anything is measured, and
+			// the answer is still held back.
+			await expect.poll(() => page.locator('[data-testid="node-inspector"]').evaluate((element) => element.getAnimations().length)).toBe(0);
+			const before = (await card.boundingBox())!;
+			await expect(skeleton, 'the address was still loading when its placeholder was measured').toBeAttached();
+
+			await expect(card.getByTestId('webhook-url')).toHaveText(/\/webhook\/[0-9a-f]{32}$/);
+			await expect(card).toContainText(live ? 'Live' : 'Not live yet');
+			await settle(page);
+			const after = (await card.boundingBox())!;
+			expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+			expect(Math.abs(after.height - before.height), `the card is as tall as its placeholder: ${before.height} then ${after.height}`).toBeLessThanOrEqual(1);
+
+			const shift = await layoutShift(page);
+			const note = `webhook address (${live ? 'live' : 'saved'}, ${width}): card ${before.height} to ${after.height} px, cls ${shift.total.toFixed(4)} ${JSON.stringify(shift.entries)}`;
+			testInfo().annotations.push({ type: 'cls', description: note });
+			console.log(`[skeletons] ${note}`);
+			expect(shift.total, JSON.stringify(shift.entries)).toBeLessThanOrEqual(CLS_BUDGET);
+		});
+	}
 });
 
 test.describe('with reduced motion', () => {
