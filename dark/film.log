@@ -1,0 +1,29 @@
+
+Running 5 tests using 1 worker
+
+[1/5] film/film.spec.ts:169:2 › macro › node view, items paired
+film/film.spec.ts:169:2 › macro › node view, items paired
+FILM node-view: 2400 px wide (density 2, clip scale 2)
+
+FILM node-view: 511 frames over 5.30 film seconds (rate 34)
+
+[2/5] film/film.spec.ts:194:2 › macro › api monitoring
+film/film.spec.ts:194:2 › macro › api monitoring
+FILM api statuses {"200":343,"201":46,"400":3,"401":1}
+
+[3/5] film/film.spec.ts:254:2 › macro › data table
+[4/5] film/film.spec.ts:350:1 › chat run, wide
+film/film.spec.ts:350:1 › chat run, wide
+FILM chat-run: 2400 px wide (density 2, clip scale 2)
+
+FILM chat-run: 222 frames over 5.45 film seconds (rate 5)
+
+[5/5] film/film.spec.ts:372:1 › orders run, wide
+film/film.spec.ts:372:1 › orders run, wide
+FILM orders-run: 2400 px wide (density 2, clip scale 2)
+
+FILM orders-run: 229 frames over 5.61 film seconds (rate 5)
+
+FILM orders 200
+
+  5 passed (4.9m)
