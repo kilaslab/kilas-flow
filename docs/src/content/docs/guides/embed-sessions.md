@@ -3,18 +3,28 @@ title: Embed sessions
 description: What an embedded editor may do, how long it may do it, and how your page renews it.
 ---
 
-An embed session is the credential your page holds instead of an API key. Your
-backend mints it with the tenant's key; the browser spends it. This page is the
-reference for what a session can and cannot do, so you can predict it before an
-end user hits a `403`. The walk-through that mints and mounts one is
-[Embedding and multi-tenancy](/guides/embedding/). The reasoning behind the
-boundary is [Tenancy and the embed boundary](/concepts/tenancy-and-embedding/).
+An embed session is a short-lived pass for the browser. Your page needs one to
+show the KilasFlow editor or a data table, because your API key must never leave
+your backend. Your backend asks KilasFlow for a session with the customer's
+(tenant's) key and hands it to the page.
 
-A session names exactly one **tenant**, one **subject** (a workflow, a datastore
-or a [workspace folder](#workspace-sessions), never two), a list of **scopes**,
-one exact **origin** and an expiry. A workflow or workspace session also carries
-a **confinement**. All of it is signed into the
-token, so a browser cannot change any of it.
+Each session names:
+
+- one **tenant**;
+- one **subject**: a workflow, a data table (a *datastore* in the API) or a
+  [workspace folder](#workspace-sessions), never two;
+- a list of **scopes**, which say what the page may do;
+- one exact **origin**, the site that may use it;
+- an expiry time.
+
+A workflow or workspace session also has a **confinement**: the credentials,
+data tables and sub-workflows its documents may use. All of this is signed into
+the token, so a browser cannot change any of it.
+
+To mint a session and mount an editor with it, follow [Embedding and
+multi-tenancy](/guides/embedding/). [Tenancy and the embed
+boundary](/concepts/tenancy-and-embedding/) explains why the limits are where
+they are.
 
 ## Scopes and subjects
 

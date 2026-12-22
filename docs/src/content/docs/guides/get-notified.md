@@ -3,17 +3,18 @@ title: Get the results
 description: The ways your backend can learn that a run finished or failed, and which one to use.
 ---
 
-:::tip[Tenant notifications]
-A tenant can name one endpoint in the `notifications` section of its settings,
-and KilasFlow posts a signed event to it when a run fails (by default) or
-completes, or a workflow is activated or deactivated. The event is written in
-the same transaction as the change, retried with backoff and recorded in a
-delivery log. Setup, the signature and the log are in
-[Notifications](/operate/notifications/). It is the pattern to start with when
-your backend must hear about every failure.
-:::
+A run usually finishes after the call that started it has been answered, so your
+backend has to learn the result another way.
 
-Six patterns work. Pick by what you need to know.
+If your backend must hear about every failure, start with **tenant
+notifications**. You name one endpoint in the `notifications` section of a
+tenant's settings. KilasFlow posts a signed event to it when a run fails (by
+default) or completes, or when a workflow is activated or deactivated. The event
+is written in the same transaction as the change, retried with backoff and
+recorded in a delivery log. [Notifications](/operate/notifications/) has the
+setup, the signature and the log.
+
+There are six ways in all. Pick by what you need to know:
 
 | You need | Use | Guarantee |
 | --- | --- | --- |
@@ -25,8 +26,8 @@ Six patterns work. Pick by what you need to know.
 | UI updates in the page that mounted the editor | [The editor's postMessage events](#the-editors-postmessage-events) | Only that page, only its own runs |
 
 For anything you cannot afford to miss, use tenant notifications or poll. The
-other push patterns can lose a notification, and nothing on the KilasFlow side
-records that they did.
+other ways can lose a notification, and nothing on the KilasFlow side records
+that they did.
 
 ## An error workflow that calls your backend
 

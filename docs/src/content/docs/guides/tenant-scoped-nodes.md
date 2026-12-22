@@ -3,22 +3,21 @@ title: Nodes for one tenant
 description: Offer a node to some customers and hide it from the others.
 ---
 
-A SaaS host that ships its own nodes — its CRM nodes, its WhatsApp nodes —
-publishes them to every tenant of the deployment by default. Node visibility is
-how you keep such a pack for one customer: the node type is registered once, but
-a tenant that is not on its list does not see it and cannot run it, as if the
-type did not exist.
+When you add your own nodes to KilasFlow, every tenant sees them by default. If a node
+belongs to one customer, you can limit it to that customer's tenant. To everyone
+else it does not exist: they can't see it and can't run it.
 
-The unit is the node **type**, not one version of it. Every registered version
-of a scoped type shares one scope, so a workflow written against version 1 of a
-scoped type cannot resolve downward to a version the tenant was never given.
+You name the tenants in the pack's manifest, or the operator names them in the
+server's configuration. The limit covers the node **type**, so all its versions
+share it. A workflow written for version 1 can't fall back to a version its
+tenant was never given.
 
 ## Declaring it in a manifest
 
 A pack declares who may see it with the `visibleTo` manifest field, an array of
 tenant IDs. The relevant fields of `pack.json` look like this (the full field
-list is in the [node pack reference](/reference/node-packs/) — `parameters` and
-`generator` are required there and elided here):
+list is in the [node pack reference](/reference/node-packs/); `parameters` and
+`generator` are required there and left out here):
 
 ```json
 {
@@ -41,9 +40,9 @@ and `nodepackgen validate`, because it would read either as "nobody" or as
 pack.json: $.visibleTo: an empty visibleTo says neither nobody nor everybody: omit the field to keep the node visible to every tenant
 ```
 
-`pack.json` is covered by the `pack.sha256` sidecar, so editing the manifest
-means regenerating the sidecar the loader verifies (`nodepackgen pack -dir
-./packs/acme`) before restarting — otherwise the boot refuses the pack for a
+`pack.json` is covered by the `pack.sha256` sidecar. After editing the manifest,
+regenerate the sidecar the loader verifies (`nodepackgen pack -dir
+./packs/acme`) before restarting. Otherwise the boot refuses the pack for a
 digest mismatch. The manifest field is in the [node pack
 reference](/reference/node-packs/).
 
@@ -94,7 +93,7 @@ A tenant that is not on the list sees the type exactly as if it were not
 registered: it is absent from `GET /api/v1/node-types`, and the icon,
 load-options and load-schema routes answer the same 404 they answer for an
 unknown type, with the same body. No response names the tenants a type is
-reserved for. An embed session is no exception — it resolves to its own tenant
+reserved for. An embed session is no exception: it resolves to its own tenant
 before anything reads the catalogue (see [Embedding and
 multi-tenancy](/guides/embedding/)).
 
@@ -123,18 +122,18 @@ compiled, so a draft can still hold the type until someone activates it.
 ## Narrowing a scope later
 
 A workflow that was active when a type was visible keeps its webhook and schedule
-bindings after the operator narrows the scope — bindings are not re-evaluated at
-configuration time. An inbound delivery is still accepted (`202`), and that run
-then fails at claim with the not-available message; a run waiting for approval
-fails the same way when it resumes. Deactivate such workflows before narrowing
-the scope.
+bindings after the operator narrows the scope, because bindings are not
+re-evaluated at configuration time. An inbound delivery is still accepted
+(`202`), and that run then fails at claim with the not-available message; a run
+waiting for approval fails the same way when it resumes. Deactivate such
+workflows before narrowing the scope.
 
 ## Boot-time refusals
 
 An override that cannot be honoured refuses the whole boot rather than starting
 with a scope that matches nothing:
 
-- a malformed entry, reported as `packs.visible_to[N]` — a missing `=`, an empty
+- a malformed entry, reported as `packs.visible_to[N]`: a missing `=`, an empty
   node type, an empty tenant ID, or a tenant ID containing `=`;
 - an entry naming a node type that is not registered, so a typo in the type fails
   closed rather than silently scoping nobody;

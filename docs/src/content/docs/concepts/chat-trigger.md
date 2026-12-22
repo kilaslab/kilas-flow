@@ -6,21 +6,18 @@ sidebar:
 ---
 
 **When chat message received** (`kilasflow.chatTrigger`) starts a workflow from
-a chat message. Out of the box it answers only the **Chat** panel on the
-canvas, where the workflow's author tries it out. Switch on **Make chat
-public** and the same workflow also answers people outside the
-editor: on a chat page this instance hosts, or through a chat widget you place
+a chat message. At first it answers only the **Chat** panel on the canvas, where
+you try the workflow out. Turn on **Make chat public** and people outside the
+editor can use it too: on a chat page KilasFlow hosts, or through a chat widget
 on your own site.
 
-The trigger's settings and the protocol the widget speaks use n8n's names and
-values, so a chat moved from n8n and a widget written for n8n's chat keep
-working. The page, the limits, the security model and every word on the page
-are KilasFlow's own.
+Anyone who has the address can write to a public chat, unless you choose a
+sign-in under [Authentication](#authentication).
 
-This page describes the trigger: its address, settings, protocol and limits.
-Putting the chat in front of people (the hosted page's options, the widget
-on your own site, its authentication and CORS from the browser's side) is the
-[Chat widget and hosted chat](/guides/chat-widget/) guide.
+To put a chat in front of people, follow [Chat widget and hosted
+chat](/guides/chat-widget/). The trigger's settings and the widget's protocol
+use n8n's names and values, so a chat moved from n8n, or a widget written for
+n8n's chat, keeps working.
 
 ## The address
 
@@ -104,7 +101,7 @@ sign-ins refuses every such chat (`500`) rather than answering everyone.
 
 With [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
 on, Basic auth and KilasFlow user auth both count as authenticated, and a chat
-set to None is refused like any unauthenticated trigger — its page included.
+set to None is refused like any unauthenticated trigger, its page included.
 
 ## Sending a message
 
@@ -206,20 +203,20 @@ binary) are left to the declared type. A file's name loses any directory part.
 **When the workflow finishes** (`lastNode`, the default) holds the request
 until the run ends and answers with one item as JSON: the first item of the
 last node that ran, as n8n's chat does. A workflow ending on an AI Agent
-answers `{"output": "…"}`. When the last node that ran put out no item — a
-Filter that kept nothing, say — the answer is `{}`, never an earlier node's
-item; nodes after it that never ran (an untaken branch) do not count. This is
-where a chat differs from a webhook answering from its last node, which passes
-over a node that produced nothing.
+answers `{"output": "…"}`. When the last node that ran put out no item (a Filter
+that kept nothing, say), the answer is `{}`, never an earlier node's item; nodes
+after it that never ran (an untaken branch) do not count. This is where a chat
+differs from a webhook answering from its last node, which passes over a node
+that produced nothing.
 
 The last node's word is final. Put a moderation or guardrails step after the
-agent and the visitor sees what that step returns — a rewritten answer, an
-empty one, or `{}` when it drops the item — never the agent's raw text. The
+agent and the visitor sees what that step returns: a rewritten answer, an empty
+one, or `{}` when it drops the item. They never see the agent's raw text. The
 flip side: a workflow that ends on a write or an HTTP call answers with that
-node's item, so end it on a node that says what the visitor should see (an
-Edit Fields node setting `output` is enough). The canvas Chat panel is more forgiving while you build — it shows the
-newest item that has an `output` or a `text` — so test the public answer with
-the workflow active.
+node's item, so end it on a node that says what the visitor should see (an Edit
+Fields node setting `output` is enough). The canvas Chat panel is more forgiving
+while you build: it shows the newest item that has an `output` or a `text`. So
+test the public answer with the workflow active.
 
 **Using a Respond to Webhook node** (`responseNode`) answers with whatever a
 Respond to Webhook node in the workflow returns, exactly as for a webhook
@@ -235,12 +232,12 @@ newline-delimited JSON, one chunk per line:
 {"type":"end","metadata":{"nodeId":"0",…}}
 ```
 
-- Only the workflow's **AI Agents** stream. Other nodes that call a model — a
+- Only the workflow's **AI Agents** stream. Other nodes that call a model (a
   text classifier, an information extractor, a basic chain, an output parser
-  retrying a malformed answer — write text that is not a reply, so it stays
-  inside the run. A workflow with no agent streams nothing until its reply.
-  Each agent's text is opened by a `begin`, carried by `item` chunks, and
-  closed by an `end` once the run is over.
+  retrying a malformed answer) write text that is not a reply, so it stays
+  inside the run. A workflow with no agent streams nothing until its reply. Each
+  agent's text is opened by a `begin`, carried by `item` chunks, and closed by
+  an `end` once the run is over.
 - Every model turn of an agent streams, not just its final answer: text the
   model writes before it calls a tool reaches the visitor too.
 - Streamed text reaches the visitor as the agent writes it, before any later
@@ -493,12 +490,12 @@ decides what it gets:
 
 - **Off** (`notSupported`, the default) answers `{"data": []}`. No run starts.
 - **From memory** (`memory`) gives the trigger a **Memory** input. Wire the
-  memory the workflow's agent uses — Simple Memory, Postgres Chat Memory or
-  Redis Chat Memory — into it, and the conversation is read from that memory
-  directly, with no run: the same store, under the same session key (an
-  expression over the trigger item resolves as it does in the run), with the
-  chat's own workspace's credentials. The input is required while this option
-  is on, so a chat cannot be activated without it.
+  memory the workflow's agent uses (Simple Memory, Postgres Chat Memory or Redis
+  Chat Memory) into it, and the conversation is read from that memory directly,
+  with no run: the same store, under the same session key (an expression over
+  the trigger item resolves as it does in the run), with the chat's own
+  workspace's credentials. The input is required while this option is on, so a
+  chat cannot be activated without it.
 - **From a workflow run** (`manually`) runs the workflow with the load as its trigger
   item (`action` is `loadPreviousSession`, and there is no `chatInput`), and
   answers with what the run answers, as in **When the workflow finishes** or
@@ -621,10 +618,10 @@ Two callers are never held to the list:
 Set `server.public_url` on an instance the internet can reach. Without it,
 the instance takes any name a request arrives under as its own, including a
 name someone else controls that they point at your instance's address (DNS
-rebinding); with it, only that address's origin is. A proxy that rewrites
-`Host` — nginx without `proxy_set_header Host $host`, or Vite's dev proxy
-with `changeOrigin` — also needs it, or the hosted page of a chat with a list
-is refused.
+rebinding); with it, only that address's origin is. A proxy that rewrites `Host`
+(nginx without `proxy_set_header Host $host`, or Vite's dev proxy with
+`changeOrigin`) also needs it, or the hosted page of a chat with a list is
+refused.
 
 A browser's preflight `OPTIONS` is answered without running anything, and
 advertises `GET`, `POST` and `OPTIONS`.
@@ -648,9 +645,9 @@ path, is left out rather than guessed at.
 
 Every other answer under `/webhook/` is
 [sandboxed](/concepts/webhooks/#responses-render-sandboxed), because a workflow
-writes it. The chat page is KilasFlow's own document, so it keeps its origin —
-which is what lets a signed-in person's session reach the chat — and is held to
-a policy that leaves nothing on it for the workflow to run:
+writes it. The chat page is KilasFlow's own document, so it keeps its origin,
+which lets a signed-in person's session reach the chat. It is held to a policy
+that leaves nothing on it for the workflow to run:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'nonce-<fresh>'; style-src 'unsafe-inline';
@@ -665,8 +662,8 @@ Cache-Control: no-store
 - The one script is this instance's chat widget, at `/chat-widget/v1/hosted.js`,
   admitted by a nonce drawn fresh for every response. No other script runs,
   inline or loaded.
-- What the chat's author wrote — the title, subtitle, initial messages,
-  placeholder, button text and custom CSS — reaches the page as JSON data in a
+- What the chat's author wrote (the title, subtitle, initial messages,
+  placeholder, button text and custom CSS) reaches the page as JSON data in a
   script element the browser never executes, encoded so it cannot close that
   element, and the title as escaped text. The widget renders it as text and
   styles, never as markup.

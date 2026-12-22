@@ -3,17 +3,16 @@ title: Integration playbook
 description: The whole integration in order, from a customer’s first tenant to production.
 ---
 
-This page walks one integration from start to finish. It is for the team that
-will put KilasFlow inside a multi-tenant product: each of your customers gets
-their own workflows, credentials, runs and data tables, and your users edit
-workflows in an editor mounted in your own pages.
+Follow these steps to put KilasFlow inside a product that has many customers.
+At the end, each customer has their own workflows, credentials, runs and data
+tables, and your users edit workflows in an editor inside your own pages.
 
-It links to the deep pages instead of repeating them. Read it once in order,
-then keep the sections you need open. To see an embedded editor running first,
-do the [Embed quickstart](/guides/embed-quickstart/), which takes about fifteen
-minutes.
+Your backend holds one KilasFlow key per customer. The browser never gets a key,
+only a short-lived token that your backend asks for.
 
-What you build, in the order you build it:
+To see an embedded editor running first, do the [Embed
+quickstart](/guides/embed-quickstart/), which takes about fifteen minutes. Then
+work through these in order:
 
 1. [Provision a tenant](#1-provision-a-tenant-from-your-control-plane)
 2. [Store and rotate the tenant key](#2-store-and-rotate-the-tenant-key)
@@ -28,7 +27,7 @@ What you build, in the order you build it:
 11. [Watch it in production](#11-watch-it-in-production)
 12. [Go-live checklist](#12-go-live-checklist)
 
-Then a recipe: [a workflow as a synchronous tool for your AI agent](#recipe-a-workflow-as-a-synchronous-tool-for-your-ai-agent).
+After that comes a recipe: [a workflow as a synchronous tool for your AI agent](#recipe-a-workflow-as-a-synchronous-tool-for-your-ai-agent).
 
 ## How the pieces fit
 

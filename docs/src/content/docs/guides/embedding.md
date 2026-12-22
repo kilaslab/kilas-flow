@@ -3,29 +3,26 @@ title: The embedded editor
 description: Put the workflow editor in your own pages for many customers, piece by piece.
 ---
 
-KilasFlow is built to run inside somebody else's product: your backend holds
-one API key per customer, your pages embed the workflow editor in an iframe,
-and KilasFlow stores each customer's workflows, credentials, executions, and
-datastores in that customer's tenant. Every mechanism for that story already
-exists; this page assembles them into one feature. The code it quotes runs:
-`sdk/examples/reference-host` is a minimal host that serves two tenants
-from one process, and every snippet below is copied from it.
+You can put KilasFlow's workflow editor inside your own product, so that each of
+your customers builds automations without leaving it. Three parts work together:
 
-To run that host first, follow the [Embed quickstart](/guides/embed-quickstart/).
-For the whole integration in order, from provisioning a tenant to going to
-production, read the [SaaS integration playbook](/guides/saas-playbook/). This
-page is the detail behind its embedding steps.
+- **Your backend** holds one API key per customer. The key never reaches a
+  browser.
+- **Your page** shows the editor in an iframe. It opens with a short-lived token
+  that your backend asks KilasFlow for.
+- **KilasFlow** keeps each customer's workflows, credentials, runs and data
+  tables in that customer's own [tenant](/concepts/tenancy-and-embedding/).
 
-What a session may call, what its document may reference, how long it lives and
-which origins and CORS rules apply is collected, with the exact refusal texts,
-in [Embed sessions in depth](/guides/embed-sessions/). The per-operation answer
-is the generated [embed permit table](/reference/api/embed-permits/).
+To see it run first, do the [Embed
+quickstart](/guides/embed-quickstart/). It starts
+`sdk/examples/reference-host`, a small app with two customers, and the code
+below comes from that app. The [SaaS integration
+playbook](/guides/saas-playbook/) has the whole integration in order, from
+provisioning a tenant to going to production.
 
-Background on any single mechanism lives in [Tenancy and the embed
-boundary](/concepts/tenancy-and-embedding/), [Triggers and
-webhooks](/concepts/webhooks/), and [Credentials](/concepts/credentials/).
-The operation surface is the [HTTP API reference](/reference/api/) under
-its [contract](/reference/api-contract/).
+What a session may call, how long it lives and the exact refusal texts are in
+[Embed sessions in depth](/guides/embed-sessions/), and the answer for each
+operation is in the [embed permit table](/reference/api/embed-permits/).
 
 ## The mapping decision
 
@@ -40,8 +37,8 @@ workflows, credentials, executions, and datastores do not exist for
 another: naming them answers 404, not 403. This is the model the
 isolation tests prove, and the one this guide recommends.
 
-**One shared tenant with host-side partitioning.** Simpler on day one —
-one key, names or tags separating customers — and it gives up every
+**One shared tenant with host-side partitioning.** This is simpler on day one:
+one key, with names or tags separating customers. It gives up every
 isolation guarantee the product offers. Any key in the tenant lists every
 workflow, resolves every credential, pages every execution, and reads
 every datastore row. Partitioning becomes a convention each of your
@@ -52,10 +49,10 @@ alone.
 ## One complete feature
 
 A customer signs up in your product. Your operator has already provisioned
-their KilasFlow tenant (tenant rows are operator-managed — there is no
-self-service signup endpoint — and the first key per tenant is minted by the
-operator through `POST /api/v1/tenants/{id}/api-keys`, because key creation
-is scoped to the caller's own tenant; see
+their KilasFlow tenant. Tenant rows are operator-managed: there is no
+self-service signup endpoint. The operator also mints the first key per tenant,
+through `POST /api/v1/tenants/{id}/api-keys`, because key creation
+is scoped to the caller's own tenant (see
 [Tenants, provisioning and identity](/operate/tenants/)). Your backend holds
 that key; the end user never sees it.
 
@@ -96,14 +93,14 @@ importing the same template never collide.
 One tenant cannot claim the same endpoint label twice: activating a second
 workflow with the same `path` is refused, because the label routes within
 the tenant. Re-provisioning under a fixed label therefore retires the
-previous workflow (deactivate, then delete) before importing — the
+previous workflow (deactivate, then delete) before importing. The
 reference host does exactly that on boot.
 
 ### 2. Store a credential, attach it to the trigger
 
 Deliveries must authenticate, and the secret belongs in the credential
-store — sealed at rest — not in the workflow document. The trigger names
-the credential by type, and the webhook boundary verifies the header
+store, where it is sealed at rest, not in the workflow document. The trigger
+names the credential by type, and the webhook boundary verifies the header
 server-side. A delivery without it answers 401 and never becomes an
 execution:
 
@@ -130,12 +127,12 @@ await tenant.client.activateWorkflow(workflowId);
 Activation is an owner action by default: it publishes a deployment-wide
 endpoint, so no scope an editor session carries day to day grants it. A host
 that wants its own customers to turn workflows on and off, or to publish a
-revision, says so when it mints the session — see
+revision, says so when it mints the session: see
 [publish and activate authority](#publish-and-activate-authority).
 
 The webhook credential above needs no allowed domains: the trigger only checks
 it against arriving requests. A credential a node *sends* is different. If the
-workflow an end user edits calls out — an HTTP Request node, a chat model —
+workflow an end user edits calls out (an HTTP Request node, a chat model),
 scope every credential it sends to the hosts it is for, with `allowedDomains`
 on `createCredential`. An embed session may not save or run a document that
 attaches an unscoped credential to a node that calls out, because a guest who
@@ -145,8 +142,8 @@ OpenRouter, Google, Telegram and WAHA credentials are scoped by default. See
 
 ### 3. Mint an embed session for the end user
 
-The page holds no key. It asks its own backend, and the backend decides —
-`EmbedSessions.Create` verifies the workflow exists in the tenant, it
+The page holds no key. It asks its own backend, and the backend decides.
+`EmbedSessions.Create` verifies the workflow exists in the tenant, but it
 cannot know whether the user in front of this browser is entitled to it.
 That check is yours, and in the reference host it is a registry lookup:
 an unknown tenant slug answers 404 before any token exists.
@@ -165,7 +162,7 @@ const session = await tenant.client.createEmbedSession({
 
 Minting is cheap, so mint per page load and re-check entitlement each
 time. A default-length (fifteen-minute) token is also the point at which a
-long editing session re-verifies the user is still allowed — and since
+long editing session re-verifies the user is still allowed. Since
 protocol v2 it does so without losing the user's work: sixty seconds before
 expiry the editor posts `session-expiring`, the host mints a replacement and
 hands it over with the SDK's `setSession`, and the editor swaps the token in
@@ -216,14 +213,14 @@ identifier) on workflow versions, publish events and executions.
 #### Publish and activate authority
 
 What a session may do to the version production traffic runs is three
-levels, each its own scope. None implies another, so the scopes above — read,
-write, run — give an editor that saves and tests drafts and cannot change
+levels, each its own scope. None implies another, so the scopes above (read,
+write, run) give an editor that saves and tests drafts and cannot change
 what is live.
 
 | Level | Scope | What the editor shows | What the server allows |
 | --- | --- | --- | --- |
 | Draft | `workflow:write` | Save, restore an older revision | Saving drafts and restoring. Publishing a revision is refused: "This embed session cannot publish a revision without the workflow:publish scope." |
-| Publish | `workflow:publish` | Publish in the version panel | Pinning a named revision as the version production traffic runs — which also turns the workflow on if it was off. It cannot take the workflow offline again. |
+| Publish | `workflow:publish` | Publish in the version panel | Pinning a named revision as the version production traffic runs, which also turns the workflow on if it was off. It cannot take the workflow offline again. |
 | Activate | `workflow:activate` | The activate/deactivate switch, and Unpublish in the version panel | Activating the latest saved revision and deactivating. Without the scope: "This embed session cannot change activation." |
 
 Both `workflow:publish` and `workflow:activate` imply `workflow:read`, the way
@@ -245,7 +242,7 @@ await tenant.client.createEmbedSession({
 ```
 
 The two scopes are for embed sessions only. A scoped API key cannot be minted
-with them — publishing and activation stay with the tenant-wide key.
+with them: publishing and activation stay with the tenant-wide key.
 
 #### What the editor may reference: confinement and `allow`
 
@@ -370,8 +367,8 @@ const editor = mountWorkflowEditor({
 ```
 
 The handshake is origin-checked both ways: the editor announces itself,
-and only then is the token posted — to the editor's exact origin, never
-`'*'`. A handshake that does not complete in fifteen seconds calls
+and only then is the token posted, to the editor's exact origin and never
+to `'*'`. A handshake that does not complete in fifteen seconds calls
 `onError`; tearing the iframe down is the host's decision.
 
 #### React, Vue and Svelte components
@@ -500,7 +497,7 @@ Frame → host events:
 | `workflow-published { versionId, revision }` | a revision was pinned as the one production traffic runs |
 | `execution-started { executionId }` | a run was queued |
 | `execution-finished { executionId, status }` | a run the editor follows reached a terminal state. A chat run waiting for the user's answer is not over: this comes after the answer, or with `cancelled` when the user resets the chat. A question that ends at its own time limit is not followed further |
-| `dirty-changed { dirty }` | the canvas gained or lost unsaved edits — what a host's leave-guard reads |
+| `dirty-changed { dirty }` | the canvas gained or lost unsaved edits; a host's leave-guard reads this |
 | `session-expiring { expiresAt }` | sixty seconds before the token expires |
 | `unauthorized` | the server refused the token; only a new session recovers |
 | `execution-selected { executionId }` | the reader opened a run in the embedded run list |
@@ -509,17 +506,17 @@ Frame → host events:
 Host → frame, beyond the one `kilasflow:embed-session` of the handshake:
 
 - **A second `kilasflow:embed-session`** is a token refresh. The frame
-  re-attaches the token in place — the editor is not reloaded, and the
+  re-attaches the token in place: the editor is not reloaded, and the
   canvas, selection and viewport survive. The mount message carries
   `expiresAt`, which is what the frame's `session-expiring` warning is
   scheduled from; the SDK's `editor.setSession(newSession)` posts it.
-- **Commands** — `editor.save()`, `editor.run()` and
-  `editor.focusNode(nodeId)` — post `kilasflow:command { requestId, command }`,
+- **Commands** (`editor.save()`, `editor.run()` and
+  `editor.focusNode(nodeId)`) post `kilasflow:command { requestId, command }`,
   and the frame answers `kilasflow:command-result { requestId, … }` to the
   host's verified origin. The SDK resolves the promise on that reply:
   `{ ok: true, saved, dirty, revision? }` from `save`,
   `{ ok: true, executionId, status }` from `run` (which settles at the run's
-  terminal state — watch the events for progress), and a refusal carries
+  terminal state; watch the events for progress), and a refusal carries
   `{ ok: false, code, message }` (`forbidden`, `conflict`, `unknown-node`,
   …). Commands sent to a frame that announced protocol 1 are rejected by the
   SDK immediately rather than left hanging.
@@ -531,7 +528,7 @@ it does not read, and everything version 2 added is additive.
 editor's own chrome renders in, and the frame stamps `<html lang>` from it.
 The tag is checked against the catalogs the editor ships, so one it does not
 carry is ignored and the editor stays in its base locale rather than failing
-the handshake — naming a language the deployment does not have cannot break
+the handshake: naming a language the deployment does not have cannot break
 the host's page. It also outranks whatever language a reader previously picked
 on the editor's origin, which matters because the embed frame shares that
 origin with the dashboard.
@@ -607,13 +604,13 @@ the wrong run when two deliveries land together. With the id, the host polls
 `getExecution` until the status is terminal, or follows the stream
 ([Get notified of results](/guides/get-notified/)). Ticket minting and execution
 polling both re-check that the execution belongs to the tenant's workflow
-first — a ticket for another customer's run would be a cross-tenant read.
+first, because a ticket for another customer's run would be a cross-tenant read.
 
 ### Host events: one publish, every listening workflow
 
-The webhook above is the right shape when one workflow owns one endpoint. A
-host that raises **domain events** — a message received, a contact tagged, a
-booking created — and wants *every* workflow listening for one to run has a
+The webhook above is the right shape when one workflow owns one endpoint. Some
+hosts raise **domain events** (a message received, a contact tagged, a
+booking created) and want *every* workflow listening for one to run. They have a
 better path: publish the event, let KilasFlow fan it out.
 
 ```js
@@ -625,31 +622,30 @@ const outcome = await tenantClient.publishEvent(
 // outcome.filtered: [{workflowId, reason}] — duplicates and deactivations
 ```
 
-This is the recommended host → workflow path (the full comparison with
-webhooks and the run API is [Trigger workflows from your
-app](/guides/trigger-workflows/)), for three reasons a webhook
-cannot match. One request reaches every active workflow whose event trigger
-lists the type, where a webhook route is per workflow and `POST
-/workflows/{id}/run` is per workflow too — and a run call executes the latest
-revision, ignoring activation, which is not what production traffic should
-do. Each matched workflow runs its **active** revision, started from the
-trigger that heard the event. And the publish is idempotent: an
+This is the recommended host → workflow path, for three reasons a webhook
+cannot match (the full comparison with webhooks and the run API is [Trigger
+workflows from your app](/guides/trigger-workflows/)). One request reaches every
+active workflow whose event trigger lists the type, where a webhook route is per
+workflow and `POST /workflows/{id}/run` is per workflow too. A run call also
+executes the latest revision, ignoring activation, which is not what production
+traffic should do. Each matched workflow runs its **active** revision, started
+from the trigger that heard the event. And the publish is idempotent: an
 `Idempotency-Key` (or the event's own `eventId`) answers a retry with the
 first outcome, and per workflow the `eventId` collapses a retried publish
 within a five-minute window even when the two carries different keys.
 
 Workflows subscribe with the built-in **Host Event** trigger, whose picker
-lists the event types a node pack on the server declares — the host's own
+lists the event types a node pack on the server declares. The host's own
 product pack is the usual author, and [the pack
 guide](/guides/node-authoring/) shows the catalogue that also gives the
 editor a schema and a sample per event. A pack trigger can opt its own events
-in directly with the same catalogue. The trigger item is the event document
-— `{type, payload, occurredAt, eventId}` — so a workflow branches on
+in directly with the same catalogue. The trigger item is the event document,
+`{type, payload, occurredAt, eventId}`, so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`.
 
 ### Host metadata: your own labels on a workflow
 
-A host usually needs to tie a workflow back to something of its own — the
+A host usually needs to tie a workflow back to something of its own: the
 rule in its product that the workflow implements, the folder a customer filed
 it in, a flag such as "this workflow takes over the reply". Keep that on the
 workflow as **host metadata**, a string-to-string map that KilasFlow stores
@@ -685,7 +681,7 @@ const takeovers = await tenantClient.listWorkflows({ metadata: { 'acme:takesOver
   key holds exactly that value, and `?metadata=key` the ones that have the key
   at all. Repeat the parameter to require several; all must match. Keys and
   values compare exactly, case included.
-- **Events.** Each entry of a `publishEvent` answer — matched or filtered —
+- **Events.** Each entry of a `publishEvent` answer, matched or filtered,
   carries that workflow's `metadata`, so a host acts on its own labels
   without a second lookup.
 - **Limits.** At most 32 keys; each key 1 to 64 characters from `A-Z a-z 0-9
@@ -734,7 +730,7 @@ sessions](/guides/embed-sessions/#workspace-sessions).
 
 Backend calls carry the tenant key; browser calls carry the embed token.
 The middleware enforces the split, and anything not listed for the token
-is refused by a genuine default arm — a route added tomorrow is denied
+is refused by default: a route added tomorrow is denied
 until somebody deliberately permits it.
 
 | Call | Credential | Notes |
@@ -748,7 +744,7 @@ until somebody deliberately permits it.
 | Delete workflow | API key | Refused to embed sessions outright |
 | Mint embed session | API key | The backend's authorization decision |
 | Mint stream ticket | API key | After checking the execution is yours |
-| Manage datastores | API key | Provisioning and schema stay with the backend key — no embed scope grants them, ever |
+| Manage datastores | API key | Provisioning and schema stay with the backend key. No embed scope grants them, ever |
 | Load / save the one workflow | Embed token | Needs `workflow:read` / `workflow:write` |
 | List, read, create and duplicate in one folder | Workspace embed token | Needs `workflow:read` / `workflow:write`; no save, run or editor |
 | Run the one workflow | Embed token | Needs `workflow:run` |
@@ -762,7 +758,7 @@ until somebody deliberately permits it.
 ## What the embed token is not
 
 - **One subject: a workflow, a datastore or a folder.** A workflow session reaches
-  only its workflow — every request outside it is refused as scoped to a
+  only its workflow. Every request outside it is refused as scoped to a
   different workflow, including listing all workflows, which would
   otherwise enumerate the tenant. A datastore session reaches only its
   datastore's definition and rows, and reads any other datastore as
@@ -807,10 +803,10 @@ until somebody deliberately permits it.
   workflow; anything reachable by your users sits behind your own
   authentication first.
 
-Two traps fail silently and deserve stating twice. `embed.allowed_origins`
+Two traps fail silently. `embed.allowed_origins`
 is exact matching with no wildcards, and **an empty list disables
-embedding entirely** — an iframe that never loads is usually a config
-key nobody told the integrator about. And sessions are bound at mint to
+embedding entirely**. If an iframe never loads, check that setting first.
+And sessions are bound at mint to
 the tenant of the key that minted them: minting with the wrong
 customer's client is a cross-tenant grant no browser check can undo.
 
@@ -852,8 +848,8 @@ host passes win field by field; an empty value cannot blank a deployment
 default, so a deployment hosting more than one brand leaves both settings empty
 and passes everything per session.
 
-Both sets of values pass the same validation — the deployment's at boot, the
-host's at mint — so a logo the editor could never render stops the server
+Both sets of values pass the same validation, the deployment's at boot and the
+host's at mint. So a logo the editor could never render stops the server
 instead of refusing every session a host asks for. The merged values come back
 in the mint response's `branding` field, which means the host has to forward
 that response to its page the way the [reference host](https://github.com/kilaslab/kilas-flow/blob/main/sdk/examples/reference-host/server.mjs)
@@ -865,8 +861,8 @@ and only the embedded editor a host's end users see is white-labelled.
 
 Each tenant provisions its own datastore with its own key. The catalogue
 lookup clauses on tenant and id together, so naming another tenant's
-datastore answers 404 — isolation the host relies on rather than
-reimplements:
+datastore answers 404. The host relies on that isolation rather than
+reimplementing it:
 
 The SDK has a method for every datastore operation, from `createDatastore`
 and `addDatastoreColumn` to `listDatastoreRows`, `insertDatastoreRow` and
@@ -874,7 +870,7 @@ and `addDatastoreColumn` to `listDatastoreRows`, `insertDatastoreRow` and
 the REST endpoints so the wire shape is visible. The backend key provisions
 and writes with full authority. A browser never holds it: to
 let an embedded surface touch rows, the backend mints a datastore session
-instead of a workflow one —
+instead of a workflow one:
 
 ```js
 const session = await tenant.client.createEmbedSession({
@@ -986,7 +982,7 @@ while bulk update, delete, and upsert take the JSON envelope
 `isNotEmpty`. Column types are `string`, `number`, `boolean`, `date`.
 
 Writing from inside a workflow uses the Data table node
-(`kilasflow.datastore`) rather than the service API — an insert names the
+(`kilasflow.datastore`) rather than the service API. An insert names the
 table by id and maps the columns:
 
 ```json
@@ -1005,7 +1001,7 @@ either way the table id is the per-tenant datastore the backend provisioned.
 1. **Minting for a workflow the user does not own.** The server checks
    the workflow exists in the tenant; only your backend knows the user
    is entitled to it. Do the lookup against your own session data on
-   every mint — the reference host's registry check is the whole
+   every mint. The reference host's registry check is the whole
    pattern, three lines, and there is no SDK flag that replaces it.
 2. **Sending a token to an origin you did not verify.** The mint origin
    and the iframe target are both exact constants in backend code.
@@ -1018,14 +1014,14 @@ either way the table id is the per-tenant datastore the backend provisioned.
   every request resolves to the shared `default` tenant and the keys below
   are theatre.
 - `KILASFLOW_AUTH_OPERATOR_KEY` set to a `kfa1_<hex>_<secret>` key, if your
-  product provisions tenants itself — tenant rows, their users and their
+  product provisions tenants itself. Tenant rows, their users and their
   first API keys are minted through it, and without it there is no API path
   to any of the three ([provisioning](/operate/tenants/)). Registration
   happens at boot and the log names it.
 - `KILASFLOW_EMBED_SIGNING_KEY` exactly 32 bytes (base64, hex, or raw),
   or embedding answers 503.
 - `KILASFLOW_EMBED_ALLOWED_ORIGINS` listing every origin that frames
-  the editor, exactly — empty fails closed, and same-app-different-domain
+  the editor, exactly. Empty fails closed, and same-app-different-domain
   needs every domain listed.
 - `KILASFLOW_SERVER_PUBLIC_URL` set to the address browsers load
   KilasFlow from, whenever KilasFlow sits behind a proxy that rewrites

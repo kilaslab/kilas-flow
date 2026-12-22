@@ -5,10 +5,10 @@ sidebar:
   order: 6.5
 ---
 
-A host that embeds kilasflow usually wants to tell its users when a production
-run fails or a workflow goes offline, without holding an event stream open per
-execution. A tenant can name one endpoint, and kilasflow posts a signed JSON
-event to it for:
+KilasFlow can tell your backend when a run ends or a workflow is switched on or
+off, so you don't need to hold an event stream open for each run. Each tenant
+can name one address, and KilasFlow posts a signed JSON event to it. Nothing is
+sent until you set that address.
 
 | Event | Sent when | Default |
 | --- | --- | --- |

@@ -3,38 +3,38 @@ title: Events from your app
 description: Start your customers’ workflows when something happens in your product, with signed events and safe retries.
 ---
 
-A trigger pack turns your application's events into workflow starts: it
-declares the events, binds a webhook route, and verifies each delivery's
-signature before an execution exists. When *your* app is the sender — you
-embedded KilasFlow and your product fires its own events — you are also the
-signer, and the signature format is a contract you implement twice: once in
-the pack that declares it, once in the sender that produces it.
+Your product can start a customer's workflow when something happens in it: a
+message arrives, an order is paid, a contact changes. It does that by posting a
+signed HTTP request to an address KilasFlow gives the workflow.
 
-This page is the sender's half. The pack's half — declaring `hmac`,
-`deliveryIdHeader`, `lifecycle` and `media` on a trigger — is
-[Step 5 of the authoring guide](/guides/node-authoring/#step-5-triggers);
-generating the trigger from an OpenAPI document is in
-[Generate a node pack from OpenAPI](/guides/openapi-pack/).
+Two halves make this work:
 
-Everything below is verified against a real trigger: a scratch server, a
-workflow on the shipped WAHA trigger pack (`pack.wahaTrigger`) with an HMAC
-secret set, and the deliveries this page describes.
+- **A trigger pack** declares which events exist and how a request is signed.
+  Write it by hand with
+  [Step 5 of the authoring guide](/guides/node-authoring/#step-5-triggers), or
+  [generate it from an OpenAPI document](/guides/openapi-pack/).
+- **Your app** signs and sends each event. That is what you build here.
+
+Both halves must use the same signature format. KilasFlow checks the signature
+before it starts anything, so a request signed wrongly never becomes a run. The
+examples use the WAHA trigger pack that ships with KilasFlow
+(`pack.wahaTrigger`), with an HMAC secret set.
 
 ## The signature, exactly
 
-The default scheme — and the one the WAHA trigger declares — is the simplest
-possible: **HMAC-SHA512 over the exact raw request body, written as lowercase
-hex, with no prefix and no timestamp**. The header name is whatever the
-pack's `hmac.header` says (`X-Webhook-Hmac` for WAHA).
+The default scheme, which the WAHA trigger also declares, is **HMAC-SHA512 over
+the exact raw request body, written as lowercase hex, with no prefix and no
+timestamp**. The header name is whatever the pack's `hmac.header` says
+(`X-Webhook-Hmac` for WAHA).
 
 - Sign the **raw bytes** of the body, before any transport encoding and after
-  any JSON serialisation — sign what you send, byte for byte.
+  any JSON serialisation. Sign what you send, byte for byte.
 - Hex, lowercase by convention; the comparison is case-insensitive, so an
   uppercase-hex sender passes too. Base64 is a different declared `encoding`,
   not a different way to write hex.
 - No `sha512=` prefix, no version marker, nothing between the header's start
   and the digest.
-- No timestamp, and therefore no staleness check — replay protection comes
+- No timestamp, and therefore no staleness check. Replay protection comes
   from the delivery-id header, not from the signature.
 
 In Node:
@@ -69,14 +69,14 @@ req.Header.Set("X-Webhook-Hmac", signature)
 req.Header.Set("X-Webhook-Request-Id", deliveryID)
 ```
 
-Two failure modes are refusal, not delivery — the run never exists:
+In two cases the request is refused and no run is created:
 
 | What the sender did | Answer |
 | --- | --- |
-| Omitted the header | `401` — `this endpoint requires a X-Webhook-Hmac signature`. |
-| Signed different bytes, or with a different secret | `401` — `the X-Webhook-Hmac signature does not match the request body`. |
+| Omitted the header | `401`: `this endpoint requires a X-Webhook-Hmac signature`. |
+| Signed different bytes, or with a different secret | `401`: `the X-Webhook-Hmac signature does not match the request body`. |
 
-A pack may declare a scheme that is not the default one — `sha256`, base64
+A pack may declare a scheme that is not the default one: `sha256`, base64
 encoding, a prefix such as `sha256=` or `v1,`, a `signingString` template
 over body, timestamp and headers, a `timestampHeader` with a
 `toleranceSeconds` replay guard, or the `standardWebhooks` preset. The
@@ -89,36 +89,36 @@ way, declare that way; the recipe above is only the zero-configuration case.
 Your app will retry a delivery when KilasFlow is slow or the network blinks,
 and a retried delivery must not run the workflow twice. The trigger declares
 which header carries your identifier for the delivery (`deliveryIdHeader`;
-WAHA names `X-Webhook-Request-Id`), and you fill it with a value unique to
-this event — a message id, an event sequence number, a UUID minted per send.
+WAHA names `X-Webhook-Request-Id`). You fill it with a value unique to
+this event: a message id, an event sequence number, a UUID minted per send.
 
 - A repeated identifier inside a five-minute window is answered **without
-  running the workflow again**, and the answer mirrors the original outcome:
-  when the first execution already finished, the retry sees its status
-  (`{"duplicate": true, "executionId": …, "status": "succeeded"}`); while it
-  is still running, the retry is answered `202` — the delivery was accepted,
-  because it was.
+  running the workflow again**, and the answer mirrors the original outcome.
+  When the first execution already finished, the retry sees its status
+  (`{"duplicate": true, "executionId": …, "status": "succeeded"}`). While it
+  is still running, the retry is answered `202`, because the delivery was
+  accepted.
 - The window is a dedup window, not a replay guard. It makes *your* retries
-  safe; it cannot stop a malicious replay of a captured delivery — the HMAC
-  does that, and a scheme with no timestamp has no opinion about freshness.
+  safe; it cannot stop a malicious replay of a captured delivery. The HMAC
+  does that, and a scheme with no timestamp does not check freshness.
 - Send the identifier on **every** delivery, including the first: the window
   is claimed before the execution is queued, so two concurrent retries of the
   same delivery cannot both run.
-- One caveat verified while writing this page: the header name must be
-  **set on the trigger node's parameters in the workflow document**. The
-  pack's parameter default fills the editor's form, but a document written
-  without the key binds no header name, and such a trigger dedupes nothing —
-  by design, because the only content-based alternative (hashing the body)
-  would treat two genuinely identical messages as one delivery.
+- The header name must be **set on the trigger node's parameters in the
+  workflow document**. The pack's parameter default fills the editor's form,
+  but a document written without the key binds no header name, and such a
+  trigger dedupes nothing. This is deliberate: the only content-based
+  alternative (hashing the body) would treat two genuinely identical messages
+  as one delivery.
 
 ## The route
 
-A trigger's inbound address is `/webhook/{route}`, where the route segment is
-minted opaquely when the workflow activates — it is a capability, not a name:
-anyone who holds it can deliver, which is why the signature matters. Read the
-address from `GET /api/v1/workflows/{id}/webhooks`, which returns the full
+A trigger's inbound address is `/webhook/{route}`. The route segment is
+minted opaquely when the workflow activates. Treat it as a capability, not a
+name: anyone who holds it can deliver, which is why the signature matters. Read
+the address from `GET /api/v1/workflows/{id}/webhooks`, which returns the full
 URL per trigger node. Deactivating the workflow unbinds the route. The
-routing answers — unknown route, wrong method, filtered deliveries — are in
+routing answers (unknown route, wrong method, filtered deliveries) are in
 [Webhooks](/reference/api/webhooks/).
 
 If your pack declares a registration `lifecycle`, activation can also *tell
@@ -129,11 +129,11 @@ fixed vocabulary:
 
 | Family | Reads | Escaped? |
 | --- | --- | --- |
-| `{{ .Parameter.<key> }}` | a node parameter, as text — string, number, boolean | yes — one path segment, or a query value, or JSON-escaped in a body string |
-| `{{ .ParameterJSON.<key> }}` | any parameter as JSON — a `multiOptions` list, a collection | yes, and outside a JSON string it is the JSON value itself |
+| `{{ .Parameter.<key> }}` | a node parameter, as text (string, number, boolean) | yes: one path segment, or a query value, or JSON-escaped in a body string |
+| `{{ .ParameterJSON.<key> }}` | any parameter as JSON (a `multiOptions` list, a collection) | yes, and outside a JSON string it is the JSON value itself |
 | `{{ .Captured.<key> }}` | a value the registration's answer kept (`lifecycle.set.capture`) | yes, like a parameter |
-| `{{ .PublicURL }}`, `{{ .Route }}` | the minted delivery URL, the route segment | no — they are the addresses the request is built on |
-| `{{ .<field> }}` | a non-secret field of the credential the request authenticates with | no — a credential's base URL is an address by design |
+| `{{ .PublicURL }}`, `{{ .Route }}` | the minted delivery URL, the route segment | no: they are the addresses the request is built on |
+| `{{ .<field> }}` | a non-secret field of the credential the request authenticates with | no: a credential's base URL is an address by design |
 
 Anything else in a lifecycle template is refused when the pack loads, and the
 [authoring guide](/guides/node-authoring/#step-5-triggers) covers capture,

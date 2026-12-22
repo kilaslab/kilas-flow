@@ -5,17 +5,16 @@ sidebar:
   order: 10
 ---
 
-The worker pool runs `execution.max_concurrent` executions at once, and the
-default is ten. Every one of those workers can be running a Data table node
-against the same physical table, the same row, at the same instant. This page
-states what that costs: which operations are one statement and therefore
-atomic per row on both drivers, which are not, and where the remaining races
-are so a workflow author can avoid them rather than discover them during a
-reconciliation.
+Several runs can write to the same data table at the same moment. By default up
+to ten run at once (`execution.max_concurrent`), and two of them may want the
+same row. You need this when that can happen to a value that matters, such as a
+counter or a stock level.
 
-The short version: writes that can be composed as one statement are atomic;
-compositions that need a read first are not, and the surface offers an atomic
-primitive for each of them.
+- **One operation is safe.** An insert, an update or an increment is a single
+  statement, and the database applies it whole to each row.
+- **Reading a value, changing it and writing it back is not.** Another run can
+  change the row in between, and one of the two changes is lost. For each such
+  case there is a single operation that does the job safely.
 
 ## What is atomic
 
@@ -33,13 +32,13 @@ after it, and the last writer wins.
 - **Clear.** One `DELETE` over the table. The identity sequence is not reset,
   so a row inserted after a clear never reuses an id the table held before.
 - **Increment.** `UPDATE ... SET col = COALESCE(col, 0) + ?, updatedAt = ...
-  WHERE ... RETURNING ...` — one statement, and the returned rows are that
-  statement's own post-images, not a re-read. A NULL cell counts as zero, the
-  amount may be negative, and only a number or integer column can be
-  incremented (an integer counter refuses a fractional amount). Use
-  this for counters and flags instead of reading a value, changing it and
-  writing it back: the read-modify-write loses writes by construction as soon
-  as two workers meet, and no amount of retrying makes it a counter.
+  WHERE ... RETURNING ...` is one statement, and the rows it returns are that
+  statement's own result, not a second read. A NULL cell counts as zero, the
+  amount may be negative, and only a number or integer column can be incremented
+  (an integer counter refuses a fractional amount). Use this for counters and
+  flags instead of reading a value, changing it and writing it back: the
+  read-modify-write loses writes by construction as soon as two workers meet,
+  and no amount of retrying makes it a counter.
 - **An upsert addressed by id.** A filter that is exactly one `id eq N`
   condition, with `1 <= N <= 9007199254740991`, compiles to a single
   `INSERT ... ON CONFLICT (id) DO UPDATE ... RETURNING` on both drivers. It
@@ -57,11 +56,11 @@ after it, and the last writer wins.
 ## Unique columns
 
 A column is plain by default, like an n8n data table column: it repeats
-values freely. Marking it unique — when it is added, or later with
-`PUT /api/v1/datastores/{id}/columns/{name}/unique` — puts a unique index on
-it. That is a storage rule the table owner opts into, not one the engine
-invents: the owner is saying the value is a key, and the index is what makes
-a key safe under ten writers.
+values freely. Marking it unique, when it is added or later with
+`PUT /api/v1/datastores/{id}/columns/{name}/unique`, puts a unique index on it.
+That is a storage rule the table owner opts into, not one the engine invents:
+the owner is saying the value is a key, and the index is what makes a key safe
+under ten writers.
 
 - A write that would repeat a value answers 409, naming the column, and
   writes nothing.
@@ -87,9 +86,8 @@ a key safe under ten writers.
   does not.
 - **Row-count limits.** `MaxRowsPerDatastore` and the node's per-input-row
   limit are advisory under races: the count is read before the write, so two
-  writers can each see room for one more row. The id-addressed and
-  unique-column upserts are the exception — their limit check happens inside
-  the statement.
+  writers can each see room for one more row. The id-addressed and unique-column
+  upserts are the exception: their limit check happens inside the statement.
 - **Any read-then-write a workflow composes by hand.** Get a row into an item,
   change a field, update the row: nothing in the engine makes that sequence
   atomic, and two runs doing it to one row interleave. This is the shape the
@@ -119,8 +117,8 @@ does emit it, so the assertion cannot pass vacuously.
 filter must match exactly one row and the write lands only if that row is
 still unchanged. A stale stamp answers **409** with a problem+json body whose
 `errors[0].location` is `body.ifUpdatedAt` and whose `errors[0].value` is the
-row's *current* `updatedAt` — so a caller retries against the new stamp
-without a second read, and the row is left exactly as it was.
+row's *current* `updatedAt`. A caller can retry against the new stamp without a
+second read, and the row is left exactly as it was.
 
 The precondition is off by default. Making it mandatory would turn an ordinary
 "set a flag on this row" into a read followed by a write, which is the race
@@ -144,12 +142,13 @@ device, not a clock: do not read it as the time a row was written.
 
 An id-addressed upsert may create a row at a chosen id. The bound is
 `1..9007199254740991` (2^53-1, the largest integer a JSON number holds
-exactly), and an id outside it is refused before any SQL runs. The reason is
-not arithmetic tidiness: an id at `MaxInt64` exhausts the identity counter,
-after which every later plain insert fails permanently — SQLite answers
-`database or disk is full (13)` and PostgreSQL `nextval: reached maximum value
-of sequence` — and a workflow key-value node or an embed session with
-`datastore:write` could do that to a datastore.
+exactly), and an id outside it is refused before any SQL runs. The bound
+protects the table: an id at `MaxInt64` exhausts the identity counter, and after
+that every later plain insert fails permanently. SQLite answers
+`database or disk is full (13)` and PostgreSQL
+`nextval: reached maximum value of sequence`. Without the bound, a workflow
+key-value node or an embed session with `datastore:write` could do that to a
+datastore.
 
 On PostgreSQL the bigserial is re-synced past an explicit id inside the same
 statement, with the maximum computed inside the `setval` call so a racing

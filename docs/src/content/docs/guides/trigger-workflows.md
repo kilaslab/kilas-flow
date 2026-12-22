@@ -3,8 +3,8 @@ title: Start a workflow
 description: Three ways for your backend to start a workflow, and how to retry without starting it twice.
 ---
 
-Your backend has three ways to start a workflow. They differ in who names the
-workflow, which revision runs, and what credential the call carries.
+Your backend can start a workflow in three ways. They differ in who picks the
+workflow, which saved version runs, and which key the call needs.
 
 | You want | Use | Runs | Credential |
 | --- | --- | --- | --- |
@@ -12,14 +12,16 @@ workflow, which revision runs, and what credential the call carries.
 | One workflow, called at an address you were given | [`POST /webhook/{route}`](#call-a-webhook) | the active revision | whatever the trigger node checks, or nothing |
 | One workflow, by id, with input you choose | [`POST /api/v1/workflows/{id}/run`](#run-a-workflow-by-id) | the **latest saved** revision, active or not | the tenant API key, or a scoped key with `workflow:run` |
 
-Start with host events. One publish reaches every workflow that listens, the
-call is idempotent, and the workflow that runs is the one you put live. Use a
-webhook when the sender is not your backend or you want a synchronous answer.
-Use the run API for tests and one-off jobs, because it ignores whether a
-workflow is active.
+Start with host events. You publish once and every workflow that listens starts.
+A retry is safe, and the version that runs is the one you put live. Use a
+webhook when the sender is not your backend, or when you want an answer from the
+workflow in the same call. Keep the run API for tests and one-off jobs, because
+it ignores whether a workflow is active.
 
-Every path writes a queued execution and answers before the work is done. To
-learn how a run ended, see [Get notified of results](/guides/get-notified/).
+All three put the run in a queue. Unless a webhook is set to [wait for the
+workflow](#what-the-caller-gets-back), the call is answered before the work is
+done. To learn how a run ended, see [Get notified of
+results](/guides/get-notified/).
 
 ## Publish a host event
 

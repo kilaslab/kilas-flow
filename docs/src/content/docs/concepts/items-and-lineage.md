@@ -5,9 +5,13 @@ sidebar:
   order: 3
 ---
 
-Everything that moves between nodes is an item. A node receives items grouped by
-the input port they arrived on, and emits one list of items per output port it
-declares.
+Data moves between steps as **items**. One item is one JSON object, such as an
+order, an email or a table row, plus any files that belong to it. A step
+receives a list of items and passes a list on. A step runs once for the whole
+list, so three orders are three items in one call.
+
+You need the rest of this when an expression has to find the item it came from
+in an earlier step, or when you write a node. This is an item in the code:
 
 ```go
 type Item struct {
@@ -20,23 +24,19 @@ type NodeInput  map[string][]Item   // keyed by destination port
 type NodeOutput [][]Item            // one stream per declared output port, in order
 ```
 
-The `json` wrapper is not decoration. It is why an expression reads
-`$json.email` rather than `$item.email`, and why `$('Node Name').first().json`
-has that shape. It comes from n8n's format, and keeping it is what lets an
-imported workflow's expressions resolve without rewriting them.
-
-Note the asymmetry between input and output. Input is keyed by port *name*,
-because a node has to know which of its ports an item came in on. Output is a
-slice indexed by position, because the compiled IR has already resolved the
-stable output-port order — which is how `IF`'s false branch becomes output index
-1 without the node knowing what a "false port" is.
+- **The fields sit under `json`.** That is why an expression reads `$json.email`
+  and why `$('Node Name').first().json` has that shape. The shape is n8n's, so
+  the expressions of an imported workflow work without rewriting.
+- **Input is keyed by port name, output by position.** A node has to know which
+  port an item came in on. What it puts out is a list for each output port, in
+  the order the ports are declared: `IF`'s false branch is output index 1.
 
 ## A node is called once, over all of its items
 
 The runner hands an executor everything on each input port in one call. A node
 that wants per-item behaviour loops inside itself. This is why `Wait` waits once
-rather than once per item — "wait an hour" said over a hundred items means an
-hour, not a hundred hours.
+for all its items: "wait an hour" said over a hundred items means an hour, not a
+hundred hours.
 
 Items are deep-copied at the boundary between nodes. `cloneItem` is the single
 choke point every item passes through, which is why provenance is copied there
@@ -58,10 +58,9 @@ type BinaryRef struct {
 
 The bytes live on a filesystem root managed by `internal/binary`, keyed by
 tenant, execution and that ID. Only this metadata enters a workflow document, an
-execution record, an API response body or a log line — which is why the fields
-are exactly the ones a person needs to recognise an attachment and nothing that
-could carry content. A trace of a run that moved a 4 MB PDF is a few hundred
-bytes.
+execution record, an API response body or a log line. That is why the fields are
+the ones a person needs to recognise an attachment, and none that could carry
+its content. A trace of a run that moved a 4 MB PDF is a few hundred bytes.
 
 Two operational consequences follow.
 
@@ -75,8 +74,8 @@ a node that fails where it could have reported.
 Writes are bounded by `binary.max_bytes`, which defaults to 16 MiB, and an
 oversized payload is refused rather than truncated. Tenant, execution and
 reference identifiers are each validated against the same conservative path
-pattern before they become a directory name — all three are checked the same way
-rather than trusting provenance.
+pattern before they become a directory name. All three are checked the same way,
+wherever they came from.
 
 ## Lineage: which input item did this output item come from?
 
@@ -121,13 +120,13 @@ consumer to handle an ambiguity that only aggregating nodes can produce.
 the item count without saying how. This is the whole point of the design: a
 lookup against lost lineage **fails with a reason** rather than quietly returning
 the first item. Returning the first item is correct only when every node
-processed exactly one item, and confidently wrong otherwise — which is the worst
-failure mode an imported workflow can have, because it produces plausible output.
+processed exactly one item, and confidently wrong otherwise. That is the worst
+way for an imported workflow to fail, because the output looks plausible.
 
 ### Who fills it in
 
 An executor sets its own provenance when it knows it. The runner fills in what
-the executor did not, by position — but only under a narrow rule:
+the executor did not, by position, but only under a narrow rule:
 
 > Inference by position applies only when a node has exactly one incoming item
 > port and produced exactly as many items as it consumed.
@@ -139,12 +138,12 @@ happens to be wrong.
 
 ### A fan-out's items are origins of their own
 
-When several items of one node's output share one origin — Split Out splitting
-one item's list, a Code node returning several items for one input — the runner
-makes each of them an origin of its own: that node, run, port and position,
-with the origin they shared kept as `Parent`. Everything further down copies
-that stamp, so a Sort, a Filter or a Code node that reorders after the fan-out
-cannot move an item away from the one it came from.
+Several items of one node's output can share one origin: Split Out splits one
+item's list, or a Code node returns several items for one input. The runner then
+makes each of them an origin of its own: that node, run, port and position, with
+the origin they shared kept as `Parent`. Everything further down copies that
+stamp, so a Sort, a Filter or a Code node that reorders after the fan-out cannot
+move an item away from the one it came from.
 
 `$('X').item` compares the current item's origin with X's items first, then
 each `Parent` in turn: X after the fan-out shares the item's own origin, X
@@ -191,15 +190,14 @@ A Merge item with two parents therefore pairs with the parent on the path from
 X; when both paths reach X it refuses rather than picking one. A path that
 never passed X is not counted against it, but an item none of whose paths
 passed X, though X lies upstream of where it came from, is refused: it came
-round X, and any item of X the origin comparison found for it — the one
-sharing a trigger item, or the one at the same position — would be one it does
-not descend from. When the walk reaches neither X nor a loss and X is not
-upstream at all (a node on another branch), or a path ended at an item whose
-hops were not recorded, the older origin comparison below answers, as it did
-before hops existed.
-Each walk reads one address per hop, so pairing a batch of items costs no search
-of X's output per item, and a walk is bounded so a pathological graph refuses
-rather than running on.
+round X. Any item of X the origin comparison found for it (the one sharing a
+trigger item, or the one at the same position) would be one it does not descend
+from. When the walk reaches neither X nor a loss and X is not upstream at all (a
+node on another branch), or a path ended at an item whose hops were not
+recorded, the older origin comparison below answers, as it did before hops
+existed. Each walk reads one address per hop, so pairing a batch of items costs
+no search of X's output per item, and a walk is bounded so a pathological graph
+refuses rather than running on.
 
 Hops point into this execution's own runs. Pinned data and a partial run's
 reused output carry no hops, since their addresses would name another
@@ -218,12 +216,12 @@ When an item has no hops, or the walk could not settle it as above,
 `$('X').item` compares the item's origin with X's items, then each `Parent` in
 turn, as described above. An origin only one item of X shares pairs with that
 item. When several share it, or none does and every item of X records one, the
-item's own position pairs with X's item at the same position — n8n's answer for
-a same-order chain — and is refused when X has no item there. An origin marked
-`Lost`, or a node that recorded no provenance, is a refusal that names the
-reason. There is no fallback to the first item, because the first item is the
-right answer only when every node processed exactly one, and confidently wrong
-otherwise.
+item's own position pairs with X's item at the same position, which is n8n's
+answer for a same-order chain. It is refused when X has no item there. An origin
+marked `Lost`, or a node that recorded no provenance, is a refusal that names
+the reason. There is no fallback to the first item, because the first item is
+the right answer only when every node processed exactly one, and confidently
+wrong otherwise.
 
 ## Item counts and node runs
 

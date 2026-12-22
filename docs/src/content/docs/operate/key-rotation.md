@@ -5,12 +5,17 @@ sidebar:
   order: 5
 ---
 
-The credential encryption key (`KILASFLOW_ENCRYPTION_KEY` unless
-`security.encryption_key_env` names another variable) seals every stored
-credential and every value a trigger's registration captured, such as the
-secret a service signs its webhook deliveries with. Replacing it is a
-procedure, not a single edit: a server that only has the new key cannot open
-anything the old key sealed.
+KilasFlow encrypts every stored credential with one key. It also uses it for
+what a trigger got from another service, such as the secret that service signs
+its webhook deliveries with. The key is in `KILASFLOW_ENCRYPTION_KEY`, unless
+`security.encryption_key_env` names another variable.
+
+Never replace the key in a single edit: a server that has only the new key can't
+open anything the old one sealed. Follow the steps for [one
+process](#rotating-the-key-one-process) or [several
+replicas](#rotating-the-key-several-replicas). Come here too after an upgrade
+from a release that sealed credentials in the [older
+format](#after-upgrading-to-this-release).
 
 ## What the key protects, and how
 
@@ -31,9 +36,9 @@ They still open: the server reads both formats. Because they carry no binding,
 someone who can write to the database could copy one of them into another row
 and it would open there. The reseal after upgrading (see below) upgrades every
 payload the database holds. It does not reach a copy of an old payload taken
-before it ran — a dump, a backup, a replica that lagged — and such a copy still
-opens in any row for as long as its key opens legacy payloads. Two things close
-that for good, and the second is the stronger:
+before it ran, such as a dump, a backup or a replica that lagged. Such a copy
+still opens in any row for as long as its key opens legacy payloads. Two things
+close that for good, and the second is the stronger:
 
 - Set `security.legacy_seals: refuse` once a reseal reports nothing left to
   reseal. No legacy payload opens again, under any key.
@@ -94,11 +99,11 @@ into a row and opened:
 2. Set `security.legacy_seals: refuse` (`KILASFLOW_SECURITY_LEGACY_SEALS=refuse`)
    on every replica and restart them.
 
-With `refuse` set, a later reseal reports any legacy payload it meets — one
-restored from an old backup, say — as `unopenable`, and says to set it back to
-`open` for that reseal. Where old dumps or backups have left your control,
-also [rotate the key](#rotating-the-key-one-process) after this, so that
-nothing sealed under the pre-upgrade key opens anywhere.
+With `refuse` set, a later reseal reports any legacy payload it meets (one
+restored from an old backup, say) as `unopenable`, and says to set it back to
+`open` for that reseal. Where old dumps or backups have left your control, also
+[rotate the key](#rotating-the-key-one-process) after this, so that nothing
+sealed under the pre-upgrade key opens anywhere.
 
 A binary from before this release cannot open the new format. Upgrade every
 replica together, and treat the backup as the rollback plan

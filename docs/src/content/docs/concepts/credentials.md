@@ -5,9 +5,16 @@ sidebar:
   order: 6
 ---
 
-A workflow document never contains a secret. A node references a credential by
-ID, and the runtime resolves it — which is what makes a workflow export safe to
-hand to somebody.
+A **credential** holds what a workflow needs to sign in to another service: an
+API key, a password, an OAuth login. You store it once, and nodes refer to it by
+its ID. The workflow document itself never contains a secret, so you can export
+a workflow and hand it to somebody.
+
+Secrets are encrypted in the database, and the API never returns them. What you
+have to set yourself is where a credential may be sent. A generic HTTP
+credential with no list of allowed domains can be sent to any host a workflow
+names, so [give it one](#where-a-credential-may-be-sent) before you let other
+people edit workflows.
 
 ## Storage: the sealed half and the public half
 
@@ -20,10 +27,9 @@ func Split(typeID string, fields map[string]string) (secret, public map[string]s
 ```
 
 Only the secret half is encrypted. The rest is stored as plaintext JSON in its
-own column. That is not laziness — it means a listing can show a username, a
-header name or a base URL without the master key being used to satisfy an
-ordinary read, which keeps the key on the smallest possible path through the
-system.
+own column. That way a listing can show a username, a header name or a base URL
+without using the master key, which keeps the key on the smallest possible path
+through the system.
 
 Keys present in the payload but not declared by the type are silently dropped
 here, because validation has already rejected them for any write that reaches
@@ -50,8 +56,8 @@ refresh token Connect stored. To clear a field, send it as an empty string.
 
 The scope follows the same rule. An update that leaves `allowedDomains` out
 keeps the stored scope; only an explicit empty list resets it to the type's
-default — unrestricted for a generic HTTP type, the provider's hosts for a
-fixed-host type, as at create (see [where a credential may be
+default, as at create: unrestricted for a generic HTTP type, the provider's
+hosts for a fixed-host type (see [where a credential may be
 sent](#where-a-credential-may-be-sent)). Reading an omitted scope as "reset"
 would let any rename widen where the secret may be sent.
 
@@ -65,20 +71,21 @@ Merging has a consequence: whoever edits a credential need not know its
 secrets, yet they would follow the edit. Without a further rule, anyone allowed
 to edit an OpenAI credential could point its **Base URL** at a server they run,
 leave the key as the placeholder, and read it off the next run or credential
-test — a way to read a secret the API never shows. So an update that **moves
-where the stored secrets are sent** must send them again in the same request.
+test. That would be a way to read a secret the API never shows. So an update
+that **moves where the stored secrets are sent** must send them again in the
+same request.
 
 The update moves them when any of these changes:
 
-- a URL that names the service — the field the type's default scope is read
-  from (`defaultDomainsFrom`), or a field called `url` or `baseUrl` — now
-  points at another **origin** (scheme, host or port);
+- a URL that names the service (the field the type's default scope is read from,
+  `defaultDomainsFrom`, or a field called `url` or `baseUrl`) now points at
+  another **origin** (scheme, host or port);
 - `host` or `port`, for a type that has a host field (PostgreSQL, MySQL, SMTP,
   IMAP, Redis), now names another server;
 - the type's own test URL, built from the fields before and after the edit,
-  points at another origin — which catches a field that is only part of the
-  host, such as Azure OpenAI's **Resource name**, and ignores one that is only
-  in the path, such as WhatsApp's business account ID;
+  points at another origin. This catches a field that is only part of the host,
+  such as Azure OpenAI's **Resource name**, and ignores one that is only in the
+  path, such as WhatsApp's business account ID;
 - for the generic `oAuth2Api`, the access token URL or the authorization URL
   points at another origin (see [Generic OAuth2](#generic-oauth2));
 - the scope widens: the allowed domains the credential will hold (its type's
@@ -120,9 +127,9 @@ the scope, or sending back the default the form was shown, needs nothing.
 
 ## Encryption
 
-AES-256-GCM, with a fresh random nonce per encryption — so two identical
-payloads never produce identical bytes in storage. Decryption reports failure
-without distinguishing tampering from a wrong key.
+AES-256-GCM, with a fresh random nonce per encryption, so two identical payloads
+never produce identical bytes in storage. Decryption reports failure without
+distinguishing tampering from a wrong key.
 
 The master key is exactly 32 bytes, and it never seals anything itself:
 
@@ -170,17 +177,17 @@ the type:
 
 | Type | An empty list means |
 | --- | --- |
-| `openAiApi` | the host of the credential's own **Base URL** — `api.openai.com` by default, or the gateway or OpenAI-compatible endpoint you set |
+| `openAiApi` | the host of the credential's own **Base URL**: `api.openai.com` by default, or the gateway or OpenAI-compatible endpoint you set |
 | `openRouterApi` | `openrouter.ai` only |
-| `anthropicApi` | the host of the credential's own **Base URL** — `api.anthropic.com` by default, or the gateway you set |
+| `anthropicApi` | the host of the credential's own **Base URL**: `api.anthropic.com` by default, or the gateway you set |
 | `azureOpenAiApi` | `*.openai.azure.com` and `*.cognitiveservices.azure.com`; a custom endpoint elsewhere needs its host listed |
 | `googleGeminiApi` | `generativelanguage.googleapis.com` only |
-| `cohereApi` | the host of the credential's own **Base URL** — `api.cohere.com` by default, or the gateway you set |
+| `cohereApi` | the host of the credential's own **Base URL**: `api.cohere.com` by default, or the gateway you set |
 | `mistralCloudApi` | `api.mistral.ai` only |
 | `huggingFaceApi` | `huggingface.co` and `router.huggingface.co`; a dedicated Inference Endpoint needs its host listed, since anyone can run one |
 | `aws` | `bedrock-runtime.<region>.amazonaws.com` and `sts.<region>.amazonaws.com` for the credential's own **Region**; a model whose ARN names another region needs that region's `bedrock-runtime` host listed |
 | `googleDriveOAuth2Api`, `gmailOAuth2`, `googleSheetsOAuth2Api`, `googleSheetsTriggerOAuth2Api`, `googleCalendarOAuth2Api`, `googleDocsOAuth2Api`, `googleTasksOAuth2Api`, `googleAnalyticsOAuth2Api`, `youTubeOAuth2Api`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `googleApi` | the Google API and sign-in hosts |
-| `telegramApi` | the host of the credential's own **Base URL** — `api.telegram.org` by default, or your local Bot API server |
+| `telegramApi` | the host of the credential's own **Base URL**: `api.telegram.org` by default, or your local Bot API server |
 | `wahaApi` | the host of the credential's own **Base URL** |
 | `wordpressApi` | the host of the credential's own **Site URL** |
 | `microsoftOutlookOAuth2Api`, `microsoftExcelOAuth2Api` | `graph.microsoft.com` only |
@@ -192,16 +199,16 @@ the type:
 | `airtableTokenApi` | `api.airtable.com` only |
 | `facebookGraphApi` | `graph.facebook.com` and `graph-video.facebook.com` |
 | `serpApi` | `serpapi.com` only |
-| `qdrantApi` | the host of the credential's own **Qdrant URL** — your Qdrant server or Qdrant Cloud cluster |
+| `qdrantApi` | the host of the credential's own **Qdrant URL**: your Qdrant server or Qdrant Cloud cluster |
 | `pineconeApi` | `api.pinecone.io` and the index hosts under `pinecone.io`, over `https` only |
 | `openWeatherMapApi` | `api.openweathermap.org` only |
 | `apiTemplateIoApi` | `rest.apitemplate.io` only |
 | `linkedInOAuth2Api` | `*.linkedin.com` and `*.licdn.com`, LinkedIn's API and its image upload hosts |
-| `githubApi` | the host of the credential's own **GitHub server** — `api.github.com` by default, or your GitHub Enterprise Server |
+| `githubApi` | the host of the credential's own **GitHub server**: `api.github.com` by default, or your GitHub Enterprise Server |
 | `todoistApi` | `api.todoist.com` only |
 | `googlePalmApi` | `generativelanguage.googleapis.com` only; another **Host** needs its host listed |
 | `virusTotalApi` | `www.virustotal.com` only |
-| `supabaseApi` | the host of the credential's own **Host** — your project's `*.supabase.co` address or your self-hosted Supabase, so the service-role key never leaves it |
+| `supabaseApi` | the host of the credential's own **Host**: your project's `*.supabase.co` address or your self-hosted Supabase, so the service-role key never leaves it |
 | `zendeskApi` | `<subdomain>.zendesk.com` for the credential's own **Subdomain**, never another Zendesk account; a subdomain that is not one plain label (letters, digits, inner hyphens) admits no host at all |
 | `notionApi` | `api.notion.com` only |
 | `cloudflareApi` | `api.cloudflare.com` only |
@@ -212,13 +219,13 @@ A type whose service lives at one address declares it, and an empty list on that
 type means that address rather than everywhere. `oAuth2Api` declares none: its
 provider is whatever its own authorization and token URLs name, and the API its
 token is for can be anywhere else, so no host can be assumed. Like
-`httpHeaderAuth`, it is unscoped until you list its API's hosts — which an
-[embed session or a scoped API key](#google-connect) requires before it will
-run a workflow that attaches it. Without it, anyone who could
-edit a workflow could point an OpenAI key at a server they run and read it off
-the wire. A type whose address is part of the credential is held to the host its
-owner set, and a workflow editor cannot edit a credential. A list you type
-always **replaces** the default rather than adding to it.
+`httpHeaderAuth`, it is unscoped until you list its API's hosts. An [embed
+session or a scoped API key](#google-connect) won't run a workflow that attaches
+it before you do. Without a default like this, anyone who could edit a workflow
+could point an OpenAI key at a server they run and read it off the wire. A type
+whose address is part of the credential is held to the host its owner set, and a
+workflow editor cannot edit a credential. A list you type always **replaces**
+the default rather than adding to it.
 
 A scope names hosts, not schemes. So `todoistApi`, `googlePalmApi`,
 `virusTotalApi`, `supabaseApi`, `zendeskApi`, `notionApi`, `cloudflareApi`,
@@ -250,8 +257,9 @@ credential that a chat model node sends to a gateway or proxy through its
 gateway's host to the credential's allowed domains.
 
 What it is compared against is the **host of the outbound request that is about
-to carry the secret** — not the workflow, not the credential's own base URL. The
-port is stripped, the host is lowercased, a trailing dot is trimmed, and:
+to carry the secret**. The workflow and the credential's own base URL play no
+part. The port is stripped, the host is lowercased, a trailing dot is trimmed,
+and:
 
 - an exact entry matches that host and nothing else;
 - a `*.`-prefixed entry matches any subdomain but **never the bare parent
@@ -263,8 +271,8 @@ it happens **before the secret touches the request**: the runtime's
 `Request.Authenticate`, used by both the hand-written HTTP node and the
 declarative routing interpreter; the AI chat model call; edit-time option
 loading; the credential test endpoint; Telegram file downloads; and every
-trigger lifecycle request — a pack's registration templates and the Telegram
-trigger's registration and polling calls. A lifecycle request goes through the
+trigger lifecycle request (a pack's registration templates and the Telegram
+trigger's registration and polling calls). A lifecycle request goes through the
 runtime's own `Credential.CheckType` and `Credential.ScopeRequest` rather than a
 copy, so it checks the credential's type, its domains against the target host,
 and binds the redirect scope below, exactly as a node's request does.
@@ -273,11 +281,10 @@ and binds the redirect scope below, exactly as a node's request does.
 
 The bound follows the request through redirects. Each hop is checked against the
 credential's `allowedDomains` again, and a hop that fails stops the chain with
-the last in-scope response rather than failing the call — the node sees the
+the last in-scope response rather than failing the call, so the node sees the
 `30x`. Go drops only `Authorization` and `Cookie` when a redirect changes host,
 so without this an `X-Api-Key`, a WAHA key or a custom template's headers would
-follow a redirect anywhere. Two more rules apply while a credential is
-attached:
+follow a redirect anywhere. Two more rules apply while a credential is attached:
 
 - **A credential that names no domains stays on the first host.** "Names no
   domains" is asked of the effective scope: an OpenAI key with an empty list is
@@ -296,12 +303,12 @@ The redirect rules apply wherever the secret is placed on the request, not only
 on the runtime's `Request.Authenticate` path: the AI chat model and embeddings
 calls (which set their own `Authorization: Bearer` header), Telegram downloads,
 trigger lifecycle requests and the community-node sidecar all bind the same
-scope. Two operator-held secrets get the rule a credential with no domains gets
-— the request stays on its first host and never steps down to `http`: the Vault
-token on external-secret reads, and the client secret and refresh token a
-Google OAuth token exchange or refresh posts. A Google service account's signed
-assertion is in the same position: it is posted only to Google's fixed token
-endpoint, which no credential field can change.
+scope. Two operator-held secrets get the rule a credential with no domains gets,
+where the request stays on its first host and never steps down to `http`. They
+are the Vault token on external-secret reads, and the client secret and refresh
+token a Google OAuth token exchange or refresh posts. A Google service account's
+signed assertion is in the same position: it is posted only to Google's fixed
+token endpoint, which no credential field can change.
 
 That single shared implementation is deliberate. The check used to live beside
 one node, and the comment on it now says why it moved: with two callers, a second
@@ -317,18 +324,18 @@ reach it if the deployment's outbound policy refuses the resolved address. See
 
 ### A node carries only the credential types it declares
 
-A node definition declares the credential types it uses — the HTTP Request node
+A node definition declares the credential types it uses: the HTTP Request node
 the six generic HTTP types (the five above and `oAuth2Api`), a chat model node
 its provider's type. The HTTP Request node also takes exactly one more type when
-its **Authentication** is *Predefined Credential Type*: the one its
-**Credential Type** parameter names, and only a type that can sign a request (a
-database, mail or trigger-only type cannot). A type named by an expression is
-not known until the run, so it is not admitted. The compiler
-refuses a node that attaches any other type, naming the node, the type and what
-the node accepts. The runtime resolves whatever a node attaches and checks it
-only against the key it was attached under, so without this an HTTP Request node
-carrying `{"openAiApi": "…"}` would sign its request with the OpenAI key and send
-it to whatever URL the node names. The refusal is at compile time, which gates
+its **Authentication** is *Predefined Credential Type*: the one its **Credential
+Type** parameter names, and only a type that can sign a request (a database,
+mail or trigger-only type cannot). A type named by an expression is not known
+until the run, so it is not admitted. The compiler refuses a node that attaches
+any other type, naming the node, the type and what the node accepts. The runtime
+resolves whatever a node attaches and checks it only against the key it was
+attached under, so without this an HTTP Request node carrying
+`{"openAiApi": "…"}` would sign its request with the OpenAI key and send it to
+whatever URL the node names. The refusal is at compile time, which gates
 activation and every run; a draft still saves, so a document that carries a
 stray key can be opened and fixed. A disabled node is exempt, because nothing it
 carries is ever applied.
@@ -350,10 +357,10 @@ type Authentication struct {
 
 The point is that how a type authenticates is *data*, not a switch on the
 type ID somewhere in a request path: `wahaApi` is
-`{header, "X-Api-Key", "{{ apiKey }}"}` and nothing else. A type that does
-not authenticate an HTTP request at all — `postgres`, `mysql`, `sqlite` —
-declares no descriptor, so application refuses it by *absence* rather than by
-falling through a default branch, which is a better error anyway.
+`{header, "X-Api-Key", "{{ apiKey }}"}` and nothing else. A type that does not
+authenticate an HTTP request at all (`postgres`, `mysql`, `sqlite`) declares no
+descriptor, so application refuses it by *absence* rather than by falling
+through a default branch, which is a better error anyway.
 
 Because the descriptor is data, a credential type does not have to be Go. A
 built-in type is a `Type` value in `internal/credentials/builtin.go`; a
@@ -375,8 +382,8 @@ The six placements:
 | `path` | substitutes fields into the request path |
 | `custom` | merges a JSON template's `headers` and `qs` objects into the request |
 
-`path` exists for Telegram, whose Bot API puts the token in the URL —
-`/bot<token>/sendMessage` — which no header or query placement can express. The
+`path` exists for Telegram, whose Bot API puts the token in the URL, as
+`/bot<token>/sendMessage`. No header or query placement can express that. The
 request path carries the marker `{credential.accessToken}` (written into the
 Telegram pack's JSON, not into Go), and the substitution happens inside the
 package that already holds the secret. The alternative was exposing the token to
@@ -394,7 +401,7 @@ run-time data while signing a request.
 Two credential types put their secret in the URL: `httpQueryAuth` in the query,
 and `telegramApi` in the path as `/bot<token>/`. Go's transport error prints the
 whole request URL, so a request to a closed port or an unreachable host used to
-fail with the secret in its message — and that message became the execution's
+fail with the secret in its message, and that message became the execution's
 error, the error item a "notify on failure" branch sends on, a log line and an
 API answer.
 
@@ -406,23 +413,23 @@ Two rules keep it out, and they are independent so that either one alone holds:
   userinfo are withheld. The HTTP node, the routing interpreter behind every
   declarative pack, edit-time option loading, WASM and JavaScript-sidecar
   packs, the AI model, MCP and embedding calls, Google, Telegram downloads,
-  pack-trigger media downloads, Vault, and every trigger lifecycle request —
-  registration, removal and Telegram's polling loop — all go through it.
+  pack-trigger media downloads, Vault, and every trigger lifecycle request
+  (registration, removal and Telegram's polling loop) all go through it.
 - **A node's error is scrubbed of the secret values of every credential that
   node resolved** before the runner records it. The runner notes each
   credential the node's resolver hands out during an attempt and replaces
   those values with `[redacted]` in the error's text, in the trace row, in the
-  execution's own error, and in every error item — per-item outcomes of a
-  whole-batch node included. Which values count is the type's declared
+  execution's own error, and in every error item, including the per-item
+  outcomes of a whole-batch node. Which values count is the type's declared
   secrets, in the forms a request writes them (as written, trimmed,
   query-escaped and path-escaped, and each string inside an `httpCustomAuth`
-  template); a base URL or a header name is left alone, and a value shorter
-  than four characters is not replaced. The error keeps its cause, so a
-  timeout still reads as a timeout.
+  template); a base URL or a header name is left alone, and a value shorter than
+  four characters is not replaced. The error keeps its cause, so a timeout still
+  reads as a timeout.
 
 ## Testing a credential
 
-A type may also declare a test as data — a method, a URL and the status below
+A type may also declare a test as data: a method, a URL and the status below
 which the answer counts as success (default `GET` and 400). The response body is
 drained and discarded, because returning it would turn a pass/fail probe into a
 general-purpose fetch.
@@ -433,13 +440,14 @@ the server fills the placeholder from the stored credential. Three rules keep
 that from becoming a way to read a stored secret:
 
 - **The target must not move.** A placeholder is filled only while the edit's
-  target fields — `host`, `port`, `baseUrl`, `url`, the type's
-  `defaultDomainsFrom` field and every readable field its test URL reads, the
-  same fields [an update](#moving-a-credential-needs-its-secrets-again) checks
-  — match the stored values exactly. An edit that changes one is refused with a
-  422 until the secret is typed again: otherwise the stored password would go
-  to whatever host the caller just typed. (Saving the edit instead is held to
-  the update rule, which compares where those fields point.)
+  target fields match the stored values exactly. Those are `host`, `port`,
+  `baseUrl`, `url`, the type's `defaultDomainsFrom` field and every readable
+  field its test URL reads, the same fields [an
+  update](#moving-a-credential-needs-its-secrets-again) checks. An edit that
+  changes one is refused with a 422 until the secret is typed again: otherwise
+  the stored password would go to whatever host the caller just typed. (Saving
+  the edit instead is held to the update rule, which compares where those fields
+  point.)
 - **The stored scope applies.** Once a stored secret is in the payload, the
   probe runs under the intersection of the stored credential's effective scope
   (its `allowedDomains`, or its type's default when none were saved) and the
@@ -458,12 +466,12 @@ answers `409` as before.
 
 Not every type has a test. OpenAI (`GET {url}/models`), OpenRouter, Telegram
 (`GET {baseUrl}/bot<token>/getMe`) and the Google types are probed over HTTP,
-and the database types by connecting. A type with neither — the generic HTTP
-types, `jwtAuth` and `hmacAuth` — answers `untestable: true` rather than a failure, and
-`GET /api/v1/credential-types` marks each type `testable` so the editor leaves
-Test off one it cannot probe. An optional field left empty is probed at its
-declared default, so a Telegram credential with no Base URL tests against
-`api.telegram.org`.
+and the database types by connecting. A type with neither (the generic HTTP
+types, `jwtAuth` and `hmacAuth`) answers `untestable: true` rather than a
+failure, and `GET /api/v1/credential-types` marks each type `testable` so the
+editor leaves Test off one it cannot probe. An optional field left empty is
+probed at its declared default, so a Telegram credential with no Base URL tests
+against `api.telegram.org`.
 
 The chat types are probed with a call that reads and sends nothing: `slackApi`
 with `POST https://slack.com/api/auth.test`, `discordBotApi` with
@@ -475,8 +483,8 @@ true. `whatsAppTriggerApi` has no test: it checks requests arriving at the
 WhatsApp Trigger and is never sent anywhere.
 
 The tests that exist are chosen carefully. OpenRouter is probed at `/key` rather
-than `/models`, because OpenRouter serves its model catalogue unauthenticated —
-so `/models` answers 200 for a key that is expired or revoked, and the test would
+than `/models`, because OpenRouter serves its model catalogue unauthenticated.
+`/models` answers 200 for a key that is expired or revoked, so the test would
 pass on a credential that cannot complete anything.
 
 A test answers by its own deadline (`credential.test_timeout`) whatever its probe
@@ -526,18 +534,18 @@ those are not in this table.
 | ID | For |
 | --- | --- |
 | `httpBasicAuth` | generic basic auth |
-| `httpHeaderAuth` | any fixed-header API — the header name is a field |
+| `httpHeaderAuth` | any fixed-header API; the header name is a field |
 | `httpBearerAuth` | generic bearer token |
-| `httpQueryAuth` | any fixed-query-parameter API — the parameter name is a field |
+| `httpQueryAuth` | any fixed-query-parameter API; the parameter name is a field |
 | `httpCustomAuth` | n8n's Custom Auth: a JSON template naming several headers and query parameters at once |
-| `jwtAuth` | verifying inbound JSON Web Tokens — a passphrase for HS, a PEM public key for RS, PS and ES |
-| `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint — the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
+| `jwtAuth` | verifying inbound JSON Web Tokens: a passphrase for HS, a PEM public key for RS, PS and ES |
+| `hmacAuth` | verifying inbound HMAC-signed requests at an API endpoint: the shared secret, the signature and timestamp headers, the algorithm and the replay tolerance |
 | `postgres` | PostgreSQL connections from a workflow |
 | `mysql` | MySQL and MariaDB connections from a workflow |
 | `sqlite` | a SQLite file in the tenant's own directory (see [SQLite files](#sqlite-files)) |
-| `smtp` | sending email from a workflow over SMTP — host, port, SSL/TLS or STARTTLS, and a login when the relay wants one |
-| `imap` | the IMAP Email Trigger's mailbox login — host, port, SSL/TLS, user and password; its test is the login itself |
-| `redis` | Redis connections from a workflow — host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
+| `smtp` | sending email from a workflow over SMTP: host, port, SSL/TLS or STARTTLS, and a login when the relay wants one |
+| `imap` | the IMAP Email Trigger's mailbox login: host, port, SSL/TLS, user and password; its test is the login itself |
+| `redis` | Redis connections from a workflow: host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
 | `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against. A user token (`xoxp-`) works too, and message search needs one |
@@ -589,18 +597,18 @@ those are not in this table.
 | `notionApi` | the Notion node, and an HTTP Request in Predefined Credential Type mode, for Notion: an internal integration secret, sent as a bearer token. The Notion node sends `Notion-Version: 2026-03-11` on every call. An HTTP Request gets `Notion-Version: 2022-02-22` only when it names no version of its own: that is the version n8n's Notion credential sends, so an imported raw call gets the response shapes it was built against, and a request that needs a newer version (data sources, 2025-09-03) sets the header itself. Its test reads the integration's bot user. The integration sees only the pages and databases shared with it in Notion (**⋯ → Connections**) |
 | `cloudflareApi` | an HTTP Request in Predefined Credential Type mode, for Cloudflare's v4 API: a user or account-owned API token, sent as a bearer token; its test is Cloudflare's own token check, `GET /client/v4/user/tokens/verify`, and, because that check refuses an account-owned token, a 401 or 403 there is followed by `GET /client/v4/accounts?per_page=1`, whose answer decides |
 | `wooCommerceApi` | an HTTP Request in Predefined Credential Type mode, for a WooCommerce store's REST API: the **Store URL** and a consumer key and secret, sent as basic auth over `https` only (n8n's option to put them in the query string is not offered, since it writes both secrets into every URL); its test reads one product |
-| `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant — authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
+| `oAuth2Api` | n8n's generic OAuth2 API, for the HTTP Request node: your own provider's authorization and token URLs, client ID and secret, scope, and grant, which is authorization code and PKCE through Connect, or client credentials fetched by the server (see [Generic OAuth2](#generic-oauth2)) |
 
 Three details in that table are load-bearing rather than arbitrary. `wahaApi`'s
 `baseUrl` is deliberately **not** marked secret, because a declarative pack reads
 it as `{{ $credentials.baseUrl }}` to build every request and `$credentials`
-exposes non-secret fields only — marking it secret would leave the pack with no
+exposes non-secret fields only. Marking it secret would leave the pack with no
 address to call. `openAiApi`'s field is spelled `apiKey` rather than the generic
 `token` because that is what n8n calls it, and an imported workflow names
 `openAiApi`. And `jwtAuth` reads its key material by the algorithm's family: the
 `secret` field is the shared passphrase an HS token was signed with, `publicKey`
 the PEM key an RS, PS or ES token's signature is checked against, and the key
-type has to agree with the algorithm — a credential that declares a PEM key while
+type has to agree with the algorithm: a credential that declares a PEM key while
 naming an HMAC algorithm is refused rather than verified against a public key
 used as a shared secret. `privateKey` is kept so an n8n-shaped payload stores
 unchanged; nothing on this server reads it.
@@ -608,36 +616,36 @@ unchanged; nothing on this server reads it.
 Every ID and every field key is byte-identical to what an earlier version of this
 catalogue held, because a stored credential row is keyed by that ID and its
 sealed payload by those keys. Changing one makes an existing credential stop
-resolving with no way to recover it. The per-type field reference — every
-field, which are secret, and what an empty `allowedDomains` list means — is
-generated from the live catalogue as
-[Credential types](/reference/credential-types/).
+resolving with no way to recover it. [Credential
+types](/reference/credential-types/) is the per-type field reference, generated
+from the live catalogue: every field, which are secret, and what an empty
+`allowedDomains` list means.
 
 A `Registry` type holds them rather than a bare map, so the catalogue validates
-its entries — a type marking an undeclared field as secret is refused, as is a
-duplicate ID or an unknown property kind. Unlike the
-[node registry](/concepts/node-registry/), though, it is not assembled in the
+its entries: a type marking an undeclared field as secret is refused, as is a
+duplicate ID or an unknown property kind. Unlike the [node
+registry](/concepts/node-registry/), though, it is not assembled in the
 composition root: it is a package-level singleton built in a variable
 initialiser, which panics if the built-in types are invalid. Composition extends
-it exactly once at boot — first with the `credentialTypes` that directory node
-packs declare, then with a community package's credential types when the
-JavaScript sidecar is on — before anything reads it, and nothing writes to it
-afterwards.
+it exactly once at boot, before anything reads it: first with the
+`credentialTypes` that directory node packs declare, then with a community
+package's credential types when the JavaScript sidecar is on. Nothing writes to
+it afterwards.
 
 A type states what an empty `allowedDomains` means for it. `DefaultDomains` is a
 fixed list, for a service at one address (`openAiApi`, `openRouterApi`, the
 Google types). `DefaultDomainsFrom` names a field whose URL host is the default,
 for a type that carries its own address (`telegramApi` and `wahaApi` name
 `baseUrl`, `wordpressApi` names `url`). `NeverSentOverHTTP` marks a type the
-host never places on a request whose URL a node chooses — the database types, SQLite, `jwtAuth` and `hmacAuth` — so it is
-never counted as unscoped. A type that sets none of them has no default, and an
-empty list means any host.
+host never places on a request whose URL a node chooses (the database types,
+SQLite, `jwtAuth` and `hmacAuth`), so it is never counted as unscoped. A type
+that sets none of them has no default, and an empty list means any host.
 
-There is one masking subtlety worth knowing if you author a type. Whether a field
-is *secret* — never returned by the API — is a separate flag from whether the
-editor *masks* it. Conflating them would make a masked-but-readable field start
-coming back as the redaction placeholder, and users would overwrite real values
-with it.
+There is one masking subtlety worth knowing if you author a type. Whether a
+field is *secret* (never returned by the API) is a separate flag from whether
+the editor *masks* it. Conflating them would make a masked-but-readable field
+start coming back as the redaction placeholder, and users would overwrite real
+values with it.
 
 ## Credential types from node packs
 
@@ -672,7 +680,7 @@ The declaration becomes exactly the `Type` a built-in is:
 | `id`, `displayName`, `description` | the same fields |
 | `fields[]` (`key`, `label`, `description`, `kind`, `required`, `default`, `options`, `typeOptions`) | `Properties`, in the shared property language. `kind` and `options` are validated and stored with the type, but the credential editor renders every field as a text input today and does not enforce option membership on save. |
 | `fields[].secret: true` | the key is added to `Secrets`, and the field is also masked (`typeOptions.password`); `GET /credential-types` reports `secret: true, masked: true` |
-| `fields[].typeOptions.password` without `secret` | `masked: true` — hidden in the editor while typed, still returned by the API |
+| `fields[].typeOptions.password` without `secret` | `masked: true`: hidden in the editor while typed, still returned by the API |
 | `authenticate` | the placement descriptor above, any of the six placements |
 | `test` | the probe [Testing a credential](#testing-a-credential) runs |
 | `defaultDomains` / `defaultDomainsFrom` | the default host scope (one or the other, not both) |
@@ -691,9 +699,9 @@ JSON path (`$.credentialTypes[0].authenticate.value` and so on):
   column.
 - **Fields.** At least one; keys unique, not starting with `$` and without a
   comma (the store keeps its own bookkeeping under those). `kind` is `string`,
-  `number`, `boolean` or `options` — a stored credential value is a string, so a
-  `default` must be written as a string too. `options` is required on an
-  options field and refused on any other.
+  `number`, `boolean` or `options`. A stored credential value is a string, so a
+  `default` must be written as a string too. `options` is required on an options
+  field and refused on any other.
 - **Templates.** Every `{{ key }}` in `authenticate.name`, `authenticate.value`
   and `test.url` names a declared field; `basicAuth`'s `user` and `password`
   name declared fields; `header` and `query` need a name and a value, `bearer`
@@ -716,19 +724,18 @@ JSON path (`$.credentialTypes[0].authenticate.value` and so on):
 
 **Immutability.** A released ID is a contract with every credential row stored
 under it: the row is keyed by the ID, its sealed payload by the field keys.
-The loader enforces the part it can see — when two installed packs (typically
-two versions of one pack) declare the same ID, their declarations must be
-identical, or the boot is refused with "a released credential type is
-immutable, so give the changed declaration a new id". The part it cannot see is
-a contract on the author: never rename or remove a released field key, and never
-flip its `secret` flag, in a later release. Declare a new ID (`pack.acme.apiV2`)
-instead.
+The loader enforces the part it can see: when two installed packs (typically two
+versions of one pack) declare the same ID, their declarations must be identical,
+or the boot is refused with "a released credential type is immutable, so give
+the changed declaration a new id". The part it cannot see is a contract on the
+author: never rename or remove a released field key, and never flip its `secret`
+flag, in a later release. Declare a new ID (`pack.acme.apiV2`) instead.
 
 Where the types appear once loaded: `GET /credential-types` lists them in the
 same shape as a built-in, the editor's credential form renders their fields,
 the routing interpreter and a trigger's lifecycle requests sign with their
 `authenticate`, the credential test runs their `test`, and confinement reads
-their default scope. Any pack may name another pack's type — the loader reads
+their default scope. Any pack may name another pack's type: the loader reads
 every pack and registers every declared type before it installs any pack, so a
 trigger pack can borrow a sibling's type whatever the directory order.
 
@@ -897,7 +904,7 @@ server's proxy does this), set `server.public_url` to the address the browser
 uses.
 
 An [embed session](/concepts/tenancy-and-embedding/) may read the credential
-list — an editor has to offer a picker — and may do nothing else with
+list, because an editor has to offer a picker. It may do nothing else with
 credentials. The list it reads holds only the credentials its session was
 granted, and they are chosen in the query before the page is cut, so neither the
 rows nor the paging cursor name any other credential.
@@ -946,12 +953,12 @@ redirect, and it never steps down to plain `http`. A token request's error
 names only the HTTP status and the provider's OAuth error code, never the body
 of the answer, the client secret or a token.
 
-**Allowed hosts** do not apply to the token request. They are where the
-access token may be sent — the API — and the token endpoint is usually another
-host (`github.com` issues what `api.github.com` accepts), so holding the token
-request to them would make every such credential list its token host and,
-with it, let the bearer token go there too. What keeps the client secret where
-its owner saved it is the next rule.
+**Allowed hosts** do not apply to the token request. They are where the access
+token may be sent, which is the API. The token endpoint is usually another host:
+`github.com` issues what `api.github.com` accepts. Holding the token request to
+the list would make every such credential list its token host too, and so let
+the bearer token go there. What keeps the client secret where its owner saved it
+is the next rule.
 
 The tokens are secrets: the API never returns them, and the form never shows
 them. Changing the grant, either URL, the client ID or the scope clears the
@@ -963,24 +970,23 @@ says to press **Connect**, rather than sending an empty bearer token.
 **Moving a URL to another server needs the client secret again.** This is
 the general rule of [moving a credential](#moving-a-credential-needs-its-secrets-again)
 applied to the generic type's own URLs. Whoever can edit the credential could
-otherwise point the access token URL at a server they run, save, and receive
-the stored `client_secret` with the next token request — the next
-client-credentials fetch, or the next **Connect**'s code exchange. So an update
-that changes the origin (scheme, host or port) of the access token URL or the
-authorization URL must send `clientSecret` in the same request, typed again or
-cleared with an empty string; otherwise it is refused with `422`, located on
-`fields.clientSecret`, and nothing is stored. Such a
-move also clears the tokens, as any URL change does, so the credential must be
-connected again. A change that stays on the same origin — another path or
-query, or the default port written out (`https://id.example.com/v2/token`,
-`https://id.example.com:443/token`) — keeps the secret, though it still clears
-the tokens: one host can serve
-several issuers (a realm or tenant per path), and a refresh token belongs to
-one. Setting an authorization URL where none was stored, or clearing one, is
-not a move: the client secret goes to the token endpoint, never to the
-authorization URL. Widening the allowed domains is a move too, since the access
-token goes wherever they admit: the update needs `clientSecret` again and drops
-the tokens.
+otherwise point the access token URL at a server they run, save, and receive the
+stored `client_secret` with the next token request (the next client-credentials
+fetch, or the next **Connect**'s code exchange). So an update that changes the
+origin (scheme, host or port) of the access token URL or the authorization URL
+must send `clientSecret` in the same request, typed again or cleared with an
+empty string; otherwise it is refused with `422`, located on
+`fields.clientSecret`, and nothing is stored. Such a move also clears the
+tokens, as any URL change does, so the credential must be connected again. A
+change that stays on the same origin keeps the secret, though it still clears
+the tokens. That is another path or query, or the default port written out
+(`https://id.example.com/v2/token`, `https://id.example.com:443/token`). The
+tokens go because one host can serve several issuers (a realm or tenant per
+path), and a refresh token belongs to one. Setting an authorization URL where
+none was stored, or clearing one, is not a move: the client secret goes to the
+token endpoint, never to the authorization URL. Widening the allowed domains is
+a move too, since the access token goes wherever they admit: the update needs
+`clientSecret` again and drops the tokens.
 
 **One refresh per refresh token, across replicas.** Many providers rotate
 refresh tokens: the old one is retired as the new one is issued, and some

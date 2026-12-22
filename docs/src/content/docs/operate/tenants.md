@@ -5,19 +5,25 @@ sidebar:
   order: 5.5
 ---
 
-A deployment that serves one customer needs no provisioning: authentication
-off, one tenant named `default`, every caller is it. The moment a second
-customer arrives, three questions need answers — who may create tenants, how
-a customer's first credential gets into their hands, and what a credential
-may do once it has one. This page is those answers, and every command on it
-has been run against a real server with authentication enabled.
+A **tenant** is one customer in KilasFlow, with workflows, credentials, runs and
+accounts of its own. If your install serves one customer and sign-in is off, you
+have nothing to set up: everything belongs to a tenant named `default`.
+
+For more than one customer, turn sign-in on. Then:
+
+1. You set the **operator key**, the one credential that can create tenants.
+2. With it you create each tenant, its first account and its first API key.
+3. Your backend keeps that API key and uses it for that customer. The key can do
+   everything its tenant can, and nothing in any other tenant.
+
+A key is shown only once, when you create it, so store it then.
 
 ## The operator credential
 
 Tenants are operator-managed: there is no self-service signup endpoint. The
-one credential that may provision customers is an API key **registered at
-boot, not minted** — you generate it, put it in the environment, and the
-server registers its hash on every start:
+one credential that may provision customers is an API key **registered at boot,
+not minted**: you generate it, put it in the environment, and the server
+registers its hash on every start:
 
 ```sh
 # A key in the shape the server refuses to boot without:
@@ -26,13 +32,13 @@ export KILASFLOW_AUTH_OPERATOR_KEY="kfa1_$(openssl rand -hex 6)_$(openssl rand -
 ```
 
 The shape is enforced: `kfa1`, then a non-empty hex prefix, then the secret
-half, joined by underscores — `an API key token must be shaped like
-kfa1_<hex prefix>_<secret>` is the refusal a malformed value produces, and it
-refuses the whole boot, not just the registration. Minted keys carry a
-12-hex-character prefix; the operator key only needs the middle segment to
-be valid hex. Registration is idempotent — the row is keyed by the token's
-own prefix, so a restart neither disables the key nor issues a second one —
-and the boot log says it happened:
+half, joined by underscores. A malformed value refuses the whole boot, not only
+the registration, with
+`an API key token must be shaped like kfa1_<hex prefix>_<secret>`. Minted keys
+carry a 12-hex-character prefix; the operator key only needs the middle segment
+to be valid hex. Registration is idempotent: the row is keyed by the token's own
+prefix, so a restart neither disables the key nor issues a second one. The boot
+log says it happened:
 
 ```text
 level=INFO msg="registered the operator API key" tenant=operator
@@ -55,8 +61,8 @@ Three behaviours to know before you rely on it:
   unregister a key that is already stored.
 
 The variable's own name is configurable (`auth.operator_key_env`, default
-`KILASFLOW_AUTH_OPERATOR_KEY`) — see the
-[configuration reference](/operate/configuration-reference/).
+`KILASFLOW_AUTH_OPERATOR_KEY`): see the [configuration
+reference](/operate/configuration-reference/).
 
 ## Provisioning: tenant, user, key
 
@@ -90,10 +96,9 @@ curl -X POST "$BASE/api/v1/tenants/acme/api-keys" -H "$OP" -H 'content-type: app
 # → 201 {"id":"…","prefix":"…","label":"acme backend","token":"kfa1_…","createdAt":"…"}
 ```
 
-The token in step 3 is shown exactly once — this is the one surface with no
-read-back path for another tenant's keys, because the key listing is scoped
-to the caller's own tenant. Store it then. With the SDK the same three calls
-are:
+The token in step 3 is shown exactly once. This is the one surface with no
+read-back path for another tenant's keys, because the key listing is scoped to
+the caller's own tenant. Store it then. With the SDK the same three calls are:
 
 ```ts
 // import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
@@ -113,8 +118,8 @@ The rest of the surface: `GET /tenants` and `GET /tenants/{id}` read back
 changes the tenant's [settings](#tenant-settings), `disable`/`enable` on a user stop and resume the
 account signing in (a disabled account's sessions are cut too), a password
 set replaces the old one immediately, and `DELETE /tenants/{id}` purges the
-tenant — everything that purge removes, and its idempotence, is
-[Tenant deletion](/operate/tenant-deletion/).
+tenant. [Tenant deletion](/operate/tenant-deletion/) says what that purge
+removes, and how it behaves when repeated.
 
 ## Tenant settings
 
@@ -269,9 +274,9 @@ one wins, is in
 Every row the server stores carries a tenant identifier, and every repository
 call takes a tenant scope resolved from the caller's credential. The
 consequence has a precise wording worth internalizing: **a row belonging to
-another tenant does not fail a permission check — it does not exist.** The
-`acme` key above lists one workflow after `birch` is created, because it was
-never shown anything else. Verified live:
+another tenant does not fail a permission check. It does not exist.** The `acme`
+key above lists one workflow after `birch` is created, because it was never
+shown anything else. Verified live:
 
 ```sh
 $ curl "$BASE/api/v1/workflows" -H "Authorization: Bearer $ACME_KEY"
@@ -287,9 +292,9 @@ authenticating a key by prefix), and the operator surface itself.
 
 ## Scoped API keys
 
-A tenant-wide key — what step 3 above mints — can do everything its tenant
-can. For a backend that only needs some of it, `POST /api/v1/api-keys` mints
-a **scoped key**: a list of scopes, optionally bound to one workflow, with
+A tenant-wide key, which is what step 3 above mints, can do everything its
+tenant can. For a backend that only needs some of it, `POST /api/v1/api-keys`
+mints a **scoped key**: a list of scopes, optionally bound to one workflow, with
 optional expiry:
 
 ```sh
@@ -298,9 +303,9 @@ curl -X POST "$BASE/api/v1/api-keys" -H "Authorization: Bearer $ACME_KEY" \
   -d '{"label":"etl runner","scopes":["workflow:run"],"workflowId":"wf_…"}'
 ```
 
-An API key may hold five scopes (two more exist but are embed-session-only —
-an API key cannot publish a revision or change activation, those stay with
-the tenant-wide key):
+A scoped API key may hold five scopes. Two more exist but are for embed sessions
+only: a scoped key cannot publish a revision or change activation, which stay
+with the tenant-wide key:
 
 | Scope | Allows |
 | --- | --- |
@@ -311,25 +316,26 @@ the tenant-wide key):
 | `datastore:write` | Insert, update, upsert and delete rows, and import CSV; implies `datastore:read`. |
 
 Two implications are built in (`workflow:write` and `workflow:run` each imply
-`workflow:read`; `datastore:write` implies `datastore:read`) and nothing
-crosses families — a datastore-only key cannot so much as list workflows.
-With a `workflowId`, the binding is absolute: other workflows answer `404`
-`Workflow not found.`, not `403`, because a token confined to one workflow
-must not be able to probe which sibling ids are real. The node pickers hold to
-the same binding: a bound key's load-options lists only its own workflow and no
-data tables, and a request naming another workflow is refused. Refused
-operations carry `403` with a sentence naming what the key cannot do.
+`workflow:read`; `datastore:write` implies `datastore:read`) and nothing crosses
+families: a datastore-only key cannot so much as list workflows. With a
+`workflowId`, the binding is absolute: other workflows answer `404`
+`Workflow not found.`, not `403`, because a token confined to one workflow must
+not be able to probe which sibling ids are real. The node pickers hold to the
+same binding: a bound key's load-options lists only its own workflow and no data
+tables, and a request naming another workflow is refused. Refused operations
+carry `403` with a sentence naming what the key cannot do.
 
 No scope answers an approval, a form or a webhook wait, so a scoped key reads a
 waiting execution without its `resumeUrl` and `approvalUrl`; `resumeAt` and
 `waitingChatMessage` stay.
 
-`expiresAt` (RFC 3339) stops the key working from that moment — no cron, the
-check is per request. A past value is refused at mint (`the key would never
-work`). Rotation is the same everywhere: mint the successor, move new work
-to it, revoke the old (`DELETE /api/v1/api-keys/{id}` — immediate and
-permanent, the row kept so an audit has something to name). A scoped key
-cannot mint another key; that is a tenant-wide action by design.
+`expiresAt` (RFC 3339) stops the key working from that moment. There is no cron:
+the check is per request. A past value is refused at mint
+(`the key would never work`). Rotation is the same everywhere: mint the
+successor, move new work to it, revoke the old (`DELETE /api/v1/api-keys/{id}`,
+which is immediate and permanent, with the row kept so an audit has something to
+name). A scoped key cannot mint another key; that is a tenant-wide action by
+design.
 
 ## 401 and 403
 
@@ -337,10 +343,10 @@ The two statuses mean different things and every client should branch on
 them:
 
 - **401** is *who are you*: no credential, an unknown, revoked or expired
-  key, an invalid session. The answer is identical for all of them on
-  purpose — an unknown key and a wrong secret are indistinguishable, and
-  both mean "get a new credential". Retrying with the same credential will
-  not help; rotating will.
+  key, an invalid session. The answer is identical for all of them on purpose:
+  an unknown key and a wrong secret are indistinguishable, and both mean "get a
+  new credential". Retrying with the same credential will not help; rotating
+  will.
 - **403** is *not you*: authenticated, and either not the operator, or a
   scope the credential does not hold. Retrying will never help; minting a
   differently-scoped credential might.
@@ -350,22 +356,21 @@ them:
 Dashboard login is an email and a password: `POST /api/v1/auth/login` sets an
 `HttpOnly`, `SameSite=Lax` session cookie (12 hours by default,
 `auth.session_ttl`), stateless and signed with the auth signing key. There is
-**no SSO today** — no OIDC, SAML or LDAP connector exists in the server, and
-an integrator evaluating "auth/SSO" should read that as a hard no for this
-release. The recommended pattern for a host product is the one the embed
-model already implies: **your product authenticates its users however it
-authenticates them, and it mints KilasFlow credentials — tenant keys, scoped
-keys, embed sessions — on their behalf.** KilasFlow never sees your users;
-it sees your backend's credentials. See
-[Embedding and multi-tenancy](/concepts/tenancy-and-embedding/) and
-[Security posture](/operate/security/).
+**no SSO today**: no OIDC, SAML or LDAP connector exists in the server, and an
+integrator evaluating "auth/SSO" should read that as a hard no for this release.
+The recommended pattern for a host product is the one the embed model already
+implies: **your product authenticates its users however it authenticates them,
+and it mints KilasFlow credentials (tenant keys, scoped keys, embed sessions) on
+their behalf.** KilasFlow never sees your users; it sees your backend's
+credentials. See [Embedding and multi-tenancy](/concepts/tenancy-and-embedding/)
+and [Security posture](/operate/security/).
 
 ## A note on the first boot
 
 Turning `auth.enabled` on for the first time needs three things on that same
-first start, or the lock closes before the key is cut: the signing key
+first start, or you lock yourself out: the signing key
 (`KILASFLOW_AUTH_SIGNING_KEY`, 32 bytes), a bootstrap account
-(`auth.bootstrap_email` + `KILASFLOW_BOOTSTRAP_PASSWORD` — created once, and
-only on an installation that has no users), and — if provisioning is part of
-the plan — the operator key above. [Deployment](/operate/deployment/) and
+(`auth.bootstrap_email` + `KILASFLOW_BOOTSTRAP_PASSWORD`, created once, and only
+on an installation that has no users), and, if provisioning is part of the plan,
+the operator key above. [Deployment](/operate/deployment/) and
 [Configuration](/operate/configuration/) cover the rest of the boot.

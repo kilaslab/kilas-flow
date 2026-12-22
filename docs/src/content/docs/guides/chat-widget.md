@@ -3,23 +3,21 @@ title: Chat widget
 description: Put a workflow’s chat on a page KilasFlow hosts, or in a widget on your own site.
 ---
 
-A workflow that starts with a **Chat Trigger** answers chat messages over
-HTTP. Two ways put it in front of people, and both run the same widget:
+A workflow that starts with a **Chat Trigger** answers chat messages. There are
+two ways to put that chat in front of people, and both run the same widget:
 
-- the **hosted chat page**, a full-screen chat KilasFlow serves for the
-  trigger, which you link to as it is;
-- the **embedded widget**, a chat button or panel on your own site, talking
-  to the trigger from there.
+- **The hosted chat page**: a full-screen chat that KilasFlow serves. You send
+  people the link.
+- **The embedded widget**: a chat button or panel on your own site.
 
-Every instance serves the widget's JavaScript at `/chat-widget/v1/`. Nothing
-needs installing: a page loads it from the instance that runs the workflow,
-so the widget always matches that instance's trigger. The source is the
+There is nothing to install. Your page loads the widget's JavaScript from
+`/chat-widget/v1/` on the KilasFlow instance that runs the workflow, so the
+widget always matches that instance's trigger. The source is the
 `@kilaslab/flow-chat` package in `sdk-chat/` of the repository; it is not
 published to npm.
 
-This guide is about the browser side. The trigger itself (its settings, the
-protocol, the limits and the hosted page's security model) is described on
-the [Chat Trigger](/concepts/chat-trigger/) page.
+The settings of the trigger, its protocol and limits, and the hosted page's
+security model are on the [Chat Trigger](/concepts/chat-trigger/) page.
 
 ## Give the chat an address
 

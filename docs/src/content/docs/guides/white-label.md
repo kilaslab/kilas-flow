@@ -3,22 +3,26 @@ title: Branding and languages
 description: "What you can change about the embedded editor: name, colours, theme and language. And who may switch a workflow on."
 ---
 
-The embedded editor is the only surface a host's end users see, and this page
-is the whole of what a host can change about it: the branding values a session
-carries, the language the chrome renders in, and the authority to put a
-workflow live. The mechanisms behind each — session minting, scopes, the
-postMessage protocol — are covered in
-[Embedding and multi-tenancy](/guides/embedding/); this page states the
-white-label surface itself, including what it deliberately is not.
+Your customers see KilasFlow only through the embedded editor. You can make that
+editor look like part of your product. You choose:
+
+- a name, a logo, an accent colour, a light or dark theme, a font from three
+  choices and the corner radius;
+- whether to hide the Run and Save buttons;
+- the language, English or Indonesian;
+- whether this user may switch a workflow on.
+
+You can't pass CSS, HTML or a font of your own. How to mint a session and mount
+the editor is in [Embedding and multi-tenancy](/guides/embedding/).
 
 ## Branding: what a session may set
 
 Branding travels with the minted session and the editor renders it into
 elements it controls. There is deliberately no way to pass CSS, HTML, or a
 script. The fields, with their validation, are tabulated in
-[Branding: values, never markup](/guides/embedding/#branding-values-never-markup):
-`name`, `logoUrl`, `accent`, `theme`, `fontFamily`, `radius`, `hideRun` and
-`hideSave` — eight fields, and the server validates every one at mint before
+[Branding: values, never markup](/guides/embedding/#branding-values-never-markup).
+There are eight: `name`, `logoUrl`, `accent`, `theme`, `fontFamily`, `radius`,
+`hideRun` and `hideSave`. The server validates every one at mint before
 the editor ever sees it.
 
 An operator can set deployment-wide defaults with `branding.name` and
@@ -26,14 +30,14 @@ An operator can set deployment-wide defaults with `branding.name` and
 session's values win field by field, and an empty value cannot blank a
 deployment default. A deployment hosting more than one brand leaves both
 empty and passes everything per session. The defaults reach only the embedded
-editor — the operator dashboard keeps its own name, logo and icon. There is
+editor: the operator dashboard keeps its own name, logo and icon. There is
 no per-tenant branding stored server-side: the tenant row carries no branding,
 so the host's backend is the place a "which brand does this customer get"
 lookup lives.
 
-`accent` is one colour and the editor derives every accent use from it — the
+`accent` is one colour and the editor derives every accent use from it: the
 primary button with its hover and pressed shades, links, the focus ring, node
-and row selection — with the text on an accent-filled fill flipping between
+and row selection. The text on an accent-filled fill flips between
 near-black ink and white by the accent's lightness. Status colours (success,
 warning, error, running) never take the accent.
 
@@ -52,7 +56,7 @@ Stated plainly, because a host planning white-label work needs the list:
   `fontFamily` and `radius` are the whole of it; the editor's density and
   geometry are its own.
 - **The chrome itself.** The embed shell has no sidebar, no workspace header
-  and no navigation to any other page — a host page cannot expose the
+  and no navigation to any other page. A host page cannot expose the
   dashboard's surfaces, and cannot add to the editor's own.
 - **Markup of any kind.** Branding is a validated value set, never markup:
   the fields are the eight above and no others.
@@ -68,13 +72,13 @@ they are not:
   visible, and a session with the scope runs it from a host-side command even
   with the button hidden.
 - `hideRun` does not override the session. The editor itself hides the run
-  control whenever the session lacks `workflow:run`, so the visible control
-  is `hideRun || !canRun` — hiding it for a session that may run is the
+  control whenever the session lacks `workflow:run`, so the control is hidden
+  when `hideRun || !canRun`. Hiding it for a session that may run is the
   host's choice; hiding it for one that may not is automatic.
 
 ## Localisation
 
-The editor's chrome — buttons, panels, errors — is localised, and the language
+The editor's chrome (buttons, panels, errors) is localised, and the language
 is the host's choice at mount:
 
 ```js
@@ -87,14 +91,14 @@ const editor = mountWorkflowEditor({
 ```
 
 **The shipped locales are `en` (the base locale) and `id`.** The list lives in
-`web/project.inlang/settings.json` — `"locales": ["en", "id"]` — and the
+`web/project.inlang/settings.json` (`"locales": ["en", "id"]`) and the
 catalogs in `web/messages/<locale>/`. The frame checks the tag it is handed
 against the compiled catalog list (the paraglide runtime's own `isLocale`), so
 a language this build does not carry is ignored and the editor stays in its
 base locale rather than failing the handshake: naming a language the
 deployment does not have cannot break the host's page. A given locale also
 outranks whatever language a reader previously picked on the editor's own
-origin — the host decides how its page reads.
+origin, so the host decides how its page reads.
 
 ### Adding a locale
 
@@ -113,14 +117,14 @@ A locale is a build artefact, not a runtime upload. To add one:
    `web/`'s dev server).
 
 Until the deployment is rebuilt, a host passing the new tag gets the base
-locale, silently — the same fallback as any unknown tag. A locale contributed
+locale, silently, the same fallback as any unknown tag. A locale contributed
 to the repository ships to every deployment; there is no per-deployment
 locale install.
 
 ## Go-live: putting an embedded user's workflow into production
 
-Activation and publishing are owner actions by default — they change what
-production traffic runs — and there are exactly two ways a host's user reaches
+Activation and publishing are owner actions by default, because they change what
+production traffic runs. There are exactly two ways a host's user reaches
 them. Both call the same handlers the operator dashboard's switch does; a
 workflow that uses a node the tenant may not use is refused with the same
 `node.not_available` problem either way.
@@ -128,7 +132,7 @@ workflow that uses a node the tenant may not use is refused with the same
 ### From the host backend (the tenant key)
 
 The host's backend holds the tenant's `kfa1_…` key and acts on the user's
-behalf — a "Go live" button in the host UI calls the host backend, the backend
+behalf. A "Go live" button in the host UI calls the host backend, and the backend
 calls KilasFlow:
 
 ```js
@@ -145,13 +149,13 @@ appearance in the host UI is the host's own entitlement check.
 ### From the embedded editor (minted scopes)
 
 A host that wants its customers to go live without a round trip mints the
-session with the two scopes on purpose — `workflow:publish` to pin a named
+session with the two scopes on purpose: `workflow:publish` to pin a named
 revision in the version panel, `workflow:activate` for the activate/deactivate
 switch. Neither is implied by `workflow:write`; both imply `workflow:read`;
 no scoped API key can be minted with either (see
 [publish and activate authority](/guides/embedding/#publish-and-activate-authority)
-for the full table). Refusals name the reason — "This embed session cannot
-publish a revision without the workflow:publish scope." — because the caller
+for the full table). Refusals name the reason ("This embed session cannot
+publish a revision without the workflow:publish scope."), because the caller
 is the host's own page.
 
 The frame tells the host page when it happened: `workflow-published
@@ -162,7 +166,7 @@ state beside the editor rather than polling.
 
 Listed here rather than omitted, per this site's rule:
 
-- **Per-tenant branding stored server-side** — deployment defaults are
+- **Per-tenant branding stored server-side.** Deployment defaults are
   global; per-customer branding is passed per session by the host.
-- **Runtime locale install** — adding a locale is a rebuild (above), and
+- **Runtime locale install.** Adding a locale is a rebuild (above), and
   per-deployment catalogs do not exist.

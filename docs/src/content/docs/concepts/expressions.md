@@ -5,10 +5,14 @@ sidebar:
   order: 4
 ---
 
-A node parameter can be a fixed value or an expression. An expression reads the
-data flowing through the workflow, transforms it a little, and produces a value.
-It cannot do anything else, and that is enforced by the grammar rather than by a
-list of forbidden things.
+A setting of a node can be a fixed value or an expression. An expression is a
+piece of JavaScript between `{{` and `}}` that reads data from the workflow and
+gives back a value: `{{ $json.email }}` is the `email` of the current item. Use
+one wherever a setting depends on what came from an earlier step.
+
+An expression can only compute a value. It can't run statements, open a file or
+reach the network. In a KilasFlow workflow file, a field also has to be marked
+as an expression: `{{ }}` in a field without the mark is plain text.
 
 ## Two dialects, and which one you will see where
 
@@ -46,24 +50,23 @@ inside a nested object or list, not just at the top level of a parameter.
 ## What the grammar is
 
 An expression is **JavaScript expression syntax over a closed surface**. It
-begins with a root — `$json`, `$node[...]`, `$('Name')`, `$now` and the rest of
-the table below — but it is a language, not a single root followed by field
-reads: arithmetic and comparison operators, `&&`/`||`/`??`, the ternary,
-optional chaining (`?.`), template literals, array and object literals, and
-arrow functions inside the list methods all parse. `items.map(i => i.price)`
-and `$json.total > 100 ? 'large' : 'small'` are expressions a workflow can be
-saved with.
+begins with a root: `$json`, `$node[...]`, `$('Name')`, `$now` or another from
+the table below. After that it is a whole language, with more than field reads:
+arithmetic and comparison operators, `&&`/`||`/`??`, the ternary, optional
+chaining (`?.`), template literals, array and object literals, and arrow
+functions inside the list methods all parse. `items.map(i => i.price)` and
+`$json.total > 100 ? 'large' : 'small'` are expressions a workflow can be saved
+with.
 
 What it is not is a host language. Calls resolve against a closed surface at
-parse time — naming a function that does not exist fails when the workflow is
-saved, not on the first item that reaches the node — and `require('fs')` is not
-blocked by a denylist, it **cannot be written**: there is no `require`, no
-`process`, no module access and no way to reach the host at all. Statement-level
-syntax is refused too, because a parameter is an expression rather than a
-program: no assignment, no `;`, no `let`/`const`, no loop bodies. The shape of
-the surface — every root, every method and every namespace — is at
-[Expression grammar](/reference/expression-grammar/), and the server serves the
-same list at `GET /api/v1/expression-grammar`.
+parse time, so naming a function that does not exist fails when the workflow is
+saved, before any item reaches the node. No denylist blocks `require('fs')`: it
+**cannot be written**. There is no `require`, no `process`, no module access and
+no way to reach the host at all. Statement-level syntax is refused too, because
+a parameter is an expression rather than a program: no assignment, no `;`, no
+`let`/`const`, no loop bodies. [Expression
+grammar](/reference/expression-grammar/) lists every root, method and namespace,
+and the server serves the same list at `GET /api/v1/expression-grammar`.
 
 ## The roots
 
@@ -84,32 +87,33 @@ same list at `GET /api/v1/expression-grammar`.
 | `$fromAI('name')` | a parameter an AI agent fills in |
 
 `$now` and `$today` are fixed for the whole evaluation of one parameter tree, so
-a node that reads the clock twice sees one instant — and a test can pin it. They
+a node that reads the clock twice sees one instant, and a test can pin it. They
 read the workflow's `settings.timezone` and fall back to UTC, and they stringify
 as ISO 8601 with milliseconds and an offset rather than as a locale string.
-`$vars`, `$runIndex` and `$items('Name')` are also available; the
-[grammar reference](/reference/expression-grammar/) lists every root with what
-each one supports.
+`$vars`, `$runIndex` and `$items('Name')` are also available; the [grammar
+reference](/reference/expression-grammar/) lists every root with what each one
+supports.
 
 For a node with several outputs, `.all()`, `.first()` and `.last()` read the
 one this node is connected to, as n8n does, however many nodes sit in between:
 a node after an IF's `false` branch reads the false items, never both branches
 joined. A node this one is not connected to is read at its first output. A
-branch can be named instead, with an optional run:
-`.all(branch, run)`, `.first(branch, run)` and `.last(branch, run)` read that
-output — `.all(1)` reads an IF's `false` branch from anywhere — of the node's
-latest run, which `run` may name by its number or as `-1`, exactly as
-`$items('Name', output, run)` and the Code node read them: an output the node
-does not have and a run earlier than the latest are errors naming the node,
-never another output's items or the latest run passed off as an earlier one.
-On a plain list — `$json.tags.first()` — the same methods take no arguments.
+branch can be named instead, with an optional run: `.all(branch, run)`,
+`.first(branch, run)` and `.last(branch, run)` read that output of the node's
+latest run. `.all(1)` reads an IF's `false` branch from anywhere. `run` may name
+the latest run by its number or as `-1`, exactly as
+`$items('Name', output, run)` and the Code node read them. An output the node
+does not have, or a run earlier than the latest, is an error naming the node.
+You never get another output's items, or the latest run passed off as an earlier
+one. On a plain list, as in `$json.tags.first()`, the same methods take no
+arguments.
 
 `$fromAI` is gated: it is only meaningful in a parameter an AI agent fills, and
 anywhere else it is a clear error rather than a value. Without that gate an
 author would use it in an HTTP URL and get something meaningless.
 
-In a tool's parameter — the HTTP Request, Workflow, Calculator and Data table
-tools — `$fromAI('name')` evaluates to the model's argument as a value, the way
+In a parameter of a tool (the HTTP Request, Workflow, Calculator and Data table
+tools), `$fromAI('name')` evaluates to the model's argument as a value, the way
 `$json.name` would. The argument is never spliced into the expression's source,
 so `{{ 'Order ' + $fromAI('id') }}` sends `Order ` followed by whatever the
 model wrote, even when that text spells `{{ $env.TOKEN }}` or code. An argument
@@ -119,11 +123,11 @@ other spellings n8n accepts, behave the same.
 `$('Name').item` follows the
 [paired-item lineage](/concepts/items-and-lineage/) of the item being processed
 back to the named node, through IF, Switch, Set, Filter, Sort, Merge and loops
-alike, and resolves to the one item of that node it descends from. When that
-cannot be proved — the item was combined from several of the node's items, it
+alike, and resolves to the one item of that node it descends from. Sometimes
+that can't be proved: the item was combined from several of the node's items, it
 came from an earlier run of a node in a loop, or a node after it changed the
-item count without saying how — it fails with a message naming which of those it
-was, rather than guessing.
+item count without saying how. The expression then fails with a message naming
+which of those it was. It doesn't guess.
 
 It never falls back to the first item. That answer is correct only when every
 node processed exactly one item, and confidently wrong otherwise, so a refusal
@@ -149,10 +153,10 @@ reasoning is recorded in the package: a second evaluator over tenant-authored
 data would be a second attack surface, and it would drift from this one within a
 release.
 
-`$credentials` carries the **non-secret** half of a credential — a base URL,
+`$credentials` carries the **non-secret** half of a credential: a base URL,
 never a token. The filtering happens at the caller, from the credential type's
-own field descriptors, so a type the evaluator has never heard of exposes nothing
-rather than everything. See [credentials](/concepts/credentials/).
+own field descriptors, so a type the evaluator has never heard of exposes
+nothing rather than everything. See [credentials](/concepts/credentials/).
 
 ## Absent values resolve to nothing; wrong shapes fail loudly
 
@@ -176,9 +180,9 @@ the only way the author finds out.
 ## `$env` is narrowed to one prefix
 
 `$env` does **not** expose the process environment. It exposes only variables
-whose names begin with `KILASFLOW_WORKFLOW_ENV_`, with that prefix stripped —
-so `KILASFLOW_WORKFLOW_ENV_SLACK_URL` is readable as `$env.SLACK_URL` and
-nothing else is readable at all.
+whose names begin with `KILASFLOW_WORKFLOW_ENV_`, with that prefix stripped, so
+`KILASFLOW_WORKFLOW_ENV_SLACK_URL` is readable as `$env.SLACK_URL` and nothing
+else is readable at all.
 
 A name that is not in that map is a **loud error**, not an empty string:
 `$env.FOO` fails with `$env.FOO is not set; only variables exported as
@@ -194,9 +198,9 @@ workflow author in any tenant read both.
 Two further properties make that hold rather than merely being the intent. The
 allowlist is built **once, at composition**, and copied into the execution
 service; nothing reads `os.Environ()` during execution, so the set a workflow can
-see cannot change under it. And the evaluator has no access to the environment at
-all — it reads a map the runtime handed it, which is the same reason the routing
-roots have to be granted explicitly rather than assumed.
+see cannot change under it. And the evaluator has no access to the environment
+at all: it reads a map the runtime handed it. That is also why the routing roots
+have to be granted explicitly.
 
 An operator can of course defeat this by exporting
 `KILASFLOW_WORKFLOW_ENV_DSN=…` themselves. Nothing detects that; it is a
@@ -210,7 +214,7 @@ The full list is served by the evaluator itself and published at
 groups. It is a JavaScript method surface: strings, lists, objects, numbers and
 dates, plus the `JSON`, `Object`, `Array`, `Math`, `Number` and `DateTime`
 namespaces. Where a name is also a JavaScript name it behaves the way JavaScript
-does — `replace` replaces the first occurrence and `replaceAll` the rest,
+does: `replace` replaces the first occurrence and `replaceAll` the rest,
 `includes` on a list compares with SameValueZero rather than stringifying, and
 `join` with no argument joins with `,`.
 
@@ -233,13 +237,13 @@ of the same idea.
 
 There is no assignment, no declaration, no statement and no user-defined
 function: an expression computes a value, it does not run a program. There is
-also no host access, which is the part that matters — `$env` reaches only the
+also no host access, which is the part that matters: `$env` reaches only the
 variables an operator exported as `KILASFLOW_WORKFLOW_ENV_*`, and nothing in the
 surface can open a file, a socket or a module. A workflow that needs a loop, a
 variable or a helper function uses the nodes for it: `IF` and `Switch` for
 control flow, the Set node's assignment collection for shaping data, the Loop
-node for iteration, or — for genuinely arbitrary computation — the Code node,
-which runs in the WebAssembly sandbox described under [safety
+node for iteration, or, for any other computation, the Code node, which runs in
+the WebAssembly sandbox described under [safety
 boundaries](/concepts/safety-boundaries/).
 
 That is the trade the design makes on purpose. Node parameters are authored by

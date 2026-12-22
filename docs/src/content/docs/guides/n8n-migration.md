@@ -3,19 +3,22 @@ title: Import from n8n
 description: "What happens to an n8n workflow when you import it: what carries over, what doesn’t, and how to fix the rest."
 ---
 
-KilasFlow's workflow document is a reimplementation of n8n's interchange format
-in Go, so an n8n export can be read directly. That is not the same as being a
-drop-in replacement, and this page exists so you can find out which of your
-workflows will work before you spend a weekend discovering it one node at a
-time.
+You can give KilasFlow an n8n workflow export, and it turns it into a KilasFlow
+workflow. Most common nodes come across. Some come across with a difference, and
+some don't come across at all.
 
-The importer is built on a single rule: it never guesses. A node type it has no
-equivalent for is not silently mapped onto a similar one and not quietly
-dropped — it becomes a visible placeholder that keeps the original node whole
-and refuses to compile. Everything it could not carry faithfully comes back in
-the import response as a structured diagnostic. The consequence is that an
-import is rarely a clean yes or no. It is a workflow plus a list of things to
-fix, and reading that list is the actual work of migrating.
+With each import you get a **report** that lists what changed or was left out.
+Working through that list is the real job. Items marked **blocking** must be fixed
+before the workflow can be activated.
+
+- **A node KilasFlow doesn't have** becomes a placeholder. It keeps the original
+  node whole, so nothing is lost, but the workflow can't run until you replace
+  it. The importer never swaps in a similar node by guessing.
+- **Secrets never come across**, because n8n leaves them out of its export. You
+  create each credential again and attach it to its node.
+
+To import one now, go to [the migration, step by
+step](#the-migration-step-by-step).
 
 ## Before you start: what carries
 
@@ -177,7 +180,7 @@ n8n replaced them with. A Cron node's trigger times translate one mode to one
 rule interval, applying n8n's own defaults; a custom expression crosses as
 itself, seconds field included. One difference is named on import: n8n offset
 each non-custom time by a randomly chosen second, where the imported schedule
-fires exactly on the calendar. Both import only — the trigger exports back as
+fires exactly on the calendar. Both import only: the trigger exports back as
 a Schedule Trigger.
 
 ### Core and flow control
@@ -230,8 +233,8 @@ the KilasFlow node does, so the node has no operation field; a node naming any
 other operation imports as an unsupported placeholder. The saved pairs show on
 the run and filter the executions list and `GET /executions?customData=key=value`,
 as [the execution model](/concepts/execution-model/#custom-execution-data)
-describes. The limits are n8n's — 10 pairs, 50-character keys of letters, digits
-and `_`, 255-character values — with two differences: an eleventh key or a key
+describes. The limits are n8n's (10 pairs, 50-character keys of letters, digits
+and `_`, 255-character values), with two differences: an eleventh key or a key
 an expression resolves to something invalid fails the node, where n8n dropped
 or cut it silently, and `$execution.customData` cannot be read back inside the
 run.
@@ -240,8 +243,8 @@ run.
 
 n8n's n8n node (version 1, its only version) calls an n8n instance's public
 API with an `n8nApi` credential. It imports onto `kilasflow.kilasflow`, which
-does the same work on **the workspace the workflow is imported into** — the
-tenant it belongs to — through the server's own stores and activation path. It
+does the same work on **the workspace the workflow is imported into** (the
+tenant it belongs to), through the server's own stores and activation path. It
 makes no HTTP request and takes no credential, so the `n8nApi` credential is
 left behind with a `lossy` note rather than a blocking one, and each request
 option a user set (timeout, proxy, batching) is reported as `dropped`.
@@ -262,8 +265,8 @@ A workflow named by its n8n ID (in the Workflow field, or an execution
 listing's workflow filter) imports **blocking**, as a sub-workflow call does:
 that ID names a workflow on the n8n instance. Map it when importing
 (`workflowIds`, which lists these references beside the sub-workflow calls) or
-set the KilasFlow workflow afterwards. `={{ $workflow.id }}` — the workflow
-itself — carries across as it is.
+set the KilasFlow workflow afterwards. `={{ $workflow.id }}`, the workflow
+itself, carries across as it is.
 
 The output is this server's own objects, which the import notes as `lossy`: a
 workflow's tags are names, its nodes and connections are a KilasFlow document,
@@ -291,8 +294,8 @@ What the node will not do, and why:
   cancelled) is deleted, with its stored files; the run's own execution, and
   any run waiting on it, is still running and is refused.
 - **Confined callers.** An embed session, and an agent token bound to one
-  workflow, cannot save or run a workflow that holds the node at all — not
-  even one the owner published — because it reaches every workflow of the
+  workflow, cannot save or run a workflow that holds the node at all, not
+  even one the owner published, because it reaches every workflow of the
   workspace. A tenant-wide agent token may use it to read, but not to
   activate, deactivate or delete, or with an operation chosen by expression.
   To give an embedded workflow this power, put the node in a workflow of your
@@ -368,7 +371,7 @@ import says so.
 The Item Lists node's selector decides: its concatenate operation (spelled
 `aggregateItems` in v1 and `concatenateItems` from v3) is Aggregate, split out
 is Split Out, and sort, limit, remove duplicates and summarize are themselves.
-An operation with no mapping — the old append family — imports as a placeholder
+An operation with no mapping (the old append family) imports as a placeholder
 that names the closest native node as its suggested replacement. The node imports only: it exports
 as the standalone node it became.
 
@@ -392,8 +395,8 @@ quietly. Compare Datasets takes its two inputs in n8n's order and declares its
 four outputs in n8n's order too (In A only, Same, Different, In B only), so every
 wire lands on the output of the same name; items are paired one to one, in order,
 and the Different output reports `keys`, `same` and `different` for each pair.
-The options it does not implement — a mix of versions per field, fuzzy
-comparison, and keeping every match instead of the first — send the node to the
+The options it does not implement (a mix of versions per field, fuzzy
+comparison, and keeping every match instead of the first) send the node to the
 placeholder with the reason, because importing them as a node that ignores them
 would sort items onto the wrong output.
 
@@ -859,8 +862,8 @@ Wait on the Gmail tool imports as **blocking**. See
 (`approvalType`, `approveLabel`, `disapproveLabel`) and the options
 `limitWaitTime`, `appendAttribution`, `messageButtonLabel`, `responseFormTitle`,
 `responseFormDescription` and `responseFormButtonLabel`, and exports back the
-same. It sends n8n's message — the text in Markdown, then one row of link
-buttons — answers with `{data: {approved}}` or `{data: {text}}` (each with
+same. It sends n8n's message (the text in Markdown, then one row of link
+buttons), answers with `{data: {approved}}` or `{data: {text}}` (each with
 `respondedAt`), and differs from n8n as Gmail's does: the button opens a page
 whose own button records the answer, `responseFormCustomCss` is dropped, an
 unlimited wait lasts at most seven days, and the server needs its public URL
@@ -875,8 +878,8 @@ carried. See [Send and wait](/concepts/webhooks/#send-and-wait).
 
 Three things to know about the message itself. It goes as written: a literal
 `\n` or `<br>` in the text is not turned into a line break, so write real
-line breaks. A message Telegram cannot parse as Markdown — an unpaired `_`,
-`*`, backtick or `[`, as in `order_123`, an email address or a URL — is
+line breaks. A message Telegram cannot parse as Markdown (an unpaired `_`,
+`*`, backtick or `[`, as in `order_123`, an email address or a URL) is
 refused by Telegram, and the node then sends it once more as plain text (the
 attribution line unformatted) rather than failing. And the send is not
 idempotent: if Telegram delivered the message but its answer did not arrive
@@ -913,7 +916,7 @@ the one mapping where the *shape* a migrated workflow reads changed, so it is th
 first thing to check when an expression downstream of an HTTP node resolves to
 nothing. n8n's default output is the parsed body itself: an object body becomes
 the item, a top-level array becomes one item per element, a body that is neither
-lands under `data`, and an empty body yields `{}` — so `$json.<field>` keeps
+lands under `data`, and an empty body yields `{}`. So `$json.<field>` keeps
 meaning what it meant in n8n. KilasFlow used to wrap every response in
 `{body, headers, statusCode, truncated}`, which the executor's own note counts as
 199 nodes across the template corpus reading a field that was not there.
@@ -928,7 +931,7 @@ refused rather than stored half.
 Two other defaults are n8n's and did not used to be. **Redirects are not
 followed unless you ask**: the 302 itself is handed to the workflow, where
 KilasFlow used to follow it unconditionally, so a workflow that meant to inspect a
-redirect never saw one. Nothing about the egress policy changes with it — the
+redirect never saw one. Nothing about the egress policy changes with it: the
 redirect target is checked on the same terms as the first request. And
 **`bodyFields` is a structured map**, n8n's "Using Fields Below", encoded *after*
 the per-item expression pass, so `{{ $json.id }}` reaches the wire as the value
@@ -942,18 +945,18 @@ an `&` inside `{{ $json.query }}` no longer truncates the request line.
 written:
 
 - **Generic Credential Type** keeps `genericAuthType`, and every type n8n
-  offers there that KilasFlow has — `httpBasicAuth`, `httpHeaderAuth`,
+  offers there that KilasFlow has (`httpBasicAuth`, `httpHeaderAuth`,
   `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth` and the generic OAuth2
-  `oAuth2Api` — runs once you attach a credential of that type. A node from
+  `oAuth2Api`) runs once you attach a credential of that type. A node from
   before typeVersion 3, which named its credential in `authentication` itself
   (`headerAuth`, `oAuth2`, …), is rewritten to the same generic type.
   `httpDigestAuth` and `oAuth1Api` have no KilasFlow type, so a node using them
   is blocked with that reason.
-- **Predefined Credential Type** keeps `nodeCredentialType` — `openAiApi`,
+- **Predefined Credential Type** keeps `nodeCredentialType` (`openAiApi`,
   `googleSheetsOAuth2Api`, `slackApi`, `githubApi`, `notionApi`, `todoistApi`,
   `googlePalmApi`, `supabaseApi`, `virusTotalApi`, `zendeskApi`,
   `cloudflareApi`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wooCommerceApi`,
-  a pack's type — and signs with a credential of exactly that
+  a pack's type) and signs with a credential of exactly that
   type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
   a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.
@@ -995,9 +998,9 @@ is larger than `binary.max_bytes`. Export writes `binaryData` back.
 
 **"Using JSON" query and headers import from an expression.** `specifyQuery: json`
 and `specifyHeaders: json` keep n8n's names (`jsonQuery`, `jsonHeaders`). Fixed
-JSON of plain values still becomes key/value rows. An expression — one that
-returns the object (`={{ { "q": $json.term } }}`) or JSON text with templates
-inside — is carried as written and resolved for each item, and so is fixed JSON
+JSON of plain values still becomes key/value rows. An expression that
+returns the object (`={{ { "q": $json.term } }}`), or JSON text with templates
+inside, is carried as written and resolved for each item, and so is fixed JSON
 holding a list. A list in the query is written the way n8n's "Array Format in
 Query Parameters" option (`queryParameterArrays`) says, which imports and exports
 under that name: indices (`ids[0]=1&ids[1]=2`) when it is not set, as n8n sends
@@ -1008,10 +1011,10 @@ an object, fails the item by name. The JSON body (`specifyBody: json`) already
 crossed the same way.
 
 The HTTP Request Tool reads them the same way, and a `$fromAI` value stays a
-value. Written into JSON text — `{"q": "{{ $fromAI('q') }}"}` in the query, the
-headers or a JSON body — the model's value is escaped into the string the template
-put it in, so a quote, a backslash or a newline is part of the value and can never
-add a query parameter or a header. A number or boolean argument written where a
+value. When it is written into JSON text (`{"q": "{{ $fromAI('q') }}"}` in the
+query, the headers or a JSON body), the model's value is escaped into the string
+the template put it in, so a quote, a backslash or a newline is part of the value
+and can never add a query parameter or a header. A number or boolean argument written where a
 number goes takes only a number or true/false. A template that would let the
 model's value name a key, or whose JSON is only valid once the value fills it (a
 `$fromAI` call outside any string), is refused when the tool is called, naming the
@@ -1872,8 +1875,8 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
-An AI cluster's typed edges — `ai_languageModel`, `ai_memory`, `ai_tool`,
-`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever` — need no translation. n8n keys a
+An AI cluster's typed edges (`ai_languageModel`, `ai_memory`, `ai_tool`,
+`ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever`) need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
 and the target is the node it configures, which is the direction KilasFlow
 already uses.
@@ -2348,8 +2351,8 @@ from the operation, one is written and reported as `lossy`. The model's
 `$fromAI` values reach the node as values: a value containing `{{ }}` is sent
 as those characters. A tool form takes `$fromAI` inside an expression only,
 which is how n8n writes it; one in plain text, in any spelling, is refused.
-What kind of call the tool makes — its resource, its operation, and for
-PostgreSQL its query, delete command and options — stays the author's, so a
+What kind of call the tool makes (its resource, its operation, and for
+PostgreSQL its query, delete command and options) stays the author's, so a
 `$fromAI`, an expression or `{{ }}` text there is refused. Inside a tool form,
 `$json` is the item the agent is answering, as it is for an n8n sub-node, and
 `$('Node')` reads earlier nodes through that item's lineage. `$input` differs:
@@ -2472,8 +2475,8 @@ allowed, because every identifier is quoted when the statement is built.
 | `n8n-nodes-base.function` (legacy) | `kilasflow.foreignCode` |
 | `n8n-nodes-base.functionItem` (legacy) | `kilasflow.foreignCode` |
 
-The language decides. A JavaScript Code node — `language: "javaScript"`, or no
-`language` at all, which is what n8n's first Code node version wrote — imports
+The language decides. A JavaScript Code node (`language: "javaScript"`, or no
+`language` at all, which is what n8n's first Code node version wrote) imports
 as Code (JavaScript) and runs. A Python one imports as the Code placeholder and
 does not. Both export back as n8n's Code node. The legacy Function and Function
 Item nodes land on the same placeholder: their JavaScript is real JavaScript,
@@ -2489,7 +2492,7 @@ see [The Code node](#the-code-node) below.
 **The two unscoped WAHA entries are import-only.** The published package is
 `@devlikeapro/n8n-nodes-waha` and an older one was unscoped, so a workflow
 authored against either has to find the same node. Export always writes the
-scoped form. The capitalisation is not a typo either — the package ships `WAHA`
+scoped form. The capitalisation is not a typo either: the package ships `WAHA`
 in capitals for the action node and `wahaTrigger` in camel case for the trigger,
 and these strings are matched byte for byte.
 
@@ -2502,11 +2505,11 @@ a workflow authored at WAHA 202409 that quietly landed on 202502 would be wired
 against a different event order.
 
 **Community node types resolve onto installed nodes.** A type from a community
-package — `@apify/n8n-nodes-apify.apify`, `n8n-nodes-waha.WAHA`'s neighbours,
-any `<npm package>.<node>` — is not in the advertised list, because the list is
-written down in this repository and the packages are on npm. When this
-installation runs the node already — through the Node sidecar, or through a pack
-that declares its source package — the import resolves onto it, version-checked,
+package (`@apify/n8n-nodes-apify.apify`, `n8n-nodes-waha.WAHA`'s neighbours,
+any `<npm package>.<node>`) is not in the advertised list, because the list is
+written down in this repository and the packages are on npm. This
+installation may run the node already, through the Node sidecar or through a pack
+that declares its source package. Then the import resolves onto it, version-checked,
 with the node's parameters carried as themselves, and an export writes the
 community type back. When nothing here runs it, the placeholder's reason names
 the package: install that npm package in the sidecar and import again.
@@ -2520,7 +2523,7 @@ behaviour and not a failure mode, so it is worth being precise about what
 happens:
 
 - The placeholder keeps the original `type`, the original `typeVersion`, and a
-  capsule holding the **whole** source node — its parameters, its credentials
+  capsule holding the **whole** source node: its parameters, its credentials
   reference, its notes, its retry policy, its `webhookId`.
 - It renders on the canvas where the original node was, so the graph keeps its
   shape and you can see exactly where the gap is.
@@ -2558,7 +2561,7 @@ placeholder back. A read-only or preview editor shows the summary without the
 button. A placeholder imported by an older release has no stored reason or
 suggestion; import the workflow again to get them.
 
-The placeholder is registered at four arities — one, two, four and eight ports —
+The placeholder is registered at four arities (one, two, four and eight ports),
 and the import picks the smallest one that covers the edges the source workflow
 actually drew. It has to work this way because the node registry is keyed by
 type and version and is immutable for the life of the process, so one definition
@@ -2574,27 +2577,27 @@ one-line comprehension translates cleanly and the next body translates into code
 that runs and computes something else. Silently different is the outcome this
 codebase refuses everywhere.
 
-So a Python Code node becomes `kilasflow.foreignCode` — a distinct type rather
+So a Python Code node becomes `kilasflow.foreignCode`, a distinct type rather
 than the generic placeholder, because the two are different problems. An
 unsupported node type is something the product has not built; a Python Code node
 is something it deliberately does not run, the source is right there, and what
 you need is to be told which node now does the same job. The node keeps your
-source verbatim in `pythonCode`, refuses to compile, and the blocking diagnostic
-says so in one sentence — *this node's code is written in Python, which this
-server does not run* — followed by a likely replacement based on what the body
+source verbatim in `pythonCode` and refuses to compile. The blocking diagnostic
+says so in one sentence (*this node's code is written in Python, which this
+server does not run*), followed by a likely replacement based on what the body
 does: a `.reduce(` gets pointed at Aggregate or Summarize, a `.sort(` at Sort, a
 `fetch(` at HTTP Request, and anything unrecognised gets the general list.
 
-Your ways forward are the native nodes — Filter, Switch, Set, Sort, Aggregate,
-Split Out, Summarize, Remove Duplicates — or the body rewritten for one of the
-Code nodes that run: [Code (JavaScript)](/guides/code-javascript/), or
+You have two ways forward. Use the native nodes (Filter, Switch, Set, Sort,
+Aggregate, Split Out, Summarize, Remove Duplicates), or rewrite the body for one
+of the Code nodes that run: [Code (JavaScript)](/guides/code-javascript/), or
 KilasFlow's Go Code node (`kilasflow.code`), which compiles Go to WebAssembly
 and runs it under a time and memory limit.
 
 A JavaScript Code node can block an import too, when its body uses something
 the JavaScript runtime cannot run faithfully. That is the same sentence with a
-different subject — *this node's code uses an async generator (line 12), which
-this server does not run* — and [the Code (JavaScript) page](/guides/code-javascript/#what-is-refused-and-when)
+different subject (*this node's code uses an async generator (line 12), which
+this server does not run*), and [the Code (JavaScript) page](/guides/code-javascript/#what-is-refused-and-when)
 lists every such construct.
 
 ### Loops that do not go through Loop Over Items
@@ -2667,8 +2670,8 @@ equivalent goes back exactly as n8n wrote it.
 
 ### Document-level elements
 
-Four things on the n8n document are read and then not carried — or carried only
-in part — each reported as a **dropped** diagnostic:
+Four things on the n8n document are read and then not carried, or carried only
+in part. Each is reported as a **dropped** diagnostic:
 
 | Field | Why it is not carried |
 | --- | --- |
@@ -2694,8 +2697,8 @@ keeps its own.
 
 ### Node-level elements
 
-Per node, on a **mapped** node only — an unsupported node keeps all of this in
-its capsule — the following are reported as **dropped**:
+Per node, on a **mapped** node only (an unsupported node keeps all of this in
+its capsule), the following are reported as **dropped**:
 
 - `notes`, the node's note.
 - `webhookId`, n8n's per-node webhook identity, which is meaningless in another
@@ -2709,12 +2712,12 @@ kept beside it), an edge leaving n8n's error slot resolves to the node's own
 ran and returned nothing (a node that received no items still does not run),
 `executeOnce` runs the node once for the whole batch, and `retryOnFail`, `maxTries`,
 `waitBetweenTries` land on the node's canonical settings. `maxTries` is clamped
-to 8 and `waitBetweenTries` to 300,000 ms — clamped rather than refused, so a
-workflow with a larger retry budget still imports and one typo cannot become
+to 8 and `waitBetweenTries` to 300,000 ms. They are clamped rather than refused,
+so a workflow with a larger retry budget still imports and one typo cannot become
 thousands of calls.
 
 n8n never checks its workflow JSON against a schema, so exports turn up with a
-number written as a string — `"typeVersion": "3.4"`. The importer reads these
+number written as a string: `"typeVersion": "3.4"`. The importer reads these
 fields as n8n's engine does. `typeVersion`, `maxTries`, `waitBetweenTries`,
 `position` and a connection's `index` accept a number or a string that holds
 one. The flags (`disabled`, `retryOnFail`, `executeOnce`, `alwaysOutputData`,
@@ -2737,12 +2740,12 @@ and moved on".
 | Severity | Meaning | What to do |
 | --- | --- | --- |
 | `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait (or has a Merge on it), or a parameter the mapped node genuinely cannot express. |
-| `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make — a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
+| `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make: a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
 | `dropped` | The element was not carried at all. | Decide whether you need it. Nothing about it survived, and calling it lossy would imply a setting was applied in some reduced form when it was ignored entirely. A dropped `webhookId` means this installation minted its own binding for the node. |
 
 Each issue names the node (`nodeName`, `nodeId`), the original n8n `type` and
-`typeVersion`, and where there is one, the specific `field` — `pinData`,
-`options.queryReplacement`, `retryOnFail`. The `reason` is a full sentence
+`typeVersion`, and where there is one, the specific `field`, such as `pinData`,
+`options.queryReplacement` or `retryOnFail`. The `reason` is a full sentence
 written for a person. An unsupported node's issue also carries the suggested
 `replacement` and its `replacementType` where there is one, in fields of their
 own: the reason is the diagnosis, and advice such as "use the HTTP Request node
@@ -2751,14 +2754,14 @@ with an OAuth2 credential" is not a missing credential.
 The `dropped` severity is also the project's own progress signal. The
 error-handling set was dropped for exactly as long as the runner did not honour
 it, and the importer stopped reporting it in the same change that taught the
-runner the modes — which is why those diagnostics disappear on their own rather
+runner the modes. That is why those diagnostics disappear on their own rather
 than being curated away.
 
 ## The migration, step by step
 
 ### 1. Export from n8n
 
-Use n8n's own workflow export. The importer reads the standard document — `name`,
+Use n8n's own workflow export. The importer reads the standard document: `name`,
 `nodes`, `connections`, `tags`, plus `settings`, `pinData`, `meta` and
 `staticData` (the tags and `pinData` are kept; see
 [Document-level elements](#document-level-elements)). There is no KilasFlow-specific export
@@ -2781,7 +2784,7 @@ curl -sS -X POST https://your-host/api/v1/workflows/import \
         '{format:"n8n", workflow:$wf[0], name:"My workflow (imported)"}')"
 ```
 
-The workflow is saved through the ordinary draft path — the same validation, the
+The workflow is saved through the ordinary draft path: the same validation, the
 same revision history, no import-specific write route. A malformed file comes
 back as `422` with the exact reason. Anything else comes back as `201` with a
 `Location` header and this body:
@@ -2885,7 +2888,7 @@ row in somebody else's database and means nothing here. Carrying it would leave
 a node that looks configured and fails at run time, which is the worst of both
 outcomes.
 
-So the reference is dropped and the node arrives visibly unbound — but not
+So the reference is dropped and the node arrives visibly unbound, but not
 silently. The diagnostic names the credential **type** and the **name** the
 workflow was authored against, so you know what to create:
 
@@ -2901,7 +2904,7 @@ than look for it in the type list.
 
 Create the equivalent credential in KilasFlow and attach it to the node. In
 practice this is the single largest category of blocking diagnostics on a real
-import, and there is no way around it — the secrets were never in the export
+import, and there is no way around it: the secrets were never in the export
 file in the first place.
 
 The editor does this from the report itself. Open **Import report** in the
@@ -2920,7 +2923,7 @@ client of its own can offer the same choice.
 you tell it.**
 
 n8n mints its own route and stores it as an opaque `webhookId`, so an imported
-trigger carries no path at all — and a trigger with no path binds no route,
+trigger carries no path at all. A trigger with no path binds no route,
 which means the workflow activates and receives nothing. The importer therefore
 invents a label from the node's own name, slug-cased, and reports it as
 `dropped` because a value you did not write should never appear in your workflow
@@ -2942,15 +2945,15 @@ the template's original path could not simply be reused:
 unauthenticated, and an unguessable route is a real defence for one.
 
 **It is per tenant and per workflow, so templates do not collide.** An n8n
-template ships a hardcoded path. Importing the same template twice — for a
-second client, say — would have both workflows claiming the same endpoint, and
+template ships a hardcoded path. Importing the same template twice (for a
+second client, say) would have both workflows claiming the same endpoint, and
 the second activation would fail. Keeping the template's path as a display
 label and routing on a minted route means both imports keep the path they came
 with and neither collides. Within one tenant the old rule still holds: two
 active workflows cannot claim the same label.
 
-The route is minted the first time it is needed and reused forever after —
-which is at import, and is why the URL is already in the import response.
+The route is minted the first time it is needed and reused forever after.
+That is at import, which is why the URL is already in the import response.
 Deactivating and reactivating a workflow does **not** change its URL, because a
 route minted per activation would break every sender already configured against
 it. The address does not *answer*, though, until the workflow is active: the
@@ -2968,15 +2971,15 @@ and no collisions. See [Embedding and multi-tenancy](/guides/embedding/).
 ### 6. Activate and verify
 
 Activation compiles the workflow. If a `blocking` diagnostic is still
-outstanding, compilation fails and names the node — an unsupported placeholder
-reports:
+outstanding, compilation fails and names the node. For an unsupported placeholder
+it reports:
 
 > this node was imported from `n8n-nodes-base.editImage`, which KilasFlow
 > does not support. Replace it before activating or running this workflow
 
 Once it activates, run it once by hand before pointing live traffic at it. The
-diagnostics tell you what crossed and what did not; what they cannot tell you is
-whether a `lossy` difference matters to the nodes downstream of it — a query
+diagnostics tell you what crossed and what did not. What they cannot tell you is
+whether a `lossy` difference matters to the nodes downstream of it. A query
 replacement re-bound as separate values is fine unless one of them contained a
 comma, and an error workflow carried as the workflow id it named only resolves if
 that workflow was imported here as well.
@@ -2987,7 +2990,7 @@ The dialects differ in exactly one way that matters, and the importer translates
 it in both directions.
 
 n8n marks an expression by prefixing the string with `=`. KilasFlow marks one
-with an explicit object. The interpolation syntax inside — `{{ … }}` — is the
+with an explicit object. The interpolation syntax inside, `{{ … }}`, is the
 same.
 
 In n8n:
@@ -3016,7 +3019,7 @@ genuinely begins with `=` is unrepresentable; here, a fixed string containing
 The grammar is JavaScript expression syntax over a closed surface. Roots, field
 and index reads, calls, operators, the ternary, optional chaining, template
 literals, array and object literals and arrow functions all parse; what does not
-exist is a host. `require('fs')` is not blocked by a denylist — it cannot be
+exist is a host. `require('fs')` is not blocked by a denylist. It cannot be
 written, because there is no `require` in the surface and no way to reach a
 module, a file or a process from a parameter. Statement-level code is refused
 too: a parameter is an expression, not a program. Practically, the n8n
@@ -3050,7 +3053,7 @@ from n8n and the limits that bound it are on the
 importing one.
 
 **The source crosses byte for byte.** `mode` and `jsCode` are copied as n8n
-wrote them — line endings, tabs, trailing spaces and non-ASCII included — and a
+wrote them (line endings, tabs, trailing spaces and non-ASCII included), and a
 `{{ }}` inside the code is code, never an expression. Exporting the node gives
 the same source back.
 
@@ -3102,8 +3105,8 @@ Python is the one Code-node language that does not run; see
 
 ## The database nodes
 
-The PostgreSQL and MySQL nodes carry n8n's whole operation set — `executeQuery`,
-`insert`, `update`, `upsert`, `select`, `deleteTable` — and three specifics are
+The PostgreSQL and MySQL nodes carry n8n's whole operation set (`executeQuery`,
+`insert`, `update`, `upsert`, `select`, `deleteTable`), and three specifics are
 worth knowing before you import one.
 
 **`deleteCommand` is always written explicitly, in both directions, because the
@@ -3116,7 +3119,7 @@ writes `delete` when KilasFlow stored nothing. A default never crosses.
 
 **Query replacements are split on every comma, because that is what n8n does.**
 n8n stores bound values as one comma-separated string with no escape, and splits
-on the comma at run time — which means a value containing a comma was already
+on the comma at run time. That means a value containing a comma was already
 two values over there, and there is nothing in the stored document that could
 say otherwise. The importer reproduces n8n's own splitting exactly, including
 its quirk of dropping an empty entry from `a,,b` while keeping a whitespace-only
@@ -3138,7 +3141,7 @@ an implementation or an entry on this list:
 | --- | --- |
 | `delayClosingIdleConnection` | This server opens a connection per node run and closes it when the run ends, so there is no idle connection to delay closing. |
 | `queryReplacement` | n8n stores bound values here as a comma-separated string; this node binds a JSON array in its own Query Parameters field, and the importer translates one into the other rather than keeping both. |
-| `treatQueryParametersInSingleQuotesAsText` | It governs n8n's own textual substitution, which this node does not do — every value is bound. |
+| `treatQueryParametersInSingleQuotesAsText` | It governs n8n's own textual substitution, which this node does not do: every value is bound. |
 
 Any *other* option a newer n8n writes is filtered out on import and reported as
 dropped, naming the keys. That filtering is not fussiness: the node's own
@@ -3157,7 +3160,7 @@ curl -sS -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 The response carries the n8n document, a `lossy` list in the same three
 severities, and the `supportedMappings` list.
 
-**An unsupported placeholder goes back as the node it came from**, whole — its
+**An unsupported placeholder goes back as the node it came from**, whole: its
 parameters, credentials, notes and retry policy, all from the capsule. The node
 came from n8n and belongs there.
 
@@ -3172,8 +3175,8 @@ cannot work says so where it is.
 **An imported node goes back at the version it arrived at**, not at a fixed pin,
 provided n8n publishes that version. A node imported at PostgreSQL 2.4 and
 rewritten to the 2.7 pin on the way out would go back with different `DATE`
-handling than it arrived with — below 2.7 n8n hands `DATE` columns back as
-JavaScript `Date` objects where this server returns RFC 3339 strings — which is
+handling than it arrived with. Below 2.7 n8n hands `DATE` columns back as
+JavaScript `Date` objects where this server returns RFC 3339 strings, so that is
 a behaviour change with nothing in the diff to show for it. A node sitting at
 exactly the version this server registers was authored here rather than
 imported, and does get the pin. Where n8n does not publish the version at all,
@@ -3210,20 +3213,20 @@ Everything above describes the mechanism. This section is the measurement.
 
 A regression corpus of **40 workflows** is scored on every change that has the
 corpus at hand. Thirty-eight come from n8n's own node test fixtures and from the
-WAHA templates repository — real workflows written by other people, not examples
-written to pass — and two are controls of our own. Each is scored into three
-cumulative tiers:
+WAHA templates repository. They are real workflows written by other people, not
+examples written to pass. The other two are controls of our own. Each is scored
+into three cumulative tiers:
 
 | Tier | What it means |
 | --- | --- |
-| **imported** | `Import` returned no error — the file was read and a document was produced. |
-| **activatable** | `Compile` returned no error — the workflow would activate. |
+| **imported** | `Import` returned no error: the file was read and a document was produced. |
+| **activatable** | `Compile` returned no error: the workflow would activate. |
 | **runnable** | The workflow ran to completion with every outbound call refused by policy. |
 
 A fourth state matters for reading the score honestly. A fixture recorded as
 **blocked** compiled, began running, and was stopped by the offline policy
-refusing an outbound HTTP or database call. That is a limit of the instrument —
-the harness refuses every outbound call by design — and not a defect in the
+refusing an outbound HTTP or database call. That is a limit of the instrument,
+because the harness refuses every outbound call by design, and not a defect in the
 workflow. Only a fixture that is neither runnable nor blocked actually failed to
 execute.
 
@@ -3258,14 +3261,14 @@ neither is about import fidelity:
   rather than workflows anybody runs, and the node will never be mapped. They
   are in the corpus because they exercise the If and Set nodes thoroughly, which
   is what they are useful for.
-- **Thirteen stop at a credential that does not exist** — ten WAHA, three
+- **Thirteen stop at a credential that does not exist**: ten WAHA, three
   PostgreSQL. This is the expected and correct outcome for a workflow imported
   into an instance where nobody has created a credential yet, and it is the same
   thing you will see on your first import. It is not a fidelity failure.
 
 Set against the node census across the same corpus, the eight most common types
-by a wide margin — No Op, Set, Sticky Note, HTTP Request, If, Manual Trigger,
-WAHA and Postgres, together well over three hundred instances — are all mapped.
+by a wide margin are all mapped: No Op, Set, Sticky Note, HTTP Request, If,
+Manual Trigger, WAHA and Postgres, together well over three hundred instances.
 The ninth is `n8n-nodes-testing.testData`, which is the test scaffolding above.
 
 ### Two cautions about this number
@@ -3290,7 +3293,7 @@ believe the mapping tables above.
 :::note[Why you cannot see the fixtures]
 The corpus is measured, never committed. n8n's fixtures are under
 `LicenseRef-n8n-sustainable-use`, and the WAHA templates repository carries no
-licence file at all — the GitHub API reports `license: null` — which is stricter
+licence file at all (the GitHub API reports `license: null`), which is stricter
 than a restrictive licence rather than looser. Both are fetched into a
 gitignored directory, pinned by upstream commit and verified per file by
 digest. Only the aggregate scores in this section are published. A clean clone
@@ -3313,13 +3316,13 @@ enforces that on every run rather than trusting anyone to remember it.
   name the ones you are most likely to meet. Anything outside it imports as a
   placeholder that blocks activation. If your workflows lean on integrations
   that are not in those tables, import them and read your diagnostics rather than
-  guessing: the honest answer is that each one will import, open, and not run
-  until you replace that node — with an HTTP Request node against the same API,
-  in most cases, since that is what the missing node would have been doing.
+  guessing: each one will import, open, and not run
+  until you replace that node. In most cases an HTTP Request node against the same
+  API does it, since that is what the missing node would have been doing.
 - **n8n's caller policy and the other global settings have no equivalent.**
   `settings` is read for the timezone, the workflow's own `executionTimeout` and
-  `errorWorkflow` and the four execution-saving settings — all carried, and all
-  honoured — and for the
+  `errorWorkflow` and the four execution-saving settings, all of them carried and
+  honoured. It is also read for the
   execution order: KilasFlow always runs the `v1` order, so a file that says
   `v1` (every KilasFlow export does) imports without an issue and `v0` is
   reported as lossy; a file with no execution order at all stays silent. The rest is reported as dropped rather than quietly
