@@ -67,7 +67,9 @@
 					{m.common_try_again()}
 				</Button>
 			{/if}
-			<Button href="/app/workflows" variant={missing ? 'default' : 'outline'} data-sveltekit-reload={missing ? undefined : ''}>
+			<!-- After a fault of the app's own the way out is a fresh start; with
+			     the server away a reload would only end on the browser's page. -->
+			<Button href="/app/workflows" variant={missing ? 'default' : 'outline'} data-sveltekit-reload={missing || unreachable ? undefined : ''}>
 				<ArrowLeft aria-hidden="true" />
 				{m.common_error_back()}
 			</Button>
