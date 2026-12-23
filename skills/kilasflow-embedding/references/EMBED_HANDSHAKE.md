@@ -33,12 +33,16 @@ credential.
 
 | Body field | Required | Meaning |
 | --- | --- | --- |
-| `workflowId` | one of the two | The one workflow the session may open; the server checks it exists in the caller's tenant before minting. |
-| `datastoreId` | one of the two | The one datastore the session may touch; the same ownership check applies. |
-| `scopes` | yes | One or more of the five below. |
+| `workflowId` | one of the three | The one workflow the session may open; the server checks it exists in the caller's tenant before minting. |
+| `datastoreId` | one of the three | The one datastore the session may touch; the same ownership check applies. |
+| `workspace` | one of the three | A folder of the host's metadata, `{key, value}`: the session lists, reads, creates and duplicates the workflows in it, and nothing else. Takes `workflow:read` and `workflow:write` only. |
+| `scopes` | yes | One or more of the seven below. |
 | `origin` | yes | The exact origin of the page that will frame the editor. |
 | `ttlSeconds` | no | Lifetime; capped at 30 minutes. |
 | `branding` | no | Validated white-label values, never markup. |
+| `actor` | no | The host's user the session acts for, recorded on the revisions, publish events and manual runs it causes. Not verified. |
+| `allow` | no | What the document may reference beyond what the published revision already uses. |
+| `testRuns` | no | `true` makes every run the session starts a test run. Workflow sessions only. |
 
 The 201 response carries the token, the embed URL (`/embed/<workflowId>`, empty
 for a datastore session), `expiresAt`, the granted scopes, the origin echoed
@@ -47,7 +51,7 @@ which is why a host forwards this response to its page rather than rebuilding it
 
 | Answer | When |
 | --- | --- |
-| 422 | both subjects named, no scope named, an unknown scope, an origin outside `embed.allowed_origins`, invalid branding |
+| 422 | more or fewer than one subject named, no scope named, an unknown scope, an origin outside `embed.allowed_origins`, invalid branding |
 | 404 | the workflow or datastore does not exist in the caller's tenant; another tenant's object reads as unknown, not as forbidden |
 | 503 | `embed` is not configured on this instance (no signing key) |
 | 401 | the request carried no credential at all |

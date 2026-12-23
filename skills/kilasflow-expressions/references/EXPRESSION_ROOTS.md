@@ -142,9 +142,10 @@ mistake only the author can fix.
 | `$env.FOO is not set; only variables exported as … reach a workflow` | a key outside the prefix |
 | `setZone("X") is not a known IANA zone` | an unknown zone on a date |
 
-The evaluator parses a body when it evaluates it, so a refused
-root or callable surfaces as a failed node run — `node.failed` with a
-`{code, message}` payload — rather than as a save-time refusal.
+A save does not read expressions. `kilasflow workflow validate` does, without
+running them: it reports a body that does not parse, a function that is not
+served and a node name the workflow does not have. A refused root surfaces only as
+a failed node run, `node.failed` with a `{code, message}` payload.
 
 ## Further reading
 

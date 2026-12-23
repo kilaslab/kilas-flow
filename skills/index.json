@@ -563,6 +563,8 @@
       "path": "skills/kilasflow-triggers/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow endpoint list",
+        "kilasflow endpoint requests",
         "kilasflow event publish",
         "kilasflow event subscriptions",
         "kilasflow exec get",
@@ -588,6 +590,8 @@
         "delete-schedule",
         "get-execution",
         "get-workflow",
+        "list-endpoint-requests",
+        "list-endpoints",
         "list-event-subscriptions",
         "list-executions",
         "list-schedules",
@@ -599,6 +603,7 @@
         "update-schedule"
       ],
       "nodes": [
+        "kilasflow.apiEndpoint",
         "kilasflow.chatTrigger",
         "kilasflow.errorTrigger",
         "kilasflow.executeWorkflow",

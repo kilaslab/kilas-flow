@@ -67,7 +67,7 @@ what is in front of you?
 |
 +-- a failure must alert somebody
 |     -> settings.errorWorkflow = <the alerting workflow's id> on the failing workflow
-|        that workflow carries kilasflow.errorTrigger as its root and must be active
+|        that workflow carries kilasflow.errorTrigger as its root; it need not be active
 |
 +-- the graph must say "this is an error, not an empty result"
 |     -> a kilasflow.stopAndError node, with the message the run should fail with
@@ -91,7 +91,7 @@ what is in front of you?
 - "I'll just run it again" → with no single-node retry, a second run repeats every side effect of the first → fix the cause, then run once; for a genuinely flaky upstream set `retryOnFail` with a wait on the node instead.
 - "Maximum attempts 20" → refused at compile time: `maxTries` is bounded at 8 → ask what the upstream can bear, and give the node a `waitBetweenTries` above zero.
 - "Retry with no wait" → the default is 1000 ms for a reason: a burst against an upstream that is already failing turns one error into a queue → keep a non-zero wait, and let the retry budget stay small.
-- "The error workflow will catch it" → one that is not active, or that names its own workflow, is never started, and the failure is best effort and logged → activate it and test it by making a workflow fail on purpose.
+- "The error workflow will catch it" → one that names its own workflow, was deleted, or has no `kilasflow.errorTrigger` is never started → read `errorWorkflowError` in the failed record's `error`, and test it by making a workflow fail on purpose.
 - "The alerting workflow reads the node name" → the payload is n8n's shape, so the node is `$json.execution.error.node.name` and the message `$json.execution.error.message` → build the message from those keys, not from a renamed one.
 - "Return the failure to the webhook caller" → the caller gets a generic body on purpose, because the URL may be public → read the failure in the execution record, and answer the caller with a `kilasflow.respondToWebhook` node where the graph can.
 - "A cancelled run will alert" → cancellation is not a failure and starts no error workflow → treat a cancellation as an operator action, not as an incident.
