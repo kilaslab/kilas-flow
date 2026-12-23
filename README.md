@@ -47,10 +47,10 @@ afterwards.
   workflow into a route such as `GET /v1/orders/:id`, with auth, validation,
   rate limits and an OpenAPI document generated for you.
 - **AI agents.** Agents and chains with tools, memory, structured output and
-  RAG. An agent can give work to other agents, and wait for a person before a
-  tool runs. They run on OpenAI-compatible (OpenAI, OpenRouter, Ollama),
-  Anthropic, Azure OpenAI and Hugging Face models, with MCP as both a client and
-  a server.
+  RAG. An agent can give work to other agents, wait for a person before a tool
+  runs, and use the model your rules choose for each item. They run on
+  OpenAI-compatible (OpenAI, OpenRouter, Ollama), Anthropic, Azure OpenAI and
+  Hugging Face models, with MCP as both a client and a server.
 - **A chat for any workflow.** Make a Chat Trigger public and it answers on a
   page KilasFlow hosts, or in a widget on your own site.
 - **One binary, nothing else to run.** The API, the workers and the editor are

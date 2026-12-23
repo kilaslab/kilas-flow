@@ -41,6 +41,7 @@
         "kilasflow.lmChatOpenRouter",
         "kilasflow.lmOpenHuggingFaceInference",
         "kilasflow.memoryBuffer",
+        "kilasflow.modelSelector",
         "kilasflow.outputParser",
         "kilasflow.textSplitter",
         "kilasflow.vectorStore",

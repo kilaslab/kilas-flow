@@ -1182,8 +1182,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		<!-- A repeatable named group — a Schedule Trigger's rules, an HTTP
 		     node's query pairs. Rendered as real controls rather than a JSON
 		     textarea, because the whole point of the shape is that the user
-		     does not have to know what it serialises to. -->
-		<div class="grid gap-2">
+		     does not have to know what it serialises to. The one column is
+		     named: an automatic one grows to its widest control, and a row
+		     of conditions would run off the panel. -->
+		<div class="grid grid-cols-1 gap-2">
 			{#each entries as entry, index (index)}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border border-border/70 p-2" data-row>
 					<div class="flex items-center justify-between">
@@ -1505,7 +1507,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{/if}
 		</div>
 	{:else if property.kind === 'conditions'}
-		<div class="grid gap-2">
+		<div class="grid grid-cols-1 gap-2">
 			<div class="flex items-center gap-2">
 				<span class="text-2xs text-muted-foreground">{m.properties_conditions_match()}</span>
 				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
