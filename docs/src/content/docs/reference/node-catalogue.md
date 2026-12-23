@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **162 distinct node types** across **171 type-and-version pairs**: 158 types (165 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **163 distinct node types** across **172 type-and-version pairs**: 159 types (166 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -111,6 +111,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | Node | What it does | Type |
 | --- | --- | --- |
 | [Airtable](#kilasflowairtable) | Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. | `kilasflow.airtable` |
+| [Database Transaction](#kilasflowdatabasetransaction) | Saves everything the connected steps do in a database, or nothing if one of them fails. | `kilasflow.databaseTransaction` |
 | [MySQL](#kilasflowmysql) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.mysql` |
 | [PostgreSQL](#kilasflowpostgres) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.postgres` |
 | [Redis](#kilasflowredis) | Reads and writes keys, lists and channels on a Redis server you configure with a credential. | `kilasflow.redis` |
@@ -525,11 +526,12 @@ Parameters:
 | `options.responseHeaders` | keyValue | no | — | Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
-| `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
+| `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. Declare a file of a form as `{"type":"string","format":"binary"}`. |
 | `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
 | `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
+| `options.idempotencyKey` | options | no | `accept` | What to do with an Idempotency-Key header. Accept: a caller that sends one can send the same request again, for example after a timeout, and gets the first answer; the workflow does not run a second time. Requests without the header run as always. Require answers 400 to a request without one, before any run. Ignore leaves the header to the workflow. GET requests ignore it. Options: `accept`, `require`, `ignore`. |
 | `options.execution` | options | no | `automatic` | Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. Durable saves every run before it starts and after every step. Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, so do not choose it where that costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `automatic`, `durable`, `fast`. |
 
 ## kilasflow.apiTemplateIo
@@ -1045,6 +1047,29 @@ Parameters:
 | `privateKey` | string | no | — | A PEM private key (PKCS#1, PKCS#8 or SEC1). |
 | `encodingType` | options | no | `uuid` | A random string in this alphabet, or a version 4 UUID. Options: `ascii`, `base64`, `hex`, `uuid`. |
 | `stringLength` | number | no | `32` | How many characters to generate. |
+
+## kilasflow.databaseTransaction
+
+Saves everything the connected steps do in a database, or nothing if one of them fails.
+
+| | |
+| --- | --- |
+| Display name | Database Transaction |
+| Category | Database (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `done` (main, Saved), `loop` (main, Steps) |
+| Credentials | `postgres` (required), `mysql` (required), `sqlite` (required) |
+| Source | builtin |
+| Imports from n8n | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `database` | options | yes | `postgres` | Connect the first step to Steps and the last one back to this node. The steps' own database nodes take part when they use the same credential. A request or a message another step sends is not taken back. Options: `postgres`, `mysql`, `sqlite`. |
+| `timeLimitSeconds` | number | no | `30` | How long the steps may take together, 300 at most. After that nothing is saved. Others wait for the rows the steps changed, so keep slow work outside. |
+| `isolation` | options | no | `default` | How much the steps see of what others save meanwhile. With the stricter levels the database may refuse a transaction that got in the way of another, which then has to be tried again. Options: `default`, `readCommitted`, `repeatableRead`, `serializable`. |
 
 ## kilasflow.datastore
 
@@ -4240,7 +4265,7 @@ Parameters:
 | `redirectURL` | string | no | — | Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
 | `responseDataSource` | options | no | `automatic` | Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. Options: `automatic`, `set`. |
 | `inputFieldName` | string | no | `data` | The binary property of the first item that holds the file to send. |
-| `responseHeaders` | keyValue | no | — |  |
+| `responseHeaders` | keyValue | no | — | Headers of the answer. A name on two rows is sent twice, as two cookies need. |
 | `responseKey` | string | no | — | Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |
 
 ## kilasflow.retrieverVectorStore
@@ -5284,6 +5309,8 @@ Parameters:
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. The check uses the connection's own peer address and deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list should also be enforced there. |
 | `options.ignoreBots` | boolean | no | `false` | Deliveries whose User-Agent names a crawler are acknowledged and not run. |
 | `options.rawBody` | boolean | no | `false` | Send the acknowledgement with the body exactly as configured rather than as JSON. |
+| `options.receiveFiles` | boolean | no | `false` | Hand a file in the request to the workflow as a file, in the binary property named after its form field, or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64. |
+| `options.binaryPropertyName` | string | no | — | With Receive Files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields. |
 | `triggerFilter` | conditions | no | — | Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |
 
 ## kilasflow.whatsApp

@@ -30,7 +30,9 @@ as *Input binary field* or *Binary property*.
 | From | How | Field |
 | --- | --- | --- |
 | A web address | HTTP Request, *Response format* **File**. With **Autodetect**, a CSV, JSON or other text response becomes text in the item instead of a file. | `data` |
-| A [form](/concepts/webhooks/#form) or a [webhook](/concepts/webhooks/) | The file is inside the JSON, in base64: see below | none yet |
+| A request to an [API endpoint](/concepts/api-endpoints/#files) | Nothing to set. Send it as a form field, `curl -F photo=@front.jpg`, or as the whole body. | the form field's name, or `data` |
+| A request to a [webhook](/concepts/webhooks/#files-in-a-request) | Webhook, *Options*, **Receive Files** | the form field's name, or `data` |
+| A [form](/concepts/webhooks/#form) | The file is inside the JSON, in base64: see below | none yet |
 | A [chat](/concepts/chat-trigger/#sending-a-message) | Turn on *Allow file uploads* | `data0`, `data1`, … |
 | Telegram | Telegram Trigger, *Download Images/Files* | `data` |
 | Google Drive | *Operation* **Download**. A Google Doc or Sheet comes as a PDF. | `data` |
@@ -38,7 +40,7 @@ as *Input binary field* or *Binary property*.
 | Gmail, and its trigger | `"options": {"downloadAttachments": true}` in the workflow's JSON. The editor has no field for it. | `attachment_0`, … |
 | The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder there. | `data` |
 
-A file sent to a webhook or a form arrives as
+A file sent to a form, or to a webhook without *Receive Files*, arrives as
 `{"fileName": …, "mimeType": …, "fileSize": …, "data": "<base64>"}` under the name
 of its form field. Make a file of it with **Convert to File**:
 
@@ -136,10 +138,11 @@ in the [CLI](/reference/cli/) `kilasflow exec binary`.
 | --- | --- | --- |
 | One stored file | 16 MiB | [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) |
 | One download by HTTP Request | 8 MiB | [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes) |
-| One request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
+| One request with files to an API endpoint, or to a webhook with *Receive Files* | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
+| Any other request, and a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
 | One attachment of Send Email | 10 MiB | fixed |
 
-A larger file fails the node, or gets `413` at a webhook.
+A larger file fails the node, or gets `413` at an endpoint or a webhook.
 
 Runs and their files are kept until you delete them or set
 [`execution.retention`](/operate/configuration-reference/#executionretention).

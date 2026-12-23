@@ -122,25 +122,36 @@ func (handler *Executions) Retry(ctx context.Context, input *retryExecutionInput
 	return &retryExecutionOutput{Status: http.StatusCreated, Body: executionResource(created)}, nil
 }
 
-// queueRetry queues the retry, with copies of the files a chat message brought.
+// filesKeys is where the input of a run names the files its trigger was sent.
+var filesKeys = map[string]string{
+	nodes.ChatTriggerNodeType: chatfiles.Key,
+	nodes.WebhookNodeType:     chatfiles.RequestKey,
+	nodes.APIEndpointNodeType: chatfiles.RequestKey,
+}
+
+// queueRetry queues the retry, with copies of the files that a chat message or
+// a request brought.
 //
 // A stored file belongs to one execution, so the retry gets files of its own:
 // deleting the original, by hand or by retention, then takes nothing from the
 // retry, and deleting the retry leaves the original whole. Only a webhook run
-// of the Chat Trigger names files this way: other triggers (Telegram, an MCP
+// of the triggers in filesKeys names files this way: others (Telegram, an MCP
 // tool) take the sender's own fields as their item, and one of those under the
 // same key is that sender's data, retried as it arrived.
 func (handler *Executions) queueRetry(ctx context.Context, tenant repository.TenantScope, original execution.Record, options repository.RetryOptions) (execution.Record, error) {
-	if original.Trigger != execution.TriggerWebhook || !chatfiles.Carried(original.Input) {
+	if original.Trigger != execution.TriggerWebhook ||
+		!chatfiles.Carried(original.Input, chatfiles.Key) && !chatfiles.Carried(original.Input, chatfiles.RequestKey) {
 		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	}
 	document, err := handler.history.RanDocument(ctx, tenant, original)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	if !slices.ContainsFunc(document.Nodes, func(node workflow.Node) bool {
-		return node.ID == original.TriggerNodeID && node.Type == nodes.ChatTriggerNodeType
-	}) {
+	key := ""
+	if index := slices.IndexFunc(document.Nodes, func(node workflow.Node) bool { return node.ID == original.TriggerNodeID }); index >= 0 {
+		key = filesKeys[document.Nodes[index].Type]
+	}
+	if key == "" || !chatfiles.Carried(original.Input, key) {
 		return handler.history.QueueRetry(ctx, tenant, original, options, workflow.CatalogFor(handler.catalog, tenant.ID))
 	}
 	if handler.binaries == nil {
@@ -150,7 +161,7 @@ func (handler *Executions) queueRetry(ctx context.Context, tenant repository.Ten
 	err = chatfiles.Queue(ctx, handler.binaries, tenant.ID,
 		func(scope binary.Scope) (json.RawMessage, error) {
 			from := binary.Scope{TenantID: original.TenantID, ExecutionID: original.ID}
-			return chatfiles.Carry(handler.binaries, from, scope, original.Input)
+			return chatfiles.Carry(handler.binaries, from, scope, original.Input, key)
 		},
 		func(executionID string, input json.RawMessage) (err error) {
 			retried := original
@@ -191,13 +202,13 @@ func (handler *Executions) retryProblem(ctx context.Context, err error) error {
 	}
 	switch {
 	case errors.Is(err, chatfiles.ErrGone):
-		return huma.Error409Conflict("this execution started from a chat message with files, and they are no longer " +
+		return huma.Error409Conflict("this execution started from a message or request with files, and they are no longer " +
 			"in this server's binary storage, so it cannot be retried: send the message again")
 	case errors.Is(err, binary.ErrTooLarge):
-		return huma.Error409Conflict("this execution started from a chat message with a file larger than this server " +
+		return huma.Error409Conflict("this execution started from a message or request with a file larger than this server " +
 			"now keeps (binary.max_bytes), so it cannot be retried")
 	case errors.Is(err, binary.ErrNotConfigured):
-		return huma.Error503ServiceUnavailable("this execution started from a chat message with files, and binary storage is not configured on this server")
+		return huma.Error503ServiceUnavailable("this execution started from a message or request with files, and binary storage is not configured on this server")
 	}
 	return serverProblem(ctx, "workflow execution retry failed", err)
 }

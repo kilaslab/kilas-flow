@@ -592,3 +592,43 @@ func TestAnEventSentInAnotherProcessArrivesOnPostgres(t *testing.T) {
 	deafen()
 	listener.ends(t, 5*time.Second)
 }
+
+// A stream that answers a request with an Idempotency-Key goes out as it comes,
+// and the request sent again opens one of its own without another run.
+func TestAStreamAnswersARequestThatCarriesAKey(t *testing.T) {
+	l := newLive(t)
+	l.activate(t, endpointDocument("Import", withExecution(map[string]any{"method": http.MethodPost, "version": "v1", "path": "/import"}, "automatic"),
+		opensStream(expr("import-{{ $execution.id }}"), map[string]any{"firstEvent": expr("{{ $execution.id }}")})))
+	open := func() (listening, string) {
+		ctx, leave := context.WithCancel(context.Background())
+		t.Cleanup(leave)
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1/import", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Idempotency-Key", "import-1")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = response.Body.Close() })
+		listener := listening{Response: response, events: readFrames(response.Body), leave: leave}.opened(t)
+		return listener, listener.next(t).data
+	}
+	first, run := open()
+	again, same := open()
+	if same != run || first.Header.Get("Idempotent-Replayed") != "" || again.Header.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("the repeat listens to run %q (%v), want %q", same, again.Header, run)
+	}
+	if err := l.hub.Publish(l.tenant.ID, []eventstream.Event{{Channel: "import-" + run, Data: "half"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, listener := range map[string]listening{"first": first, "repeat": again} {
+		if got := listener.next(t); got.data != "half" {
+			t.Errorf("the %s heard %+v", name, got)
+		}
+	}
+	l.stop()
+	first.ends(t, 5*time.Second)
+	again.ends(t, 5*time.Second)
+}

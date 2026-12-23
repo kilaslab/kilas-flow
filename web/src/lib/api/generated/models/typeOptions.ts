@@ -19,5 +19,6 @@ export interface TypeOptions {
   /** @nullable */
   operations?: string[] | null;
   password?: boolean;
+  repeatedNames?: boolean;
   rows?: number;
 }

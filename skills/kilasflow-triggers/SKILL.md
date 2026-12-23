@@ -71,7 +71,7 @@ kilasflow_not_shipped: []
   - `kilasflow.manual` — the editor or a manual run; the root a bare `kilasflow run` starts from.
   - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Made public (`public: true`) and active, it also answers visitors at the workflow's own `/webhook/<route>/chat`, as a hosted page or for a chat widget.
   - `kilasflow.webhook` — an inbound HTTP request on one of the methods the node declares (`httpMethod`, or `multipleMethods` with `httpMethods`).
-  - `kilasflow.apiEndpoint`: a request to an address you design, such as `GET /v1/orders/:id`, served under `/endpoints/<handle>/`. It is the one for an HTTP API of the tenant's own: it checks the request against a JSON Schema, answers 405 for a wrong method, and can ask for an endpoint key, a JWT or an HMAC signature. End its branch with `kilasflow.respondToWebhook`. `kilasflow endpoint list` (`list-endpoints`) prints every active one with its address, `kilasflow endpoint requests` (`list-endpoint-requests`) what was asked and answered (docs: concepts/api-endpoints).
+  - `kilasflow.apiEndpoint`: a request to an address you design, such as `GET /v1/orders/:id`, served under `/endpoints/<handle>/`. It is the one for an HTTP API of the tenant's own: it checks the request against a JSON Schema, answers 405 for a wrong method, and can ask for an endpoint key, a JWT or an HMAC signature. A caller that sends an `Idempotency-Key` header may repeat a `POST`, `PUT`, `PATCH` or `DELETE`: the workflow runs once and the repeat gets the first answer. The option `idempotencyKey` is `accept` (default), `require` or `ignore`. End its branch with `kilasflow.respondToWebhook`. `kilasflow endpoint list` (`list-endpoints`) prints every active one with its address, `kilasflow endpoint requests` (`list-endpoint-requests`) what was asked and answered (docs: concepts/api-endpoints).
   - `kilasflow.formTrigger` — a hosted page at the workflow's own URL that is a GET, plus the POST its submission is.
   - `kilasflow.schedule` — cron, from the node's Trigger Rules intervals or the legacy `cron` parameter.
   - `kilasflow.executeWorkflowTrigger` — where a workflow called by `kilasflow.executeWorkflow` begins.
@@ -118,7 +118,8 @@ a workflow did not start
 +-- the caller got 401, or 500, or 413
 |     -> 401: this trigger's own check refused the delivery
 |        500: its credential cannot verify anything — the endpoint's fault, not the caller's
-|        413: the body was larger than webhook.max_body_bytes (1 MiB by default)
+|        413: the body was larger than webhook.max_body_bytes (1 MiB by default),
+|        or a request with files larger than webhook.max_upload_bytes (32 MiB)
 |
 +-- the caller got 429
 |     -> Retry-After says when to try again; nothing ran

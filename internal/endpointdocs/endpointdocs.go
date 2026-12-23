@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/apischema"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Authentication modes an API Endpoint node takes. They mirror the node's
@@ -179,6 +180,15 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 			parameters = append(parameters, parameter)
 		}
 	}
+	idempotency := workflow.EndpointIdempotency(binding.Method, binding.Parameters)
+	if idempotency != workflow.EndpointIdempotencyIgnore {
+		parameters = append(parameters, map[string]any{
+			"name": "Idempotency-Key", "in": "header", "required": idempotency == workflow.EndpointIdempotencyRequire,
+			"description": "A value of your own that names this request, such as a UUID. Send the same request again with the same key, " +
+				"for example when no answer arrived, and it runs once: the repeat gets the first answer, with `Idempotent-Replayed: true`.",
+			"schema": map[string]any{"type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[!-~]+$"},
+		})
+	}
 	if len(parameters) > 0 {
 		operation["parameters"] = parameters
 	}
@@ -186,14 +196,21 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	if bodySchema != nil {
 		// A form body is checked against the same schema, its fields
 		// converted like query values.
-		operation["requestBody"] = map[string]any{
-			"required": true,
-			"content": map[string]any{
-				"application/json":                  map[string]any{"schema": bodyDocument},
-				"application/x-www-form-urlencoded": map[string]any{"schema": bodyDocument},
-				"multipart/form-data":               map[string]any{"schema": bodyDocument},
-			},
+		content := map[string]any{
+			"application/json":                  map[string]any{"schema": bodyDocument},
+			"application/x-www-form-urlencoded": map[string]any{"schema": bodyDocument},
+			"multipart/form-data":               map[string]any{"schema": bodyDocument},
 		}
+		switch whole, fields := bodySchema.Files(); {
+		case whole:
+			// The body is the file, of whatever type its header says.
+			content = map[string]any{"*/*": map[string]any{"schema": bodyDocument}}
+		case fields:
+			// Only a multipart form can bring a file in a field.
+			delete(content, "application/json")
+			delete(content, "application/x-www-form-urlencoded")
+		}
+		operation["requestBody"] = map[string]any{"required": true, "content": content}
 	}
 
 	answer := map[string]any{"description": "The workflow's answer: the status, headers and body its Respond to Webhook node, or its last node, gives."}
@@ -217,9 +234,8 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 		}
 	}
 	responses := map[string]any{
-		"2XX": answer,
-		"default": problemResponse("Any other answer: one the workflow chose, a request body over the size limit (413), "+
-			"a run that failed (500) or did not finish in time (504), or a refusal of the instance's own policy.", "Problem"),
+		"2XX":     answer,
+		"default": problemResponse(otherAnswers, "Problem"),
 	}
 	// Every endpoint shares the workspace's request allowance; an endpoint
 	// and its keys may add their own.
@@ -231,6 +247,29 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	authentication, _ := binding.Parameters["authentication"].(string)
 	if authentication == "" {
 		authentication = authNone
+	}
+	if idempotency != workflow.EndpointIdempotencyIgnore {
+		// What a repeat gets is the first answer, so the header is one of the
+		// answer's own.
+		answer["headers"] = map[string]any{"Idempotent-Replayed": map[string]any{
+			"description": "`true` on an answer that was given before to the same request with the same Idempotency-Key.",
+			"schema":      map[string]any{"type": "string", "const": "true"},
+		}}
+		conflict := "The Idempotency-Key belongs to a different request (`code` is `idempotency_key_reused`), or its first request " +
+			"is still being processed (`idempotency_key_in_flight`); Retry-After says when to ask again. The workflow may answer 409 too, in its own words."
+		if authentication == authNone {
+			conflict += " It is also the answer to a repeat that comes with other cookies than the first request (`idempotency_key_other_cookies`); nothing runs again."
+		}
+		responses["409"] = problemResponse(conflict, "Problem")
+		responses["default"] = problemResponse(otherAnswers+" An Idempotency-Key that is not 1-255 printable ASCII characters is answered 422, "+
+			"and one whose answer is no longer kept 410, with nothing run again.", "Problem")
+		if idempotency == workflow.EndpointIdempotencyRequire {
+			if checks {
+				responses["400"] = problemResponse("The request does not match the endpoint's schema, every failing field listed, or has no Idempotency-Key.", "ValidationProblem", "Problem")
+			} else {
+				responses["400"] = problemResponse("The request has no Idempotency-Key.", "Problem")
+			}
+		}
 	}
 	switch authentication {
 	case authAPIKey:
@@ -288,6 +327,10 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	operation["responses"] = responses
 	return operation, checks
 }
+
+// otherAnswers describes what an operation does not list one by one.
+const otherAnswers = "Any other answer: one the workflow chose, a request body over the size limit (413), " +
+	"a run that failed (500) or did not finish in time (504), or a refusal of the instance's own policy."
 
 // addressRestricted reports whether the endpoint answers only an allow-list
 // of addresses.
@@ -474,12 +517,19 @@ func methodRank(method string) int {
 	return 99
 }
 
-func problemResponse(description, schema string) map[string]any {
+// problemResponse is an answer that is a problem document of one of schemas.
+func problemResponse(description string, schemas ...string) map[string]any {
+	references := make([]any, len(schemas))
+	for index, schema := range schemas {
+		references[index] = map[string]any{"$ref": "#/components/schemas/" + schema}
+	}
+	schema := references[0]
+	if len(references) > 1 {
+		schema = map[string]any{"anyOf": references}
+	}
 	return map[string]any{
 		"description": description,
-		"content": map[string]any{
-			"application/problem+json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/" + schema}},
-		},
+		"content":     map[string]any{"application/problem+json": map[string]any{"schema": schema}},
 	}
 }
 
@@ -490,6 +540,7 @@ func problemSchema() map[string]any {
 			"title":  map[string]any{"type": "string"},
 			"status": map[string]any{"type": "integer"},
 			"detail": map[string]any{"type": "string"},
+			"code":   map[string]any{"type": "string", "description": "What was wrong, on the refusals a client may want to tell apart."},
 		},
 	}
 }

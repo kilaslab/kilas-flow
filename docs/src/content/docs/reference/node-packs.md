@@ -178,8 +178,8 @@ Property kinds are a closed set: `string`, `number`, `boolean`, `options`,
 `assignmentCollection`.
 
 `typeOptions` accepts `password`, `rows`, `minValue`, `maxValue`,
-`numberPrecision`, `multipleValues`, `multipleValueButtonText`, `editor`,
-`editorLanguage` and `operations`; any other key is refused. `"editor": "code"` renders a
+`numberPrecision`, `multipleValues`, `multipleValueButtonText`, `repeatedNames`,
+`editor`, `editorLanguage` and `operations`; any other key is refused. `"editor": "code"` renders a
 `string` parameter as a source editor with line numbers, indentation and
 highlighting, and needs `editorLanguage`: one of `javaScript`, `go`,
 `python` or `json`. A code parameter never switches to expression mode,

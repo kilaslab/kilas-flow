@@ -236,7 +236,7 @@ this section is the part of it that asks something of you.
    There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 60 but this build of kilasflow knows
+   `database is at schema version 63 but this build of kilasflow knows
    migrations only up to 38`.
 4. Go through "Running the server" in the checklist below before you start
    0.2.0, above all if you set `server.public_url` or
@@ -248,8 +248,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds twenty-two, `000039` to
-`000060`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds twenty-four, `000039` to
+`000061` and `000063`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -275,6 +275,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
 | `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one with accounts, or with an API key that has signed a request in, asks for a sign-in; any other that has been used keeps running [without one](#a-server-that-ran-without-a-sign-in) until it has an owner. |
 | `000060_run_history_indexes` | Drops three indexes of `executions` and `execution_node_runs` that nothing read, and narrows the one on `lease_expires_at` to runs that hold a lease. |
+| `000061_endpoint_answers` | Adds `endpoint_answers`, where an API endpoint keeps what it answered a request with an `Idempotency-Key`. |
+| `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many answered requests could not be written to the API endpoint request log, by workspace and minute. |
 
 What the repository does with them:
 
@@ -411,7 +413,7 @@ changelog section that has the full entry.
   `compose.yaml` now sets `stop_grace_period: 20s`. If you use your own
   Compose file, the `compose.yaml` of 0.1.0, Kubernetes or another
   orchestrator, set its stop or
-  termination grace period above
+  termination grace period five seconds above
   [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout),
   and raise both together. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **`outbound.allowed_hosts` now covers every outbound request**, the
@@ -634,6 +636,11 @@ changelog section that has the full entry.
   message text should look for `<field> is required` instead of
   `requires parameter "<field>"`; the `config.required` code is unchanged.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A workflow that loads documents into a Vector Store now does so when a
+  trigger starts it.** It calls the embeddings API and writes to the collection,
+  and clears it first with **Clear Store** on. Look at such workflows before you
+  upgrade.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 
 **CLI and MCP**
 
@@ -679,6 +686,24 @@ changelog section that has the full entry.
   `columnName`, `condition` and `value`; 0.1.0 split each of them at commas and
   ignored repeats, so a caller that sends `columnName=a,b` must now repeat them.
   Check callers that relied on either. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+
+### If you already use API endpoints
+
+0.1.0 has no API endpoints. If you built some on a version between 0.1.0 and
+0.2.0, look for callers that already send an `Idempotency-Key` with a `POST`,
+`PUT`, `PATCH` or `DELETE`. The header used to do nothing. Now
+[the endpoint acts on it](/concepts/api-endpoints/#idempotent-requests):
+
+- A repeated request gets the first answer and does not run again. That goes for
+  a failure the workflow answered and for a run that was cancelled too.
+- A caller that sends the same key with every request gets a `409` from the second
+  different request on.
+- A key with a space, or over 255 characters, gets a `422`.
+- The request goes through the queue, so it takes a little longer.
+
+To leave the header to the workflow as before, set *Idempotency Key* to **Ignore**
+under the node's *Options*. Answers take
+[disk space](/operate/configuration-reference/#idempotencyretention).
 
 ### Embedding hosts and the SDK
 

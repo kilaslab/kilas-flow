@@ -71,6 +71,11 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 		problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)
 		return
 	}
+	if kept, ok := w.(*keptAnswer); ok {
+		// Held back until it is whole, it would never go out. A repeat of the
+		// request opens a stream of its own, on the channel the run named.
+		w = kept.pass()
+	}
 	times := handler.streamTimes
 	if r.Method == http.MethodHead {
 		eventStreamHeaders(w, response)
@@ -144,9 +149,7 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 // eventStreamHeaders sends the headers a stream opens with: the node's own, and
 // over them the ones without which it is no stream.
 func eventStreamHeaders(w http.ResponseWriter, response nodeResponse) {
-	for name, value := range response.headers {
-		w.Header().Set(name, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	// A proxy that compresses or buffers would hold events back.
 	w.Header().Set("Cache-Control", "no-cache, no-transform")

@@ -16,7 +16,9 @@ export interface EndpointStatsListResource {
      * @nullable
      */
   items: EndpointStatsResource[] | null;
-  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact */
+  /** Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still */
+  missing: number;
+  /** True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled */
   sampled: boolean;
   /** Start of the window */
   since: string;

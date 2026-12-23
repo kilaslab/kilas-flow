@@ -476,6 +476,9 @@ type Request struct {
 	// make it forget; see Request.Effects. Nil for a run that is stored
 	// already, which is every one but an inline run.
 	BeforeEffects func(context.Context) error
+	// OpenTransaction takes the transaction the node being executed has
+	// started. The runner sets it for a node that is one, and ends it.
+	OpenTransaction func(Transaction)
 	// ReportsFailure says that the run starts an error workflow if it fails.
 	ReportsFailure bool
 	// Workflows runs another workflow of the same tenant.
@@ -823,6 +826,38 @@ type preparedGraph struct {
 	// (workflow.LoopBodies): the polls and repeats whose counts its batches
 	// start afresh.
 	bodies map[string]map[string]bool
+	// steps maps each transaction to the nodes that run in it
+	// (workflow.TransactionSteps).
+	steps map[string]map[string]bool
+	// attached is steps with the models and tools they use, which may start
+	// while the transaction is open.
+	attached map[string]map[string]bool
+}
+
+// delivers reports whether an edge hands its target the items that start it, as
+// opposed to configuring it.
+//
+// A main edge does. So does a document edge into a node that takes no items,
+// which is how a data loader hands what it read to a vector store: the store has
+// nothing else that could start it, so it runs when documents arrive, once for
+// each batch of them, and not at all when none do. A model, a memory, a tool or
+// an embeddings node is configuration, and its edge never delivers.
+func (graph preparedGraph) delivers(edge workflow.IREdge) bool {
+	return edge.Kind == workflow.ConnectionMain || edge.Hands(graph.nodes[edge.Target.NodeID].Definition)
+}
+
+// collects reports a node that several document edges deliver to, such as a
+// store with two loaders. It waits for all of them, because started once per
+// loader a store that clears itself first would drop what the other one stored.
+// A loader that can no longer run does not hold it up; see late.
+func (graph preparedGraph) collects(nodeID string) bool {
+	sources := 0
+	for _, edge := range graph.incoming[nodeID] {
+		if edge.Kind == workflow.ConnectionDocument && graph.delivers(edge) {
+			sources++
+		}
+	}
+	return sources > 1
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -914,7 +949,14 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir)}, nil
+	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
+	if len(graph.steps) > 0 {
+		graph.attached = make(map[string]map[string]bool, len(graph.steps))
+		for nodeID, steps := range graph.steps {
+			graph.attached[nodeID] = workflow.WithAttachments(ir, steps)
+		}
+	}
+	return graph, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -922,6 +964,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, fmt.Errorf("engine executor registry is required")
 	}
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
@@ -953,6 +996,8 @@ type pendingInvocation struct {
 	// recorded when the delivery happens rather than at the end of the run, so
 	// a node inside a loop keeps one pruned row per iteration.
 	skipped bool
+	// within is the transaction this delivery is part of, empty for none.
+	within string
 }
 
 // runState is the live scheduling state of one pass: what has run, what the run
@@ -976,6 +1021,8 @@ type runState struct {
 	// resumed is handed to the next execution of a node, which is the one a
 	// resume runs again (Checkpoint.Reenter), and to no other.
 	resumed *resumedInvocation
+	// transaction is the node of the transaction that is open, empty for none.
+	transaction string
 }
 
 // resumedInvocation is one execution a resume continues.
@@ -1088,8 +1135,14 @@ func annotation(node workflow.IRNode) bool {
 // can run at all — and it only ever picks a node that has never run, so a
 // branch the stack is holding is never overtaken.
 func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error) {
+	steps := graph.attached[state.transaction]
 	for index := len(state.pending) - 1; index >= 0; index-- {
 		candidate := state.pending[index]
+		// An open transaction runs to its end first: what is left of it, and
+		// the model or the tool one of its steps still needs.
+		if state.transaction != "" && candidate.within != state.transaction && !steps[candidate.nodeID] {
+			continue
+		}
 		if !state.configReady(graph, candidate.nodeID) {
 			continue
 		}
@@ -1108,6 +1161,11 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		if _, done := state.completed[nodeID]; done {
 			continue
 		}
+		// A step runs in its transaction or not at all: what one that failed
+		// left undone is not caught up with after it.
+		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
+			continue
+		}
 		if graph.nodes[nodeID].Disabled || annotation(graph.nodes[nodeID]) {
 			continue
 		}
@@ -1123,15 +1181,51 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		ready = append(ready, nodeID)
 	}
 	if len(ready) == 0 {
+		ready = state.late(graph)
+	}
+	if len(ready) == 0 {
 		return pendingInvocation{}, false, nil
 	}
 	sort.Strings(ready)
 	nodeID := ready[0]
-	input, err := nodeInput(graph.incoming[nodeID], state.completed, state.runs)
+	input, err := nodeInput(completedEdges(graph.incoming[nodeID], state.completed), state.completed, state.runs)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
 	}
 	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
+}
+
+// late is the nodes still waiting for one of several loaders when nothing else
+// in the run can go on. A loader that has not run by then never will: it sits on
+// the arm an IF did not take, or behind a node that is switched off. What the
+// others read is handed over without it, rather than left out of the store by a
+// run that reads succeeded.
+func (state *runState) late(graph preparedGraph) []string {
+	var waiting []string
+	for nodeID, node := range graph.nodes {
+		if _, done := state.completed[nodeID]; done || node.Disabled || !graph.collects(nodeID) {
+			continue
+		}
+		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) {
+			waiting = append(waiting, nodeID)
+		}
+	}
+	return waiting
+}
+
+// completedEdges is the edges whose source has run or been skipped. For every
+// node but one that is late, that is all of them.
+func completedEdges(edges []workflow.IREdge, completed map[string]workflow.NodeOutput) []workflow.IREdge {
+	if dependenciesComplete(edges, completed) {
+		return edges
+	}
+	ended := make([]workflow.IREdge, 0, len(edges))
+	for _, edge := range edges {
+		if _, done := completed[edge.Source.NodeID]; done {
+			ended = append(ended, edge)
+		}
+	}
+	return ended
 }
 
 // delivered reports whether anything reached a node's item inputs.
@@ -1147,14 +1241,10 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 // the inputs it cannot run without; then every one of those must have.
 func delivered(graph preparedGraph, nodeID string, completed map[string]workflow.NodeOutput) bool {
 	target := graph.nodes[nodeID]
-	ports := itemInputPorts(target)
-	if ports == 0 {
-		return true
-	}
-	received := make(map[string]bool, ports)
+	received := make(map[string]bool, 1)
 	fed := false
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind != workflow.ConnectionMain {
+		if !graph.delivers(edge) {
 			continue
 		}
 		fed = true
@@ -1163,10 +1253,11 @@ func delivered(graph preparedGraph, nodeID string, completed map[string]workflow
 			received[edge.Target.Port] = true
 		}
 	}
-	// A node whose item port has no incoming edge at all cannot be delivered
-	// to, and the compiler already refuses that graph; running it keeps the
-	// executors' empty-item substitution reachable rather than changing what a
-	// hand-written document does.
+	// Nothing delivers to a trigger or to a sub-node, which the graph starts. Nor
+	// to a node whose item port has no incoming edge at all, and the compiler
+	// already refuses that graph; running it keeps the executors' empty-item
+	// substitution reachable rather than changing what a hand-written document
+	// does.
 	if !fed {
 		return true
 	}
@@ -1199,30 +1290,21 @@ func requiredInputsReceived(target workflow.IRNode, received map[string]bool) bo
 // items carries none, which is what a branch that delivered nothing leaves on
 // the stack.
 //
-// A node with no incoming item edge is never one: a trigger or a root is
-// scheduled with an empty input because nothing feeds it, not because a
-// branch came up empty.
+// A node nothing delivers to is never one: a trigger or a root is scheduled
+// with an empty input because nothing feeds it, not because a branch came up
+// empty.
 func deliveredNothing(graph preparedGraph, nodeID string, input workflow.NodeInput) bool {
-	target, found := graph.nodes[nodeID]
-	if !found {
-		return false
-	}
 	fed := false
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
-			fed = true
-			break
+		if !graph.delivers(edge) {
+			continue
 		}
-	}
-	if !fed {
-		return false
-	}
-	for _, port := range target.Definition.Inputs {
-		if port.Kind == workflow.ConnectionMain && len(input[port.Name]) > 0 {
+		if len(input[edge.Target.Port]) > 0 {
 			return false
 		}
+		fed = true
 	}
-	return true
+	return fed
 }
 
 // mergeConfigInputs fills a scheduled invocation's typed inputs from the nodes
@@ -1234,7 +1316,7 @@ func deliveredNothing(graph preparedGraph, nodeID string, input workflow.NodeInp
 // only the trigger's items would leave every attachment empty.
 func (state *runState) mergeConfigInputs(graph preparedGraph, invocation *pendingInvocation) error {
 	for _, edge := range graph.incoming[invocation.nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
+		if graph.delivers(edge) {
 			continue
 		}
 		output := state.completed[edge.Source.NodeID]
@@ -1256,7 +1338,7 @@ func (state *runState) mergeConfigInputs(graph preparedGraph, invocation *pendin
 // run once for each of them, as n8n does.
 func (state *runState) configReady(graph preparedGraph, nodeID string) bool {
 	for _, edge := range graph.incoming[nodeID] {
-		if edge.Kind == workflow.ConnectionMain {
+		if graph.delivers(edge) {
 			continue
 		}
 		if _, done := state.completed[edge.Source.NodeID]; !done {
@@ -1331,17 +1413,17 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 	byTarget := make(map[string]*pendingInvocation, 2)
 	ordered := make([]*pendingInvocation, 0, 2)
 	for _, edge := range graph.outgoing[node.ID] {
-		if edge.Kind != workflow.ConnectionMain {
+		if !graph.delivers(edge) {
 			continue
 		}
-		if dispatched && edge.Source.Port == donePortName {
+		if dispatched && (edge.Source.Port == donePortName || (node.Definition.Transaction && edge.Source.Port == errorPortName)) {
 			continue
 		}
 		target := graph.nodes[edge.Target.NodeID]
 		// A node with several item inputs is a convergence point: it needs
 		// every branch's items at once, so it is left to the fallback rather
 		// than started with one side of its input.
-		if itemInputPorts(target) > 1 {
+		if itemInputPorts(target) > 1 || graph.collects(target.ID) {
 			continue
 		}
 		items := []workflow.Item{}
@@ -1364,7 +1446,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		empty := len(items) == 0
 		entry, found := byTarget[edge.Target.NodeID]
 		if !found {
-			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty}
+			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty, within: state.transaction}
 			byTarget[edge.Target.NodeID] = entry
 			ordered = append(ordered, entry)
 		}
@@ -1388,7 +1470,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 func (state *runState) recordSkips(graph preparedGraph, request *Request) {
 	skipped := make([]string, 0, len(graph.nodes))
 	for nodeID, node := range graph.nodes {
-		if _, done := state.completed[nodeID]; done || annotation(node) {
+		if _, done := state.completed[nodeID]; done || annotation(node) || state.executions[nodeID] > 0 {
 			continue
 		}
 		skipped = append(skipped, nodeID)
@@ -1512,6 +1594,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
@@ -1845,6 +1928,10 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		}, request)
 		return nil, nil
 	}
+	if state.transaction == "" && stepOfAny(graph.steps, node.ID) {
+		// What it writes would be saved on its own.
+		return nil, fmt.Errorf("node %q is a step of a transaction, and none is open", node.Name)
+	}
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
@@ -1865,6 +1952,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if settingBool(node.Settings, "executeOnce") {
 		// Execute Once means the node sees the first item, not the batch.
 		input = firstItemOnly(input)
+	}
+	if node.Definition.Transaction {
+		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
 	}
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
@@ -2209,7 +2299,7 @@ func (state *runState) skip(graph preparedGraph, invocation pendingInvocation, r
 	// as the node's output would hand a Merge after the loop an empty input
 	// in place of the node's last real one, and the run would report success
 	// having dropped it. The skipped pass is still a row in the trace.
-	if state.executions[node.ID] > 0 {
+	if _, done := state.completed[node.ID]; done && state.executions[node.ID] > 0 {
 		return
 	}
 	state.completed[node.ID] = empty
@@ -2228,7 +2318,9 @@ func passThrough(node workflow.IRNode, input workflow.NodeInput) workflow.NodeOu
 	for index := range output {
 		output[index] = []workflow.Item{}
 	}
-	if len(output) == 0 {
+	// Items passed through are not documents. A data loader is switched off to
+	// stop what it reads being stored, so it hands over nothing.
+	if len(output) == 0 || node.Definition.Outputs[0].Kind == workflow.ConnectionDocument {
 		return output
 	}
 	// The first declared item input is the one n8n forwards. A disabled node
@@ -2505,6 +2597,14 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 				delete(state.passes, member)
 			}
 		}
+		for transaction := range graph.steps {
+			if transaction != node.ID && body[transaction] {
+				delete(state.passes, transaction)
+			}
+		}
+		if node.Definition.Transaction {
+			return state.countTransaction(node, invocation, request)
+		}
 		return nil
 	}
 	if _, repeats := graph.repeats[node.ID]; repeats {
@@ -2757,6 +2857,7 @@ func cloneRequest(request Request) Request {
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
 		BeforeEffects: request.BeforeEffects, ReportsFailure: request.ReportsFailure,
+		OpenTransaction: request.OpenTransaction,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
 		Partial:  request.Partial,
 		Workflow: request.Workflow,
@@ -2941,11 +3042,15 @@ func cloneValue(value any) any {
 // activeNodes is the part of a compiled graph that one execution runs.
 //
 // A workflow may declare several trigger roots and only one of them fires on
-// any given run, so starting from a named trigger means walking forward over
-// the item channel from that node alone. Attachment providers — a chat model, a
-// memory, a tool — are then walked *backwards* from whatever was reached, since
-// they are upstream of the node they configure rather than downstream of a
-// trigger, and would otherwise be excluded from every run.
+// any given run, so starting from a named trigger means walking from that node
+// alone. The walk is the compiler's (workflow.IR.ReachFrom): forward over the
+// item channel, and into a node that takes only attachments, such as the vector
+// store a data loader hands its documents to. Attachment providers — a chat
+// model, a memory, a tool — are then walked *backwards* from whatever was
+// reached, since they are upstream of the node they configure rather than
+// downstream of a trigger, and would otherwise be excluded from every run.
+// This used to be a second walk here that knew only the item channel, so a
+// store fed by a loader never ran and the run still read succeeded.
 //
 // An empty trigger runs everything, which is what a manual run of a workflow
 // means and what keeps a single-root graph behaving exactly as before —
@@ -2954,8 +3059,8 @@ func cloneValue(value any) any {
 // let an edge out of one hold up the live node it feeds, waiting for a node
 // that never runs.
 func activeNodes(ir workflow.IR, triggerNodeID string) (map[string]struct{}, error) {
-	active := make(map[string]struct{}, len(ir.Nodes))
 	if triggerNodeID == "" {
+		active := make(map[string]struct{}, len(ir.Nodes))
 		stranded := ir.Stranded()
 		for _, node := range ir.Nodes {
 			if stranded[node.ID] {
@@ -2976,45 +3081,7 @@ func activeNodes(ir workflow.IR, triggerNodeID string) (map[string]struct{}, err
 		return nil, fmt.Errorf("execution names trigger node %q, which is not in this workflow", triggerNodeID)
 	}
 
-	active[triggerNodeID] = struct{}{}
-	queue := []string{triggerNodeID}
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-		for _, edge := range ir.Edges {
-			if edge.Kind != workflow.ConnectionMain || edge.Source.NodeID != current {
-				continue
-			}
-			if _, seen := active[edge.Target.NodeID]; seen {
-				continue
-			}
-			active[edge.Target.NodeID] = struct{}{}
-			queue = append(queue, edge.Target.NodeID)
-		}
-	}
-
-	// Repeat until nothing changes, so a provider attached to another provider
-	// is reached too.
-	for {
-		grew := false
-		for _, edge := range ir.Edges {
-			if edge.Kind == workflow.ConnectionMain {
-				continue
-			}
-			if _, targetLive := active[edge.Target.NodeID]; !targetLive {
-				continue
-			}
-			if _, sourceLive := active[edge.Source.NodeID]; sourceLive {
-				continue
-			}
-			active[edge.Source.NodeID] = struct{}{}
-			grew = true
-		}
-		if !grew {
-			break
-		}
-	}
-	return active, nil
+	return ir.ReachFrom(triggerNodeID), nil
 }
 
 // errorMode is how a node handles a failure it could not retry away.
@@ -3843,6 +3910,7 @@ func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Par
 	}
 	needed = make(map[string]struct{}, len(active))
 	replayed = make(map[string]struct{})
+	transactions := workflow.TransactionSteps(ir)
 	pending := []string{destination}
 	if partial.Exclusive {
 		// Only what delivers items to the destination: its model and its tools
@@ -3866,12 +3934,28 @@ func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Par
 		needed[current] = struct{}{}
 		node := nodes[current]
 		_, reused := partial.reused(current)
-		if !node.Disabled && (node.Pinned != nil || reused) {
+		// A pinned step of a transaction does not start the run: the steps
+		// after it would run without the transaction.
+		if !node.Disabled && (node.Pinned != nil || reused) && !stepOfAny(transactions, current) {
 			replayed[current] = struct{}{}
 			continue
 		}
 		for _, edge := range sources[current] {
+			// A run that stops at a step does not go on to the end of the
+			// transaction, which would save it.
+			if steps := transactions[current]; steps[destination] && steps[edge.Source.NodeID] {
+				continue
+			}
 			pending = append(pending, edge.Source.NodeID)
+		}
+		// One that goes past the transaction runs all of it, a step that does
+		// not lead back included: it is saved as a whole or not at all.
+		if steps := transactions[current]; !steps[destination] {
+			for step := range steps {
+				if _, live := active[step]; live {
+					pending = append(pending, step)
+				}
+			}
 		}
 	}
 	return needed, replayed, nil

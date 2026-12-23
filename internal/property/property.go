@@ -322,6 +322,12 @@ type TypeOptions struct {
 	MultipleValues bool `json:"multipleValues,omitempty"`
 	// MultipleValueButtonText labels the add button.
 	MultipleValueButtonText string `json:"multipleValueButtonText,omitempty"`
+	// RepeatedNames lets a keyValue field hold one name several times: a name
+	// given twice stores a list of its values, in the order of the rows. Off,
+	// a name is one row, which is what a query or a JSON object can carry. It
+	// is for a field whose reader sends every value, as an HTTP answer sends
+	// two Set-Cookie headers.
+	RepeatedNames bool `json:"repeatedNames,omitempty"`
 	// Operations narrows a conditions field to the operations whatever reads
 	// it can run, in the order the editor lists them. A SQL WHERE builder runs
 	// a handful of comparisons and LIKE, not the whole filter vocabulary the

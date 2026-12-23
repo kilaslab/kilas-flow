@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
 	"net/http"
 	"sort"
@@ -12,10 +13,13 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -247,6 +251,7 @@ func webhookTrigger() node.Definition {
 					{
 						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
 						Description: "Headers added to the acknowledgement.",
+						TypeOptions: &node.TypeOptions{RepeatedNames: true},
 					},
 					{
 						Key: "noResponseBody", Label: "No Response Body", Kind: node.PropertyBoolean, Default: false,
@@ -272,6 +277,15 @@ func webhookTrigger() node.Definition {
 						Key: "rawBody", Label: "Raw Body", Kind: node.PropertyBoolean, Default: false,
 						Description: "Send the acknowledgement with the body exactly as configured rather than as JSON.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
+					},
+					{
+						Key: "receiveFiles", Label: "Receive Files", Kind: node.PropertyBoolean, Default: false,
+						Description: "Hand a file in the request to the workflow as a file, in the binary property named after its form field, " +
+							"or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64.",
+					},
+					{
+						Key: "binaryPropertyName", Label: "File Property Prefix", Kind: node.PropertyString,
+						Description: "With Receive Files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields.",
 					},
 				},
 			},
@@ -360,7 +374,11 @@ func respondToWebhookNode() node.Definition {
 					{Key: "responseDataSource", Equals: ResponseDataSourceSet},
 				},
 			},
-			{Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue},
+			{
+				Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue,
+				Description: "Headers of the answer. A name on two rows is sent twice, as two cookies need.",
+				TypeOptions: &node.TypeOptions{RepeatedNames: true},
+			},
 			{
 				Key: "responseKey", Label: "Response key", Kind: node.PropertyString,
 				Description: "Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than " +
@@ -848,11 +866,59 @@ func textParameter(parameters map[string]any, key string) string {
 
 // executeWebhook emits the inbound request as the trigger item. The payload was
 // already assembled and redacted at the HTTP boundary.
-func executeWebhook(ctx context.Context, _ workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+func executeWebhook(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return workflow.NodeOutput{{request.Input}}, nil
+	item, err := requestItem(ir, request)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	return workflow.NodeOutput{{item}}, nil
+}
+
+// webhookFiles is whether a webhook's author asked for files as files, and the
+// prefix they are named with. n8n's Webhook always does; one saved here before
+// the option existed reads them from the body, in base64.
+func webhookFiles(binding repository.WebhookBinding) (webhook.FileNaming, bool) {
+	options, _ := binding.Parameters["options"].(map[string]any)
+	receives, _ := options["receiveFiles"].(bool)
+	prefix, _ := options["binaryPropertyName"].(string)
+	return webhook.FileNaming{Prefix: strings.TrimSpace(prefix)}, receives
+}
+
+// requestItem puts the files a request brought on its item, when it brought any.
+// The boundary stored them under this execution before it queued it and the
+// input names them, as for a chat message (see chatTriggerItem). Only a run the
+// boundary queued, or a retry of one, names files this way.
+func requestItem(ir workflow.IRNode, request engine.Request) (workflow.Item, error) {
+	raw, present := request.Input.JSON[chatfiles.RequestKey]
+	if !present || (ir.Type != WebhookNodeType && ir.Type != APIEndpointNodeType) ||
+		request.Execution.Mode != string(execution.TriggerWebhook) {
+		return request.Input, nil
+	}
+	entries, isList := raw.([]any)
+	if !isList {
+		return workflow.Item{}, fmt.Errorf("the request's files arrived in a shape this trigger cannot read")
+	}
+	if request.Binaries == nil {
+		return workflow.Item{}, fmt.Errorf("this server has no binary storage (binary.root), so the files sent with this request cannot be read")
+	}
+	fields := maps.Clone(request.Input.JSON)
+	delete(fields, chatfiles.RequestKey)
+	binaries := make(map[string]workflow.BinaryRef, len(entries))
+	for index, entry := range entries {
+		file, ok := chatfiles.Read(entry)
+		if !ok || file.ID == "" || file.Property == "" {
+			return workflow.Item{}, fmt.Errorf("file %d of the request could not be read", index+1)
+		}
+		reference, err := chatFileReference(request.Binaries, file)
+		if err != nil {
+			return workflow.Item{}, fmt.Errorf("file %d of the request: %w", index+1, err)
+		}
+		binaries[file.Property] = reference
+	}
+	return workflow.Item{JSON: fields, Binary: binaries}, nil
 }
 
 // executeSchedule emits the scheduled fire time as the trigger item.
@@ -900,10 +966,7 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		if code < 100 || code > 599 {
 			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
-		headers := map[string]any{}
-		for key, value := range mapValue(parameters["responseHeaders"]) {
-			headers[key] = textValue(value, "")
-		}
+		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 
 		var body, channel string
 		var file *workflow.BinaryRef
@@ -935,6 +998,13 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			if with == RespondWithRedirect {
+				// Under any spelling: the redirect's own address is the answer,
+				// not one the header list names in lower case.
+				for name := range headers {
+					if strings.EqualFold(name, "Location") {
+						delete(headers, name)
+					}
+				}
 				headers["Location"] = textValue(parameters["redirectURL"], "")
 			}
 			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
@@ -952,6 +1022,9 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
 			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
+			if len(repeated) > 0 {
+				response[webhook.RepeatedHeadersKey] = repeated
+			}
 			if file != nil {
 				// The reference, never the bytes: this detail is persisted with
 				// the node's trace row and relayed as an event, and the HTTP
@@ -975,6 +1048,48 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		}
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// respondHeaders reads the node's header list: one value of every name, and
+// all the values of each name that is sent several times.
+//
+// A name is given twice as a list under it, which is how the editor and the n8n
+// importer store it, or under two spellings. Whether a value is such a list is
+// read from what the author saved: an expression that comes out as a list has
+// always been sent as its JSON text, and still is. Set-Cookie is the exception,
+// because JSON text is no cookie: there the list is one cookie each.
+func respondHeaders(saved, resolved map[string]any) (headers map[string]any, repeated map[string][]string) {
+	headers = map[string]any{}
+	values, spelled := map[string][]string{}, map[string]string{}
+	names := make([]string, 0, len(resolved))
+	for name := range resolved {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(name)
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = name
+		}
+		list, isList := resolved[name].([]any)
+		if _, written := saved[name].([]any); !isList || (!written && canonical != "Set-Cookie") {
+			list = []any{resolved[name]}
+		}
+		for _, value := range list {
+			values[canonical] = append(values[canonical], textValue(value, ""))
+		}
+	}
+	for canonical, list := range values {
+		name := spelled[canonical]
+		headers[name] = list[len(list)-1]
+		if len(list) > 1 && !webhook.SentOnce(name) {
+			if repeated == nil {
+				repeated = map[string][]string{}
+			}
+			repeated[name] = list
+		}
+	}
+	return headers, repeated
 }
 
 // wrapResponseKey wraps a JSON response under the key the node names.
