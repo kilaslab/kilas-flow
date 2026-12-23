@@ -319,6 +319,12 @@ func (model *OpenAICompatible) post(ctx context.Context, request ModelRequest, s
 		})
 	}
 
+	// Only beside tools: the API refuses a tool_choice on a request that
+	// defines none.
+	if len(payload.Tools) > 0 {
+		payload.ToolChoice = string(request.ToolChoice)
+	}
+
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("encode model request: %w", err)
@@ -558,6 +564,7 @@ type chatRequest struct {
 	Model            string          `json:"model"`
 	Messages         []wireMessage   `json:"messages"`
 	Tools            []wireTool      `json:"tools,omitempty"`
+	ToolChoice       string          `json:"tool_choice,omitempty"`
 	Temperature      *float64        `json:"temperature,omitempty"`
 	TopP             *float64        `json:"top_p,omitempty"`
 	FrequencyPenalty *float64        `json:"frequency_penalty,omitempty"`
@@ -613,10 +620,12 @@ const (
 func (wire wireMessage) MarshalJSON() ([]byte, error) {
 	type plain wireMessage
 	if len(wire.Images) == 0 {
-		if wire.Role == string(RoleAssistant) && wire.Content == "" {
+		if wire.Content == "" && (wire.Role == string(RoleAssistant) || wire.Role == string(RoleTool)) {
 			// An assistant turn that only called tools is replayed with an
 			// empty content rather than none: gemma4 on Ollama, handed the
-			// turn without the key, answered the tool's result wrongly.
+			// turn without the key, answered the tool's result wrongly. A tool
+			// that returned nothing is answered the same way: OpenAI refuses a
+			// tool message with no content key.
 			return json.Marshal(struct {
 				plain
 				Content string `json:"content"`

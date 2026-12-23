@@ -39,6 +39,33 @@
         }
       ]
     },
+    "kilasflow.chainLlm": {
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
     "kilasflow.chatTrigger": {
       "inputs": null,
       "outputs": [
@@ -5260,6 +5287,697 @@
         {
           "name": "main",
           "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.agent",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.agent",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback on",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "fallbackModel",
+          "kind": "ai_languageModel",
+          "displayName": "Fallback Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback off",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback null",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": null
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as text",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as a number",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": 1
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as an expression",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "needsFallback": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback inside options is not the switch",
+      "nodeType": "kilasflow.agent",
+      "parameters": {
+        "options": {
+          "needsFallback": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "memory",
+          "kind": "ai_memory",
+          "displayName": "Memory",
+          "maxConnections": 1
+        },
+        {
+          "name": "tools",
+          "kind": "ai_tool",
+          "displayName": "Tools"
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "no parameters",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": null,
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "empty parameters",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {},
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback on",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": true
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "fallbackModel",
+          "kind": "ai_languageModel",
+          "displayName": "Fallback Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback off",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": false
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback null",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": null
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as text",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": "true"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as a number",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": 1
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback as an expression",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "needsFallback": {
+          "mode": "expression",
+          "value": "{{ true }}"
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "fallback inside options is not the switch",
+      "nodeType": "kilasflow.chainLlm",
+      "parameters": {
+        "options": {
+          "needsFallback": true
+        }
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        },
+        {
+          "name": "model",
+          "kind": "ai_languageModel",
+          "displayName": "Chat Model",
+          "required": true,
+          "maxConnections": 1
+        },
+        {
+          "name": "outputParser",
+          "kind": "ai_outputParser",
+          "displayName": "Output Parser",
+          "maxConnections": 1
         }
       ],
       "outputs": [

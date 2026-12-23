@@ -39,3 +39,11 @@ func AbandonedSQLiteOpensForTest() int {
 
 // MaxAbandonedSQLiteOpens is the cap on opens left waiting on the driver.
 const MaxAbandonedSQLiteOpens = maxAbandonedSQLiteOpens
+
+// ReadForTest is the way a recognised read is sent, without the fallback.
+func (connection *Connection) ReadForTest(ctx context.Context, statement string, parameters []any, maxRows int) (Result, error) {
+	return connection.readInOneTrip(ctx, statement, parameters, maxRows)
+}
+
+// NeedsResetForTest reports whether the session is cleaned before another run.
+func (connection *Connection) NeedsResetForTest() bool { return connection.used || connection.unclean }

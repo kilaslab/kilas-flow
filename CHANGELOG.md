@@ -54,6 +54,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
+- A webhook whose nodes put nothing out no longer answers with its own request.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -66,6 +67,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **The AI Agent works through longer tasks, and stops when you say so.** It can
+  run the tools of one step at the same time, hand over to a **fallback model**
+  when the main one fails, write a plan and keep it current, summarize a long
+  conversation, search for its tools when it has many, and be made to call a
+  tool before it answers. It takes limits on tool calls, tokens and cost, and
+  the output says which one ended the run. The Basic LLM Chain takes a fallback
+  model too. Everything is off until you turn it on. n8n's fallback model and
+  its forced first tool call import and export. A new event, `ai.model.failed`,
+  reports a model request that failed without ending the run. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md).
 - **A workflow can start another in the background.** *Execute Sub-workflow* has a
   third mode, *Start it in the background and continue at once*: the called
   workflow is queued as a run of its own, so an endpoint can answer before the
@@ -84,14 +95,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Redis Set can store only if the key does not exist,** or only if it does,
   and tells the item which happened. That is a lock, or a guard against doing a
   thing twice, decided by Redis in one command.
-- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
-  to **Fast** and the server runs the workflow as soon as the request arrives and
+- **An API Endpoint can run its workflow in memory.** Set *Execution* under the
+  node's *Options* to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.
   Answers, stored runs, usage, notifications, error workflows, authentication and
   limits are the same. What it gives up is said on the node: a server that
   crashes loses the requests in flight and the records of the last moment, and a
-  run cannot be watched live or contain a node that waits. Durable stays the
-  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  run cannot be watched live or contain a node that waits. Without the
+  option, or with *Automatic*, an endpoint currently works like Durable. `execution.fast_concurrency` (32) bounds them; past it a request gets
   a `503` with `Retry-After`. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **A host can make every run of its embedded editor a test run.** Mint the embed
@@ -1948,6 +1959,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The PostgreSQL node costs your database less.** A Select, or an Execute Query
+  that can only read, is sent as one READ ONLY transaction in one round trip, and
+  its connection needs no clean-up afterwards. After any other statement the
+  clean-up is one statement in place of eight. In our benchmark an endpoint that
+  reads one row answers about 80% more requests a second, and one that writes about
+  30% more. Results, errors and the isolation between runs are the same.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time
@@ -2425,6 +2442,19 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **An agent exported to n8n keeps its output parser connected.** The switch
+  that gives n8n's agent and LLM chain a parser input was left out, so n8n
+  dropped the parser when it opened the file.
+- **A tool that returns nothing no longer ends the agent's run.** Its empty
+  result went to the model with no content, which OpenAI refuses.
+- **An endpoint or webhook that ends on a data table answers with its rows.**
+  With *Respond* on *When the last node finishes*, a workflow whose last node read
+  or wrote a data table answered with the node before it, which was usually the
+  caller's own request, headers included. It now answers with the rows, and so does
+  a chat, whose visitor used to get an empty answer. A workflow in which nothing
+  after the trigger put out an item echoed the request too; it now answers `[]` for
+  *All entries* and otherwise `500 {"message":"No item to return was found"}`, as
+  the documentation said it would.
 - **A run no longer gives up on a token refresh just before it could do it
   itself.** With several servers, a run that found another one renewing the same
   OAuth2 token waits for it, and takes over when that server has died. A database

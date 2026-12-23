@@ -174,9 +174,15 @@ answer too, as part of the request's own run.
 
 ### Durable or fast
 
-*Execution* decides what happens between the request and the answer.
+*Execution*, under the node's *Options*, decides what happens between the request
+and the answer. Most endpoints need no choice.
 
-**Durable**, the default, queues the run and saves it after every node. If the
+**Automatic**, which is also what an endpoint without the option gets, currently
+works like Durable. A later version may answer a request sooner where a crash
+could lose nothing that matters, such as one whose workflow only reads; work that
+writes, sends or pays will stay durable. Choose one of the other two to fix it.
+
+**Durable** queues the run and saves it after every node. If the
 server dies half way, another worker picks the run up. That safety is a few
 dozen database statements around a workflow that may send one, and it is most of
 the time a small endpoint takes.
