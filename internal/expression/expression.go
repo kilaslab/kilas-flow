@@ -160,6 +160,7 @@ func IsExpression(value any) bool {
 // A failure is a *ParameterError naming the parameter the expression sits in,
 // by its label when the context carries ParameterLabel.
 func Resolve(parameters map[string]any, ctx Context) (map[string]any, error) {
+	ctx = ctx.clockStopped()
 	resolved := make(map[string]any, len(parameters))
 	for key, value := range parameters {
 		evaluated, err := resolveValue(value, ctx, []any{key})
@@ -285,6 +286,7 @@ func (ctx Context) label(path []any, template string) (named string) {
 // intact, so a number stays a number and a date stays a date a node can use. A
 // template mixing text and expressions returns a string.
 func Evaluate(template string, ctx Context) (any, error) {
+	ctx = ctx.clockStopped()
 	segments, err := split(template)
 	if err != nil {
 		return nil, err
@@ -446,8 +448,11 @@ func split(template string) ([]segment, error) {
 			segments = append(segments, segment{text: rest[:start], raw: rest[:start]})
 		}
 		remainder := rest[start+2:]
-		end, found := closingBraces(remainder)
+		end, found := closingBraces(remainder[:min(len(remainder), maxExpressionBytes+len("}}"))])
 		if !found {
+			if len(remainder) > maxExpressionBytes {
+				return nil, fmt.Errorf("expression is longer than %d KiB, or is missing its closing }}", maxExpressionBytes>>10)
+			}
 			return nil, fmt.Errorf("expression is missing its closing }}")
 		}
 		segments = append(segments, segment{

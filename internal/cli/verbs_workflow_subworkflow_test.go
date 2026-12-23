@@ -14,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -72,6 +73,7 @@ func bootSubworkflowServer(t *testing.T) (srv *httptest.Server, parentID string)
 	}
 
 	handler := api.NewServer(api.Deps{
+		SignIn:       signin.Fixed(config.AuthOff),
 		Config:       config.Default(),
 		Logger:       log,
 		DB:           db,

@@ -195,8 +195,8 @@ curl -fsS http://localhost:8080/api/v1/ready
 # {...,"status":"ok","database":"ok",...}
 ```
 
-Open **<http://localhost:8080/app/workflows>** and create a workflow, or import
-one you exported from n8n. The API reference the server generates for itself
+Open **<http://localhost:8080>**, create the owner account, and make a workflow or
+import one you exported from n8n. The API reference the server generates for itself
 is at <http://localhost:8080/docs>.
 
 - For PostgreSQL instead of SQLite, add `-f compose.postgres.yaml`. Decide before
@@ -208,11 +208,10 @@ is at <http://localhost:8080/docs>.
   later releases. `v0.1.0` has none of what is new above, the API builder
   included, and a release refuses a database that a newer build has migrated.
 
-> [!WARNING]
-> Authentication is **off** by default: anyone who can reach the port owns the
-> installation. Keep it on localhost, or turn it on as the
-> [install guide](https://kilaslab.github.io/kilas-flow/start/install/#turning-authentication-on) shows
-> before you expose it.
+The settings you copied keep the port on this computer. To let others in, see
+[On a server](https://kilaslab.github.io/kilas-flow/start/install/#on-a-server).
+A server that ran without a sign-in before keeps doing so after an upgrade, until
+you [create its owner account](https://kilaslab.github.io/kilas-flow/operate/upgrades/#a-server-that-ran-without-a-sign-in).
 
 ### From source
 
@@ -221,7 +220,7 @@ You need Go 1.27, Node.js 24 and pnpm, or `devbox shell`, which pins them.
 ```bash
 make setup       # Go modules, Air, the editor's pnpm packages
 make build-all   # builds the editor and embeds it in bin/kilasflow
-./bin/kilasflow  # API and editor on http://localhost:8080
+./bin/kilasflow  # API and editor on http://localhost:8080; the first visit creates your account
 ```
 
 `make dev` runs the API with hot reload on `:8080` and the editor on `:5173`.
@@ -241,11 +240,14 @@ usually needs.
 Put an **API Endpoint** node at the start of a workflow, end it with **Respond
 to Webhook**, activate it, and the route answers. In the editor that is two
 nodes and a switch; through the API, against the quick-start instance, it is
-this (with `jq` installed):
+this (with `jq` installed, and a key from **Settings › API keys**):
 
 ```bash
+export KILASFLOW_TOKEN=kfa1_…   # the key you made
+AUTH="Authorization: Bearer $KILASFLOW_TOKEN"
+
 # 1. Save the workflow: GET /v1/hello/:name, answered by a Respond to Webhook node.
-WF=$(curl -fsS -X POST http://localhost:8080/api/v1/workflows \
+WF=$(curl -fsS -X POST http://localhost:8080/api/v1/workflows -H "$AUTH" \
   -H 'Content-Type: application/json' -d @- <<'EOF' | jq -r .id
 {
   "schemaVersion": 1,
@@ -272,16 +274,15 @@ EOF
 )
 
 # 2. Activate it. The route goes live under the workspace's own handle.
-curl -fsS -X POST "http://localhost:8080/api/v1/workflows/$WF/activate" > /dev/null
-BASE=$(curl -fsS http://localhost:8080/api/v1/endpoints | jq -r .baseUrl)  # /endpoints/<handle>
+curl -fsS -X POST -H "$AUTH" "http://localhost:8080/api/v1/workflows/$WF/activate" > /dev/null
+BASE=$(curl -fsS -H "$AUTH" http://localhost:8080/api/v1/endpoints | jq -r .baseUrl)  # /endpoints/<handle>
 
 # 3. Call it.
 curl "http://localhost:8080$BASE/v1/hello/Ada"
 # {"message":"Hello, Ada!"}
 ```
 
-With authentication on, add `-H "Authorization: Bearer $KILASFLOW_API_KEY"` to
-the `/api/v1` calls. From here, add a JSON Schema to validate requests, require
+The route itself is public until you say otherwise. From here, add a JSON Schema to validate requests, require
 an endpoint key, set a rate limit, stream an AI answer, or read the generated
 document at `GET /api/v1/endpoints/openapi.json`. The
 [API endpoints guide](https://kilaslab.github.io/kilas-flow/concepts/api-endpoints/)
@@ -314,7 +315,7 @@ covers theming, authentication and the JavaScript API.
 ## Embed it in your product
 
 Your backend mints a short-lived embed session with a tenant key, and the page
-mounts the editor with it. The server needs authentication on,
+mounts the editor with it. The server has to ask for a sign-in,
 `KILASFLOW_EMBED_SIGNING_KEY` set, and your page's origin in
 `KILASFLOW_EMBED_ALLOWED_ORIGINS`; the
 [embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/)
@@ -436,7 +437,8 @@ output is not a terminal, a command answers in JSON, and
 own. With the binary that `make build-all` leaves in `bin/`:
 
 ```bash
-export KILASFLOW_URL=http://localhost:8080   # and KILASFLOW_TOKEN when authentication is on
+export KILASFLOW_URL=http://localhost:8080
+export KILASFLOW_TOKEN=kfa1_…    # from Settings › API keys
 ./bin/kilasflow context          # the server, who you are and what is there
 ./bin/kilasflow workflow list
 ./bin/kilasflow skills install   # agent skills, into .agents/skills
@@ -451,7 +453,7 @@ HTTP with `--http <port>` and a bearer token in `KILASFLOW_MCP_TOKEN`. For a cli
     "kilasflow": {
       "command": "/path/to/kilasflow",
       "args": ["mcp", "serve"],
-      "env": { "KILASFLOW_URL": "http://localhost:8080" }
+      "env": { "KILASFLOW_URL": "http://localhost:8080", "KILASFLOW_TOKEN": "kfa1_…" }
     }
   }
 }

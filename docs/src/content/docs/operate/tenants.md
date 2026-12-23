@@ -46,11 +46,11 @@ level=INFO msg="registered the operator API key" tenant=operator
 
 Three behaviours to know before you rely on it:
 
-- **Operator routes need `auth.enabled`.** The gate is the handler's, not the
-  middleware's: with authentication off there is no principal at all, and
+- **Operator routes need a server that asks for a sign-in.** The gate is the
+  handler's, not the middleware's: without one there is no principal at all, and
   every operator route answers `403 this endpoint is reserved for the
-  operator` to everyone. An operator key set on an auth-off deployment
-  registers fine and opens nothing.
+  operator` to everyone. An operator key set on such a server registers fine and
+  opens nothing.
 - **Only the key, never a session.** Even a signed-in account whose tenant is
   the operator tenant is refused; provisioning is a machine action and the
   credential for it is a credential you can put in a pipeline.
@@ -396,10 +396,11 @@ and [Security posture](/operate/security/).
 
 ## A note on the first boot
 
-Turning `auth.enabled` on for the first time needs three things on that same
-first start, or you lock yourself out: the signing key
-(`KILASFLOW_AUTH_SIGNING_KEY`, 32 bytes), a bootstrap account
-(`auth.bootstrap_email` + `KILASFLOW_BOOTSTRAP_PASSWORD`, created once, and only
-on an installation that has no users), and, if provisioning is part of the plan,
-the operator key above. [Deployment](/operate/deployment/) and
+The operator key works from the first start, before the server has an owner: it is
+a credential of its own. To provision a server no person opens, set
+`KILASFLOW_AUTH_ENABLED=true` with it. That also closes the page that creates the
+owner, so nobody else can become one. To have a dashboard account as well, set
+`auth.bootstrap_email` and `KILASFLOW_BOOTSTRAP_PASSWORD`; the account is created
+once, on an installation that has no users.
+[Security](/operate/security/#who-can-use-the-server) and
 [Configuration](/operate/configuration/) cover the rest of the boot.

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -298,23 +299,53 @@ func buildWithClock(ctx context.Context, dir string) (string, error) {
 		return "", errors.New("this Go release reads the clock another way: the clock scenario needs a look")
 	}
 	patched := strings.Replace(string(source), reading, reading+"\tsec, nsec = step(sec, nsec)\n", 1)
-	timeFile, stepFile := filepath.Join(dir, "time.go"), filepath.Join(dir, "step.go")
-	overlay, err := json.Marshal(object{"Replace": object{
-		filepath.Join(library, "time.go"):            timeFile,
-		filepath.Join(library, "resilience_step.go"): stepFile,
-	}})
+	return buildOverlaid(ctx, dir, "clock", map[string]string{
+		filepath.Join(library, "time.go"):            patched,
+		filepath.Join(library, "resilience_step.go"): clockSource,
+	})
+}
+
+// buildWithBug builds ./cmd/kilasflow with a No Operation node that panics, as
+// a node with a bug does.
+func buildWithBug(ctx context.Context, dir string) (string, error) {
+	path, err := filepath.Abs(filepath.Join("nodes", "flow.go"))
 	if err != nil {
 		return "", err
 	}
-	overlayFile, output := filepath.Join(dir, "overlay.json"), filepath.Join(dir, "kilasflow-clock")
-	if err := errors.Join(os.WriteFile(timeFile, []byte(patched), 0o600), os.WriteFile(stepFile, []byte(clockSource), 0o600),
-		os.WriteFile(overlayFile, overlay, 0o600)); err != nil {
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	body := regexp.MustCompile(`(?m)^func executeNoOp\(.*\{$`)
+	if len(body.FindAll(source, -1)) != 1 {
+		return "", errors.New("the No Operation node is somewhere else now: the panic scenarios need a look")
+	}
+	return buildOverlaid(ctx, dir, "bug", map[string]string{path: body.ReplaceAllString(string(source), "$0\n\tpanic(\"this node has a bug\")")})
+}
+
+// buildOverlaid builds ./cmd/kilasflow with other contents for some files,
+// which stay as they are on disk.
+func buildOverlaid(ctx context.Context, dir, name string, contents map[string]string) (string, error) {
+	replace := object{}
+	for path, content := range contents {
+		file := filepath.Join(dir, name+"-"+filepath.Base(path))
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			return "", err
+		}
+		replace[path] = file
+	}
+	overlay, err := json.Marshal(object{"Replace": replace})
+	if err != nil {
+		return "", err
+	}
+	overlayFile, output := filepath.Join(dir, "overlay.json"), filepath.Join(dir, "kilasflow-"+name)
+	if err := os.WriteFile(overlayFile, overlay, 0o600); err != nil {
 		return "", err
 	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-overlay", overlayFile, "-o", output, "./cmd/kilasflow")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if message, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build with the test clock: %w: %s", err, message)
+		return "", fmt.Errorf("build with another %s: %w: %s", name, err, message)
 	}
 	return output, nil
 }

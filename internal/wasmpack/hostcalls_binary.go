@@ -65,9 +65,9 @@ func (b *binding) binaryRead(ctx context.Context, module api.Module, stack []uin
 // binaryWrite is the host side of sdk.WriteBinary.
 //
 // The payload goes into the runtime's own store, scoped to this execution's
-// tenant by the store itself, exactly as a built-in node's output would. What
-// the run wrote is recorded, so the executor can refuse an output item that
-// carries a reference this run never produced.
+// tenant by the store itself, exactly as a built-in node's output would. An
+// output item that names a payload the run does not have is not refused here:
+// reads go through the same scoped store, so it is a payload not found.
 func (b *binding) binaryWrite(ctx context.Context, module api.Module, stack []uint64) int32 {
 	if !b.calls.Enter(ctx, module) {
 		return 0

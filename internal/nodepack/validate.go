@@ -342,7 +342,7 @@ func checkStructure(pack *Pack, filename string) []Issue {
 }
 
 var (
-	packKeys       = []string{"type", "version", "displayName", "description", "category", "icon", "iconColor", "subtitle", "documentationUrl", "credentialType", "credentialTypes", "visibleTo", "requestDefaults", "trigger", "parameters", "resources", "generator", "module", "sourcePackage", "sourceNode"}
+	packKeys       = []string{"type", "version", "displayName", "description", "category", "icon", "iconColor", "subtitle", "documentationUrl", "aliases", "credentialType", "credentialTypes", "visibleTo", "requestDefaults", "trigger", "parameters", "resources", "generator", "module", "sourcePackage", "sourceNode"}
 	moduleKeys     = []string{"file", "sha256", "abi", "mode", "outputs", "capabilities", "credentials", "limits"}
 	moduleOutKeys  = []string{"name", "displayName"}
 	moduleCredKeys = []string{"type", "required"}

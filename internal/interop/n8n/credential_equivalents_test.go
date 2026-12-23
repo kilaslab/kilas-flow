@@ -22,6 +22,7 @@ func TestLocalCredentialTypesDependOnWhereTheNodeLands(t *testing.T) {
 	}{
 		{"googlePalmApi", "kilasflow.chatModel", []string{"googlePalmApi", "httpBearerAuth"}},
 		{"googlePalmApi", "kilasflow.embeddings", []string{"googlePalmApi", "googleGeminiApi"}},
+		{"googlePalmApi", "kilasflow.googleGemini", []string{"googlePalmApi", "googleGeminiApi"}},
 		// The HTTP Request node sends a Gemini key as a query parameter or a
 		// header n8n chooses, not as a bearer token, so nothing is promised.
 		{"googlePalmApi", "kilasflow.httpRequest", []string{"googlePalmApi"}},
@@ -47,9 +48,10 @@ func TestEveryNamedEquivalentIsATypeTheNodeTakes(t *testing.T) {
 	t.Parallel()
 	catalog := registry(t)
 	pairs := map[string][]string{
-		"kilasflow.chatModel":  {"googlePalmApi", "mistralCloudApi", "groqApi", "deepSeekApi", "xAiApi"},
-		"kilasflow.embeddings": {"googlePalmApi"},
-		"kilasflow.mysql":      {"mySql"},
+		"kilasflow.chatModel":    {"googlePalmApi", "mistralCloudApi", "groqApi", "deepSeekApi", "xAiApi"},
+		"kilasflow.embeddings":   {"googlePalmApi"},
+		"kilasflow.googleGemini": {"googlePalmApi"},
+		"kilasflow.mysql":        {"mySql"},
 	}
 	for kilasType, n8nTypes := range pairs {
 		definition, found := catalog.Lookup(kilasType, landingVersion(kilasType))

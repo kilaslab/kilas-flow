@@ -80,6 +80,17 @@ type Server struct {
 	// Port is the TCP port to listen on. Must be 1-65535.
 	// Env: KILASFLOW_SERVER_PORT. Default: 8080.
 	Port int `koanf:"port"`
+	// PublishedOn is the address and port this server is reached at when a
+	// container hides them, as "address:port". compose.yaml sets it to what it
+	// publishes; set it yourself only if you write your own.
+	//
+	// It names the links in the log. And on a new server it says whether only
+	// this computer can reach the port: the visitor who creates the owner
+	// account needs no code from the log if that address is a loopback one.
+	//
+	// Leave it empty when the container uses the host's network: nothing is
+	// published then, and the server sees its visitors itself.
+	PublishedOn string `koanf:"published_on"`
 	// ReadHeaderTimeout bounds reading one request's headers.
 	// Env: KILASFLOW_SERVER_READ_HEADER_TIMEOUT. Default: 10s.
 	ReadHeaderTimeout time.Duration `koanf:"read_header_timeout"`
@@ -400,17 +411,25 @@ type Secrets struct {
 // section named `auth_session` could never be reached by an environment
 // override.
 type Auth struct {
-	// Enabled gates the whole surface. It defaults to false because turning
-	// authentication on for an existing installation locks its operator out of
-	// a server they were reaching a moment ago — the API keys and accounts that
-	// would let them back in do not exist yet. An operator opts in once they
-	// have bootstrapped a user, and the server says so loudly at boot until
-	// they do.
-	Enabled bool `koanf:"enabled"`
+	// Enabled says whether this server asks for a sign-in: auto, true or false.
+	//
+	// auto leaves it to the server. A new one asks its first visitor to create
+	// the owner account and requires a sign-in from then on. One that was
+	// already in use without accounts keeps working as it did, and invites its
+	// operator to create that account, which turns sign-in on.
+	//
+	// true always requires one, and false never does: with false, anyone who
+	// can reach the port owns the server.
+	Enabled AuthMode `koanf:"enabled"`
 	// SigningKeyEnv names the environment variable holding the session and
 	// stream-ticket signing key: exactly 32 bytes, encoded as base64, hex, or
 	// raw bytes (`openssl rand -base64 32`). Like the credential and embed keys,
 	// it never comes from the config file.
+	//
+	// You need no key of your own. Without one the server derives it from the
+	// credential encryption key, or, when there is none of those either, makes
+	// one up and keeps it in the database. Set it to be able to change it, which
+	// signs everybody out.
 	//
 	// It is deliberately a different variable from the embed key. One key
 	// signing both would mean a forged value of either kind could be presented
@@ -421,23 +440,23 @@ type Auth struct {
 	// so this is also the longest a stolen session cookie keeps working: there
 	// is no server-side revocation to cut it short.
 	SessionTTL time.Duration `koanf:"session_ttl"`
-	// CookieInsecure drops the Secure attribute and the __Host- cookie prefix.
+	// CookieInsecure always drops the Secure attribute and the __Host- prefix
+	// from the session cookie.
 	//
-	// Only for an operator serving plain HTTP on a trusted network. It makes
-	// the session cookie readable by a network attacker and plantable by a
-	// sibling host, which is exactly what the prefix exists to prevent.
+	// You should not need it. A sign-in over HTTPS gets the protected cookie,
+	// and one over plain HTTP gets the unprotected one, because a browser keeps
+	// no other there. Setting this gives up the protection over HTTPS too.
 	CookieInsecure bool `koanf:"cookie_insecure"`
 	// BootstrapTenant is the tenant a fresh installation creates.
 	BootstrapTenant string `koanf:"bootstrap_tenant"`
-	// BootstrapEmail is the address of the first account, created once and only
-	// on an installation that has none: a deployment that already has users is
+	// BootstrapEmail is the address of the first account, for a server nobody
+	// opens in a browser. It is created once and only on an installation that
+	// has none: a deployment that already has users is
 	// never handed another owner by an environment variable somebody forgot to
 	// remove.
 	BootstrapEmail string `koanf:"bootstrap_email"`
 	// BootstrapPasswordEnv names the variable holding the first account's
-	// password. The password never comes from the file. Used once, with
-	// bootstrap_email and enabled: true on the same first start, or the lock
-	// closes before the key is cut.
+	// password. The password never comes from the file, and it is used once.
 	BootstrapPasswordEnv string `koanf:"bootstrap_password_env"`
 	// OperatorKeyEnv names the variable holding the operator's API key: the
 	// one credential that may provision customers. It is registered at boot
@@ -1484,7 +1503,7 @@ func Default() Config {
 			ClientSecretEnv: "KILASFLOW_GOOGLE_CLIENT_SECRET",
 		},
 		Auth: Auth{
-			Enabled:       false,
+			Enabled:       AuthAuto,
 			SigningKeyEnv: "KILASFLOW_AUTH_SIGNING_KEY",
 			SessionTTL:    12 * time.Hour,
 			// Spelled out rather than imported from the repository package,
@@ -1769,6 +1788,7 @@ func load(path string, mustExist bool) (Config, error) {
 	// execution.max_concurrent sees the pool follow without also having to
 	// know that it exists.
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
+	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
 
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -1884,6 +1904,7 @@ const (
 // the port somebody has just moved reads as if moving it had failed.
 var composeVariables = map[string]bool{
 	"KILASFLOW_AGENT_RUNNER_MEMORY": true,
+	"KILASFLOW_HOST_ADDRESS":        true,
 	"KILASFLOW_HOST_PORT":           true,
 	"KILASFLOW_IMAGE":               true,
 	"KILASFLOW_POSTGRES_DB":         true,
@@ -2211,11 +2232,11 @@ func (c Config) Validate() error {
 		return err
 	}
 
-	// Caught here rather than at the first login, because an instance that
-	// starts with authentication "on" and no key to sign with would answer
-	// every request with 401 and look like a broken deployment.
-	if c.Auth.Enabled && c.Auth.SigningKeyEnv == "" {
-		return fmt.Errorf("auth.signing_key_env is required when auth.enabled is true")
+	if err := c.Auth.Enabled.validate(); err != nil {
+		return err
+	}
+	if err := validatePublishedOn(c.Server.PublishedOn); err != nil {
+		return err
 	}
 
 	// A half-configured manager is worse than none: an address with no token

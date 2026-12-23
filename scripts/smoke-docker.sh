@@ -76,4 +76,21 @@ curl -fsS "$base_url/api/openapi.json" | grep -q '"openapi"'
 curl -fsS "$base_url/app/workflows/smoke" | grep -qi '<!doctype html>'
 test -f "$data_dir/kilasflow.db"
 
+# A new server answers nobody until it has an owner. This container does not say
+# how its port is published, so creating one takes the code from its log.
+status() {
+	curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@"
+}
+owner='"email":"owner@example.com","password":"correct horse battery"'
+code=$(docker logs "$container" 2>&1 | sed -n 's/.*\/setup#\([A-Z0-9-]*\).*/\1/p' | tail -1)
+test -n "$code"
+test "$(status "$base_url/api/v1/workflows")" = 401
+test "$(status -d "{$owner}" "$base_url/api/v1/setup/owner")" = 403
+test "$(status -d "{$owner,\"code\":\"$code\"}" -c "$work_dir/cookies" "$base_url/api/v1/setup/owner")" = 200
+test "$(status -b "$work_dir/cookies" "$base_url/api/v1/workflows")" = 200
+test "$(status -d "{$owner,\"code\":\"$code\"}" "$base_url/api/v1/setup/owner")" = 409
+# The way back in for an owner who lost the password.
+printf 'another horse battery\n' | docker exec -i "$container" /app/kilasflow -reset-password owner@example.com >/dev/null
+test "$(status -d '{"email":"owner@example.com","password":"another horse battery"}' "$base_url/api/v1/auth/login")" = 200
+
 echo "smoke-docker: passed"

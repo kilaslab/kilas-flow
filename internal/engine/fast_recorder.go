@@ -16,6 +16,10 @@ const (
 	fastFlushEvery = 200 * time.Millisecond
 	// fastBatchRuns ends a wait early, and bounds one write.
 	fastBatchRuns = 250
+	// fastBatchBytes does the same for large runs. What is written is held a
+	// second and a third time while it is sent, so a batch of many large runs
+	// took several times the memory they do.
+	fastBatchBytes = 2 << 20
 	// fastBacklogBytes and fastBacklogRuns bound what may wait in memory for a
 	// slow database. Past either, a finished run keeps its place until there
 	// is room, so new requests are refused and no record is dropped.
@@ -114,7 +118,7 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	if entry.prompt() {
 		recorder.prompt++
 	}
-	full := len(recorder.pending) >= fastBatchRuns || entry.prompt()
+	full := len(recorder.pending) >= fastBatchRuns || recorder.bytes >= fastBatchBytes || entry.prompt()
 	recorder.mu.Unlock()
 	if full || now {
 		recorder.wake()
@@ -184,7 +188,7 @@ func (recorder *fastRecorder) work() {
 // what a crash would lose.
 func (recorder *fastRecorder) flush() bool {
 	recorder.mu.Lock()
-	batch := recorder.pending[:min(len(recorder.pending), fastBatchRuns)]
+	batch := recorder.nextBatch()
 	closed := recorder.closed
 	recorder.mu.Unlock()
 	limit := recorder.limit
@@ -202,7 +206,7 @@ func (recorder *fastRecorder) flush() bool {
 			close(entry.written)
 		}
 	}
-	rest, prompt := len(recorder.pending)-settled, recorder.prompt > 0
+	rest, prompt, large := len(recorder.pending)-settled, recorder.prompt > 0, recorder.bytes >= fastBatchBytes
 	// A new slice, so the written runs' payloads are not kept alive by the
 	// array behind it.
 	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
@@ -216,7 +220,7 @@ func (recorder *fastRecorder) flush() bool {
 		}
 	}
 	if reached {
-		return rest >= fastBatchRuns || prompt || (closed && rest > 0)
+		return rest >= fastBatchRuns || large || prompt || (closed && rest > 0)
 	}
 	// The database is away or its disk is full. Nothing is dropped for that: the backlog fills,
 	// and new requests are turned away while it is full.
@@ -236,6 +240,18 @@ func (recorder *fastRecorder) flush() bool {
 	case <-recorder.stop:
 		return true
 	}
+}
+
+// nextBatch is what one write takes: as many of the oldest runs as its bounds
+// allow, and always one. The caller holds the lock.
+func (recorder *fastRecorder) nextBatch() []pendingRun {
+	bytes := 0
+	for index, entry := range recorder.pending {
+		if bytes += entry.size; index > 0 && (index == fastBatchRuns || bytes > fastBatchBytes) {
+			return recorder.pending[:index]
+		}
+	}
+	return recorder.pending
 }
 
 // write stores runs in order and reports how many it is done with, and false

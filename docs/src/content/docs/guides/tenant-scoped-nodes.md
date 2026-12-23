@@ -84,9 +84,9 @@ reference](/operate/configuration-reference/).
 ## Where tenant IDs come from
 
 A tenant ID is the ID of a tenant row. An operator creates one with
-`POST /api/v1/tenants`, and the response's `id` is what a grant names. With
-authentication off, which is the default, the deployment has a single tenant
-named `default` and every caller resolves to it.
+`POST /api/v1/tenants`, and the response's `id` is what a grant names. The owner
+of a new server is in the tenant `default`, and on a server that asks nobody to
+sign in every caller resolves to it.
 
 ## What a tenant sees
 
@@ -273,8 +273,8 @@ that failed open would be switched off by a settings outage.
 ## Verification recipe
 
 Scope an installed pack to a tenant other than the caller's and confirm the
-catalogue and a run both refuse it. With a scratch install (auth off), the caller
-resolves to `default`:
+catalogue and a run both refuse it. On a scratch install started with
+`KILASFLOW_AUTH_ENABLED=false`, the caller resolves to `default`:
 
 ```sh
 # Baseline: the type is visible to the default tenant.

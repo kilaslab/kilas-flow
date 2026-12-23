@@ -153,9 +153,8 @@ Without the same `KILASFLOW_ENCRYPTION_KEY`, a restored installation starts
 and no saved credential opens. Without the same `KILASFLOW_AUTH_SIGNING_KEY`,
 `KILASFLOW_EMBED_SIGNING_KEY` and `KILASFLOW_NOTIFICATIONS_SIGNING_KEY`, users
 sign in again, embed tokens already handed out are refused and receivers
-refuse the notifications' signatures. With the key of the sign-in missing
-altogether the server does not start; with one of the other two missing, that
-feature is off. Keep them where you keep secrets, not
+refuse the notifications' signatures. The first of them is optional; with one of
+the other two missing, that feature is off. Keep them where you keep secrets, not
 beside the dump: the two together are every credential in the clear.
 
 ## Upgrading
@@ -233,7 +232,7 @@ this section is the part of it that asks something of you.
    There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 58 but this build of kilasflow knows
+   `database is at schema version 59 but this build of kilasflow knows
    migrations only up to 38`.
 4. Go through "Running the server" in the checklist below before you start
    0.2.0, above all if you set `server.public_url` or
@@ -245,8 +244,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds twenty, `000039` to
-`000058`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds twenty-one, `000039` to
+`000059`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -270,6 +269,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
 | `000057_usage_day_shares` | Adds `usage_day_shares`, where runs of one tenant that end at the same moment meter themselves without waiting for each other. On SQLite it stays empty. |
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
+| `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one with accounts, or with an API key that has signed a request in, asks for a sign-in; any other that has been used keeps running [without one](#a-server-that-ran-without-a-sign-in) until it has an owner. |
 
 What the repository does with them:
 
@@ -293,6 +293,54 @@ What the repository does with them:
 - **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
   command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
   taken before the upgrade and start the 0.1.0 image.
+
+### A server that ran without a sign-in
+
+0.1.0 asked for a sign-in only with `auth.enabled: true`. If you never set that,
+nor the first account in the settings, anyone who can reach the port can use and change everything, and 0.2.0 leaves that
+as it is, so the upgrade locks nobody out. The dashboard shows an invitation, and
+the log prints a link at every start:
+
+```sh
+docker compose logs kilasflow | grep 'setup#'
+```
+
+Open it, put your server's address in place of `localhost` if you are on another
+computer, and create the owner account. It takes effect at once:
+
+- The dashboard and the API ask for a sign-in or an API key. **Scripts and apps
+  that call the API without a key stop working**, so make them one first, under
+  **Settings**, **API keys**. A key made before the change works after it.
+- API keys and endpoint keys that exist already keep working. Revoke the ones you
+  don't recognize, and look through the active workflows: until now anybody could
+  make one.
+- Webhooks, API endpoints, forms and chats of active workflows answer as before,
+  and so do embed tokens.
+- Everything you built is in the owner's workspace.
+
+If something in front of KilasFlow already decides who gets in, and you want to
+keep it that way, set `KILASFLOW_AUTH_ENABLED=false`. The invitation then goes
+away.
+
+The new `compose.yaml` publishes the port as the old one did unless `.env` says
+`KILASFLOW_HOST_ADDRESS`. Set it to `127.0.0.1` if only that computer, or a proxy on
+it, has to reach KilasFlow.
+
+### A server that asked for a sign-in
+
+It goes on asking, with the same accounts, passwords, sessions and keys, also if
+`auth.enabled: true` gets lost in the upgrade. 0.2.0 takes a database of 0.1.0
+that has an account, or an API key that has signed a request in, for a server
+with a sign-in, and the log says so at every start:
+
+```text
+this server asks for a sign-in, because it has accounts or keys in use
+```
+
+That includes a server where sign-in was tried once and switched off again by
+removing the setting. To keep one of those open, set
+`KILASFLOW_AUTH_ENABLED=false`, which always wins. If nobody remembers the
+password, `kilasflow -reset-password you@example.com` sets a new one.
 
 ### Runs during the upgrade
 
@@ -326,6 +374,17 @@ changelog section that has the full entry.
 
 **Running the server**
 
+- [ ] **Create the owner account if your server runs without a sign-in.** It keeps
+  working as it did until you do; [the steps](#a-server-that-ran-without-a-sign-in)
+  are above. A server with accounts [asks for a sign-in](#a-server-that-asked-for-a-sign-in),
+  even where 0.1.0 had the setting switched off by leaving it out:
+  `KILASFLOW_AUTH_ENABLED=false` keeps it open. With `auth.enabled: true` nothing
+  changes, except that the session signing key is now optional and
+  `auth.cookie_insecure` no longer needed over plain HTTP. A server you install
+  **new** asks for the owner on its first visit: scripts that start one and call its API without a key need
+  `KILASFLOW_AUTH_ENABLED=false`, or an operator key and
+  `KILASFLOW_AUTH_ENABLED=true`.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **`server.public_url` must be an absolute `http` or `https` URL** when it
   is set. The server refuses to start on a value such as `flows.example.com`:
   write `https://flows.example.com`.
@@ -374,8 +433,10 @@ changelog section that has the full entry.
   or set `0` to close them after each run. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **Expressions have limits.** 10 million evaluation steps, 16 MiB from
   `repeat`, `padStart` and `padEnd`, 32 levels of nested template literals,
-  and a `JSON.stringify` indent clamped to ten. A workflow past the step or
-  size limits now fails its node with a message saying so; nothing to
+  and a `JSON.stringify` indent clamped to ten. One expression is at most
+  128 KiB of text and 1,000 levels deep; the text around it is not limited. A
+  workflow past the step or size limits fails its node with a message saying so,
+  and one with a longer expression is refused where it is checked; nothing to
   configure.
   ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
 
@@ -431,6 +492,13 @@ changelog section that has the full entry.
   `[[{"json":…}]]` shape, or an empty body, now finds its payload under
   `body`: read `$json.body` after the Wait.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A Data table write with automatic mapping fails when nothing matches.** An
+  insert, update or upsert whose item has fields, none of them a column of the
+  table, wrote a row of empty cells in 0.1.0 and the run succeeded. The step now
+  fails and names the fields. Rename them to match the columns, or map the
+  columns yourself; to go on with the other items, turn on Continue on fail. An
+  item with no fields at all still inserts an empty row.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **The Google Drive Trigger's File Created and File Updated no longer fire for
   folders.** A workflow that waits for a folder stops starting: set its event to
   Folder Created or Folder Updated and publish it again.
@@ -449,6 +517,34 @@ changelog section that has the full entry.
   Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
   `from.value`): rewrite expressions written for the latter.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **Polling triggers follow their Poll Times.** Set to Every Day, Every Week,
+  Every Month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
+  RSS triggers polled every minute in 0.1.0. They now [poll at the times they
+  say](/concepts/webhooks/#triggers-that-look-for-something-new), in the workflow's
+  time zone. To keep the old pace, choose *Every Minute*. *Every X* without a unit
+  is hours, as in n8n, where it was minutes. A time that cannot run is refused at
+  the next activation; a workflow that is already active with one keeps polling,
+  and the log names it.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **The Gmail Trigger's filters hold for every poll.** After its first poll it
+  used to let every new message through, whatever its search, sender, label or read
+  status said. Such a workflow starts fewer runs now.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **Dates compare in expressions.** `{{ $now > $today }}` and every other `<`,
+  `>`, `<=` or `>=` between two dates was false, so an IF built on one always took
+  the same branch. It now takes the one it describes. Reread such conditions, above
+  all where you worked around it. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **An HTTP Request fails on a response past the size limit.** A response over
+  [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes)
+  (8 MiB) was cut there and passed on with `truncated: true`. Raise the setting
+  where larger answers are expected. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Wait set to continue on an error pauses once for all its items.** It
+  paused for each item in turn. To wait for each one, put it in a Loop Over Items
+  with a batch size of 1. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Send Email node with an operation it does not have is refused at
+  activation.** That is one imported from n8n's *Send and Wait for Response*, which
+  0.1.0 took for a plain send. Import it again, and it asks and waits; that needs
+  `server.public_url`. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **A whole number read from a database is a number.** An integer column of
   PostgreSQL, MySQL or SQLite and a data table's `id` used to act as text or as
   nothing in an expression: `{{ $json.id > 0 }}` was false and

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -329,7 +330,11 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 		if ctx.Err() != nil {
 			return
 		}
-		updates, err := pollers.fetch(ctx, binding, bot, offset)
+		var updates []map[string]any
+		err := panics.Catch(logger, "polling Telegram", func() (err error) {
+			updates, err = pollers.fetch(ctx, binding, bot, offset)
+			return err
+		})
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -357,18 +362,23 @@ func (pollers *TelegramPollers) loop(ctx context.Context, binding repository.Web
 				// is what stops it arriving twice.
 				offset = int(id) + 1
 			}
-			payload, err := json.Marshal(update)
-			if err != nil {
-				continue
-			}
-			if !pollers.accepts(binding, update) {
-				continue
-			}
-			if _, err := pollers.runner.QueueWebhook(ctx, binding, payload); err != nil && ctx.Err() == nil {
+			// An update that panics is behind the offset by now, and dropped:
+			// fetched again it would do the same.
+			if err := panics.Catch(logger, "a polled update", func() error { return pollers.deliver(ctx, binding, update) }); err != nil && ctx.Err() == nil {
 				logger.Warn("a polled update could not be queued", "error", err)
 			}
 		}
 	}
+}
+
+// deliver queues a run for one update, unless the trigger filters it out.
+func (pollers *TelegramPollers) deliver(ctx context.Context, binding repository.WebhookBinding, update map[string]any) error {
+	payload, err := json.Marshal(update)
+	if err != nil || !pollers.accepts(binding, update) {
+		return nil
+	}
+	_, err = pollers.runner.QueueWebhook(ctx, binding, payload)
+	return err
 }
 
 // accepts applies the same restriction filters the HTTP boundary applies, so

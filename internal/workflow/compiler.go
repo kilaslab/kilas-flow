@@ -100,6 +100,12 @@ type NodeDefinition struct {
 	AcceptsCredential func(parameters map[string]any, credentialType string) bool
 	ExecutorID        string
 	Validate          ConfigValidator
+	// ValidateNew checks what a version must satisfy to be let in and what a
+	// version already in is not held to: Compile and CompileUnpinned run it
+	// after Validate, CompileAdmitted does not. It is where a refusal goes that
+	// did not exist when some active workflow was activated, and that the node
+	// can still run without.
+	ValidateNew ConfigValidator
 	// ParameterLabel names a place in a node's stored parameters the way the
 	// editor labels it — `Fields to Set → x` for the stored path
 	// `assignments`, `assignments`, 0, `value` — or "" when it cannot. The
@@ -309,15 +315,16 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 // dequeues) and the retry of a production run. It honours pinData exactly as
 // Compile does; CompileAdmittedUnpinned is its counterpart for CompileUnpinned.
 //
-// It differs from Compile in one rule only: a required parameter is missing
-// when it is absent or null, not when it is blank. That was the whole rule
-// before blank text, an empty locator or an empty list counted as missing,
-// and every version activated before then was checked by it. Holding such a
-// version to the stricter rule at run time would stop an active workflow on
-// its next webhook or schedule over a blank field on a branch that may never
-// run, with nobody at the editor to read why. A blank field the node cannot
-// run with still fails, as it always did: in the node's own validator, which
-// Compile also runs, or in the run itself.
+// It differs from Compile in two ways. It leaves out a definition's
+// ValidateNew, and a required parameter is missing when it is absent or null,
+// not when it is blank. Absent or null was the whole rule before blank text,
+// an empty locator or an empty list counted as missing, and every version
+// activated before then was checked by it. Holding such a version to the
+// stricter rule at run time would stop an active workflow on its next webhook
+// or schedule over a blank field on a branch that may never run, with nobody
+// at the editor to read why. A blank field the node cannot run with still
+// fails, as it always did: in the node's own validator, which Compile also
+// runs, or in the run itself.
 func CompileAdmitted(document Document, catalog Catalog) (IR, error) {
 	return compile(document, catalog, absentIsMissing)
 }
@@ -456,6 +463,9 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		var invalid error
 		if definition.Validate != nil {
 			invalid = definition.Validate(node)
+		}
+		if invalid == nil && rule == blankIsMissing && definition.ValidateNew != nil {
+			invalid = definition.ValidateNew(node)
 		}
 		restated := restatedRequirement(invalid, missing)
 		for _, key := range missing {
@@ -644,11 +654,18 @@ func validateChatTriggerUniqueness(ir IR, issues *ValidationErrors) {
 
 func validateExecutableTopology(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	incoming := make(map[string]map[string]int, len(ir.Nodes))
+	attaches := make(map[string]bool)
+	sendsItems := make(map[string]bool)
 	for _, edge := range ir.Edges {
 		if incoming[edge.Target.NodeID] == nil {
 			incoming[edge.Target.NodeID] = make(map[string]int)
 		}
 		incoming[edge.Target.NodeID][edge.Target.Port]++
+		if edge.Kind == ConnectionMain {
+			sendsItems[edge.Source.NodeID] = true
+		} else {
+			attaches[edge.Source.NodeID] = true
+		}
 	}
 
 	roots := 0
@@ -675,6 +692,12 @@ func validateExecutableTopology(ir IR, stranded map[string]bool, issues *Validat
 		// A disabled node no root reaches never runs, so the input it would
 		// need in order to run is not a reason to refuse the workflow.
 		if stranded[node.ID] {
+			continue
+		}
+		// A node that can be a step or an attachment, such as Embeddings, is
+		// an attachment when it is wired only as one: it configures the node
+		// it is connected to and takes no items.
+		if attaches[node.ID] && !sendsItems[node.ID] && producesItems(node.Definition.Outputs) {
 			continue
 		}
 		for _, port := range node.Definition.Inputs {

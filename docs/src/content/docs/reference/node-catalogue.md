@@ -11,7 +11,7 @@ sidebar:
 
 A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
-The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
+The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
 ## Index
 
@@ -1308,7 +1308,7 @@ Parameters:
 | `mailbox` | string | no | `INBOX` |  |
 | `postProcessAction` | options | no | `read` | What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll. Options: `read`, `nothing`. |
 | `format` | options | no | `simple` | Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded. Options: `simple`, `raw`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.emailSend
 
@@ -1971,7 +1971,7 @@ Parameters:
 | `filters` | collection | no | — |  |
 | `q` | string | no | — |  |
 | `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleAnalytics
 
@@ -2218,7 +2218,7 @@ Parameters:
 | `triggerOn` | options | yes | `eventCreated` |  Options: `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted`, `eventUpdated`. |
 | `options` | collection | no | — |  |
 | `options.matchTerm` | string | no | — | Only events whose text contains this. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleDocs
 
@@ -2341,7 +2341,7 @@ Parameters:
 | `folderToWatch` | string | no | — |  |
 | `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
 | `options` | collection | no | — | fileType: a MIME type to watch, or all. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleGemini
 
@@ -2514,7 +2514,7 @@ Parameters:
 | `options.dataLocationOnSheet` | fixedCollection | no | — |  |
 | `options.valueRender` | options | no | `UNFORMATTED_VALUE` |  Options: `UNFORMATTED_VALUE`, `FORMATTED_VALUE`, `FORMULA`. |
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleTasks
 
@@ -4216,7 +4216,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `feedUrl` | string | yes | `https://blog.n8n.io/rss/` | The feed to poll. Supports expressions. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.schedule
 

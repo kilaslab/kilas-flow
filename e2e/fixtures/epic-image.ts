@@ -173,6 +173,7 @@ export function imageHost(config: CapstoneConfig): ImageHost {
 		// closes egress (an empty list means no restriction at all).
 		const allowedHosts = o.allowedHosts ?? privateEndpoints.map((entry) => entry.split(':')[0]);
 		const env: Record<string, string> = {
+			KILASFLOW_AUTH_ENABLED: 'false',
 			KILASFLOW_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
 			KILASFLOW_EMBED_SIGNING_KEY: randomBytes(32).toString('base64'),
 			KILASFLOW_OUTBOUND_ALLOWED_HOSTS: allowedHosts.length > 0 ? allowedHosts.join(',') : 'capstone.invalid'

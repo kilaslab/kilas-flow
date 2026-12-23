@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -781,5 +782,27 @@ func TestACallerCanReadATargetsInputsAndTellALookupFailureFromAFailedRun(t *test
 	}
 	if errors.As(lookupErr, &failed) || !errors.Is(lookupErr, repository.ErrNotFound) {
 		t.Errorf("an inactive target = %v, want a not-found and no failed run", lookupErr)
+	}
+}
+
+// A child whose output has no JSON form ends as failed, with its lease given
+// back. Left running, it would be claimed when the lease runs out and do
+// everything a second time.
+func TestASubWorkflowWhoseOutputCannotBeStoredEnds(t *testing.T) {
+	setup := newCompositionWith(t, map[string]engine.ExecutorFunc{
+		"test.nan": func(context.Context, workflow.IRNode, workflow.NodeInput, engine.Request) (workflow.NodeOutput, error) {
+			return workflow.NodeOutput{{{JSON: map[string]any{"ratio": math.NaN()}}}}, nil
+		},
+	})
+	document := subworkflow("Child", "")
+	document.Nodes[1] = workflow.Node{ID: "set", Name: "NaN", Type: "test.nan", TypeVersion: workflow.V(1)}
+	child := setup.activate(t, setup.tenant, document)
+	record := setup.runManual(t, setup.activate(t, setup.tenant, caller("Parent", child, nil)), `{}`)
+	page, err := setup.executions.List(context.Background(), setup.tenant, repository.ExecutionFilter{WorkflowID: child})
+	if err != nil || len(page.Records) != 1 {
+		t.Fatalf("List() = %d runs, %v, want one", len(page.Records), err)
+	}
+	if called := page.Records[0]; record.Status != execution.StatusFailed || called.Status != execution.StatusFailed || called.FinishedAt == nil {
+		t.Errorf("the caller is %s, the child %s", record.Status, called.Status)
 	}
 }

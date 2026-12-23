@@ -19,8 +19,9 @@ docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
 The first build downloads its base images, so give it a few minutes. When it is
-done, open **http://localhost:8080/app/workflows**. The editor is there, and it
-asks for no sign-in yet.
+done, open **http://localhost:8080** and create the owner account: an email
+address and a password of at least 8 characters. That signs you in, and from then
+on the server asks everybody to sign in.
 
 Go on to [Your first workflow](/start/first-workflow/). The rest of this page is
 for later.
@@ -45,36 +46,59 @@ set `KILASFLOW_HOST_PORT` in `.env` and run the last command again.
 Use both `-f` flags every time you start this stack. `compose.yaml` alone never
 builds.
 
-## Turning authentication on
+## On a server
 
-A fresh install trusts everyone who can reach it, and Docker opens port 8080 to
-your whole network. That is fine for a first look on a network you trust. Before
-anyone else can reach the server, add an account and a signing key to `.env`,
-with your own email and password:
+The settings you copied publish KilasFlow on `127.0.0.1`, so only the computer it
+runs on can open it. To let people in, put a proxy with HTTPS in front of it, such
+as Caddy, nginx or Traefik, and tell KilasFlow the address they use:
 
 ```sh
-cat >> .env <<EOF
-KILASFLOW_AUTH_ENABLED=true
-KILASFLOW_AUTH_SIGNING_KEY=$(openssl rand -base64 32)
-KILASFLOW_AUTH_BOOTSTRAP_EMAIL=you@example.com
-KILASFLOW_BOOTSTRAP_PASSWORD=a-real-password
-# Only on your own machine, over plain http://localhost:
-KILASFLOW_AUTH_COOKIE_INSECURE=true
-EOF
+echo 'KILASFLOW_SERVER_PUBLIC_URL=https://flows.example.com' >> .env
 ```
 
-The last line lets the browser stay signed in without HTTPS. Leave it out on a
-server others can reach.
+Then run the `docker compose` command from the top of this page again. Do this
+before you point the proxy at KilasFlow: with a public address, whoever creates the
+owner account has to have the server's setup code.
 
-Then run the `docker compose` command from the top of this page again. The log
-says `created the first account`, and the editor asks you to sign in.
+On a network you trust you can do without a proxy. Set
+`KILASFLOW_HOST_ADDRESS=0.0.0.0` in `.env`, and other computers reach port 8080
+directly. Passwords then travel over that network unencrypted.
 
-- **The account is made once**, on an install that has none. Take the password
-  out of `.env` after your first sign-in.
-- **Without a signing key the server refuses to start**, so you cannot lock
-  yourself out by forgetting it.
+### The setup code
 
-[Security](/operate/security/) covers the rest.
+A new server that others can reach asks for a one-time code when you create the
+owner account, and so does one that has waited for you longer than an hour. The
+server prints a link that has it filled in:
+
+```sh
+docker compose logs kilasflow | grep 'setup#'
+```
+
+If the link says `localhost` and you are on another computer, put the server's
+address in its place. The code is gone once there is an owner.
+
+### Without a browser
+
+The server's own program creates the owner too. It asks for the password:
+
+```sh
+docker compose exec kilasflow /app/kilasflow -create-owner you@example.com
+```
+
+For a setup made by a script, set `KILASFLOW_AUTH_BOOTSTRAP_EMAIL` and
+`KILASFLOW_BOOTSTRAP_PASSWORD` in `.env` before the first start instead. They do
+nothing once the server has an account, so take the password out again.
+
+### A lost password
+
+Whoever runs the server can set a new one:
+
+```sh
+docker compose exec kilasflow /app/kilasflow -reset-password you@example.com
+```
+
+[Security](/operate/security/) covers what else to look at before you let others
+in.
 
 ## Running a release
 
@@ -147,6 +171,10 @@ docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
   tar czf /backup/kilasflow-data.tar.gz -C /data .
 ```
 
+If your server never asked for a sign-in, it goes on without one after the
+upgrade and invites you to [create the owner
+account](/operate/upgrades/#a-server-that-ran-without-a-sign-in).
+
 Then get the new code and build it:
 
 ```sh
@@ -181,10 +209,11 @@ make build-all   # the editor and the server, as one binary
 ```
 
 The binary runs with no configuration. It writes `./data/kilasflow.db` and
-serves the editor on http://localhost:8080/app/workflows.
+serves the editor on http://localhost:8080.
 
 To change the code, run `make dev` instead. It reloads both halves as you edit.
-Open **http://localhost:5173/app/workflows**, the Vite port, and not 8080. If
+Open **http://localhost:5173**, the Vite port, and not 8080. With a new database,
+open the setup link from the terminal first, which creates your account. If
 5173 is taken, use `make dev KILASFLOW_WEB_PORT=5180`. To try a hosted chat that
 allows only some origins, start it with
 `KILASFLOW_SERVER_PUBLIC_URL=http://localhost:5173 make dev`, because the proxy
@@ -196,7 +225,9 @@ A first start prints a few warnings. None of these means that something broke:
 
 | Warning | What it means |
 | --- | --- |
-| `the API is unauthenticated` | Anyone who can reach the port can do anything. See [Turning authentication on](#turning-authentication-on). |
+| `this server has no owner yet` | Open the link beside it, or just open the server in a browser, and [create the owner account](#start-it-with-docker). |
+| `this server asks nobody to sign in` | It ran without a sign-in before you upgraded it, and still does. [Create the owner account](/operate/upgrades/#a-server-that-ran-without-a-sign-in). |
+| `the API is unauthenticated` | `KILASFLOW_AUTH_ENABLED` is `false`, so anyone who can reach the port can do anything. |
 | `embed signing key is not set` | The editor cannot be embedded in another app yet. The [Embed quickstart](/guides/embed-quickstart/) sets it. |
 | `credential encryption key is not set` | You skipped the `printf` line above. Workflows cannot store passwords or API keys until it is set. |
 | `configuration key matches nothing and was ignored` | A name in `.env` that the server doesn't know, usually a typing mistake. `v0.1.0` also says it about `KILASFLOW_IMAGE` and `KILASFLOW_HOST_PORT`, which are for Docker Compose. That is harmless. |

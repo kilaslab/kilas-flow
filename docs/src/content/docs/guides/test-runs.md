@@ -40,6 +40,26 @@ calls at activation. The built-in HTTP Request node does not send them either:
 it calls any URL a workflow names, and a third party has no use for your
 execution ids.
 
+## Reading the run that calls you
+
+The run in `X-KilasFlow-Execution-Id` is in the history before its first pack
+request leaves, so your API can read it with the tenant's key while the request
+waits. `GET /api/v1/executions/{id}` answers with status `running` and, in
+`input`, what the run started on: the event's `payload`, a tool call's `input`
+and `context`, a webhook's body. That is how a node can act on "this
+conversation" without the author mapping an id into it. It holds for a workflow
+that keeps no run data too: its run is removed only after it ended.
+
+- **A sub-workflow's run is a run of its own.** Its `input` is the items it was
+  given. `parentExecutionId` names the run that called it; a run started in the
+  background has `actorKind: "workflow"` instead, and `actorId` is that run.
+  Follow either upward to the run that has the context.
+- **A fast API Endpoint is the exception.** With
+  [Execution set to Fast](/concepts/api-endpoints/#durable-or-fast), a run is written after it
+  ended, so a pack request it makes names a run that cannot be read yet.
+- Read it as data. Anyone who may run the workflow by hand chooses its input, so
+  check that an id you find there belongs to the tenant whose key called you.
+
 ## Marking a run as a test
 
 A run is a test run when whoever queued it said so. Nothing marks a run as a
@@ -53,7 +73,7 @@ turned test mode on, because people also use Execute to do real work once.
   `POST /api/v1/workflows/{id}/run-draft`.
 - **Embedded editor:** mint the session with `testRuns: true` and every run it
   queues is a test run: Execute, Execute step, Chat and a retry of a real run.
-  The toolbar says "Test run" and has no switch for it. The server holds the
+  The toolbar says "Test mode" and has no switch for it. The server holds the
   session to it, so a changed frame cannot get around it. Runs that triggers
   start are not affected: an active workflow does its real work.
 - **Host SDK:** `runWorkflow(id, input, { test: true })` or

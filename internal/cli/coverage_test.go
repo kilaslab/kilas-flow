@@ -15,8 +15,11 @@ import (
 // or an entry here, so an agent never finds a feature only the escape hatch
 // reaches without someone having decided that.
 var operationsWithoutAVerb = map[string]string{
-	"login":  "signs a browser in with a cookie; the CLI authenticates with a key, which `auth login` stores",
-	"logout": "clears that cookie; `auth logout` removes the stored key",
+	"login":     "signs a browser in with a cookie; the CLI authenticates with a key, which `auth login` stores",
+	"logout":    "clears that cookie; `auth logout` removes the stored key",
+	"get-setup": "asks whether a person at a browser should be shown the page that creates the owner",
+	"create-owner": "signs that person in with a cookie; on the server's own machine " +
+		"`kilasflow -create-owner` does it without one",
 	"start-credential-oauth": "answers an address and a cookie, and the provider's answer is accepted only from the " +
 		"browser holding the cookie, so an address obtained here fails for whoever opens it",
 	"create-stream-ticket": "a credential for a browser's EventSource, which cannot send a header; " +

@@ -10,8 +10,9 @@ KilasFlow, that person may be a customer of your customer. So KilasFlow limits
 what a workflow can reach: the addresses it calls, the databases it opens, the
 code it runs, the files it stores and the requests it accepts.
 
-Some things are left to you. The first is sign-in: it is off by default, and
-until you turn it on, everyone who can reach the server is its administrator.
+Some things are left to you. A server that ran without a sign-in before 0.2.0 still
+does after an upgrade, and everyone who can reach it is its administrator until you
+create its owner account.
 Read [What is *not* defended](#what-is-not-defended) before you let others in.
 
 ## Outbound HTTP
@@ -118,8 +119,8 @@ parent domain.
 | Request timeout | 30 s | `outbound.timeout` |
 
 A configured value of `0` means "keep the default", not "unbounded". An
-over-limit response body is truncated at the limit and reported as truncated,
-rather than read into memory.
+over-limit response body is never read into memory whole. The HTTP Request node
+fails with an error that names the limit; it passes no part of the answer on.
 
 Tenant-authored egress never goes through a proxy, even when `HTTP_PROXY` or
 `HTTPS_PROXY` is set in the process environment. A proxy would receive the
@@ -636,10 +637,11 @@ render sandboxed](/concepts/webhooks/#responses-render-sandboxed).
 
 These are as important as the list above.
 
-**Authentication is off by default.** With `auth.enabled` unset, nothing under
-`/api/v1` requires a credential. Reaching the port is equivalent to being an
-administrator, and the server logs that on every boot. See
-[tenancy and the embed boundary](/concepts/tenancy-and-embedding/).
+**A server can still run without a sign-in**: one that did so before 0.2.0, until it
+has an owner, and any with `auth.enabled: false`. Reaching the port is then
+equivalent to being an administrator, and the server logs that on every boot. A new
+server asks its first visitor to create the owner. See
+[who can use the server](/operate/security/#who-can-use-the-server).
 
 **Most of the API has no rate limit.** What starts work does: by default a tenant
 may start 120 manual runs, receive 600 webhook deliveries and publish 600 events a

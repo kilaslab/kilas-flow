@@ -410,7 +410,7 @@ request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
 | Secret | | The secret you share with the caller. |
 | Signature Header | `X-Signature` | Where the caller puts the signature. |
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
-| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
+| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone: then a captured request can be sent again. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
 | Signed Content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
 

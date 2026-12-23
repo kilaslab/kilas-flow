@@ -33,135 +33,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Added
-
-- The Send Email node can ask a question by mail and wait for the answer
-  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
-  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
-  Email node set to that operation imports onto it and exports back.
-
-### Changed
-
-- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
-  for its whole input also when the node's *On Error* setting is to continue.
-  With that setting it paused for each item in turn: three items meant three
-  waits, or three messages that each wanted an answer.
-- **Poll times that cannot run are refused.** A workflow whose polling trigger
-  has an unknown mode, an hour of 25 or a cron expression that never fires no
-  longer activates or runs by hand, and the message names the rule. A workflow
-  that is already active with such a rule goes on polling, as often as before if
-  it has no valid rule, and the server log names it.
-- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
-  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
-  as in n8n; it was every minute, or that many minutes.
-- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
-  up to 4 hours, or at its next poll time if that is sooner. The first poll after
-  activation starts at 1 minute and never waits more than 15.
-- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
-- An expression holds at most 128 KiB of text and nests at most 1,000 levels deep.
-  A longer or deeper one is refused where the workflow is checked.
-- The HTTP Request node fails when a response is larger than
-  `outbound.max_response_bytes` (8 MiB by default), and the error names the
-  setting. It passed on the first part, marked only by a `truncated` field, and a
-  JSON list that was cut arrived as text.
-- A new HMAC Signature credential created over the API, the CLI or MCP takes the
-  form's defaults for the fields it leaves out, the timestamp header included, and
-  refuses an algorithm it does not know. Without the header the signature covers
-  the body alone and a captured request could be sent again. Send
-  `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
-  exist stay as they are.
-
-### Fixed
-
-- An n8n node with an operation KilasFlow does not have no longer imports as
-  another one. It is blocking in the report and cannot be activated. n8n's Send
-  Email node set to *Send and Wait for Response* imported as a plain send, with
-  nothing in the report. Such a node failed on every run because it had no
-  message to send, or, when a text or HTML body from an earlier setting was
-  still in it, mailed that and carried on without waiting for an answer. A Send
-  Email node already stored with an operation it does not have is refused at
-  activation.
-- An n8n node that KilasFlow has no equivalent for, and that was switched off in
-  n8n, stays switched off and no longer keeps the workflow from activating.
-- A mail that the server accepted counts as sent even if the server then closes
-  the connection without a goodbye. The Send Email node failed there, so a retry
-  sent the mail again.
-- Send Email accepts recipients with a name, such as
-  `"Doe, Jane" <jane@example.com>`.
-- Expressions in the options of n8n's Send Email node, such as CC, import as
-  expressions instead of plain text.
-- A form's dropdown choice that is an expression is no longer empty in an export
-  to n8n.
-- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
-  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
-  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
-  of several poll times. They now follow all of them, in the workflow's timezone
-  or the server's default. The first look still comes right after activation, so
-  what arrives before the first poll time is not missed. The editor shows Poll
-  Times as a form; it showed an empty group.
-- **New poll times take effect when you publish them**, also when a poll is
-  running at that moment. Before, a trigger that polled once in two hours kept to
-  the poll it had planned.
-- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
-  for some weeks, and less for some calendars. A trigger that asked further back
-  started over and reported nothing. It now reads the calendar itself and reports
-  every event created or updated since its last poll, and the cancelled ones that
-  Google still returns. A single cancelled date of a repeating event starts one
-  run, not two.
-- **A poll that finds many items emits all of them.** The RSS trigger lost every
-  new entry past the 20th in one poll, the Gmail trigger every message past the
-  first 100 changes, or past the newest 25 after a long pause. The rest now
-  follow a minute later. An RSS feed with more than 200 entries no longer emits
-  its old ones over and over.
-- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
-  read status counted for the first poll only; after it, any new mail started a
-  run. A search with a quote left open no longer swallows the filters after it.
-- **The RSS trigger starts over when its feed URL changes**, instead of starting
-  runs for what the other feed already holds. The first entry of a feed that was
-  empty at activation now starts one.
-- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
-  runs at 14:00, n8n's default, instead of midnight.
-- Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
-  always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
-  built on one took the wrong branch. They now compare by instant and subtract
-  to milliseconds. `==` between two dates still asks whether they are the same
-  instant, and `$now` stays the same instant for all of a node's fields.
-- The Sort node, and Summarize's Min and Max, put date values in time order
-  when they have different offsets or fractions of a second.
-- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
-  the workflow's time zone, else in `execution.default_timezone`, as the run
-  did. It always answered in UTC.
-- `$execution.test` is there in JavaScript code (Code, Code Tool, Sort by code),
-  as in an expression. It was undefined, so a script that checked it called real
-  services in a test run.
-- A bug that made a node panic no longer stops the whole server, and the runs
-  of everybody else with it. The node fails with "the node stopped because of a
-  bug in KilasFlow", Continue on Error and the error workflow work as for any
-  other failure, and the details are in the server's log only. Such a node is
-  not tried again, even with Retry on Fail, since it may have sent something
-  already. A trigger that panics while it is polled fails that poll alone.
-- A sub-workflow whose output cannot be stored ends as failed. Its run stayed
-  "running" and was started again when its lease ran out.
-- An MCP client is no longer told the text of a panic in a tool.
-- A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
-  "neither a list of items nor a list per port". A module that prints a bare list
-  still works.
-- A WebAssembly pack in `item` mode, the default, runs for every input item. The
-  second item stopped the server.
-- A WebAssembly pack says which input item each of its output items came from, so
-  `$('Node').item` works after it. A pack in `batch` mode runs as one call also
-  when it continues on error.
-- An **Embeddings** node (OpenAI, OpenRouter, Gemini or a local Ollama) that is
-  only attached to a vector store no longer has to be fed items. A store built
-  in the editor was refused with "requires an incoming main connection"; an
-  imported one worked.
-- A field that is only a date, such as `{{ $now }}`, is written without quotation
-  marks: in Edit Fields (Set) as a string, in a message, a query parameter, a CSV
-  or an Excel file.
-- Importing an n8n Gemini or Mistral chat model, Gemini embeddings or the Google
-  Gemini node names the credential the node here takes. It named one that the node
-  refuses.
-
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
@@ -169,6 +40,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+- A server that ran without a sign-in still does, and now invites you to create its owner account.
+- A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
+- A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
@@ -184,8 +58,15 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
 - A webhook whose nodes put nothing out no longer answers with its own request.
+- A Data table write with automatic mapping fails when no field matches a column.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
+- The Gmail Trigger's filters hold for every poll, no longer only for the first.
+- Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
+- Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
+- A Wait that continues on an error pauses once for all its items, not for each.
+- A Send Email node with an operation it does not have is refused at activation.
 - `--skills-used` is accepted only by verbs that write to the server.
 - `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
@@ -196,6 +77,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
 - **Choose the model per item.** Put the new **Model Selector** node between
   several chat models and an agent or a chain, and its rules decide which model
   answers each item: a cheap one for short questions, a strong one for the rest.
@@ -2109,6 +1994,62 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
+- **Poll times that cannot run are refused.** A workflow whose polling trigger
+  has an unknown mode, an hour of 25 or a cron expression that never fires no
+  longer activates or runs by hand, and the message names the rule. A workflow
+  that is already active with such a rule goes on polling, as often as before if
+  it has no valid rule, and the server log names it.
+- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
+  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
+  as in n8n; it was every minute, or that many minutes.
+- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
+  up to 4 hours, or at its next poll time if that is sooner. The first poll after
+  activation starts at 1 minute and never waits more than 15.
+- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
+- An expression holds at most 128 KiB of text and nests at most 1,000 levels deep.
+  A longer or deeper one is refused where the workflow is checked.
+- The HTTP Request node fails when a response is larger than
+  `outbound.max_response_bytes` (8 MiB by default), and the error names the
+  setting. It passed on the first part, marked only by a `truncated` field, and a
+  JSON list that was cut arrived as text.
+- A new HMAC Signature credential created over the API, the CLI or MCP takes the
+  form's defaults for the fields it leaves out, the timestamp header included, and
+  refuses an algorithm it does not know. Without the header the signature covers
+  the body alone and a captured request could be sent again. Send
+  `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
+  exist stay as they are.
+- **A new server has an owner, and asks everybody to sign in.** The first visit
+  creates the owner account with an email address and a password, and until then the
+  server answers its health and that page alone. There is no setting to turn on and
+  no signing key to make. When anybody but the server's own computer can reach it,
+  creating the owner takes a one-time code from its log, as a link that fills it in.
+  `kilasflow -create-owner` does the same without a browser, and
+  `kilasflow -reset-password` is the way back in for an owner who lost the password.
+  See [Who can use the server](docs/src/content/docs/operate/security.md#who-can-use-the-server).
+  - **A server that ran without a sign-in keeps working as it did.** Its dashboard
+    invites you to create the owner account, which turns sign-in on. Clients that
+    call the API without a key need one from then on; webhooks, API endpoints, forms
+    and chats answer as before. The page says so before you press the button, and
+    [the upgrade guide](docs/src/content/docs/operate/upgrades.md#a-server-that-ran-without-a-sign-in)
+    has the steps.
+  - **A server that asked for a sign-in goes on asking** when `auth.enabled: true` is
+    missing after the upgrade: an account, or an API key that has signed a request
+    in, is enough. The log says so, and `auth.enabled: false` still opens it.
+  - `auth.enabled` takes `auto` (the default), `true` and `false`. The two old values
+    mean what they meant. A script that starts a new server and calls its API without
+    a key needs `KILASFLOW_AUTH_ENABLED=false`.
+  - Signing in works over plain HTTP without `auth.cookie_insecure`, and over HTTPS
+    still gets the protected cookie. `auth.signing_key_env` is optional.
+  - `.env.example` publishes a new Compose stack on `127.0.0.1`
+    (`KILASFLOW_HOST_ADDRESS`). A stack whose `.env` does not name it is published as
+    before.
+- **Workflows with much data take half the memory on PostgreSQL.** Finished runs
+  are saved together, and large ones all went out in one statement. It holds 2 MB
+  at a time now, which also lets a quarter more such runs through.
 - **On SQLite, reading no longer waits for writing.** Lists, pages and data table
   reads use connections of their own, in place of the one that every write queues
   for. With 32 callers reading and writing a data table at once, the list of runs
@@ -2637,6 +2578,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   toolbar's second one is gone there, and a session minted with `testRuns` shows
   a "Test run" label in place of a switch that could not be switched. The
   dashboard's editor keeps both.
+- **Searching the node picker finds a node by what it does.** The labels of a
+  node's operations count, and so does a query whose words are all there but not
+  side by side. A pack can add search words of its own with `aliases`.
 - **The embedded data table reads like a table, not a schema.** Columns have
   titles ("Full name", "Created") without their types, dates and yes or no follow
   the reader's language, and a UUID is cut to eight characters with the whole
@@ -2644,6 +2588,97 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- A custom node whose output panics as it is written no longer ends the server
+  from an endpoint or webhook that runs in the process that took the request:
+  its run fails, and the next one starts.
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
+- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
+  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
+  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
+  of several poll times. They now follow all of them, in the workflow's timezone
+  or the server's default. The first look still comes right after activation, so
+  what arrives before the first poll time is not missed. The editor shows Poll
+  Times as a form; it showed an empty group.
+- **New poll times take effect when you publish them**, also when a poll is
+  running at that moment. Before, a trigger that polled once in two hours kept to
+  the poll it had planned.
+- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
+  for some weeks, and less for some calendars. A trigger that asked further back
+  started over and reported nothing. It now reads the calendar itself and reports
+  every event created or updated since its last poll, and the cancelled ones that
+  Google still returns. A single cancelled date of a repeating event starts one
+  run, not two.
+- **A poll that finds many items emits all of them.** The RSS trigger lost every
+  new entry past the 20th in one poll, the Gmail trigger every message past the
+  first 100 changes, or past the newest 25 after a long pause. The rest now
+  follow a minute later. An RSS feed with more than 200 entries no longer emits
+  its old ones over and over.
+- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
+  read status counted for the first poll only; after it, any new mail started a
+  run. A search with a quote left open no longer swallows the filters after it.
+- **The RSS trigger starts over when its feed URL changes**, instead of starting
+  runs for what the other feed already holds. The first entry of a feed that was
+  empty at activation now starts one.
+- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
+  runs at 14:00, n8n's default, instead of midnight.
+- Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
+  always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
+  built on one took the wrong branch. They now compare by instant and subtract
+  to milliseconds. `==` between two dates still asks whether they are the same
+  instant, and `$now` stays the same instant for all of a node's fields.
+- The Sort node, and Summarize's Min and Max, put date values in time order
+  when they have different offsets or fractions of a second.
+- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
+  the workflow's time zone, else in `execution.default_timezone`, as the run
+  did. It always answered in UTC.
+- `$execution.test` is there in JavaScript code (Code, Code Tool, Sort by code),
+  as in an expression. It was undefined, so a script that checked it called real
+  services in a test run.
+- A bug that made a node panic no longer stops the whole server, and the runs
+  of everybody else with it. The node fails with "the node stopped because of a
+  bug in KilasFlow", Continue on Error and the error workflow work as for any
+  other failure, and the details are in the server's log only. Such a node is
+  not tried again, even with Retry on Fail, since it may have sent something
+  already. A trigger that panics while it is polled fails that poll alone.
+- A sub-workflow whose output cannot be stored ends as failed. Its run stayed
+  "running" and was started again when its lease ran out.
+- An MCP client is no longer told the text of a panic in a tool.
+- A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
+  "neither a list of items nor a list per port". A module that prints a bare list
+  still works.
+- A WebAssembly pack in `item` mode, the default, runs for every input item. The
+  second item stopped the server.
+- A WebAssembly pack says which input item each of its output items came from, so
+  `$('Node').item` works after it. A pack in `batch` mode runs as one call also
+  when it continues on error.
+- An **Embeddings** node (OpenAI, OpenRouter, Gemini or a local Ollama) that is
+  only attached to a vector store no longer has to be fed items. A store built
+  in the editor was refused with "requires an incoming main connection"; an
+  imported one worked.
+- A field that is only a date, such as `{{ $now }}`, is written without quotation
+  marks: in Edit Fields (Set) as a string, in a message, a query parameter, a CSV
+  or an Excel file.
+- Importing an n8n Gemini or Mistral chat model, Gemini embeddings or the Google
+  Gemini node names the credential the node here takes. It named one that the node
+  refuses.
 - **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
   refused as an empty prompt, so a chat could not talk to the agent.
   `examples/workflows/coding-agent-chat.json` is a chat with one.
@@ -3184,6 +3219,30 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   "true", "yes" and "1" included. It reads yes and no, and refuses other text.
 - An embedded editor no longer links a run to the dashboard's page of it, which
   its frame cannot open.
+- The editor says when an active workflow still runs an older revision than the
+  one saved last. It read "All changes saved" beside "Active" while production
+  ran the version before. It now reads "Saved, not live yet", with one button,
+  Publish changes, that puts the saved revision live and saves first when it has
+  to. An embedded editor shows the button to a session with `workflow:publish` or
+  `workflow:activate`, and tells its host with `workflow-published`.
+- An embedded editor's data table picker and column list show the tables its
+  session was granted, by the published revision or the mint's `allow`. They
+  refused every embed session, so a granted table could be saved but not chosen.
+- Automatic mapping in a Data table node says which incoming fields it did not
+  save because the table has no column for them: a warning on the run, in the
+  editor and on the run's page.
+- A Data table insert, update or upsert with automatic mapping fails when none of
+  the item's fields is a column. It used to write a row of empty cells and
+  succeed. An item with no fields still inserts an empty row.
+- A node that needs a credential starts with it selected when exactly one that
+  fits is available, in place of none.
+- Common refusals of a save or an activation are in the editor's language, a
+  refused activation names the steps to fix, and an issue about a step goes away
+  when the step is deleted.
+- "Run succeeded" adds how many steps ran when the run did not go through all of
+  them. An embedded editor's test-run label no longer looks like a button.
+- After an activation that failed and was rolled back, the editor's switch shows
+  the workflow as inactive, which it is.
 
 ### Security
 

@@ -95,10 +95,15 @@ func (pool *Pool) Dial(ctx context.Context, tenant string, settings Settings) (*
 	}
 	key := keyOf(tenant, settings)
 	pool.sharing.Enter(ctx, key, pool.perCredential)
+	opened := false
+	defer func() {
+		// Also when opening it panicked: the place is not this run's to keep.
+		if !opened {
+			pool.sharing.Leave(key)
+		}
+	}()
 	client, err := pool.open(ctx, key, settings)
-	if err != nil {
-		pool.sharing.Leave(key)
-	}
+	opened = err == nil
 	return client, err
 }
 
