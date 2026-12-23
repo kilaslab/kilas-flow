@@ -155,6 +155,11 @@ A header that can hold only one value is sent once, with the value of the last r
 these are `Content-Type`, `Location`, `ETag`, `Access-Control-Allow-Origin` and security
 headers such as `Strict-Transport-Security`.
 
+Cookie names that begin with `kilasflow_` are the server's, also after `__Host-` or
+`__Secure-`. An answer goes out without such a cookie. The `"cookies"` and `"*"` parts of a
+`Clear-Site-Data` header are left out too, because they would clear the server's cookies. To
+remove a cookie of your own, send it empty with `Max-Age=0`.
+
 ### Trigger filters
 
 **Only run when** (`triggerFilter`) starts a run only for the events you want. The
