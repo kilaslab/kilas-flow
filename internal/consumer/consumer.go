@@ -41,12 +41,20 @@ type Claim struct {
 	Document                        workflow.Document
 	Request                         engine.Request // credentials of the tenant
 	Logger                          *slog.Logger
+	// MaxMessageBytes is the largest message that may start a run, the limit
+	// webhook bodies have. A handler reads no larger one and returns TooLarge.
+	MaxMessageBytes int64
+	// Budget bounds the messages this process holds. A handler asks it for the
+	// size of a message before it reads the message, for the claim's TenantID,
+	// and gives the bytes back once the message is stored or given up.
+	Budget *Budget
 	// Connected is called when the subscription stands; it ends the backoff.
 	Connected func()
 }
 
 // Handler holds one subscription open. Consume blocks until ctx ends (then it returns nil
-// after leaving the broker in order) or the subscription fails.
+// after leaving the broker in order) or the subscription fails. An error that is
+// marked with Lasting is tried again less often.
 type Handler interface {
 	Consume(ctx context.Context, claim Claim, deliver Deliver) error
 }

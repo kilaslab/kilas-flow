@@ -140,7 +140,7 @@ func (fixture *Fixture) Start(handlers map[string]consumer.Handler, change ...fu
 	fixture.t.Helper()
 	options := consumer.Options{
 		Store: repository.NewPollCursorStore(fixture.DB.DB), Versions: fixture.Workflows, Handlers: handlers,
-		Queue: fixture.Engine, Claims: fixture.Workflows, WorkerID: "same-name-everywhere",
+		Queue: fixture.Engine, WorkerID: "same-name-everywhere",
 		Request: func(tenantID string) engine.Request {
 			return engine.Request{
 				Credentials: engine.NewTenantCredentials(fixture.Credentials, repository.TenantScope{ID: tenantID}),

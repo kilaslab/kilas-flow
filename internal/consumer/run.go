@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand/v2"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,14 +14,10 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
-const (
-	firstRetry   = time.Second
-	maximumRetry = time.Minute
-	// steadyAfter is how long a subscription has to stand, if it stored
-	// nothing, for the next failure to be a first one again. A broker that
-	// takes the subscription and drops it is not asked every second.
-	steadyAfter = time.Minute
-)
+// steadyAfter is how long a subscription has to stand, if it stored nothing,
+// for the next failure to be a first one again. A broker that takes the
+// subscription and drops it is not asked every second.
+const steadyAfter = time.Minute
 
 // consumer keeps the subscription of one trigger open for one version.
 type consumer struct {
@@ -115,7 +110,8 @@ func (held *consumer) run() {
 	var version *workflow.Version
 	// dropped says the last subscription failed after it stood.
 	dropped := false
-	for failures := 0; ; {
+	// lasting counts the failures that wait for a person.
+	for failures, lasting := 0, 0; ; {
 		attempt, forget := held.newAttempt()
 		before := held.stored.Load()
 		var stands atomic.Pointer[time.Time]
@@ -135,7 +131,7 @@ func (held *consumer) run() {
 		if attempt.Err() != nil {
 			// A credential changed.
 			forget()
-			failures = 0
+			failures, lasting = 0, 0
 			continue
 		}
 		if err == nil {
@@ -148,21 +144,26 @@ func (held *consumer) run() {
 			failing = failureLog{}
 		}
 		if steady || held.stored.Load() > before {
-			failures = 0
+			failures, lasting = 0, 0
 		}
-		if errors.Is(err, errNotActive) {
+		retry := spread(held.service.options.Retry.after(failures))
+		if IsLasting(err) {
+			retry = held.service.options.LastingRetry.after(lasting)
+			lasting++
+		}
+		if errors.Is(err, errNotOurs) {
 			// The service has not looked since. It stops this consumer, and
 			// starts one for the version that is active now.
 			held.service.poke()
 		} else if failing.due(err, time.Now()) {
-			held.log.Warn("a trigger cannot consume; it tries again", "failures", failures+1, "error", clipped(err))
+			held.log.Warn("a trigger cannot consume; it tries again", "failures", failures+1, "next_try", retry.Round(time.Second), "error", clipped(err))
 		}
-		wait := time.NewTimer(retryAfter(failures))
+		wait := time.NewTimer(retry)
 		failures++
 		select {
 		case <-attempt.Done():
 			// Stopped, or a credential changed: no reason left to wait.
-			failures = 0
+			failures, lasting = 0, 0
 		case <-wait.C:
 		}
 		wait.Stop()
@@ -212,7 +213,7 @@ func (held *consumer) subscribe(ctx context.Context, loaded **workflow.Version, 
 	return handler.Consume(ctx, Claim{
 		TriggerID: held.row.ID, TenantID: held.row.TenantID, WorkflowID: held.row.WorkflowID, VersionID: held.row.VersionID,
 		Node: node, Document: document, Request: service.options.Request(held.row.TenantID),
-		Logger: held.log, Connected: connected,
+		Logger: held.log, Connected: connected, MaxMessageBytes: service.options.MaxMessageBytes, Budget: service.options.Budget,
 	}, held.deliver)
 }
 
@@ -238,16 +239,6 @@ func (held *consumer) noteCredentials(ctx context.Context, node workflow.Node) e
 	held.credentials = used
 	held.mu.Unlock()
 	return nil
-}
-
-// retryAfter doubles from a second to a minute and takes off up to half, so
-// that the consumers of a broker that went away do not come back together.
-func retryAfter(failures int) time.Duration {
-	delay := maximumRetry
-	if failures < 6 {
-		delay = min(maximumRetry, firstRetry<<failures)
-	}
-	return delay/2 + rand.N(delay/2)
 }
 
 func findNode(document workflow.Document, nodeID string) (workflow.Node, bool) {

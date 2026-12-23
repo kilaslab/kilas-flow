@@ -1180,7 +1180,6 @@ func run(args []string) error {
 			Versions: workflows,
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			Queue:    runtime,
-			Claims:   workflows,
 			Request:  triggerRequest,
 			WorkerID: resolveWorkerID(*workerIDOverride),
 			Logger:   log,
@@ -1188,6 +1187,8 @@ func run(args []string) error {
 			PerTenant:  cfg.Execution.MaxConsumersPerTenant,
 			PerProcess: cfg.Execution.MaxConsumers,
 			StopWithin: min(cfg.Server.ShutdownTimeout, consumer.DefaultLease/3),
+			// A message is a delivery from outside, like a webhook's body.
+			MaxMessageBytes: cfg.Webhook.MaxBodyBytes,
 		})
 		if consumerErr != nil {
 			return fmt.Errorf("configure consumers: %w", consumerErr)

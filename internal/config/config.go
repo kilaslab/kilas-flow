@@ -516,7 +516,8 @@ type OutboundHTTP struct {
 
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
-	// MaxBodyBytes is the largest inbound delivery accepted, in bytes.
+	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
+	// also the largest message a trigger takes from a message broker.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
 	// ResponseTimeout bounds one trigger delivery end to end.

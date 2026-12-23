@@ -284,7 +284,8 @@ outbound:
   timeout: 30s
 
 webhook:
-  # MaxBodyBytes is the largest inbound delivery accepted, in bytes.
+  # MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
+  # also the largest message a trigger takes from a message broker.
   # Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES
   max_body_bytes: 1048576
   # ResponseTimeout bounds one trigger delivery end to end.
