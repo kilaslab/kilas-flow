@@ -37,9 +37,14 @@ func TestDocumentLoaderEvaluatesItsTextForEachItem(t *testing.T) {
 		text any
 		want []string
 	}{
-		"expression":       {loaderExpression("Title: {{ $json.title }}"), []string{"Title: One", "Title: Two"}},
-		"object":           {loaderExpression("{{ $json.body }}"), []string{`{"html":"<b>1 & 2</b>"}`, `["a","b"]`}},
-		"number":           {loaderExpression("{{ $json.count }}"), []string{"0", "12"}},
+		"expression": {loaderExpression("Title: {{ $json.title }}"), []string{"Title: One", "Title: Two"}},
+		"object":     {loaderExpression("{{ $json.body }}"), []string{`{"html":"<b>1 & 2</b>"}`, `["a","b"]`}},
+		"number":     {loaderExpression("{{ $json.count }}"), []string{"0", "12"}},
+		// What n8n's default mode imports as: every field, not only text.
+		"whole item": {loaderExpression("{{ $json }}"), []string{
+			`{"body":{"html":"<b>1 & 2</b>"},"count":0,"text":"first","title":"One"}`,
+			`{"body":["a","b"],"count":12,"text":"second","title":"Two"}`,
+		}},
 		"fixed":            {"always this", []string{"always this", "always this"}},
 		"unset":            {nil, []string{"first", "second"}},
 		"blank":            {" ", []string{"first", "second"}},

@@ -1,6 +1,7 @@
 package n8n
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 
@@ -12,14 +13,22 @@ import (
 // the text `jsonData` gives for it, and adds the rows under
 // `options.metadata.metadataValues` to each document's metadata. The native
 // node keeps those two as `text` and `metadata`; every other parameter crosses
-// under its own name.
+// under its own name. The native node reads one field of the item when it has
+// no text, so a loader of whole items is given the item as its text.
 const (
 	loaderJSONMode       = "jsonMode"
 	loaderJSONData       = "jsonData"
 	loaderExpressionData = "expressionData"
+	loaderAllInputData   = "allInputData"
 	loaderDataType       = "dataType"
 	loaderMetadataValues = "metadataValues"
+	loaderPointers       = "pointers"
 )
+
+// loaderWholeItem is the Text of a loader that reads whole items. An export
+// writes it as n8n's own mode for that, unless `jsonMode` says that the n8n
+// node held it as an expression.
+const loaderWholeItem = "{{ $json }}"
 
 func documentLoaderToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, issues := packToKilas(node)
@@ -29,8 +38,35 @@ func documentLoaderToKilas(node Node) (map[string]any, []Unsupported) {
 	readsJSON := defaultString(stringParameter(node.Parameters, loaderDataType), "json") == "json"
 	if readsJSON && parameters[loaderJSONMode] == loaderExpressionData && text != nil && (!isText || strings.TrimSpace(given) != "") {
 		parameters["text"] = text
-		delete(parameters, loaderJSONMode)
 		delete(parameters, loaderJSONData)
+		if stringParameter(node.Parameters, loaderJSONData) != "="+loaderWholeItem {
+			delete(parameters, loaderJSONMode)
+		}
+	}
+	switch mode := stringParameter(node.Parameters, loaderJSONMode); {
+	case stringParameter(node.Parameters, loaderDataType) == "binary":
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: loaderDataType,
+			Reason: "this loader reads the files its items carry, and the loader here reads text only: put an Extract from File node " +
+				"before it, and set Text to what that node extracts",
+		})
+	case readsJSON && (mode == "" || mode == loaderAllInputData):
+		if parameters == nil {
+			parameters = map[string]any{}
+		}
+		parameters["text"] = expressionValue(loaderWholeItem)
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: loaderJSONMode,
+			Reason: "n8n loads each whole item, its JSON written out as lines of text; here the document is the item's JSON as it is, so " +
+				"it holds the same values and is cut into other chunks. To store one field, such as {{ $json.text }}, set Text to it",
+		})
+	}
+	if written, _ := node.Parameters["options"].(map[string]any); readsJSON && textOf(written[loaderPointers]) != "" {
+		issues = append(issues, Unsupported{
+			Severity: SeverityLossy, Field: "options." + loaderPointers,
+			Reason: fmt.Sprintf("this loader took only the parts of the JSON under %s, which the loader here does not read: the whole text "+
+				"is stored, so set Text to the fields to keep", shownText(textOf(written[loaderPointers]))),
+		})
 	}
 
 	options, _ := parameters["options"].(map[string]any)
@@ -48,6 +84,9 @@ func documentLoaderToKilas(node Node) (map[string]any, []Unsupported) {
 
 func documentLoaderToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters, lossy := packToN8N(node)
+	if parameters[loaderJSONMode] != loaderExpressionData && parameters["text"] == "="+loaderWholeItem {
+		delete(parameters, "text")
+	}
 	text := parameters["text"]
 	given, isText := text.(string)
 	if _, present := parameters["text"]; present {

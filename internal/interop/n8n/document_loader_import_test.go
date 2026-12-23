@@ -12,13 +12,17 @@ import (
 const loaderType = "@n8n/n8n-nodes-langchain.documentDefaultDataLoader"
 
 // The text and the metadata n8n's loader computes for each item arrive where
-// the node evaluates them, leave nothing to report, and go back as they were.
+// the node evaluates them and go back as they were. What it reads in another
+// way is reported.
 func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		version    float64
 		parameters string
 		want       map[string]any
+		// reported is the field of the one entry the report has, and how bad.
+		reported string
+		severity n8n.IssueSeverity
 	}{
 		"expression and metadata": {1, `{"jsonMode":"expressionData","jsonData":"={{ $json.body.text }}","options":{"metadata":{"metadataValues":[{"name":"source","value":"={{ $json.url }}"},{"name":"=kind","value":"page"}]}}}`,
 			map[string]any{
@@ -28,23 +32,31 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 					map[string]any{"name": "kind", "value": "page"},
 				}},
 				"options": map[string]any{},
-			}},
+			}, "", ""},
 		"version 1.1 with text around": {1.1, `{"jsonMode":"expressionData","jsonData":"=Title: {{ $('Page').item.json.title }}\n{{ $json.text }}","textSplittingMode":"custom","options":{}}`,
-			map[string]any{"text": expressionMarker("Title: {{ $('Page').item.json.title }}\n{{ $json.text }}"), "textSplittingMode": "custom", "options": map[string]any{}}},
+			map[string]any{"text": expressionMarker("Title: {{ $('Page').item.json.title }}\n{{ $json.text }}"), "textSplittingMode": "custom", "options": map[string]any{}}, "", ""},
 		"written text": {1, `{"jsonMode":"expressionData","jsonData":"Opening hours","options":{}}`,
-			map[string]any{"text": "Opening hours", "options": map[string]any{}}},
+			map[string]any{"text": "Opening hours", "options": map[string]any{}}, "", ""},
 		"metadata of the whole item": {1, `{"options":{"metadata":{"metadataValues":[{"name":"source","value":"={{ $json.url }}"}]}}}`,
 			map[string]any{
+				"text":     expressionMarker("{{ $json }}"),
 				"metadata": map[string]any{"values": []any{map[string]any{"name": "source", "value": expressionMarker("{{ $json.url }}")}}},
 				"options":  map[string]any{},
-			}},
-		// Nothing of these is an expression n8n reads, so they cross as before.
+			}, "jsonMode", n8n.SeverityLossy},
+		"the item as an expression": {1, `{"jsonMode":"expressionData","jsonData":"={{ $json }}","options":{}}`,
+			map[string]any{"text": expressionMarker("{{ $json }}"), "jsonMode": "expressionData", "options": map[string]any{}}, "", ""},
+		// n8n reads the item in the first of these and its files in the second,
+		// and not the expression left over from another setting.
 		"whole item": {1, `{"jsonMode":"allInputData","jsonData":"={{ $json.old }}","options":{}}`,
-			map[string]any{"jsonMode": "allInputData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}}},
+			map[string]any{"text": expressionMarker("{{ $json }}"), "jsonMode": "allInputData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}},
+			"jsonMode", n8n.SeverityLossy},
 		"files": {1.1, `{"dataType":"binary","jsonMode":"expressionData","jsonData":"={{ $json.old }}","options":{}}`,
-			map[string]any{"dataType": "binary", "jsonMode": "expressionData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}}},
+			map[string]any{"dataType": "binary", "jsonMode": "expressionData", "jsonData": expressionMarker("{{ $json.old }}"), "options": map[string]any{}},
+			"dataType", n8n.SeverityBlocking},
+		"part of the text": {1, `{"jsonMode":"expressionData","jsonData":"={{ $json.body }}","options":{"pointers":"/title"}}`,
+			map[string]any{"text": expressionMarker("{{ $json.body }}"), "options": map[string]any{"pointers": "/title"}}, "options.pointers", n8n.SeverityLossy},
 		"no text given": {1, `{"jsonMode":"expressionData","options":{}}`,
-			map[string]any{"jsonMode": "expressionData", "options": map[string]any{}}},
+			map[string]any{"jsonMode": "expressionData", "options": map[string]any{}}, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -53,8 +65,12 @@ func TestDocumentLoaderImportsItsTextAndMetadata(t *testing.T) {
 			if !reflect.DeepEqual(imported.Parameters, test.want) {
 				t.Errorf("parameters = %#v, want %#v", imported.Parameters, test.want)
 			}
-			if len(own.Unsupported) > 0 {
-				t.Errorf("issues = %+v, want none", own.Unsupported)
+			if test.reported == "" {
+				if len(own.Unsupported) > 0 {
+					t.Errorf("issues = %+v, want none", own.Unsupported)
+				}
+			} else if len(own.Unsupported) != 1 || own.Unsupported[0].Field != test.reported || own.Unsupported[0].Severity != test.severity {
+				t.Errorf("issues = %+v, want one %s one on %s", own.Unsupported, test.severity, test.reported)
 			}
 			exported, err := n8n.Export(importFixture(t, fixture).Document, registry(t))
 			if err != nil {
