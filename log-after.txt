@@ -1,8 +1,0 @@
-
-Running 4 tests using 1 worker
-
-[1/4] sweep/speed.spec.ts:87:2 › speed whole
-[2/4] sweep/speed.spec.ts:87:2 › speed close
-[3/4] sweep/speed.spec.ts:87:2 › speed branched
-[4/4] sweep/speed.spec.ts:87:2 › speed branchedclose
-  4 passed (2.3m)
