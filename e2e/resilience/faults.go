@@ -80,6 +80,9 @@ func scenarios() []scenario {
 			act: func(ctx context.Context, bench *bench) error {
 				for range 6 {
 					pause(ctx, 4*time.Second)
+					if len(bench.Processes()) == 0 {
+						return errors.New("the server had ended by itself")
+					}
 					if err := bench.Stop(); err != nil {
 						return err
 					}
@@ -432,7 +435,9 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		"auto": chain("Row", endpointNode("/rows", "POST", ""), insertRow("row", bench.rows["auto"], object{"key": expr(runAndKey("$json.body.key"))})),
 		"later": chain("Answer first", withParameter(endpointNode("/later", "POST", ""), "responseMode", "responseNode"),
 			node("respond", "kilasflow.respondToWebhook", object{"respondWith": "json", "responseBody": expr("JSON.stringify({key: $json.body.key})")}),
-			callStub("last", stub, "later-last", fromHook, 100)),
+			// Time for a kill between the answer and the work.
+			javascript("think", `const until = Date.now() + 120; while (Date.now() < until); return items;`),
+			callStub("last", stub, "later-last", fromHook, 0)),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
 		"fast":  chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
@@ -648,9 +653,9 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		}
 		var odd []string
 		for id, row := range tables["executions"] {
-			// A run whose own node found no database fails, and says so to its
-			// caller; checkEndpoint looks at the ones that said it went well.
-			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc([]string{"auto", "read", "fast"}, func(name string) bool {
+			// A run that found no database fails, and says so to its caller; the
+			// ones that said it went well, or had begun, are looked at elsewhere.
+			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc([]string{"order", "later", "auto", "read", "fast"}, func(name string) bool {
 				return row["workflow_id"] == ledger.bench.tenant.Workflows[name]
 			}) {
 				continue
@@ -761,16 +766,23 @@ func (ledger *ledger) checkEndpoint(ctx context.Context, tables Tables, name str
 			if taken := tables["executions"][execution]["reclaim_count"]; count > 1 && (taken == "" || taken == "0") {
 				wrong = append(wrong, fmt.Sprintf("%s was written %d times by a run nobody took over", key, count))
 			}
+			if tables["executions"][execution] == nil && name == "auto" {
+				wrong = append(wrong, key+" was written by a run without a record")
+			}
 		}
 	}
-	mayLose := ledger.bench.scenario.kills && name != "auto"
+	// Beside separate workers every endpoint is queued.
+	mayLose := ledger.bench.scenario.kills && ledger.bench.scenario.workers == 0 && name != "auto"
 	for _, cell := range ledger.accepted[name] {
 		execution, key, _ := strings.Cut(cell, "~")
 		if ledger.bench.rows[name] != "" && written[key] == 0 {
 			wrong = append(wrong, key+" was answered and is not there")
 		}
-		if _, recorded := tables["executions"][execution]; !recorded && !mayLose {
+		switch row := tables["executions"][execution]; {
+		case row == nil && !mayLose:
 			wrong = append(wrong, key+" was answered and its run has no record")
+		case row != nil && row["status"] != "succeeded":
+			wrong = append(wrong, key+" was answered and its run is "+row["status"])
 		}
 	}
 	for key, count := range runs {

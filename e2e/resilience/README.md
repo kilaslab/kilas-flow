@@ -60,7 +60,7 @@ are called without a retry. A successful answer has to be the caller's own, and
 what it says was written has to be there. What an endpoint began in another
 system it has to finish, and so what is left to do after it has answered. One
 that only reads may lose a request with its server, and so may one that was told
-to be fast, which never runs one twice.
+to be fast; neither runs one twice by itself.
 
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
