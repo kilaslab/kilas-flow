@@ -1,82 +1,17 @@
 {
- "table": {
-  "close drop one": {
-   "frame": 67,
-   "worst": 67,
-   "task": 0,
-   "all": "17 67"
-  },
-  "close undo one": {
-   "frame": 100,
-   "worst": 100,
-   "task": 81,
-   "all": "17 100"
-  },
-  "close redo one": {
-   "frame": 67,
-   "worst": 67,
-   "task": 70,
-   "all": "17 67"
-  },
-  "close select all": {
-   "frame": 250,
-   "worst": 250,
-   "task": 225,
-   "all": "100 250"
-  },
-  "close drop all": {
-   "frame": 67,
-   "worst": 67,
-   "task": 53,
-   "all": "33 67"
-  },
-  "close undo all": {
-   "frame": 83,
-   "worst": 83,
-   "task": 89,
-   "all": "33 83"
-  },
-  "close redo all": {
-   "frame": 83,
-   "worst": 83,
-   "task": 87,
-   "all": "17 83"
-  },
-  "close tidy": {
-   "frame": 17,
-   "worst": 17,
-   "task": 0,
-   "all": "17 17"
-  },
-  "close undo tidy": {
-   "frame": 17,
-   "worst": 17,
-   "task": 0,
-   "all": "17 17"
-  },
-  "close redo tidy": {
-   "frame": 67,
-   "worst": 67,
-   "task": 66,
-   "all": "17 67"
-  }
- },
+ "table": {},
  "notes": {
   "whole tiles": 300,
   "whole view": [
-   "translate(56px, 175.75px) scale(0.196484)",
-   "translate(56px, 175.75px) scale(0.196484)"
-  ],
-  "whole errors": [
-   "15x pageerror: TypeError: i.mouse is not a function"
-  ],
-  "close tiles": 100,
-  "close view": [
    "translate(80px, 71.3733px) scale(0.277146)",
    "translate(80px, 71.3733px) scale(0.277146)"
   ],
-  "close errors": [
-   "35x pageerror: TypeError: i.mouse is not a function"
-  ]
+  "whole errors": [],
+  "close tiles": 100,
+  "close view": [
+   "translate(-717.74px, -462.378px) scale(0.689627)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "close errors": []
  }
 }

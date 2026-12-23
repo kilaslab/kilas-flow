@@ -9,4 +9,4 @@ Running 8 tests using 2 workers, shard 1 of 1
 [6/8] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
 [7/8] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
 [8/8] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
-  8 passed (10.2s)
+  8 passed (13.5s)

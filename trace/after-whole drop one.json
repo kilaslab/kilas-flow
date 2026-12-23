@@ -1,0 +1,17 @@
+[
+ "49.4 n=318 max=12.0 RunTask",
+ "11.8 n=3 max=10.8 EventDispatch",
+ "9.9 n=27 max=3.1 RasterTask",
+ "7.4 n=11 max=4.2 Layerize",
+ "6.3 n=18 max=1.1 Paint",
+ "5.3 n=11 max=2.2 UpdateLayoutTree",
+ "3.4 n=19 max=1.9 FunctionCall",
+ "1.1 n=2 max=1.1 HitTest",
+ "1.0 n=13 max=0.4 PrePaint",
+ "0.8 n=1 max=0.8 Layout",
+ "0.7 n=11 max=0.2 Commit",
+ "0.1 n=8 max=0.0 ParseHTML",
+ "0.1 n=2 max=0.0 TimerFire",
+ "0.1 n=17 max=0.0 UpdateLayer",
+ "0.0 n=2 max=0.0 Responsiveness.Renderer.UserInteraction"
+]
