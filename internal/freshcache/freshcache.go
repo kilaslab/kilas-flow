@@ -1,0 +1,214 @@
+// Package freshcache remembers something read a moment ago, for a path that
+// would otherwise read it for every request.
+package freshcache
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
+)
+
+// loadTimeout bounds a read, which outlives the request that asked for it.
+const loadTimeout = 10 * time.Second
+
+// Cache keeps values for a short while.
+//
+// A value is handed out for up to twice its age limit: once it is older than
+// the limit the next caller still gets it, at once, and it is read again
+// behind that caller's back. So a key in steady use never makes a request wait
+// for the database, and one nobody asked for in a while is read before it is
+// used. Callers that need the same missing value wait for one read of it.
+//
+// A value nobody uses any more is dropped within a few times its age limit:
+// some of them are secrets.
+//
+// A failed read is told to whoever waited for it and is not kept.
+type Cache[V any] struct {
+	// age is how old a value may be before it is read again.
+	age time.Duration
+	// entries bounds the cache; a full one starts over.
+	entries int
+	now     func() time.Time
+
+	// changes, if set, says when what the values come from was written.
+	changes *Changes
+
+	mu     sync.Mutex
+	values map[string]*entry[V]
+	// sweeping is true while a sweep is due.
+	sweeping bool
+}
+
+type entry[V any] struct {
+	value V
+	read  time.Time
+	// loading is closed when the read under way ends; nil without one.
+	loading chan struct{}
+	// valid is false until a read succeeded.
+	valid bool
+	err   error
+}
+
+// New keeps up to entries values, each at most twice age old when it is used.
+func New[V any](age time.Duration, entries int) *Cache[V] {
+	return &Cache[V]{age: age, entries: entries, now: time.Now, values: map[string]*entry[V]{}}
+}
+
+// Changes is when this process last wrote what a cache is read from. Nothing
+// read before that is handed out, so whoever made a change sees it in the next
+// request. Another process's change is seen when the values are read again.
+type Changes struct{ last atomic.Int64 }
+
+// settling is how long after a change nothing is remembered: it is reported
+// when it is written, and can be read once its transaction has ended.
+const settling = time.Second
+
+// Changed reports a change.
+func (changes *Changes) Changed() { changes.last.Store(time.Now().UnixNano()) }
+
+// settled is the moment from which what is read shows the last change.
+func (changes *Changes) settled() time.Time {
+	if changes == nil {
+		return time.Time{}
+	}
+	if last := changes.last.Load(); last != 0 {
+		return time.Unix(0, last).Add(settling)
+	}
+	return time.Time{}
+}
+
+// Following has the cache keep nothing that was read before a change.
+func (cache *Cache[V]) Following(changes *Changes) *Cache[V] {
+	cache.changes = changes
+	return cache
+}
+
+// Peek is Get without a read of its own to wait for: it reports false when
+// there is nothing fresh enough, and otherwise refreshes as Get does.
+func (cache *Cache[V]) Peek(ctx context.Context, key string, load func(context.Context) (V, error)) (V, bool) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if found := cache.values[key]; found != nil && cache.usable(ctx, key, found, load) {
+		return found.value, true
+	}
+	var none V
+	return none, false
+}
+
+// Get returns key's value, reading it with load if there is none to use. ctx
+// bounds how long this caller waits, not the read, which others may share.
+func (cache *Cache[V]) Get(ctx context.Context, key string, load func(context.Context) (V, error)) (V, error) {
+	if cache.now().Before(cache.changes.settled()) {
+		return load(ctx)
+	}
+	cache.mu.Lock()
+	found := cache.values[key]
+	if found != nil && cache.usable(ctx, key, found, load) {
+		defer cache.mu.Unlock()
+		return found.value, nil
+	}
+	if found == nil {
+		if len(cache.values) >= cache.entries {
+			cache.values = map[string]*entry[V]{}
+		}
+		found = &entry[V]{}
+		cache.values[key] = found
+	}
+	if found.loading == nil {
+		cache.load(ctx, key, found, load)
+	}
+	loading := found.loading
+	cache.mu.Unlock()
+	select {
+	case <-loading:
+	case <-ctx.Done():
+		var none V
+		return none, ctx.Err()
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	return found.value, found.err
+}
+
+// Put stores a value that was read anyway.
+func (cache *Cache[V]) Put(key string, value V) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if found := cache.values[key]; found != nil {
+		found.value, found.read, found.valid, found.err = value, cache.now(), true, nil
+		return
+	}
+	if len(cache.values) >= cache.entries {
+		cache.values = map[string]*entry[V]{}
+	}
+	cache.values[key] = &entry[V]{value: value, read: cache.now(), valid: true}
+	cache.expire()
+}
+
+// expire forgets what is too old to be used, and comes back while anything is
+// left. The caller holds the lock.
+func (cache *Cache[V]) expire() {
+	if cache.sweeping {
+		return
+	}
+	cache.sweeping = true
+	time.AfterFunc(4*cache.age, func() {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		cache.sweeping = false
+		for key, found := range cache.values {
+			if found.loading == nil && cache.now().Sub(found.read) >= 2*cache.age {
+				delete(cache.values, key)
+			}
+		}
+		if len(cache.values) > 0 {
+			cache.expire()
+		}
+	})
+}
+
+// usable reports whether a value may be handed out, and starts reading one
+// that is due. The caller holds the lock.
+func (cache *Cache[V]) usable(ctx context.Context, key string, found *entry[V], load func(context.Context) (V, error)) bool {
+	if !found.valid {
+		return false
+	}
+	old := cache.now().Sub(found.read)
+	if old >= 2*cache.age || found.read.Before(cache.changes.settled()) {
+		return false
+	}
+	if old >= cache.age && found.loading == nil {
+		cache.load(ctx, key, found, load)
+	}
+	return true
+}
+
+// load reads key's value in the background. The caller holds the lock.
+func (cache *Cache[V]) load(ctx context.Context, key string, found *entry[V], load func(context.Context) (V, error)) {
+	loading := make(chan struct{})
+	found.loading = loading
+	// What is read is as old as the moment the reading began.
+	began := cache.now()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
+		defer cancel()
+		var value V
+		err := panics.Catch(nil, "reading ahead", func() (err error) {
+			value, err = load(ctx)
+			return err
+		})
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		found.loading, found.err = nil, err
+		if err == nil {
+			found.value, found.read, found.valid = value, began, true
+			cache.expire()
+		} else if cache.now().Sub(found.read) >= 2*cache.age && cache.values[key] == found {
+			delete(cache.values, key)
+		}
+		close(loading)
+	}()
+}

@@ -29,6 +29,8 @@ export interface EmbedSessionHandle {
 	 * workflow in the editor with a workflow session minted for it.
 	 */
 	workspace?: { key: string; value: string };
+	/** True when every run this session starts is a test run. */
+	testRuns?: boolean;
 }
 
 /**
@@ -224,7 +226,7 @@ export function mountWorkflowEditor(options: MountOptions): MountedEditor {
 export interface ExecutionListFilters {
 	/** One of `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled`. */
 	status?: string;
-	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `subworkflow`. */
+	/** One of `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool`, `subworkflow`. */
 	trigger?: string;
 }
 
@@ -560,7 +562,8 @@ function mountFrame<E>(caller: string, options: FrameOptions<E>, surface: FrameS
 				scopes: session.scopes,
 				expiresAt: session.expiresAt,
 				branding: session.branding ?? {},
-				locale: options.locale
+				locale: options.locale,
+				...(session.testRuns ? { testRuns: true } : {})
 			},
 			// Explicit target origin. '*' would hand the token to whatever
 			// document happened to occupy the frame.

@@ -1,16 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
 	COLUMN_TYPES,
 	cellButtonLabel,
+	cellDraft,
 	cellHover,
 	cellText,
 	coerceValue,
 	columnBadges,
 	columnFormFields,
 	columnNameProblem,
+	suggestedColumnName,
 	columnSpec,
+	columnTitle,
 	displayType,
+	figures,
 	fileCell,
 	formatFileSize,
 	gridColumns,
@@ -18,12 +22,14 @@ import {
 	parseAccept,
 	parseOptions,
 	rowInputKind,
+	shortCellText,
 	sortable,
 	typedCell,
 	uniqueAllowed,
 	wireType,
 	type ColumnForm
 } from './columns';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 describe('isSystemColumn', () => {
@@ -51,6 +57,32 @@ describe('the add-column vocabulary', () => {
 		expect(displayType('date')).toBe('datetime');
 		expect(wireType('datetime')).toBe('date');
 		expect(displayType('string')).toBe('string');
+	});
+});
+
+describe('cellDraft', () => {
+	const column = (type: string) => ({ name: 'value', type, system: false });
+
+	it('gives a datetime in the reader’s clock, and coerceValue reads the same instant back', () => {
+		for (const instant of [new Date(2026, 4, 12, 8, 5), new Date(2026, 4, 12, 23, 59, 7)]) {
+			const draft = cellDraft(instant.toISOString(), column('date'));
+			expect(draft).toBe(instant.getSeconds() === 0 ? '2026-05-12T08:05' : '2026-05-12T23:59:07');
+			expect(coerceValue('date', 'value', draft)).toEqual({ ok: true, value: instant.toISOString() });
+		}
+	});
+
+	it('gives every other value as it is stored', () => {
+		expect(cellDraft('2026-05-12', column('dateOnly'))).toBe('2026-05-12');
+		expect(cellDraft(true, column('boolean'))).toBe('true');
+		expect(cellDraft(12.5, column('number'))).toBe('12.5');
+		expect(cellDraft({ a: [1] }, column('json'))).toBe('{"a":[1]}');
+		expect(cellDraft(null, column('string'))).toBe('');
+		// A stored date that is none stays as it is, for the reader to mend.
+		expect(cellDraft('soon', column('date'))).toBe('soon');
+	});
+
+	it('sets figures to the right, but not the ids a reference holds', () => {
+		expect(['number', 'integer', 'decimal', 'reference', 'string', 'date'].filter((type) => figures(column(type)))).toEqual(['number', 'integer', 'decimal']);
 	});
 });
 
@@ -477,5 +509,55 @@ describe('sortable', () => {
 		for (const type of ['', 'string', 'number', 'boolean', 'date', 'integer', 'decimal', 'dateOnly', 'options', 'reference']) {
 			expect(sortable(type), type).toBe(true);
 		}
+	});
+});
+
+it('reads a yes or no as either language shows it, and refuses anything else', () => {
+	expect(['true', 'Yes', 'Ya', '1'].map((text) => coerceValue('boolean', 'Aktif', text))).toEqual(Array(4).fill({ ok: true, value: true }));
+	expect(['false', 'No', 'Tidak', '0'].map((text) => coerceValue('boolean', 'Aktif', text))).toEqual(Array(4).fill({ ok: true, value: false }));
+	expect(coerceValue('boolean', 'Aktif', 'mungkin').ok).toBe(false);
+});
+
+describe('a table its reader did not build', () => {
+	afterEach(() => setLocale('en'));
+	const column = (name: string, type = 'string') => gridColumns([{ name, type } as never]).find((entry) => entry.name === name)!;
+
+	it('reads a column name as a title', () => {
+		expect(columnTitle({ name: 'tanggal_lahir' })).toBe('Tanggal lahir');
+		expect(columnTitle({ name: 'Email' })).toBe('Email');
+		expect(columnTitle({ name: '_' })).toBe('_');
+	});
+
+	it('names the system columns in the reader\'s language', () => {
+		expect(['id', 'createdAt', 'updatedAt'].map((name) => columnTitle({ name }))).toEqual(['ID', 'Created', 'Updated']);
+		setLocale('id');
+		expect(['id', 'createdAt', 'updatedAt'].map((name) => columnTitle({ name }))).toEqual(['ID', 'Dibuat', 'Diubah']);
+	});
+
+	it('cuts an identifier and writes a day out, and the hover keeps both whole', () => {
+		const id = '0a69f999-8fac-4e9c-a221-aab012345678';
+		setLocale('id');
+		expect(shortCellText(id, column('percakapan'))).toBe('0a69f999…');
+		expect(cellHover(id, column('percakapan'))).toBe(id);
+		expect(shortCellText('2001-05-12', column('lahir', 'dateOnly'))).toBe('12 Mei 2001');
+		expect(cellHover('2001-05-12', column('lahir', 'dateOnly'))).toBe('2001-05-12');
+		expect(shortCellText('2001-05-12', column('catatan'))).toBe('2001-05-12');
+		expect([true, false].map((value) => shortCellText(value, column('aktif', 'boolean')))).toEqual(['Ya', 'Tidak']);
+		expect(shortCellText('REG-0001', column('nomor'))).toBe('REG-0001');
+	});
+});
+
+describe('suggestedColumnName', () => {
+	it('turns a name as people write it into one a column can have', () => {
+		expect(suggestedColumnName('Nama lengkap', [])).toBe('nama_lengkap');
+		expect(suggestedColumnName('  Prénom (client) ', [])).toBe('prenom_client');
+		expect(suggestedColumnName('2nd e-mail', [])).toBe('nd_e_mail');
+	});
+
+	it('offers nothing where there is nothing to fix or to offer', () => {
+		expect(suggestedColumnName('email', [])).toBeNull();
+		expect(suggestedColumnName('', [])).toBeNull();
+		expect(suggestedColumnName('東京', [])).toBeNull();
+		expect(suggestedColumnName('Full name', ['full_name'])).toBeNull();
 	});
 });

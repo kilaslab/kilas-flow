@@ -37,7 +37,8 @@ base URL they share.
 
 ## How a request is matched
 
-1. The handle names the workspace. An unknown handle is a 404.
+1. The handle names the workspace. An unknown handle is a 404. While the database is
+   away nobody can tell, so every address answers 503 with `Retry-After`.
 2. The request path is split into segments and percent-decoded. A path with an
    empty segment (`//`), a `.` or `..` segment, or an encoded `/` is refused
    with 404 rather than guessed at.
@@ -91,6 +92,12 @@ node gives:
 | `query` | The query string |
 | `body` | The decoded body: JSON, form fields, or text |
 | `headers` | The request headers. Credential headers are redacted when the run is read back |
+| `apiKey` | Which [endpoint key](#api-keys) called: `id`, `name` and `prefix`. Only with *Authentication* **API key** |
+| `jwtPayload` | The claims of the caller's token: `{{ $json.jwtPayload.sub }}`. Only with **JWT auth** |
+
+A file in a multipart form arrives inside `body` as `{fileName, mimeType,
+fileSize, data}`, with `data` in base64, and counts toward the request limit
+(`webhook.max_body_bytes`, 1 MiB by default; a larger request is a `413`).
 
 ## Request validation
 
@@ -142,10 +149,10 @@ The schemas are a strict part of JSON Schema 2020-12:
 | Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
 
 Anything else (`$ref`, `oneOf`, `if`, an unknown `format`, a misspelt `type`)
-is refused when the workflow is saved, so a schema never goes live with a rule
-that is silently skipped. So is a pattern whose compiled form is too large to
-run on every request, such as `[a-z]{1000}`. A body schema needs a method with a body; query and
-parameter schemas are `"type": "object"`, and a parameter schema may only
+is refused when the workflow is activated or published, so a schema never goes
+live with a rule that is silently skipped. So is a pattern whose compiled form is
+too large to run on every request, such as `[a-z]{1000}`. A body schema needs a
+method with a body; query and parameter schemas are `"type": "object"`, and a parameter schema may only
 describe parameters the path declares.
 
 ## The answer
@@ -158,9 +165,107 @@ does not answer before the instance's webhook response timeout gets a 504; the
 run itself carries on. One that has not answered when a shutdown window is about
 to close gets a 503, never an empty 200.
 
-Every request is an ordinary execution: it goes through the durable queue, is
-listed under Executions with trigger `webhook`, and counts toward usage like
-any other run.
+Every request is an ordinary execution: it is listed under Executions with
+trigger `webhook`, and counts toward usage like any other run.
+
+*Response Code*, under the node's *Options*, sets the status of an answer that no
+Respond to Webhook node chooses. To send a cookie or any other header from the
+workflow, put it under *Headers* of the Respond to Webhook node. The caller gets
+it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
+
+### Work after the answer
+
+Mail, reports and calls to slow services need not keep a caller waiting. Put them
+in a workflow of their own and call it with an Execute Workflow node whose *Mode*
+is **Start it in the background and continue at once**: the endpoint answers, and
+the work is a durable run with its own record, also when the endpoint itself is
+[fast](#durable-or-fast). Nodes after a Respond to Webhook node run after the
+answer too, as part of the request's own run.
+
+### Durable or fast
+
+*Execution*, under the node's *Options*, decides what happens between the request
+and the answer. Most endpoints need no choice.
+
+**Automatic**, which is also what an endpoint without the option gets, runs the
+workflow at once in the process that took the request, and saves the run right
+before the first node that may change something outside it: send a request, write
+to a database, store a file, call another workflow. From there on the run is as
+safe as a durable one. If the server dies, another worker picks it up and runs it
+again. A workflow that only reads and computes is saved after its answer. All a
+crash can lose of it is an answer the caller asks for again, and the record of
+the last 0.2 seconds.
+
+Whoever opens Executions, or asks the API for the run once the answer is there,
+finds it: the server writes down what it has answered before it shows the
+history. Of several servers over one database each does that for its own answers,
+so a run that another one answered can appear up to 0.2 seconds later.
+
+Which nodes only read is a fixed list, and a node that is not on it counts as one
+that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are on
+it when they read. Code has the run saved when it calls a helper, and PostgreSQL
+before anything but a plain `SELECT` from tables: one that calls a function the
+server does not know to be harmless, or reads a view, a foreign table or a table
+whose row-level security applies to the credential's user, counts as writing. So
+does one that names a function defined in your database, unless that function is
+marked `STABLE` or `IMMUTABLE`.
+
+A caller that has its answer does not ask again. So if a node that is not on the
+list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is saved
+before the answer goes out. In a workflow with an error workflow, any node after
+the answer has that effect, because it may fail.
+
+When the database cannot take the run at that point, because it is away, full or
+too slow, the run ends there: nothing was sent or written, no run is left behind,
+and the caller gets a `503` with `Retry-After`. A node that is set to continue on
+an error does not change that. A run is not saved either once its workflow has
+been switched off or replaced by a newer version.
+
+**Durable** queues the run before anything happens, and saves it after every
+node. That is a few dozen database statements around a workflow that may send
+one, and most of the time a small endpoint takes. Choose it to have a record of
+every request that arrived, whatever became of it.
+
+**Fast** runs the workflow at once, in the memory of the process that took the
+request, and saves the run after the answer has gone out, together with the
+others that ended in the same moment. The answer, the run under Executions with
+every node's input and output, usage, notifications, the error workflow and the
+save settings are the same. Authentication, validation, rate limits and the
+nodes' own limits are too.
+
+What each one does:
+
+| | Automatic | Durable | Fast |
+| --- | --- | --- | --- |
+| The server crashes or is killed | A run that may have changed something is run again by another worker. One that had only read is lost: its caller gets no answer. The records of such runs that ended about 0.2 seconds before are lost too | Another worker runs the request again | The requests in flight are lost and leave no record; so are the records of runs that ended about 0.2 seconds before. A file or a sub-workflow run that a lost run had stored stays behind |
+| The server is stopped or updated | The run finishes within the shutdown window or is cancelled, and is recorded | The run finishes or is picked up again | As with Automatic |
+| More requests than the server can take | They wait in the queue | They wait in the queue | They wait up to a second and get a `503` with `Retry-After`; nothing ran, so sending them again is safe |
+| Watching a run live, or cancelling it | Once it has taken a second | Yes | No: it appears once it has ended |
+| Wait, Form and Respond to Chat nodes, and *Send and Wait* | Yes, through the queue | Yes | No: activating the workflow is refused, naming the node |
+| A changed variable, credential or route | Next request; within 2 seconds where several servers share a database | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
+
+Choose Fast for writes the caller can safely repeat, where Automatic is not quick
+enough; for reads the two are much alike. Do not choose it where a lost request costs something: taking a payment,
+sending a message, anything the caller will not send again. A node in a fast run
+does its work as surely as in a durable one; what a crash can lose is the rest
+of the run and the record that it happened. A caller whose request was signed
+with a timestamp has to sign it again after a crash, because the first signature
+is used up.
+
+A server runs up to
+[`execution.fast_concurrency`](/operate/configuration-reference/#executionfast_concurrency)
+fast requests at once, beside its workers. Tenants take turns for those places,
+none can hold more than three quarters of them, and a tenant's own limit on concurrent runs applies to them in each process,
+counted apart from its queued runs. An automatic run takes one of the places of
+[`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent)
+instead, which it shares with the workers.
+
+Both need a process that serves the API and runs workers; an API process without
+workers queues the request as usual. *Streaming* always uses the
+queue, and so does *Immediately* with Fast. An automatic endpoint that answers
+*Immediately* is saved before it does. One whose requests are signed or name their
+delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+goes through the queue.
 
 ### Streaming AI output
 
@@ -185,7 +290,9 @@ data: {"text":"Halo, apa kabar?"}
   streaming** is on. Pieces arrive a few times a second, not one per token.
 - **`done`** comes last, once, with the run's result shaped by *Response
   Data*, exactly as **When the last node finishes** would answer: the first
-  item, every item as an array, or `{}` for *No data*.
+  item, every item as an array, or `{}` for *No data*. Its fields are the last
+  node's: a Basic LLM Chain's answer is under `text`, as above, and an AI
+  Agent's under `output`.
 - **`error`** comes instead of `done` when the run fails or is cancelled
   (`{"message":"Error in workflow"}`), when the last node produced nothing, or
   when the stream reaches its time limit.
@@ -206,7 +313,7 @@ and a failure is the same generic message the other modes give.
 name, comma-separated. Leave it empty to stream every AI node in the run; name
 the one that writes the answer when another, such as a classifier or a
 planning step, should stay private. A name that matches no node is refused
-when the workflow is saved.
+when the workflow is activated.
 
 The stream stays open while the run goes on, not just for the webhook
 response timeout, and is capped by
@@ -244,6 +351,12 @@ are checked before a run is queued, so a refused request costs nothing.
 The node's panel asks only for the credential the chosen mode uses: one picker
 for basic, header, JWT or HMAC, and none for **None** or **API key**. Its
 address is labelled *Endpoint URL*.
+
+For users with accounts of their own, [Sign up and log
+in](/guides/sign-up-and-log-in/) builds the endpoints that hand out a token, and
+the others check it with **JWT auth**. A request carries that token as
+`Authorization: Bearer …`; a cookie is
+[checked in the workflow](/guides/sign-up-and-log-in/#keep-the-token-in-a-cookie).
 
 ### API keys
 
@@ -297,9 +410,14 @@ request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
 | Secret | | The secret you share with the caller. |
 | Signature Header | `X-Signature` | Where the caller puts the signature. |
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
-| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
+| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone: then a captured request can be sent again. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
 | Signed Content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
+
+The defaults are the ones the dashboard fills in. A credential made with `POST
+/api/v1/credentials` gets none: send `signatureHeader`, `algorithm` and
+`timestampHeader` yourself. Without `timestampHeader` the signature covers the
+body alone, and a request sent twice runs twice.
 
 The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
 bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
@@ -413,8 +531,8 @@ Every active endpoint is described in an OpenAPI 3.1 document, built from the
 same settings the endpoint enforces, so it cannot drift from what callers
 meet:
 
-- each path with its parameters, the body schema and the query and path
-  schemas from [Request validation](#request-validation);
+- each path with its parameters and the node's *Summary*, the body schema and
+  the query and path schemas from [Request validation](#request-validation);
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
 - the bodies it reads: JSON, URL-encoded forms and multipart forms;
@@ -511,9 +629,9 @@ Ids are integers from 1. A refused request gets the `400` problem document descr
 
 A write the table refuses answers `409` with a fixed sentence. That is mostly
 a value a unique column already holds, but any refused write lands there, such
-as a date the calendar does not have (`2026-02-30`), a reference to a row the
-other table does not hold, or a column renamed after the API was made. The sentence is fixed because the engine's own message
-names the node and the column, and a caller does not need either. Not-found and conflict
+as a date the calendar does not have (`2026-02-30`) in a date column, a reference
+to a row the other table does not hold, or a column renamed after the API was
+made. The sentence is fixed because the engine's own message names the node and the column, and a caller does not need either. Not-found and conflict
 answers are `application/problem+json` and never repeat the table's name.
 
 The draft is plain nodes (API Endpoint, Data table, Set and Respond to

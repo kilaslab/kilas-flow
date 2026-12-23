@@ -103,7 +103,7 @@ func TestOnlyTheEmbedUserWhoStartedAChatRunAnswersIt(t *testing.T) {
 		t.Fatalf("CreateAPIKey() error = %v", err)
 	}
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 	server := &authenticatedAPI{handler: newTestServer(t, api.Deps{
 		Config: cfg, DB: db, NodeRegistry: registry,
 		Workflows:           repository.NewWorkflowStore(db.DB).WithWebhooks(webhook.Extract(registry, nodes.WebhookPath)),
@@ -183,6 +183,13 @@ func TestOnlyTheEmbedUserWhoStartedAChatRunAnswersIt(t *testing.T) {
 	}
 	if status := read(id)["status"]; status != "waiting" {
 		t.Fatalf("after the refusals the run is %v, want it still waiting", status)
+	}
+	// Her host now mints for trials only: that session leaves the real run be.
+	trial := server.callJSON(t, http.MethodPost, "/api/v1/embed-sessions", key, map[string]any{
+		"workflowId": shop, "scopes": []string{"workflow:run"}, "origin": embedOrigin, "actor": map[string]any{"id": "ada"}, "testRuns": true,
+	}, http.StatusCreated)["token"].(string)
+	if got := embedRequest(t, server.handler, trial, http.MethodPost, path, answer); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "not a test run") {
+		t.Errorf("a testRuns session on a real run: %d, want 409 (body: %s)", got.Code, got.Body)
 	}
 	next := mint(shop, "ada", "workflow:run")
 	if got := embedRequest(t, server.handler, next, http.MethodPost, path, answer); got.Code != http.StatusAccepted {

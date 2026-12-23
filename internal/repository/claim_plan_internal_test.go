@@ -65,6 +65,10 @@ func TestThePostgresClaimStatementsReadIndexesNotTheTable(t *testing.T) {
 			var row executionModel
 			return claimQueuedQuery(tx, "", nil).First(&row)
 		}, ""},
+		{"whether there is work at all", func(tx *gorm.DB) *gorm.DB {
+			var waiting bool
+			return claimWorkWaitingQuery(tx, now).Scan(&waiting)
+		}, "idx_executions"},
 		{"expired lease", func(tx *gorm.DB) *gorm.DB {
 			var row executionModel
 			return claimExpiredQuery(tx, nil, now, true).First(&row)

@@ -40,6 +40,23 @@ func (store *GORMExecutionStore) MarkUnsaved(ctx context.Context, tenant TenantS
 	return result.RowsAffected > 0, nil
 }
 
+// dueUnsaved narrows a query to the runs that are not kept and whose time has
+// come.
+//
+// The status is compared as an expression to keep it from choosing the index.
+// Without statistics SQLite rates the one on status above both the index over
+// due runs and a list of ids, and then reads every finished run there is.
+func dueUnsaved(cutoff time.Time) func(*gorm.DB) *gorm.DB {
+	return func(query *gorm.DB) *gorm.DB {
+		return query.Where("discard_after IS NOT NULL AND discard_after <= ? AND status || '' IN ?", cutoff, finishedExecutionStatuses)
+	}
+}
+
+// unsavedQuery reads one batch of them, the longest due first.
+func unsavedQuery(tx *gorm.DB, due func(*gorm.DB) *gorm.DB, limit int) *gorm.DB {
+	return due(tx.Model(&executionModel{}).Select("id", "tenant_id")).Order("discard_after ASC, id ASC").Limit(limit)
+}
+
 // DiscardUnsaved deletes the executions MarkUnsaved scheduled whose time has
 // come, with everything they own, and reports how many went.
 //
@@ -64,18 +81,19 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 	if batch <= 0 {
 		batch = DefaultExecutionPruneBatch
 	}
-	cutoff := now.UTC()
-	due := func(query *gorm.DB) *gorm.DB {
-		return query.Where("discard_after IS NOT NULL AND discard_after <= ? AND status IN ?", cutoff, finishedExecutionStatuses)
-	}
+	due := dueUnsaved(now.UTC())
+	pace := newSweepPace(store.db, batch)
 	total := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
 		}
+		wanted := pace.batch
 		var candidates []expiredExecution
-		if err := due(store.db.WithContext(ctx).Model(&executionModel{}).Select("id", "tenant_id")).
-			Order("discard_after ASC, id ASC").Limit(batch).Find(&candidates).Error; err != nil {
+		reading, err := timed(store.db.WithContext(ctx), func(tx *gorm.DB) error {
+			return unsavedQuery(tx, due, wanted).Find(&candidates).Error
+		})
+		if err != nil {
 			return total, fmt.Errorf("read the unsaved executions to discard: %w", err)
 		}
 		if len(candidates) == 0 {
@@ -92,13 +110,16 @@ func (store *GORMExecutionStore) DiscardUnsaved(
 		for _, candidate := range candidates {
 			ids = append(ids, candidate.ID)
 		}
-		removed, err := store.deleteExecutionRows(ctx, ids, due)
+		removed, held, err := store.deleteExecutionRows(ctx, ids, due)
 		if err != nil {
 			return total, err
 		}
 		total += removed
-		if removed == 0 || len(candidates) < batch {
+		if removed == 0 || len(candidates) < wanted {
 			return total, nil
+		}
+		if err := rest(ctx, pace.took(reading+held)); err != nil {
+			return total, err
 		}
 	}
 }

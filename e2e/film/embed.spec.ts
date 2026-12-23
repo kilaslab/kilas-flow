@@ -203,7 +203,7 @@ test('two customers of one SaaS, each in its own brand', async ({ browser }) => 
 			await expect(editor.locator('.svelte-flow__node').filter({ hasText: WORDS[slug].tell })).toBeVisible({ timeout: 30_000 });
 			await still(page, `embed-${slug}-idle`);
 			// The recording, at a fifth of the speed, played back at full speed.
-			const box = (await editor.getByRole('button', { name: slug === 'acme' ? 'Execute workflow' : 'Jalankan alur kerja' }).boundingBox())!;
+			const box = (await editor.getByRole('button', { name: slug === 'acme' ? /^Execute workflow$/ : /^Jalankan (otomasi|alur kerja|workflow)$/ }).boundingBox())!;
 			const run = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 			const rate = 5;
 			delay = 0.42 * 1000 * rate;

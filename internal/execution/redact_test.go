@@ -174,3 +174,23 @@ func TestPreviouslyRedactedRecordsStillReadBack(t *testing.T) {
 		t.Errorf("redaction compounded on an already-redacted record: %s", again)
 	}
 }
+
+func TestRedactResponseLooksInsideABodyWrittenAsText(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct{ name, answer, want string }{
+		{"json text", `{"body":"{\"token\":\"abc\",\"user\":\"ana\"}","headers":{"Set-Cookie":"sid=abc","X-Plain":"p"},"statusCode":200}`,
+			`{"body":"{\"token\":\"[redacted]\",\"user\":\"ana\"}","headers":{"Set-Cookie":"[redacted]","X-Plain":"p"},"statusCode":200}`},
+		{"json list", `{"body":" [{\"apiKey\":\"abc\"}] "}`, `{"body":"[{\"apiKey\":\"[redacted]\"}]"}`},
+		{"nothing to withhold", `{"statusCode":200,"body":"{ \"user\": 1.0 }"}`, `{"statusCode":200,"body":"{ \"user\": 1.0 }"}`},
+		{"plain text", `{"body":"token: abc","headers":{"cookie":"a"}}`, `{"body":"token: abc","headers":{"cookie":"[redacted]"}}`},
+		{"broken json", `{"body":"{\"token\":"}`, `{"body":"{\"token\":"}`},
+		{"no body", `{"statusCode":204}`, `{"statusCode":204}`},
+		{"not an object", `["token"]`, `["token"]`},
+		{"nothing", ``, ``},
+	} {
+		if got := string(execution.RedactResponse(json.RawMessage(test.answer))); got != test.want {
+			t.Errorf("%s: %s, want %s", test.name, got, test.want)
+		}
+	}
+}

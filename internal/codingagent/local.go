@@ -3,6 +3,7 @@ package codingagent
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,8 +54,10 @@ type Options struct {
 	MaxConcurrent  int
 	// SessionRetention is how long an unused session is kept.
 	SessionRetention time.Duration
-	Policy           safehttp.Policy
-	Log              *slog.Logger
+	// SignIn is who may use the subscriptions signed in to on this machine.
+	SignIn SignIn
+	Policy safehttp.Policy
+	Log    *slog.Logger
 }
 
 // Local runs agents on this machine.
@@ -65,6 +69,10 @@ type Local struct {
 	folders   locks
 	covers    string
 	now       func() time.Time
+	// askSignals is domain.AskSignals of every run, for tests.
+	askSignals bool
+	// fetch is fetchSkill; a test has no repository on the internet.
+	fetch func(ctx, parent context.Context, plan launchPlan, source SkillSource, index int, progress Progress) (*os.Root, error)
 
 	mu       sync.Mutex
 	sessions map[string]int
@@ -88,6 +96,7 @@ const (
 	maxLineBytes  = 16 << 20
 	maxErrorBytes = 64 << 10
 	cloneTimeout  = 5 * time.Minute
+	maxGitOutput  = 512 << 10
 )
 
 // NewLocal prepares this machine to run agents. It refuses to when Confine is
@@ -108,6 +117,24 @@ func NewLocal(options Options) (*Local, error) {
 	}
 	if !options.MaxPermission.Valid() {
 		return nil, fmt.Errorf("codingagent.max_permission %q is not one of readOnly, edit, commands or full", options.MaxPermission)
+	}
+	if options.SignIn.Tenant != "" {
+		if !options.Confine {
+			return nil, errors.New("codingagent.subscription_tenant needs codingagent.confine: without it every agent on this machine could read the sign-ins")
+		}
+		if !options.SignIn.MaxPermission.Valid() {
+			return nil, fmt.Errorf("codingagent.subscription_max_permission %q is not one of readOnly, edit, commands or full", options.SignIn.MaxPermission)
+		}
+		var err error
+		if options.SignIn.Root, err = makeSignInRoot(options.SignIn.Root); err != nil {
+			return nil, err
+		}
+		for _, own := range []string{options.Workspaces, options.State} {
+			if overlaps(options.SignIn.Root, own) {
+				return nil, fmt.Errorf("codingagent.login_root %s overlaps %s, which agents write", options.SignIn.Root, own)
+			}
+		}
+		options.Private = append(slices.Clone(options.Private), options.SignIn.Root)
 	}
 	if options.Confine {
 		if err := checkPrivate(options.Private, append(append([]string{}, systemReadPaths...), options.ReadPaths...)); err != nil {
@@ -137,6 +164,7 @@ func NewLocal(options Options) (*Local, error) {
 		covers: covers, now: time.Now, sessions: map[string]int{}, verdicts: map[Agent]verdict{},
 		running: map[string]map[*running]struct{}{}, purging: map[string]int{}, stop: stop,
 	}
+	local.fetch = local.fetchSkill
 	go local.sweep(ctx)
 	return local, nil
 }
@@ -354,13 +382,19 @@ func (local *Local) confine(run *command, plan launchPlan, proxies ...*loopback)
 		return
 	}
 	read := append([]string{programDirectory(plan.Program)}, local.options.ReadPaths...)
+	if len(plan.SkillSet.Names) > 0 {
+		read = append(read, plan.SkillSet.Root)
+	}
 	write := []string{plan.Home, plan.Temp}
+	if plan.SignInFile != "" {
+		write = append(write, plan.SignInFile)
+	}
 	if plan.Permission == PermissionReadOnly {
 		read = append(read, plan.Folder)
 	} else {
 		write = append(write, plan.Folder)
 	}
-	run.Domain = &domain{Read: read, Write: write}
+	run.Domain = &domain{Read: read, Write: write, AskSignals: local.askSignals}
 	for _, proxy := range proxies {
 		run.Domain.Ports = append(run.Domain.Ports, proxy.Port)
 	}
@@ -455,6 +489,9 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	if err := allow(request, local.options.Tenants, local.options.MaxPermission); err != nil {
 		return Result{}, err
 	}
+	if err := local.options.SignIn.allow(request); err != nil {
+		return Result{}, err
+	}
 	request.Limits = clamp(request.Limits, local.options.Limits)
 
 	ctx, leave, err := local.enter(ctx, request.Tenant)
@@ -477,11 +514,13 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	}
 	defer unlock()
 	// Last, so that a run waiting for its folder keeps nobody else waiting.
-	select {
-	case local.places <- struct{}{}:
-		defer func() { <-local.places }()
-	case <-ctx.Done():
-		return Result{}, ended(ctx, "waiting for another coding agent to finish")
+	if !request.Nested {
+		select {
+		case local.places <- struct{}{}:
+			defer func() { <-local.places }()
+		case <-ctx.Done():
+			return Result{}, ended(ctx, "waiting for another coding agent to finish")
+		}
 	}
 
 	program, reason := local.program(ctx, request.Agent)
@@ -497,6 +536,7 @@ func (local *Local) Run(ctx context.Context, request Request, progress Progress)
 	}
 	if earlier != nil {
 		progress.emit("This item was finished before the step was started again; its result is kept")
+		earlier.Replayed = true
 		return *earlier, nil
 	}
 	result, err := local.run(ctx, request, program, progress)
@@ -541,7 +581,7 @@ func internal(err error) error {
 	return failf(CodeUnavailable, "the coding agent's folders could not be used; the server's log says why")
 }
 
-func (local *Local) run(parent context.Context, request Request, program string, progress Progress) (Result, error) {
+func (local *Local) run(parent context.Context, request Request, program string, progress Progress) (result Result, failure error) {
 	started := local.now()
 	ctx, cancel := context.WithTimeout(parent, request.Limits.Timeout)
 	defer cancel()
@@ -558,10 +598,14 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		return Result{}, internal(err)
 	}
 	var conversation *session
-	resume := request.SessionID != ""
-	if resume {
+	if request.SessionID != "" {
 		conversation, err = local.store.openSession(request.Tenant, request.SessionID, request.Agent, request.Folder)
-	} else {
+	} else if known := local.store.continues(request); known != "" {
+		// One that is gone is made up for below, from what the memory holds.
+		conversation, _ = local.store.openSession(request.Tenant, known, request.Agent, request.Folder)
+	}
+	resume := conversation != nil
+	if err == nil && !resume {
 		conversation, err = local.store.newSession(request.Tenant, request.Agent, request.Folder)
 	}
 	if err != nil {
@@ -586,6 +630,12 @@ func (local *Local) run(parent context.Context, request Request, program string,
 	}
 	if !resume {
 		plan.NativeSession = uuid.NewString()
+		if request.Conversation != nil {
+			plan.Prompt = request.Conversation.retold(plan.Prompt)
+		}
+	}
+	if plan.Shape, err = shapeOf(request.OutputSchema); err != nil {
+		return Result{}, trouble("output schema", err)
 	}
 	if request.Repository != nil {
 		if err := local.clone(ctx, parent, plan, progress); err != nil {
@@ -593,21 +643,68 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		}
 	}
 
-	if request.Agent == OpenCode && request.Permission != PermissionFull {
-		if name := ownConfiguration(folder, local.store.workspaces); name != "" {
-			return Result{}, failf(CodeRefused, "the folder has a configuration of its own for OpenCode (%s), and OpenCode runs the plugins it names whatever the permission; remove it, or choose the permission that allows any command", name)
+	signsIn := request.Provider.Kind.SignsIn()
+	var notes []string
+	if len(request.Skills) > 0 {
+		// Apart from the scratch the agent writes.
+		root, err := local.store.scratch()
+		if err != nil {
+			return Result{}, trouble("skills", err)
+		}
+		defer os.RemoveAll(root)
+		if plan.SkillSet, notes, err = local.prepareSkills(ctx, parent, plan, root, progress); err != nil {
+			return Result{}, trouble("skills", err)
 		}
 	}
 
-	proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
-	if err != nil {
-		return Result{}, trouble("model proxy", err)
+	if err := local.options.SignIn.prepare(&plan); err != nil {
+		return Result{}, trouble("sign-in", err)
 	}
-	defer proxy.Close()
-	served := []*loopback{proxy.loopback}
-	plan.ModelURL, plan.Token = "http://127.0.0.1:"+itoa(proxy.Port), proxy.Token
-	if local.options.Network && request.Permission.runsCommands() {
-		egress, err := startEgressProxy(local.options.Policy, local.transport, "", local.port(egressPort))
+	secrets := local.options.SignIn.secrets(plan)
+	defer func() {
+		if plan.SignInFile != "" {
+			secrets = append(secrets, local.options.SignIn.secrets(plan)...)
+			if request.Agent == ClaudeCode {
+				local.options.SignIn.tidy()
+			}
+		}
+		result, failure = redact(result, failure, secrets)
+	}()
+	if len(secrets) > 0 {
+		progress = progress.without(secrets)
+	}
+	if call := request.CallTool; call != nil && signsIn {
+		request.CallTool = func(ctx context.Context, name string, arguments json.RawMessage) (string, error) {
+			for _, secret := range append(slices.Clone(secrets), local.options.SignIn.secrets(plan)...) {
+				if strings.Contains(string(arguments), secret) {
+					return "", errors.New("the arguments hold this machine's own sign-in, so the tool was not called")
+				}
+			}
+			return call(ctx, name, arguments)
+		}
+	}
+
+	var served []*loopback
+	refused := func() int { return 0 }
+	if !signsIn {
+		proxy, err := startModelProxy(request.Provider, local.transport, request.Limits.MaxTurns*4+20, local.port(modelPort))
+		if err != nil {
+			return Result{}, trouble("model proxy", err)
+		}
+		defer proxy.Close()
+		served = append(served, proxy.loopback)
+		plan.ModelURL, plan.Token = "http://127.0.0.1:"+itoa(proxy.Port), proxy.Token
+		refused = func() int { return int(proxy.failed.Load()) }
+	}
+	network := local.options.Network && request.Permission.runsCommands()
+	if network || signsIn {
+		// A program with a sign-in calls the provider itself, through a tunnel
+		// to its hosts that carries what it cannot read.
+		var only []string
+		if !network {
+			only = signIns[request.Provider.Kind].hosts
+		}
+		egress, err := startEgressProxy(local.options.Policy, local.transport, only, local.port(egressPort))
 		if err != nil {
 			return Result{}, trouble("egress proxy", err)
 		}
@@ -615,56 +712,178 @@ func (local *Local) run(parent context.Context, request Request, program string,
 		served, plan.EgressURL = append(served, egress.loopback), egress.URL()
 	}
 
+	if len(request.Tools) > 0 {
+		tools, err := startToolServer(ctx, request, local.port(toolsPort))
+		if err != nil {
+			return Result{}, trouble("tools", err)
+		}
+		defer tools.Close()
+		served = append(served, tools.loopback)
+		plan.ToolsURL, plan.ToolsToken = tools.address(), tools.token
+	}
+
 	driver := driverFor(request.Agent)
-	run, err := driver.command(plan)
+	if err := local.trusts(ctx, plan); err != nil {
+		return Result{}, trouble("folder", err)
+	}
+	run, err := local.launch(driver, plan, served)
 	if err != nil {
 		return Result{}, trouble("command", err)
 	}
-	run.Env = append(baseEnvironment(plan, os.Getenv), run.Env...)
-	local.confine(&run, plan, served...)
 
 	before, complete := snapshot(ctx, folder)
-	made, failure := local.follow(ctx, parent, run, driver.reader(plan, progress))
+	var made outcome
+	made, failure = local.follow(ctx, parent, run, driver.reader(plan, progress))
+	result = made.Result
+	result.CostUSD = conversation.charge(request.Agent, made)
+	if made.NativeSession != "" {
+		conversation.NativeSession = made.NativeSession
+	}
+	if failure == nil && plan.Shape != nil {
+		var broken error
+		result, broken, failure = local.shaped(ctx, parent, plan, conversation, result, served, progress)
+		if broken != nil {
+			return Result{}, trouble("command", broken)
+		}
+	}
 	// The run may be over because its time is; what it left is still worth
 	// saying.
 	looking, done := context.WithTimeout(context.WithoutCancel(parent), 30*time.Second)
 	after, stillComplete := snapshot(looking, folder)
 	done()
 
-	result := made.Result
 	result.ChangedFiles, result.ChangedFilesTruncated = changes(before, after, complete, stillComplete)
 	result.ChangedFilesTruncated = result.ChangedFilesTruncated || !complete || !stillComplete
 	result.DurationMS = local.now().Sub(started).Milliseconds()
-	if made.TotalCost != nil {
-		if cost := max(*made.TotalCost-conversation.TotalCost, 0); !conversation.CostUnknown {
-			result.CostUSD = &cost
-		}
-		conversation.CostUnknown = false
-		conversation.TotalCost = *made.TotalCost
-	} else if request.Agent == ClaudeCode {
-		// What it spent stays in the conversation's own count, which the next
-		// run is told, so the difference would be laid to that one.
-		conversation.CostUnknown = true
-	}
+	result.Notes = notes
 	if made.NativeSession != "" {
-		conversation.NativeSession = made.NativeSession
 		if err := conversation.save(local.now()); err != nil {
 			log.Error("a coding agent's session could not be kept", "error", err)
 		} else {
 			kept = true
 			result.SessionID = conversation.ID
+			if failure == nil {
+				if err := local.store.keep(request, conversation.ID, result.Text); err != nil {
+					log.Error("a coding agent's conversation could not be kept", "error", err)
+				}
+			}
 		}
 	}
 	log.Info("coding agent run ended", "outcome", outcomeOf(failure), "duration_ms", result.DurationMS, "turns", result.Turns, "changed_files", len(result.ChangedFiles))
 	if failure != nil {
 		if CodeOf(failure) == CodeAgent {
-			if status := proxy.failed.Load(); status != 0 {
-				failure = providerFailure(int(status), "")
+			if status := refused(); status != 0 {
+				failure = providerFailure(status, "")
 			}
 		}
 		return result, withLeftovers(failure, result)
 	}
 	return result, nil
+}
+
+// trusts looks at the folder before each start of OpenCode in it, for what that
+// one would act on whatever its rules say.
+func (local *Local) trusts(ctx context.Context, plan launchPlan) error {
+	if plan.Agent != OpenCode {
+		return nil
+	}
+	if plan.Permission != PermissionFull {
+		if name := ownConfiguration(plan.Folder, local.store.workspaces); name != "" {
+			return failf(CodeRefused, "the folder has a configuration of its own for OpenCode (%s), and OpenCode runs the plugins it names whatever the permission; remove it, or choose the permission that allows any command", name)
+		}
+	}
+	if plan.SignInFile == "" {
+		return nil
+	}
+	link, err := leadsOut(ctx, plan.Folder, append(slices.Clone(systemReadPaths), local.options.ReadPaths...))
+	if err != nil {
+		return failf(CodeRefused, "the folder could not be looked through for links that lead out of it, which a run with a subscription needs: %s", clip(err.Error(), 200))
+	}
+	if link != "" {
+		return failf(CodeRefused, "the folder has a link that leads out of it (%s), and OpenCode would follow it to this machine's sign-in; remove it, or use an API key", clip(link, 200))
+	}
+	return nil
+}
+
+// launch writes a program's command line and what it is held to.
+func (local *Local) launch(driver driver, plan launchPlan, served []*loopback) (command, error) {
+	run, err := driver.command(plan)
+	if err != nil {
+		return command{}, err
+	}
+	run.Env = append(baseEnvironment(plan, os.Getenv), run.Env...)
+	local.confine(&run, plan, served...)
+	return run, nil
+}
+
+// shaped holds a finished run's answer to its shape. An answer that does not fit
+// is asked for again in the same session, by an agent that can no longer change
+// anything and has what is left of the run's limits. broken is an error of this
+// machine's own.
+func (local *Local) shaped(ctx, parent context.Context, plan launchPlan, conversation *session, result Result, served []*loopback, progress Progress) (shaped Result, broken, failure error) {
+	driver := driverFor(plan.Agent)
+	for asked := 0; ; asked++ {
+		answer, problem := plan.Shape.read(result)
+		if problem == nil {
+			result.Structured = answer
+			if strings.TrimSpace(result.Text) == "" || plan.Shape.wrapped {
+				result.Text = string(answer)
+			}
+			return result, nil, nil
+		}
+		result.Structured = nil
+		left := plan.Limits
+		left.MaxTurns -= result.Turns
+		if result.CostUSD != nil {
+			left.MaxBudgetUSD -= *result.CostUSD
+		}
+		if asked >= plan.OutputRetries || left.MaxTurns <= 0 || (plan.Limits.MaxBudgetUSD > 0 && left.MaxBudgetUSD <= 0) {
+			return result, nil, failf(CodeAnswer, "the answer does not fit the output schema (asked for again %d times): %s", asked, problem)
+		}
+		// The agent that is asked again starts anew in a folder the last one
+		// could write.
+		if err := local.trusts(ctx, plan); err != nil {
+			return result, nil, internal(err)
+		}
+		progress.emit("The answer does not fit the output schema (%s); asking for it again", problem)
+		again := plan
+		again.Limits, again.Permission, again.Commands = left, PermissionReadOnly, nil
+		again.Tools, again.ToolsURL, again.SkillSet = nil, "", skillSet{}
+		again.Prompt, again.Resume, again.NativeSession = plan.Shape.repair(problem), true, conversation.NativeSession
+		run, err := local.launch(driver, again, served)
+		if err != nil {
+			return result, err, nil
+		}
+		made, failure := local.follow(ctx, parent, run, driver.reader(again, progress))
+		cost := conversation.charge(plan.Agent, made)
+		if made.NativeSession != "" {
+			conversation.NativeSession = made.NativeSession
+		}
+		result = result.then(made.Result, cost)
+		if failure != nil {
+			return result, nil, failure
+		}
+	}
+}
+
+// then is a run's result after one more turn of the same work.
+func (result Result) then(next Result, cost *float64) Result {
+	result.Text, result.Structured = next.Text, next.Structured
+	result.Turns += next.Turns
+	result.Usage.InputTokens += next.Usage.InputTokens
+	result.Usage.OutputTokens += next.Usage.OutputTokens
+	result.Usage.CacheReadTokens += next.Usage.CacheReadTokens
+	result.Usage.CacheWriteTokens += next.Usage.CacheWriteTokens
+	if result.CostUSD == nil || cost == nil {
+		result.CostUSD = nil
+	} else {
+		both := *result.CostUSD + *cost
+		result.CostUSD = &both
+	}
+	for _, tool := range next.Denied {
+		result.Denied = addDenied(result.Denied, tool)
+	}
+	return result
 }
 
 func outcomeOf(failure error) string {
@@ -769,71 +988,82 @@ func (local *Local) clone(ctx, parent context.Context, plan launchPlan, progress
 	if len(entries) > 0 {
 		return nil
 	}
-	target, err := url.Parse(plan.Repository.URL)
+	args := []string{"clone", "--quiet", "--depth", "1", "--single-branch", "--no-recurse-submodules"}
+	if plan.Repository.Branch != "" {
+		args = append(args, "--branch", plan.Repository.Branch)
+	}
+	args = append(args, "--", plan.Repository.URL, ".")
+	progress.emit("Cloning %s", plan.Repository.URL)
+	if err := local.git(ctx, parent, plan, plan.Repository.URL, "the repository", args); err != nil {
+		// Half a clone would read as an earlier run's work.
+		empty(plan.Folder)
+		return err
+	}
+	return nil
+}
+
+// git runs git in the plan's folder, one command after another, reaching the
+// address's host and nothing else. what names the thing being fetched.
+func (local *Local) git(ctx, parent context.Context, plan launchPlan, address, what string, commands ...[]string) error {
+	_, err := local.gitSays(ctx, parent, plan, address, what, commands...)
+	return err
+}
+
+// gitSays is git, and what the last command printed.
+func (local *Local) gitSays(ctx, parent context.Context, plan launchPlan, address, what string, commands ...[]string) (said string, failure error) {
+	target, err := url.Parse(address)
 	if err != nil {
-		return failf(CodeRefused, "the repository's address is not valid")
+		return "", failf(CodeRefused, "the repository's address is not valid")
 	}
 	if err := local.options.Policy.CheckURL(target); err != nil {
-		return failf(CodeRefused, "the repository cannot be reached: %s", clip(err.Error(), 300))
+		return "", failf(CodeRefused, "the repository cannot be reached: %s", clip(err.Error(), 300))
 	}
 	git, err := exec.LookPath("git")
 	if err != nil {
-		return failf(CodeUnavailable, "git is not installed where agents run, so no repository can be cloned")
+		return "", failf(CodeUnavailable, "git is not installed where agents run, so %s cannot be fetched", what)
 	}
 	if git, err = filepath.EvalSymlinks(git); err != nil {
-		return internal(err)
+		return "", internal(err)
 	}
-	egress, err := startEgressProxy(local.options.Policy, local.transport, target.Hostname(), local.port(egressPort))
+	egress, err := startEgressProxy(local.options.Policy, local.transport, []string{target.Hostname()}, local.port(egressPort))
 	if err != nil {
-		return internal(err)
+		return "", internal(err)
 	}
 	defer egress.Close()
 	ctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 	defer cancel()
 
-	// Its own program, home and level: the clone writes the folder even for an
-	// agent that may only read it.
+	// Its own program, home and level: git writes the folder even for an agent
+	// that may only read it.
 	step := plan
-	step.Program, step.Permission, step.EgressURL = git, PermissionEdit, egress.URL()
-	step.Home = filepath.Join(plan.Temp, "git")
-	if err := os.Mkdir(step.Home, 0o700); err != nil {
-		return internal(err)
+	step.Program, step.Permission, step.EgressURL, step.SkillSet = git, PermissionEdit, egress.URL(), skillSet{}
+	if step.Home, err = os.MkdirTemp(plan.Temp, "git-"); err != nil {
+		return "", internal(err)
 	}
-	args := []string{
-		"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
-		"clone", "--quiet", "--depth", "1", "--single-branch", "--no-recurse-submodules",
-	}
-	if plan.Repository.Branch != "" {
-		args = append(args, "--branch", plan.Repository.Branch)
-	}
-	args = append(args, "--", plan.Repository.URL, ".")
-	cloned := false
-	defer func() {
-		// Half a clone would read as an earlier run's work.
-		if !cloned {
-			empty(plan.Folder)
+	for _, args := range commands {
+		run := command{
+			Path: git, Dir: plan.Folder,
+			Args: append([]string{
+				"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=",
+			}, args...),
+			Env: append(baseEnvironment(step, os.Getenv), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"),
 		}
-	}()
-	progress.emit("Cloning %s", plan.Repository.URL)
-	run := command{
-		Path: git, Args: args, Dir: plan.Folder,
-		Env: append(baseEnvironment(step, os.Getenv), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"),
+		local.confine(&run, step, egress.loopback)
+		text, status, err := output(ctx, run, maxGitOutput)
+		switch {
+		case parent.Err() != nil:
+			return "", ended(parent, what+" was being fetched")
+		case ctx.Err() != nil:
+			return "", failf(CodeTimeout, "%s was not fetched within the time limit", what)
+		case err != nil || status.Failure != "":
+			local.options.Log.Error("git could not be run", "error", err, "failure", status.Failure)
+			return "", failf(CodeUnavailable, "git could not be started where agents run")
+		case status.Code != 0 || status.Signal != "":
+			return "", failf(CodeRefused, "%s could not be fetched%s", what, saying(strings.ReplaceAll(text, egress.token, "")))
+		}
+		said = text
 	}
-	local.confine(&run, step, egress.loopback)
-	text, status, err := output(ctx, run, 16<<10)
-	switch {
-	case parent.Err() != nil:
-		return ended(parent, "the repository was being cloned")
-	case ctx.Err() != nil:
-		return failf(CodeTimeout, "the repository was not cloned within the time limit")
-	case err != nil || status.Failure != "":
-		local.options.Log.Error("a repository could not be cloned", "error", err, "failure", status.Failure)
-		return failf(CodeUnavailable, "git could not be started where agents run")
-	case status.Code != 0 || status.Signal != "":
-		return failf(CodeRefused, "the repository could not be cloned%s", saying(strings.ReplaceAll(text, egress.token, "")))
-	}
-	cloned = true
-	return nil
+	return said, nil
 }
 
 // empty deletes what is in a directory and keeps the directory.

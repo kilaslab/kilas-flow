@@ -43,12 +43,12 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 113 under `/api/v1` that a
+One thin, typed method per API operation — all 116 under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
 for 204 responses, and surfaces failures as `KilasFlowError` (RFC 9457) — except
-the three writes that can be retried safely, which take an
+the writes that can be retried safely, which take an
 `IdempotentWriteOptions` object instead ([Retrying safely](#retrying-safely)).
 
 | Group | Methods |
@@ -63,7 +63,8 @@ the three writes that can be retried safely, which take an
 | Endpoints | `listEndpoints`, `getEndpointsOpenAPI`, `getEndpointStats`, `listEndpointRequests`, `listEndpointKeys`, `createEndpointKey`, `deleteEndpointKey` |
 | Variables | `listVariables`, `createVariable`, `updateVariable`, `deleteVariable` |
 | Notifications | `listNotificationDeliveries` |
-| Host events | `publishEvent` |
+| Host events | `publishEvent`, `listEventSubscriptions` |
+| Tools | `listTools`, `callTool` |
 | Node catalogue | `listNodeTypes`, `nodeIconUrl`, `loadNodePropertyOptions`, `loadNodePropertySchema`, `getExpressionGrammar` |
 | Interop | `importWorkflow`, `convertWorkflowFragment`, `exportWorkflow` |
 | Datastores | `listDatastores`, `createDatastore`, `getDatastore`, `getDatastoreEndpointWorkflow`, `renameDatastore`, `deleteDatastore`, `clearDatastore`, `addDatastoreColumn`, `renameDatastoreColumn`, `setDatastoreColumnUnique`, `deleteDatastoreColumn`, `listDatastoreRows`, `countDatastoreRows`, `getDatastoreRow`, `insertDatastoreRow`, `updateDatastoreRows`, `deleteDatastoreRows`, `upsertDatastoreRow`, `incrementDatastoreRows`, `iterateDatastoreRows`, `exportDatastoreRows`, `importDatastoreRows`, `getDatastoreImport`, `uploadDatastoreFile`, `downloadDatastoreFile`, `clearDatastoreFile`, `datastoreFilter`, `paginateCursor` |
@@ -77,7 +78,9 @@ key — and every embed session — is refused by the server. A host that provis
 its customers from its own control plane uses these; a host that provisions them
 out of band, the way `examples/reference-host` does, never calls them.
 
-One operation has no method on purpose: `start-credential-oauth` (`POST
+The operations only a person's browser can use have no method: answering a test
+chat (`reply-to-execution-chat`), the page a new server opens with (`get-setup`,
+`create-owner`), and `start-credential-oauth` (`POST
 /credentials/{id}/oauth/start`), the Google Connect popup. The sign-in is bound
 to the browser that starts it — the response sets an `HttpOnly` cookie that the
 OAuth callback requires, and a backend client would keep that cookie in the
@@ -109,7 +112,7 @@ while its diagnostics and minted webhook URLs are fully typed.
 
 ### Retrying safely
 
-`runWorkflow`, `publishEvent`, `insertDatastoreRow` and `upsertDatastoreRow` take an
+`runWorkflow`, `publishEvent`, `callTool`, `insertDatastoreRow` and `upsertDatastoreRow` take an
 `IdempotentWriteOptions` object where the signal goes, so a retry after a
 timeout repeats no side effect. `publishEvent` also falls back to the event's
 own `eventId` when no key was sent, which is the idempotency the events API
@@ -163,9 +166,10 @@ await kilasflow.addDatastoreColumn(store.id, { name: 'tier', type: 'string' });
 await kilasflow.importDatastoreRows(store.id, 'email,tier\nada@example.com,pro\n');
 ```
 
-Column types are closed — `string`, `number`, `boolean`, `date` — and the
+Column types are closed — `string`, `number`, `boolean`, `date`, `integer`,
+`decimal`, `dateOnly`, `options`, `json`, `reference` and `file` — and the
 server normalises on read (numbers arrive as numbers, booleans as booleans,
-dates as strings), so a host never branches on the driver. There is no
+dates and decimals as strings), so a host never branches on the driver. There is no
 retype: a column's type is fixed at creation; rename or drop and re-add
 instead.
 

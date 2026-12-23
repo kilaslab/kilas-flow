@@ -1,0 +1,240 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /workspaces/:ws/products",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/workspaces/:ws/products",
+				"summary": "Add a product",
+				"responseMode": "responseNode",
+				"authentication": "jwtAuth",
+				"options": {
+					"paramsSchema": "{\"type\": \"object\", \"required\": [\"ws\"], \"properties\": {\"ws\": {\"type\": \"integer\", \"minimum\": 1}}}",
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"sku\", \"name\", \"price\", \"stock\"], \"additionalProperties\": false, \"properties\": {\"sku\": {\"type\": \"string\", \"maxLength\": 40}, \"name\": {\"type\": \"string\", \"maxLength\": 80}, \"price\": {\"type\": \"integer\", \"minimum\": 0}, \"stock\": {\"type\": \"integer\", \"minimum\": 0}}}"
+				}
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Add product",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "WITH added AS (INSERT INTO products (workspace_id, sku, name, price, stock) SELECT $1::bigint, $3, $4, $5::bigint, $6::bigint FROM members WHERE workspace_id = $1::bigint AND user_id = $2::bigint AND role = 'owner' RETURNING id, sku, stock) SELECT (SELECT id FROM added)::int AS id, (SELECT sku FROM added) AS sku, (SELECT stock FROM added)::int AS stock",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.params.ws, $json.jwtPayload.sub, $json.body.sku, $json.body.name, $json.body.price, $json.body.stock]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			},
+			"settings": {
+				"onError": "continueErrorOutput"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Drop cache",
+			"type": "kilasflow.redis",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "delete",
+				"key": {
+					"mode": "expression",
+					"value": "products:{{ $('Request').first().json.params.ws }}"
+				}
+			},
+			"credentials": {
+				"redis": "redis"
+			},
+			"settings": {
+				"onError": "continueRegularOutput"
+			}
+		},
+		{
+			"id": "n4",
+			"name": "Added?",
+			"type": "kilasflow.if",
+			"typeVersion": 1,
+			"position": {
+				"x": 900,
+				"y": 0
+			},
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"options": {},
+					"conditions": [
+						{
+							"leftValue": {
+								"mode": "expression",
+								"value": "{{ $('Add product').first().json.id > 0 }}"
+							},
+							"rightValue": true,
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "n5",
+			"name": "Added",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 1200,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 201,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($('Add product').first().json) }}"
+				}
+			}
+		},
+		{
+			"id": "n6",
+			"name": "Not an owner",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 1200,
+				"y": 170
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 403,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: \"Only an owner can add products.\" }) }}"
+				}
+			}
+		},
+		{
+			"id": "n7",
+			"name": "SKU taken",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 340
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": {
+					"mode": "expression",
+					"value": "{{ $json.error.code === '23505' ? 409 : 503 }}"
+				},
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify({ error: $json.error.code === '23505' ? 'That SKU exists.' : 'Please try again.' }) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c3",
+			"kind": "main",
+			"source": {
+				"nodeId": "n3",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n4",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c4",
+			"kind": "main",
+			"source": {
+				"nodeId": "n4",
+				"port": "true"
+			},
+			"target": {
+				"nodeId": "n5",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c5",
+			"kind": "main",
+			"source": {
+				"nodeId": "n4",
+				"port": "false"
+			},
+			"target": {
+				"nodeId": "n6",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c6",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "error"
+			},
+			"target": {
+				"nodeId": "n7",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

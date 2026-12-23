@@ -1,0 +1,179 @@
+name: Resilience
+
+# What happens to an installation: an upgrade from the last release, processes
+# and databases that die mid-work, and hours of load (e2e/resilience).
+#
+#   upgrade  every pull request that changes Go code, main, weekly
+#   faults   main and weekly
+#   soak     weekly, or by hand for as long as a runner lives
+#
+# Not in ci.yml, because the paths filter there would have to be the whole
+# workflow's. Shared runners are slow at times, so nothing here fails for
+# being slow: the checks are about work that was lost, doubled or leaked, and
+# about a soak whose last hour is much worse than its first.
+
+on:
+  push:
+    branches: [main]
+    paths: ['**.go', '**.sql', go.mod, go.sum, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
+  pull_request:
+    paths: ['**.go', '**.sql', go.mod, go.sum, Makefile, 'e2e/resilience/**', .github/workflows/resilience.yml]
+  schedule:
+    - cron: '41 2 * * 6'
+  workflow_dispatch:
+    inputs:
+      soak:
+        description: How long the soak lasts (0 skips it, 5h is the most a runner allows)
+        default: 1h
+      pictures:
+        description: Take screenshots of the dashboard before and after the upgrade
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Upgrade from 0.1.0 (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: SQLite, args: '' }
+          - { name: 'PostgreSQL, API and workers', args: '-driver postgres -split' }
+          - { name: 'PostgreSQL, killed', args: '-driver postgres -kill' }
+    services:
+      # Major 16, like the pg_dump the runner has.
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: hunter2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install the SDK of the old release
+        run: npm install --prefix "$RUNNER_TEMP/sdk" --ignore-scripts --no-audit --no-fund @kilaslab/flow-sdk@0.1.0
+
+      # Only for the pictures: a browser, and a binary with the dashboard in it.
+      - uses: ./.github/actions/js-toolchain
+        if: inputs.pictures
+      - name: Install a browser and build the dashboard
+        if: inputs.pictures
+        run: |
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright install --with-deps chromium
+          pnpm --dir web install --frozen-lockfile
+          make build-web
+
+      - name: Upgrade
+        run: >-
+          make resilience-upgrade RESILIENCE_ARGS="-sdk $RUNNER_TEMP/sdk -work-dir $RUNNER_TEMP/work
+          -pg-bin /usr/lib/postgresql/16/bin ${{ matrix.args }} ${{ inputs.pictures && '-pictures e2e/resilience/results/pictures' || '' }}"
+        env:
+          KILASFLOW_RESILIENCE_ADMIN_DSN: postgres://postgres:hunter2@127.0.0.1:5432/postgres?sslmode=disable
+
+      - &logs
+        name: Keep the results and the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: resilience-${{ github.job }}-${{ strategy.job-index }}
+          path: |
+            e2e/resilience/results/
+            ${{ runner.temp }}/work/**/*.log
+
+  faults:
+    name: Failures (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: processes, only: kill- }
+          - { name: restart, only: restart- }
+          - { name: database, only: -database }
+          - { name: worker, only: cut-off-worker }
+          - { name: clock, only: clock- }
+          - { name: bug, only: panic- }
+          - { name: input, only: long- }
+          - { name: disk, only: full-disk, as: 'sudo env "PATH=$PATH"' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - run: make resilience-build
+
+      # As root for the disk, because that scenario mounts a small file system.
+      - name: Break things
+        run: >-
+          ${{ matrix.as }} bin/resilience faults -bin bin/kilasflow-resilience -only ${{ matrix.only }}
+          -pg-bin /usr/lib/postgresql/16/bin -work-dir "$RUNNER_TEMP/work"
+
+      - name: Let the runner read what root wrote
+        if: always() && matrix.as != ''
+        run: sudo chown -R "$USER" "$RUNNER_TEMP/work" e2e/resilience/results || true
+
+      - *logs
+
+  soak:
+    name: Soak (${{ matrix.name }})
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.soak != '0')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: SQLite, args: '' }
+          # One process: only there does a fast endpoint run beside the queue.
+          - { name: PostgreSQL, args: '-driver postgres' }
+          - { name: 'PostgreSQL, API and workers', args: '-driver postgres -split' }
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: hunter2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Soak
+        run: make resilience-soak RESILIENCE_ARGS="-duration $DURATION -work-dir $RUNNER_TEMP/work ${{ matrix.args }}"
+        env:
+          DURATION: ${{ inputs.soak || '2h' }}
+          KILASFLOW_RESILIENCE_ADMIN_DSN: postgres://postgres:hunter2@127.0.0.1:5432/postgres?sslmode=disable
+
+      - *logs

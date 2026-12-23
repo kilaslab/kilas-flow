@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -299,43 +300,54 @@ func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string,
 	return limit, mode, nil
 }
 
-// sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime, for
-// a node whose options are declared field by field.
-func sendAndWaitLimitFields() []node.PropertyDefinition {
-	shownFor := func(limitType string) []node.VisibilityCondition {
-		return []node.VisibilityCondition{{Key: "limitType", Equals: limitType}}
+// sendAndWaitAnswerProperties are the settings that say how a mailed question
+// is answered, for the nodes whose send and wait takes every way there is.
+// also names what else must hold for them to show, such as Gmail's resource.
+func sendAndWaitAnswerProperties(also ...node.VisibilityCondition) []node.PropertyDefinition {
+	shown := func(extra ...node.VisibilityCondition) []node.VisibilityCondition {
+		return slices.Concat(also, []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}}, extra)
 	}
+	form := node.VisibilityCondition{Key: "responseType", Equals: "customForm"}
 	return []node.PropertyDefinition{
 		{
-			Key: "limitType", Label: "Limit type", Kind: node.PropertyOptions, Default: waitLimitAfterInterval,
+			Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
 			Options: []node.PropertyOption{
-				{Label: "After time interval", Value: waitLimitAfterInterval},
-				{Label: "At specified time", Value: waitLimitAtTime},
+				{Label: "Approval", Value: "approval"},
+				{Label: "Free Text", Value: "freeText"},
+				{Label: "Custom Form", Value: "customForm"},
 			},
+			Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
+				"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
+				"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
+			VisibleWhen: shown(),
 		},
 		{
-			Key: "resumeAmount", Label: "Limit amount", Kind: node.PropertyNumber, Default: 1,
-			Description: "How long to wait for the answer. Supports expressions.",
-			VisibleWhen: shownFor(waitLimitAfterInterval),
-		},
-		{
-			Key: "resumeUnit", Label: "Limit unit", Kind: node.PropertyOptions, Default: "hours",
+			Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
 			Options: []node.PropertyOption{
-				{Label: "Seconds", Value: "seconds"},
-				{Label: "Minutes", Value: "minutes"},
-				{Label: "Hours", Value: "hours"},
-				{Label: "Days", Value: "days"},
+				{Label: "Using Fields Below", Value: formDefineFields},
+				{Label: "Using JSON", Value: formDefineJSON},
 			},
-			VisibleWhen: shownFor(waitLimitAfterInterval),
+			VisibleWhen: shown(form),
 		},
 		{
-			Key: "maxDateAndTime", Label: "Limit at", Kind: node.PropertyString,
-			Description: "When the limit passes. Write the offset (2027-01-01T09:00:00+07:00) so the instant is " +
-				"unambiguous; without one it is UTC. A time already past fails the node before it asks. Supports expressions.",
-			VisibleWhen: shownFor(waitLimitAtTime),
+			Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
+			Description: "An array of fields in the same shape as the rows below, such as " +
+				"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
+			VisibleWhen: shown(form, node.VisibilityCondition{Key: "defineForm", Equals: formDefineJSON}),
+		},
+		formFieldsProperty(shown(form, node.VisibilityCondition{Key: "defineForm", Equals: formDefineFields})),
+		{
+			Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyFixedCollection,
+			Description: "The buttons in the mail. Without this there is one, Approve.",
+			VisibleWhen: shown(node.VisibilityCondition{Key: "responseType", Equals: "approval"}),
+			Groups: []node.PropertyGroup{{Key: "values", Label: "Buttons",
+				Fields: webhook.SendAndWaitApprovalFields(gmailSendAndWaitChannel.approve, gmailSendAndWaitChannel.disapprove)}},
 		},
 	}
 }
+
+// sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime.
+func sendAndWaitLimitFields() []node.PropertyDefinition { return webhook.SendAndWaitLimitFields() }
 
 // sendAndWaitLimitAmount is n8n's resumeAmount, whose default is 1. An
 // expression often gives a number as text, which counts; anything else that

@@ -3,6 +3,7 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -184,4 +185,64 @@ func BenchmarkItemEncoder(b *testing.B) {
 			Redact(plain)
 		}
 	})
+}
+
+// An object that stands several times in one text, or in one that was given up
+// halfway, is written as it is each time.
+func TestAnObjectThatComesAgainIsWrittenAgain(t *testing.T) {
+	encoder := &ItemEncoder{}
+	shared := map[string]any{"password": "secret", "text": strings.Repeat("long ", 2000)}
+	item := workflow.Item{JSON: shared}
+	want, err := (&ItemEncoder{}).Output(workflow.NodeOutput{{{JSON: maps.Clone(shared)}, {JSON: maps.Clone(shared)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := encoder.Output(workflow.NodeOutput{{item, {JSON: map[string]any{"bad": math.NaN()}}}}); err == nil {
+		t.Fatal("a value JSON cannot carry was written")
+	}
+	var texts []Redacted
+	for range 3 {
+		got, err := encoder.Output(workflow.NodeOutput{{item, item}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts = append(texts, got)
+		// Another text of the same buffer in between.
+		if _, err := encoder.Output(workflow.NodeOutput{{{JSON: map[string]any{"x": strings.Repeat("y", 30_000)}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for at, got := range texts {
+		if string(got.JSON()) != string(want.JSON()) {
+			t.Errorf("text %d is %.80q, want %.80q", at, got.JSON(), want.JSON())
+		}
+		if room := cap(got.JSON()) - len(got.JSON()); room > len(got.JSON())/8 {
+			t.Errorf("text %d keeps %d bytes of room", at, room)
+		}
+	}
+}
+
+type panicking struct{}
+
+func (panicking) MarshalJSON() ([]byte, error) { panic("a bug") }
+
+// A value that panics as it is written is caught by whoever writes the run,
+// who goes on with the same encoder: an object the first text held in part must
+// be whole in the next.
+func TestTheEncoderGoesOnAfterAPanic(t *testing.T) {
+	encoder := &ItemEncoder{}
+	shared := map[string]any{"id": 7.0, "token": "secret"}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the panic was kept from the caller")
+			}
+		}()
+		_, _ = encoder.Output(workflow.NodeOutput{{{JSON: shared}, {JSON: map[string]any{"z": map[string]any{"bad": panicking{}}}}}})
+	}()
+	got, err := encoder.Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
+	want, _ := (&ItemEncoder{}).Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
+	if err != nil || string(got.text) != string(want.text) {
+		t.Errorf("got %s, %v, want %s", got.text, err, want.text)
+	}
 }

@@ -65,6 +65,7 @@ const RUN_COVERAGE = [
 	'kilasflow.renameKeys@1',
 	'kilasflow.compareDatasets@1',
 	'kilasflow.crypto@1',
+	'kilasflow.jwt@1',
 	'kilasflow.xml@1',
 	'kilasflow.markdown@1',
 	'kilasflow.compression@1',
@@ -132,11 +133,15 @@ const VALIDATION_COVERAGE = [
 	'kilasflow.httpTool@1',
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
+	'kilasflow.humanReview@1',
+	'kilasflow.agentTool@1',
+	'kilasflow.modelSelector@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
 	'kilasflow.codeTool@1',
 	'kilasflow.workflowTool@1',
 	'kilasflow.outputParser@1',
+	'kilasflow.agentSkill@1',
 	'kilasflow.mcpClientTool@1',
 	'kilasflow.vectorStorePGVector@1',
 	'kilasflow.vectorStoreQdrant@1',
@@ -287,6 +292,10 @@ const EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The tool trigger starts from the host's agent calling it by name through
+	// the tools API, with an input its own schema checks.
+	'kilasflow.toolTrigger@1':
+		'starts from a call to the tools API; covered in e2e/tests/live-backend-api.spec.ts, internal/webhook/answer_test.go and internal/api/tools_test.go',
 	// The MCP Server Trigger starts only from an MCP client's request to its
 	// webhook route, which no run the suite starts can stand in for.
 	'kilasflow.mcpTrigger@1':
@@ -686,6 +695,39 @@ test('the file and format nodes convert data end to end', async ({ server }) => 
 	});
 	expect(itemJson(record, 'md').html).toBe('<h1 id="hi">Hi</h1>');
 	expect(itemJson(record, 'extract')).toEqual({ heading: 'Hi' });
+
+	// A password is hashed and checked, and a token signed and verified with the
+	// same credential.
+	const signer = await createCredential(server.baseURL, 'Coverage signer', 'jwtAuth', {
+		keyType: 'passphrase',
+		algorithm: 'HS256',
+		secret: 'coverage-secret-of-thirty-two-characters'
+	});
+	const loginId = await createWorkflow(
+		server.baseURL,
+		'Coverage Login',
+		[
+			manual(),
+			node('hash', 'Hash', 'kilasflow.crypto', 1, { action: 'hashPassword', password: 'correct horse', dataPropertyName: 'stored' }),
+			node('check', 'Check', 'kilasflow.crypto', 1, {
+				action: 'verifyPassword',
+				password: 'correct horse',
+				passwordHash: { mode: 'expression', value: '{{ $json.stored }}' },
+				dataPropertyName: 'matches'
+			}),
+			node('sign', 'Sign', 'kilasflow.jwt', 1, { operation: 'sign', claims: '{"sub":"42"}', dataPropertyName: 'signed' }, { jwtAuth: signer }),
+			node('verify', 'Verify', 'kilasflow.jwt', 1, { operation: 'verify', token: { mode: 'expression', value: '{{ $json.signed }}' } }, { jwtAuth: signer })
+		],
+		[
+			conn('c1', 'manual', 'main', 'hash', 'main'),
+			conn('c2', 'hash', 'main', 'check', 'main'),
+			conn('c3', 'check', 'main', 'sign', 'main'),
+			conn('c4', 'sign', 'main', 'verify', 'main')
+		]
+	);
+	const login = await runToSuccess(server.baseURL, loginId);
+	expect(itemJson(login, 'check').matches).toBe(true);
+	expect(itemJson(login, 'verify').claims).toMatchObject({ sub: '42' });
 
 	// Convert to File writes a CSV into binary data, Compression zips it and
 	// unpacks it again.
@@ -1306,6 +1348,21 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	expect(thinkToolAttempt.status).toBe(422);
 	expect(errorText(thinkToolAttempt.body)).toContain('toolDescription is required');
 
+	const humanReviewId = await createWorkflow(server.baseURL, 'Coverage Human Review Bare', [manual(), node('tool', 'Tool', 'kilasflow.humanReview', 1, {})], []);
+	const humanReviewAttempt = await startRun(server.baseURL, humanReviewId);
+	expect(humanReviewAttempt.status).toBe(422);
+	expect(errorText(humanReviewAttempt.body)).toContain('requires a connection on port "Tools"');
+
+	const agentToolId = await createWorkflow(server.baseURL, 'Coverage AI Agent Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.agentTool', 1, {})], []);
+	const agentToolAttempt = await startRun(server.baseURL, agentToolId);
+	expect(agentToolAttempt.status).toBe(422);
+	expect(errorText(agentToolAttempt.body)).toContain('toolDescription is required');
+
+	const modelSelectorId = await createWorkflow(server.baseURL, 'Coverage Model Selector Bare', [manual(), node('selector', 'Selector', 'kilasflow.modelSelector', 1, {})], []);
+	const modelSelectorAttempt = await startRun(server.baseURL, modelSelectorId);
+	expect(modelSelectorAttempt.status).toBe(422);
+	expect(errorText(modelSelectorAttempt.body)).toContain('add at least one rule to choose a model');
+
 	const wikipediaToolId = await createWorkflow(server.baseURL, 'Coverage Wikipedia Tool Bare', [manual(), node('tool', 'Tool', 'kilasflow.wikipediaTool', 1, {})], []);
 	const wikipediaToolAttempt = await startRun(server.baseURL, wikipediaToolId);
 	expect(wikipediaToolAttempt.status).toBe(422);
@@ -1365,6 +1422,11 @@ test('the agent cluster fails closed without wiring or credentials', async ({ se
 	const parserAttempt = await startRun(server.baseURL, parserId);
 	expect(parserAttempt.status).toBe(422);
 	expect(errorText(parserAttempt.body)).toContain('jsonSchema is required when the schema type is JSON Schema');
+
+	const skillId = await createWorkflow(server.baseURL, 'Coverage Skill Bare', [manual(), node('skill', 'Skill', 'kilasflow.agentSkill', 1, { source: 'repository' })], []);
+	const skillAttempt = await startRun(server.baseURL, skillId);
+	expect(skillAttempt.status).toBe(422);
+	expect(errorText(skillAttempt.body)).toContain('the repository must be a plain https:// address');
 
 	// An MCP client tool without its server URL names the missing endpoint.
 	// It needs a live MCP server to run, so validation is its headless tier.

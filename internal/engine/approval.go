@@ -74,6 +74,13 @@ const (
 	WaitModeUntil = "until"
 	// WaitModeWebhook suspends until a call arrives on the resume URL.
 	WaitModeWebhook = "webhook"
+	// WaitModeCallback suspends until the service a node called answers on the
+	// run's resume URL: a pack operation that declares a wait. Resumed like a
+	// webhook wait, except that the answer is a JSON object and becomes the
+	// node's item as it is, without the headers and query around it, because
+	// the pack that sent the URL and the service that calls it agreed on that
+	// shape. Failed by name when nobody answers before the deadline.
+	WaitModeCallback = "callback"
 	// WaitModeForm suspends until a person submits the hosted form page the
 	// suspension carries (SuspendError.Page): a Form node's next page, or the
 	// fields a Wait set to resume on a form declares. Resumed like a webhook
@@ -206,6 +213,16 @@ type SuspendError struct {
 	// message answers it early, and the resume URL refuses it. Kept in the
 	// checkpoint, so whichever process settles the deadline reads it.
 	ContinueAtLimit bool
+	// Reenter, when set, has the resumed run execute the node again instead
+	// of completing it with the answer: the executor is handed this state and
+	// the answer (Request.Resumed) and goes on from where it stopped. An agent
+	// that asks a person before one of its tool calls is halfway through its
+	// own work, which no output of its own could stand for. It is run data,
+	// kept in the checkpoint and shown nowhere.
+	//
+	// Such a wait never fails at its deadline: the node is executed again and
+	// told that nobody answered (ResumedCall.Expired).
+	Reenter json.RawMessage
 	// NodeID and Checkpoint are filled by the runner at catch time: the
 	// suspending node and the exact run state a resumed run continues from.
 	NodeID     string

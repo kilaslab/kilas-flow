@@ -41,42 +41,107 @@ strict decoder. Required unless marked optional.
 | `iconColor` | no | Picker accent. |
 | `subtitle` | no | Template over the node's own parameters only — `{{ $parameter.<key> }}`. Anything else is refused. |
 | `documentationUrl` | no | Link shown in the editor. |
+| `aliases` | no | Other words the picker's search finds this node by, in any language: the service's other names, or what people call the task. At most 30, each up to 60 characters. The picker shows the one that matched. A node is also found by the labels of its operations. |
 | `credentialType` | no | Credential type this pack authenticates with, named by string. The operator binds a real credential after installation; the pack never carries one. |
 | `credentialTypes` | no | Credential types this pack declares for itself, each with `id`, `displayName`, `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Directory packs only. See [Credential types](#credential-types). |
 | `visibleTo` | no | Tenant IDs this pack's node type is visible to. Absent means every tenant; an empty list is refused. See [Tenant-scoped nodes](/guides/tenant-scoped-nodes/). |
 | `module` | no | Makes this a module pack: a WebAssembly module beside the manifest. See [Module packs](#module-packs). Mutually exclusive with `resources` and `trigger`. |
-| `requestDefaults` | yes | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. |
-| `trigger` | no | When set, this is a webhook trigger node: events instead of resources, no routing description. |
-| `parameters` | yes | The node's properties, one per key (duplicates refused). |
+| `sourcePackage`, `sourceNode` | no | The npm package and node name of the n8n community node this pack stands in for. An imported n8n workflow that uses `<package>.<node>` then lands on this pack. |
+| `requestDefaults` | no | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. An operation whose `url` is a full address ignores the `baseURL`. `idempotencyHeader` names a header, such as `Idempotency-Key`, that every request but a GET or HEAD carries a key in. The key stands for the step, so a retried node sends the same one and your API can answer with the first outcome. A call by an AI agent carries none. |
+| `trigger` | no | When set, this is a trigger node: events instead of resources, no routing description. |
+| `parameters` | no | The node's properties, one per key (duplicates refused). A trigger with a webhook needs at least the one its `pathParameter` names. |
 | `resources` | no | Required for action nodes; absent for triggers. |
-| `generator` | yes | Provenance block: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Hand-written packs carry `{"tool": "nodepackgen", "source": "scaffold"}`. Do not copy a generated pack's provenance. |
+| `generator` | no | Provenance block: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Hand-written packs carry `{"tool": "nodepackgen", "source": "scaffold"}`. Do not copy a generated pack's provenance. |
 
-A resource accepts `name`, `description`, `operations`. An operation accepts
-`name`, `description`, `method`, `url`, `sends`, `output`, `pagination`.
+A resource accepts `name`, `label`, `description`, `operations`. An operation
+accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
+`pagination`, `wait`. The pickers show `label` and store `name`, so a label can
+be in your users' language and change later; without one the name is shown.
 `url` is appended to the request defaults' base URL; `{name}` placeholders are
-filled from `path` parameters, one escaped segment each.
+filled from `path` parameters, one escaped segment each. (`native` is also a key
+of an operation, for packs compiled into the server only; in any other pack it is
+refused.)
+
+### `sends`
+
+Each entry of `sends` places one parameter into the request. A parameter that is
+not shown for the chosen resource and operation is not sent.
+
+| Key | Meaning |
+|---|---|
+| `from` | The parameter to read. Required. |
+| `type` | `body` (when absent), `query`, `path` or `binary`. `binary` reads the parameter as the name of a file on the item and uploads it, which makes the request multipart. |
+| `property` | Where it goes: the body or query key, the `{name}` in `url`, or the form field of the file. Required. |
+| `propertyInDotNotation` | `true` by default, so `message.text` nests. `false` keeps the dot in the key. |
+| `value` | A template that rewrites what is sent, with the parameter as `$value`: `{{ $value.trim() }}`. |
+
+### `output` and `pagination`
+
+A response that is a list becomes one item per element, and anything else one
+item. The body has to be JSON or empty. `output` takes `maxResults`, the most items
+the operation returns, and `postReceive`, a list of steps that run in order:
+
+| `type` | `properties` | What it does |
+|---|---|---|
+| `rootProperty` | `{"property": "data.items"}` | Continues with what is at that path. A missing path is an empty list. |
+| `setKeyValue` | `{"id": "{{ $json.id }}"}` | Rewrites each element to these fields. `$json` is the element. |
+| `limit` | `{"maxResults": 50}` | Keeps the first elements of each response. |
+| `binaryData` | `{"url": "…", "property": "data"}` | Downloads that address for each item, with the node's credential, and attaches the file. `property` is `data` when absent. |
+
+`pagination` has one `type`, `offset`. Its `properties` are `offsetParameter`,
+`pageSize` (both required), `limitParameter`, and `type`, which is `query` or
+`body`: where the two parameters go. The node asks for the next page until one has
+fewer than `pageSize` items after `postReceive`, `maxResults` is reached, or it has
+read 1000 pages.
+
+### `wait`
+
+`wait` makes an operation that asks and then waits
+([guide](/guides/node-authoring/#an-operation-that-waits-for-the-answer)):
+`resumeUrl` names the body property a resume URL is sent in, and `seconds` is how
+long to wait, as a number or a `{{ $parameter.<key> }}` template (one day when
+absent, seven at most). It needs a method with a body and excludes `output` and
+`pagination`.
+
+### Parameters
 
 A parameter accepts `key`, `label`, `description`, `kind`, `required`,
-`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `resources`,
-`operations`. Both `resources` and `operations` are required scoping: an
-operation name alone does not identify an operation, because names repeat
-across resources. `options` entries are `value`/`label` pairs. `key` must not
+`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `groups`,
+`resources`, `operations`. `resources` and `operations` say where it is shown; give
+both, because operation names repeat across resources. Without either, the
+parameter is shown everywhere. `options` entries are `value`/`label` pairs. `key` must not
 be `resource` or `operation` — those are reserved for the pack's own cascade.
+A `fixedCollection` takes `groups`, the shape of its rows: each has a `key`, a
+`label` and `fields`, and a field has `key`, `label`, `description`, `kind`
+(`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`),
+`required`, `default`, `options`, `typeOptions` and `visibleWhen` (`[{"key",
+"equals"}]` over the fields of the same row). With
+`"typeOptions": {"multipleValues": true}` the author adds rows, and the value is
+`{"<group>": [{"<field>": …}]}`, which a `sends` template can reshape:
+`{{ $value.questions.map(q => q.text) }}`.
 `loadOptions` fills the picker from the customer's own service at edit time
-(an `http` source: `method`, `endpoint`, `baseUrlParameter`,
-`credentialType`, `itemsPath`, `labelTemplate`, `valueField`, `dependsOn`),
-on `options` and `multiOptions` parameters; a `resourceLocator` declares its
-loader on the list mode of its `modes` instead (guide:
-`guides/node-authoring`).
+(an `http` source: `method`, `endpoint`, `baseUrlParameter` or
+`baseUrlCredentialField`, `credentialType`, `credentialOptional`, `itemsPath`,
+`labelTemplate`, `valueField`, `dependsOn`), on `options` and `multiOptions`
+parameters. A `resourceLocator` declares its loader on the list mode of its `modes`
+instead. A mode has `name`, `label`, `kind` (`string` or `options`), and
+optionally `loadOptions`, `placeholder`, `hint`, `pattern` and `patternHint`
+([guide](/guides/node-authoring/#loading-options-from-the-customers-service)).
+
+### Triggers
 
 A trigger accepts `events`, `catchAll`, `eventPath`, `shape`, `webhook`,
-`hmac`, `lifecycle`, `media`, `notice`, `hostEvents`. Events are in
+`hmac`, `lifecycle`, `media`, `notice`, `hostEvents`, and `sourceNode`, the n8n
+trigger it stands in for, paired with the pack's `sourcePackage`. Events are in
 output-index order with the catch-all last; `hostEvents` opts the trigger's
 events into host-event delivery — the host publishes an event through
 `POST /api/v1/events` and every active workflow carrying the trigger runs
 from the port matching the event — and its `catalogue` describes each event
 (`type`, `title`, `schema`, `sample`) for the editor, each entry naming one
-of the trigger's own events; `hmac` names a signature scheme (`algorithm`
+of the trigger's own events. With `hostEvents` and no `webhook` the trigger
+hears host events only: it has one output and a required `events` picker made
+from the catalogue, named by the block's `label` and `description`, and every
+key that describes a delivery is refused. `hmac` names a signature scheme (`algorithm`
 `sha256` or
 `sha512`, `encoding` `hex` or `base64`, `prefix`, a `signingString` template
 over `{{ .body }}`, `{{ .timestamp }}` and `{{ .header.<name> }}`,
@@ -89,8 +154,23 @@ declared the same way).
 a `secretCredential` field, never more than one;
 `lifecycle.set.capture` keeps values from the service's answer for
 `check` and `remove` to read as `{{ .Captured.<key> }}`, and a lifecycle body
-sends a list or an object as `{{ .ParameterJSON.<key> }}` (guide:
-`guides/node-authoring`).
+sends a list or an object as `{{ .ParameterJSON.<key> }}`
+([guide](/guides/node-authoring/#step-5-triggers)).
+
+The other blocks:
+
+| Block | Keys |
+|---|---|
+| `shape` | How a delivery becomes the item. `bodyAsItem`: the parsed body is the item. `n8nCore`: `body`, `headers`, `params`, `query`, `webhookUrl` and `executionMode`. `envelope` (when absent): `method`, `path`, `headers`, `query`, `body` and `contentType`. |
+| `webhook` | `name`, `pathParameter` (the parameter that holds the author's label for the route), and `method`, or `methodParameter` when the author picks it. |
+| `lifecycle` | `id`, `enabledParameter` (the boolean that turns registration on), and the requests `check`, `set` and `remove`, each with `method`, `url`, `headers`, `body` and `credentialType`. `check` also takes `successJsonPath`, the path in the answer that holds this route's URL when it is registered. `set` also takes `capture`. |
+| `media` | `enabledParameter` (a boolean, off by default), `urlPath`, `mimeTypePath` and `fileNamePath` (paths in the item), and `property`, the name the file is attached under. |
+
+`triggerFilter` is a reserved parameter key on every trigger: it is the **Only run
+when** condition the server adds. `events` is reserved on a trigger without a
+webhook.
+
+### Property kinds and `typeOptions`
 
 Property kinds are a closed set: `string`, `number`, `boolean`, `options`,
 `multiOptions`, `collection`, `fixedCollection`, `notice`, `json`, `dateTime`,
@@ -190,7 +270,7 @@ Unknown field — usually `properties` where the schema wants `parameters`, or
 a routing block at the wrong depth:
 
 ```text
-pack.json: $.: unknown field "properties": want one of type, version, displayName, description, category, icon, iconColor, subtitle, documentationUrl, credentialType, credentialTypes, visibleTo, requestDefaults, trigger, parameters, resources, generator, module, sourcePackage, sourceNode
+pack.json: $.: unknown field "properties": want one of type, version, displayName, description, category, icon, iconColor, subtitle, documentationUrl, aliases, credentialType, credentialTypes, visibleTo, requestDefaults, trigger, parameters, resources, generator, module, sourcePackage, sourceNode
 ```
 
 Reserved type namespace — only built-in nodes may use it:
@@ -287,6 +367,11 @@ accepts is one the server accepts.
 | `capabilities` | no | What the module may call: `http`, `binary.read`, `binary.write`. Empty means it can reshape items and nothing else. |
 | `credentials` | no | Credential types the module may name and read non-secret fields from. Each must exist in this build **and** sign an HTTP request — a module's only way out is an authenticated request, so a database credential is refused with that reason. |
 | `limits` | no | Bounds for one run, each at or below its ceiling (`Ceilings()` in `internal/wasmpack`): wall clock, memory pages, output bytes, host calls. A field left out takes the shipped default. |
+
+A module reads one JSON document from stdin and writes one to stdout:
+`{"items": [...]}`, or `{"outputs": [[...], [...]]}` with a list per port. One
+that fails writes `{"error": "message"}` and exits with a code other than 0.
+`pkg/sdk` does all of this for you.
 
 ### What the loader does with a module
 

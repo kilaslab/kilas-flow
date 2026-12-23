@@ -505,11 +505,13 @@ func TestRootsAndFunctionsAreServedNotDuplicated(t *testing.T) {
 	}
 	// Every advertised root must actually resolve, or the editor accepts what
 	// the server refuses. The callable roots are covered separately.
+	ctx := nodeContext()
+	ctx.Tool = map[string]any{"name": "refund"}
 	for _, root := range roots {
 		if expression.IsCallableRoot(root) {
 			continue
 		}
-		if _, err := expression.Evaluate("{{ "+root+" }}", nodeContext()); err != nil {
+		if _, err := expression.Evaluate("{{ "+root+" }}", ctx); err != nil {
 			t.Errorf("advertised root %q does not resolve: %v", root, err)
 		}
 	}
@@ -719,9 +721,8 @@ func TestStringBuildersRefuseACountTheyCannotBuild(t *testing.T) {
 }
 
 // Deciding whether `(` opens an arrow function used to read to its matching
-// `)`, so every parenthesis in a nested group re-read the rest of the group:
-// 100,000 nested parentheses took most of a minute to parse. The look-ahead now
-// stops at the first token a parameter list cannot hold.
+// `)`, so every parenthesis in a nested group re-read the rest of the group.
+// The look-ahead stops at the first token a parameter list cannot hold.
 func TestNestedParenthesesParseInLinearTime(t *testing.T) {
 	t.Parallel()
 
@@ -739,16 +740,18 @@ func TestNestedParenthesesParseInLinearTime(t *testing.T) {
 		}
 	}
 
-	const depth = 100_000
-	template := "{{ " + strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth) + " }}"
+	// Groups as deep as an expression may nest, one beside the other for as long
+	// as it may be. Each `(` used to read on to the end of its group.
+	const depth = 900
+	group := strings.Repeat("(", depth) + "1" + strings.Repeat(")", depth)
+	template := "{{ [" + strings.Repeat(group+",", 70) + group + "].length }}"
 	start := time.Now()
 	got, err := expression.Evaluate(template, testContext())
-	if err != nil || got != float64(1) {
-		t.Fatalf("Evaluate(%d nested parentheses) = %#v, %v; want 1", depth, got, err)
+	if err != nil || got != float64(71) {
+		t.Fatalf("Evaluate(71 groups of %d parentheses) = %#v, %v; want 71", depth, got, err)
 	}
-	// Linear is well under a second; the quadratic look-ahead took ~45s.
-	if elapsed := time.Since(start); elapsed > 15*time.Second {
-		t.Fatalf("%d nested parentheses took %s to evaluate", depth, elapsed)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("71 groups of %d parentheses took %s to evaluate", depth, elapsed)
 	}
 }
 
@@ -774,5 +777,28 @@ func TestTemplateLiteralsNestToABoundedDepth(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 15*time.Second {
 		t.Fatalf("refusing 16,000 nested templates took %s", elapsed)
+	}
+}
+
+// $tool is the call a person is asked about. Anywhere else it says so rather
+// than reading as nothing, which would send an empty question.
+func TestToolRootReadsTheCallBeingAskedAbout(t *testing.T) {
+	t.Parallel()
+
+	ctx := nodeContext()
+	if _, err := expression.Evaluate("{{ $tool.name }}", ctx); err == nil || !strings.Contains(err.Error(), "Human Review") {
+		t.Errorf("outside a review: error = %v", err)
+	}
+	ctx.Tool = map[string]any{"name": "refund", "parameters": map[string]any{"amount": 40.0, "note": "{{ $env.SECRET }}"}}
+	for source, want := range map[string]any{
+		"{{ $tool.name }}":                            "refund",
+		"{{ $tool.parameters.amount }}":               40.0,
+		"{{ $tool.parameters.note }}":                 "{{ $env.SECRET }}",
+		"{{ $tool.parameters.toJsonString() }}":       `{"amount":40,"note":"{{ $env.SECRET }}"}`,
+		"May it use {{ $tool.name }}? {{ $tool.id }}": "May it use refund? ",
+	} {
+		if got, err := expression.Evaluate(source, ctx); err != nil || got != want {
+			t.Errorf("%s = %#v (%v), want %#v", source, got, err, want)
+		}
 	}
 }

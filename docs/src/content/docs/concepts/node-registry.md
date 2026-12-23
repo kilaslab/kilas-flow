@@ -11,7 +11,7 @@ You need the details below when you write a node or a node pack, or want to know
 which version of a node a workflow gets.
 
 <!-- generated:catalogue-size -->
-A default install serves 156 distinct node types across 165 type-and-version pairs: 152 types (159 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
+A default install serves 160 distinct node types across 169 type-and-version pairs: 156 types (163 pairs) compiled into the binary, counting the `kilasflow.unsupported` import placeholder for nodes KilasFlow does not implement, and 4 types (6 pairs) from the declarative packs it ships with.
 <!-- /generated:catalogue-size -->
 
 A pack loaded from `packs.dir` adds to that. To see what your own server has,
@@ -204,6 +204,11 @@ which wins. The shorthand is kept because it is genuinely the common case, and
 the older single-value form it replaced could not express "one of these", could
 not hide, and could not gate on version.
 
+An entry of `options` takes `visibleWhen` too, by the same rule. It is how one
+Operation list serves every resource: *Trash* is offered for a thread and not
+for a label. It says what a form offers, not what the node accepts, so a stored
+value that is no longer offered still shows and still runs.
+
 Visibility is always evaluated against parameters *with defaults filled in*. A
 rule reading `mode` on a node whose `mode` was never written would otherwise see
 nothing and hide a field the user is looking at. That is how a Set node saved
@@ -291,7 +296,12 @@ registered for this type and version". The invariant is structural rather than
 asserted.
 
 Three pack types ship today: Telegram, hand-written; and WAHA plus its trigger,
-generated from a vendored OpenAPI document at two API versions each.
+generated from a vendored OpenAPI document at two API versions each. The server
+adds Telegram's tool form for AI agents to them.
+
+A pack may also bring its own code, as a WebAssembly module that runs in a sandbox
+instead of the routing interpreter. Its definition lands in the registry the same
+way. See [Build a WASM module pack](/guides/wasm-module-pack/).
 
 :::note
 Two packs ship inside the binary, and there is a third install path that needs no
@@ -301,8 +311,9 @@ embedded packs take. Each pack directory holds `pack.json` and a `pack.sha256`
 sidecar carrying the manifest's digest, and the loader refuses a missing or
 mismatching checksum rather than loading it. These files become node definitions
 with outbound requests and credential bindings, and a mutable directory on a
-server is a place where a file can change without anyone deciding it should. Any
-failure refuses the boot, naming the pack and the reason; an absent or empty
+server is a place where a file can change without anyone deciding it should.
+[`kilasflow pack install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list)
+checks a pack and puts it there. Any failure refuses the boot, naming the pack and the reason; an absent or empty
 directory is a normal silent condition, which is what the default deployment
 has.
 :::

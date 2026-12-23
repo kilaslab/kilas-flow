@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { Definition, Document } from '#lib/api/generated/models/index.js';
 
 import {
+	BRANCH_COLUMN,
+	COLUMN,
+	columnAfter,
 	upstreamNodeNames,
 	createWorkflowNode,
 	mintedPathKey,
@@ -12,6 +15,7 @@ import {
 	positionFree,
 	freeOffset,
 	documentFromCanvas,
+	documentFromFlow,
 	duplicateNodes,
 	renameNode,
 	resolveDefinition,
@@ -150,6 +154,15 @@ describe('workflow editor document helpers', () => {
 		expect(positionFree(centre, [{ x: 400 + 152, y: 300 }])).toEqual(centre);
 	});
 
+	it('starts the next column past a wide tile, so a step after an agent does not land on it', () => {
+		// A 68px tile keeps the ordinary pitch, as does one not measured yet.
+		expect(columnAfter(68, false)).toBe(COLUMN);
+		expect(columnAfter(0, false)).toBe(COLUMN);
+		expect(columnAfter(68, true)).toBe(BRANCH_COLUMN);
+		// The gap after a hub is the gap after a tile.
+		expect(columnAfter(192, false) - 192).toBe(COLUMN - 68);
+	});
+
 	it('keeps a new sticky note clear of the steps it would cover', () => {
 		const centre = { x: 400, y: 300 };
 		// A tile a column to the right is clear of a tile, but under a 240px note.
@@ -171,6 +184,18 @@ describe('workflow editor document helpers', () => {
 		expect(moved.x).toBe(400);
 		expect(moved.y).toBeGreaterThan(300 + 100);
 		expect(offset).toEqual({ x: 400, y: 300 });
+	});
+
+	it('keeps a new step off all of a hub, which is wider than a tile', () => {
+		const hub = { x: 152, y: 0, width: 240 };
+		// The hub ends at 392, so the column at 304 is under it.
+		expect(positionAfter({ x: 152, y: 0 }, [hub]).y).toBeGreaterThan(0);
+		expect(positionAfter({ x: 304, y: 0 }, [hub])).toEqual({ x: 456, y: 0 });
+	});
+
+	it('leaves room under a slot for its "+" and for the toolbar of the node that fills the one beside it', () => {
+		// The "+" ends 120px below the consumer's top; the toolbar takes 38 above the new node.
+		expect(positionBelow({ x: 0, y: 0 }, []).y - 38).toBeGreaterThan(120);
 	});
 
 	// BUG-w1jp70: a sub-node picked for an attachment slot belongs under the
@@ -521,6 +546,17 @@ describe('canvas authoring helpers', () => {
 		expect(next.nodes?.[0]).toBe(original.nodes?.[0]);
 		expect(next.nodes?.[1]).not.toBe(original.nodes?.[1]);
 		expect(updateNodeProperty(original, 'missing', 'parameters', 'x', 1)).toBe(original);
+	});
+
+	it('carries over every node a drag did not move, so letting go redraws only what moved', () => {
+		const at = (id: string, x: number): Document['nodes'] => [{ id, name: id, type: manual.type, typeVersion: 1, position: { x, y: 0 } }];
+		const document = { id: 'wf', name: 'Drag', schemaVersion: 1, nodes: [...at('a', 0)!, ...at('b', 200)!], connections: [], settings: {} } as unknown as Document;
+		const canvas = documentFromCanvas(document, [manual]);
+		const moved = canvas.nodes.map((node) => (node.id === 'b' ? { ...node, position: { x: 260, y: 40 } } : node));
+		const next = documentFromFlow(document, moved, canvas.edges);
+		expect(next.nodes?.[0]).toBe(document.nodes![0]);
+		expect(next.nodes?.[1]).toEqual({ ...document.nodes![1], position: { x: 260, y: 40 } });
+		expect(document.nodes![1]!.position).toEqual({ x: 200, y: 0 });
 	});
 
 	it('draws a sticky note as a sized rectangle behind the graph, and names its edges' + ' by node name', () => {

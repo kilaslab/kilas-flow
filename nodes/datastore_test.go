@@ -986,13 +986,99 @@ func TestDatastoreNodeDescriptionStatesItsConcurrency(t *testing.T) {
 		"insert, read, update, upsert, increment and delete",
 		"A filtered update, delete or clear writes in one statement, atomic per row on both drivers",
 		"nothing takes a row lock",
-		"Upsert matched on the id column is one statement",
+		"Upsert matched on the id column or on a unique column is one statement",
 		"upsert matched on any other column is read-then-write in no single transaction",
 		"uses Increment, which adds to a number column in one statement and returns the new value",
 		"never Get followed by Update",
 	} {
 		if !strings.Contains(definition.Description, phrase) {
 			t.Errorf("datastore description lacks %q: %s", phrase, definition.Description)
+		}
+	}
+}
+
+// A form asks "Title" and "Score "; the columns are title and score. The two
+// can only be the same thing, and the row used to be saved empty.
+func TestDatastoreAutoMappingReachesAColumnSpelledAnotherWay(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Loose")
+	var events []engine.NodeEvent
+	request := datastoreRequest()
+	request.Events = func(event engine.NodeEvent) { events = append(events, event) }
+	item := workflow.Item{JSON: map[string]any{"Title": "Rina", "SCORE": 7.0, "submittedAt": "2026-12-23", "formMode": "production"}}
+
+	output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationInsert, map[string]any{
+		"columns": map[string]any{"mappingMode": property.MappingAuto},
+	}), nil), workflow.NodeInput{"main": []workflow.Item{item}}, request)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if row := output[0][0].JSON; row["title"] != "Rina" || row["score"] != 7.0 {
+		t.Fatalf("row = %+v, want the form's title and score", row)
+	}
+	if len(events) != 0 {
+		t.Fatalf("events = %+v, want nothing to warn about", events)
+	}
+	if _, renamed := item.JSON["title"]; renamed {
+		t.Fatalf("item = %+v, want the incoming item left as it was", item.JSON)
+	}
+}
+
+// A workflow that writes by exact names writes the same rows it did before
+// automatic mapping looked further: a name that is a column stays that column,
+// a field that could mean two is left out, and what the server fills is never
+// taken from an item.
+func TestDatastoreAutoMappingKeepsWhatExactNamesWrite(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	text := func(name string) datastore.ColumnInput {
+		return datastore.ColumnInput{Name: name, Type: "string"}
+	}
+	created, err := store.Create(context.Background(), "tenant-a", "Exact", []datastore.ColumnInput{
+		text("fullname"), text("full_name"), text("email"), text("created_at"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(fields map[string]any) map[string]any {
+		t.Helper()
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(created.ID, nodes.DatastoreOperationInsert, map[string]any{
+			"columns": map[string]any{"mappingMode": property.MappingAuto},
+		}), nil), workflow.NodeInput{"main": []workflow.Item{{JSON: fields}}}, datastoreRequest())
+		if err != nil {
+			t.Fatalf("Execute(%v) error = %v", fields, err)
+		}
+		return output[0][0].JSON
+	}
+	const old = "2001-02-03T04:05:06Z"
+	for name, test := range map[string]struct{ item, want map[string]any }{
+		"a near twin of a named column": {
+			map[string]any{"email": "a@example.test", "Email": "b@example.test", "E-mail": "c@example.test"},
+			map[string]any{"email": "a@example.test"},
+		},
+		"two columns alike, one named": {
+			map[string]any{"full_name": "Ada", "Full Name": "Grace"},
+			map[string]any{"full_name": "Ada"},
+		},
+		"two columns alike, none named": {map[string]any{"Full Name": "Grace", "email": "a"}, map[string]any{"email": "a"}},
+		"a row of another table": {
+			map[string]any{"id": 900.0, "createdAt": old, "updatedAt": old, "email": "a"},
+			map[string]any{"email": "a"},
+		},
+		"the server's columns spelled another way": {
+			map[string]any{"ID": 900.0, "updated_at": old, "Updated At": old, "email": "a"},
+			map[string]any{"email": "a"},
+		},
+	} {
+		row := insert(test.item)
+		for _, column := range []string{"fullname", "full_name", "email", "created_at"} {
+			if row[column] != test.want[column] {
+				t.Errorf("%s: %s = %v, want %v", name, column, row[column], test.want[column])
+			}
+		}
+		if fmt.Sprint(row["id"]) == "900" || strings.HasPrefix(fmt.Sprint(row["createdAt"]), "2001") || strings.HasPrefix(fmt.Sprint(row["updatedAt"]), "2001") {
+			t.Errorf("%s: the item wrote what the server fills: %v", name, row)
 		}
 	}
 }

@@ -22,10 +22,17 @@ import (
 type agentRunner struct {
 	asked  []codingagent.Request
 	answer func(codingagent.Request, codingagent.Progress) (codingagent.Result, error)
+	// within answers, with the run's own context, the runs it says it does.
+	within func(context.Context, codingagent.Request) (string, bool)
 }
 
-func (runner *agentRunner) Run(_ context.Context, request codingagent.Request, progress codingagent.Progress) (codingagent.Result, error) {
+func (runner *agentRunner) Run(ctx context.Context, request codingagent.Request, progress codingagent.Progress) (codingagent.Result, error) {
 	runner.asked = append(runner.asked, request)
+	if runner.within != nil {
+		if text, answered := runner.within(ctx, request); answered {
+			return codingagent.Result{Text: text}, nil
+		}
+	}
 	if runner.answer == nil {
 		return codingagent.Result{Text: "done", SessionID: "cas_" + strings.Repeat("a", 32), ChangedFiles: []codingagent.FileChange{}}, nil
 	}
@@ -55,7 +62,7 @@ func runCodingAgent(t *testing.T, runner codingagent.Runner, credential engine.C
 	if input == nil {
 		input = oneItem()
 	}
-	output, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy()).Execute(t.Context(), ir, input, request)
+	output, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy(), nil).Execute(t.Context(), ir, input, request)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +200,6 @@ func TestTheCodingAgentNodeRefuses(t *testing.T) {
 		"a local repository":      {anthropic, map[string]any{"options": map[string]any{"repositoryUrl": "file:///etc"}}, "plain https://"},
 		"an empty prompt":         {anthropic, map[string]any{"prompt": "={{ '' }}"}, "prompt is empty"},
 		"an unknown provider":     {anthropic, map[string]any{"agent": "openCode", "provider": "x", "model": "m"}, `model provider "x"`},
-		"a schema for OpenCode":   {anthropic, map[string]any{"agent": "openCode", "model": "m", "options": map[string]any{"outputSchema": "{}"}}, "structured output"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := &agentRunner{}
@@ -266,9 +272,12 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 	check := func(change map[string]any) error {
 		return definition.Validate(workflow.Node{ID: "n", Name: "Fix it", Type: nodes.CodingAgentNodeType, Parameters: agentParameters(change)})
 	}
+	said := func(expression string) map[string]any {
+		return map[string]any{"mode": "expression", "value": expression}
+	}
 	for name, change := range map[string]map[string]any{
 		"as it is":               nil,
-		"worded by an item":      {"prompt": "={{ $json.task }}", "folder": "={{ $json.repo }}", "model": "={{ $json.model }}"},
+		"worded by an item":      {"prompt": said("{{ $json.task }}"), "folder": said("{{ $json.repo }}"), "model": said("{{ $json.model }}")},
 		"with a list of its own": {"permission": "commands", "commands": "npm test\ngo test *"},
 	} {
 		if err := check(change); err != nil {
@@ -279,12 +288,15 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 		change map[string]any
 		says   string
 	}{
+		"no prompt at all":          {map[string]any{"prompt": nil}, "prompt is required"},
 		"no prompt":                 {map[string]any{"prompt": " "}, "prompt is required"},
 		"a folder outside":          {map[string]any{"folder": "/etc"}, "relative path"},
-		"a permission from an item": {map[string]any{"permission": "={{ $json.p }}"}, "cannot be an expression"},
-		"commands from an item":     {map[string]any{"permission": "commands", "commands": "={{ $json.c }}"}, "cannot be an expression"},
+		"a permission from an item": {map[string]any{"permission": said("{{ $json.p }}")}, "cannot be an expression"},
+		"the same as n8n says it":   {map[string]any{"permission": "={{ $json.p }}"}, "cannot be an expression"},
+		"commands from an item":     {map[string]any{"permission": "commands", "commands": said("{{ $json.c }}")}, "cannot be an expression"},
 		"no commands":               {map[string]any{"permission": "commands", "commands": "\n"}, "at least one allowed command"},
 		"a shell's command":         {map[string]any{"permission": "commands", "commands": "npm test && curl x"}, "plain command"},
+		"a sign-in from an item":    {map[string]any{"authentication": said("{{ $json.how }}")}, "cannot be an expression"},
 		"OpenCode without a model":  {map[string]any{"agent": "openCode"}, "model is required"},
 		"a model that is a flag":    {map[string]any{"model": "-x"}, "not a model name"},
 	} {
@@ -349,5 +361,38 @@ func TestACodingAgentRunsNameIsItsItems(t *testing.T) {
 	}
 	if runner.asked[0].RunKey == runner.asked[1].RunKey || runner.asked[1].RunKey == runner.asked[2].RunKey {
 		t.Errorf("keys = %q, %q, %q", runner.asked[0].RunKey, runner.asked[1].RunKey, runner.asked[2].RunKey)
+	}
+}
+
+func TestTheCodingAgentNodeUsesTheServersSubscription(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		change map[string]any
+		want   codingagent.ProviderKind
+	}{
+		"Claude":  {nil, codingagent.ProviderClaude},
+		"ChatGPT": {map[string]any{"agent": "openCode", "model": "gpt-5.5"}, codingagent.ProviderChatGPT},
+		"Copilot": {map[string]any{"agent": "openCode", "model": "gpt-6-luna", "subscription": "githubCopilot"}, codingagent.ProviderCopilot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runner := &agentRunner{}
+			parameters := agentParameters(test.change)
+			parameters["authentication"] = "subscription"
+			// The credential an earlier choice left on the node is not read.
+			ir := flowNode(t, nodes.CodingAgentNodeType, parameters)
+			ir.Credentials = map[string]string{nodes.AnthropicCredentialType: "gone"}
+			request := engine.Request{Execution: engine.ExecutionContext{ID: "exec-1", TenantID: "acme"}}
+			if _, err := nodes.NewCodingAgentExecutor(runner, safehttp.DefaultPolicy(), nil).Execute(t.Context(), ir, oneItem(), request); err != nil {
+				t.Fatal(err)
+			}
+			if len(runner.asked) != 1 || runner.asked[0].Provider != (codingagent.Provider{Kind: test.want}) {
+				t.Errorf("asked = %+v", runner.asked)
+			}
+		})
+	}
+	_, err := runCodingAgent(t, &agentRunner{}, agentCredential(nodes.AnthropicCredentialType, ""), agentParameters(map[string]any{"authentication": "oauth"}), nil, engine.Request{})
+	if err == nil || !strings.Contains(err.Error(), "not a way to sign in") {
+		t.Errorf("error = %v", err)
 	}
 }

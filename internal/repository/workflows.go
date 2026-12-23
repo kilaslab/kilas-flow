@@ -38,6 +38,13 @@ type TenantScope struct {
 // ErrNotFound is returned without exposing an ORM or cross-tenant distinction.
 var ErrNotFound = errors.New("repository record not found")
 
+// ErrUnavailable is a lookup the database did not answer: it is away, or the
+// query failed. It says nothing about whether the record exists, so a caller
+// that turns a missing record into a refusal (404 at the webhook boundary, 401
+// at the API gate) must not turn this into one: a sender told 404 stops
+// sending, and a host told 401 believes its key was revoked.
+var ErrUnavailable = errors.New("the database did not answer")
+
 // ErrTenantRequired reports an operation that names no tenant. The schema
 // keeps a DEFAULT on the tenant columns so a legacy install can migrate, which
 // means an insert that forgets the tenant would succeed and leave a row no
@@ -93,6 +100,9 @@ type GORMWorkflowStore struct {
 	// activating a workflow whose triggers listen for published events makes
 	// them reachable through the events API.
 	hostEvents HostEventExtractor
+	// tools extracts the tools a document publishes, so activating a workflow
+	// with a Tool Trigger makes it callable through the tools API.
+	tools ToolTriggerExtractor
 	// subworkflows extracts the workflows a document calls, so activation can
 	// refuse a caller whose target is not live. Nil leaves the check off.
 	subworkflows SubworkflowExtractor
@@ -637,6 +647,11 @@ func (store *GORMWorkflowStore) publish(ctx context.Context, tenant TenantScope,
 				return err
 			}
 		}
+		if store.tools != nil {
+			if err := syncToolBindings(tx, tenant.ID, model.ID, version.ID, store.tools(storedVersion.Document)); err != nil {
+				return err
+			}
+		}
 		if err := enqueueOutbound(tx, store.outbox, tenant.ID, OutboundWorkflowActivated, model.ID,
 			workflowEventData{WorkflowID: model.ID, VersionID: version.ID, Name: model.Name}, time.Now()); err != nil {
 			return err
@@ -827,6 +842,9 @@ func (store *GORMWorkflowStore) Deactivate(ctx context.Context, tenant TenantSco
 			if err := removeHostEventSubscriptions(tx, tenant.ID, workflowID); err != nil {
 				return err
 			}
+			if err := removeToolBindings(tx, tenant.ID, workflowID); err != nil {
+				return err
+			}
 			if store.schedules != nil {
 				// The document, not an empty list: deactivation removes the
 				// rows this workflow's own triggers own and leaves any created
@@ -916,7 +934,10 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := removeWebhookBindings(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
-		return removeHostEventSubscriptions(tx, tenant.ID, workflowID)
+		if err := removeHostEventSubscriptions(tx, tenant.ID, workflowID); err != nil {
+			return err
+		}
+		return removeToolBindings(tx, tenant.ID, workflowID)
 	})
 }
 

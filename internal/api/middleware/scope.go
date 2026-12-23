@@ -546,6 +546,23 @@ func permits(subject subject, r *http.Request) (int, string) {
 		}
 		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
 
+	case path == "/tools" || strings.HasPrefix(path, "/tools/"):
+		// The list names every workflow of the tenant that publishes a tool,
+		// and a call runs one of them on the host's word about who it is for:
+		// both belong to the host's own backend. An embed session's holder is
+		// the host's customer, and a workflow-bound key is confined to one
+		// workflow a tool's name does not reveal, so neither is served.
+		if subject.Kind() != kindKey || bound != "" {
+			return http.StatusForbidden, subject.Denial("cannot use the workspace's tools")
+		}
+		if path == "/tools" && r.Method == http.MethodGet {
+			return refused(subject, subject.Allows(embed.ScopeRead), "cannot read")
+		}
+		if r.Method == http.MethodPost {
+			return refused(subject, subject.Allows(embed.ScopeRun), "cannot run workflows")
+		}
+		return http.StatusForbidden, subject.Denial("cannot use this endpoint")
+
 	case path == "/notifications" || strings.HasPrefix(path, "/notifications/"):
 		// The delivery log covers every workflow of the tenant, and its
 		// payloads name executions and workflows a confined credential was

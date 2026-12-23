@@ -72,7 +72,8 @@ KILASFLOW_URL=http://127.0.0.1:8080 KILASFLOW_AUTH_OPERATOR_KEY=kfa1_… node ex
 ```
 
 Its `KILASFLOW_EMBED_ALLOWED_ORIGINS` must list `http://localhost:3000` and
-`http://localhost:3001`, and `KILASFLOW_AUTH_ENABLED` must be `true`.
+`http://localhost:3001`, and it has to ask for a sign-in, as every new
+server does.
 
 ## From the checkout to the published packages
 
@@ -120,3 +121,6 @@ The guide that walks through the code is
   one item per finding. It needs the
   [Coding Agent node](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/guides/coding-agent.md)
   switched on.
+- [`coding-agent-chat.json`](workflows/coding-agent-chat.json) talks to Claude
+  Code from the editor's Chat panel: each message is a task, and a Simple Memory
+  keeps the conversation. It needs the same node.

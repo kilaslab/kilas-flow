@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -30,6 +32,9 @@ type ExecutionStore interface {
 	// QueueTriggeredAs is QueueTriggered under an execution ID the caller
 	// already stored files under.
 	QueueTriggeredAs(context.Context, repository.TenantScope, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
+	// QueueClaimed is QueueTriggeredAs that settles the delivery's claim in the
+	// same transaction.
+	QueueClaimed(context.Context, repository.TenantScope, repository.QueuedClaim, string, string, string, execution.Trigger, string, json.RawMessage) (execution.Record, error)
 	Get(context.Context, repository.TenantScope, string) (execution.Record, error)
 	// RanDocument reads the document an execution ran, which a partial run
 	// compares its own against before reusing that execution's outputs.
@@ -246,6 +251,8 @@ type Service struct {
 	defaultTimezone        string
 	relayPrefix            string
 	relaySend              func(channel string, payloads []string) error
+	relay                  eventRelay
+	own                    ownRuns
 	publicBaseURL          string
 	subworkflowTriggerType string
 	errorTriggerType       string
@@ -257,13 +264,23 @@ type Service struct {
 	activeMu   sync.Mutex
 	active     map[string]context.CancelFunc
 	waitTimers waitTimers
-	workers    sync.WaitGroup
-	startOnce  sync.Once
-	wake       chan struct{}
-	log        *slog.Logger
+	// heartbeats are the leases this process is renewing now, which it must
+	// not take over from itself; see renewOverdueLeases.
+	heartbeatsMu sync.Mutex
+	heartbeats   map[*leaseHeartbeat]struct{}
+	workers      sync.WaitGroup
+	startOnce    sync.Once
+	wake         chan struct{}
+	log          *slog.Logger
 	// lifecycle holds the two contexts Start derives for its workers and the
 	// switch Drain throws on them; see drainLifecycle.
 	lifecycle drainLifecycle
+	// fast is this process's side of fast endpoints; nil where every run is
+	// queued. See EnableFast.
+	fast *fastRuns
+	// inline is set by EnableInline.
+	inline    *inlineRuns
+	unwritten unwrittenRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -364,9 +381,15 @@ func (service *Service) RunOnce(ctx context.Context) (bool, error) {
 	return service.runOnce(ctx, ctx, service.workerID)
 }
 
-// Get reads the durable execution record and its deterministic node-run log.
+// Get reads the durable execution record and its deterministic node-run log. A
+// run this process has just answered is written down first.
 func (service *Service) Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error) {
-	return service.executions.Get(ctx, tenant, executionID)
+	record, err := service.executions.Get(ctx, tenant, executionID)
+	if errors.Is(err, repository.ErrNotFound) {
+		service.CatchUp(ctx, tenant.ID)
+		return service.executions.Get(ctx, tenant, executionID)
+	}
+	return record, err
 }
 
 // ExecutionState reads one execution's status and nothing else: no node runs,
@@ -413,7 +436,15 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // one context for a single RunOnce; a pool passes its claim context, so a drain
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
-func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (bool, error) {
+func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (worked bool, err error) {
+	if service.inline != nil {
+		// A worker's run and an inline one share the process's places. The wait for
+		// one can be long, so it comes before the leases are looked at.
+		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
+			return false, err
+		}
+		defer service.inline.places.release(workersPlace)
+	}
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
 	// used its whole timeout, or a trace written just after it, outlived the
@@ -422,10 +453,22 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// (BUG-1tj5wy). The lease is now renewed by a heartbeat for as long as this
 	// worker holds the execution, so it only has to outlive the interval
 	// between two renewals.
+	if err := service.renewOverdueLeases(claimCtx); err != nil {
+		return false, err
+	}
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
 	if err != nil || !claimed {
 		return claimed, err
 	}
+	defer func() {
+		if value := recover(); value != nil {
+			// Outside the graph, which guarded covers. Left running, the
+			// execution would be claimed again when its lease runs out, do
+			// everything once more, and panic at the same place.
+			panics.Log(service.log, "a worker", value, "execution", record.ID, "workflow", record.WorkflowID)
+			worked, err = service.failPersist(context.WithoutCancel(ctx), repository.TenantScope{ID: record.TenantID}, record, &document, errRunPanicked)
+		}
+	}()
 	// Where there was one there may be more: a burst queued faster than wakes
 	// are taken leaves a single token, and another process's burst leaves none.
 	service.Wake()
@@ -522,13 +565,12 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// effort by design — the terminal flush below writes the same rows from the
 	// result in memory — so a failure here costs a live update, never a trace.
 	trace := service.newTraceWriter(runCtx, tenant, record, document, nodeTypes, seqBase)
-	var result Result
-	var runErr error
-	if resumeState != nil {
-		result, runErr = service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
-	} else {
-		result, runErr = service.run(runCtx, record, document, resume, trace)
-	}
+	result, runErr := service.guarded(record, func() (Result, error) {
+		if resumeState != nil {
+			return service.resumeRun(runCtx, record, document, []string{record.WorkflowID}, *resumeState, resume, trace)
+		}
+		return service.run(runCtx, record, document, resume, trace)
+	})
 	// Before the run's context ends, which the writer writes under, and before
 	// anything asks which rows it stored: the suspend and the flush below write
 	// the rest, and the outcome must not be announced ahead of the nodes that
@@ -538,13 +580,45 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
+}
+
+// guarded runs an execution on a goroutine of its own, so that nothing its
+// nodes do ends the worker or its caller: not a panic outside them (one inside
+// is the node's error, see executeNode), nor a runtime.Goexit, which no recover
+// stops.
+func (service *Service) guarded(record execution.Record, run func() (Result, error)) (Result, error) {
+	var result Result
+	err, ended := errRunPanicked, false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() {
+			if value := recover(); value != nil {
+				panics.Log(service.log, "a run", value, "execution", record.ID, "workflow", record.WorkflowID)
+			} else if !ended {
+				service.log.Error("a node ended the goroutine of its run", "execution", record.ID, "workflow", record.WorkflowID)
+			}
+		}()
+		result, err = run()
+		ended = true
+	}()
+	<-done
+	return result, err
+}
+
+// settleRun writes how a run this process holds ended, or parks it: its trace,
+// its outcome, and what follows from it.
+func (service *Service) settleRun(ctx context.Context, record execution.Record, document workflow.Document, nodeTypes map[string]string, seqBase int,
+	result Result, runErr error, resume resumeURLs, trace *traceWriter) (bool, error) {
+	tenant := repository.TenantScope{ID: record.TenantID}
 	// The terminal writes below must not use ctx. When Drain's window closes,
 	// ctx is cancelled, and a cancelled context fails the very writes that
 	// settle the run — leaving the execution running with its lease held
 	// until expiry instead of terminal with its lease released. Detaching
 	// costs nothing when ctx is live and saves the lease on the one path
 	// where it matters.
-	persistCtx := claimedCtx
+	persistCtx := context.WithoutCancel(ctx)
 	// Suspension is neither success nor failure: the trace produced so far
 	// persists, the wait row holds the checkpoint, and the worker is free.
 	var suspended *SuspendError
@@ -685,9 +759,20 @@ func (service *Service) leaseDurationOrDefault() time.Duration {
 
 // leaseHeartbeat renews one worker's claim for as long as the worker holds it.
 type leaseHeartbeat struct {
-	stop     chan struct{}
-	done     chan struct{}
-	stopOnce sync.Once
+	service     *Service
+	tenant      repository.TenantScope
+	executionID string
+	owner       string
+	stop        chan struct{}
+	done        chan struct{}
+	stopOnce    sync.Once
+	// mu is held across a renewal, so a stopped heartbeat has none under way.
+	mu      sync.Mutex
+	stopped bool
+	// until is the wall-clock time the lease last renewed runs out.
+	until time.Time
+	// lost runs once, when a renewal finds the execution is another worker's.
+	lost func()
 }
 
 // startLeaseHeartbeat renews one execution's lease until Stop is called.
@@ -710,7 +795,16 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 	if interval < 10*time.Millisecond {
 		interval = 10 * time.Millisecond
 	}
-	beat := &leaseHeartbeat{stop: make(chan struct{}), done: make(chan struct{})}
+	beat := &leaseHeartbeat{
+		service: service, tenant: tenant, executionID: record.ID, owner: record.LeaseOwner,
+		stop: make(chan struct{}), done: make(chan struct{}), until: time.Now().Add(lease), lost: lostFence,
+	}
+	service.heartbeatsMu.Lock()
+	if service.heartbeats == nil {
+		service.heartbeats = make(map[*leaseHeartbeat]struct{})
+	}
+	service.heartbeats[beat] = struct{}{}
+	service.heartbeatsMu.Unlock()
 	// Detached from the run's own cancellation on purpose: cancelling a run
 	// (shutdown, a cancel request) still ends in a terminal write under this
 	// lease, and that write must not race a claim that has just expired.
@@ -726,9 +820,7 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 				return
 			case <-ticker.C:
 			}
-			extendCtx, stopExtend := context.WithTimeout(heartbeatCtx, 5*time.Second)
-			held, err := service.executions.ExtendLease(extendCtx, tenant, record.ID, record.LeaseOwner, time.Now().UTC().Add(lease))
-			stopExtend()
+			held, err := beat.renew(heartbeatCtx, false)
 			if err != nil {
 				// A blip costs one renewal when there is still two thirds of
 				// the lease left to spend; the next tick retries. A database
@@ -738,14 +830,72 @@ func (service *Service) startLeaseHeartbeat(ctx context.Context, tenant reposito
 				continue
 			}
 			if !held {
-				if lostFence != nil {
-					lostFence()
-				}
 				return
 			}
 		}
 	}()
 	return beat
+}
+
+// renew extends the lease by its whole length from now; with onlyOverdue it
+// does so only when less than half of it is left. False means this worker no
+// longer holds the execution, which ends the heartbeat and stops the run.
+func (beat *leaseHeartbeat) renew(ctx context.Context, onlyOverdue bool) (bool, error) {
+	beat.mu.Lock()
+	defer beat.mu.Unlock()
+	lease := beat.service.leaseDurationOrDefault()
+	// Round(0) compares wall-clock times, which is what the row holds: the
+	// monotonic clock may have seen none of the hour a laptop slept.
+	left := beat.until.Round(0).Sub(time.Now().Round(0))
+	if beat.stopped {
+		return false, nil
+	}
+	if onlyOverdue && left > lease/2 {
+		return true, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	until := time.Now().Add(lease)
+	held, err := beat.service.executions.ExtendLease(ctx, beat.tenant, beat.executionID, beat.owner, until.UTC())
+	switch {
+	case err != nil:
+		return false, err
+	case held:
+		beat.until = until
+	default:
+		beat.stopped = true
+		if beat.lost != nil {
+			beat.lost()
+		}
+	}
+	return held, nil
+}
+
+// renewOverdueLeases renews the leases of this process that its heartbeats
+// have fallen behind on, before the process looks for expired ones.
+//
+// A process that was not running for a while (a laptop asleep, a paused
+// container or virtual machine) comes back with every lease it holds expired
+// and every worker ready to go on. The heartbeats and the claims then race,
+// and a claim that wins takes over a run that is going on in the same process:
+// its steps happen twice, side by side. A renewal lands every third of a
+// lease, so one with less than half left is late and nothing else.
+func (service *Service) renewOverdueLeases(ctx context.Context) error {
+	service.heartbeatsMu.Lock()
+	beats := make([]*leaseHeartbeat, 0, len(service.heartbeats))
+	for beat := range service.heartbeats {
+		beats = append(beats, beat)
+	}
+	service.heartbeatsMu.Unlock()
+	for _, beat := range beats {
+		if _, err := beat.renew(ctx, true); err != nil {
+			return fmt.Errorf("renew the lease of a running execution: %w", err)
+		}
+	}
+	if service.inline != nil {
+		return service.inline.leases.renewOverdue(ctx)
+	}
+	return nil
 }
 
 // Stop ends the heartbeat and waits for it to return, so no renewal can be
@@ -756,6 +906,12 @@ func (beat *leaseHeartbeat) Stop() {
 	}
 	beat.stopOnce.Do(func() { close(beat.stop) })
 	<-beat.done
+	beat.mu.Lock()
+	beat.stopped = true
+	beat.mu.Unlock()
+	beat.service.heartbeatsMu.Lock()
+	delete(beat.service.heartbeats, beat)
+	beat.service.heartbeatsMu.Unlock()
 }
 
 // traceRow is one durable node-run row beside the live event that announces it.
@@ -936,6 +1092,12 @@ type traceWriter struct {
 	// room is signalled when the queue has been taken, for a run waiting to
 	// hand over more than fits.
 	room sync.Cond
+	// held keeps what is handed over waiting, until release: an inline run
+	// has no row to write beside yet, and most end before anybody could look.
+	held bool
+	// stored is the record the rows are written beside, when it is not the one
+	// the run began with. It is set while nothing works the queue off.
+	stored *execution.Record
 	// encoder belongs to that goroutine; two never run at once.
 	encoder   execution.ItemEncoder
 	idle      chan struct{}
@@ -1044,14 +1206,31 @@ func (writer *traceWriter) enqueue(step traceStep) {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	writer.room.L = &writer.mu
-	for len(writer.queue) >= traceQueueSteps {
+	for len(writer.queue) >= traceQueueSteps && !writer.held {
 		writer.room.Wait()
 	}
 	writer.queue = append(writer.queue, step)
-	if writer.idle == nil {
+	writer.startWork()
+}
+
+// startWork has the queue worked off, unless it is held or that is under way.
+// The caller holds the lock.
+func (writer *traceWriter) startWork() {
+	if writer.idle == nil && !writer.held && len(writer.queue) > 0 {
 		writer.idle = make(chan struct{})
 		go writer.work()
 	}
+}
+
+// release ends the holding, now that the run is stored as record: what waited
+// is written and announced now, and the rest as it happens.
+func (writer *traceWriter) release(record execution.Record) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.stored = &record
+	writer.room.L = &writer.mu
+	writer.held = false
+	writer.startWork()
 }
 
 // work stores and announces what is queued until nothing is.
@@ -1069,7 +1248,14 @@ func (writer *traceWriter) work() {
 		}
 		writer.mu.Unlock()
 		for len(steps) > 0 {
-			steps = steps[writer.store(steps):]
+			// Rows a panic kept from being stored are left to the flush at the
+			// end of the run, whose panic fails the run.
+			taken := len(steps)
+			_ = panics.Catch(writer.service.log, "storing live progress", func() error {
+				taken = writer.store(steps)
+				return nil
+			}, "execution", writer.record.ID)
+			steps = steps[taken:]
 		}
 	}
 }
@@ -1099,6 +1285,10 @@ type announcement struct {
 // store persists and publishes one batch from the front of steps, and returns
 // how many of them it dealt with.
 func (writer *traceWriter) store(steps []traceStep) int {
+	record := writer.record
+	if writer.stored != nil {
+		record = *writer.stored
+	}
 	taken, bytes := 0, 0
 	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
@@ -1109,7 +1299,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			announce = append(announce, announcement{event: *step.event})
 			continue
 		}
-		rows, err := writer.service.traceRows(writer.record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
+		rows, err := writer.service.traceRows(record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
 		if err != nil {
 			writer.service.log.Debug("live progress row could not be rendered", "execution", writer.record.ID, "node", step.run.NodeID, "error", err)
 			continue
@@ -1193,7 +1383,11 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 		// is the one worth reporting.
 		return true, cause
 	}
-	service.settled(ctx, updated, document.Name, updated.Error)
+	name := ""
+	if document != nil {
+		name = document.Name
+	}
+	service.settled(ctx, updated, name, updated.Error)
 	service.applySaving(ctx, updated, document)
 	return true, cause
 }
@@ -1292,8 +1486,22 @@ func (service *Service) Drain(ctx context.Context) error {
 	service.lifecycle.stopClaiming()
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		service.workers.Wait()
-		close(done)
+		// The runs have ended; what is left is to write them.
+		if service.fast != nil {
+			if lost := service.fast.recorder.close(ctx); lost > 0 {
+				service.log.Error("the server stopped before the records of fast endpoints' last runs were written", "runs", lost)
+			}
+		}
+		if service.inline != nil {
+			if lost := service.inline.recorder.close(ctx); lost > 0 {
+				service.log.Error("the server stopped before the outcomes of the last runs were written", "runs", lost)
+			}
+		}
+		// How the last runs ended is told to the other processes before the
+		// database closes.
+		service.relay.wait(ctx)
 	}()
 	var windowClosed <-chan time.Time
 	if grace, bounded := drainGrace(ctx, time.Now()); bounded {
@@ -1336,6 +1544,7 @@ type drainLifecycle struct {
 	stopped  bool
 	claim    context.CancelFunc
 	run      context.CancelFunc
+	runCtx   context.Context
 	draining chan struct{}
 }
 
@@ -1349,10 +1558,24 @@ func (lifecycle *drainLifecycle) start(ctx context.Context) (context.Context, co
 	runCtx, cancelRuns := context.WithCancel(ctx)
 	lifecycle.claim = stopClaiming
 	lifecycle.run = cancelRuns
+	lifecycle.runCtx = runCtx
 	if lifecycle.stopped {
 		stopClaiming()
 	}
 	return claimCtx, runCtx
+}
+
+// enter admits one fast run: it is counted in group and runs under the pool's
+// run context, so Drain waits for it and cancels it like a worker's run. ok is
+// false once a drain has begun or before Start.
+func (lifecycle *drainLifecycle) enter(group *sync.WaitGroup) (ctx context.Context, leave func(), ok bool) {
+	lifecycle.mu.Lock()
+	defer lifecycle.mu.Unlock()
+	if lifecycle.stopped || lifecycle.runCtx == nil {
+		return nil, nil, false
+	}
+	group.Add(1)
+	return lifecycle.runCtx, group.Done, true
 }
 
 // stopClaiming ends the claim context and marks the drain begun. Idempotent.
@@ -1533,7 +1756,14 @@ func (service *Service) Wake() {
 func (service *Service) InFlight() int {
 	service.activeMu.Lock()
 	defer service.activeMu.Unlock()
-	return len(service.active)
+	running := len(service.active)
+	if service.fast != nil {
+		running += int(service.fast.running.Load())
+	}
+	if service.inline != nil {
+		running += int(service.inline.unstored.Load())
+	}
+	return running
 }
 
 // Capacity reports the worker pool size Start was given, zero before Start.
@@ -1658,16 +1888,27 @@ func (resolver *tenantCredentials) ResolveCredential(ctx context.Context, creden
 // The trigger surface goes through the same durable queue as a manual run, so
 // a webhook cannot bypass lifecycle, validation, or execution-record rules.
 func (service *Service) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return service.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+}
+
+// QueueWebhookClaimed is QueueWebhook under an execution ID the caller minted
+// and named in the delivery's claim. A second call with the same ID fails,
+// which is what lets the webhook boundary try again when it cannot know
+// whether the first one arrived.
+func (service *Service) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	// The binding already names the node that owns this path, so the run starts
 	// from that webhook alone — a workflow with a nightly schedule beside it
 	// must not fire the schedule on a delivery.
-	record, err := service.executions.QueueTriggered(ctx,
-		repository.TenantScope{ID: binding.TenantID}, binding.WorkflowID, binding.WorkflowVersionID,
+	record, err := service.queueClaimed(ctx,
+		repository.TenantScope{ID: binding.TenantID}, claim, executionID, binding.WorkflowID, binding.WorkflowVersionID,
 		execution.TriggerWebhook, binding.NodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1697,7 +1938,7 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 			return json.Marshal(fields)
 		},
 		func(executionID string, input json.RawMessage) (err error) {
-			record, err = service.executions.QueueTriggeredAs(ctx,
+			record, err = service.queueTriggeredAs(ctx,
 				repository.TenantScope{ID: binding.TenantID}, executionID, binding.WorkflowID, binding.WorkflowVersionID,
 				execution.TriggerWebhook, binding.NodeID, input)
 			return err
@@ -1705,7 +1946,6 @@ func (service *Service) QueueWebhookFiles(ctx context.Context, binding repositor
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1736,25 +1976,23 @@ func (service *Service) AdmitWebhook(ctx context.Context, tenantID string) error
 
 // QueueScheduled persists a queued execution for a due schedule.
 func (service *Service) QueueScheduled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx,
+	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerSchedule, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
 // QueuePolled persists a queued execution for one Gmail or Drive poll item.
 func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx,
+	record, err := service.queueTriggered(ctx,
 		repository.TenantScope{ID: tenantID}, workflowID, versionID,
 		execution.TriggerPoll, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
 	return record, nil
 }
 
@@ -1762,14 +2000,24 @@ func (service *Service) QueuePolled(ctx context.Context, tenantID, workflowID, v
 //
 // The fan-out lives in internal/hostevents; this is the one queue step it
 // lands on, shaped like the schedule and poll steps so every triggered path
-// into the durable queue reads the same.
-func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
-	record, err := service.executions.QueueTriggered(ctx, tenant, workflowID, versionID,
+// into the durable queue reads the same. The caller mints the execution's ID,
+// as for QueueWebhookClaimed.
+func (service *Service) QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	record, err := service.queueClaimed(ctx, tenant, claim, executionID, workflowID, versionID,
 		execution.TriggerHostEvent, triggerNodeID, payload)
 	if err != nil {
 		return execution.Record{}, err
 	}
-	service.Wake()
+	return record, nil
+}
+
+// QueueTool persists a queued execution for one call of a published tool.
+func (service *Service) QueueTool(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error) {
+	record, err := service.queueTriggered(ctx, tenant, workflowID, versionID,
+		execution.TriggerTool, triggerNodeID, payload)
+	if err != nil {
+		return execution.Record{}, err
+	}
 	return record, nil
 }
 
@@ -2033,7 +2281,13 @@ const MaxWorkflowCallDepth = 16
 // so the chain is visible in history and in the events stream. It is created
 // already running and already claimed, because a queued one would be visible to
 // ClaimNext and could be run a second time in parallel with this one.
+//
+// A detached call (WorkflowCall.Detach) is the exception, and safe because
+// nobody waits for it: it is queued, and a worker runs it when one is free.
 func (service *Service) InvokeWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	if call.Detach {
+		return service.queueWorkflow(ctx, parent, call)
+	}
 	return service.invokeWorkflow(ctx, parent, call, service.subworkflowTrigger, false)
 }
 
@@ -2093,7 +2347,9 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// with its own sequencing once the call returns, so there is no window to
 	// fill, and publishing a child's nodes onto the parent's live feed from
 	// here would attribute them to the wrong execution.
-	result, runErr := service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+	result, runErr := service.guarded(record, func() (Result, error) {
+		return service.runWithStack(ctx, record, document, append(append([]string(nil), parent.Stack...), target), resumeURLs{}, nil)
+	})
 	var suspended *SuspendError
 	if runErr != nil && errors.As(runErr, &suspended) {
 		runErr = refuseSuspendInChild(target, suspended)
@@ -2101,7 +2357,16 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 	// Like runOnce's terminal writes: the caller's context may already be
 	// cancelled (shutdown, or the parent's own cancellation), and the child's
 	// record must still settle rather than stay running with a held lease.
-	if err := service.persistChild(context.WithoutCancel(ctx), tenant, record, &document, result, runErr); err != nil {
+	settleCtx := context.WithoutCancel(ctx)
+	if _, err := service.guarded(record, func() (Result, error) {
+		return Result{}, service.persistChild(settleCtx, tenant, record, &document, result, runErr)
+	}); err != nil {
+		// The child is a durable execution with a lease of its own, so one
+		// that cannot be stored is settled the way a top-level run is: left
+		// running, a reclaim would run the child's graph — and its side
+		// effects — a second time to fail at the same write. The cause is
+		// returned, so the node that called it fails with the same reason.
+		_, _ = service.failPersist(settleCtx, tenant, record, &document, err)
 		return WorkflowCallResult{}, err
 	}
 	if runErr != nil {
@@ -2111,6 +2376,66 @@ func (service *Service) invokeWorkflow(ctx context.Context, parent ExecutionCont
 		return WorkflowCallResult{ExecutionID: record.ID}, nil
 	}
 	return WorkflowCallResult{ExecutionID: record.ID, Items: terminalItems(result.Output)}, nil
+}
+
+// queueWorkflow queues another workflow of the same tenant as a run of its own.
+//
+// Its call chain starts afresh, so only a workflow that queues itself, or one
+// still waiting for it, is refused by the chain. What bounds the rest, two that
+// keep queueing each other or one that queues a run for each of a million
+// items, is the tenant's queue: once it is full the call fails, which this
+// caller, unlike a schedule, can see and retry.
+func (service *Service) queueWorkflow(ctx context.Context, parent ExecutionContext, call WorkflowCall) (WorkflowCallResult, error) {
+	if service == nil || service.executions == nil {
+		return WorkflowCallResult{}, fmt.Errorf("this runtime cannot run sub-workflows")
+	}
+	target := strings.TrimSpace(call.WorkflowID)
+	if target == "" {
+		return WorkflowCallResult{}, fmt.Errorf("a sub-workflow call needs a workflow to run")
+	}
+	if err := checkCallStack(parent.Stack, target); err != nil {
+		return WorkflowCallResult{}, err
+	}
+	if err := service.AdmitWebhook(ctx, parent.TenantID); err != nil {
+		return WorkflowCallResult{}, fmt.Errorf("start the sub-workflow in the background: %w", err)
+	}
+	input, err := json.Marshal(map[string]any{"items": itemsJSON(call.Items)})
+	if err != nil {
+		return WorkflowCallResult{}, fmt.Errorf("encode sub-workflow input: %w", err)
+	}
+	executionID, err := detachedExecutionID(parent.ID, target, call.Key, input)
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	record, err := service.queueOwn(executionID, func() (execution.Record, error) {
+		record, _, err := service.executions.StartChild(ctx, repository.TenantScope{ID: parent.TenantID}, repository.ChildExecution{
+			ExecutionID: executionID, WorkflowID: target, ParentExecutionID: parent.ID, ParentWorkflowID: parent.WorkflowID,
+			Input: input, SelectTrigger: service.subworkflowTrigger, Test: parent.Test, Queued: true,
+		})
+		return record, err
+	})
+	if err != nil {
+		return WorkflowCallResult{}, err
+	}
+	return WorkflowCallResult{ExecutionID: record.ID}, nil
+}
+
+// detachedExecutionID names a background run after the call that asks for it, so
+// a node that runs again, because the server died under it or because it is
+// retried, finds the runs it already queued instead of queueing them twice. The
+// input is part of the name: a second pass that has different items for the same
+// places loses none of them. A call without a key gets an ID of its own.
+func detachedExecutionID(callerID, target, key string, input []byte) (string, error) {
+	if key == "" || callerID == "" {
+		return workflow.NewID("exec")
+	}
+	hash := sha256.New()
+	for _, part := range []string{callerID, target, key} {
+		fmt.Fprintf(hash, "%d:%s", len(part), part)
+	}
+	hash.Write(input)
+	sum := hash.Sum(nil)
+	return fmt.Sprintf("exec_%x-%x-%x-%x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16]), nil
 }
 
 // checkCallStack refuses a cycle, and then a chain that is merely too long.
@@ -2131,7 +2456,8 @@ func checkCallStack(stack []string, target string) error {
 	return nil
 }
 
-// persistChild writes the child's node runs and its terminal state.
+// persistChild writes the child's node runs and its terminal state. Its caller
+// settles a child it fails for.
 func (service *Service) persistChild(ctx context.Context, tenant repository.TenantScope, record execution.Record, document *workflow.Document, result Result, runErr error) error {
 	// One transaction, like the top-level trace: a sub-workflow is a whole
 	// execution and its child lease has to survive its trace write too.
@@ -2167,14 +2493,7 @@ func (service *Service) persistChild(ctx context.Context, tenant repository.Tena
 		rows = append(rows, stored)
 	}
 	if _, err := service.executions.CreateNodeRuns(ctx, tenant, rows); err != nil {
-		// The child is a durable execution with a lease of its own, so a trace it
-		// cannot write is settled the way a top-level run's is: left running, a
-		// reclaim would run the child's graph — and its side effects — a second
-		// time to fail at the same write. The cause is returned either way, so
-		// the node that called it fails with the same reason.
-		cause := fmt.Errorf("persist sub-workflow trace: %w", err)
-		_, _ = service.failPersist(ctx, tenant, record, document, cause)
-		return cause
+		return fmt.Errorf("persist sub-workflow trace: %w", err)
 	}
 
 	finishedAt := time.Now().UTC()
@@ -2351,13 +2670,15 @@ func (service *Service) staticDataFor(record execution.Record) *StaticData {
 // saveStaticData keeps what an execution left in its workflow's static data,
 // by n8n's rule: whenever the execution ends, or parks at a Wait, having
 // changed it, whether it succeeded or failed; never for a cancelled run; and
-// never for a manual run, which is how a workflow is tested from the editor.
+// never for a manual run, which is how a workflow is tested from the editor,
+// nor for a test run of any trigger: the retry of a real run as a trial must
+// not move the cursor the next real run reads.
 // record is the execution as it was just settled, so its status is the one
 // the store holds. A sub-workflow's own run is not a manual one, whoever
 // started its caller, and a retry runs under its original's trigger. A save
 // that fails is logged: the execution it belongs to has already settled.
 func (service *Service) saveStaticData(ctx context.Context, record execution.Record, data *StaticData) {
-	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual {
+	if service.staticData == nil || data == nil || record.Trigger == execution.TriggerManual || record.Test {
 		return
 	}
 	switch record.Status {

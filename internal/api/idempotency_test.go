@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/api/handlers"
 	"github.com/kilaslab/kilas-flow/internal/config"
@@ -79,6 +81,10 @@ func (store failingIdempotencyStore) Claim(context.Context, repository.Idempoten
 }
 
 func (failingIdempotencyStore) Complete(context.Context, repository.TenantScope, string, string, int, []byte, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (failingIdempotencyStore) CompleteIn(*gorm.DB, repository.TenantScope, string, string, int, []byte, time.Time) (bool, error) {
 	return false, nil
 }
 
@@ -283,6 +289,26 @@ func TestRunWithTheSameIdempotencyKeyReplaysTheFirstExecution(t *testing.T) {
 	}
 	if controller.wakeCalls != 1 {
 		t.Errorf("wakeCalls = %d, want 1 (a replay must not wake a worker)", controller.wakeCalls)
+	}
+}
+
+// A trial recorded under a key is never the answer to a real run, nor a real
+// run to a trial: a tenant's embed sessions and its backend share the keys.
+func TestATestRunIsNeverReplayedAsARealOne(t *testing.T) {
+	db := sharedIdempotencyDB(t)
+	executions := repository.NewExecutionStore(db.DB)
+	handler := newIdempotentAPI(t, db, repository.DefaultTenantID, executions, nil)
+	created := createWorkflow(t, handler, validManualWorkflow("Trial"))
+	trial, real := map[string]any{"test": true}, map[string]any{}
+
+	for key, order := range map[string][2]map[string]any{"key-1": {trial, real}, "key-2": {real, trial}} {
+		first := decodeRun(t, postWithKey(t, handler, runPath(created.ID), key, order[0]), http.StatusAccepted)
+		if again := decodeRun(t, postWithKey(t, handler, runPath(created.ID), key, order[0]), http.StatusAccepted); again.ID != first.ID {
+			t.Errorf("%s: the repeat ran again: %s then %s", key, first.ID, again.ID)
+		}
+		if got := postWithKey(t, handler, runPath(created.ID), key, order[1]); got.Code != http.StatusConflict {
+			t.Errorf("%s: the other kind of run = %d, want 409 (body: %s)", key, got.Code, got.Body)
+		}
 	}
 }
 
@@ -603,6 +629,83 @@ func TestInsertRowWithTheSameKeyReplaysTheFirstRow(t *testing.T) {
 	}
 	if rows := listRows(t, handler, table.ID); len(rows) != 2 {
 		t.Errorf("rows = %d, want 2", len(rows))
+	}
+}
+
+// dyingIdempotencyStore is the store of a server that is killed as soon as the
+// work's own transaction is over: nothing after it is written.
+type dyingIdempotencyStore struct {
+	repository.IdempotencyRepository
+}
+
+func (dyingIdempotencyStore) Complete(context.Context, repository.TenantScope, string, string, int, []byte, time.Time) (bool, error) {
+	return false, errors.New("the server is gone")
+}
+
+func (dyingIdempotencyStore) Release(context.Context, repository.TenantScope, string, string) error {
+	return errors.New("the server is gone")
+}
+
+// An insert the table refuses is refused in the same words with a key as
+// without one, and the key stays free.
+func TestARefusedInsertAnswersTheSameWithAKey(t *testing.T) {
+	db := sharedIdempotencyDB(t)
+	handler := newIdempotentAPI(t, db, repository.DefaultTenantID, repository.NewExecutionStore(db.DB), nil)
+	table := createDatastoreWithColumns(t, handler, "Customers", [2]string{"title", "string"})
+	requestJSON[map[string]any](t, handler, http.MethodPost, "/api/v1/datastores/"+table.ID+"/columns",
+		map[string]any{"name": "email", "type": "string", "unique": true}, http.StatusOK)
+	rows := "/api/v1/datastores/" + table.ID + "/rows"
+	row := map[string]any{"values": map[string]any{"email": "a@example.com"}}
+	if first := postWithKey(t, handler, rows, "", row); first.Code != http.StatusCreated {
+		t.Fatalf("first insert = %d %s", first.Code, first.Body)
+	}
+	plain := postWithKey(t, handler, rows, "", row)
+	keyed := postWithKey(t, handler, rows, "row-1", row)
+	if plain.Code < 400 || keyed.Code != plain.Code || keyed.Body.String() != plain.Body.String() {
+		t.Errorf("with a key = %d %s, without = %d %s", keyed.Code, keyed.Body, plain.Code, plain.Body)
+	}
+	if left := countIdempotencyRows(t, db); left != 0 {
+		t.Errorf("the refused insert holds %d keys", left)
+	}
+}
+
+// The answer a key replays commits with the row or the run it is about. It
+// used to be written afterwards, and a server killed in between left a row
+// that the client's retry, once the lease was over, wrote again.
+func TestARetryAfterTheServerDiedDoesNotRepeatTheWork(t *testing.T) {
+	db := sharedIdempotencyDB(t)
+	executions := repository.NewExecutionStore(db.DB)
+	dying, err := idempotency.NewService(dyingIdempotencyStore{repository.NewIdempotencyStore(db.DB)}, idempotency.Options{Retention: time.Hour})
+	if err != nil {
+		t.Fatalf("idempotency.NewService() error = %v", err)
+	}
+	before := newIdempotentServer(t, db, repository.DefaultTenantID, executions, nil, dying, nil)
+	after := newIdempotentAPI(t, db, repository.DefaultTenantID, executions, nil)
+
+	table := createDatastoreWithColumns(t, before, "Orders", [2]string{"title", "string"})
+	rows := "/api/v1/datastores/" + table.ID + "/rows"
+	row := map[string]any{"values": map[string]any{"title": "first"}}
+	first := postWithKey(t, before, rows, "row-1", row)
+	retry := postWithKey(t, after, rows, "row-1", row)
+	if first.Code != http.StatusCreated || retry.Code != http.StatusCreated || retry.Header().Get("Idempotent-Replayed") != "true" {
+		t.Fatalf("insert = %d, its retry = %d %s, want the first answer replayed", first.Code, retry.Code, retry.Body)
+	}
+	if first.Header().Get("Location") != retry.Header().Get("Location") || first.Body.String() != retry.Body.String() {
+		t.Errorf("the retry answers %s, want %s", retry.Body, first.Body)
+	}
+	if stored := listRows(t, after, table.ID); len(stored) != 1 {
+		t.Errorf("the table holds %d rows, want 1", len(stored))
+	}
+
+	workflowID := createWorkflow(t, before, validManualWorkflow("Killed")).ID
+	input := map[string]any{"input": map[string]any{"n": 1}}
+	queued := decodeRun(t, postWithKey(t, before, runPath(workflowID), "run-1", input), http.StatusAccepted)
+	again := postWithKey(t, after, runPath(workflowID), "run-1", input)
+	if replayed := decodeRun(t, again, http.StatusAccepted); replayed.ID != queued.ID || again.Header().Get("Idempotent-Replayed") != "true" {
+		t.Errorf("the retry answers %s, want the run %s", again.Body, queued.ID)
+	}
+	if count := countExecutions(t, executions, repository.DefaultTenantID); count != 1 {
+		t.Errorf("%d runs were queued, want 1", count)
 	}
 }
 

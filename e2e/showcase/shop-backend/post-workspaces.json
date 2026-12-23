@@ -1,0 +1,96 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /workspaces",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/workspaces",
+				"summary": "Create a workspace",
+				"responseMode": "responseNode",
+				"authentication": "jwtAuth",
+				"options": {
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"name\"], \"additionalProperties\": false, \"properties\": {\"name\": {\"type\": \"string\", \"minLength\": 1, \"maxLength\": 80}}}"
+				}
+			},
+			"credentials": {
+				"jwtAuth": "jwtAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Create workspace",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "WITH w AS (INSERT INTO workspaces (name, owner_id) VALUES ($1, $2::bigint) RETURNING id, name), m AS (INSERT INTO members SELECT id, $2::bigint, 'owner' FROM w) SELECT id::int AS id, name FROM w",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.body.name, $json.jwtPayload.sub]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Respond",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 201,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($json) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

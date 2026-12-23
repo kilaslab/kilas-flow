@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -87,6 +88,10 @@ func TestImportRefusalHidesDriverFailures(t *testing.T) {
 	message, internal := importRefusalMessage(context.Background(), &datastore.BatchRowError{Index: 1, Err: driver}, rows)
 	if !internal || strings.Contains(message, "ds_0123abcd") {
 		t.Errorf("driver failure = %q (internal %v), want a generic internal message", message, internal)
+	}
+	// A connection that breaks reports neither a driver's type nor a code.
+	if message, internal := importRefusalMessage(context.Background(), &datastore.BatchRowError{Index: 1, Err: io.ErrUnexpectedEOF}, rows); !internal {
+		t.Errorf("a lost connection = %q, want an internal failure", message)
 	}
 	required := &datastore.BatchRowError{Index: 1, Err: &datastore.RequiredValueError{Column: "title"}}
 	message, internal = importRefusalMessage(context.Background(), required, rows)

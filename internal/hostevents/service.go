@@ -11,23 +11,26 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Runner queues one triggered execution and wakes a worker. *engine.Service
 // satisfies it.
 type Runner interface {
-	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
+	QueueHostEvent(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, input json.RawMessage) (execution.Record, error)
+	Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error)
 }
 
-// SubscriptionStore lists the active subscriptions to one event type.
+// SubscriptionStore reads what the tenant's active workflows listen for: the
+// subscriptions to one event type, and the types with any.
 type SubscriptionStore interface {
+	HostEventTypes(ctx context.Context, tenant repository.TenantScope) ([]string, error)
 	HostEventSubscriptions(ctx context.Context, tenant repository.TenantScope, eventType string) ([]repository.HostEventTarget, error)
 }
 
 // DeliveryClaims dedupe a retried publish, per (event id, workflow).
 type DeliveryClaims interface {
 	ClaimEventDelivery(ctx context.Context, tenantID, eventID, workflowID, executionID string, window time.Duration) (string, bool, error)
-	RecordEventExecution(ctx context.Context, tenantID, eventID, workflowID, executionID string) error
 }
 
 // Service is the fan-out: one published event becomes one queued execution
@@ -62,6 +65,10 @@ type Event struct {
 	// OccurredAt is when the event happened on the host's clock. Zero means
 	// the server stamps it at publish time.
 	OccurredAt time.Time
+	// RetryID stands in for a missing ID when a retry of this publish has to
+	// reach only the workflows the first one did not: the event's own document
+	// carries no trace of it. At most 128 characters, like ID.
+	RetryID string
 }
 
 // Matched is one workflow the event reached, and the execution it queued.
@@ -96,8 +103,8 @@ type Filtered struct {
 	// Detail says why a FilteredCondition entry was dropped: the filter did
 	// not match, or could not be evaluated and why. Empty for other reasons.
 	Detail string `json:"detail,omitempty"`
-	// ExecutionID is the execution a duplicate was collapsed with, when it is
-	// known. Empty when the first publish had not recorded its execution yet.
+	// ExecutionID is the execution a duplicate was collapsed with. Empty for
+	// other reasons.
 	ExecutionID string `json:"executionId,omitempty"`
 	// Metadata is the workflow's host metadata, as on Matched.
 	Metadata map[string]string `json:"metadata,omitempty"`
@@ -111,6 +118,15 @@ type Result struct {
 	// Filtered is every workflow that was considered and did not run, with
 	// the reason.
 	Filtered []Filtered `json:"filtered"`
+}
+
+// Types lists the event types the tenant's active workflows listen for, so a
+// host can skip building and sending an event nobody would receive.
+func (service *Service) Types(ctx context.Context, tenant repository.TenantScope) ([]string, error) {
+	if tenant.ID == "" {
+		return nil, repository.ErrTenantRequired
+	}
+	return service.subscriptions.HostEventTypes(ctx, tenant)
 }
 
 // Publish fans one event out to the tenant's active workflows.
@@ -175,21 +191,14 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		}
 		reached[target.WorkflowID] = true
 
-		if event.ID != "" {
-			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, event.ID, target.WorkflowID, "", service.window)
-			if err != nil {
-				return Result{}, err
-			}
-			if !claimed {
-				result.Filtered = append(result.Filtered, Filtered{
-					WorkflowID: target.WorkflowID, Reason: FilteredDuplicate, ExecutionID: owner,
-					Metadata: target.Metadata,
-				})
-				continue
-			}
+		record, duplicate, err := service.queue(ctx, tenant, event, target, triggerItem)
+		if duplicate {
+			result.Filtered = append(result.Filtered, Filtered{
+				WorkflowID: target.WorkflowID, Reason: FilteredDuplicate, ExecutionID: record.ID,
+				Metadata: target.Metadata,
+			})
+			continue
 		}
-
-		record, err := service.runner.QueueHostEvent(ctx, tenant, target.WorkflowID, target.WorkflowVersionID, target.NodeID, triggerItem)
 		if errors.Is(err, repository.ErrNotFound) {
 			// The subscription said active and the queue said otherwise: the
 			// workflow was deactivated, or its active version replaced, in
@@ -202,14 +211,61 @@ func (service *Service) Publish(ctx context.Context, tenant repository.TenantSco
 		if err != nil {
 			return Result{}, err
 		}
-		if event.ID != "" {
-			_ = service.claims.RecordEventExecution(ctx, tenant.ID, event.ID, target.WorkflowID, record.ID)
-		}
 		result.Matched = append(result.Matched, Matched{
 			WorkflowID: target.WorkflowID, ExecutionID: record.ID, Metadata: target.Metadata,
 		})
 	}
 	return result, nil
+}
+
+// claimAttempts is how often a publish reads its claim again after another
+// publish of the same event had it meanwhile.
+const claimAttempts = 3
+
+// queue starts one workflow's run of an event, or reports the run an earlier
+// publish of the event started.
+//
+// The claim names the run before it exists. Whatever ends a publish between
+// the two (the publisher hangs up, the server or the database dies), its retry
+// finds a claim that is still pending and queues the run under the same ID,
+// which only one can.
+func (service *Service) queue(ctx context.Context, tenant repository.TenantScope, event Event, target repository.HostEventTarget, item json.RawMessage) (record execution.Record, duplicate bool, err error) {
+	claimID := event.ID
+	if claimID == "" {
+		claimID = event.RetryID
+	}
+	for attempt := 1; ; attempt++ {
+		executionID, err := workflow.NewID("exec")
+		if err != nil {
+			return execution.Record{}, false, err
+		}
+		if claimID != "" {
+			owner, claimed, err := service.claims.ClaimEventDelivery(ctx, tenant.ID, claimID, target.WorkflowID, repository.PendingDelivery(executionID), service.window)
+			if err != nil {
+				return execution.Record{}, false, err
+			}
+			if !claimed {
+				ownerID, pending := repository.DeliveryExecution(owner)
+				if !pending {
+					return execution.Record{ID: ownerID}, true, nil
+				}
+				executionID = ownerID
+			}
+		}
+		claim := repository.QueuedClaim{EventID: claimID, Window: service.window}
+		record, err := service.runner.QueueHostEvent(ctx, tenant, claim, executionID, target.WorkflowID, target.WorkflowVersionID, target.NodeID, item)
+		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
+			continue
+		}
+		if err != nil && !errors.Is(err, repository.ErrNotFound) {
+			// A retry that arrived meanwhile may have queued it, or the answer
+			// to the write was lost on its way.
+			if stored, getErr := service.runner.Get(ctx, tenant, executionID); getErr == nil {
+				return stored, false, nil
+			}
+		}
+		return record, false, err
+	}
 }
 
 // admits checks one subscription's trigger filter against the item its

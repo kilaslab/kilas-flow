@@ -102,9 +102,10 @@ Which routes must reach the process, by who uses them:
 
 | Caller | Routes | Notes |
 | --- | --- | --- |
-| Browsers (host pages, operator dashboard) | `/`, `/docs`, `/api/v1/*`, `/embed/{workflowId}` | `/embed/*` is the iframe editor your pages mount; everything else is the dashboard and API |
-| Webhook senders (server-to-server, third parties) | `/webhook/{opaque-route}` | Routes are minted per tenant, workflow and trigger node, and reported by workflow import |
-| Continuation links (emailed, shown to a human) | `/resume/{token}`, `/approve/{token}` | Waiting runs continue or resolve through these |
+| Browsers (host pages, operator dashboard) | `/`, `/docs`, `/api/v1/*`, `/embed/*`, `/chat-widget/*`, `/oauth/callback` | `/embed/*` is the iframe editor your pages mount and `/chat-widget/*` the script of the [chat bubble](/guides/chat-widget/); `/oauth/callback` is where a provider returns after **Connect** on a credential; everything else is the dashboard and API |
+| Webhook senders (server-to-server, third parties), and people who open a hosted form or chat | `/webhook/{opaque-route}` | Routes are minted per tenant, workflow and trigger node, and reported by workflow import |
+| Callers of the APIs your tenants publish | `/endpoints/{handle}/*` | Each tenant has a handle of its own; see [API endpoints](/concepts/api-endpoints/) |
+| Continuation links (emailed, shown to a human) | `/resume/{token}`, `/approve/{token}`, `/form-waiting/{token}` | Waiting runs continue or resolve through these |
 | Health checks (your orchestrator) | `/api/v1/health`, `/api/v1/ready` | Liveness and readiness; `/ready` answers 503 through a datastore migration |
 
 Set `server.public_url` (`KILASFLOW_SERVER_PUBLIC_URL`) to the address browsers
@@ -145,8 +146,10 @@ One binary, three shapes via `--role` (`both` the default): `api` serves the
 API and the scheduler with no workers; `worker` runs workers with no API and
 no scheduler. A split deployment is one `api` process beside N `worker`
 processes, all on the PostgreSQL driver. A split role on SQLite is refused at
-startup (see [Deployment](/operate/deployment/#roles)). Every process needs the
-same `binary.root`, on a volume they share: files a chat message brings are
+startup (see [Deployment](/operate/deployment/#roles)). If your tenants publish
+[API endpoints](/concepts/api-endpoints/) that must answer quickly, run `both`
+processes instead: an `api` process queues their runs for a worker. Every
+process needs the same `binary.root`, on a volume they share: files a chat message brings are
 stored by the `api` process and read by the worker that runs it, and files a run
 stores are downloaded through the `api` process.
 
@@ -179,6 +182,10 @@ workers, and either set `database.max_open_conns` per process or raise
 leases and logs when the default `kilasflow-<host>-<pid>-<random>` is not
 what an operator wants to read.
 
+Workflows that query PostgreSQL keep connections of their own, up to
+`sql.pool_connections` (default 10) per credential in each process. Count them as
+well when a credential points at the same server.
+
 OAuth token renewal is coordinated through the same database: a generic
 OAuth2 credential's refresh token is spent under a lease every process sees,
 so two workers never send one refresh token that a rotating provider retires
@@ -192,12 +199,16 @@ whatever worker is free. There is no tenant-to-worker pinning.
 
 ## Multi-tenant capacity
 
-- **Each tenant's ingress is rate limited; the shared queue is not.** The
+- **Each tenant's ingress is rate limited, and its queue is bounded.** The
   `ratelimit` section bounds, per tenant, how many webhook deliveries
-  (`webhook_per_minute`, default 600), manual runs (`run_per_minute`, default
-  120) and published events (`events_per_minute`, default 600) may be admitted
+  (`webhook_per_minute`, default 600), runs started over the API, retries and
+  tool calls included (`run_per_minute`, default 120), and published events
+  (`events_per_minute`, default 600) may be admitted
   per minute. One customer's flood is answered `429` with `Retry-After` and the
-  `rate_limited` problem code before any execution exists. With more than one
+  `rate_limited` problem code before any execution exists. Deliveries and tool
+  calls that stay under the rate but outrun the workers are refused the same way
+  once the tenant has `execution.max_queued_per_tenant` runs waiting (default
+  10,000). With more than one
   server process behind a load balancer, set `ratelimit.store: database` so the
   processes share one allowance; in-memory buckets would each grant the full
   rate. A tenant's own allowances override these defaults through its
@@ -244,7 +255,8 @@ whatever worker is free. There is no tenant-to-worker pinning.
 - **Backups**: `pg_dump` the database on a schedule and before every change
   below. A dump is the form that survives a move between machines and
   PostgreSQL majors. When the schema recipe is in play, the dump is of the
-  one database; the kilasflow schema goes with it (see
+  one database; the kilasflow schema goes with it. Back up the data directory
+  (`binary.root`, `sql.sqlite_root`) and keep the keys as well (see
   [Backup and restore: PostgreSQL](/operate/upgrades/#backup-and-restore-postgresql)).
 - **Pin the image tag and the SDK version together.** Releases publish the
   image to `ghcr.io/kilaslab/kilasflow:vX.Y.Z` and the SDK to
@@ -256,9 +268,7 @@ whatever worker is free. There is no tenant-to-worker pinning.
   migrations and the listener opens only when they succeed; a migration
   failure stops the container rather than degrading it. There is no
   release-to-release compatibility promise yet: the backup is the rollback plan.
-  The full procedure, including the credential-reseal pass
-  (`kilasflow -reseal-credentials`) that a current upgrade requires once every
-  replica is new, is [Upgrades](/operate/upgrades/).
+  The full procedure is on [Upgrades](/operate/upgrades/).
 
 ## The tenant lifecycle
 

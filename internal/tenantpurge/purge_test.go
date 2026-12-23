@@ -64,7 +64,7 @@ func (stubRows) ActiveTriggerWorkflows(context.Context, repository.TenantScope) 
 
 func (stubRows) PurgeTriggers(context.Context, repository.TenantScope) (map[string]int64, error) {
 	return map[string]int64{
-		"schedules": 1, "host_event_deliveries": 1, "host_event_subscriptions": 1, "rate_limit_buckets": 1,
+		"schedules": 1, "host_event_deliveries": 1, "host_event_subscriptions": 1, "tool_bindings": 1, "rate_limit_buckets": 1,
 		"webhook_deliveries": 3, "webhook_routes": 1, "webhook_bindings": 1, "endpoint_handles": 1,
 		"endpoint_keys": 1, "endpoint_requests": 1,
 	}, nil
@@ -74,7 +74,7 @@ func (stubRows) PurgeDefinitions(context.Context, repository.TenantScope) (map[s
 	return map[string]int64{
 		"secret_bindings": 1, "variables": 1, "credentials": 1, "credential_events": 1, "workflow_versions": 2,
 		"workflow_publish_events": 1, "workflow_static_data": 1, "dedupe_keys": 1, "dedupe_marks": 1, "workflow_tags": 1, "workflow_metadata": 1, "chat_memory_messages": 1, "workflows": 2,
-		"outbound_events": 1, "usage_days": 1, "usage_model_days": 1,
+		"outbound_events": 1, "usage_days": 1, "usage_day_shares": 1, "usage_model_days": 1,
 	}, nil
 }
 

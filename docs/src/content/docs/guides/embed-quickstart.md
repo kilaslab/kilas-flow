@@ -39,8 +39,6 @@ cat > .env.quickstart <<EOF
 KILASFLOW_SERVER_HOST=127.0.0.1
 KILASFLOW_SERVER_PORT=8080
 KILASFLOW_DATABASE_DSN=quickstart-data/kilasflow.db
-KILASFLOW_AUTH_ENABLED=true
-KILASFLOW_AUTH_SIGNING_KEY=$(openssl rand -base64 32)
 KILASFLOW_AUTH_OPERATOR_KEY=kfa1_$(openssl rand -hex 6)_$(openssl rand -hex 32)
 KILASFLOW_AUTH_BOOTSTRAP_EMAIL=owner@example.com
 KILASFLOW_BOOTSTRAP_PASSWORD=$(openssl rand -hex 16)
@@ -55,9 +53,8 @@ own server:
 
 | Setting | What it is for |
 | --- | --- |
-| `KILASFLOW_AUTH_ENABLED` and the signing key | Turns sign-in on. Without it there is only one tenant, and tenant keys do nothing. |
 | `KILASFLOW_AUTH_OPERATOR_KEY` | The key that creates tenants. It has to look like `kfa1_<hex>_<secret>`. |
-| The bootstrap email and password | The first account for KilasFlow's own dashboard. |
+| The bootstrap email and password | The account that owns this server, which otherwise its first visitor creates. |
 | `KILASFLOW_ENCRYPTION_KEY` | Protects stored credentials. The host stores one for each tenant. |
 | `KILASFLOW_EMBED_SIGNING_KEY` | Signs the sessions that open the editor. Without it embedding answers `503`. |
 | `KILASFLOW_EMBED_ALLOWED_ORIGINS` | Which site may show the editor, exactly as the browser writes it. |
@@ -133,7 +130,7 @@ and colour, and the editor is inside it. It shows one node, **Signup webhook**.
 1. Hover the **Signup webhook** node and click the **+** beside it.
 2. Search for **No Operation** and pick it.
 3. Click **Save**.
-4. Click **Execute**, keep the sample request it offers, and click
+4. Click **Execute workflow**, keep the sample request it offers, and click
    **Run with this request**.
 
 Now look at the **Activity** list under the editor. It belongs to the host page,

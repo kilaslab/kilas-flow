@@ -45,7 +45,7 @@ import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
 import FileText from '@lucide/svelte/icons/file-text';
 import Filter from '@lucide/svelte/icons/filter';
 import Folder from '@lucide/svelte/icons/folder';
-import FolderCode from '@lucide/svelte/icons/folder-code';
+import CodeBot from '#lib/components/workflow-editor/glyphs/code-bot.svelte';
 import FolderCog from '@lucide/svelte/icons/folder-cog';
 import FolderOpen from '@lucide/svelte/icons/folder-open';
 import GitCompare from '@lucide/svelte/icons/git-compare';
@@ -56,18 +56,22 @@ import HardDrive from '@lucide/svelte/icons/hard-drive';
 import Hash from '@lucide/svelte/icons/hash';
 import Headset from '@lucide/svelte/icons/headset';
 import Hexagon from '@lucide/svelte/icons/hexagon';
+import Hammer from '@lucide/svelte/icons/hammer';
 import History from '@lucide/svelte/icons/history';
+import IdCard from '@lucide/svelte/icons/id-card';
 import ImageIcon from '@lucide/svelte/icons/image';
 import Inbox from '@lucide/svelte/icons/inbox';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Layers from '@lucide/svelte/icons/layers';
 import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 import Lightbulb from '@lucide/svelte/icons/lightbulb';
 import Link from '@lucide/svelte/icons/link';
 import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
+import GitFork from '@lucide/svelte/icons/git-fork';
 import Merge from '@lucide/svelte/icons/merge';
 import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
@@ -90,6 +94,8 @@ import Search from '@lucide/svelte/icons/search';
 import Send from '@lucide/svelte/icons/send';
 import Server from '@lucide/svelte/icons/server';
 import Sheet from '@lucide/svelte/icons/sheet';
+import UserCheck from '@lucide/svelte/icons/user-check';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Sigma from '@lucide/svelte/icons/sigma';
 import Signpost from '@lucide/svelte/icons/signpost';
@@ -115,7 +121,9 @@ import Zap from '@lucide/svelte/icons/zap';
 
 import type { Definition, Node as WorkflowNode, Port } from '#lib/api/generated/models/index.js';
 import { brandMark, type BrandMark } from './brand-marks.js';
+import { hasNodeCopy } from '#lib/i18n/node-copy.js';
 import { isExpression } from './parameter';
+import { propertyVisible, withDefaults } from './visibility';
 
 /**
  * A node's silhouette on the canvas, and the one thing a reader learns before
@@ -137,6 +145,12 @@ export type NodeVisual = {
 	icon: Component;
 	/** Set when the node ships its own artwork, which is rendered instead. */
 	iconURL: string | null;
+	/**
+	 * Whether that artwork is one of ours, a one-colour line drawing that takes
+	 * the node's colour. An image has no colour to inherit: it was drawn black,
+	 * which on the dark canvas is no picture at all.
+	 */
+	ownArtwork: boolean;
 	/** The service's own logo, drawn instead of the glyph when the node has no artwork of its own. */
 	brand: BrandMark | null;
 	/** A colour or CSS custom property reference, applied as `--node-accent`. */
@@ -288,6 +302,8 @@ const GLYPHS: Record<string, Component> = {
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
+	'user-check': UserCheck,
+	'users-round': UsersRound,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
@@ -313,20 +329,23 @@ const GLYPHS: Record<string, Component> = {
 	'file-output': FileOutput,
 	filter: Filter,
 	folder: Folder,
-	'folder-code': FolderCode,
+	'code-bot': CodeBot,
 	'folder-cog': FolderCog,
 	'folder-open': FolderOpen,
 	form: ClipboardList,
 	'git-branch': Split,
 	'git-compare': GitCompare,
+	'git-fork': GitFork,
 	'git-merge': Merge,
 	'git-pull-request': GitPullRequest,
 	globe: Globe,
+	'graduation-cap': GraduationCap,
 	group: Group,
 	'hard-drive': HardDrive,
 	hash: Hash,
 	headset: Headset,
 	hexagon: Hexagon,
+	hammer: Hammer,
 	history: History,
 	image: ImageIcon,
 	inbox: Inbox,
@@ -364,6 +383,7 @@ const GLYPHS: Record<string, Component> = {
 	'square-play': SquarePlay,
 	'square-terminal': SquareTerminal,
 	stamp: Stamp,
+	'id-card': IdCard,
 	'sticky-note': StickyNote,
 	table: Table,
 	'table-properties': TableProperties,
@@ -473,7 +493,7 @@ export function nodeIconHasBadge(shape: NodeShape): boolean {
 }
 
 /** What NodeGlyph draws for a node. */
-export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
+export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'artwork-mono' | 'glyph';
 
 /**
  * Which picture a node draws, in order: the service's own logo, then artwork
@@ -484,10 +504,10 @@ export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
  * serve a hand-drawn stand-in for the logo they could not ship before. A
  * pack's own type is never in the table, so its artwork is untouched.
  */
-export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL'>): NodeGlyphKind {
+export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL' | 'ownArtwork'>): NodeGlyphKind {
 	if (visual.brand?.kind === 'mono') return 'brand-mono';
 	if (visual.brand?.kind === 'color') return 'brand-color';
-	if (visual.iconURL) return 'artwork';
+	if (visual.iconURL) return visual.ownArtwork ? 'artwork-mono' : 'artwork';
 	return 'glyph';
 }
 
@@ -497,29 +517,46 @@ export function glyphClass(shape: NodeShape): string {
 	return 'size-5';
 }
 
-/** Even spacing for `count` ports along one edge of a tile, as a percentage. */
+/** The side of the `+` an unconnected output carries, which is also the least a target may be (WCAG 2.5.8). */
+const PORT_PITCH = 24;
+
+/**
+ * Where a port sits along one edge of a tile: spread evenly, and two or three
+ * of them a `+` apart around the middle. Spread evenly over a 68px tile those
+ * are 23px and 17px apart, and the `+` of one output lay over the next one's.
+ */
 export function portOffset(index: number, count: number): string {
+	if (count === 2 || count === 3) return `calc(50% + ${(index - (count - 1) / 2) * PORT_PITCH}px)`;
 	return `${((index + 1) / (count + 1)) * 100}%`;
 }
 
 /**
- * How many label rows the attachment ports under a hub need, or null when
- * there are too many to label at all.
- *
- * The labels sit in rows under the tile, one row per `index % rows`; two labels
- * in the same row are `rows` slots apart, so a row fits a label when
- * `rows * slot >= labelWidth`. Sized against the narrowest hub (144px) because a
- * wider hub only adds room. The common cases — a model, a model and a memory —
- * stay on one row; four attachments would otherwise print "Chat Mode|Tools"
- * with the two labels colliding. Past six rows the stack is taller than the
- * tile it describes, so the labels drop (the handles keep their aria labels
- * and tooltips) rather than turn the hub into a wall of text.
+ * The width one attachment slot gets under a hub: its label, on up to two
+ * lines ("Output / Parser"), clear of the ones beside it.
  */
-export function attachmentLabelRows(count: number, tileWidth = 144, labelWidth = 48): number | null {
-	if (count <= 1) return 1;
-	const slot = tileWidth / (count + 1);
-	const rows = Math.ceil(labelWidth / slot);
-	return rows > 6 ? null : rows;
+export const ATTACHMENT_SLOT = 48;
+/** The narrowest hub there is (`min-w-36`). */
+const HUB_MIN_WIDTH = 144;
+/** Past this many slots a hub would be wider than what it is attached to. */
+const LABELLED_SLOTS_MAX = 8;
+
+/** Whether the slots under a hub print their names, or are too many to. */
+export function labelsAttachments(count: number): boolean {
+	return count <= LABELLED_SLOTS_MAX;
+}
+
+/**
+ * How wide a hub is at least, so every slot's label has a slot's width to
+ * itself. The labels used to be cut ("Chat Mo…", "Output …") and stacked in
+ * rows to fit a tile that did not know how many it carried.
+ */
+export function hubMinWidth(count: number): number {
+	return labelsAttachments(count) ? Math.max(HUB_MIN_WIDTH, count * ATTACHMENT_SLOT) : HUB_MIN_WIDTH;
+}
+
+/** The middle of slot `index` of `count` equal slots along a hub's lower edge, as a percentage. */
+export function slotOffset(index: number, count: number): string {
+	return `${((index + 0.5) / count) * 100}%`;
 }
 
 /**
@@ -563,6 +600,7 @@ export function nodeVisual(definition: Definition, ports?: ResolvedPorts): NodeV
 	return {
 		icon: builtinGlyph(definition),
 		iconURL: servedIconURL(definition),
+		ownArtwork: definition.type.startsWith('kilasflow.'),
 		brand: brandMark(definition),
 		accent: glyphAccent(definition, category),
 		category,
@@ -663,6 +701,15 @@ export function placeholderDefinition(
 	return { ...definition, inputs, outputs };
 }
 
+/** The label of the choice `value` of parameter `key`, as the panel lists it for this configuration. */
+function optionLabel(definition: Definition, key: string, value: unknown, parameters: Record<string, unknown>): string | undefined {
+	const configured = withDefaults(definition.parameters ?? [], parameters);
+	const property = (definition.parameters ?? []).find(
+		(parameter) => parameter.key === key && (parameter.options ?? []).length > 0 && propertyVisible(parameter, configured, String(definition.version))
+	);
+	return property?.options?.find((option) => option.value === value)?.label;
+}
+
 /**
  * The one line under a node's name.
  *
@@ -680,6 +727,10 @@ export function nodeSubtitle(node: WorkflowNode, definition: Definition): string
 	if (!template) return null;
 
 	const parameters = node.parameters ?? {};
+	// The stored values are short English words ("post: message"), which is
+	// what an English tile shows. In another language they are foreign ones, so
+	// the choice is shown the way the panel writes it.
+	const words = hasNodeCopy();
 	const rendered = template.replace(/\{\{\s*\$parameter\.([A-Za-z0-9_]+)\s*\}\}/g, (_, key: string) => {
 		const value = parameters[key];
 		// An expression is shown as the marker rather than its template: the
@@ -687,10 +738,22 @@ export function nodeSubtitle(node: WorkflowNode, definition: Definition): string
 		// reads as a rendering bug.
 		if (isExpression(value)) return 'ƒx';
 		if (value === null || value === undefined) return '';
-		return typeof value === 'object' ? '' : String(value);
+		// A multi-select reads as its picked choices, in the picker's words.
+		if (Array.isArray(value)) {
+			const options = definition.parameters?.find((parameter) => parameter.key === key)?.options ?? [];
+			return value
+				.filter((entry) => typeof entry === 'string' || typeof entry === 'number')
+				.map((entry) => options.find((option) => option.value === String(entry))?.label ?? String(entry))
+				.join(', ');
+		}
+		if (typeof value === 'object') return '';
+		return (words && optionLabel(definition, key, value, parameters)) || String(value);
 	});
 
 	const trimmed = rendered
+		// "Row/Row: Insert": some labels already name the resource the template
+		// puts before them.
+		.replace(/^(.+?)\s*[/:]\s*(?=\1: )/, '')
 		// A template like "{{ $parameter.resource }}: {{ $parameter.operation }}"
 		// with both parameters unset used to render the bare separators — a
 		// Telegram tile showing a stray ":" — so leading and trailing separator

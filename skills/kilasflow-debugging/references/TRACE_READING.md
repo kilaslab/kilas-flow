@@ -9,14 +9,15 @@ broke", and how a run failure differs from a refusal that stopped nothing.
 | Field | What it tells you |
 | --- | --- |
 | `status` | where the run is: `queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed`, `cancelled` |
-| `trigger` | how it started: `manual`, `webhook`, `schedule`, `subworkflow` |
-| `triggerNodeID` | which root it started from, when the document declares several |
-| `parentExecutionID` | the execution that called this one, for a sub-workflow run |
-| `workflowVersionID` | the immutable revision this run is pinned to; the document that actually ran |
+| `trigger` | how it started: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow` |
+| `triggerNodeId` | which root it started from, when the document declares several |
+| `parentExecutionId` | the execution that called this one, for a sub-workflow run |
+| `workflowVersionId` | the immutable revision this run is pinned to; the document that actually ran |
 | `input` | the item the run started from — the trigger's payload, not the caller's request |
 | `output` | what the run produced, keyed as the engine recorded it |
 | `error` | a structured `{code, message}` object, present on a failed run |
 | `nodeRuns[]` | one entry per node invocation, in execution order |
+| `waitingQuestion` | what a person is asked, while the run waits for a yes or a reply: an agent's tool call held by `kilasflow.humanReview`, or a node that sent a message and waits for its answer |
 | `resumeUrl` / `approvalUrl` | present only while `status` is `waiting`; the machine link and, for an approval, the human page that end the suspension. A scoped key and an embed session may answer no such wait, so neither reads them: a waiting record without them is not an error, and a person or the tenant's own key answers it |
 
 Redaction runs on the way out (and on the way into storage for node runs), so a
@@ -124,7 +125,7 @@ workflow's, or something feeds into it — and nothing was queued.
 3. Its `error` and `attempt` — the executor's own message, and whether earlier
    attempts failed the same way.
 4. Its `input` — what the node was actually given.
-5. The revision named by `workflowVersionID` — what the node was configured to do,
+5. The revision named by `workflowVersionId`: what the node was configured to do,
    through `kilasflow workflow get-version <workflowId> <versionId>`.
 6. The nodes after it — they are absent from the run, not failed; a `skipped`
    row is the untaken arm of a branch.

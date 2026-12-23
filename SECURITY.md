@@ -41,8 +41,8 @@ acknowledged as quickly as possible — days, not hours — and you will be told
 whether the report is accepted, what the fix is, and when it ships. If you want
 credit in the published advisory, say so and how you would like to be named.
 
-Fixes are released as a commit on `main` and, once tags exist, as a patch
-release. Advisories are published on the repository's security tab.
+Fixes are released as a commit on `main` and as a patch release.
+Advisories are published on the repository's security tab.
 
 ## In scope
 
@@ -60,14 +60,16 @@ vulnerability in KilasFlow:
   editor sessions: forging a session, escalating past the scopes it grants, or
   reading a workflow or datastore the session was not issued for.
 - **Webhooks.** `internal/webhook` maps an inbound request to a workflow and
-  trigger node. Bypassing a trigger's signature check (Telegram's
+  trigger node. Bypassing a trigger's or an API endpoint's
+  authentication or signature check (Telegram's
   `X-Telegram-Bot-Api-Secret-Token`, WAHA's HMAC over the raw body), replaying a
   delivery past the deduplication, or reaching a workflow that is not active.
 - **Server-side request forgery.** `internal/safehttp` refuses to dial private
   and loopback addresses. A way past that guard — redirects, DNS rebinding,
   alternate address encodings, a node that bypasses the shared client — is one of
   the more valuable reports you can send.
-- **Node execution.** Escaping the Code node's WebAssembly sandbox, or reaching
+- **Node execution.** Escaping the Code node's WebAssembly sandbox, the worker
+  process that runs JavaScript, or the confinement of the Coding Agent node, or reaching
   the host filesystem, environment or network from a workflow's expression,
   SQL-building or routing layers.
 - **The n8n importer.** A workflow document that, when imported, makes the server
@@ -75,9 +77,11 @@ vulnerability in KilasFlow:
 
 ## Out of scope
 
-- **Running with authentication off.** That is the documented default, the
-  server says so in its log at every start, and with it off anyone who can reach
-  the port owns the installation. Turning it on is four environment variables.
+- **Running without a sign-in.** A server that did so before 0.2.0 keeps doing it
+  until its owner account is created, and `auth.enabled: false` asks for it. The
+  server says so in its log at every start, and anyone who can reach the port then
+  owns the installation. Taking over a server that has an owner, or becoming the
+  owner of one without the setup code from another computer, is in scope.
 - **Anything that requires disabling a documented guard.** If a report needs
   `outbound.allow_private_networks: true`, or `outbound.allowed_private_endpoints`
   pointed at a target, the operator has already granted what the report claims.

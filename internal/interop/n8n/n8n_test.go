@@ -719,10 +719,12 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@devlikeapro/n8n-nodes-waha.wahaTrigger ↔ pack.wahaTrigger",
 		"@n8n/n8n-nodes-base.formTrigger ↔ kilasflow.formTrigger",
 		"@n8n/n8n-nodes-langchain.agent ↔ kilasflow.agent",
+		"@n8n/n8n-nodes-langchain.agentTool ↔ kilasflow.agentTool",
 		"@n8n/n8n-nodes-langchain.chainLlm ↔ kilasflow.chainLlm",
 		"@n8n/n8n-nodes-langchain.chainRetrievalQa ↔ kilasflow.chainRetrievalQa",
 		"@n8n/n8n-nodes-langchain.chainSummarization ↔ kilasflow.chainSummarization",
 		"@n8n/n8n-nodes-langchain.chat ↔ kilasflow.respondToChat",
+		"@n8n/n8n-nodes-langchain.chatHitlTool ↔ kilasflow.humanReview",
 		"@n8n/n8n-nodes-langchain.chatTrigger ↔ kilasflow.chatTrigger",
 		"@n8n/n8n-nodes-langchain.documentDefaultDataLoader ↔ kilasflow.documentLoader",
 		"@n8n/n8n-nodes-langchain.embeddingsAwsBedrock ↔ kilasflow.embeddingsAwsBedrock",
@@ -754,6 +756,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.memoryManager ↔ kilasflow.memoryManager",
 		"@n8n/n8n-nodes-langchain.memoryPostgresChat ↔ kilasflow.memoryPostgresChat",
 		"@n8n/n8n-nodes-langchain.memoryRedisChat ↔ kilasflow.memoryRedisChat",
+		"@n8n/n8n-nodes-langchain.modelSelector ↔ kilasflow.modelSelector",
 		"@n8n/n8n-nodes-langchain.openAi ↔ kilasflow.openAi",
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserItemList ↔ kilasflow.outputParser",
@@ -794,9 +797,11 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.dateTime ↔ kilasflow.dateTime",
 		"n8n-nodes-base.dateTimeTool ↔ kilasflow.dateTimeTool",
 		"n8n-nodes-base.discord ↔ kilasflow.discord",
+		"n8n-nodes-base.discordHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.editImage ↔ kilasflow.editImage",
 		"n8n-nodes-base.emailReadImap ↔ kilasflow.emailReadImap",
 		"n8n-nodes-base.emailSend ↔ kilasflow.emailSend",
+		"n8n-nodes-base.emailSendHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.errorTrigger ↔ kilasflow.errorTrigger",
 		"n8n-nodes-base.executeWorkflow ↔ kilasflow.executeWorkflow",
 		"n8n-nodes-base.executeWorkflowTrigger ↔ kilasflow.executeWorkflowTrigger",
@@ -810,12 +815,14 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.functionItem ↔ kilasflow.foreignCode",
 		"n8n-nodes-base.github ↔ kilasflow.github",
 		"n8n-nodes-base.gmail ↔ kilasflow.gmail",
+		"n8n-nodes-base.gmailHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.gmailTool ↔ kilasflow.gmailTool",
 		"n8n-nodes-base.gmailTrigger ↔ kilasflow.gmailTrigger",
 		"n8n-nodes-base.googleAnalytics ↔ kilasflow.googleAnalytics",
 		"n8n-nodes-base.googleCalendar ↔ kilasflow.googleCalendar",
 		"n8n-nodes-base.googleCalendarTool ↔ kilasflow.googleCalendarTool",
 		"n8n-nodes-base.googleCalendarTrigger ↔ kilasflow.googleCalendarTrigger",
+		"n8n-nodes-base.googleChatHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.googleDocs ↔ kilasflow.googleDocs",
 		"n8n-nodes-base.googleDocsTool ↔ kilasflow.googleDocsTool",
 		"n8n-nodes-base.googleDrive ↔ kilasflow.googleDrive",
@@ -839,6 +846,8 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.merge ↔ kilasflow.merge",
 		"n8n-nodes-base.microsoftExcel ↔ kilasflow.microsoftExcel",
 		"n8n-nodes-base.microsoftOutlook ↔ kilasflow.microsoftOutlook",
+		"n8n-nodes-base.microsoftOutlookHitlTool ↔ kilasflow.humanReview",
+		"n8n-nodes-base.microsoftTeamsHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.moveBinaryData ↔ kilasflow.extractFromFile",
 		"n8n-nodes-base.mySql ↔ kilasflow.mysql",
 		"n8n-nodes-base.n8n ↔ kilasflow.kilasflow",
@@ -859,6 +868,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.scheduleTrigger ↔ kilasflow.schedule",
 		"n8n-nodes-base.set ↔ kilasflow.set",
 		"n8n-nodes-base.slack ↔ kilasflow.slack",
+		"n8n-nodes-base.slackHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.slackTool ↔ kilasflow.slackTool",
 		"n8n-nodes-base.slackTrigger ↔ kilasflow.slackTrigger",
 		"n8n-nodes-base.sort ↔ kilasflow.sort",
@@ -872,11 +882,13 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.supabaseTool ↔ kilasflow.supabaseTool",
 		"n8n-nodes-base.switch ↔ kilasflow.switch",
 		"n8n-nodes-base.telegram ↔ pack.telegram",
+		"n8n-nodes-base.telegramHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.telegramTool ↔ pack.telegramTool",
 		"n8n-nodes-base.telegramTrigger ↔ kilasflow.telegramTrigger",
 		"n8n-nodes-base.wait ↔ kilasflow.wait",
 		"n8n-nodes-base.webhook ↔ kilasflow.webhook",
 		"n8n-nodes-base.whatsApp ↔ kilasflow.whatsApp",
+		"n8n-nodes-base.whatsAppHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.whatsAppTrigger ↔ kilasflow.whatsAppTrigger",
 		"n8n-nodes-base.wordpress ↔ kilasflow.wordpress",
 		"n8n-nodes-base.xml ↔ kilasflow.xml",
@@ -2813,8 +2825,8 @@ func TestRemoveDuplicatesNamesAnOperationItDoesNotKnow(t *testing.T) {
 	if !hasReason(result.Unsupported, "somethingNew") {
 		t.Fatalf("unsupported = %#v, want the operation named", result.Unsupported)
 	}
-	if got := nodeByName(result.Document, "Dedupe").Parameters["operation"]; got != "removeDuplicateInputItems" {
-		t.Errorf("operation = %#v, want the local form", got)
+	if got := nodeByName(result.Document, "Dedupe").Type; got != n8n.UnsupportedNodeType {
+		t.Errorf("imported as %q, want the placeholder rather than another operation", got)
 	}
 }
 
@@ -2983,7 +2995,7 @@ func TestTheCompositionFamilyImportsAndExports(t *testing.T) {
 	if call.Type != n8n.ExecuteWorkflowNodeType {
 		t.Fatalf("call node = %q, want it mapped rather than a placeholder", call.Type)
 	}
-	if call.Parameters["itemsPerCall"] != "eachItem" || call.Parameters["mode"] != "fireAndForget" {
+	if call.Parameters["itemsPerCall"] != "eachItem" || call.Parameters["mode"] != "background" {
 		t.Errorf("call parameters = %#v, want the per-item and fire-and-forget choices carried", call.Parameters)
 	}
 	// The imported ID is n8n's and will not resolve here, so the import says so
@@ -4162,7 +4174,7 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Summarise","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.9,"position":[220,0],"parameters":{
-	      "promptType":"auto","hasOutputParser":true,"needsFallback":true,
+	      "promptType":"auto","hasOutputParser":true,
 	      "batching":{"batchSize":5}
 	    }}
 	  ],
@@ -4178,7 +4190,6 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 	for field, severity := range map[string]n8n.IssueSeverity{
 		// No parser was connected, so n8n answered unparsed too.
 		"hasOutputParser": n8n.SeverityDropped,
-		"needsFallback":   n8n.SeverityBlocking,
 		"batching":        n8n.SeverityDropped,
 	} {
 		if fields[field] != severity {
@@ -4571,8 +4582,8 @@ func TestDataTableRefusesAnUnknownOperationByName(t *testing.T) {
 
 	result := importFixture(t, fixture)
 	node := nodeByName(result.Document, "Table")
-	if got := stringParameter(node.Parameters, "operation"); got != "insert" {
-		t.Fatalf("operation = %q, want the row default insert", got)
+	if node.Type != n8n.UnsupportedNodeType {
+		t.Fatalf("imported as %q, want the placeholder: an insert is not what this node ran", node.Type)
 	}
 	var named bool
 	for _, issue := range result.Unsupported {

@@ -135,10 +135,11 @@ and the bound was not relaxed to produce a verdict.
 
 ## Expected divergences (not drift)
 
-- **Go/WASM Code node vs JavaScript.** KilasFlow compiles a Code node to
-  Go/WASM at activation; n8n runs JavaScript in its task runner. The
+- **Go/WASM Code node vs JavaScript.** This row uses KilasFlow's Go Code node,
+  which is compiled to WASM at activation; n8n runs JavaScript in its task runner. The
   `code-node` row is therefore **supplementary** and excluded from the
-  identical-work claim.
+  identical-work claim. JavaScript code on both engines is measured on
+  [Compared with n8n](/operate/capacity/).
 - **Fan-out scheduling.** n8n schedules the branches of a fan-out
   sequentially under `executionOrder: v1`; KilasFlow's scheduler differs.
 - **SSRF defaults.** KilasFlow's guard checks every outbound dial. n8n's SSRF
@@ -146,10 +147,10 @@ and the bound was not relaxed to produce a verdict.
   their defaults and the asymmetry is a stated divergence, not a tuning knob.
 - **Per-request tenant work.** KilasFlow resolves a tenant and redacts the
   payload at the webhook boundary on every request; n8n does not.
-- **Per-item Respond.** KilasFlow's Respond node loops per incoming item and
-  re-encodes the whole array for `allIncomingItems` — quadratic on the
-  100-item row — while n8n answers once. Reported here as a follow-up
-  candidate; the benchmark does not fix it.
+- **Per-item Respond.** The measured build's Respond node encoded the whole
+  array again for each incoming item with `allIncomingItems`, which is quadratic
+  on the 100-item row, while n8n encodes it once. A build from `main` encodes it
+  once too, so that row is not what it would measure.
 - **Execution records.** Both engines persist a per-run execution record.
 - **Substrate.** KilasFlow is a native macOS process on loopback; n8n is a
   Linux container behind OrbStack's published-port proxy. The hop probe

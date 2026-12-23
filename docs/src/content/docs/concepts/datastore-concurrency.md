@@ -52,6 +52,8 @@ after it, and the last writer wins.
   upserting `email = ada@example.com` at once make one row between them and
   update it nine times. The row limit is checked inside the statement here
   too.
+- **An import.** All its rows are written in one transaction, so another run sees
+  every row of the file or none.
 
 ## Unique columns
 
@@ -100,9 +102,9 @@ Nothing in the datastore takes a row lock, on either driver, and
 the clause is not portable in the way it reads. On PostgreSQL it emits
 `SELECT ... FOR UPDATE`; the SQLite dialector silently discards it, so the
 same Go source promises a lock on one driver and gets nothing on the other.
-The repository layer already reads that way in six places
+The repository layer already reads that way in several places
 (`internal/repository/executions.go`, `workflow_history.go`, `workflows.go`,
-`schedules.go`); on SQLite they are not weaker locks, they are absent ones.
+`schedules.go` and others); on SQLite they are not weaker locks, they are absent ones.
 
 Correctness is put in single-statement writes and in the compare-and-swap
 below instead, so no Datastore write path can be written believing in a lock
@@ -157,22 +159,21 @@ inherent to addressing rows by number: a plain insert racing an id-addressed
 upsert can still meet that number first, and then the insert is refused on the
 duplicate key or the upsert updates the row the insert just made.
 
-## The SQLite pool, and what widening it does
+## SQLite's connections
 
-`database.Open` pins SQLite to one connection (`SetMaxOpenConns(1)`), which
-serialises every statement in the process and hides interleaving by accident
-rather than by design. The datastore does not depend on that accident: its
-concurrency suite runs at pool widths 1, 4 and 10 as well as against
-PostgreSQL, and every case passes at every width. Widening the pool is a
-test-only opt-in (`KILASFLOW_TEST_SQLITE_POOL`), and production pinning is
-untouched.
+SQLite takes one writer at a time, so `database.Open` keeps one connection for
+everything that writes, every transaction included. A query that stands alone
+goes to one of four connections that can only read. In WAL mode those work from
+the last commit: they neither wait for a write in progress nor hold it up, and
+they see every write whose call has returned. This is what PostgreSQL's
+connections do as well.
 
-What widening *does* break is the executions repository: with ten workers
-claiming from a multi-connection SQLite pool, `ClaimNext`'s read-then-write
-transaction fails with `database is locked` (SQLITE_BUSY, and 517 for
-`SQLITE_BUSY_SNAPSHOT`) and traces fail to persist. That is queue and
-worker-mode work, not a datastore fault, and it is why the SQLite pin stays
-until that work lands.
+A transaction never reads through them. `ClaimNext` reads and then writes, and
+with several connections to write on it fails with `database is locked`
+(SQLITE_BUSY, and 517 for `SQLITE_BUSY_SNAPSHOT`). That is why the writer stays
+one. The datastore does not depend on it: its concurrency suite runs with 1, 4
+and 10 writing connections (`KILASFLOW_TEST_SQLITE_POOL`, for tests only) as well
+as against PostgreSQL.
 
 ## How this is verified
 

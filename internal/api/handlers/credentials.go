@@ -419,9 +419,13 @@ func (handler *Credentials) Create(ctx context.Context, input *createCredentialI
 		return nil, err
 	}
 	dropConnectedAccount(input.Body.Type, input.Body.Fields)
+	fields, err := credentials.NewHMACFields(input.Body.Type, input.Body.Fields)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
 	record := credentials.Record{
 		Name: input.Body.Name, Type: input.Body.Type,
-		Fields: input.Body.Fields, AllowedDomains: input.Body.AllowedDomains,
+		Fields: fields, AllowedDomains: input.Body.AllowedDomains,
 	}
 	// A fixed-host type saved with no scope stores its default, the way the
 	// Google types always have, so the row says what bounds it.
@@ -647,7 +651,7 @@ func (handler *Credentials) problem(ctx context.Context, err error) error {
 	// A failure underneath the store — the database, the cipher, a secret
 	// manager — is a server fault. It is logged with its cause and answered
 	// generically, because its message can name a table, a host, or the tenant.
-	if internalFailure(err) {
+	if internalFailure(err) || connectionLost(err) {
 		return serverProblem(ctx, "credential operation failed", err)
 	}
 	// What is left is about the submitted payload — an unknown type, a missing

@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
+	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
@@ -57,6 +58,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		KilasFlowExecutorID:              engine.ExecutorFunc(executeKilasFlow),
 		ScheduleExecutorID:               engine.ExecutorFunc(executeSchedule),
 		HostEventExecutorID:              engine.ExecutorFunc(executeHostEvent),
+		ToolTriggerExecutorID:            engine.ExecutorFunc(executeToolTrigger),
 		RespondExecutorID:                engine.ExecutorFunc(executeRespond),
 		PostgresExecutorID:               NewDatabaseExecutor(sqlnode.DriverPostgres, "postgres", databaseGuard, settings.databaseCeiling),
 		PostgresV2ExecutorID:             NewPostgresV2Executor(databaseGuard, settings.databaseCeiling),
@@ -89,6 +91,9 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		SentimentAnalysisExecutorID:      engine.ExecutorFunc(rootChains.executeSentimentAnalysis),
 		SentimentAnalysisV2ExecutorID:    engine.ExecutorFunc(rootChains.executeSentimentAnalysisV2),
 		WorkflowToolExecutorID:           engine.ExecutorFunc(executeWorkflowTool),
+		HumanReviewExecutorID:            engine.ExecutorFunc(executeHumanReview),
+		AgentToolExecutorID:              engine.ExecutorFunc(executeAgentTool),
+		ModelSelectorExecutorID:          engine.ExecutorFunc(executeModelSelector),
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),
 		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),
@@ -125,7 +130,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		YouTubeExecutorID:                NewYouTubeExecutor(httpPolicy),
 		EmailSendExecutorID:              NewEmailSendExecutor(httpPolicy),
 		EmailReadImapExecutorID:          EmailReadImapTriggerExecutor{},
-		RedisExecutorID:                  NewRedisExecutor(httpPolicy),
+		RedisExecutorID:                  NewRedisExecutor(httpPolicy).WithPool(settings.redisPool),
 		RssFeedReadExecutorID:            NewRSSFeedReadExecutor(httpPolicy),
 		OpenWeatherMapExecutorID:         NewOpenWeatherMapExecutor(httpPolicy),
 		HackerNewsExecutorID:             NewHackerNewsExecutor(httpPolicy),
@@ -161,6 +166,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		RenameKeysExecutorID:             engine.ExecutorFunc(executeRenameKeys),
 		CompareDatasetsExecutorID:        engine.ExecutorFunc(executeCompareDatasets),
 		CryptoExecutorID:                 engine.ExecutorFunc(executeCrypto),
+		JWTExecutorID:                    engine.ExecutorFunc(executeJWT),
 		XMLExecutorID:                    engine.ExecutorFunc(executeXML),
 		MarkdownExecutorID:               engine.ExecutorFunc(executeMarkdown),
 		CompressionExecutorID:            engine.ExecutorFunc(executeCompression),
@@ -174,7 +180,8 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ExecuteWorkflowExecutorID:        engine.ExecutorFunc(executeExecuteWorkflow),
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
-		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy),
+		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy, agent),
+		AgentSkillExecutorID:             engine.ExecutorFunc(executeAgentSkill),
 		ForeignCodeExecutorID:            foreignCodeExecutor{javaScript: javaScript},
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
 
@@ -232,6 +239,15 @@ type executorSettings struct {
 	// codingAgents runs the Coding Agent node's work. Nil leaves the node
 	// refusing every run.
 	codingAgents codingagent.Runner
+	// redisPool keeps the Redis node's connections open between runs. Nil
+	// opens one for each run.
+	redisPool *redisclient.Pool
+}
+
+// WithRedisPool keeps the Redis node's connections open between runs
+// (sql.pool_connections). The PostgreSQL nodes' pool is part of their guard.
+func WithRedisPool(pool *redisclient.Pool) ExecutorOption {
+	return func(settings *executorSettings) { settings.redisPool = pool }
 }
 
 // WithNodeCatalog hands the agent the node catalogue it resolves a tool

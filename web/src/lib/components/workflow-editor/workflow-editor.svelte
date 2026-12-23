@@ -44,6 +44,8 @@
 		 * being called; a host that cannot stream simply never calls it.
 		 */
 		onEvent?: (event: ExecutionEvent) => void;
+		/** The run as the host last read it, until it ends. */
+		onExecution?: (execution: ExecutionResource) => void;
 		/**
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
@@ -97,11 +99,15 @@
 	import Save from '@lucide/svelte/icons/save';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleX from '@lucide/svelte/icons/circle-x';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import Square from '@lucide/svelte/icons/square';
+	import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
 
-	import type { CredentialResource, CredentialTypeResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
+	import type { Connection, CredentialResource, CredentialTypeResource, WebhookRouteResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { setCanvasActions } from '#lib/workflow-editor/canvas-actions.js';
@@ -113,8 +119,7 @@
 		duplicateNodes,
 		freeOffset,
 		nextNodePosition,
-		BRANCH_COLUMN,
-		COLUMN,
+		columnAfter,
 		pinnedNames,
 		positionAfter,
 		positionBelow,
@@ -138,17 +143,19 @@
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
 	import { diagnosticSummaryLabel } from '#lib/workflow-editor/import-diagnostics.js';
 	import { attachCredentialToNodes, type CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
-	import { credentialTypesFor } from '#lib/workflow-editor/credentials.js';
+	import { credentialTypesFor, onlyFittingCredential } from '#lib/workflow-editor/credentials.js';
 	import { message as apiMessage } from '#lib/api/http.js';
-	import { evaluationRunNumber, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
+	import { evaluationRunNumber, declaredFieldPaths, previewFieldPaths, previewItemCount, runEvaluator, type ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
+	import RunWarnings from './run-warnings.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
-	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
-	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
-	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
+	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isCharacterKey, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
+	import { connectTargets, hasLabelledOutputs, portLabel } from '#lib/workflow-editor/ports.js';
+	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsPlacement, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, runButtonsPlacement, showsMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
@@ -161,21 +168,27 @@
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
 	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
+	import { absoluteWebhookURL } from '#lib/workflow-editor/webhook-address.js';
+	import { FORM_TRIGGER_TYPE, formSampleFields, type FormSampleField } from '#lib/workflow-editor/form-sample.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
-	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
+	import { createPressGuard } from '#lib/workflow-editor/press-guard.js';
+	import { followRows } from '#lib/workflow-editor/row-outputs.js';
+	import { canConnect, connectionForPickedNode, connectionFromCanvas, connectionToNode, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { mergeRequiredIssues, requiredParameterIssues } from '#lib/workflow-editor/required-parameters.js';
 	import { expressionIssues } from '#lib/workflow-editor/expression-issues.js';
-	import type { CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import { issuesStillThere, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
+	import { localizeIssues, localizeServerMessage } from '#lib/workflow-editor/server-messages.js';
 	import { runOverlayViews } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { nodeRunsByNode, preferredNodeRun, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { nodeRunsByNode, preferredNodeRun, runStepCount, runWarnings, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { pinnableOutput, pinnedDataLimitLabel } from '#lib/workflow-editor/pinned-data.js';
 	import { debugPins } from '#lib/workflow-editor/debug-execution.js';
 	import { createRunOverlay, setRunOverlay, syncRunSet, syncRunViews } from '#lib/workflow-editor/run-overlay.svelte.js';
 	import { staleRunNodes, type RunGraph } from '#lib/workflow-editor/stale-run.js';
+	import { isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { toast } from 'svelte-sonner';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -193,12 +206,14 @@
 	import NodePicker from './node-picker.svelte';
 	import NodeRunData from './node-run-data.svelte';
 	import NodeView from './node-view.svelte';
+	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import WorkflowViewTabs from './workflow-view-tabs.svelte';
+	import PanelSaveHint from '#lib/components/workflow-editor/panel-save-hint.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
 	import { cancelExecution } from '#lib/api/generated/executions/executions.js';
-	import RunIssuesToast from './run-issues-toast.svelte';
+	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import RunSelector from './run-selector.svelte';
 	import VersionPanel from './version-panel.svelte';
 	import PinnedDataDialog from './pinned-data-dialog.svelte';
@@ -216,6 +231,8 @@
 		credentialsLoaded = true,
 		readOnly = false,
 		hideRun = false,
+		testRunsOnly = false,
+		toolbarRun = true,
 		hideSave = false,
 		saving = false,
 		running = false,
@@ -229,14 +246,17 @@
 		notices = [],
 		activationError = null,
 		history = null,
+		notLive = false,
 		saveConflict = false,
 		hostIssues = [],
 		onSave,
 		onSaveConfirmed,
 		onRun,
+		onStop,
 		onChatRunCancelled,
 		onActivate,
 		onDeactivate,
+		onPublishLatest,
 		onDismissNotice,
 		onDirtyChange,
 		onReloadConflict,
@@ -261,6 +281,14 @@
 		// control is never the thing that stops an edit.
 		readOnly?: boolean;
 		hideRun?: boolean;
+		/** Every run from here is a test run, and test mode cannot be turned off: a host's choice for its embedded editor. */
+		testRunsOnly?: boolean;
+		/**
+		 * Draw Execute in the toolbar too, beside the one at the bottom of the
+		 * canvas. An embedded editor draws one: its reader did not come to learn
+		 * the editor, and two buttons for one thing read as two things.
+		 */
+		toolbarRun?: boolean;
 		hideSave?: boolean;
 		saving?: boolean;
 		running?: boolean;
@@ -278,6 +306,8 @@
 		activationError?: string | null;
 		/** Supplied by a surface that can reach the version history. Null hides it. */
 		history?: WorkflowHistoryHost | null;
+		/** The workflow is active and runs an older revision than the one saved last. */
+		notLive?: boolean;
 		/** The server holds a newer revision than the one this draft was loaded from. */
 		saveConflict?: boolean;
 		/** Compile failures a host learned from activate/run, shown beside the save issues. */
@@ -298,10 +328,22 @@
 		 * message payload and uses the returned execution for the reply.
 		 */
 		onRun: (selection?: RunSelection) => Promise<ExecutionResource | void>;
+		/**
+		 * Stops the run in flight. A host that passes it turns the canvas's run
+		 * button into Stop while a run is going; without it the button only
+		 * says that one is.
+		 */
+		onStop?: () => Promise<void>;
 		/** The Chat panel gave up on a run waiting for its answer and cancelled it: nothing follows that run any more. */
 		onChatRunCancelled?: (execution: { id: string; status: string }) => void;
 		onActivate?: () => Promise<void>;
 		onDeactivate?: () => Promise<void>;
+		/**
+		 * Makes the saved revision the one an active workflow runs. A surface
+		 * that may not publish leaves it out, and the editor then only says that
+		 * the changes are not live.
+		 */
+		onPublishLatest?: () => Promise<void>;
 		onDismissNotice?: (key: string) => void;
 		/**
 		 * Whether the canvas has edits the server has not stored.
@@ -390,6 +432,10 @@
 		replaceDraft(attachCredentialToNodes(draft, nodeIDs, typeID, credentialID, nodeCredentialTypes));
 	}
 
+	function credentialTypeName(typeID: string): string {
+		return (credentialTypes.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
+	}
+
 	// The import and paste reports attach a missing credential through this:
 	// the draft, the credentials and the "new credential" form are the ones
 	// the node pickers use, so a report can offer nothing a picker would not.
@@ -405,9 +451,7 @@
 			const node = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
 			return (node?.credentials as Record<string, string> | undefined)?.[typeID] ?? '';
 		},
-		typeName(typeID) {
-			return (credentialTypes.data ?? []).find((candidate) => candidate.id === typeID)?.displayName ?? typeID;
-		},
+		typeName: credentialTypeName,
 		attach: attachCredential,
 		get create() {
 			return offerCredentialCreate
@@ -504,8 +548,23 @@
 	 * (in the canvas region's coordinates), and the element focus returns to.
 	 */
 	let nodeMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
-	/** What the last clipboard action did, until the next action. */
+	/** The menu of the empty canvas or of a wire, while one is open; `flowAt` is where in the graph it was asked for. */
+	let canvasMenu = $state<{ edgeID: string | null; at: { x: number; y: number }; flowAt: { x: number; y: number } | null; returnFocus: HTMLElement | null } | null>(null);
+	/** The list of steps a node can be connected to, while one is open. */
+	let connectMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
+	/** What the last clipboard action did, until the next action or CANVAS_MESSAGE_MS. */
 	let canvasMessage = $state<string | null>(null);
+	// Long enough to read "Undo brings them back" twice. One that leads to a
+	// report stays until it is dismissed: its link is the way in.
+	const CANVAS_MESSAGE_MS = 8_000;
+	$effect(() => {
+		const said = canvasMessage;
+		if (!said || pasteReport?.message === said) return;
+		const timer = setTimeout(() => {
+			if (canvasMessage === said) canvasMessage = null;
+		}, CANVAS_MESSAGE_MS);
+		return () => clearTimeout(timer);
+	});
 	/** The last paste's import report, while its status line is showing. */
 	let pasteReport = $state<{ message: string; issues: ImportIssue[] } | null>(null);
 	let pasteReportOpen = $state(false);
@@ -517,6 +576,9 @@
 	let pasteSequence = 0;
 	let editorSection = $state<HTMLElement>();
 	let flow = $state<CanvasFlow | null>(null);
+
+	/** What is said when an arrow key moves a node; the library's line is English and gives the place it left. */
+	const MOVED = { up: m.canvas_moved_up, down: m.canvas_moved_down, left: m.canvas_moved_left, right: m.canvas_moved_right };
 
 	/**
 	 * SvelteFlow's own control chrome, in the runtime locale.
@@ -530,7 +592,13 @@
 		'controls.ariaLabel': m.canvas_controls_aria(),
 		'controls.zoomIn.ariaLabel': m.canvas_zoom_in(),
 		'controls.zoomOut.ariaLabel': m.canvas_zoom_out(),
-		'controls.fitView.ariaLabel': m.canvas_fit_view()
+		'controls.fitView.ariaLabel': m.canvas_fit_view(),
+		// Svelte Flow reads the first when its keys are off and the second when
+		// they are on, whatever the names say.
+		'node.a11yDescription.default': m.canvas_keys_node(),
+		'node.a11yDescription.keyboardDisabled': m.canvas_keys_node(),
+		'edge.a11yDescription.default': m.canvas_keys_edge(),
+		'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => MOVED[direction as keyof typeof MOVED]?.() ?? ''
 	});
 	let propertyPanelOpen = $state(false);
 	/** The node view over the canvas (double click or Enter on a node, wide screens). */
@@ -572,17 +640,59 @@
 	// server and the live check both report is listed once, readably, and
 	// leaves the list as soon as it is filled (mergeRequiredIssues).
 	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
-	const mergedIssues = $derived(mergeRequiredIssues([...saveIssues, ...hostIssues, ...historyIssues], requiredIssues, displayed, definitions));
-	const issues = $derived(mergedIssues.list);
+	const mergedIssues = $derived(mergeRequiredIssues(issuesStillThere([...saveIssues, ...hostIssues, ...historyIssues], displayed), requiredIssues, displayed, definitions, credentialTypeName));
+	const issues = $derived(localizeIssues(mergedIssues.list));
+	// A refused activation comes with the issues that refused it. Then the list
+	// is the answer, under a line that says what it is about, and the server's
+	// own "workflow validation failed" beside it would only repeat it.
+	const activationIssuesListed = $derived(Boolean(activationError) && hostIssues.length > 0);
+	const activationRefused = $derived(activationIssuesListed && !active);
+	// The list of problems says why the run was refused, so the note beside it
+	// does not repeat a bare "workflow validation failed".
+	let runRefused = $state(false);
+	/** The refused run was the chat's, which lists the problems in the conversation: they are not listed twice. */
+	let refusedInChat = $state(false);
+	// One list, over the canvas. Closed with its cross it stays away until it
+	// has something else to say, or the same refusal is asked for again.
+	const problems = $derived(issues.map((issue) => issue.message).join('\n'));
+	let hiddenProblems = $state('');
+	$effect(() => {
+		void saveIssues;
+		void hostIssues;
+		void historyIssues;
+		hiddenProblems = '';
+	});
+	const problemsShown = $derived(issues.length > 0 && !refusedInChat && problems !== hiddenProblems);
+	const problemsTitle = $derived(activationRefused ? m.editor_activation_blocked() : runRefused ? m.editor_chat_blocked() : m.editor_problems_title());
 	// Expressions that fail on every item (an unclosed {{, an unknown root, a
 	// node name the workflow does not have), on the same badge and ranked
 	// below an empty required field, which stops the node first.
 	const expressionProblems = $derived(expressionIssues(displayed, definitions));
-	const canvasIssues = $derived([...expressionProblems, ...mergedIssues.canvas]);
+	const canvasIssues = $derived([...expressionProblems, ...localizeIssues(mergedIssues.canvas)]);
 
-	const dirty = $derived(!workflowDocumentEquals(document, draft));
+	/** The text of a sticky note being written, which is in the draft once the note is left. */
+	let noteTyped = $state(false);
+	const dirty = $derived(noteTyped || !workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
 	const saveFilled = $derived(dirty && !saving);
+	/** A stop was asked for and the run has not ended yet. */
+	let stopping = $state(false);
+	$effect(() => {
+		if (!running) stopping = false;
+	});
+	/** Execute and Stop are one button: a press meant for the other one is not taken. */
+	const runPress = createPressGuard();
+	$effect(() => runPress.turned(canStop));
+	async function stopRun() {
+		if (!onStop || stopping) return;
+		stopping = true;
+		try {
+			await onStop();
+		} catch (error) {
+			stopping = false;
+			toast.error(m.executions_stop_failed({ message: apiMessage(error) }));
+		}
+	}
 	// The host owns the unsaved-changes guards and cannot see the draft.
 	$effect(() => {
 		onDirtyChange?.(dirty);
@@ -596,7 +706,9 @@
 				? m.editor_state_read_only()
 				: dirty
 					? m.editor_state_unsaved()
-					: m.editor_state_saved()
+					: notLive
+						? m.editor_state_saved_not_live()
+						: m.editor_state_saved()
 	);
 	// Activation appears only for a surface that supplied both halves of it. The
 	// embed supplies them only to a session minted with workflow:activate,
@@ -654,6 +766,17 @@
 			minimapShown
 		)
 	);
+	// Toasts come in at the bottom centre, over the run buttons: while this
+	// canvas is on screen they stop above them (the root layout reads this).
+	$effect(() => {
+		void canvasWidth;
+		void canvasHeight;
+		if (!canvasRegion || hideRun || runButtonsHeight === 0) return;
+		const root = globalThis.document.documentElement;
+		const above = globalThis.innerHeight - canvasRegion.getBoundingClientRect().bottom + runButtons.bottom + runButtonsHeight + 12;
+		root.style.setProperty('--kf-toast-bottom', `${Math.round(above)}px`);
+		return () => root.style.removeProperty('--kf-toast-bottom');
+	});
 	const selectedNode = $derived((displayed.nodes ?? []).find((node) => node.id === selectedNodeID) ?? null);
 	const selectedUpstreamNames = $derived(selectedNodeID ? upstreamNodeNames(displayed, selectedNodeID) : []);
 	const workflowNodeNames = $derived((displayed.nodes ?? []).map((node) => node.name));
@@ -674,7 +797,7 @@
 	// is: the import capsule in its parameters carries the original n8n type
 	// and version, and without that the placeholder is a grey tile with no
 	// explanation. Read-only by construction: there is nothing to edit.
-	const selectedUncatalogued = $derived(selectedNode !== null && selectedDefinition === null);
+	const selectedUncatalogued = $derived(selectedNodeIDs.length <= 1 && selectedNode !== null && selectedDefinition === null);
 	const capsuleOrigin = $derived(
 		selectedNode &&
 		typeof selectedNode.parameters?.originalType === 'string' &&
@@ -693,19 +816,39 @@
 		const target = pendingReplace ? (draft.nodes ?? []).find((node) => node.id === pendingReplace) : undefined;
 		return target ? suggestedReplacement(target, definitions) : null;
 	});
-	const showInspector = $derived(!narrow.current && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
+	// One panel is one node's. Over a selection of several it showed the first
+	// of them as if it stood for all.
+	const inspecting = $derived(selectedNodeIDs.length <= 1);
+	const showInspector = $derived(!narrow.current && inspecting && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
-	let sampleEditor = $state<{ triggerID: string; name: string; initial: string } | null>(null);
+	let sampleEditor = $state<{ triggerID: string; name: string; initial: string | undefined; fields: FormSampleField[] | null } | null>(null);
+	// Where the form being tried is served, asked only while its dialog is up.
+	const formRoutes = createListWorkflowWebhooks<WebhookRouteResource[]>(() => workflowId, () => ({
+		query: {
+			enabled: Boolean(workflowId && header && sampleEditor?.fields),
+			queryKey: [...getListWorkflowWebhooksQueryKey(workflowId), sampleEditor?.triggerID ?? ''],
+			staleTime: 0,
+			select: (response) => (response.status === 200 ? (response.data ?? []) : [])
+		}
+	}));
+	const formURL = $derived.by(() => {
+		const route = formRoutes.data?.find((candidate) => candidate.nodeId === sampleEditor?.triggerID);
+		return route ? absoluteWebhookURL(route.url, globalThis.location?.origin ?? '') : null;
+	});
 	let pinEditor = $state<{ nodeID: string; name: string; items: Item[]; pinned: boolean; note: string | null } | null>(null);
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || connectMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
 	const canRunStep = $derived(!hideRun && !running && !previewing);
+	/** The canvas's run button is Stop: a run is going and the host can end it. */
+	const canStop = $derived(running && Boolean(onStop));
+	const CANVAS_NOTE =
+		'pointer-events-auto flex max-w-full gap-2 rounded-lg border border-border bg-popover py-1 pr-2 pl-3 text-xs leading-6 text-popover-foreground shadow-(--kf-shadow-2) animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out) sm:max-w-xl';
 
 	// What the open context menu acts on: the whole selection when the node it
 	// was asked on is part of it (the editor selects the node first when not),
@@ -722,7 +865,18 @@
 		}
 		return targets;
 	});
-	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep));
+	const nodeMenuEntries = $derived(nodeMenuItems(nodeMenuTargets, locked, canRunStep, nodeMenu !== null && nodeMenuTargets.length === 1 && wiresFrom(nodeMenu.nodeID).length > 0));
+	/** The wires that can still be drawn out of a node, by the key its menu item carries. */
+	function wiresFrom(nodeID: string) {
+		return connectTargets(nodeID, draft.nodes ?? [], definitions, draft.connections ?? []).map((target) => ({ ...target, key: `${target.output.name}>${target.nodeID}` }));
+	}
+	const connectEntries = $derived.by(() => {
+		if (!connectMenu || locked) return [];
+		const targets = wiresFrom(connectMenu.nodeID);
+		// An IF has two ways out; a step with one needs no word on which.
+		const named = new Set(targets.map((target) => target.output.name)).size > 1;
+		return targets.map((target) => ({ action: target.key, label: named ? `${portLabel(target.output)}: ${target.name}` : target.name }));
+	});
 	// A menu with nothing left to offer (its node was removed, or the canvas
 	// locked under it) is not rendered, and must not stay "open": it would keep
 	// every canvas shortcut switched off behind an invisible overlay.
@@ -746,11 +900,21 @@
 			if (node) replaceDraft(setNodeDisabled(draft, nodeID, !node.disabled));
 		},
 		canRun: () => canRunStep,
+		offersRun: () => !hideRun && !previewing,
 		runStep: (nodeID) => void runStep(nodeID, 'inclusive'),
 		isChatTarget: (nodeID) => showChat && chatTrigger?.id === nodeID,
 		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
+		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
+		typeNote: (nodeID, content) => {
+			noteTyped = !locked && (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content !== content;
+		},
+		writeNote: (nodeID, content) => {
+			noteTyped = false;
+			if (locked || (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content === content) return;
+			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content));
+		},
 		resize: (nodeID, width, height) => {
 			if (locked) return;
 			replaceDraft(updateNodeSize(draft, nodeID, width, height));
@@ -782,6 +946,9 @@
 	const INSPECTOR_EXIT = 'animate-out fade-out-0 slide-out-to-right-4 duration-(--kf-dur-exit) ease-(--kf-ease-in) fill-mode-forwards';
 	let inspectorShown = $state.raw<{ node: WorkflowNode; definition: Definition } | null>(null);
 	let inspectorLeaving = $state(false);
+	// When the panel came in, so a double click it slid under can be told from
+	// one meant for it. Read in an event handler only.
+	let inspectorSince = 0;
 	// The panel's column, the canvas's new width and the reveal land in the
 	// frame that opens it; the fields inside are built in the next one, while
 	// the panel is still all but transparent. Together they were one frame of
@@ -804,6 +971,7 @@
 		const replaced = narrow.current || nodeViewOpen;
 		untrack(() => {
 			if (node && definition) {
+				if (!inspectorShown || inspectorLeaving) inspectorSince = performance.now();
 				inspectorShown = { node, definition };
 				inspectorLeaving = false;
 			} else if (inspectorShown) {
@@ -820,6 +988,20 @@
 			inspectorLeaving = false;
 		});
 	});
+
+	// The first click of a double click on a node near the right edge brings
+	// the panel in over that node, so the second one lands on the panel: it
+	// selected the panel's text and the node view stayed shut.
+	const DOUBLE_CLICK_MS = 500;
+	let clickBelongsToNode = false;
+	function pressOnInspector(event: MouseEvent) {
+		clickBelongsToNode = event.detail === 2 && performance.now() - inspectorSince < DOUBLE_CLICK_MS;
+		// It would select the word it landed on.
+		if (clickBelongsToNode) event.preventDefault();
+	}
+	function finishDoubleClickOnNode() {
+		if (clickBelongsToNode && inspectorShown) openNode(inspectorShown.node.id);
+	}
 
 	// A revision was drawn at whatever viewport the draft was left at, so a
 	// one-node revision could sit under the history panel and the preview
@@ -842,14 +1024,62 @@
 		await flow.fitView({ padding: fitPaddingBeside(canvas, panel ? panel.getBoundingClientRect().left : null), maxZoom: 1, duration: canvasDuration() });
 	}
 
+	// Strips come and go above the canvas (an issue list, a conflict, an
+	// activation notice). The view moves by as much the other way, so the
+	// nodes stay where they are on screen instead of jumping under the
+	// pointer. A preview fits the view itself, so its own strip is left to it.
+	let canvasTop: number | null = null;
+	let canvasTopPreview: string | null = null;
+	$effect(() => {
+		void canvasHeight;
+		if (!canvasRegion) return;
+		const top = canvasRegion.getBoundingClientRect().top;
+		const moved = canvasTop === null ? 0 : top - canvasTop;
+		const shown = untrack(() => preview?.versionID ?? null);
+		const refitted = shown !== canvasTopPreview;
+		canvasTop = top;
+		canvasTopPreview = shown;
+		if (moved === 0 || refitted) return;
+		untrack(() => {
+			if (!flow) return;
+			const view = flow.getViewport();
+			void flow.setViewport({ ...view, y: view.y - moved });
+		});
+	});
+
+	/** The node just added to a slot and the node that has the slot, which come into view together. */
+	let revealedWith: { id: string; owner: string } | null = null;
+	function nodeBox(id: string): Box | null {
+		const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
+		if (!node) return null;
+		const measured = flow?.getInternalNode(id)?.measured;
+		return { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
+	}
+
+	/** How far what hangs off a node goes past its tile, in the graph's units: its name, and the + of its free outputs. */
+	function reachOf(id: string, zoom: number): { right: number; below: number } {
+		const reach = { right: 0, below: 0 };
+		const tile = canvasRegion?.querySelector(`.svelte-flow__node[data-id="${CSS.escape(id)}"]`);
+		if (!tile) return reach;
+		const box = tile.getBoundingClientRect();
+		for (const part of tile.querySelectorAll('[data-add-step], [data-node-name]')) {
+			const { right, bottom } = part.getBoundingClientRect();
+			reach.right = Math.max(reach.right, (right - box.right) / zoom);
+			reach.below = Math.max(reach.below, (bottom - box.bottom) / zoom);
+		}
+		return reach;
+	}
+
 	/** Pans just enough of the view for the node to sit inside the visible canvas. */
 	async function revealNode(id: string) {
 		await tick();
-		const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
-		if (!flow || !canvasRegion || !node || selectedNodeID !== id) return;
-		const measured = flow.getInternalNode(id)?.measured;
-		const box = { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
-		const next = viewportRevealing(box, flow.getViewport(), { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight });
+		const own = nodeBox(id);
+		if (!flow || !canvasRegion || !own || selectedNodeID !== id) return;
+		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
+		if (revealedWith?.id !== id) revealedWith = null;
+		const owner = revealedWith ? nodeBox(revealedWith.owner) : null;
+		const { zoom } = flow.getViewport();
+		const next = viewportRevealing(owner ? boxAround(own, owner, { zoom, area }) : boxReaching(own, reachOf(id, zoom), { zoom, area }), flow.getViewport(), area);
 		// A large canvas jumps: an animated pan there mounts tiles and lays the
 		// canvas out on every frame, beside the inspector's own entrance.
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
@@ -954,6 +1184,11 @@
 		});
 	}
 
+	/** Focus on the panel of the node just opened. The panel may only be coming in with it, so it is looked up once it has. */
+	function focusInspector() {
+		void tick().then(() => (inspectorRegion?.isConnected ? inspectorRegion : canvasRegion)?.focus());
+	}
+
 	/**
 	 * Swaps in a new draft and records the one it replaced.
 	 *
@@ -990,6 +1225,14 @@
 		return cloneWorkflowDocument(document);
 	}
 
+	/** Nothing to continue: no node yet, or only notes. A workflow starts with its trigger, however the picker is opened. */
+	const noSteps = $derived(
+		(displayed.nodes ?? []).every((node) => {
+			const definition = resolveDefinition(node.type, node.typeVersion, definitions);
+			return definition !== null && isAnnotation(definition);
+		})
+	);
+
 	function openPicker(onlyTriggers = false) {
 		pendingSource = null;
 		pendingKind = null;
@@ -1013,7 +1256,7 @@
 		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : null;
 		const output = node && definition ? resolvedPorts(node, definition).outputs.find((port) => port.kind === 'main') : undefined;
 		if (node && output) openPickerFrom(node.id, output.name, null);
-		else openPicker(false);
+		else openPicker(noSteps);
 	}
 
 	function openPickerFrom(nodeID: string, port: string, kind: string | null) {
@@ -1072,7 +1315,7 @@
 			result.dropped > 0
 				? m.editor_replaced_dropped({ type: definition.displayName, count: result.dropped })
 				: m.editor_replaced({ type: definition.displayName, name });
-		restoreFocus(inspectorRegion);
+		focusInspector();
 		void revealNode(result.nodeID);
 	}
 
@@ -1083,16 +1326,32 @@
 	 * it used to do nothing at all, so the wire had to be dragged onto a handle
 	 * that did not exist yet.
 	 */
-	function onConnectEnd(event: MouseEvent | TouchEvent, connectionState: { toNode?: unknown }) {
+	function onConnectEnd(event: MouseEvent | TouchEvent, connectionState: { isValid?: boolean | null }) {
 		if (locked || !flow) return;
-		// Ending on a handle is a connection that already exists; only a release
-		// in empty space has nothing to land on and needs a node created for it.
-		if (connectionState.toNode) return;
+		// Ending on a handle that takes the wire is a connection that already
+		// exists. One that does not (the output of the tile it was dropped on,
+		// which is within reach of a third of the tile) is a drop like any other.
+		if (connectionState.isValid) return;
 		const point = 'changedTouches' in event ? event.changedTouches[0] : event;
 		if (!point) return;
 		const source = connectSource;
 		connectSource = null;
 		if (!source) return;
+		// Dropped on a node rather than on one of its ports: that node is meant,
+		// and its first port that fits takes the wire. A note is not a step, so
+		// over one the drop is a drop on the canvas.
+		const under = globalThis.document.elementFromPoint(point.clientX, point.clientY)?.closest<HTMLElement>('.svelte-flow__node')?.dataset.id;
+		const node = under ? (draft.nodes ?? []).find((candidate) => candidate.id === under) : undefined;
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+		if (node && !(definition && isAnnotation(definition))) {
+			const others = (draft.connections ?? []).filter((connection) => connection.id !== movedEdge);
+			const connection = connectionToNode(source, node.id, draft.nodes ?? [], definitions, others);
+			if (connection && movedEdge) moveConnection(movedEdge, connection);
+			else if (connection) onConnect(connection as FlowConnection);
+			return;
+		}
+		// The end of a wire let go over nothing stays where it was.
+		if (movedEdge) return;
 		const position = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
 		pendingSource = source;
 		pendingKind = null;
@@ -1112,6 +1371,7 @@
 			return;
 		}
 		const existing = draft.nodes ?? [];
+		const occupied = existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width }));
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
 		const dropped = pendingPosition;
@@ -1124,22 +1384,23 @@
 				: source && pendingKind
 					? // A model, a memory or a tool fills a slot on the bottom of its
 						// consumer, so it goes under it rather than a column along.
-						positionBelow(
-							source.position,
-							existing.map((candidate) => candidate.position)
-						)
+						positionBelow(source.position, occupied)
 					: source
 						? positionAfter(
 								source.position,
-								existing.map((candidate) => candidate.position),
+								occupied,
 								// A labelled source (IF, Switch) carries its output names to
 								// the right of the tile; the ordinary column lands inside them.
-								hasLabelledOutputs(source, definitions) ? BRANCH_COLUMN : COLUMN
+								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, hasLabelledOutputs(source, definitions))
 							)
 						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
 			existing.map((candidate) => candidate.name)
 		), definition);
+		// The picker's own list, which in an embedded editor is what the host
+		// granted this session, so nothing outside it can be attached here.
+		const only = onlyFittingCredential(definition, node.parameters, pickerCredentials);
+		if (only) node.credentials = { [only.type]: only.id };
 
 		const nextNodes = [...existing, node];
 		const ports = resolvedPorts(node, definition);
@@ -1168,6 +1429,7 @@
 			if (connection) connections = [...connections, connection];
 		}
 
+		const pendingFor = pendingKind;
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
@@ -1181,11 +1443,14 @@
 		selectedNodeIDs = [node.id];
 		selectedNodeID = node.id;
 		selectedEdgeIDs = [];
+		// A model, a memory or a tool comes into view with the node it was added
+		// to: that one's next empty slot is where the user goes from here.
+		revealedWith = source && pendingFor ? { id: node.id, owner: source.id } : null;
 		replaceDraft({ ...draft, nodes: nextNodes, connections });
 		propertyPanelOpen = true;
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
-		restoreFocus(inspectorRegion);
+		focusInspector();
 		// Selecting the node is what brings it into view: the reveal effect pans
 		// just far enough for it to sit inside the canvas beside the inspector,
 		// and leaves the view alone when it is already there. It is asked again
@@ -1199,11 +1464,19 @@
 		replaceDraft(documentFromFlow(draft, nodes, edges));
 	}
 
+	/** Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up. */
+	function onCanvasKeyup(event: KeyboardEvent) {
+		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected')) return;
+		syncCanvas();
+	}
+
 	/** Where a drag out of a handle started, for the drop-on-empty-canvas path. */
-	let connectSource: { nodeID: string; port: string } | null = null;
+	let connectSource: { nodeID: string; port: string; type: 'source' | 'target' } | null = null;
+	/** The wire one end of which is being dragged, while it is. */
+	let movedEdge: string | null = null;
 
 	function onConnectStart(_event: unknown, params: { nodeId: string | null; handleId: string | null; handleType?: string | null }) {
-		connectSource = params.nodeId && params.handleId ? { nodeID: params.nodeId, port: params.handleId } : null;
+		connectSource = params.nodeId && params.handleId ? { nodeID: params.nodeId, port: params.handleId, type: params.handleType === 'target' ? 'target' : 'source' } : null;
 	}
 
 	function onConnect(connection: FlowConnection) {
@@ -1211,6 +1484,24 @@
 		const next = connectionFromCanvas(connection, draft.nodes ?? [], definitions, draft.connections ?? []);
 		if (!next) return;
 		replaceDraft({ ...draft, connections: [...(draft.connections ?? []), next] });
+	}
+
+	/** Moves one end of a wire, as one edit; the wire keeps its id and its place among the others. */
+	function moveConnection(edgeID: string, connection: { source?: string | null; sourceHandle?: string | null; target?: string | null; targetHandle?: string | null }) {
+		if (locked) return;
+		const held = draft.connections ?? [];
+		const before = held.find((candidate) => candidate.id === edgeID);
+		const next = connectionFromCanvas(
+			connection,
+			draft.nodes ?? [],
+			definitions,
+			held.filter((candidate) => candidate.id !== edgeID),
+			() => edgeID
+		);
+		if (!before || !next) return;
+		// Let go on the port it came from.
+		if (before.source.nodeId === next.source.nodeId && before.source.port === next.source.port && before.target.nodeId === next.target.nodeId && before.target.port === next.target.port) return;
+		replaceDraft({ ...draft, connections: held.map((candidate) => (candidate.id === edgeID ? next : candidate)) });
 	}
 
 	/**
@@ -1512,6 +1803,73 @@
 		return true;
 	}
 
+	/** The box around a selection of several: its menu acts on all of them. */
+	function onSelectionContextMenu({ nodes: picked, event }: { nodes: EditorFlowNode[]; event: MouseEvent }) {
+		event.preventDefault();
+		if (renameTarget || picked.length === 0) return;
+		showNodeMenu(picked[0].id, event.clientX, event.clientY, null);
+	}
+
+	/** Opens the menu of the empty canvas, or of the wire that was right-clicked. */
+	function showCanvasMenu(event: MouseEvent, edgeID: string | null) {
+		event.preventDefault();
+		if (!canvasRegion || renameTarget) return;
+		if (edgeID) selectOnCanvas([], [edgeID]);
+		if ((edgeID ? wireMenuItems(locked) : paneMenuItems(locked, (displayed.nodes?.length ?? 0) === 0)).length === 0) return;
+		const region = canvasRegion.getBoundingClientRect();
+		canvasMenu = {
+			edgeID,
+			at: { x: event.clientX - region.left, y: event.clientY - region.top },
+			flowAt: flow?.screenToFlowPosition({ x: event.clientX, y: event.clientY }) ?? null,
+			returnFocus: canvasRegion
+		};
+	}
+
+	function closeCanvasMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+		const menu = canvasMenu;
+		canvasMenu = null;
+		if (restore && menu) restoreFocus(menu.returnFocus);
+	}
+
+	function runPaneMenuAction(action: PaneMenuAction) {
+		const at = canvasMenu?.flowAt ?? null;
+		canvasMenu = null;
+		restoreFocus(canvasRegion);
+		switch (action) {
+			case 'add-step':
+				openPicker(noSteps);
+				// The step lands where the menu was asked for.
+				pendingPosition = at;
+				break;
+			case 'add-sticky':
+				addSticky(at);
+				break;
+			case 'paste':
+				void pasteFromClipboard();
+				break;
+			case 'select-all':
+				selectAll();
+				break;
+			case 'tidy':
+				void tidyUp();
+				break;
+			case 'fit-view':
+				performShortcut('fit-view');
+				break;
+		}
+	}
+
+	function runWireMenuAction(action: WireMenuAction) {
+		const edgeID = canvasMenu?.edgeID;
+		canvasMenu = null;
+		if (!edgeID) return;
+		if (action === 'insert-step') openPickerSplice(edgeID);
+		else {
+			selectedEdgeIDs = [];
+			removeConnection(edgeID);
+		}
+	}
+
 	function closeNodeMenu({ restoreFocus: restore, onCanvas = false }: { restoreFocus: boolean; onCanvas?: boolean }) {
 		const menu = nodeMenu;
 		nodeMenu = null;
@@ -1519,6 +1877,26 @@
 		// user is pressing or moving: it must not slide away under them.
 		reveals.release({ pay: !onCanvas });
 		if (restore && menu) restoreFocus(menu.returnFocus);
+	}
+
+	function closeConnectMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+		const menu = connectMenu;
+		connectMenu = null;
+		if (restore && menu) restoreFocus(menu.returnFocus);
+	}
+
+	/** Draws the chosen wire, the same edit a drag from port to port makes. */
+	function runConnectMenu(key: string) {
+		const menu = connectMenu;
+		if (!menu) return;
+		const target = wiresFrom(menu.nodeID).find((candidate) => candidate.key === key);
+		const from = (draft.nodes ?? []).find((node) => node.id === menu.nodeID);
+		connectMenu = null;
+		if (target && from) {
+			onConnect(target.connection as FlowConnection);
+			canvasMessage = m.editor_connected({ from: from.name, to: target.name });
+		}
+		restoreFocus(menu.returnFocus);
 	}
 
 	/** Runs the chosen item through the editor's own action for it. */
@@ -1539,6 +1917,10 @@
 			case 'duplicate':
 				duplicateSelection();
 				break;
+			case 'connect':
+				// The next menu opens where this one was and takes the focus.
+				connectMenu = menu;
+				return;
 			case 'toggle-disabled':
 				toggleSelectionDisabled();
 				break;
@@ -1567,15 +1949,15 @@
 		restoreFocus(menu.returnFocus);
 	}
 
-	/** n8n's Shift+S: a sticky note in the middle of the view. */
-	function addSticky(): boolean {
+	/** n8n's Shift+S: a sticky note in the middle of the view, or at a point of the graph. */
+	function addSticky(at: { x: number; y: number } | null = null): boolean {
 		const sticky = definitions.find((definition) => isAnnotation(definition));
 		if (!sticky) return false;
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
 		pendingReplace = null;
-		pendingPosition = null;
+		pendingPosition = at;
 		addNode(sticky);
 		return true;
 	}
@@ -1626,7 +2008,12 @@
 		// One history step per field, however many keystrokes it took: undoing a
 		// word should not need one press per letter.
 		const historyKey = `${selectedNode.id}:${scope}:${key}`;
-		replaceDraft(updateNodeProperty(draft, selectedNode.id, scope, key, value), { key: historyKey });
+		const edited = updateNodeProperty(draft, selectedNode.id, scope, key, value);
+		// A Switch rule or a category taken out or added renames the outputs after it.
+		const { document: next, dropped } = scope === 'parameters' ? followRows(draft, edited, selectedNode.id, value) : { document: edited, dropped: [] };
+		// An edit that moved wires is a step of its own, not one of a run of keystrokes.
+		replaceDraft(next, next === edited ? { key: historyKey } : {});
+		if (dropped.length > 0) sayRemoved(selectedNode.id, dropped);
 		// A change can take a port away — a mode, a Switch rule, a Merge input, an
 		// error output — and a wire to it could no longer be drawn, selected or
 		// deleted. Once the edit has settled they are removed (BUG-qfp7rf).
@@ -1645,13 +2032,17 @@
 		const stale = staleConnections(draft, nodeID, definitions);
 		if (stale.length === 0) return;
 		const gone = new Set(stale.map((connection) => connection.id));
-		const owner = (draft.nodes ?? []).find((candidate) => candidate.id === nodeID);
 		replaceDraft({ ...draft, connections: (draft.connections ?? []).filter((connection) => !gone.has(connection.id)) }, { key: historyKey });
+		sayRemoved(nodeID, stale);
+	}
+
+	function sayRemoved(nodeID: string, wires: Connection[]) {
+		const gone = new Set(wires.map((connection) => connection.id));
 		selectedEdgeIDs = selectedEdgeIDs.filter((id) => !gone.has(id));
 		canvasMessage = m.editor_connections_removed({
-			count: stale.length,
-			node: owner?.name ?? nodeID,
-			detail: describeConnections(stale, draft.nodes)
+			count: wires.length,
+			node: (draft.nodes ?? []).find((candidate) => candidate.id === nodeID)?.name ?? nodeID,
+			detail: describeConnections(wires, draft.nodes)
 		});
 	}
 
@@ -1681,6 +2072,8 @@
 	function focusValidationIssue(issue: CanvasValidationIssue) {
 		selectOnCanvas(issue.nodeID ? [issue.nodeID] : [], issue.connectionID ? [issue.connectionID] : []);
 		propertyPanelOpen = Boolean(issue.nodeID);
+		// The list may go with the fix, and its button with it.
+		if (issue.nodeID && !narrow.current) focusInspector();
 	}
 
 	function closePropertyPanel() {
@@ -1728,8 +2121,6 @@
 		}
 
 		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth }));
-		// Both Tidy buttons have to land the user on the result, and the toolbar
-		// one used to leave the view where it was.
 		await tick();
 		await flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
 	}
@@ -1747,7 +2138,7 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return positionFree(
 			{ x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) },
-			existing.map((candidate) => candidate.position),
+			existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width })),
 			// A sticky note is a 240 by 160 sheet, not a tile: it needs that much
 			// room to itself or it lands over the steps around the centre.
 			sticky ? STICKY_CLEARANCE : undefined
@@ -1840,6 +2231,8 @@
 		pasteReport = issues.length > 0 ? { message: canvasMessage, issues } : null;
 	}
 
+	const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+
 	/** Centres a pasted fragment on the visible canvas, as a paste of a snippet should land. */
 	function pasteOffset(nodes: WorkflowNode[]): { x: number; y: number } {
 		const rect = canvasRegion?.getBoundingClientRect();
@@ -1847,10 +2240,9 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return freeOffset(
 			nodes.map((node) => node.position),
-			{
-				x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
-				y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
-			},
+			// The middle of what is pasted, not its corner: by the corner, a chain
+			// of four ran off the right edge of the view.
+			{ x: Math.round(centre.x - middle(nodes.map((node) => node.position.x)) - TILE_CENTRE), y: Math.round(centre.y - middle(nodes.map((node) => node.position.y)) - TILE_CENTRE) },
 			(draft.nodes ?? []).map((node) => node.position)
 		);
 	}
@@ -1936,6 +2328,9 @@
 			event.preventDefault();
 			return;
 		}
+		if (event.key === 'Escape') keepFocusOnCanvasItem(event.target);
+		if (event.key === 'Tab' && tabMovesOn(event.target)) return;
+		if (!singleKeys.on && isCharacterKey(event)) return;
 		const action = editorShortcut(event, event.target);
 		if (!action) return;
 		const focused = globalThis.document.activeElement;
@@ -1950,11 +2345,61 @@
 			return;
 		}
 		if (outside || renameTarget || overlayOpen) return;
+		// Focus rests on the panel after a step was added. Tab from there goes
+		// into it, to its first field: the step is what is being filled in. N
+		// still adds the next one.
+		if (event.key === 'Tab' && focused && focused === inspectorRegion) {
+			if (event.shiftKey) return;
+			const first = firstPanelField(inspectorRegion);
+			if (!first) return;
+			event.preventDefault();
+			first.focus();
+			return;
+		}
 		if (!performShortcut(action)) return;
 		event.preventDefault();
 		// The status line reports the last clipboard action; any other key makes
 		// it stale.
 		if (action !== 'copy' && action !== 'cut' && action !== 'paste' && action !== 'duplicate') canvasMessage = null;
+	}
+
+	/** Where the keyboard starts in a node's panel: its first field, or the open tab of one that has none. */
+	function firstPanelField(panel: HTMLElement): HTMLElement | null {
+		const usable = ':is(input, textarea, select, button, [contenteditable="true"]):not([disabled]):not([tabindex="-1"])';
+		return panel.querySelector<HTMLElement>(`[role="tabpanel"] ${usable}`) ?? panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+	}
+
+	/**
+	 * Whether Tab goes to the next stop here instead of adding a step.
+	 *
+	 * Tab continues the graph from a selected node, and from the canvas itself.
+	 * On a node or a wire that only has focus it moves on: with every Tab
+	 * opening the picker, nobody without a mouse got past the first node to
+	 * the ones after it, the zoom, Execute and the panel. The same on a page
+	 * that was just opened, where nothing has focus yet; once the canvas was
+	 * pressed, Tab with no focus is meant for it.
+	 */
+	let canvasPressed = false;
+	function tabMovesOn(target: EventTarget | null): boolean {
+		if (!(target instanceof Element)) return false;
+		if (target === globalThis.document.body) return !canvasPressed;
+		const item = target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge');
+		return item !== null && !selectedNodeIDs.includes(item.dataset.id ?? '');
+	}
+
+	/**
+	 * Svelte Flow clears the selection on Escape and drops the focus with it,
+	 * so the next Tab started from the top of the page. It stays on the node,
+	 * where the next Tab moves on.
+	 */
+	function keepFocusOnCanvasItem(target: EventTarget | null) {
+		const item = target instanceof Element ? target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge') : null;
+		if (!item || item !== target) return;
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				if (item.isConnected && globalThis.document.activeElement === globalThis.document.body) item.focus({ preventScroll: true });
+			})
+		);
 	}
 
 	function performShortcut(action: CanvasShortcut): boolean {
@@ -2213,6 +2658,7 @@
 	async function trackedRun(selection: RunSelection = {}): Promise<ExecutionResource | void> {
 		clearRun();
 		runRefused = false;
+		refusedInChat = false;
 		const session = runSession;
 		// A run executes what is on the canvas. With unsaved edits that is the
 		// draft, which the host runs without saving it; otherwise it is the
@@ -2237,7 +2683,10 @@
 			});
 		};
 		try {
-			const execution = await onRun({ ...selection, onEvent });
+			const onExecution = (execution: ExecutionResource) => {
+				if (session === runSession) runLog.watch(execution);
+			};
+			const execution = await onRun({ ...selection, onEvent, onExecution });
 			if (execution && session === runSession) {
 				cancelAnimationFrame(runFrame);
 				runFrame = 0;
@@ -2251,49 +2700,44 @@
 			}
 			return execution;
 		} catch (error) {
-			// Execute answers a refusal in a toast; the Chat panel answers its
-			// own in the conversation, so a chat run does not get both.
-			if (session === runSession) void announceRefusal(!selection.onEvent);
+			// Execute answers a refusal over the canvas; the Chat panel answers
+			// its own in the conversation, so a chat run does not get both.
+			if (session === runSession) void announceRefusal(Boolean(selection.chat));
 			throw error;
 		}
 	}
 
-	/**
-	 * A refused run answers in a toast as well as in the list under the
-	 * toolbar: each blocking diagnostic by node name and reason, and a click
-	 * opens that node. The host records the issues as it rethrows, so they are
-	 * read a tick later.
-	 */
-	let refusalToast: string | number | undefined;
-	// The issues list says why the run was refused, so the strip under it
-	// does not repeat a bare "workflow validation failed".
-	let runRefused = $state(false);
+	// What the last run came to, over the canvas until it is dismissed. The
+	// key is the text itself, so the end of a run shows again after its start
+	// was dismissed.
+	const runNote = $derived(runRefused ? null : (runError ?? runMessage));
+	let dismissedRunNote = $state<string | null>(null);
+	const runNoteShown = $derived(Boolean(runNote) && dismissedRunNote !== runNote);
+	$effect(() => {
+		if (running) dismissedRunNote = null;
+	});
 	// Test mode for every run started here: Execute, Execute step and Chat
 	// alike. Off by default, so an editor run stays the real run it has always
 	// been until the person says it is a trial.
-	let testRuns = $state(false);
-	async function announceRefusal(withToast: boolean) {
+	let testMode = $state(false);
+	const testRuns = $derived(testRunsOnly || testMode);
+	/**
+	 * A refused run is answered by the list of problems over the canvas. The
+	 * host records the issues as it rethrows, so they are read a tick later.
+	 */
+	async function announceRefusal(chat: boolean) {
 		await tick();
-		const blocking = mergeRequiredIssues(hostIssues, requiredIssues, displayed, definitions).list;
-		if (blocking.length === 0) return;
+		if (mergeRequiredIssues(hostIssues, requiredIssues, displayed, definitions, credentialTypeName).list.length === 0) return;
 		runRefused = true;
-		if (!withToast) return;
-		toast.dismiss(refusalToast);
-		refusalToast = toast.custom(RunIssuesToast, {
-			duration: 12_000,
-			componentProps: {
-				issues: blocking,
-				onFocus: (issue: CanvasValidationIssue) => {
-					focusValidationIssue(issue);
-					toast.dismiss(refusalToast);
-				},
-				onDismiss: () => toast.dismiss(refusalToast)
-			}
-		});
+		refusedInChat = chat;
 	}
 
 	// The runs of the selected node in the last run, for the inspector.
 	const lastRunGroups = $derived(nodeRunsByNode(lastRun?.nodeRuns));
+	// What the last run left out, and how much of the workflow it went through:
+	// "Run succeeded" is as true of a run that turned off at the first branch.
+	const lastRunWarnings = $derived(runWarnings(lastRun?.nodeRuns, document.nodes));
+	const stepsRan = $derived(lastRun && isFinished(lastRun.status) ? runStepCount(lastRun.nodeRuns, document.nodes, definitions) : null);
 	const selectedLastRuns = $derived(selectedNodeID ? selectableNodeRuns(lastRunGroups.get(selectedNodeID) ?? []) : []);
 	// null = the run that decided the node; the selector pins another one
 	// until the selection or the run changes.
@@ -2312,10 +2756,11 @@
 	// out), and the server's evaluation of a template for one of them.
 	const selectedFieldPaths = $derived.by(() => {
 		if (!selectedNodeID) return [];
-		const parents = (displayed.connections ?? [])
+		const sources = (displayed.connections ?? [])
 			.filter((connection) => connection.kind === 'main' && connection.target.nodeId === selectedNodeID)
-			.map((connection) => preferredNodeRun(lastRunGroups.get(connection.source.nodeId) ?? [])?.output);
-		return previewFieldPaths(selectedLastRun?.input, parents);
+			.map((connection) => connection.source.nodeId);
+		const recorded = previewFieldPaths(selectedLastRun?.input, sources.map((id) => preferredNodeRun(lastRunGroups.get(id) ?? [])?.output));
+		return recorded.length > 0 ? recorded : sources.flatMap((id) => declaredFieldPaths((displayed.nodes ?? []).find((node) => node.id === id)));
 	});
 	const selectedExpressionPreview = $derived.by((): ExpressionPreviewSource | undefined => {
 		if (!selectedNodeID) return undefined;
@@ -2366,7 +2811,9 @@
 		if (intent.action === 'run') {
 			const trigger = sampleInputTrigger(displayed.nodes ?? [], definitions, intent.triggerNodeId, displayed.pinData);
 			if (trigger) {
-				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: storedSampleInput(workflowId, trigger.name) ?? defaultSampleInput() };
+				const fields = trigger.type === FORM_TRIGGER_TYPE ? formSampleFields(trigger) : null;
+				const stored = storedSampleInput(workflowId, trigger.name);
+				sampleEditor = { triggerID: trigger.id, name: trigger.name, initial: stored ?? (fields ? undefined : defaultSampleInput()), fields };
 				return;
 			}
 		}
@@ -2457,9 +2904,25 @@
 		if (activationBlockedByDirty) return;
 		await onActivate?.();
 	}
+
+	/**
+	 * Saves what is on the canvas when it has to, then makes it the revision
+	 * the active workflow runs: the one step from "I changed it" to "customers
+	 * meet the change". A save that did not take publishes nothing.
+	 */
+	async function publishLatest() {
+		if (!onPublishLatest || activating || saving) return;
+		if (dirty) {
+			if (locked) return;
+			await save();
+			await tick();
+			if (dirty) return;
+		}
+		await onPublishLatest();
+	}
 </script>
 
-<svelte:window onkeydown={handleShortcut} />
+<svelte:window onkeyup={onCanvasKeyup} onkeydown={handleShortcut} />
 
 <!-- What the selected node recorded in the last run from this editor: the
      execution page's own data view, under the node's parameters. -->
@@ -2469,11 +2932,14 @@
 		     properties dialog, whose height is only capped, a percentage has
 		     nothing to resolve against, so it gets a fixed cap instead. -->
 		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex min-h-0 shrink-0 flex-col border-t border-border {compact ? 'max-h-48' : 'max-h-[55%]'}">
+			<h2 class="contents">
 			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
 				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 				<span>{m.editor_last_run()}</span>
-				<StatusBadge status={selectedLastRun.status} />
+				<!-- On its own ground: over the hovered row its words fell to 4:1. -->
+				<span class="inline-flex rounded-full bg-card"><StatusBadge status={selectedLastRun.status} /></span>
 			</button>
+			</h2>
 			{#if lastRunOpen}
 				<div class="min-h-0 space-y-3 overflow-y-auto px-2 pb-2">
 					{#if selectedLastRuns.length > 1}
@@ -2497,25 +2963,35 @@
 	{/if}
 {/snippet}
 
-<!-- Lifted clear of the canvas's Execute button at the bottom centre. -->
+{#snippet saveHint()}
+	{#if dirty && !locked && !hideSave}<PanelSaveHint {saving} mac={macKeys} onSave={saveByHand} />{/if}
+{/snippet}
+
+{#snippet dismissNote(dismiss: () => void)}
+	<button type="button" class="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1" title={m.editor_dismiss()} aria-label={m.editor_dismiss()} onclick={dismiss}>
+		<X aria-hidden="true" class="size-3.5" />
+	</button>
+{/snippet}
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
 		<WorkflowTitle name={draft.name} editable={!locked} onRename={renameDraft} />
 	{/snippet}
-	<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2">
+	<!-- One row, and two on a phone that has a name to show: what the workflow
+	     is and whether it is on stay in sight, and the tools under them scroll
+	     sideways if they must. -->
+	<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2 {header ? 'max-sm:h-19 max-sm:flex-wrap max-sm:content-center max-sm:gap-y-0 max-sm:overflow-x-hidden' : 'max-sm:overflow-x-hidden'}">
 		{#if header}
 			{@render header(workflowTitle)}
-			<span aria-hidden="true" class="mx-1 h-4 w-px shrink-0 bg-border"></span>
+			<span aria-hidden="true" class="mx-1 hidden h-4 w-px shrink-0 bg-border sm:block"></span>
 		{/if}
+		<div class="{header ? 'order-last flex w-full items-center gap-1 overflow-x-auto py-1 sm:order-none sm:contents sm:overflow-visible' : 'flex min-w-0 items-center gap-1 overflow-x-auto py-1 sm:contents sm:overflow-visible'}" data-testid="toolbar-tools">
 		{#if !locked}
-			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
-				<Plus aria-hidden="true" class="size-3.5" />{m.editor_add_step()}
+			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-label={m.editor_add_step()} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
+				<Plus aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{m.editor_add_step()}</span>
 			</button>
 		{/if}
 		{#if !locked}
-			<!-- Undo/redo sit beside Tidy because they are what makes Tidy safe to
-			     press on an imported template. -->
 			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40" disabled={!canUndo} title={withShortcut(m.editor_undo(), 'undo', macKeys)} aria-label={m.editor_undo()} aria-keyshortcuts={ariaKeyShortcuts('undo', macKeys)} data-testid="undo-toolbar" onclick={undo}>
 				<Undo2 aria-hidden="true" class="size-3.5" />
 			</button>
@@ -2523,24 +2999,26 @@
 				<Redo2 aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
-		{#if !locked}
-			<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_tidy_up(), 'tidy', macKeys)} aria-label={m.editor_tidy_up()} aria-keyshortcuts={ariaKeyShortcuts('tidy', macKeys)} data-testid="tidy-up-toolbar" onclick={tidyUp}>
-				<WandSparkles aria-hidden="true" class="size-3.5" />
-			</button>
-		{/if}
 		{#if !locked && !hideSave}
 			<!-- Save is the toolbar's one filled button, and only while there is
 			     something to save: once the draft is stored it drops back to an
 			     outline, so the canvas Execute is the only filled control left.
-			     The label hides on narrow screens; the name stays the same. -->
+			     On a narrow screen it says so in words while there is. -->
 			<button type="button" data-testid="toolbar-save" data-filled={saveFilled ? '' : undefined} class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed {saveFilled ? 'border-transparent bg-primary text-primary-foreground hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press)' : 'border-border hover:bg-muted disabled:opacity-40'}" disabled={!dirty || saving} title={saving ? m.editor_saving() : withShortcut(m.common_save(), 'save', macKeys)} aria-label={saving ? m.editor_saving() : m.common_save()} aria-keyshortcuts={ariaKeyShortcuts('save', macKeys)} onclick={() => void saveByHand()}>
-				<Save aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{saving ? m.editor_saving() : m.common_save()}</span>
+				<Save aria-hidden="true" class="size-3.5" /><span class={dirty || saving ? '' : 'hidden sm:inline'}>{saving ? m.editor_saving() : m.common_save()}</span>
 			</button>
 		{/if}
-		{#if !hideRun}
-			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testRuns = !testRuns)}>
+		{#if !hideRun && testRunsOnly}
+			<!-- The host decided it, so this says so and is not a control: a label
+			     without the icon and the height the buttons beside it have, since
+			     with them it read as a button that did nothing. -->
+			<span data-testid="toolbar-test-runs" class="shrink-0 cursor-default rounded-full bg-muted px-2 py-1 text-2xs whitespace-nowrap text-muted-foreground" title={m.editor_test_runs_only()}>{m.editor_test_runs_badge()}</span>
+		{:else if !hideRun}
+			<button type="button" data-testid="toolbar-test-runs" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 {testRuns ? 'border-(--kf-selection) bg-(--kf-selection)/10 text-(--kf-accent-text)' : 'border-border hover:bg-muted'}" aria-pressed={testRuns} title={testRuns ? m.editor_test_runs_on() : m.editor_test_runs_off()} onclick={() => (testMode = !testMode)}>
 				<FlaskConical aria-hidden="true" class="size-3.5" /><span class="hidden lg:inline">{m.editor_test_runs()}</span>
 			</button>
+		{/if}
+		{#if !hideRun && toolbarRun}
 			<!-- Running is refused while a past revision is on screen: the run
 			     would execute the saved draft, not the graph being looked at,
 			     which is the one thing a preview must never be mistaken for.
@@ -2548,7 +3026,7 @@
 			     one stays for the keyboard and for hosts that hide the canvas
 			     button's space, so it stays outlined: the toolbar's one filled
 			     button is Save, while there are changes to save. -->
-			<button type="button" data-testid="toolbar-run" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
+			<button type="button" data-testid="toolbar-run" class="hidden h-7 sm:inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40" title={withShortcut(m.editor_execute(), 'execute', macKeys)} aria-keyshortcuts={ariaKeyShortcuts('execute', macKeys)} disabled={running || previewing} aria-describedby={dirty ? 'run-unsaved-hint' : undefined} onclick={execute}>
 				<Play aria-hidden="true" class="size-3.5" />{running ? m.editor_running() : m.editor_execute()}
 			</button>
 		{/if}
@@ -2572,7 +3050,10 @@
 				<History aria-hidden="true" class="size-3.5" />
 			</button>
 		{/if}
-		<button type="button" class="grid size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
+		<!-- Not on a phone, which has no keys to learn; nor is the toolbar's
+		     Execute above, whose twin is on the canvas in reach of a thumb. The
+		     room goes to the workflow's name. -->
+		<button type="button" class="hidden size-7 shrink-0 place-items-center rounded-md border border-border transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 sm:grid" title={withShortcut(m.editor_keyboard_shortcuts(), 'help', macKeys)} aria-label={m.editor_keyboard_shortcuts()} aria-keyshortcuts={ariaKeyShortcuts('help', macKeys)} aria-haspopup="dialog" aria-expanded={shortcutsOpen} onclick={() => (shortcutsOpen = true)}>
 			<Keyboard aria-hidden="true" class="size-3.5" />
 		</button>
 
@@ -2581,6 +3062,7 @@
 				<Trash2 aria-hidden="true" class="size-3.5" />{m.workflows_delete()}
 			</button>
 		{/if}
+		</div>
 		<span class="ml-auto flex shrink-0 items-center gap-1 pr-1 text-2xs text-muted-foreground" aria-live="polite">
 			<!-- Whether the workflow is live is the state an activation notice is
 			     about, so it is stated here rather than left to be inferred from
@@ -2608,6 +3090,20 @@
 		{#if dirty}<span id="save-first-hint" class="sr-only">{m.editor_save_first_hint()}</span><span id="run-unsaved-hint" class="sr-only">{m.editor_run_unsaved_hint()}</span>{/if}
 	</header>
 
+	{#if notLive && !previewing}
+		<!-- "Active" and "All changes saved" were both true while production kept
+		     running the revision before the save, and nothing said so. It stays
+		     while the canvas has new edits too, so the canvas does not jump each
+		     time an edit is made and saved. The toolbar's live region announces it. -->
+		<div data-testid="not-live-note" class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-warning/30 bg-warning/10 px-3 py-1 text-xs">
+			<span class="min-w-0 flex-1 basis-48">{dirty ? m.editor_not_live_note_dirty() : m.editor_not_live_note()}</span>
+			{#if onPublishLatest}
+				<button type="button" data-testid="publish-latest" class="shrink-0 rounded-md border border-border bg-background px-2 py-0 font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60" disabled={activating || saving || (dirty && locked)} onclick={() => void publishLatest()}>
+					{activating ? m.editor_publishing_latest() : dirty ? m.editor_save_and_publish_latest() : m.editor_publish_latest()}
+				</button>
+			{/if}
+		</div>
+	{/if}
 	{#if saveConflict}
 		<!-- Both answers are offered because the editor cannot choose: keeping
 		     this draft may overwrite a colleague's, and reloading discards the
@@ -2621,50 +3117,12 @@
 	<!-- One banner per failure: a conflict is explained above, and the server's
 	     detail under it only added the two revision ids. -->
 	{#if shownSaveError(saveError, saveConflict)}
-		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.editor_save_failed({ error: saveError ?? '' })}</p>
-	{/if}
-	{#if canvasMessage}
-		<p role="status" class="shrink-0 border-b border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">
-			{canvasMessage}
-			{#if pasteReport && pasteReport.message === canvasMessage}
-				<button type="button" class="ml-2 font-medium text-foreground underline underline-offset-2" onclick={() => (pasteReportOpen = true)}>{m.editor_paste_report_open()}</button>
-			{/if}
-			<button type="button" class="ml-2 underline underline-offset-2" onclick={() => (canvasMessage = null)}>{m.editor_dismiss()}</button>
-		</p>
-	{/if}
-	<!-- A publish refused by the compiler produces the same structured problem a
-	     refused save does, so both are rendered by this one list. A second list
-	     beside it would be the same information with a different way to click
-	     through to the node at fault. -->
-	{#if issues.length > 0}
-		<ul aria-label={m.editor_validation_issues_aria()} class="shrink-0 divide-y divide-destructive/10 border-b border-destructive/20 bg-destructive/5">
-			<!-- Keyed by position as well as identity: the compiler can report two
-			     issues for one node with the same code, and a duplicate key crashed
-			     the render (each_key_duplicate) rather than showing both. -->
-			{#each issues as issue, index (`${issue.code ?? ''}-${issue.nodeID ?? issue.connectionID ?? ''}-${index}`)}
-				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID}{' '}{m.editor_issue_node()}{:else if issue.connectionID}{' '}{m.editor_issue_connection()}{/if}</button></li>
-			{/each}
-		</ul>
-	{/if}
-	{#if runError && !runRefused}
-		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
-			{m.editor_run_failed({ error: runError })}
-			{#if lastExecutionId}
-				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
-			{/if}
-		</p>
-	{:else if runMessage && !runRefused}
-		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
-			<span>{runMessage}</span>
-			{#if lastExecutionId}
-				<a class="font-medium text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
-			{/if}
-		</p>
+		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.editor_save_failed({ error: localizeServerMessage(saveError ?? '') })}</p>
 	{/if}
 	<!-- A failed activation is a failure, not a notice: the workflow is not
 	     listening, and it belongs in the destructive register beside the other
 	     things that did not happen. -->
-	{#if activationError}
+	{#if activationError && !activationIssuesListed}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.workflows_activation_failed({ message: activationError })}</p>
 	{/if}
 	<ActivationNotices {notices} onDismiss={(key) => onDismissNotice?.(key)} />
@@ -2691,7 +3149,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
@@ -2711,17 +3169,25 @@
 				nodesDraggable={!locked}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
-				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, draft.connections ?? [])}
+				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, movedEdge ? (draft.connections ?? []).filter((held) => held.id !== movedEdge) : (draft.connections ?? []))}
 				onconnect={onConnect}
 				onconnectstart={onConnectStart}
 				onconnectend={onConnectEnd}
+				onreconnectstart={(_event, edge) => (movedEdge = edge.id)}
+				onreconnect={(edge, connection) => moveConnection(edge.id, connection)}
+				onreconnectend={() => (movedEdge = null)}
 				ondelete={onDelete}
 				onnodedragstop={syncCanvas}
 				onselectionchange={onSelectionChange}
 				onnodecontextmenu={onNodeContextMenu}
+				onselectioncontextmenu={onSelectionContextMenu}
+				onedgecontextmenu={({ edge, event }) => showCanvasMenu(event, edge.id)}
+				onpanecontextmenu={({ event }) => showCanvasMenu(event, null)}
 				onmovestart={() => {
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
+					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });
+					if (connectMenu) closeConnectMenu({ restoreFocus: false });
 				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
@@ -2794,6 +3260,12 @@
 					onSelect={runNodeMenuAction}
 					onClose={closeNodeMenu}
 				/>
+			{:else if connectMenu && connectEntries.length > 0}
+				<NodeContextMenu at={connectMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={connectEntries} label={m.canvas_menu_connect()} mac={macKeys} onSelect={runConnectMenu} onClose={closeConnectMenu} />
+			{:else if canvasMenu?.edgeID}
+				<NodeContextMenu at={canvasMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={wireMenuItems(locked)} label={m.canvas_menu_aria_wire()} mac={macKeys} onSelect={runWireMenuAction} onClose={closeCanvasMenu} />
+			{:else if canvasMenu}
+				<NodeContextMenu at={canvasMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={paneMenuItems(locked, (displayed.nodes?.length ?? 0) === 0)} label={m.canvas_menu_aria_canvas()} mac={macKeys} onSelect={runPaneMenuAction} onClose={closeCanvasMenu} />
 			{/if}
 
 			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
@@ -2806,17 +3278,30 @@
 				     2.5.3), and aria-expanded says whether the chat is shown. -->
 				<div class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3" style:bottom="{runButtons.bottom}px">
 				<div class="flex gap-2" bind:clientWidth={runButtonsWidth} bind:clientHeight={runButtonsHeight}>
-					{#if !chatOnly}
+					<!-- One button for one run: it starts it, and while it goes it stops
+					     it, so focus and the pointer are already on it. A chat's run is
+					     stopped here too. -->
+					{#if !chatOnly || canStop}
 						<button
 							type="button"
 							data-testid="canvas-execute"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
-							disabled={running || previewing}
-							aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
-							onclick={execute}
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 {canStop
+								? 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'
+								: 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary'}"
+							disabled={!canStop && (running || previewing)}
+							aria-disabled={(canStop && stopping) || undefined}
+							title={toolbarRun || canStop ? undefined : withShortcut(m.editor_execute_workflow(), 'execute', macKeys)}
+							aria-keyshortcuts={toolbarRun || canStop ? undefined : ariaKeyShortcuts('execute', macKeys)}
+							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
+							onclick={(event) => runPress.takes(event) && (canStop ? void stopRun() : execute())}
 						>
-							<Play aria-hidden="true" class="size-4" />
-							{running ? m.editor_running() : m.editor_execute_workflow()}
+							{#if canStop}
+								<Square aria-hidden="true" class="size-4 text-destructive" />
+								{stopping ? m.executions_stopping() : m.editor_stop_run()}
+							{:else}
+								<Play aria-hidden="true" class="size-4" />
+								{running ? m.editor_running() : m.editor_execute_workflow()}
+							{/if}
 						</button>
 					{/if}
 					{#if showChat}
@@ -2837,6 +3322,90 @@
 				</div>
 				</div>
 			{/if}
+
+			<!-- What an action or a run came to. Over the canvas, not above it: a
+			     strip in the page's flow pushed every node down on each copy, and
+			     back up on the next key. -->
+			<!-- Every reason the workflow can't be saved, run or switched on, each
+			     once and in one place, whoever found it: a save, a run, a publish.
+			     Each opens the node it is about. -->
+			<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex max-h-[calc(100%-1rem)] flex-col items-center gap-2 px-3">
+			{#if problemsShown}
+				<section class="pointer-events-auto flex max-h-48 min-h-0 w-full max-w-xl flex-col rounded-lg border border-destructive/40 bg-popover text-xs text-popover-foreground shadow-(--kf-shadow-2) animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)" aria-label={m.editor_validation_issues_aria()} data-testid="canvas-problems">
+					<div class="flex shrink-0 items-center gap-2 py-1 pr-2 pl-3">
+						<CircleX aria-hidden="true" class="size-3.5 shrink-0 text-destructive" />
+						<p role="alert" class="min-w-0 flex-1 font-semibold leading-6">{problemsTitle}</p>
+						{@render dismissNote(() => {
+							hiddenProblems = problems;
+							restoreFocus(canvasRegion);
+						})}
+					</div>
+					<ul aria-label={m.editor_validation_issues_aria()} class="min-h-0 overflow-y-auto pb-2">
+						<!-- Keyed by position as well as identity: the compiler can report two
+						     issues for one node with the same code, and a duplicate key crashed
+						     the render (each_key_duplicate) rather than showing both. -->
+						{#each issues as issue, index (`${issue.code ?? ''}-${issue.nodeID ?? issue.connectionID ?? ''}-${index}`)}
+							<li>
+								{#if issue.nodeID || issue.connectionID}
+									<button type="button" class="block w-full py-1 pr-3 pl-8 text-left leading-5 break-words underline decoration-border underline-offset-2 transition-colors hover:bg-muted hover:decoration-foreground focus-visible:outline-2 focus-visible:-outline-offset-2" onclick={() => focusValidationIssue(issue)}>{issue.message}</button>
+								{:else}
+									<p class="py-1 pr-3 pl-8 leading-5 break-words">{issue.message}</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+			<!-- The status region is there before anything is said in it: one that
+			     arrives together with its text is often not read out. A failure is
+			     an alert, which is read when it appears. -->
+			<div class="flex max-w-full flex-col items-center gap-2" data-testid={canvasMessage || runNoteShown ? 'canvas-notes' : undefined}>
+				<div role="status" class="flex max-w-full flex-col items-center gap-2">
+					{#if canvasMessage}
+						<div class="{CANVAS_NOTE} items-center">
+							<p class="min-w-0 break-words">
+								{canvasMessage}
+								{#if pasteReport && pasteReport.message === canvasMessage}
+									<button type="button" class="ml-1 font-medium underline underline-offset-2" onclick={() => (pasteReportOpen = true)}>{m.editor_paste_report_open()}</button>
+								{/if}
+							</p>
+							{@render dismissNote(() => (canvasMessage = null))}
+						</div>
+					{/if}
+					{#if runNoteShown && !runError}{@render runNoteBox()}{/if}
+				</div>
+				{#if runNoteShown && lastRunWarnings.length > 0}
+					<div class="pointer-events-auto max-h-32 w-full max-w-xl overflow-y-auto rounded-lg border border-warning/30 bg-popover text-popover-foreground shadow-(--kf-shadow-2)">
+						<RunWarnings warnings={lastRunWarnings} nodes={document.nodes} onSelect={(nodeID) => focusNode(nodeID)} />
+					</div>
+				{/if}
+				{#if runNoteShown && runError}
+					<div role="alert" class="max-w-full {canvasMessage ? 'mt-2' : ''}">{@render runNoteBox()}</div>
+				{/if}
+			</div>
+			</div>
+			{#snippet runNoteBox()}
+				<div class="{CANVAS_NOTE} items-start">
+					{#if runError}
+						<CircleX aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-destructive" />
+					{:else if running}
+						<LoaderCircle aria-hidden="true" class="mt-1 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
+					{:else if lastRun?.status === 'succeeded'}
+						<CircleCheck aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-success" />
+					{/if}
+					<p class="min-w-0 break-words">
+						{#if runError}{m.editor_run_failed({ error: localizeServerMessage(runError) })}{:else}{runMessage}{#if stepsRan}{' '}{m.editor_run_steps_ran(stepsRan)}{/if}{/if}
+						<!-- The run's page is the dashboard's: a framed editor has no way
+						     there, so only the dashboard, which passes a header, links it.
+						     In a tab of its own, so that reading a run never asks what
+						     to do with unsaved changes. -->
+						{#if header && lastExecutionId}
+							<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`} target="_blank" rel="noopener" title={m.editor_view_execution_new_tab()}>{m.editor_view_execution()}<SquareArrowOutUpRight aria-hidden="true" class="ml-1 inline size-3.5 align-[-2px]" /><span class="sr-only"> ({m.editor_view_execution_new_tab()})</span></a>
+						{/if}
+					</p>
+					{@render dismissNote(() => (dismissedRunNote = runNote))}
+				</div>
+			{/snippet}
 
 			{#if (displayed.nodes?.length ?? 0) === 0 && !locked}
 				<div class="pointer-events-none absolute inset-0 grid place-items-center p-4">
@@ -2864,6 +3433,7 @@
 				onReplyChat={replyChat}
 				onAbandonChat={abandonChat}
 				onFocusIssue={focusValidationIssue}
+				readIssues={(found) => mergeRequiredIssues(found, requiredIssues, displayed, definitions, credentialTypeName).list}
 				{aiLog}
 				{runLog}
 				nodes={displayed.nodes ?? []}
@@ -2889,6 +3459,8 @@
 				aria-hidden={inspectorLeaving ? 'true' : undefined}
 				data-motion={inspectorLeaving ? 'exit' : 'enter'}
 				data-testid="node-inspector"
+				onmousedown={pressOnInspector}
+				ondblclick={finishDoubleClickOnNode}
 			>
 				<RailGrip />
 				<div class="flex h-full min-h-0 flex-col bg-card">
@@ -2900,6 +3472,7 @@
 						{#if shown.definition.version !== shown.node.typeVersion}
 							<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: shown.node.typeVersion, resolved: shown.definition.version })}</p>
 						{/if}
+						{@render saveHint()}
 					{/if}
 				</div>
 			</aside>
@@ -2942,6 +3515,7 @@
 				{#snippet parameters()}
 					<PropertiesPanel node={selectedNode!} definition={selectedDefinition!} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
 				{/snippet}
+				{#snippet foot()}{@render saveHint()}{/snippet}
 				{#snippet runPicker()}
 					{#if selectedNode && selectedLastRuns.length > 1}
 						<RunSelector name={selectedNode.name} index={lastRunIndex} total={selectedLastRuns.length} onSelect={(index) => (lastRunPick = index)} />
@@ -2950,8 +3524,8 @@
 			</NodeView>
 		{/if}
 
-		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}
-			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
+		{#if narrow.current && inspecting && propertyPanelOpen && selectedNode && selectedDefinition}
+			<div bind:this={propertyDialog} class="focus-region absolute inset-2 z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">
 					<PropertiesPanel node={selectedNode} definition={selectedDefinition} credentials={pickerCredentials} {credentialsLoaded} readOnly={locked} workflowID={document.id} savedNode={selectedSavedNode} {active} upstreamNodeNames={selectedUpstreamNames} {workflowNodeNames} upstreamFieldPaths={selectedFieldPaths} expressionPreview={selectedExpressionPreview} pinned={selectedPinned} onChange={updateProperty} onRename={renameSelected} onCredentialChange={updateCredential} onCreateCredential={offerCredentialCreate ? createCredentialFor : undefined} onDisabledChange={setSelectedDisabled} onNoteChange={updateSelectedNote} onReplace={locked ? undefined : () => selectedNode && openPickerForReplace(selectedNode.id)} suggestedReplacement={selectedSuggestion?.displayName ?? null} />
@@ -2960,6 +3534,7 @@
 				{#if selectedResolvedVersion !== null && selectedResolvedVersion !== selectedNode.typeVersion}
 					<p class="shrink-0 border-t border-border px-3 py-1 text-2xs leading-4 text-muted-foreground">{m.editor_resolved_version({ stored: selectedNode.typeVersion, resolved: selectedResolvedVersion })}</p>
 				{/if}
+				{@render saveHint()}
 			</div>
 		{/if}
 		{#if narrow.current && propertyPanelOpen && selectedUncatalogued && selectedNode}
@@ -3010,6 +3585,7 @@
 			bind:open={() => true, (next) => { if (!next) sampleEditor = null; }}
 			name={sampleEditor.name}
 			initial={sampleEditor.initial}
+			form={sampleEditor.fields ? { fields: sampleEditor.fields, url: formURL, live: active } : null}
 			onRun={(text, input) => void runSample(text, input)}
 		/>
 	{/if}
@@ -3029,23 +3605,7 @@
 		{/if}
 	{/if}
 
-	{#if shortcutsOpen}
-		<div class="absolute inset-0 z-50 grid place-items-center bg-background/60 p-4 backdrop-blur-sm" role="presentation">
-			<button type="button" tabindex="-1" aria-hidden="true" class="absolute inset-0 cursor-default" onclick={() => (shortcutsOpen = false)}></button>
-			<div class="relative max-h-[min(32rem,calc(100dvh-2rem))] w-full max-w-sm overflow-y-auto rounded-xl border border-border bg-popover p-4 shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-labelledby="shortcut-title">
-				<h2 id="shortcut-title" class="text-sm font-semibold">{m.editor_keyboard_shortcuts()}</h2>
-				<!-- Rendered from the keymap itself, so a shortcut cannot exist in the
-				     handler and be missing from the list a user reads. -->
-				<dl class="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-xs">
-					{#each SHORTCUT_REFERENCE as shortcut (shortcut.action)}
-						<dt class="font-mono text-muted-foreground">{formatKeys(shortcut.keys, macKeys)}</dt>
-						<dd>{shortcut.label()}</dd>
-					{/each}
-				</dl>
-				<button type="button" class="mt-4 w-full rounded-md border border-border px-2 py-1 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => (shortcutsOpen = false)}>{m.common_close()}</button>
-			</div>
-		</div>
-	{/if}
+	<ShortcutsDialog bind:open={shortcutsOpen} mac={macKeys} />
 
 	{#if history}
 		<!-- Mounted here rather than by each host so both surfaces get the same

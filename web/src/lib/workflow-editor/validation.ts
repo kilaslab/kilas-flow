@@ -1,4 +1,4 @@
-import type { Node } from '#lib/api/generated/models/index.js';
+import type { Document, Node } from '#lib/api/generated/models/index.js';
 
 export type CanvasValidationIssue = {
 	message: string;
@@ -12,6 +12,8 @@ export type CanvasValidationIssue = {
 	 * node and parameter say the same thing.
 	 */
 	parameter?: string;
+	/** The credential type the issue is about, when a node lacks one (`body/nodes/3/credentials/postgres`). */
+	credential?: string;
 };
 
 type ProblemError = {
@@ -43,6 +45,8 @@ export function validationIssuesFromApiError(error: unknown): CanvasValidationIs
 		}
 		const parameter = issue.nodeID ? parameterAt(detail.location) : undefined;
 		if (parameter) issue.parameter = parameter;
+		const credential = issue.nodeID && typeof detail.location === 'string' ? /^body\/nodes\/\d+\/credentials\/([^/]+)$/.exec(detail.location)?.[1] : undefined;
+		if (credential) issue.credential = credential;
 		// An issue about the workflow itself — no node, no connection, and for a
 		// refused document no structured value at all — is still an issue.
 		// Dropping it left the editor with nothing to show for a refusal the user
@@ -80,6 +84,22 @@ export function withNodeNames(
 		if (!name) return issue;
 		return { ...issue, message: replaceStandaloneID(issue.message, issue.nodeID!, name) };
 	});
+}
+
+/**
+ * The issues whose node or connection the document still has.
+ *
+ * A server answer is about the document it was given. A step deleted since is
+ * not at fault any more, and an issue naming it pointed at nothing on the
+ * canvas until the next save.
+ */
+export function issuesStillThere(issues: CanvasValidationIssue[], document: Pick<Document, 'nodes' | 'connections'>): CanvasValidationIssue[] {
+	if (!issues.some((issue) => issue.nodeID || issue.connectionID)) return issues;
+	const nodes = new Set((document.nodes ?? []).map((node) => node.id));
+	const connections = new Set((document.connections ?? []).map((connection) => connection.id));
+	return issues.filter(
+		(issue) => (!issue.nodeID || nodes.has(issue.nodeID)) && (!issue.connectionID || connections.has(issue.connectionID))
+	);
 }
 
 /**

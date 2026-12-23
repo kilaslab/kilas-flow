@@ -19,6 +19,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -297,7 +298,12 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// method-specific binding: the page is a GET, and a form trigger whose
 	// submission method is the only one declared still has a page to serve.
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		if binding, page, found := handler.hostedPage(r, path); found {
+		binding, page, found, err := handler.hostedPage(r, path)
+		if err != nil {
+			handler.unroutable(w, r, path, err)
+			return
+		}
+		if found {
 			if !handler.allow(w, r, binding.TenantID) {
 				return
 			}
@@ -325,6 +331,8 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if page, pageParams, pageErr := handler.resolveBinding(r.Context(), http.MethodGet, path); pageErr == nil &&
 			handler.triggers.Lookup(page.NodeType).Chat {
 			binding, params, err = page, pageParams, nil
+		} else if errors.Is(pageErr, repository.ErrUnavailable) {
+			err = pageErr
 		}
 	}
 	if err == nil && binding.Endpoint != nil {
@@ -335,21 +343,7 @@ func (handler *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = errNoBinding
 	}
 	if err != nil {
-		// An inactive, deleted, or never-activated workflow has no binding, and
-		// a wrong method has none either. Answering both the same way keeps the
-		// endpoint from confirming which workflows exist.
-		//
-		// A route that is there and could not be read is answered the same way,
-		// so the sender learns nothing more — but it is a fault, not a stranger
-		// guessing, and the operator is told: after a key rotation, a route
-		// whose registration kept a secret cannot open it, and would otherwise
-		// 404 with no trace. The route is logged, never the rest of the path.
-		if !errors.Is(err, repository.ErrNotFound) {
-			route, _, _ := strings.Cut(path, "/")
-			handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
-		}
-		handler.count("", metrics.WebhookRefused)
-		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+		handler.unroutable(w, r, path, err)
 		return
 	}
 	handler.serveBinding(w, released, binding, params)
@@ -491,19 +485,34 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// is the trigger item.
 	if kind.Page != nil {
 		page := kind.Page.Form(delivery)
+		// Taken off before anything reads the answers: it is the page's own
+		// and no field of the form.
+		repeat := takeSendKey(&delivery)
+		page.SendKey = newSendKey()
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
-			writePage(w, http.StatusOK, RenderForm(page, requestURL(r)))
+			writePage(w, http.StatusOK, renderForm(pageLanguage(r), page, requestURL(r), nil, nil))
 			return
 		default:
 			submission, err := kind.Page.Submission(delivery)
 			if err != nil {
 				handler.count(binding.TenantID, metrics.WebhookRefused)
-				writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", err.Error(), page.Attribution))
+				submitted, _ := delivery.Body.(map[string]any)
+				if missing := MissingRequiredFields(page, delivery.Body); len(missing) > 0 {
+					if submitted == nil {
+						submitted = map[string]any{}
+					}
+					writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page, requestURL(r), submitted, missing))
+					return
+				}
+				writeMessage(w, r, http.StatusBadRequest, "Submission rejected", err.Error(), page.Attribution)
 				return
 			}
 			delivery.Body = submission
+			if repeat != "" {
+				withFormSend(r, repeat)
+			}
 		}
 	}
 	if kind.Verify != nil {
@@ -548,11 +557,15 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		writeJSON(w, http.StatusOK, map[string]any{"filtered": true, "reason": filtered.Reason})
 		return
 	}
-	payload, err := json.Marshal(item)
+	text, err := json.Marshal(item)
 	if err != nil {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusBadRequest, "The request could not be encoded.")
 		return
+	}
+	payload := engine.Payload{Text: text}
+	if readsBackAsItIs(item) {
+		payload.Item = item
 	}
 
 	// A crawler that found the URL is acknowledged and not run, which is what
@@ -566,7 +579,14 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
-	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
+	if runner, fast := handler.fastRunner(binding); fast {
+		handler.serveFast(w, r, released, binding, payload, runner)
+		return
+	}
+	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
+		return
+	}
+	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
 	if !queued {
 		return
 	}
@@ -576,14 +596,30 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// browser session from the first page to the ending, as on n8n. This
 	// takes precedence over the response mode, because a run that stops at a
 	// page never reaches a terminal state a held response could answer from.
-	if kind.Page != nil && continuesIntoFormPages(binding) {
+	//
+	// So is a form that answers "when the last node finishes": the person who
+	// submitted it waits for the run and reads that it went through, or that it
+	// did not, rather than the last node's data as JSON. A program that posts
+	// the form still gets that data. What a Respond to Webhook node answers, a
+	// page of its own or an address to go on to, is the author's word to either.
+	if kind.Page != nil && (continuesIntoFormPages(binding) || (wantsPage(r) && responseMode(binding) == modeLastNode)) {
 		if follower, ok := handler.runner.(FormFollower); ok {
 			title, message := "Form submitted", "Your response has been recorded."
 			if kind.Page.Message != nil {
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
-			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			var step formStep
+			if continuesIntoFormPages(binding) {
+				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			} else {
+				var answer nodeResponse
+				var answered bool
+				if step, answer, answered = handler.awaitFormAnswer(r.Context(), follower, binding, record.ID); answered {
+					writeResponse(w, answer)
+					return
+				}
+			}
 			answerFormStep(w, r, step, "", title, message, attribution)
 			return
 		}
@@ -633,6 +669,29 @@ func (handler *Handler) admitDelivery(w http.ResponseWriter, r, released *http.R
 // queueAdmitted is queueDelivery after admitDelivery let the request in: the
 // claim and the queue.
 func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, bool) {
+	var resume resumeFunc
+	if runner := handler.claimedRunner(files); runner != nil {
+		resume = func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error) {
+			return runner.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
+		}
+	}
+	return handler.acceptRun(w, r, binding, resume, false, func(ctx context.Context) (execution.Record, error) {
+		record, err := handler.queueRun(ctx, binding, payload, files)
+		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
+			err = fmt.Errorf("%w: %w", errRouteChanged, err)
+		}
+		return record, err
+	})
+}
+
+// resumeFunc queues a delivery's run under the ID its claim names, which a
+// retry can do as well as the request that took the claim.
+type resumeFunc func(ctx context.Context, executionID string, claim repository.QueuedClaim) (execution.Record, error)
+
+// acceptRun claims a delivery and starts its run, by queueing it or, for a
+// fast endpoint, in this process. resume queues it under the ID its claim
+// names; without it the claim names nothing until start has run.
+func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, resume resumeFunc, fast bool, start func(context.Context) (execution.Record, error)) (execution.Record, bool) {
 	// The claim and the queue are one step: a claim with no execution behind
 	// it swallows every retry of the delivery as a duplicate for the whole
 	// delivery window, so the delivery is lost. They used to run on the
@@ -650,36 +709,104 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 	// change without the secret.
 	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
 	signed, replayGuarded := signedDeliveryFrom(r)
-	if replayGuarded {
+	formSend, fromPage := formSendFrom(r)
+	switch {
+	case replayGuarded:
 		deliveryID, window = signed.id, max(window, signed.window)
+	case fromPage:
+		deliveryID, window = formSend, max(window, formSendWindow)
 	}
-	if deliveryID != "" {
-		owner, claimed, err := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, "", window)
-		if err != nil && replayGuarded {
-			// A retry dedupe may fail open; the replay guard may not, or a
-			// database hiccup would let a captured request run twice. The
-			// sender is told to try again, which a genuine sender can.
-			handler.logger.Warn("a signed delivery could not be checked for replay",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	// The claim names the execution before it exists, so a server that dies
+	// between the two leaves a claim the retry can finish: it queues under the
+	// same ID, and only one of any number of requests can. Files are stored
+	// under an ID of their own, so a message with files keeps the plain claim,
+	// and so does a fast run, which is stored only after it answered.
+	executionID, pending := "", ""
+	if resume != nil && deliveryID != "" {
+		minted, err := workflow.NewID("exec")
+		if err != nil {
 			handler.count(binding.TenantID, metrics.WebhookRefused)
-			problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+			problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
 			return execution.Record{}, false
 		}
-		if err == nil && !claimed {
-			// Consumed without a second run, which is what the sender wanted:
-			// counted as accepted rather than filtered, because a filter is a
-			// choice the trigger made and this is the dedupe doing its job.
-			handler.count(binding.TenantID, metrics.WebhookAccepted)
-			handler.answerDuplicate(w, r, binding, owner)
-			return execution.Record{}, false
-		}
+		executionID, pending = minted, repository.PendingDelivery(minted)
 	}
-
-	record, err := handler.queueRun(accept, binding, payload, files)
+	// settled is whether the claim, if any, was written with the run.
+	var record execution.Record
+	var err error
+	var settled bool
+	retries := 0
+	for attempt := 1; ; attempt++ {
+		var claim repository.QueuedClaim
+		if deliveryID != "" {
+			owner, claimed, claimErr := handler.bindings.ClaimDelivery(accept, binding.TenantID, binding.Route, deliveryID, pending, window)
+			if claimErr != nil && replayGuarded {
+				// A retry dedupe may fail open; the replay guard may not, or a
+				// database hiccup would let a captured request run twice. The
+				// sender is told to try again, which a genuine sender can.
+				handler.logger.Warn("a signed delivery could not be checked for replay",
+					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", claimErr)
+				handler.count(binding.TenantID, metrics.WebhookRefused)
+				problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+				return execution.Record{}, false
+			}
+			ownerID, unfinished := repository.DeliveryExecution(owner)
+			if claimErr == nil && !claimed && unfinished && resume != nil {
+				// The request that claimed this delivery never queued its run,
+				// or is about to: whoever stores the execution first has it.
+				claimed, executionID = true, ownerID
+			}
+			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
+				// Claimed by the run that failed as well, so of two that
+				// send it again at once one is the repeat of the other.
+				retries++
+				attempt = 0
+				deliveryID = formSendID(deliveryID, ownerID)
+				executionID, _ = repository.DeliveryExecution(pending)
+				continue
+			}
+			if claimErr == nil && !claimed {
+				// Consumed without a second run, which is what the sender wanted:
+				// counted as accepted rather than filtered, because a filter is a
+				// choice the trigger made and this is the dedupe doing its job.
+				handler.count(binding.TenantID, metrics.WebhookAccepted)
+				if fromPage && !replayGuarded {
+					return handler.sentBefore(w, r, binding, ownerID)
+				}
+				handler.answerDuplicate(w, r, binding, ownerID)
+				return execution.Record{}, false
+			}
+			if claimErr == nil {
+				claim = repository.QueuedClaim{Route: binding.Route, DeliveryID: deliveryID, Window: window}
+			}
+			// Otherwise the retry dedupe fails open: the delivery runs whether
+			// or not its claim was written, under the ID that claim would name.
+		}
+		if executionID == "" {
+			record, err = start(accept)
+		} else {
+			record, err = resume(accept, executionID, claim)
+		}
+		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
+			// Another request had the claim meanwhile. What it says now decides,
+			// and an ID it no longer names is not used again.
+			executionID, _ = repository.DeliveryExecution(pending)
+			continue
+		}
+		if err != nil && executionID != "" {
+			// It may be there all the same: another request for this delivery
+			// queued it, or the answer to the write was lost on its way.
+			if stored, getErr := handler.storedRun(r, binding, executionID); getErr == nil {
+				record, err = stored, nil
+			}
+		}
+		settled = claim != (repository.QueuedClaim{}) && executionID != ""
+		break
+	}
 	if err == nil {
 		noteEndpointExecution(r, record.ID)
 	}
-	if err == nil && deliveryID != "" {
+	if err == nil && deliveryID != "" && !settled {
 		// The claim was taken before the execution existed, so that two
 		// concurrent retries could not both pass it. Now that there is an
 		// execution to point at, record it — a later duplicate can then be
@@ -690,20 +817,30 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		// Logged rather than only answered: the caller gets a generic 500 on
 		// purpose, and without this the cause — a workflow that fails to
 		// compile, a version that was archived — is invisible to the operator.
-		handler.logger.Error("a webhook delivery could not be queued",
-			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		if deliveryID != "" && r.Context().Err() == nil {
+		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+			handler.logger.Error("a webhook delivery could not be queued",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		}
+		if deliveryID != "" && executionID == "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
 			// Kept when the caller went away mid-queue, because then the
 			// execution may have been stored after all, and a retry running a
-			// second time is worse than one answered as a duplicate.
+			// second time is worse than one answered as a duplicate. A fast run
+			// that did not start is stored nowhere, whoever is still there.
+			//
+			// A claim that names its execution as pending is left alone: the
+			// retry takes it over, and may be doing so right now.
 			if releaseErr := handler.bindings.ReleaseDelivery(context.WithoutCancel(r.Context()), binding.TenantID, binding.Route, deliveryID); releaseErr != nil {
 				handler.logger.Warn("a delivery claim could not be released after queueing failed",
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
 		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if notStarted(err) {
+			answerNotStarted(w, err)
+			return execution.Record{}, false
+		}
 		if errors.Is(err, binary.ErrTooLarge) {
 			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
 			return execution.Record{}, false
@@ -715,6 +852,19 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 	return record, true
 }
 
+// claimAttempts is how often a delivery reads its claim again after another
+// request had it meanwhile. Each time takes a run that was stored and deleted,
+// or a claim that expired, while this request stood still.
+const claimAttempts = 3
+
+// storedRun reads a run that queueing answered with an error, on time of its
+// own: the error may be that the time to accept the delivery is over.
+func (handler *Handler) storedRun(r *http.Request, binding repository.WebhookBinding, executionID string) (execution.Record, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+	defer cancel()
+	return handler.runner.Get(ctx, repository.TenantScope{ID: binding.TenantID}, executionID)
+}
+
 // ChatFileRunner queues the run of a chat message that brought files. The
 // engine's Service implements it.
 type ChatFileRunner interface {
@@ -722,6 +872,24 @@ type ChatFileRunner interface {
 }
 
 var _ ChatFileRunner = (*engine.Service)(nil)
+
+// claimedRunner queues a run under an ID the boundary minted. The engine's
+// Service implements it; for a runner that does not, a claim whose run was
+// never queued stands until it expires.
+type claimedRunner interface {
+	QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error)
+}
+
+var _ claimedRunner = (*engine.Service)(nil)
+
+// claimedRunner is the runner for a delivery without files, or nil.
+func (handler *Handler) claimedRunner(files []chatfiles.File) claimedRunner {
+	runner, ok := handler.runner.(claimedRunner)
+	if !ok || len(files) > 0 {
+		return nil
+	}
+	return runner
+}
 
 // queueRun queues a delivery's run, with the files a chat message brought.
 func (handler *Handler) queueRun(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, files []chatfiles.File) (execution.Record, error) {
@@ -784,9 +952,12 @@ const (
 // two methods of one endpoint, and a document that named only the submission —
 // an import, or an API client that did not write the default — would otherwise
 // answer 404 to the browser asking for the page it was told about.
-func (handler *Handler) hostedPage(r *http.Request, path string) (repository.WebhookBinding, []byte, bool) {
+//
+// An error means a route could not be looked up, so whether there is a page is
+// not known.
+func (handler *Handler) hostedPage(r *http.Request, path string) (repository.WebhookBinding, []byte, bool, error) {
 	if handler.bindings == nil {
-		return repository.WebhookBinding{}, nil, false
+		return repository.WebhookBinding{}, nil, false, nil
 	}
 	candidates := []string{path}
 	if route, _, found := strings.Cut(path, "/"); found {
@@ -794,6 +965,9 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 	}
 	for _, candidate := range candidates {
 		bindings, err := handler.bindings.ResolveRoute(r.Context(), candidate)
+		if errors.Is(err, repository.ErrUnavailable) {
+			return repository.WebhookBinding{}, nil, false, err
+		}
 		if err != nil {
 			continue
 		}
@@ -806,10 +980,11 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
-			return binding, RenderForm(form, requestURL(r)), true
+			form.SendKey = newSendKey()
+			return binding, renderForm(pageLanguage(r), form, requestURL(r), nil, nil), true, nil
 		}
 	}
-	return repository.WebhookBinding{}, nil, false
+	return repository.WebhookBinding{}, nil, false, nil
 }
 
 // admit runs the checks every request to a bound route faces before anything is
@@ -856,6 +1031,9 @@ func (handler *Handler) admit(w http.ResponseWriter, r *http.Request, binding re
 			handler.writeChatSignIn(w, r)
 			return false
 		}
+		if status == http.StatusServiceUnavailable {
+			w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+		}
 		message := err.Error()
 		if status == http.StatusUnauthorized && handler.triggers.Lookup(binding.NodeType).MCP {
 			// An MCP client is told its credential was refused, not which
@@ -899,6 +1077,65 @@ func (handler *Handler) resolveBinding(ctx context.Context, method, path string)
 		return repository.WebhookBinding{}, nil, errNoBinding
 	}
 	return binding, params, nil
+}
+
+// unroutable answers a request no binding was found for.
+//
+// An inactive, deleted, or never-activated workflow has no binding, and a
+// wrong method has none either. Answering both the same way keeps the endpoint
+// from confirming which workflows exist.
+//
+// A route that is there and could not be read is answered the same way, so the
+// sender learns nothing more — but it is a fault, not a stranger guessing, and
+// the operator is told: after a key rotation, a route whose registration kept
+// a secret cannot open it, and would otherwise 404 with no trace. The route is
+// logged, never the rest of the path.
+//
+// A database that does not answer is another matter: it says nothing about the
+// route, and is the same for every route there is. 404 would tell a sender the
+// address is gone, and many stop sending to one that is.
+func (handler *Handler) unroutable(w http.ResponseWriter, r *http.Request, path string, err error) {
+	handler.count("", metrics.WebhookRefused)
+	// A sender that went away ends the lookup too, which is no fault.
+	if !errors.Is(err, repository.ErrNotFound) && r.Context().Err() == nil {
+		route, _, _ := strings.Cut(path, "/")
+		handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
+	}
+	if errors.Is(err, repository.ErrUnavailable) {
+		routingUnavailable(w, r)
+		return
+	}
+	nothingHere(w, r)
+}
+
+// opensPage reports whether a person is looking at the answer: a browser
+// opening the address, not a program calling it.
+func opensPage(r *http.Request) bool {
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && wantsPage(r)
+}
+
+// nothingHere answers an address no active workflow is bound to: a problem
+// document for a caller, and a page for the person who followed a form's or a
+// chat's link after its workflow was switched off.
+func nothingHere(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "Accept")
+	if opensPage(r) {
+		writeMessage(w, r, http.StatusNotFound, "Nothing here right now",
+			"No active workflow answers this address. The link may be wrong, or the workflow behind it is switched off.", false)
+		return
+	}
+	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+}
+
+// routingUnavailable answers a request whose route could not be looked up. It
+// asks for the request again, because nothing was accepted.
+func routingUnavailable(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+	if opensPage(r) {
+		writeMessage(w, r, http.StatusServiceUnavailable, "Not available just now", "This page could not be opened. Try again in a moment.", false)
+		return
+	}
+	problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
 }
 
 // errNoBinding is a path nothing answers on. It is a not-found like the
@@ -947,6 +1184,10 @@ func matchPathParams(pattern string, rest []string) (map[string]any, bool) {
 func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, path string) {
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
+	if errors.Is(err, repository.ErrUnavailable) {
+		routingUnavailable(w, r)
+		return
+	}
 	if err != nil || len(bindings) == 0 || bindings[0].Endpoint != nil {
 		problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
 		return
@@ -1699,7 +1940,7 @@ func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request,
 		if kind.Page.Message != nil {
 			title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 		}
-		writePage(w, status, RenderFormMessage(title, message, true))
+		writeMessage(w, r, status, title, message, kind.Page.Form(deliveryOf(r, binding, kind)).Attribution)
 		return
 	}
 	if body, ok := options["responseData"].(string); ok && strings.TrimSpace(body) != "" {
@@ -1835,9 +2076,10 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node.
+// node the caller would call the last node. The trigger is the answer only
+// where nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	items := lastNodeItems(record.NodeRuns)
+	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
 	switch shape, _ := binding.Parameters["responseData"].(string); shape {
 	case "noData":
@@ -1868,35 +2110,53 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 }
 
 // lastNodeItems returns the items of the last node run that produced any.
-func lastNodeItems(runs []execution.NodeRun) []workflow.Item {
-	_, items := lastNodeOutput(runs)
-	return items
-}
-
-// lastNodeOutput is lastNodeItems with the ID of the node whose run they
-// came from, for an answer that has to say which node it shows.
-func lastNodeOutput(runs []execution.NodeRun) (string, []workflow.Item) {
-	ordered := append([]execution.NodeRun(nil), runs...)
+func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Item {
+	ordered := append([]execution.NodeRun(nil), record.NodeRuns...)
 	sort.SliceStable(ordered, func(left, right int) bool {
 		return ordered[left].Sequence > ordered[right].Sequence
 	})
+	ran := false
 	for _, run := range ordered {
-		if run.Status != execution.StatusSucceeded || len(run.Output) == 0 {
+		if run.Status != execution.StatusSucceeded {
 			continue
 		}
-		var ports [][]workflow.Item
-		if err := json.Unmarshal(run.Output, &ports); err != nil {
-			continue
+		if ran && run.NodeID == triggerNodeID {
+			return nil
 		}
-		items := make([]workflow.Item, 0, 4)
-		for _, port := range ports {
-			items = append(items, port...)
-		}
-		if len(items) > 0 {
-			return run.NodeID, items
+		ran = true
+		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+			return items
 		}
 	}
-	return "", nil
+	return nil
+}
+
+// nodeRunItems returns the items one node run put out, over all its ports, and
+// whether the record holds them.
+//
+// The run of a data table node keeps counts and row ids in place of the rows
+// (datastore.ProjectTrace). The rows are still in the execution's own output
+// when the node ended the workflow, which is where an answer needs them.
+func nodeRunItems(record execution.Record, run execution.NodeRun) (items []workflow.Item, stored bool) {
+	if len(run.Output) == 0 {
+		return nil, true
+	}
+	var ports [][]workflow.Item
+	if datastore.IsTraceSummary(run.Output) {
+		var outputs map[string]json.RawMessage
+		if err := json.Unmarshal(record.Output, &outputs); err != nil {
+			return nil, false
+		}
+		if err := json.Unmarshal(outputs[run.NodeID], &ports); err != nil {
+			return nil, false
+		}
+	} else if err := json.Unmarshal(run.Output, &ports); err != nil {
+		return nil, false
+	}
+	for _, port := range ports {
+		items = append(items, port...)
+	}
+	return items, true
 }
 
 func itemJSON(item workflow.Item) map[string]any {

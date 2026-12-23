@@ -19,9 +19,11 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/binary"
+	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -682,8 +684,8 @@ func TestAHostedChatAdvertisesOnlyWhatTheServerServes(t *testing.T) {
 // page and no password prompt for an address that has no page to protect.
 func TestAnEmbeddedChatAnswersItsMissingPageBeforeAuthenticating(t *testing.T) {
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
-		handler.WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
-			return webhook.ChatCaller{}, false
+		handler.WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool, error) {
+			return webhook.ChatCaller{}, false, nil
 		}))
 	})
 	for _, authentication := range []string{webhook.ChatAuthUser, "basicAuth"} {
@@ -761,12 +763,12 @@ func TestABasicAuthChatChallengesPerChat(t *testing.T) {
 // admitted user is named on the item.
 func TestAKilasFlowUserAuthChatAdmitsOnlyWhoTheSignInCheckAdmits(t *testing.T) {
 	var asked []string
-	identity := webhook.ChatIdentityFunc(func(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool) {
+	identity := webhook.ChatIdentityFunc(func(r *http.Request, tenantID, workflowID string) (webhook.ChatCaller, bool, error) {
 		asked = append(asked, tenantID+"/"+workflowID)
 		if r.Header.Get("X-Test-User") == "ada" {
-			return webhook.ChatCaller{UserID: "usr-ada", Email: "ada@example.test"}, true
+			return webhook.ChatCaller{UserID: "usr-ada", Email: "ada@example.test"}, true, nil
 		}
-		return webhook.ChatCaller{}, false
+		return webhook.ChatCaller{}, false, nil
 	})
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
 		handler.WithChatIdentity(identity).WithPublicURL("https://flows.example")
@@ -818,8 +820,8 @@ func TestAKilasFlowUserAuthChatAdmitsOnlyWhoTheSignInCheckAdmits(t *testing.T) {
 // authenticates, naming the chat's own modes.
 func TestRequireAuthCountsAChatsOwnModes(t *testing.T) {
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
-		handler.RequireAuthentication(true).WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
-			return webhook.ChatCaller{}, true
+		handler.RequireAuthentication(true).WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool, error) {
+			return webhook.ChatCaller{}, true, nil
 		}))
 	})
 	open := site.url(t, site.activate(t, chatDocument("Open", publicChat(nil, map[string]any{"authentication": "none"}), replyNode("reply", "hi"))))
@@ -1201,9 +1203,9 @@ func TestAChatWithoutAPublicURLTakesTheRequestsOwnOrigin(t *testing.T) {
 func TestTheOriginCheckHoldsEveryChatMessageAndNothingElse(t *testing.T) {
 	var asked int
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {
-		handler.WithPublicURL("https://flows.example").WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool) {
+		handler.WithPublicURL("https://flows.example").WithChatIdentity(webhook.ChatIdentityFunc(func(*http.Request, string, string) (webhook.ChatCaller, bool, error) {
 			asked++
-			return webhook.ChatCaller{UserID: "usr-ada"}, true
+			return webhook.ChatCaller{UserID: "usr-ada"}, true, nil
 		}))
 	})
 	list := map[string]any{"allowedOrigins": "https://shop.example"}
@@ -1477,7 +1479,7 @@ func TestAKilasFlowUserAuthChatAdmitsASessionAsComposedInProduction(t *testing.T
 	}
 	users := usersByEmail{}
 	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		Enabled: true, Sessions: issuer, Users: users, CookieName: auth.CookieName(false),
+		SignIn: signin.Fixed(config.AuthOn), Sessions: issuer, Users: users,
 	})
 	callers := middleware.NewChatCallers(sessions, nil, "", nil)
 	site := newChatSite(t, nil, webhook.Limits{}, func(handler *webhook.Handler) {

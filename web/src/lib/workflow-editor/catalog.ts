@@ -110,8 +110,12 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
 			entries.push(...modeVariants(definition, filter.providesKind));
 		}
 	}
+	const ranks = categoryRanks(definitions);
+	const rank = (entry: CatalogEntry) => ranks.get(entry.category) ?? LEADING_CATEGORY_OF.length;
 	return entries.sort(
 		(left, right) =>
+			Number(isPart(left)) - Number(isPart(right)) ||
+			rank(left) - rank(right) ||
 			left.category.localeCompare(right.category) ||
 			leads(right) - leads(left) ||
 			entryLabel(left).localeCompare(entryLabel(right))
@@ -177,6 +181,20 @@ export function roleLabel(name: string, kind: string, optionLabel: string): stri
 	}
 }
 
+/** The search box's hint for a slot, in the words the canvas has for it and never the port's own name. */
+export function kindSearchHint(kind: string): string {
+	switch (kind) {
+		case 'ai_languageModel':
+			return m.canvas_picker_search_models();
+		case 'ai_memory':
+			return m.canvas_picker_search_memory();
+		case 'ai_tool':
+			return m.canvas_picker_search_tools();
+		default:
+			return m.canvas_picker_search_placeholder();
+	}
+}
+
 /** What the picker prints for an entry: the role a variant plays, or the type's own name. */
 export function entryLabel(entry: CatalogEntry): string {
 	return entry.variant?.label ?? entry.displayName;
@@ -200,12 +218,48 @@ export function withVariant(node: Node, entry: CatalogEntry): Node {
  */
 export const MANUAL_TRIGGER_TYPE = 'kilasflow.manual';
 
-function leads(definition: Definition): number {
-	return definition.type === MANUAL_TRIGGER_TYPE ? 1 : 0;
-}
-
 /** The node that can call any service with an API: what to offer when a search finds nothing. */
 export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
+
+/** The steps most workflows are made of, most used first: they lead their category. */
+// Simple Memory leads the memories: it is the one that needs no account.
+const LEADING_TYPES = [HTTP_REQUEST_TYPE, 'kilasflow.if', 'kilasflow.set', 'kilasflow.jsCode', 'kilasflow.merge', 'kilasflow.agent', 'kilasflow.memoryBuffer'];
+
+function leads(definition: Definition): number {
+	if (definition.type === MANUAL_TRIGGER_TYPE) return LEADING_TYPES.length + 1;
+	const place = LEADING_TYPES.indexOf(definition.type);
+	return place < 0 ? 0 : LEADING_TYPES.length - place;
+}
+
+/**
+ * One step of each category a list opens with; the rest follow by name. By
+ * name alone it opened on AI, and HTTP Request, IF and Set stood below some
+ * sixty rows of chat models and tools. Told by a step and not by the
+ * category's name, which is in the reader's language.
+ */
+const LEADING_CATEGORY_OF = [HTTP_REQUEST_TYPE, 'kilasflow.switch', 'kilasflow.aggregate', 'kilasflow.agent'];
+
+function categoryRanks(entries: Definition[]): Map<string, number> {
+	const ranks = new Map<string, number>();
+	LEADING_CATEGORY_OF.forEach((type, place) => {
+		const category = entries.find((definition) => definition.type === type)?.category;
+		if (category !== undefined && !ranks.has(category)) ranks.set(category, place);
+	});
+	return ranks;
+}
+
+/**
+ * Whether a node is a part of another step rather than a step: a chat model, a
+ * memory or a tool goes into an agent's slot and no item passes through it.
+ * Parts have a group of their own, after the steps.
+ */
+export function isPart(definition: CatalogEntry): boolean {
+	// A type offered in the mode that fits a slot is a part in that mode.
+	if (definition.variant) return true;
+	if ((definition.group ?? []).includes('trigger')) return false;
+	const ports = [...(definition.inputs ?? []), ...(definition.outputs ?? [])];
+	return (definition.outputs ?? []).length > 0 && !ports.some((port) => port.kind === 'main');
+}
 
 /**
  * The entry a search with no result falls back to, or null when the list the
@@ -227,6 +281,10 @@ export function fallbackEntry(entries: CatalogEntry[]): CatalogEntry | null {
  * `date` find MySQL ("up-date-s rows") and `if` find Date & Time ("sh-if-ts"),
  * which buried the node that was asked for under nodes that only happen to
  * contain the letters.
+ *
+ * What a node *does* is searched after what it is called: one node that holds
+ * a service's twenty operations is found by any of them, and a query whose
+ * words are all there, but not side by side, still finds its node, last.
  */
 export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], query: string): Entry[] {
 	const needle = normalise(query);
@@ -235,7 +293,9 @@ export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], quer
 	for (const definition of entries) {
 		const score = matchRank(definition, needle);
 		if (score === null) continue;
-		scored.push({ definition, score });
+		// Of two that match alike, the step comes before the part: "http" is the
+		// HTTP Request, not the tool an agent calls it with.
+		scored.push({ definition, score: score + (isPart(definition) ? 0.5 : 0) });
 	}
 	scored.sort((left, right) => left.score - right.score);
 	return scored.map((entry) => entry.definition);
@@ -245,7 +305,9 @@ export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], quer
 function matchRank(definition: CatalogEntry, needle: string): number | null {
 	// A variant's label is its name and its role, so "tool" finds the store
 	// offered as one.
-	if (normalise(entryLabel(definition)).startsWith(needle)) return 0;
+	const label = normalise(entryLabel(definition));
+	if (label === needle) return -1;
+	if (label.startsWith(needle)) return 0;
 	if (startsWord(entryLabel(definition), needle)) return 1;
 	if (startsWord(definition.type, needle)) return 2;
 	if ((definition.codex?.aliases ?? []).some((alias) => startsWord(alias, needle))) return 2;
@@ -254,11 +316,25 @@ function matchRank(definition: CatalogEntry, needle: string): number | null {
 	// The codex sections name where a node is filed, and they are what a user
 	// browsing rather than searching is reading.
 	if (categories(definition).some((item) => startsWord(item, needle))) return 5;
+	if (operationLabels(definition).some((label) => startsWord(label, needle))) return 6;
+	const words = needle.split(' ');
+	if (words.length > 1) {
+		const said = [entryLabel(definition), definition.type, definition.description ?? '', definition.category, ...(definition.codex?.aliases ?? []), ...categories(definition), ...operationLabels(definition)];
+		if (words.every((word) => said.some((text) => startsWord(text, word)))) return 7;
+	}
 	return null;
 }
 
+/** The parameter a node with several operations chooses between them with. */
+const OPERATION_PARAMETER = 'operation';
+
+/** The operations a node offers, by the label its own form shows. */
+function operationLabels(definition: CatalogEntry): string[] {
+	return (definition.parameters ?? []).filter((entry) => entry.key === OPERATION_PARAMETER).flatMap((entry) => (entry.options ?? []).map((option) => option.label ?? ''));
+}
+
 /**
- * The alias a query found a node by, or null when the node's own name already
+ * The alias or the operation a query found a node by, or null when the node's own name already
  * says why it is in the list. The picker prints it on the row: someone who
  * typed "edit fields" and was shown "Set" should be told they are the same
  * node.
@@ -266,7 +342,12 @@ function matchRank(definition: CatalogEntry, needle: string): number | null {
 export function matchedAlias(definition: CatalogEntry, query: string): string | null {
 	const needle = normalise(query);
 	if (needle === '' || startsWord(entryLabel(definition), needle)) return null;
-	return (definition.codex?.aliases ?? []).find((alias) => startsWord(alias, needle)) ?? null;
+	const alias = (definition.codex?.aliases ?? []).find((entry) => startsWord(entry, needle));
+	if (alias) return alias;
+	// The description is on the row, so an operation is named only when nothing
+	// the row already prints says why the node is here.
+	if (startsWord(definition.description ?? '', needle) || startsWord(definition.category, needle)) return null;
+	return operationLabels(definition).find((label) => startsWord(label, needle)) ?? null;
 }
 
 function normalise(text: string): string {

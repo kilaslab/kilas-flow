@@ -16,7 +16,10 @@ Your API key belongs to the server half only. The browser half gets a
 short-lived session token instead. The package has no runtime dependencies and
 is ESM only. Its types are generated from the server's own OpenAPI document. The
 [Host SDK reference](/reference/sdk/) lists every method and type.
-package.
+
+On React, Vue 3 or Svelte 5, the [component
+packages](/guides/embedding/#react-vue-and-svelte-components) wrap the page half and
+renew the token for you.
 
 ## Install
 
@@ -96,6 +99,19 @@ new credential, 403 means this credential may not, and no retry changes
 either. The writes that accept an idempotency key take it as an option:
 `client.runWorkflow(id, input, { idempotencyKey })`.
 [Idempotency](/guides/idempotency/) explains when you want one.
+
+### Which method for which job
+
+| Job | Methods | Guide |
+| --- | --- | --- |
+| Open the editor, a table or a folder in a page | `createEmbedSession` | [Embed sessions](/guides/embed-sessions/) |
+| Start workflows when something happens in your product | `publishEvent`, `listEventSubscriptions` | [Trigger workflows from your app](/guides/trigger-workflows/) |
+| Give your own AI agent workflows as tools | `listTools`, `callTool` | [Workflows as tools](/guides/agent-tools/) |
+| Run one workflow and read the result | `runWorkflow`, `getExecution`, `iterateExecutions` | [Get notified of results](/guides/get-notified/) |
+| Label your customers' workflows and list them by label | `setWorkflowMetadata`, `listWorkflows` | [Host metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow) |
+| Read and write data tables | `listDatastoreRows`, `upsertDatastoreRow`, `importDatastoreRows`, `uploadDatastoreFile` | [Data tables](/guides/data-tables/) |
+| Bill a customer for what ran | `getUsage`, `getTenantUsage` | [Integration playbook](/guides/saas-playbook/#11-watch-it-in-production) |
+| Create a customer and set their limits | `createTenant`, `createTenantApiKey`, `updateTenant` | [Tenants](/operate/tenants/) |
 
 ## The browser half: mount, handshake, refresh
 
@@ -181,15 +197,16 @@ stop then.
 ## Datastores: the embed half
 
 A datastore-scoped embed session (`createEmbedSession({ datastoreId,
-scopes: ["datastore:read"] })`) may read its own datastore's definition,
-rows and single rows. With `datastore:write` it may also insert, upsert,
-increment, update and delete rows. That is exactly what the server's scope
-gate allows and no more: the listing of every datastore is denied to a
-session (it names sibling tables), schema work (columns, clear, rename,
-drop) is denied, and another datastore's id reads as `404` so ids cannot be
-probed. The [generated permit table](/reference/api/datastores/) states the
-same verdicts per operation. The SDK's embed half and that table cannot
-disagree, because both are generated from the surfaces that implement them.
+scopes: ["datastore:read"] })`) may read its own datastore's definition and
+rows, count them, export them as CSV and download the files in file cells. With
+`datastore:write` it may also insert, upsert, increment, update, delete and
+import rows, and upload or clear a file. Nothing else: the listing of every
+datastore is denied to a session (it names sibling tables), schema work
+(columns, clear, rename, drop) is denied, and another datastore's id reads as
+`404` so ids cannot be probed. [Datastore
+sessions](/guides/embed-sessions/#datastore-sessions) has the full list, and
+`mountDatastore` shows the table [as a
+grid](/guides/embedding/#the-embedded-data-table-grid).
 
 ## What the SDK does not do
 
@@ -201,8 +218,10 @@ disagree, because both are generated from the surfaces that implement them.
   new client, move work to it.
 - **No OAuth popup handling.** Google Connect is a browser flow the SDK
   deliberately leaves to the editor.
-- **One operation has no method**: `start-credential-oauth`, which is bound
-  to a browser nonce cookie and not callable from a backend.
+- **A few operations have no method**, because only a browser can use them:
+  `start-credential-oauth` is bound to a nonce cookie,
+  `reply-to-execution-chat` to a member's session, and `get-setup` and
+  `create-owner` are the page a new server opens with.
 
 The [examples in the SDK directory](https://github.com/kilaslab/kilas-flow/tree/main/sdk/examples)
 are complete runnable hosts: `host-page` is the minimal loop, and

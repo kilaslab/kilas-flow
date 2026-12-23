@@ -95,8 +95,9 @@ export KILASFLOW_WEB_PORT
 dev: ## Run backend and frontend with hot reload
 	@echo "Go   -> http://127.0.0.1:8080"
 	@echo "Vite -> http://127.0.0.1:$(KILASFLOW_WEB_PORT)   <- open this one"
+	@echo "A new database asks for an owner account first: open the setup link below."
 	@trap 'kill 0' INT TERM EXIT; \
-		$(MAKE) dev-api & api_pid=$$!; \
+		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) $(MAKE) dev-api & api_pid=$$!; \
 		$(MAKE) dev-web & web_pid=$$!; \
 		while kill -0 "$$api_pid" 2>/dev/null && kill -0 "$$web_pid" 2>/dev/null; do sleep 1; done; \
 		exit 1
@@ -501,8 +502,8 @@ generate-skills-command-reference-check: ## Fail if the router skill's command r
 	$(GO) run ./scripts/skills-command-reference --check
 
 # The docs state facts about the product that a person cannot keep right by hand:
-# how many node types a default install serves (concepts/node-registry.md and
-# start/what-kilasflow-is.md), what each exit code means (reference/cli.md),
+# how many node types a default install serves (concepts/node-registry.md),
+# what each exit code means (reference/cli.md),
 # how many credential types ship (concepts/credentials.md) and how many
 # operations the HTTP API serves (reference/api-contract.md, counted from the
 # handler registrations the OpenAPI document is generated from). Each is written
@@ -572,6 +573,14 @@ lint-go: ## Run golangci-lint over the Go code (needs golangci-lint v2.14.0)
 .PHONY: vulncheck
 vulncheck: ## Report reachable known vulnerabilities in the Go code (needs govulncheck v1.11.0)
 	govulncheck ./...
+
+# People develop KilasFlow on macOS and Windows, and every other check runs on
+# Linux: a file for the other systems that no longer fits the one beside it fails
+# nowhere else.
+.PHONY: build-elsewhere
+build-elsewhere: ## Compile the binary for macOS and Windows
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -o /dev/null ./cmd/$(APP_NAME)
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -o /dev/null ./cmd/$(APP_NAME)
 
 .PHONY: tidy
 tidy: ## Tidy go.mod
@@ -727,6 +736,10 @@ smoke-dev: ## Prove the Vite development proxy against a temporary Go server
 smoke-docker: ## Prove the non-root Docker image against a persisted SQLite bind mount
 	sh scripts/smoke-docker.sh
 
+.PHONY: smoke-quickstart-docker
+smoke-quickstart-docker: ## Run the embed quickstart's Docker commands against the image (needs `make docker`)
+	node scripts/smoke-quickstart-docker.mjs
+
 # The same assertions against what was actually published. A locally built image
 # cannot prove the part that only exists in a registry: that pulling one tag on
 # this machine resolves through the manifest list to an image this architecture
@@ -861,6 +874,33 @@ compare: ## Measure KilasFlow and n8n side by side (needs Docker; see e2e/compar
 	docker build -t kilasflow:local .
 	$(GO) build -o $(BIN_DIR)/kilasflow-compare ./e2e/compare
 	taskset -c 3 $(BIN_DIR)/kilasflow-compare $(COMPARE_ARGS)
+
+# Upgrades, failures and long load (e2e/resilience). The upgrade starts from
+# the last release, whose binary is taken out of its published image.
+RESILIENCE_OLD_IMAGE ?= $(IMAGE):v0.1.0
+RESILIENCE_OLD       ?= $(BIN_DIR)/kilasflow-0.1.0
+RESILIENCE_ARGS      ?=
+$(BIN_DIR)/kilasflow-0.1.0:
+	mkdir -p $(BIN_DIR)
+	container=$$(docker create $(RESILIENCE_OLD_IMAGE)) && docker cp "$$container:/app/kilasflow" $@; \
+		status=$$?; docker rm "$$container" >/dev/null; exit $$status
+
+.PHONY: resilience-build
+resilience-build:
+	CGO_ENABLED=0 $(GO) build -o $(BIN_DIR)/kilasflow-resilience ./cmd/kilasflow
+	$(GO) build -o $(BIN_DIR)/resilience ./e2e/resilience
+
+.PHONY: resilience-upgrade
+resilience-upgrade: resilience-build $(RESILIENCE_OLD) ## Upgrade a filled 0.1.0 installation to this checkout (see e2e/resilience/README.md)
+	$(BIN_DIR)/resilience upgrade -old $(RESILIENCE_OLD) -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
+
+.PHONY: resilience-faults
+resilience-faults: resilience-build ## Kill processes and databases mid-work, fill the disk, move the clock
+	$(BIN_DIR)/resilience faults -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
+
+.PHONY: resilience-soak
+resilience-soak: resilience-build ## Hours of mixed load, watching for leaks
+	$(BIN_DIR)/resilience soak -bin $(BIN_DIR)/kilasflow-resilience $(RESILIENCE_ARGS)
 
 # The epic acceptance capstone (FEAT-5fhj6p): the four proofs of EPIC-m42s3g
 # against a docker IMAGE, the real Telegram Bot API, a real WAHA server and the

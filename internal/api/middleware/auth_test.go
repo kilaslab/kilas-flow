@@ -9,13 +9,17 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 )
 
 // accounts is the account store a test can change between requests.
@@ -99,7 +103,7 @@ func sessionRequest(handler http.Handler, cookie *http.Cookie) *httptest.Respons
 // prefix, with both stores pointed at the same place.
 func gateOptions(issuer *auth.Issuer, lookup UserLookup) AuthOptions {
 	return AuthOptions{
-		Enabled: true, Sessions: issuer, Users: lookup, APIPrefix: "/api/v1",
+		SignIn: signin.Fixed(config.AuthOn), Sessions: issuer, Users: lookup, APIPrefix: "/api/v1",
 	}
 }
 
@@ -344,8 +348,8 @@ func TestADisabledGateAdmitsRequestsWithoutReadingAnyAccount(t *testing.T) {
 	lookup := &accounts{user: user}
 
 	for name, opts := range map[string]AuthOptions{
-		"with an account store": {Enabled: false, APIPrefix: "/api/v1", Users: lookup},
-		"with no account store": {Enabled: false, APIPrefix: "/api/v1"},
+		"with an account store": {SignIn: signin.Fixed(config.AuthOff), APIPrefix: "/api/v1", Users: lookup},
+		"with no account store": {SignIn: signin.Fixed(config.AuthOff), APIPrefix: "/api/v1"},
 	} {
 		handler, seen := gated(opts)
 		recorder := sessionRequest(handler, sessionCookie(t, issuer, user))
@@ -432,5 +436,48 @@ func TestAnAPIKeyNeverWidensIntoASession(t *testing.T) {
 	// never touches the user lookup, so a key cannot be used to probe it.
 	if lookup.calls != 0 {
 		t.Errorf("the user lookup was called %d times for an API-key request, want 0", lookup.calls)
+	}
+}
+
+// A database that is away judged nothing. A 401 would have a host drop a key
+// that is fine and a browser sign its user out, so the gate says it could not
+// check, admits nobody, and checks again on the next request.
+func TestACredentialThatCouldNotBeCheckedIsNeitherAdmittedNorRefused(t *testing.T) {
+	t.Parallel()
+
+	away := fmt.Errorf("read: %w: %w", repository.ErrUnavailable, errors.New("connection refused"))
+	user := account()
+	issuer := middlewareIssuer(t)
+	lookup := &accounts{user: user, err: away}
+	store := &keys{key: repository.APIKey{ID: "key-1", TenantID: "tenant-a"}, err: away}
+	opts := gateOptions(issuer, lookup)
+	opts.Keys = store
+	handler, seen := gated(opts)
+	cookie := sessionCookie(t, issuer, user)
+
+	for name, recorder := range map[string]*httptest.ResponseRecorder{
+		"an API key": keyRequest(handler, "kfa1_aa_bb", nil),
+		"a session":  sessionRequest(handler, cookie),
+	} {
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s with the database away = %d, want 503", name, recorder.Code)
+		}
+		if recorder.Header().Get("Retry-After") == "" {
+			t.Errorf("%s was not told when to try again", name)
+		}
+		if body := recorder.Body.String(); strings.Contains(body, "connection refused") {
+			t.Errorf("%s was told what failed inside: %s", name, body)
+		}
+	}
+	if seen.found {
+		t.Errorf("a credential nobody checked reached the handler as %#v", seen.principal)
+	}
+
+	lookup.err, store.err = nil, nil
+	if recorder := keyRequest(handler, "kfa1_aa_bb", nil); recorder.Code != http.StatusOK {
+		t.Errorf("the key after the database is back = %d, want 200", recorder.Code)
+	}
+	if recorder := sessionRequest(handler, cookie); recorder.Code != http.StatusOK {
+		t.Errorf("the session after the database is back = %d, want 200", recorder.Code)
 	}
 }

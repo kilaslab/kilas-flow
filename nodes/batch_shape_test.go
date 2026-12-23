@@ -35,6 +35,7 @@ var batchShapedNodes = map[string]string{
 	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
 	nodes.MemoryManagerNodeType:      "reads or edits one conversation once per batch",
 	nodes.RespondToChatNodeType:      "sends one chat message per batch, from the first item",
+	nodes.WaitNodeType:               "waits once for the whole batch",
 }
 
 // perItemNodes are the native nodes an item is the unit of work for: one item
@@ -46,13 +47,13 @@ var perItemNodes = map[string]bool{
 	"kilasflow.if": true, nodes.MySQLNodeType: true, nodes.NoOpNodeType: true, nodes.PostgresNodeType: true,
 	"kilasflow.set": true, nodes.SplitOutNodeType: true, nodes.SQLiteNodeType: true, nodes.StopAndErrorNodeType: true,
 	"kilasflow.switch": true, nodes.VectorStorePGVectorNodeType: true, nodes.VectorStorePineconeNodeType: true,
-	nodes.VectorStoreQdrantNodeType: true, nodes.VectorStoreSupabaseNodeType: true, nodes.WaitNodeType: true,
+	nodes.VectorStoreQdrantNodeType: true, nodes.VectorStoreSupabaseNodeType: true,
 	nodes.AgentNodeType: true, nodes.ChainNodeType: true, nodes.DocumentLoaderNodeType: true,
 	nodes.OpenAIAppNodeType: true, nodes.GoogleGeminiAppNodeType: true,
 	nodes.InformationExtractorNodeType: true, nodes.TextClassifierNodeType: true,
 	nodes.ChainRetrievalQaNodeType: true, nodes.SentimentAnalysisNodeType: true,
 	nodes.EmailSendNodeType: true, nodes.RssFeedReadNodeType: true, nodes.RenameKeysNodeType: true,
-	nodes.CryptoNodeType: true, nodes.XMLNodeType: true, nodes.MarkdownNodeType: true, nodes.CompressionNodeType: true,
+	nodes.CryptoNodeType: true, nodes.JWTNodeType: true, nodes.XMLNodeType: true, nodes.MarkdownNodeType: true, nodes.CompressionNodeType: true,
 	nodes.EditImageNodeType:   true,
 	nodes.CodingAgentNodeType: true,
 	nodes.RedisNodeType:       true,

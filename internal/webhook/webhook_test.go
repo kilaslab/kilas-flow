@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -48,6 +49,7 @@ type harness struct {
 	// executors are the node executors the engine runs, for a test that
 	// builds a second worker over the same catalog.
 	executors *engine.Registry
+	tables    *datastore.Engine
 }
 
 // recordingRunner remembers what a delivery queued.
@@ -64,9 +66,23 @@ type recordingRunner struct {
 	panics any
 	// fails, when set, makes the next delivery fail to queue with it.
 	fails error
+	// failsAfter, when set, makes the next delivery queue and answer with it
+	// all the same, as when the connection breaks after the write.
+	failsAfter error
+	// before, when set, runs once a delivery is claimed and before its run is
+	// queued: what other requests do in between.
+	before func()
 }
 
 func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
+		return execution.Record{}, err
+	}
+	return runner.QueueWebhookClaimed(ctx, executionID, repository.QueuedClaim{}, binding, payload)
+}
+
+func (runner *recordingRunner) QueueWebhookClaimed(ctx context.Context, executionID string, claim repository.QueuedClaim, binding repository.WebhookBinding, payload json.RawMessage) (execution.Record, error) {
 	if runner.panics != nil {
 		value := runner.panics
 		runner.panics = nil
@@ -77,11 +93,19 @@ func (runner *recordingRunner) QueueWebhook(ctx context.Context, binding reposit
 		runner.fails = nil
 		return execution.Record{}, err
 	}
-	record, err := runner.Service.QueueWebhook(ctx, binding, payload)
+	if before := runner.before; before != nil {
+		runner.before = nil
+		before()
+	}
+	record, err := runner.Service.QueueWebhookClaimed(ctx, executionID, claim, binding, payload)
 	if err == nil {
 		runner.mu.Lock()
 		runner.queued = append(runner.queued, record.ID)
 		runner.mu.Unlock()
+	}
+	if err == nil && runner.failsAfter != nil {
+		record, err = execution.Record{}, runner.failsAfter
+		runner.failsAfter = nil
 	}
 	return record, err
 }
@@ -177,7 +201,11 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 	executors := engine.NewRegistry()
 	policy := safehttp.DefaultPolicy()
 	policy.AllowPrivateNetworks = true
-	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
+	tables, err := datastore.NewEngine(db, "")
+	if err != nil {
+		t.Fatalf("NewEngine() error = %v", err)
+	}
+	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil, nodes.WithDatastoreEngine(tables)); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
 
@@ -233,6 +261,7 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 		db:          db,
 		broker:      broker,
 		executors:   executors,
+		tables:      tables,
 	}
 }
 

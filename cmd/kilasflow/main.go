@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -53,15 +54,18 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/outbound"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/ratelimit"
+	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/runcode"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/tenantlimits"
 	"github.com/kilaslab/kilas-flow/internal/tenantpurge"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
+	"github.com/kilaslab/kilas-flow/internal/tools"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -143,6 +147,10 @@ func run(args []string) error {
 	roleOverride := flag.String("role", "", "process role: api, worker, or both (default both)")
 	reseal := flag.Bool("reseal-credentials", false,
 		"seal every stored credential and webhook lifecycle state again under the primary encryption key, then exit (see the key rotation guide)")
+	createOwner := flag.String("create-owner", "",
+		"create the owner account with this email address, for a server without a browser, then exit; the password is read from standard input")
+	resetPassword := flag.String("reset-password", "",
+		"give the account with this email address a new password, read from standard input, then exit; it signs that account out everywhere")
 	_ = flag.CommandLine.Parse(args)
 
 	// A leftover argument is a mistake, and answering it by starting a server is
@@ -161,11 +169,20 @@ func run(args []string) error {
 	// path somebody typed, on the other hand, is either there or a mistake
 	// worth stopping for. Telling the two apart is what flag.Visit is for.
 	configNamed := false
+	var emptyAddress error
 	flag.Visit(func(visited *flag.Flag) {
-		if visited.Name == "config" {
+		switch {
+		case visited.Name == "config":
 			configNamed = true
+		// An address that came out empty, from a variable nobody set, must not
+		// start a server in place of the command that was asked for.
+		case (visited.Name == "create-owner" || visited.Name == "reset-password") && visited.Value.String() == "":
+			emptyAddress = fmt.Errorf("-%s needs an email address", visited.Name)
 		}
 	})
+	if emptyAddress != nil {
+		return emptyAddress
+	}
 
 	if *showVersion {
 		fmt.Println(version)
@@ -219,6 +236,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	var configurationChanges freshcache.Changes
+	if err := repository.WatchConfiguration(db.DB, configurationChanges.Changed); err != nil {
+		return fmt.Errorf("watch the configuration: %w", err)
+	}
 	defer func() {
 		if err := db.Close(); err != nil {
 			log.Error("closing database", "error", err)
@@ -227,10 +248,15 @@ func run(args []string) error {
 	if err := database.Migrate(db, log); err != nil {
 		return err
 	}
-	// A maintenance pass, not a server: it needs the schema and the keys and
-	// nothing else, so it runs before anything starts listening or polling.
-	if *reseal {
+	// Maintenance passes, not servers: they need the schema and the keys and
+	// nothing else, so they run before anything starts listening or polling.
+	switch {
+	case *reseal:
 		return resealCredentials(ctx, cfg, db, log)
+	case *createOwner != "":
+		return createOwnerAccount(ctx, cfg.Auth, repository.NewAuthStore(db.DB), *createOwner, os.Stdin, os.Stdout)
+	case *resetPassword != "":
+		return resetAccountPassword(ctx, repository.NewAuthStore(db.DB), *resetPassword, os.Stdin, os.Stdout)
 	}
 	// The row store behind data tables and the datastore node. Built here
 	// because this is the only place holding the database handle and the
@@ -316,6 +342,12 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// Connections the database nodes keep between runs. Closed when run()
+	// returns, after the executions using them have drained.
+	sqlGuard.Pool = sqlnode.NewPool(cfg.SQL.PoolConnections, cfg.SQL.PoolIdleTime)
+	defer sqlGuard.Pool.Close()
+	redisPool := redisclient.NewPool(cfg.SQL.PoolConnections, cfg.SQL.PoolIdleTime)
+	defer redisPool.Close()
 	// The Go toolchain is not in the distroless image, so a default install
 	// cannot compile a Code node. That is reported through the node catalogue,
 	// with what the operator must provide, rather than discovered when a
@@ -337,7 +369,7 @@ func run(args []string) error {
 	defer closeJavaScript()
 	// Off by default. Where it is on, its runs end with the executions they
 	// belong to, which have drained when run() returns.
-	agents, err := setupCodingAgents(cfg, *configPath, role, log)
+	agents, err := setupCodingAgents(cfg, *configPath, role, peopleOf(repository.NewAuthStore(db.DB).ListUsers), log)
 	if err != nil {
 		return err
 	}
@@ -354,6 +386,7 @@ func run(args []string) error {
 		nodes.WithNodeCatalog(nodeRegistry),
 		nodes.WithFilesRoot(cfg.Files.Root, cfg.Binary.MaxBytes),
 		nodes.WithCodingAgents(agents.Runner),
+		nodes.WithRedisPool(redisPool),
 		javaScript); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
 	}
@@ -552,10 +585,10 @@ func run(args []string) error {
 	// That holds only when no manager is configured: a manager that is named
 	// but unreachable refuses startup, because a transient network error
 	// silently disabling every credential is worse than not starting.
-	var oauthSigningKey []byte
+	var oauthSigningKey, derivedSessionKey []byte
 	var credentialStore *repository.GORMCredentialStore
 	var credentialCipher *credentials.Cipher
-	cipher, oauthKey, keyErr := loadCredentialKeys(ctx, cfg, log)
+	keys, keyErr := loadCredentialKeys(ctx, cfg, log)
 	switch {
 	case errors.Is(keyErr, credentials.ErrNoKey):
 		log.Warn("credential encryption key is not set; credential storage is disabled",
@@ -564,9 +597,9 @@ func run(args []string) error {
 	case keyErr != nil:
 		return fmt.Errorf("credential encryption key: %w", keyErr)
 	default:
-		oauthSigningKey = oauthKey
-		credentialStore = repository.NewCredentialStore(db.DB, cipher)
-		credentialCipher = cipher
+		oauthSigningKey, derivedSessionKey = keys.oauthState, keys.sessions
+		credentialStore = repository.NewCredentialStore(db.DB, keys.cipher)
+		credentialCipher = keys.cipher
 	}
 	oauthHTTP := safehttp.NewClient(outboundPolicy(cfg.Outbound))
 	credentialsRepo := repository.NewRefreshingCredentialStore(
@@ -597,34 +630,26 @@ func run(args []string) error {
 			"variable", cfg.Embed.SigningKeyEnv)
 	}
 
-	// Identity is opt-in like embedding, and for a sharper reason: turning it on
-	// against an installation with no accounts and no keys would answer every
-	// request with 401, so a missing signing key refuses to start rather than
-	// producing a server nobody can reach.
+	// Whether this server asks for a sign-in is asked of signIn wherever it
+	// matters, and never of the configuration: with auth.enabled on auto it
+	// changes while the server runs, when the owner account is created.
 	authStore := repository.NewAuthStore(db.DB)
-	var authIssuer *auth.Issuer
-	signingKey, signingErr := signingKeyFromEnvironment(cfg.Auth.SigningKeyEnv, log)
-	switch {
-	case signingErr == nil:
-		issuer, issuerErr := auth.NewIssuer(signingKey, cfg.Auth.SessionTTL, nil)
-		if issuerErr != nil {
-			return fmt.Errorf("configure authentication: %w", issuerErr)
-		}
-		authIssuer = issuer
-	case !errors.Is(signingErr, credentials.ErrNoKey):
-		return fmt.Errorf("auth signing key: %w", signingErr)
-	case cfg.Auth.Enabled:
-		return fmt.Errorf(
-			"auth.enabled is set but %s holds no signing key: every request would be refused",
-			cfg.Auth.SigningKeyEnv)
+	sessionKey, err := sessionSigningKey(ctx, cfg.Auth, derivedSessionKey, authStore, log)
+	if err != nil {
+		return fmt.Errorf("auth signing key: %w", err)
 	}
-
+	authIssuer, err := auth.NewIssuer(sessionKey, cfg.Auth.SessionTTL, nil)
+	if err != nil {
+		return fmt.Errorf("configure authentication: %w", err)
+	}
 	if err := bootstrapIdentity(ctx, cfg.Auth, authStore, log); err != nil {
 		return err
 	}
-	if !cfg.Auth.Enabled {
-		log.Warn("the API is unauthenticated: anyone who can reach this port owns the installation",
-			"enable_with", "KILASFLOW_AUTH_ENABLED=true")
+	signIn := signin.New(cfg.Auth.Enabled, authStore)
+	if role.runsAPI() {
+		if err := announceSignIn(ctx, cfg, signIn, authStore, os.Stdout, log); err != nil {
+			return err
+		}
 	}
 
 	executions := repository.NewExecutionStore(db.DB)
@@ -652,11 +677,13 @@ func run(args []string) error {
 		WithSchedules(
 			scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone),
 			scheduler.Next).
-		WithPolls(nodes.ExtractPolls).
+		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
 		WithHostEvents(hostevents.Extract(nodeRegistry)).
+		// The tools a workflow publishes to the host's own agent, likewise.
+		WithTools(nodes.ExtractTools).
 		WithRetention(repository.RetentionPolicy{
 			MaxAge:      cfg.History.Retention,
 			MaxVersions: cfg.History.MaxVersions,
@@ -745,56 +772,8 @@ func run(args []string) error {
 	// Registered here because this is the only place holding the loader
 	// registry and the row store together; the node names the loaders and
 	// never reaches storage itself.
-	if err := optionLoader.RegisterInternal(loadoptions.DatastoreListLoader, loadoptions.Datastores(
-		func(ctx context.Context, tenantID string) ([]loadoptions.DatastoreOption, error) {
-			definitions, err := datastoreEngine.ListDatastores(ctx, tenantID)
-			if err != nil {
-				return nil, err
-			}
-			listed := make([]loadoptions.DatastoreOption, 0, len(definitions))
-			for _, candidate := range definitions {
-				listed = append(listed, loadoptions.DatastoreOption{ID: candidate.ID, Name: candidate.Name})
-			}
-			return listed, nil
-		})); err != nil {
-		return fmt.Errorf("register the datastore option loader: %w", err)
-	}
-	if err := optionLoader.RegisterSchema(loadoptions.DatastoreMappingColumnsLoader, loadoptions.DatastoreColumns(
-		func(ctx context.Context, tenantID, ref string) ([]loadoptions.DatastoreColumn, error) {
-			definition, err := datastoreEngine.GetDatastore(ctx, tenantID, ref)
-			if err != nil {
-				if !datastore.IsUnknown(err) {
-					return nil, err
-				}
-				// Not an id, so a name the operator typed: resolved by the
-				// one rule a run resolves it by, so the mapper never offers
-				// the columns of a table a shared name does not pick out.
-				definitions, listErr := datastoreEngine.ListDatastores(ctx, tenantID)
-				if listErr != nil {
-					return nil, listErr
-				}
-				id, resolveErr := datastore.ResolveByName(definitions, ref)
-				if resolveErr != nil {
-					return nil, resolveErr
-				}
-				for index := range definitions {
-					if definitions[index].ID == id {
-						definition = &definitions[index]
-					}
-				}
-			}
-			columns := make([]loadoptions.DatastoreColumn, 0, len(definition.Columns))
-			for _, column := range definition.Columns {
-				columns = append(columns, loadoptions.DatastoreColumn{
-					Name: column.Name, Type: string(column.Type), Options: column.Options,
-					// Uploaded, never mapped: the engine refuses a row
-					// write that names a file column.
-					ReadOnly: column.Type == datastore.ColumnFile,
-				})
-			}
-			return columns, nil
-		})); err != nil {
-		return fmt.Errorf("register the datastore schema loader: %w", err)
+	if err := loadoptions.RegisterDatastores(optionLoader, datastoreEngine); err != nil {
+		return fmt.Errorf("register the data table loaders: %w", err)
 	}
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
@@ -1003,6 +982,7 @@ func run(args []string) error {
 	// through, so an event lands in the durable queue exactly the way a
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
+	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
 	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
@@ -1022,6 +1002,7 @@ func run(args []string) error {
 	// returning visitor's conversation from, and who it admits when only
 	// KilasFlow users may chat.
 	wireChat(webhookHandler, cfg, chatWiring{
+		signIn: signIn,
 		memory: agentMemory.store, sqlGuard: sqlGuard, credentials: credentialsRepo,
 		authStore: authStore, authIssuer: authIssuer, embedIssuer: embedIssuer, workflows: workflows,
 	})
@@ -1065,6 +1046,26 @@ func run(args []string) error {
 	workerCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopWorkers()
 	workersDrained := closedDrain()
+	if role.runsWorkers() && role.runsAPI() && cfg.Execution.FastConcurrency > 0 {
+		// Before the listener opens, so a fast endpoint is never queued
+		// because it was called early.
+		if err := runtime.EnableFast(engine.FastOptions{
+			Concurrency:       cfg.Execution.FastConcurrency,
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 0),
+			Changes:           &configurationChanges,
+		}); err != nil {
+			return fmt.Errorf("enable fast endpoints: %w", err)
+		}
+	}
+	if role.runsWorkers() && role.runsAPI() {
+		if err := runtime.EnableInline(engine.InlineOptions{
+			Concurrency:       cfg.Execution.MaxConcurrent,
+			TenantConcurrency: tenantlimits.Concurrency(tenantSettings, log, 1),
+			Changes:           &configurationChanges,
+		}); err != nil {
+			return fmt.Errorf("enable inline runs: %w", err)
+		}
+	}
 	if role.runsWorkers() {
 		if err := runtime.Start(workerCtx, cfg.Execution.MaxConcurrent); err != nil {
 			return fmt.Errorf("start execution runtime: %w", err)
@@ -1148,8 +1149,9 @@ func run(args []string) error {
 					Execution:   engine.ExecutionContext{TenantID: tenantID},
 				}
 			},
-			WorkerID: resolveWorkerID(*workerIDOverride),
-			Logger:   log,
+			WorkerID:        resolveWorkerID(*workerIDOverride),
+			Logger:          log,
+			DefaultTimezone: cfg.Execution.DefaultTimezone,
 		})
 		if pollErr != nil {
 			return fmt.Errorf("configure poller: %w", pollErr)
@@ -1238,7 +1240,7 @@ func run(args []string) error {
 		Usage:            repository.NewUsageStore(db.DB),
 		NotificationLog:  outbox,
 		Webhook:          webhookHandler,
-		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).WithLogger(log).
+		Endpoints: endpoints.NewRouter(workflows, webhookHandler, webhook.ApplyCORS).Following(&configurationChanges).WithLogger(log).
 			WithPublicDocs(endpointdocs.PublicDocs{Cache: tenantSettings}),
 		Credentials:  credentialsRepo,
 		OptionLoader: optionLoader,
@@ -1248,7 +1250,9 @@ func run(args []string) error {
 		TriggerCoordinator:  triggerCoordinator,
 		Events:              eventBroker,
 		EmbedIssuer:         embedIssuer,
-		Tenants:             handlers.NewPrincipalTenants(fallbackTenant(cfg.Auth)),
+		Tenants:             handlers.NewSignInTenants(signIn),
+		SignIn:              signIn,
+		Owners:              authStore,
 		AuthStore:           authStore,
 		AuthIssuer:          authIssuer,
 		ExecutionController: runtime,
@@ -1264,6 +1268,7 @@ func run(args []string) error {
 		Idempotency:     idempotencyService,
 		TenantPurger:    tenantPurger,
 		HostEvents:      hostEventService,
+		Tools:           toolService,
 		RateLimiter:     rateLimiter,
 		TenantSettings:  tenantSettings,
 		Version:         version,
@@ -1385,6 +1390,7 @@ func startWebhookHandler(
 
 // chatWiring is what a public Chat Trigger's boundary is composed from.
 type chatWiring struct {
+	signIn      *signin.Gate
 	memory      ai.Memory
 	sqlGuard    sqlnode.Guard
 	credentials engine.CredentialStore
@@ -1411,10 +1417,10 @@ func wireChat(handler *webhook.Handler, cfg config.Config, wiring chatWiring) {
 			return engine.NewTenantCredentials(wiring.credentials, tenant)
 		}))
 	sessions := middleware.NewSessionGate(middleware.AuthOptions{
-		Enabled:    cfg.Auth.Enabled,
-		Sessions:   wiring.authIssuer,
-		Users:      wiring.authStore,
-		CookieName: auth.CookieName(!cfg.Auth.CookieInsecure),
+		SignIn:   wiring.signIn,
+		Sessions: wiring.authIssuer,
+		Users:    wiring.authStore,
+		Cookies:  auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL},
 	})
 	// A nil issuer must reach the check as a nil interface, not a typed nil:
 	// see the same care in api.NewServer.
@@ -1620,7 +1626,7 @@ func startExecutionPruner(
 				return
 			case <-ticker.C:
 				pruned, err := store.PruneExpired(ctx, repository.ExecutionRetention{MaxAge: cfg.Retention}, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, for the same reason the history
 					// sweep is: failing to prune costs disk, while stopping the
 					// server over it costs the customer their automation.
@@ -1671,7 +1677,7 @@ func startUnsavedExecutionSweeper(
 				return
 			case <-ticker.C:
 				discarded, err := store.DiscardUnsaved(ctx, time.Now(), 0, discard)
-				if err != nil {
+				if err != nil && ctx.Err() == nil {
 					// Logged rather than fatal, as the retention sweep is: a run
 					// that outlives its grace period costs disk, not correctness.
 					log.Error("discarding executions that are not kept", "error", err)
@@ -1768,85 +1774,6 @@ func notificationsSigningKey(cfg config.Notifications, log *slog.Logger) []byte 
 			"variable", cfg.SigningKeyEnv)
 	}
 	return []byte(value)
-}
-
-// fallbackTenant is the tenant a request with no principal resolves to.
-//
-// With authentication on it is empty, so a request that somehow reached a
-// handler without one scopes to a tenant owning nothing rather than to the
-// tenant owning everything. With it off, every caller is by definition the
-// operator of a standalone install, and the default tenant is what all their
-// existing data is already under.
-func fallbackTenant(cfg config.Auth) string {
-	if cfg.Enabled {
-		return ""
-	}
-	return repository.DefaultTenantID
-}
-
-// bootstrapIdentity gives an installation its first tenant and, once, an owner.
-//
-// The tenant is ensured on every boot because the rest of the system writes
-// rows against it whether or not authentication is on, and a foreign key needs
-// it to exist. The account is created only when there are no accounts at all: a
-// deployment that already has users must not gain another owner because an
-// environment variable outlived the first boot.
-func bootstrapIdentity(ctx context.Context, cfg config.Auth, store *repository.GORMAuthStore, log *slog.Logger) error {
-	tenantID := cfg.BootstrapTenant
-	if tenantID == "" {
-		tenantID = repository.DefaultTenantID
-	}
-	if _, err := store.EnsureTenant(ctx, tenantID, tenantID); err != nil {
-		return fmt.Errorf("bootstrap the first tenant: %w", err)
-	}
-
-	// The operator tenant is a tenant like any other, so it needs a row before
-	// a key can reference it. It is ensured on every boot for the same reason
-	// the bootstrap tenant is.
-	if _, err := store.EnsureTenant(ctx, repository.OperatorTenantID, "operator"); err != nil {
-		return fmt.Errorf("bootstrap the operator tenant: %w", err)
-	}
-	// Registered, not minted: the value is in the environment already, and an
-	// operator restarting the process must keep the key they wrote down.
-	// Absent, nothing is registered and the admin surface simply has no
-	// credential — which is the correct state for every installation that does
-	// not provision customers through the API.
-	if token := strings.TrimSpace(os.Getenv(cfg.OperatorKeyEnv)); token != "" {
-		if _, err := store.EnsureAPIKey(ctx, repository.TenantScope{ID: repository.OperatorTenantID}, "operator", token); err != nil {
-			return fmt.Errorf("register the operator key: %w", err)
-		}
-		log.Info("registered the operator API key", "tenant", repository.OperatorTenantID)
-	}
-
-	email := strings.TrimSpace(cfg.BootstrapEmail)
-	if email == "" {
-		return nil
-	}
-	existing, err := store.CountUsers(ctx)
-	if err != nil {
-		return fmt.Errorf("bootstrap the first account: %w", err)
-	}
-	if existing > 0 {
-		return nil
-	}
-
-	password := os.Getenv(cfg.BootstrapPasswordEnv)
-	if password == "" {
-		log.Warn("auth.bootstrap_email is set but the password variable is empty; no account was created",
-			"variable", cfg.BootstrapPasswordEnv)
-		return nil
-	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		return fmt.Errorf("bootstrap the first account: %w", err)
-	}
-	user, err := store.CreateUser(ctx, repository.TenantScope{ID: tenantID}, email, "", hash)
-	if err != nil {
-		return fmt.Errorf("bootstrap the first account: %w", err)
-	}
-	log.Info("created the first account", "email", user.Email, "tenant", tenantID)
-
-	return nil
 }
 
 // databaseGuard names the files a SQLite workflow credential must never open.
@@ -2247,10 +2174,10 @@ func masterKey(ctx context.Context, cfg config.Config) ([]byte, credentials.KeyF
 //
 // ErrNoKey passes through unchanged so the caller can start with credential
 // storage disabled; any other error refuses the boot.
-func loadCredentialKeys(ctx context.Context, cfg config.Config, log *slog.Logger) (*credentials.Cipher, []byte, error) {
+func loadCredentialKeys(ctx context.Context, cfg config.Config, log *slog.Logger) (masterKeys, error) {
 	key, format, err := masterKey(ctx, cfg)
 	if err != nil {
-		return nil, nil, err
+		return masterKeys{}, err
 	}
 	if strings.TrimSpace(cfg.Secrets.ManagerAddr) == "" {
 		warnRawKey(log, format, "variable", cfg.Security.EncryptionKeyEnv)
@@ -2259,19 +2186,19 @@ func loadCredentialKeys(ctx context.Context, cfg config.Config, log *slog.Logger
 	}
 	secondary, err := secondaryKey(cfg, log)
 	if err != nil {
-		return nil, nil, err
+		return masterKeys{}, err
 	}
-	keyring, oauthKey, err := credentialKeys(key, secondary)
+	keys, err := credentialKeys(key, secondary)
 	if err != nil {
-		return nil, nil, err
+		return masterKeys{}, err
 	}
 	// Legacy payloads carry no AAD, so while they open, a copy taken before
 	// the reseal could open in another row. An operator who has resealed
 	// everything refuses them for good.
 	if cfg.Security.LegacySeals == config.LegacySealsRefuse {
-		keyring = keyring.RefusingLegacySeals()
+		keys.cipher = keys.cipher.RefusingLegacySeals()
 	}
-	return keyring, oauthKey, nil
+	return keys, nil
 }
 
 // secondaryKey reads the rotation key: the previous master key, which opens
@@ -2325,17 +2252,17 @@ func unopenableHint(cfg config.Config) string {
 // that sealed it is missing from the keyring, and removing the secondary key
 // now would make that row unreadable for good.
 func resealCredentials(ctx context.Context, cfg config.Config, db *database.DB, log *slog.Logger) error {
-	cipher, _, err := loadCredentialKeys(ctx, cfg, log)
+	keys, err := loadCredentialKeys(ctx, cfg, log)
 	if err != nil {
 		return fmt.Errorf("-reseal-credentials needs the credential encryption key: %w", err)
 	}
-	stored, err := repository.NewCredentialStore(db.DB, cipher).Reseal(ctx)
+	stored, err := repository.NewCredentialStore(db.DB, keys.cipher).Reseal(ctx)
 	if err != nil {
 		return err
 	}
 	log.Info("credentials resealed", "resealed", stored.Resealed, "current", stored.Current,
 		"skipped", stored.Skipped, "unopenable", len(stored.Unopenable))
-	captured, err := repository.NewWorkflowStore(db.DB).WithLifecycleState(cipher).ResealLifecycleState(ctx)
+	captured, err := repository.NewWorkflowStore(db.DB).WithLifecycleState(keys.cipher).ResealLifecycleState(ctx)
 	if err != nil {
 		return err
 	}
@@ -2365,20 +2292,24 @@ func resealCredentials(ctx context.Context, cfg config.Config, db *database.DB, 
 // seals every stored secret. A Connect popup that is open while this key
 // changes — at the upgrade that introduced the derivation, or at a rotation —
 // fails once and the user presses Connect again.
-func credentialKeys(master, secondary []byte) (*credentials.Cipher, []byte, error) {
+func credentialKeys(master, secondary []byte) (masterKeys, error) {
 	var older [][]byte
 	if len(secondary) > 0 {
 		older = append(older, secondary)
 	}
 	cipher, err := credentials.NewCipher(master, older...)
 	if err != nil {
-		return nil, nil, err
+		return masterKeys{}, err
 	}
 	oauthKey, err := credentials.DeriveKey(master, credentials.OAuthStateKeyInfo)
 	if err != nil {
-		return nil, nil, fmt.Errorf("derive the oauth signing key: %w", err)
+		return masterKeys{}, fmt.Errorf("derive the oauth signing key: %w", err)
 	}
-	return cipher, oauthKey, nil
+	sessionKey, err := credentials.DeriveKey(master, sessionKeyInfo)
+	if err != nil {
+		return masterKeys{}, fmt.Errorf("derive the session signing key: %w", err)
+	}
+	return masterKeys{cipher: cipher, oauthState: oauthKey, sessions: sessionKey}, nil
 }
 
 // signingKeyFromEnvironment reads a 32-byte key the way the master key is read

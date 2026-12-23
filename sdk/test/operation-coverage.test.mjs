@@ -55,6 +55,9 @@ const OPERATION_COVERAGE = {
 	// The host → workflow path: one event, every active workflow listening
 	// for it. The operation the embedding guides point a host's backend at.
 	'publish-event': 'publishEvent',
+	'list-event-subscriptions': 'listEventSubscriptions',
+	'list-tools': 'listTools',
+	'call-tool': 'callTool',
 	'list-executions': 'listExecutions',
 	'get-execution': 'getExecution',
 	'get-execution-binary': 'getExecutionBinary',
@@ -163,6 +166,15 @@ const OPERATION_COVERAGE = {
  * on an exclusion without one.
  */
 const EXCLUSIONS = {
+	// handlers/setup.go: the page a new server opens with.
+	'get-setup':
+		'It says whether the server still waits for its owner account, which is over before a host has a key to ' +
+		'make a client with. Only the setup page of the dashboard asks.',
+	'create-owner':
+		'It creates the account of the person who runs the server, once, and answers with a session cookie for ' +
+		'their browser. A KilasFlowClient reads only the JSON body and holds a key that exists only after an ' +
+		'owner or an operator key does. A setup without a browser uses `kilasflow -create-owner` or the ' +
+		'bootstrap settings.',
 	// handlers/oauth.go: the sign-in is bound to the browser that starts it.
 	'start-credential-oauth':
 		'The Google sign-in is bound to the browser that starts it, and a backend client cannot be that browser. ' +

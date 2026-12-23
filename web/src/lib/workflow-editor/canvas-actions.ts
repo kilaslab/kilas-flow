@@ -35,6 +35,8 @@ export type CanvasActions = {
 	toggleDisabled: (nodeID: string) => void;
 	/** Whether the canvas can run a step now: the host can run, and nothing is running or previewed. */
 	canRun: () => boolean;
+	/** Whether this canvas runs steps at all. The run button stays, dimmed, while one is running, so it keeps the focus it was pressed with. */
+	offersRun: () => boolean;
 	/** Runs up to and including this node, feeding what still holds from the last run (n8n's "Execute step"). */
 	runStep: (nodeID: string) => void;
 	/**
@@ -50,6 +52,12 @@ export type CanvasActions = {
 	togglePinned: (nodeID: string) => void;
 	/** Opens the pinned-data editor on this node. */
 	editPinned: (nodeID: string) => void;
+	/** Whether this connection is all that is selected, which is when it shows its actions unhovered. */
+	isSelectedAlone: (edgeID: string) => boolean;
+	/** Writes back what was typed on a sticky note. */
+	writeNote: (nodeID: string, content: string) => void;
+	/** Says what a note being written holds so far; `writeNote` ends it. */
+	typeNote: (nodeID: string, content: string) => void;
 	/** Writes back the size a sticky note was dragged to. */
 	resize: (nodeID: string, width: number, height: number) => void;
 };

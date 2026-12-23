@@ -139,7 +139,7 @@ automatically: an internal options loader narrows the operations to the
 selected resource, so you never declare the cascade itself. Each parameter
 says which resources and operations show it, with one parameter per key, because
 the registry refuses duplicate keys. And the pack names a credential *type* by
-string (`exampleApi`); it never carries a credential.
+string (`httpHeaderAuth` here); it never carries a credential.
 
 ## Step 2: validate
 
@@ -378,7 +378,7 @@ every other outbound call is:
   "loadOptions": {
     "source": "http",
     "method": "GET",
-    "endpoint": "/api/channels",
+    "endpoint": "https://api.acme.example/api/channels",
     "credentialType": "httpHeaderAuth",
     "itemsPath": "data",
     "labelTemplate": "{{ name }} ({{ provider }})",
@@ -392,10 +392,14 @@ every other outbound call is:
   `dependsOn`; every substituted value is URL-escaped, never concatenated, and
   a change to a listed parameter refetches the list. `baseUrlParameter` names
   the parameter holding the service's own base URL, prepended without being
-  escaped.
+  escaped. When the address is part of the credential, name the credential's
+  field instead: `"baseUrlCredentialField": "baseUrl"`. It has to be a readable
+  field, not a secret one. After either of the two, `endpoint` is a path that
+  starts with a slash, such as `/api/channels`. With neither, it is a full URL.
 - `credentialType` must be the pack's own `credentialType`: the request is
   signed with the credential the node attached, under the egress policy and
-  the credential's allowed domains. Omit it for an unsigned public list.
+  the credential's allowed domains. Omit it for an unsigned public list, or add
+  `"credentialOptional": true` to load unsigned when the node has no credential.
 - `itemsPath` walks the response to the list (dot-separated, empty means the
   response is the list), `valueField` reads each option's value, and
   `labelTemplate` renders its label from the item's fields.
@@ -412,7 +416,7 @@ every other outbound call is:
   "modes": [
     {"name": "id", "label": "By ID", "kind": "string", "pattern": "^a_[0-9]+$", "patternHint": "an agent id, a_<digits>"},
     {"name": "list", "label": "From list", "kind": "options", "placeholder": "Search agents…",
-     "loadOptions": {"source": "http", "method": "GET", "endpoint": "/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
+     "loadOptions": {"source": "http", "method": "GET", "endpoint": "https://api.acme.example/api/agents", "credentialType": "httpHeaderAuth", "itemsPath": "data", "valueField": "id", "labelTemplate": "{{ name }}"}}
   ]
 }
 ```
@@ -421,6 +425,163 @@ A load failure shows inline in the picker, as the reason the server reports
 (a missing credential, a host the policy refuses, a service answering 4xx)
 rather than as an empty list. Internal loaders (`source: "internal"`) are the
 server's own and cannot be named by a pack.
+
+## Words your users read
+
+A resource and an operation take a `label` beside their `name`. The picker shows
+the label, and the workflow stores the name. So the label can be in your users'
+language and can change later, and the name never should:
+
+```json
+{"name": "sendMessage", "label": "Kirim pesan", "method": "POST", "url": "/sendMessage"}
+```
+
+## A parameter that is a table
+
+For a list the author fills in, such as the questions of a form or the lines of an
+order, use a `fixedCollection` and describe one row in `groups`:
+
+```json
+{
+  "key": "form",
+  "label": "Questions",
+  "kind": "fixedCollection",
+  "typeOptions": {"multipleValues": true},
+  "groups": [
+    {
+      "key": "questions",
+      "label": "Question",
+      "fields": [
+        {"key": "text", "label": "Text", "kind": "string", "required": true},
+        {"key": "type", "label": "Type", "kind": "options", "default": "text",
+         "options": [{"value": "text", "label": "Text"}, {"value": "choice", "label": "Choice"}]},
+        {"key": "choices", "label": "Choices", "kind": "string",
+         "visibleWhen": [{"key": "type", "equals": "choice"}]}
+      ]
+    }
+  ],
+  "resources": ["form"],
+  "operations": ["create"]
+}
+```
+
+`multipleValues` lets the author add rows, and `visibleWhen` shows a field by
+another field of the same row. The value is
+`{"questions": [{"text": "…", "type": "text"}]}`. When your API wants another
+shape, rewrite it in the operation's `sends`, where `$value` is the parameter:
+
+```json
+{"from": "form", "type": "body", "property": "questions", "value": "{{ $value.questions.map(q => q.text) }}"}
+```
+
+## Read a list, page by page
+
+A response that is a list becomes one item per element, and anything else becomes
+one item. Most APIs wrap the list, so take it out in `output`, and add
+`pagination` when it comes in pages:
+
+```json
+{
+  "name": "list",
+  "method": "GET",
+  "url": "/contacts",
+  "output": {
+    "postReceive": [
+      {"type": "rootProperty", "properties": {"property": "data"}},
+      {"type": "setKeyValue", "properties": {"id": "{{ $json.id }}", "name": "{{ $json.full_name }}"}}
+    ],
+    "maxResults": 500
+  },
+  "pagination": {
+    "type": "offset",
+    "properties": {"limitParameter": "limit", "offsetParameter": "offset", "pageSize": 100, "type": "query"}
+  }
+}
+```
+
+The steps in `postReceive` run in order: here the list is taken out of `data`,
+then each element is rewritten to two fields. The node asks for `limit=100` with
+`offset=0`, `100`, `200` and so on, and stops at the first page with fewer than
+`pageSize` items or at `maxResults`. Offset paging is the only kind. The
+[reference](/reference/node-packs/#output-and-pagination) has every action.
+
+## Retries that don't repeat the work
+
+An author can set a node to retry when it fails, and a request whose answer was
+lost may already have done its work. If your API knows idempotency keys, name the
+header once for the whole pack:
+
+```json
+"requestDefaults": {
+  "baseURL": "https://api.acme.example",
+  "idempotencyHeader": "Idempotency-Key"
+}
+```
+
+Every request but a `GET` or `HEAD` then carries a key that stands for this step
+of this run, the same on each attempt, so your API can answer a repeat with the
+first outcome. A call by an AI agent carries none, because an agent may mean to do
+the same thing twice.
+
+## Say what went wrong
+
+When your API answers with an error status, the node fails and its message ends
+with your own words, so write them for the person who built the workflow:
+
+```text
+node "Send": POST /sendMessage returned 422 (resource message, operation sendMessage): This contact has no phone number
+```
+
+The text is the first of `description`, `error_description`, `message`, `detail`
+and `error` in the JSON body, or in an object under `error`.
+
+## An operation that waits for the answer
+
+Some requests are questions. The service accepts the request now and the answer
+comes minutes later, because a person has to give it or a long job has to finish:
+ask a customer something in chat, request a signature, start a render. Give the
+operation a `wait` and the author gets one node for it:
+
+```json
+{
+  "name": "ask",
+  "label": "Ask and wait",
+  "method": "POST",
+  "url": "/questions",
+  "sends": [{"from": "question", "type": "body", "property": "question"}],
+  "wait": {"resumeUrl": "resume_url", "seconds": "{{ $parameter.minutes * 60 }}"}
+}
+```
+
+1. The request goes out with a resume URL in the body property that `resumeUrl`
+   names. Dots reach into nested objects (`callback.url`). Each question gets a
+   URL of its own, so it is not `$execution.resumeUrl`.
+2. When the service answers with a 2xx status, the run is stored and sleeps. It
+   holds no worker and survives a restart. The body of that answer is ignored. Any
+   other status fails the node, a redirect included.
+3. The service posts a JSON object to that URL, once, and the object is the
+   node's output: `{"answer": "yes"}` is `{{ $json.answer }}` in the next node.
+
+The URL needs no key: it is unguessable, belongs to this one run and works once.
+It answers `200` when the run goes on, `400` when the body is no JSON object (the
+wait stays open), `404` for an unknown URL, `409` when it was already answered and
+`410` after the limit, each with a `code` such as `wait.answered`. A service fast
+enough to answer before the run has gone to sleep gets a `404` and should try
+again shortly.
+
+A node set to retry on failure sends the same URL again, and the same key when the
+pack names an `idempotencyHeader`, so a service that kept the first request can
+answer the repeat with it instead of asking twice.
+
+`seconds` is the longest wait, one day when absent and seven at most. A run nobody
+answers in time fails, so a service with a limit of its own should answer with
+that outcome a little earlier and let the workflow decide.
+
+The node waits for one answer, so given several items it refuses: put it in a Loop
+Over Items to ask for each in turn. (Set to continue on an error, a node is run
+once per item, and then it asks in turn by itself.) It refuses, before asking anything, to run as an AI
+agent's tool or inside a called workflow, where a run cannot sleep, and on a
+server without a public URL (`server.public_url`).
 
 ## Step 5: triggers
 
@@ -457,7 +618,7 @@ registration ride along in the `trigger` block:
       "enabledParameter": "autoRegister",
       "set": {
         "method": "PUT",
-        "url": "{{ .baseUrl }}/api/webhooks",
+        "url": "https://api.acme.example/api/webhooks",
         "headers": {"Content-Type": "application/json"},
         "body": "{\"url\":\"{{ .PublicURL }}\"}",
         "credentialType": "httpHeaderAuth"
@@ -523,6 +684,10 @@ the run owns it instead of referencing a URL that expires. And `notice` covers
 the activation-notice case: when the URL still has to be pasted into the
 remote service by hand, the editor shows this text with `{{ url }}` filled in.
 
+Every trigger in a pack also gets **Only run when**, conditions that drop an event
+before a run is queued. You don't declare it, and a parameter of your own cannot
+be called `triggerFilter`.
+
 `kilasflow pack validate` checks a trigger pack the way the server would load
 it, including the trigger rules: the event list and catch-all, the webhook
 declaration, the `hmac` scheme (algorithm, encoding, the `signingString`
@@ -577,12 +742,12 @@ send a multi-select of events:
       "enabledParameter": "autoRegister",
       "check": {
         "method": "GET",
-        "url": "{{ .baseUrl }}/api/subscriptions/{{ .Captured.id }}",
+        "url": "https://api.acme.example/api/subscriptions/{{ .Captured.id }}",
         "credentialType": "httpHeaderAuth"
       },
       "set": {
         "method": "POST",
-        "url": "{{ .baseUrl }}/api/subscriptions",
+        "url": "https://api.acme.example/api/subscriptions",
         "headers": {"Content-Type": "application/json"},
         "body": "{\"url\":\"{{ .PublicURL }}\",\"events\":{{ .ParameterJSON.subscribedEvents }}}",
         "credentialType": "httpHeaderAuth",
@@ -590,7 +755,7 @@ send a multi-select of events:
       },
       "remove": {
         "method": "DELETE",
-        "url": "{{ .baseUrl }}/api/subscriptions/{{ .Captured.id }}",
+        "url": "https://api.acme.example/api/subscriptions/{{ .Captured.id }}",
         "credentialType": "httpHeaderAuth"
       }
     }
@@ -781,7 +946,40 @@ The preset is the whole scheme (`webhook-signature`, sha256, base64, the
 300-second tolerance), so naming any scheme field beside it is refused, and
 only the secret is yours to choose.
 
-### Declaring the host's event catalogue
+### A trigger for your own product
+
+A product that embeds KilasFlow usually wants one trigger that carries its own
+name: the author picks "Message received" or "Order paid" and the workflow starts
+when that happens. Leave out `webhook` and declare `hostEvents` alone:
+
+```json
+"trigger": {
+  "hostEvents": {
+    "label": "Events",
+    "description": "What this workflow starts for.",
+    "catalogue": [
+      {
+        "type": "message.received",
+        "title": "Message received",
+        "sample": {"type": "message.received", "payload": {"contactId": "c_812", "text": "Hi"}}
+      },
+      {"type": "contact.tagged", "title": "Contact tagged"}
+    ]
+  }
+}
+```
+
+The node gets a required multi-select named `events`, offering each entry of the
+`catalogue` by its `title`, and one output. An active workflow starts for the
+types its author picked, and the item is the event document, `{type, payload,
+occurredAt, eventId}`, as from the built-in Host Event trigger. `label` and
+`description` name the picker, in whatever language your users read.
+
+A trigger without a webhook has no deliveries, so `events`, `catchAll`,
+`eventPath`, `shape`, `hmac`, `lifecycle`, `media` and `notice` are refused
+beside it, and a parameter of the pack's own cannot be called `events`.
+
+### Host events on a webhook trigger
 
 A pack written for the host's own product, the usual author of a host-event
 pack, can opt its trigger's events into host-event delivery. The host then
@@ -909,6 +1107,6 @@ source into or alongside your pack.
 
 If your integration needs computation between calls, conditional pagination,
 or a bespoke signing scheme, say so early and stop shaping it into a pack.
-That work belongs to programmatic nodes, not to a format that is deliberately
-data. The [node pack format](/reference/node-packs/) reference lists every
-field and every refusal in one place.
+Write a [WebAssembly module](/guides/wasm-module-pack/) instead. The [node pack
+format](/reference/node-packs/) reference lists every field and every refusal in
+one place.

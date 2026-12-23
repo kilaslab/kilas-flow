@@ -210,6 +210,17 @@ identifier) on workflow versions, publish events and executions.
 - A server older than this field refuses a mint body that carries `actor`
   with a 422, so upgrade KilasFlow before your host starts sending it.
 
+#### Making every run from the editor a test run
+
+`testRuns: true` in the mint makes every run the session queues a
+[test run](/guides/test-runs/). Your node pack's requests then carry
+`X-KilasFlow-Execution-Test: true`, and your API can refuse or fake what would
+reach a customer. Only your own pack's requests are yours to stop: a built-in
+node, such as HTTP Request or Data table, does its real work in a test run too,
+so leave out of `allow.nodeTypes` what a trial must not touch. The person in the editor sees test mode on and cannot turn it
+off. Workflow sessions only. A server older than this field refuses the mint
+with a 422.
+
 #### Publish and activate authority
 
 What a session may do to the version production traffic runs is three
@@ -220,8 +231,8 @@ what is live.
 | Level | Scope | What the editor shows | What the server allows |
 | --- | --- | --- | --- |
 | Draft | `workflow:write` | Save, restore an older revision | Saving drafts and restoring. Publishing a revision is refused: "This embed session cannot publish a revision without the workflow:publish scope." |
-| Publish | `workflow:publish` | Publish in the version panel | Pinning a named revision as the version production traffic runs, which also turns the workflow on if it was off. It cannot take the workflow offline again. |
-| Activate | `workflow:activate` | The activate/deactivate switch, and Unpublish in the version panel | Activating the latest saved revision and deactivating. Without the scope: "This embed session cannot change activation." |
+| Publish | `workflow:publish` | Publish in the version panel, and Publish changes when an active workflow has a newer saved revision | Pinning a named revision as the version production traffic runs, which also turns the workflow on if it was off. It cannot take the workflow offline again. |
+| Activate | `workflow:activate` | The activate/deactivate switch, Publish changes, and Unpublish in the version panel | Activating the latest saved revision and deactivating. Without the scope: "This embed session cannot change activation." |
 
 Both `workflow:publish` and `workflow:activate` imply `workflow:read`, the way
 write and run do, and neither implies write: a session minted with only one
@@ -240,6 +251,13 @@ await tenant.client.createEmbedSession({
   origin
 });
 ```
+
+Saving never changes what production traffic runs. While an active workflow's
+latest revision is not the one it runs, the editor says so under its toolbar,
+to every session; one with either scope also gets **Publish changes** there,
+which saves first when there are unsaved edits and sends your page
+`workflow-published`. To show the same in a list of your own, compare
+`activeVersion.id` with `latestVersion.id` of a workflow that is `active`.
 
 The two scopes are for embed sessions only. A scoped API key cannot be minted
 with them: publishing and activation stay with the tenant-wide key.
@@ -288,10 +306,15 @@ await tenant.client.createEmbedSession({
   request. For more than that, use `"tenant"`.
 - A declared data table is granted by its id and by the name it has at mint,
   so a node that addresses it By Name passes too.
-- `allow` is for workflow sessions. On a datastore session it is a `422`.
+- `allow` is for workflow and [workspace](#a-customers-folder-in-the-browser-workspace-sessions)
+  sessions. On a datastore session it is a `422`.
 - The embedded credential picker lists exactly the credentials the
   confinement grants: the derived ones plus the declared ones, or every
-  credential in the tenant under `"tenant"`.
+  credential in the tenant under `"tenant"`. A new node that needs a credential
+  starts with it when only one of them fits.
+- The embedded data table picker, and the column list of the table chosen, work
+  the same way for a session with `workflow:write`. Any other session is shown
+  no table.
 - `allow.nodeTypes` works the other way round: it narrows the node picker to
   the types you list (exact types or a prefix ending in `*`, at most 100), and
   a document with any other type is refused. The published revision's own
@@ -305,6 +328,9 @@ What `allow` does not change:
 
 - No session may create, list, rename, clear or drop a data table, and no
   node may choose its data table or sub-workflow with an expression.
+- No session may use a KilasFlow node, which reaches the whole workspace, or a
+  [Coding Agent](/guides/coding-agent/) node, which starts a program on the
+  server's machine. That holds even when the published revision has one.
 - A credential with no allowed domains is still refused on a node that sends
   requests, whatever the grant, because the guest can edit the URL. See
   [credentials in a confined caller's document](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
@@ -365,6 +391,14 @@ const editor = mountWorkflowEditor({
   }
 });
 ```
+
+The iframe fills its container, so give the container a height. The other
+options are `workflowId` (the session's own by default), `executionId`
+([a past run instead of the editor](#execution-history-the-run-list-and-a-runs-trace)),
+`locale` ([the editor's language](/guides/white-label/#localisation)), `title` and
+`className` for the iframe, `onError`, and the two timeouts
+`handshakeTimeoutMs` and `commandTimeoutMs`, 15 seconds each. Call
+`editor.unmount()` when the page is done with the editor.
 
 The handshake is origin-checked both ways: the editor announces itself,
 and only then is the token posted, to the editor's exact origin and never
@@ -518,8 +552,11 @@ Host → frame, beyond the one `kilasflow:embed-session` of the handshake:
   `{ ok: true, executionId, status }` from `run` (which settles at the run's
   terminal state; watch the events for progress), and a refusal carries
   `{ ok: false, code, message }` (`forbidden`, `conflict`, `unknown-node`,
-  …). Commands sent to a frame that announced protocol 1 are rejected by the
-  SDK immediately rather than left hanging.
+  …). When the graph starts at a chat, `run` opens the Chat panel instead and
+  its `executionId` is null, as it is when `branding.hideRun` is set. `save` and `focusNode` reject after 15 seconds
+  without a reply; `run` waits as long as the run does, unless you set
+  `commandTimeoutMs`. Commands sent to a frame that announced protocol 1 are
+  rejected by the SDK immediately rather than left hanging.
 
 An older host against a newer frame keeps working: the frame ignores fields
 it does not read, and everything version 2 added is additive.
@@ -560,6 +597,11 @@ const trace = mountWorkflowEditor({
   executionId: 'exec_…'
 });
 ```
+
+`filters` is where the list opens; the reader can change it. `status` is one of
+`queued`, `running`, `cancelling`, `waiting`, `succeeded`, `failed` and
+`cancelled`, and `trigger` one of `manual`, `webhook`, `schedule`, `poll`,
+`hostEvent`, `tool` and `subworkflow`.
 
 `mountExecutions` loads `/embed/{workflowId}/executions`; choosing a run opens
 its trace in the same frame and emits `execution-selected`. The trace, at
@@ -634,12 +676,17 @@ from the trigger that heard the event. And the publish is idempotent: an
 first outcome, and per workflow the `eventId` collapses a retried publish
 within a five-minute window even when the two carries different keys.
 
+Before you publish, you can ask which event types anyone listens for, with
+`listEventSubscriptions` ([publish only what someone listens
+for](/guides/trigger-workflows/#publish-only-what-someone-listens-for)).
+
 Workflows subscribe with the built-in **Host Event** trigger, whose picker
 lists the event types a node pack on the server declares. The host's own
 product pack is the usual author, and [the pack
 guide](/guides/node-authoring/) shows the catalogue that also gives the
-editor a schema and a sample per event. A pack trigger can opt its own events
-in directly with the same catalogue. The trigger item is the event document,
+editor a schema and a sample per event. The pack can also be [a trigger with your
+product's name](/guides/node-authoring/#a-trigger-for-your-own-product), or opt a
+webhook trigger's events in with the same catalogue. The trigger item is the event document,
 `{type, payload, occurredAt, eventId}`, so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`.
 
@@ -748,6 +795,7 @@ until somebody deliberately permits it.
 | Load / save the one workflow | Embed token | Needs `workflow:read` / `workflow:write` |
 | List, read, create and duplicate in one folder | Workspace embed token | Needs `workflow:read` / `workflow:write`; no save, run or editor |
 | Run the one workflow | Embed token | Needs `workflow:run` |
+| List and call [tools](/guides/agent-tools/) | API key | Your backend calls them for your AI agent; refused to embed sessions |
 | Publish a host event | API key | Fans out across the tenant's workflows, so it is backend work; refused to embed sessions and scoped keys |
 | List executions of the one workflow | Embed token | Needs `workflow:read`, with `workflowId` equal to the session's |
 | Read one datastore's rows | Embed token | Needs `datastore:read` on a session minted for that datastore |
@@ -885,8 +933,8 @@ const session = await tenant.client.createEmbedSession({
 
 That token reads the one datastore's definition and rows (the CSV export
 included), writes rows with `datastore:write` (insert, upsert, increment,
-update, delete and the CSV import), and reaches nothing else: other
-datastores read as unknown, workflow routes stay forbidden, and listing,
+update, delete, imports and the files of file cells), and reaches nothing else:
+other datastores read as unknown, workflow routes stay forbidden, and listing,
 creating, renaming, dropping or clearing a table, or changing its columns,
 stays with the backend key. The full list is
 [Datastore sessions](/guides/embed-sessions/#datastore-sessions).
@@ -915,8 +963,10 @@ const grid = mountDatastore({
 await grid.refresh();
 ```
 
-- **What it shows.** The table's columns with their types (`id`, the user
-  columns, `createdAt`, `updatedAt`), rows paged by the server's cursor with
+- **What it shows.** The table's columns (`id`, the user columns, `createdAt`,
+  `updatedAt`) under readable titles, so `full_name` is "Full name" and
+  `createdAt` is "Created" in the reader's language. A UUID is cut to its first
+  eight characters with the whole value on hover. Rows are paged by the server's cursor with
   "Load more" and the matching total, a search box over the text columns,
   condition filters, sort by a column header, and CSV export.
 - **Filters** are the API's own filter model: each condition is a column, an
@@ -927,7 +977,7 @@ await grid.refresh();
   groups are an API feature the grid does not draw.
 - **Writes** need `datastore:write`: editing a cell inline, adding a row,
   deleting the selected rows and importing CSV. With `datastore:read` alone the
-  grid is read-only and says so in its brand bar. Column changes are never
+  grid is read-only, and its brand bar, when it has one, says so. Column changes are never
   offered: no embed session may change a table's schema.
 - **Confinement.** The frame accepts only a datastore session for exactly the
   table its URL names. A workflow session, a workspace session or a session
@@ -955,7 +1005,8 @@ await grid.refresh();
 The React, Vue and Svelte packages wrap the grid as `<KilasFlowDatastore>`,
 beside the editor and the run list: the same session refresh (`refreshSession`),
 the events as callbacks (`onRowsChanged`, `onGridError` for the grid's own
-`error` event) and `refresh()` on the component's handle.
+`error` event; `@rows-changed` and `@grid-error` in Vue) and `refresh()` on the
+component's handle.
 
 ### The datastore API from the backend
 
@@ -979,7 +1030,10 @@ repeated `columnName` / `condition` / `value` triples (`match=any|all`),
 while bulk update, delete, and upsert take the JSON envelope
 `{type, filters: [{columnName, condition, value}]}`. Conditions are `eq`,
 `neq`, `like`, `ilike`, `gt`, `gte`, `lt`, `lte`, `isEmpty`,
-`isNotEmpty`. Column types are `string`, `number`, `boolean`, `date`.
+`isNotEmpty`. Column types are `string`, `number`, `boolean`, `date`, `integer`,
+`decimal`, `dateOnly`, `options`, `json`, `reference` and `file`; what each one
+stores and which conditions it takes is in [Data
+tables](/guides/data-tables/#column-types).
 
 Writing from inside a workflow uses the Data table node
 (`kilasflow.datastore`) rather than the service API. An insert names the
@@ -1010,9 +1064,11 @@ either way the table id is the per-tenant datastore the backend provisioned.
 
 ## Operator checklist
 
-- `KILASFLOW_AUTH_ENABLED=true` with a 32-byte auth signing key, or
-  every request resolves to the shared `default` tenant and the keys below
-  are theatre.
+- An owner account, so that the server asks for a sign-in: created in the
+  browser, with `kilasflow -create-owner`, or by the bootstrap variables. On a
+  server without a sign-in every request resolves to the shared `default` tenant
+  and the keys below are theatre. `KILASFLOW_AUTH_ENABLED=true` makes sure of it
+  whatever the database says.
 - `KILASFLOW_AUTH_OPERATOR_KEY` set to a `kfa1_<hex>_<secret>` key, if your
   product provisions tenants itself. Tenant rows, their users and their
   first API keys are minted through it, and without it there is no API path

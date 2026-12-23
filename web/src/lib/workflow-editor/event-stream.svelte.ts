@@ -39,9 +39,12 @@ export const EXECUTION_EVENT_NAMES = [
 	'ai.model.started',
 	'ai.model.delta',
 	'ai.model.completed',
+	'ai.model.failed',
 	'ai.tool.started',
 	'ai.tool.completed',
 	'ai.tool.failed',
+	'ai.tool.waiting',
+	'ai.tool.progress',
 	'ai.agent.completed',
 	'ai.agent.failed',
 	'execution.event'

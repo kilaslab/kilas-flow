@@ -169,15 +169,22 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Description: "Which kind of call to make.",
 	}
 	operation := node.PropertyDefinition{
-		Key: "operation", Label: "Operation", Kind: node.PropertyOptions,
-		Options: []node.PropertyOption{
+		// Initial and no Default: what a stored step without an operation runs
+		// follows its resource (see appResourceOperation), and one default
+		// would show an image step as Message a Model.
+		Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Initial: appOperationMessage,
+		Options: offeredBy(map[string][]string{
+			appResourceText:  {appOperationMessage},
+			appResourceImage: {appOperationAnalyze, appOperationGenerate},
+			appResourceAudio: {appOperationTranscribe, appOperationTranslate, appOperationGenerate},
+		}, []node.PropertyOption{
 			{Label: "Message a Model", Value: appOperationMessage},
 			{Label: "Analyze Image", Value: appOperationAnalyze},
-			{Label: "Generate (an Image, or Speech)", Value: appOperationGenerate},
 			{Label: "Transcribe Audio", Value: appOperationTranscribe},
 			{Label: "Translate Audio to English", Value: appOperationTranslate},
-		},
-		Description: "What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed.",
+			{Label: "Generate", Value: appOperationGenerate},
+		}),
+		Description: "What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1.",
 	}
 	if !fullSurface {
 		resource = node.PropertyDefinition{
@@ -240,7 +247,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 	if fullSurface {
 		parameters = append(parameters,
 			node.PropertyDefinition{
-				Key: "text", Label: "Prompt", Kind: node.PropertyString, Required: true,
+				Key: "text", Label: "Prompt", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
 				Description: "What to ask about the image, or the picture to draw. Supports expressions.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: appResourceImage}},
 			},
@@ -331,7 +338,7 @@ func appMessagesParameter() node.PropertyDefinition {
 					Description: "Who says this row.",
 				},
 				{
-					Key: "content", Label: "Content", Kind: node.PropertyString,
+					Key: "content", Label: "Content", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 					Description: "The row's text. Supports expressions.",
 				},
 			},
@@ -666,7 +673,7 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		}
 		switch resource + "/" + operation {
 		case appResourceText + "/" + appOperationMessage:
-			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, tools, item)
+			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, bindToolsToItem(tools, item, index), item)
 			if err != nil {
 				return nil, err
 			}
@@ -851,7 +858,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		messages = append(messages, ai.Message{Role: role, Content: row.Content})
 	}
 	if len(tools) > 0 {
-		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, bindToolsToItem(tools, item), jsonOutput)
+		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput)
 	}
 	modelRequest := ai.ModelRequest{
 		Model: bound.name, Messages: messages,

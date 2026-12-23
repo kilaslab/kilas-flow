@@ -1,5 +1,5 @@
-import { getMe } from '#lib/api/generated/auth/auth.js';
-import type { PrincipalResource } from '#lib/api/generated/models/index.js';
+import { getMe, getSetup } from '#lib/api/generated/auth/auth.js';
+import type { PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
 import { getHealth } from '#lib/api/generated/system/system.js';
 import { isRecord } from '#lib/type-guards.js';
 
@@ -21,7 +21,11 @@ export interface AuthModeDeps {
 }
 
 export interface AuthMode {
-	/** Read once per page load: the server's mode cannot change under a running SPA. */
+	/**
+	 * Read once per page load. The server starts asking for a sign-in when its
+	 * owner account is created; the page that does it loads the app anew, and
+	 * any other open one is sent to /login by its next request.
+	 */
 	authEnabled(): Promise<boolean>;
 	/** The signed-in principal, or null when auth is off or nobody is signed in. */
 	principal(): Promise<PrincipalResource | null>;
@@ -75,5 +79,45 @@ export const authMode = createAuthMode({ health: () => getHealth(), me: () => ge
  * would leave the app, so it is refused like an absolute URL.
  */
 export function safeNext(next: string | null): string {
-	return next && next.startsWith('/') && !next.startsWith('//') ? next : '/app/workflows';
+	const home = '/app/workflows';
+	if (!next?.startsWith('/')) return home;
+	// Read as a browser reads it: it takes "/\host" and "/<tab>/host" for "//host".
+	const inside = 'http://inside.invalid';
+	try {
+		const target = new URL(next, inside);
+		// "/.//host" stays inside here and has a path that leaves when it is read again.
+		return target.origin === inside && !target.pathname.startsWith('//') ? target.pathname + target.search + target.hash : home;
+	} catch {
+		return home;
+	}
+}
+
+/**
+ * What this server still needs before it has an owner: a new one waits for the
+ * account, one that runs without a sign-in invites it. Null when the server
+ * did not say.
+ */
+export async function readSetup(): Promise<SetupOutputBody | null> {
+	try {
+		const response = await getSetup();
+		return response.status === 200 ? response.data : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The setup code a link from the server's log carries in its fragment. The
+ * fragment is taken out of the address at once: it never reaches a server, and
+ * this keeps it out of the history entry and of anything the person copies.
+ */
+export function takeSetupCode(location: Location, history: History): string {
+	const code = location.hash.replace(/^#/, '');
+	if (code) history.replaceState(history.state, '', location.pathname + location.search);
+	return code;
+}
+
+/** A plain HTTP page that is not on this computer: what is typed can be read on the way. */
+export function isExposedPage(): boolean {
+	return typeof window !== 'undefined' && !window.isSecureContext;
 }

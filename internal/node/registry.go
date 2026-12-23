@@ -34,6 +34,11 @@ type Definition struct {
 	// splits it into one-item calls, not even to tolerate a failure item by
 	// item: a failure fails the whole call, which onError handles as usual.
 	WholeBatch bool `json:"-"`
+	// WholeBatchFor marks a node that is WholeBatch in some configurations
+	// only, such as a send and wait: one question is asked for the whole
+	// input, while the node's other operations work item by item. Read with
+	// the node's stored parameters; nil is never.
+	WholeBatchFor func(parameters map[string]any) bool `json:"-"`
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone, which is what n8n's Code node writes. Other nodes
 	// carry the {message, node} object; n8n's own shape differs from node to
@@ -49,6 +54,17 @@ type Definition struct {
 	// its own, which n8n's form trigger counts as its next page as it does a
 	// Form node. Read with the node's stored parameters; nil is never.
 	FormPageWhen func(parameters map[string]any) bool `json:"-"`
+	// Pauses marks a node that may park its run until later: a Wait, a form
+	// page, a chat reply. A fast endpoint's run is never stored while it runs,
+	// so it cannot be parked, and activation refuses the two together. A send
+	// and wait operation is recognised by its name and needs no mark.
+	Pauses bool `json:"-"`
+	// Harmless is workflow.NodeDefinition.Harmless.
+	Harmless func(parameters map[string]any) bool `json:"-"`
+	// AsksFirst is workflow.NodeDefinition.AsksFirst.
+	AsksFirst bool `json:"-"`
+	// Answers is workflow.NodeDefinition.Answers.
+	Answers bool `json:"-"`
 
 	DisplayName    string                   `json:"displayName"`
 	Description    string                   `json:"description,omitempty"`
@@ -59,6 +75,8 @@ type Definition struct {
 	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
 	ExecutorID     string                   `json:"-"`
 	Validate       workflow.ConfigValidator `json:"-"`
+	// ValidateNew is workflow.NodeDefinition.ValidateNew.
+	ValidateNew workflow.ConfigValidator `json:"-"`
 
 	// --- Presentation ------------------------------------------------------
 	//
@@ -646,7 +664,12 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		LoopEntry:          definition.LoopEntry,
 		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
+		WholeBatchFor:      definition.WholeBatchFor,
 		ErrorAsMessage:     definition.ErrorAsMessage,
+		Pauses:             definition.Pauses,
+		Harmless:           definition.Harmless,
+		AsksFirst:          definition.AsksFirst,
+		Answers:            definition.Answers,
 		AttachmentRoot:     attachmentRoot(definition),
 		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
 		Outputs:            append([]workflow.Port(nil), definition.Outputs...),
@@ -672,6 +695,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		AcceptsCredential:    definition.AcceptsCredential,
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
+		ValidateNew:          definition.ValidateNew,
 		WebhookPathParameter: webhookPathParameter(definition),
 		ParameterLabel: func(parameters map[string]any, typeVersion workflow.TypeVersion, path []any) string {
 			return propertypkg.ParameterLabel(definition.Parameters, parameters, typeVersion.String(), path)
@@ -1142,7 +1166,12 @@ func cloneProperties(properties []PropertyDefinition) []PropertyDefinition {
 	for index, declared := range properties {
 		cloned[index] = declared
 		cloned[index].Default = cloneValue(declared.Default)
+		cloned[index].Initial = cloneValue(declared.Initial)
 		cloned[index].Options = append([]PropertyOption(nil), declared.Options...)
+		for optionIndex := range cloned[index].Options {
+			option := &cloned[index].Options[optionIndex]
+			option.VisibleWhen = append([]VisibilityCondition(nil), option.VisibleWhen...)
+		}
 		cloned[index].VisibleWhen = append([]VisibilityCondition(nil), declared.VisibleWhen...)
 		for visibilityIndex := range cloned[index].VisibleWhen {
 			cloned[index].VisibleWhen[visibilityIndex].Equals = cloneValue(cloned[index].VisibleWhen[visibilityIndex].Equals)

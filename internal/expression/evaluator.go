@@ -57,12 +57,12 @@ type closure struct {
 
 // evaluate parses and runs one `{{ … }}` body.
 func evaluate(body string, ctx Context) (any, error) {
-	parsed, err := parseExpression(body)
+	tree, err := parsed.get(body)
 	if err != nil {
 		return nil, err
 	}
 	engine := &evaluator{ctx: ctx}
-	return engine.eval(parsed)
+	return engine.eval(tree)
 }
 
 // eval runs one node of the tree.
@@ -540,6 +540,10 @@ func (e *evaluator) binary(expression binaryNode) (any, error) {
 
 // addValues is JavaScript's `+`: text when either side is text, arithmetic
 // otherwise.
+//
+// A date is a number here, as in every other operator, except beside text:
+// there it is the ISO text it renders as everywhere else, where JavaScript
+// writes its milliseconds. `'due ' + $today` has always read as a date.
 func addValues(left, right any) any {
 	if isNumericOperand(left) && isNumericOperand(right) {
 		leftNumber, _ := toNumber(left)
@@ -554,7 +558,7 @@ func addValues(left, right any) any {
 // objects, which stringify.
 func isNumericOperand(value any) bool {
 	switch value.(type) {
-	case float64, bool, nil, undefinedValue:
+	case float64, int, int64, bool, nil, undefinedValue, dateValue, time.Time:
 		return true
 	default:
 		return false
@@ -577,7 +581,8 @@ func arithmetic(operator string, left, right any) float64 {
 }
 
 // compare matches JavaScript's ordering: text against text is lexicographic,
-// anything else is numeric, and anything involving undefined is false.
+// anything else is numeric — a date is its milliseconds — and anything
+// involving undefined, or text that spells no number, is false.
 func compare(operator string, left, right any) bool {
 	leftText, leftIsText := left.(string)
 	rightText, rightIsText := right.(string)
@@ -618,15 +623,18 @@ func strictlyEqual(left, right any) bool {
 	case string:
 		rightValue, ok := right.(string)
 		return ok && leftValue == rightValue
-	case float64:
-		rightValue, ok := right.(float64)
-		return ok && leftValue == rightValue
+	case float64, int, int64:
+		leftNumber, _ := numberValue(leftValue)
+		rightNumber, ok := numberValue(right)
+		return ok && leftNumber == rightNumber
 	case bool:
 		rightValue, ok := right.(bool)
 		return ok && leftValue == rightValue
-	case dateValue:
-		rightValue, ok := right.(dateValue)
-		return ok && leftValue.at.Equal(rightValue.at)
+	case dateValue, time.Time:
+		// Two dates are equal at the same instant. JavaScript would ask
+		// whether they are one object, which is false for any two dates an
+		// expression makes and never what the author of a condition meant.
+		return sameInstant(left, right)
 	}
 	return false
 }
@@ -670,8 +678,15 @@ func looselyEqual(left, right any) bool {
 		return ok && leftNumber == number
 	case isObjectValue(left) && isObjectValue(right):
 		// Two objects are equal only when they are the same object, and this
-		// evaluator never hands out two references to one object.
+		// evaluator never hands out two references to one object. Dates are
+		// compared by their instant.
 		return strictlyEqual(left, right)
+	case isDate(left) && rightIsNumber, leftIsNumber && isDate(right):
+		// Beside a number a date is its milliseconds. Beside text it is the
+		// ISO text it renders as, below, as `+` has it.
+		leftMillis, _ := toNumber(left)
+		rightMillis, _ := toNumber(right)
+		return leftMillis == rightMillis
 	case isObjectValue(left):
 		// ToPrimitive: a collection is compared as the text it renders as.
 		return looselyEqual(jsString(left), right)
@@ -688,6 +703,8 @@ func numberValue(value any) (float64, bool) {
 	case float64:
 		return typed, true
 	case int:
+		return float64(typed), true
+	case int64:
 		return float64(typed), true
 	default:
 		return 0, false
@@ -719,6 +736,10 @@ func truthy(value any) bool {
 		return typed
 	case float64:
 		return typed != 0 && !math.IsNaN(typed)
+	case int:
+		return typed != 0
+	case int64:
+		return typed != 0
 	case string:
 		return typed != ""
 	default:
@@ -731,6 +752,8 @@ func toNumber(value any) (float64, bool) {
 	case float64:
 		return typed, true
 	case int:
+		return float64(typed), true
+	case int64:
 		return float64(typed), true
 	case bool:
 		if typed {
@@ -749,9 +772,26 @@ func toNumber(value any) (float64, bool) {
 		return number, true
 	case nil:
 		return 0, true
+	case dateValue:
+		// valueOf: a date is its milliseconds wherever JavaScript wants a
+		// number, which is what makes `$now > $today` a comparison and
+		// `$now - $today` a length of time.
+		return float64(typed.at.UnixMilli()), true
+	case time.Time:
+		return float64(typed.UnixMilli()), true
 	default:
 		return math.NaN(), false
 	}
+}
+
+// toCount is toNumber for an argument that is an amount of something. A date's
+// milliseconds are not one, so `$now.plusDays($today)` stays an error rather
+// than a year in the billions.
+func toCount(value any) (float64, bool) {
+	if isDate(value) {
+		return math.NaN(), false
+	}
+	return toNumber(value)
 }
 
 // jsString renders a value the way JavaScript's string conversion does.
@@ -777,6 +817,8 @@ func jsString(value any) string {
 		return jsNumber(typed)
 	case int:
 		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
 	case dateValue:
 		return typed.String()
 	case time.Time:

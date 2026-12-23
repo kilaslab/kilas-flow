@@ -43,6 +43,7 @@ Request fields:
 | `datastoreId` | no | `string` | Datastore this session may touch; exactly one of workflowId, datastoreId and workspace |
 | `origin` | yes | `string` | Exact origin of the page that will frame the editor |
 | `scopes` | yes | `array or null` | workflow:read, workflow:write, workflow:run, workflow:publish, workflow:activate, datastore:read, datastore:write. workflow:publish pins a revision as the version production traffic runs and workflow:activate turns the workflow on and off; neither is implied by write. |
+| `testRuns` | no | `boolean` | Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected. |
 | `ttlSeconds` | no | `integer` | Session lifetime; capped by the server |
 | `workflowId` | no | `string` | Workflow this session may open; exactly one of workflowId, datastoreId and workspace |
 | `workspace` | no | `EmbedWorkspace` | Host metadata folder this session may list, read, create and duplicate workflows in; exactly one of workflowId, datastoreId and workspace. A workspace session carries workflow:read and workflow:write only, sees no host metadata, and cannot save, run, publish or activate a workflow: mint a workflow session for that. |
@@ -74,6 +75,7 @@ Fields of the `EmbedSessionResource` body:
 | `expiresAt` | yes | `string` | — |
 | `origin` | yes | `string` | — |
 | `scopes` | yes | `array or null` | — |
+| `testRuns` | no | `boolean` | — |
 | `token` | yes | `string` | — |
 | `workspace` | no | `EmbedWorkspace` | — |
 | `workspace.key` | yes | `string` | Host metadata key the folder is filed under, with the same rules as a metadata key: 1 to 64 characters from A-Z, a-z, 0-9, _ . : and -. |
@@ -111,6 +113,7 @@ Response (skeleton — every field, placeholder values):
   "scopes": [
     "string"
   ],
+  "testRuns": false,
   "token": "string",
   "workspace": {
     "key": "string",

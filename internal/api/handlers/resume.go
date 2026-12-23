@@ -42,6 +42,7 @@ type ResumeService interface {
 	WaitInfo(ctx context.Context, callerTenant, token string) (repository.Wait, error)
 	ResumeApproval(ctx context.Context, callerTenant, token string, decision engine.ApprovalDecision, viaEmbed bool) (repository.Wait, execution.Record, error)
 	ResumeCall(ctx context.Context, callerTenant, token string, call engine.WebhookCall, viaEmbed bool) (repository.Wait, execution.Record, error)
+	ResumeCallback(ctx context.Context, callerTenant, token string, answer map[string]any, viaEmbed bool) (repository.Wait, execution.Record, error)
 }
 
 // Resume answers the per-execution resume URLs.
@@ -190,6 +191,26 @@ func (handler *Resume) resume(writer http.ResponseWriter, request *http.Request,
 			RespondedAt: time.Now().UTC(),
 			Note:        decision.Note,
 		}, viaEmbed)
+		if err != nil {
+			writeResumeRefusal(writer, err)
+			return
+		}
+		writeResumeJSON(writer, http.StatusOK, resumeAcceptedResource{ExecutionID: record.ID, Status: string(record.Status)})
+		return
+	}
+	if wait.Mode == engine.WaitModeCallback {
+		// Refused before the token is spent: a service that sent the wrong
+		// thing can send the right one, and a run that went on with something
+		// that is no answer could not be sent back.
+		//
+		// Decoded as a webhook body is, so nesting past what the run could
+		// store is refused here too.
+		answer, isObject := webhook.DecodeBody(raw, "application/json").(map[string]any)
+		if !isObject {
+			writeResumeProblem(writer, http.StatusBadRequest, "wait.bad_request", "this wait takes its answer as a JSON object")
+			return
+		}
+		_, record, err := handler.service.ResumeCallback(ctx, tenant, token, answer, viaEmbed)
 		if err != nil {
 			writeResumeRefusal(writer, err)
 			return

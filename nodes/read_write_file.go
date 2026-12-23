@@ -112,7 +112,7 @@ func readWriteFileNode() node.Definition {
 					{Key: "literalBrackets", Label: "Treat Brackets and Parentheses as Literal", Kind: node.PropertyBoolean, Default: true, VisibleWhen: read,
 						Description: "Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a|b) group is refused rather than expanded."},
 					{Key: "allowNoMatch", Label: "Allow No Match", Kind: node.PropertyBoolean, Default: false, VisibleWhen: read,
-						Description: "Return no items for a selector that matches no file, instead of failing the item. n8n's version 1 of this node behaves this way."},
+						Description: "Return no items for a selector that matches no file, instead of failing the item."},
 					{Key: "append", Label: "Append", Kind: node.PropertyBoolean, Default: false, VisibleWhen: write,
 						Description: "Add to the end of an existing file instead of replacing it."},
 				},

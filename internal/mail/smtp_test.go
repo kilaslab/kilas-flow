@@ -59,6 +59,8 @@ type fakeSMTP struct {
 	certificate   tls.Certificate
 	startTLS      bool
 	advertiseAuth string
+	// atQuit, when set, is what the server does at QUIT in place of its 221.
+	atQuit func()
 
 	mu       sync.Mutex
 	commands []string
@@ -67,11 +69,16 @@ type fakeSMTP struct {
 
 func startFakeSMTP(t *testing.T, startTLS bool, advertiseAuth string, certificate tls.Certificate) *fakeSMTP {
 	t.Helper()
+	return startFakeSMTPThat(t, &fakeSMTP{certificate: certificate, startTLS: startTLS, advertiseAuth: advertiseAuth})
+}
+
+func startFakeSMTPThat(t *testing.T, server *fakeSMTP) *fakeSMTP {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	server := &fakeSMTP{listener: listener, certificate: certificate, startTLS: startTLS, advertiseAuth: advertiseAuth}
+	server.listener = listener
 	go server.serve()
 	t.Cleanup(func() { _ = listener.Close() })
 	return server
@@ -178,6 +185,10 @@ func (server *fakeSMTP) handle(connection net.Conn) {
 			server.mu.Unlock()
 			writeLine("250 queued")
 		case strings.HasPrefix(upper, "QUIT"):
+			if server.atQuit != nil {
+				server.atQuit()
+				return
+			}
 			writeLine("221 bye")
 			return
 		default:
@@ -302,6 +313,44 @@ func TestSendHonoursTheCredentialScope(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "not allowed to reach") {
 		t.Fatalf("Send() error = %v, want the host refused by the credential scope", err)
+	}
+}
+
+// The server's 250 after the message is its promise to deliver it. What becomes
+// of the connection afterwards says nothing about the mail: failed for it, the
+// node would be retried and the mail sent again.
+func TestAMessageTheServerTookIsSentHoweverTheConnectionEnds(t *testing.T) {
+	t.Parallel()
+
+	for name, atQuit := range map[string]func(){
+		"it hangs up at QUIT":     func() {},
+		"it never answers a QUIT": func() { time.Sleep(8 * time.Second) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := startFakeSMTPThat(t, &fakeSMTP{atQuit: atQuit})
+			host, port := server.hostPort()
+			settings := mail.SMTPSettings{Host: host, Port: port, From: "ops@example.test", Recipients: []string{"alice@example.test"},
+				Message: textMessage("alice@example.test"), Policy: loopbackPolicy()}
+			started := time.Now()
+			if err := mail.Send(context.Background(), settings); err != nil {
+				t.Errorf("Send() error = %v, want none: the server took the message", err)
+			}
+			if took := time.Since(started); took > 5*time.Second {
+				t.Errorf("Send() took %v waiting for a goodbye", took)
+			}
+			if sent := server.delivered(); len(sent) != 1 {
+				t.Errorf("delivered %d messages, want one", len(sent))
+			}
+		})
+	}
+
+	// A credential's test submits nothing, so there the whole conversation
+	// has to go well.
+	server := startFakeSMTPThat(t, &fakeSMTP{atQuit: func() {}})
+	host, port := server.hostPort()
+	if err := mail.PingSMTP(context.Background(), mail.SMTPSettings{Host: host, Port: port, Policy: loopbackPolicy()}); err == nil {
+		t.Error("PingSMTP() accepted a server that hangs up")
 	}
 }
 

@@ -32,6 +32,8 @@ type AIEventData = {
 	delta?: string;
 	detail?: unknown;
 	error?: string;
+	/** The call-log entry the event stands for; both halves of a call carry its id. */
+	call?: { id?: string } | null;
 };
 
 function aiData(event: ExecutionEvent): AIEventData | null {
@@ -45,6 +47,9 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 	const state: ChatStreamState = { phase: 'idle', text: '', tools: [] };
 	let iteration = -1;
 	const calls = new Map<string, number>();
+	// Which step a logged call is, so two calls to one tool that run at the
+	// same time each get their own result, whichever comes back first.
+	const stepOf = new Map<string, string>();
 
 	for (const event of events) {
 		const data = aiData(event);
@@ -70,12 +75,19 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 				if (state.text !== '') state.phase = 'writing';
 				break;
 			}
+			case 'ai.model.failed':
+				// Another model answers this turn from the start, so what the
+				// failed one had written is not part of the answer.
+				state.text = '';
+				state.phase = 'thinking';
+				break;
 			case 'ai.tool.started': {
 				const name = data.tool ?? 'tool';
 				const count = (calls.get(name) ?? 0) + 1;
 				calls.set(name, count);
 				const step: ChatToolStep = { key: `${name}#${count}`, name, status: 'running' };
 				if (data.detail !== undefined) step.input = data.detail;
+				if (data.call?.id) stepOf.set(data.call.id, step.key);
 				state.tools = [...state.tools, step];
 				state.phase = 'tool';
 				break;
@@ -83,7 +95,8 @@ export function reduceChatStream(events: ExecutionEvent[]): ChatStreamState {
 			case 'ai.tool.completed':
 			case 'ai.tool.failed': {
 				const name = data.tool ?? 'tool';
-				const index = findLastRunning(state.tools, name);
+				const key = data.call?.id ? stepOf.get(data.call.id) : undefined;
+				const index = key ? state.tools.findIndex((tool) => tool.key === key) : findLastRunning(state.tools, name);
 				if (index < 0) break;
 				const step = { ...state.tools[index] };
 				if (event.type === 'ai.tool.completed') {

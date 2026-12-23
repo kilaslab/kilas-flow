@@ -33,8 +33,180 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Upgrading from 0.1.0
+
+Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
+refuses the migrated database. Each migration and an action for each line is
+in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+- A server that ran without a sign-in still does, and now invites you to create its owner account.
+- A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
+- A new server answers nobody until its first visitor created the owner account.
+- Set the orchestrator's stop grace above `server.shutdown_timeout`.
+- `server.public_url`, when set, must be an absolute `http` or `https` URL.
+- A SQLite path with a `#` in it is refused; the message says which file to move.
+- `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
+- Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
+- A tenant's webhooks get `429` past 10,000 queued runs.
+- Moving a credential's address needs every secret resent, or answers `422`.
+- PostgreSQL and Redis nodes keep up to 10 connections open per credential and process.
+- `GET /datastores/{id}/rows` takes repeated filters, no longer comma-separated ones.
+- Credential names are capped at 120 characters (existing ones keep theirs).
+- Blank required fields are refused at validate, activation, publish and manual run.
+- A Wait resumed by webhook passes the call: read the payload as `$json.body`.
+- Whole numbers from a database are numbers in expressions, no longer text.
+- An object built in an expression leaves out missing members, no longer `null`.
+- A webhook whose nodes put nothing out no longer answers with its own request.
+- A Data table write with automatic mapping fails when no field matches a column.
+- The Google Drive Trigger's File events no longer fire for folders.
+- The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
+- The Gmail Trigger's filters hold for every poll, no longer only for the first.
+- Gmail's Search and Filters both apply; Filters were ignored beside a Search.
+- Gmail dates without an offset use the workflow's time zone, no longer UTC.
+- An HTTP Request's Raw body wins over Body fields, also when it is empty.
+- Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
+- Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
+- Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
+- Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
+- A Wait that continues on an error pauses once for all its items, not for each.
+- A Send Email node with an operation it does not have is refused at activation.
+- `--skills-used` is accepted only by verbs that write to the server.
+- `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
+- MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
+- MCP drops `auth_login`; `auth_logout`, `skills_install` need `confirm: true`.
+- Embed sessions and workflow-bound keys act on their own workflow's runs only.
+- Scoped keys and embed sessions no longer read a wait's resume links.
+- The SDK has no breaking change; `@kilaslab/flow-react`, `flow-vue` and `flow-svelte` are new.
+
 ### Added
 
+- **The editor works without a mouse.** Tab goes through nodes and
+  connections, and "Connect to…" in a node's menu joins two steps without
+  dragging. Screen readers hear what a node is, whether it is off or pinned,
+  and how its last run ended; one-key shortcuts can be turned off; every
+  dashboard page starts with "Skip to content". A browser test in CI checks
+  accessibility in both themes. See the
+  [guide](docs/src/content/docs/guides/accessibility.md).
+- **Try a form from the editor by filling it in.** Testing a Form trigger asks
+  the form's own questions, prefilled, with JSON as an option.
+- Search in the credential type list, a language choice in Settings, and the
+  browser's language on the first visit.
+- A data table column name with spaces comes with one that works ("Full name"
+  becomes `full_name`).
+- **Stop a run from the canvas.** The run button becomes Stop while a run
+  goes.
+- **Move a wire by its end.** Drag either end to another step, or drop a wire
+  anywhere on a node to connect it. The canvas, wires and selections have
+  their own right-click menus, and a double click writes on a sticky note in
+  place.
+- **Forms, approvals and the hosted chat speak the visitor's language**,
+  English or Indonesian, and have light and dark looks.
+- **Tables, rules, struck-through text and plain links in chat replies**, in
+  the hosted chat, the widget and the editor.
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
+- **Choose the model per item.** Put the new **Model Selector** node between
+  several chat models and an agent or a chain, and its rules decide which model
+  answers each item: a cheap one for short questions, a strong one for the rest.
+  It works on every node that takes a chat model, on the fallback input and for
+  an agent that is a tool. n8n's Model Selector imports and exports. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#choose-the-model-for-each-item).
+- **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
+  an agent that another agent calls: it has its own model, memory, tools and
+  instructions, gets one task, and hands back only its answer. Several can work
+  at the same time, one can have more behind it, and their calls are in the
+  run's logs under the call that started them. n8n's AI Agent Tool imports and
+  exports. A new event, `ai.tool.progress`, shows their calls while they work.
+  See the [guide](docs/src/content/docs/guides/ai-agents.md#let-one-agent-give-work-to-another).
+- **A person can approve what an AI agent does.** Put the new **Human Review** node
+  between an agent and its tools, and the run stops before one of them is used
+  until somebody says yes. They are asked on the run's page, in the chat, on
+  Telegram, by Gmail or through a workflow of yours, and see exactly what the
+  agent wants to do. A no, with a reason, goes back to the agent. The wait
+  survives a restart and holds no worker. n8n's human review nodes import as it.
+  A waiting run reads `waitingQuestion`, and a new event, `ai.tool.waiting`,
+  says that a tool waits for an answer. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#ask-a-person-before-a-tool-runs).
+- **The AI Agent works through longer tasks, and stops when you say so.** It can
+  run the tools of one step at the same time, hand over to a **fallback model**
+  when the main one fails, write a plan and keep it current, summarize a long
+  conversation, search for its tools when it has many, and be made to call a
+  tool before it answers. It takes limits on tool calls, tokens and cost, and
+  the output says which one ended the run. The Basic LLM Chain takes a fallback
+  model too. Everything is off until you turn it on. n8n's fallback model and
+  its forced first tool call import and export. A new event, `ai.model.failed`,
+  reports a model request that failed without ending the run. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md).
+- **A workflow can start another in the background.** *Execute Sub-workflow* has a
+  third mode, *Start it in the background and continue at once*: the called
+  workflow is queued as a run of its own, so an endpoint can answer before the
+  mail is sent. The run says which run started it. An n8n call with *Wait For
+  Sub-Workflow Completion* off is imported this way; until now the caller waited.
+- **A workflow can log users in without a Code node.** The Crypto node hashes a
+  password (Argon2id) and checks one, against its own hashes or the bcrypt ones
+  other frameworks and Supabase store. The new **JWT** node signs a token with
+  the same JWT Auth credential an API Endpoint verifies its callers with, and
+  verifies or decodes one. See
+  [Sign up and log in](docs/src/content/docs/guides/sign-up-and-log-in.md).
+- **A failed SQL statement says which rule it broke.** On the error output,
+  `{{ $json.error.code }}` is the PostgreSQL SQLSTATE or MySQL error number, with
+  `constraint`, `table` and `column` where PostgreSQL names them, so a workflow
+  can answer "that address is taken" without searching the message.
+- **Redis Set can store only if the key does not exist,** or only if it does,
+  and tells the item which happened. That is a lock, or a guard against doing a
+  thing twice, decided by Redis in one command.
+- **An API Endpoint can run its workflow in memory.** Set *Execution* under the
+  node's *Options* to **Fast** and the server runs the workflow as soon as the request arrives and
+  saves the run after answering, instead of queueing it and saving every step.
+  Answers, stored runs, usage, notifications, error workflows, authentication and
+  limits are the same. What it gives up is said on the node: a server that
+  crashes loses the requests in flight and the records of the last moment, and a
+  run cannot be watched live or contain a node that waits. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  a `503` with `Retry-After`. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **A host can make every run of its embedded editor a test run.** Mint the embed
+  session with `testRuns: true`: Execute, Execute step, Chat and retries then all
+  reach your API with `X-KilasFlow-Execution-Test: true`, and the person in the
+  editor cannot turn it off. Until now test mode was a button they had to press, so
+  trying out a workflow could message a real customer. See the
+  [guide](docs/src/content/docs/guides/test-runs.md#marking-a-run-as-a-test).
+- **Your product's AI agent can run a workflow as a tool.** A workflow that
+  starts with the new **Tool Trigger** has a name, a sentence that says when to
+  use it, and typed inputs. `GET /api/v1/tools` lists every tool a tenant's
+  active workflows publish, with the JSON Schema a model API takes, and
+  `POST /api/v1/tools/{name}/call` checks the input, runs the active revision and
+  answers with what its Respond to Webhook node said. What your backend knows
+  about the call goes in `context`, apart from what the model filled in. With an
+  `Idempotency-Key` a retry never runs the workflow twice, and repeating a call
+  that was still running waits for its answer. The SDK has
+  `listTools` and `callTool`, the CLI and MCP `tool list` and `tool call`. See the
+  [guide](docs/src/content/docs/guides/agent-tools.md).
+- **A node pack can be a trigger for your own product's events.** A pack whose
+  `trigger` declares `hostEvents` and no `webhook` is one node with your name and
+  icon, one output, and a picker of the events in its catalogue, labelled in your
+  users' language. Until now a pack trigger needed a webhook and had an output per
+  event. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#a-trigger-for-your-own-product).
+- **A pack operation can ask and wait for the answer.** With `wait`, an
+  operation sends a resume URL along with its request, the run sleeps once
+  the service has accepted it, and the JSON object the service later posts to that
+  URL is the node's output. One node for a question to a person or a long job,
+  where it took a request, a Wait and a hand-built callback. See the
+  [guide](docs/src/content/docs/guides/node-authoring.md#an-operation-that-waits-for-the-answer).
+  Resources and operations of a pack also take a `label`, so the pickers can be in
+  your users' language, and a `fixedCollection` parameter takes `groups`, a table
+  of rows the author fills in. `requestDefaults.idempotencyHeader` sends a key with
+  every write that stays the same when the node is retried, and a picker's `loadOptions` can
+  read the service's address from the credential (`baseUrlCredentialField`).
+- **A host can ask which events anyone listens for.**
+  `GET /api/v1/events/subscriptions` lists the event types at least one active
+  workflow of the tenant starts on, so a product with many events can publish only
+  those. In the SDK `listEventSubscriptions`, in the CLI and MCP
+  `event subscriptions`.
 - **Code nodes can run on your own Node.js, for speed.** `code.javascript_engine:
   node` runs the JavaScript Code node on the Node.js at
   `code.javascript_node_path` (22.8 or later, the one on `PATH` when empty)
@@ -55,10 +227,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   hands them to `kilasflow agent-runner` in a container
   (`compose.agent-runner.yaml`) or on another machine. The kernel keeps a run to
   its folder, the agent never holds the API key, and embed sessions and scoped
-  keys cannot use the node. KilasFlow ships neither agent, and takes an API key,
-  not a subscription. See the
+  keys cannot use the node. KilasFlow ships neither agent. It takes a memory
+  node, whose conversation goes on in the agent's own session; the tools the AI
+  Agent takes, which the agent finds on an MCP server that lives as long as the
+  run while each call runs in the server; an output parser, for both agents; and
+  the new **Agent Skill** node, one skill each, written out or from a public git
+  repository at a commit. Besides an API key it can run on the server owner's own
+  Claude, ChatGPT or GitHub Copilot subscription, signed in to with the agent's
+  program on the machine that runs it, for one workspace of one person
+  (`codingagent.subscription_tenant`). See the
   [guide](docs/src/content/docs/guides/coding-agent.md).
-
 - **The CLI and MCP reach the rest of the product with their own verbs.** What
   only `kilasflow api` reached before now has a verb and so an MCP tool:
   `workflow run-draft` runs a document without saving it, beside `workflow
@@ -76,7 +254,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   A row filter, a key's scope, binding or expiry, a precondition, and a run's
   trigger or revision are refused when given but empty, so an unset shell
   variable does not widen what those commands do.
-
 - **`kilasflow pack install`, `uninstall` and `list` manage a server's node packs
   from its own machine.** An install takes a local directory, holds it to the
   digest you approve (`--sha256`, or the pack's `pack.sha256`), and runs the
@@ -93,10 +270,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   startup log name a pack that an interrupted `--replace` left aside. The install
   report's `selfAttested` says when only the pack's own `pack.sha256` vouched for
   its digest, and `pack validate` shows control characters in a manifest as text.
-
 - **`datastore columns add` takes every column type,** with `--unique`,
   `--required`, `--default`, `--option`, `--references` and `--accept`.
-
 - **Editing a workflow, writing rows and setting schedules have their own CLI verbs, and so their own MCP tools.**
   An agent reached these only through the generic `api` verb.
   `workflow update` saves an edited document, takes back exactly what `workflow
@@ -109,9 +284,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   preview|timezones` show it first. `run`, `rows insert` and `rows upsert` take
   `--idempotency-key`. `workflow create` and `validate` also accept what
   `workflow get` prints. See the [Agent CLI](docs/src/content/docs/reference/cli.md).
-
 - **The canvas Chat panel shows Respond to Chat messages and answers their questions.** With the Chat Trigger answering through Respond to Chat nodes, each message is its own reply in the panel, in order and live, instead of the last node's output. A node set to wait asks in the panel, and the next message answers it and the run goes on, as on the public chat, through the new `POST /api/v1/executions/{id}/chat-reply` (a signed-in member's reply, in the session that started the run; `409` once answered); a waiting run carries its question as `waitingChatMessage`. Reset session cancels a run still waiting. A manual run an API key queued still cannot wait. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#on-the-canvas).
-
 - **Embeddings on Amazon Bedrock and Google Vertex AI.** Embeddings AWS Bedrock
   (`kilasflow.embeddingsAwsBedrock`) calls Titan and Cohere embedding models,
   signed with a new `aws` credential (region, access key and, for a temporary
@@ -129,9 +302,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   back. Built from the providers' documentation and tested against local
   stand-ins that check the signature and the token; not yet run against a real
   AWS or Google account.
-
 - **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
-
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
@@ -146,7 +317,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   send and wait (Gmail and Telegram too), an amount an expression gives as text
   now counts, and one that is no number is refused by
   name. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#when-nobody-answers).
-
 - **The embedded editor's Chat panel answers a Respond to Chat question.** A node
   set to wait asks in the panel and the next message answers it, as in the
   dashboard, when the host creates the embed session with an `actor` and the
@@ -158,12 +328,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   Approvals, forms and webhook waits
   stay closed to every embed session. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
-  actor is told so when the node would ask. Approvals, forms and webhook waits
-  stay closed to every embed session. See
-  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#in-the-embedded-editor).
-
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names a wait with no limit (a wait here then ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
-
 - **Importing an n8n chat keeps it public.** The n8n importer carries the Chat
   Trigger's settings from every version n8n publishes (1 to 1.5): public,
   hosted page or embedded widget, authentication, opening messages and every
@@ -186,7 +350,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   imported chat arrived private. The Chat Trigger now also refuses its options
   given as one expression, which it used to read as no options at all. See
   [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
-
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick
@@ -217,7 +380,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   execution, counted across a suspension and afresh for each batch of a Loop
   Over Items, or pass of a poll, around it, and the n8n import no longer
   blocks these loops.
-
 - `examples/`: two example host apps, a Next.js one on `@kilaslab/flow-react`
   and a SvelteKit one on `@kilaslab/flow-svelte`. Each is a pretend two-tenant
   SaaS that mints embed sessions on the server, embeds the editor, the run
@@ -260,7 +422,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   `@kilaslab/flow-chat` package in `sdk-chat/` (not published to npm), whose
   build the binary embeds; `make chat-widget-check` fails when the embedded
   copy is stale. See [the chat widget guide](docs/src/content/docs/guides/chat-widget.md).
-
 - An import report entry that says an n8n node arrived without its
   credential has an **Attach credential** action in the editor's import
   report and paste report. It lists this workspace's credentials of the type
@@ -271,7 +432,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   edit saved with the draft, and the entry then reads as resolved. The
   import issue gains `credentialTypes`, the local credential types that can
   fill the gap on the node type the import landed on.
-
 - The **OpenAI** node's **Message a Model** step calls the tools connected to
   it, as n8n's OpenAI node does. It gains a **Tools** input on that operation
   alone (the media operations keep none), and with tools connected the step
@@ -667,457 +827,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   or in a run a session loaded by hand, and a reply type other than free text
   are refused, by name. See
   [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md#respond-to-chat).
-
-### Changed
-
-- **Runs over many items, and large bodies, cost far less.** Checking what a
-  step stored for credentials decoded and encoded every payload, which was over
-  half the processor time of a run over 1,000 items. Credentials are now withheld
-  while a step's data is written, and data that passes from node to node is
-  written once. Such a run takes about an eighth of the processor time it did.
-- **Long loops no longer slow down as they go, and data is copied less.** Each
-  pass of Loop Over Items copied everything the loop held, so its cost grew with
-  the square of its length. Nodes, expressions and the recorded steps now read
-  one copy of a node's data, and a node still gets its own to work on.
-- **Less work for the database.** Steps saved as they finish are no longer
-  prepared a second time when the run ends, a held webhook request reads its
-  run's status less often while it listens for the answer, and an idle server
-  looks for queued work 40 times a second at most instead of 10 times per
-  worker.
-- **Runs over tens of thousands of items are several times faster and fit in less
-  memory.** An expression evaluated for each item no longer prepares the whole
-  list again for each, whether it reads `$input`, `$('Name')` or `$node`, and
-  `first()` and `last()` prepare one item: a run of 10,000 items
-  through five nodes took 1.2 seconds and takes 0.3. In a container with a
-  memory limit the server now collects garbage before it reaches the limit,
-  where such a run used to end the process at 1 GiB; `GOMEMLIMIT` overrides it.
-- **A run no longer waits for the record of each step.** Where steps are saved
-  as they finish, they are now written and announced beside the run, and those
-  that finish during one write go into the next together, so a loop pays for a
-  few statements rather than several per step. A server that stops in the middle of a run may lose
-  the record of its latest steps (1,000 at most, with a database that cannot keep
-  up), as it already lost the step in progress; what is recovered, and from
-  where, does not change. A trace too long for one statement, from about 2,000
-  steps on SQLite and 4,000 on PostgreSQL, no longer fails to be stored.
-
-- **`kilasflow api` and the MCP `api` tool ask for confirmation on more
-  operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,
-  `create-tenant-api-key`, `create-tenant-user`, `disable-tenant-user`,
-  `enable-tenant-user`, `set-tenant-user-password`, `create-api-key`,
-  `revoke-api-key`, `create-endpoint-key`, `delete-endpoint-key`,
-  `create-embed-session`, `set-datastore-column-unique`, `clear-datastore-file`,
-  `create-variable`, `update-variable` and `delete-variable`. A script that calls
-  one through `api` adds `--yes` (`confirm: true` over MCP).
-
-- **PostgreSQL compresses what runs store with lz4.** Saving a run over a 500 KB
-  body takes the database half the processor time it did. This applies to what is
-  written from now on and rewrites nothing already stored; a server without lz4
-  (before PostgreSQL 14, or built without it) keeps its default compression.
-
-- **`kilasflow api` asks for `--yes` on five more operations.** `publish-workflow-version`,
-  `create-schedule`, `update-schedule`, `delete-schedule` and
-  `delete-datastore-rows` now have guarded verbs, and an operation id a guarded
-  verb wraps needs the same consent whichever name reaches it: add `--yes` to a
-  script that calls one of them (`confirm: true` for the MCP `api` tool). The
-  first four also need a tenant-wide key, as the server already required.
-
-- **n8n template coverage: 365 of the 500 most-viewed templates import ready**
-  (only credentials left to attach), up from 326. The scoreboard in
-  `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
-  became ready this round, and 2395 is ready again now that a Chat Trigger's
-  opening messages marked as an expression without `{{ }}` import as text.
-
-- `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
-  server refuses to start on a value such as `flows.example.com` or `https://`. Such a
-  value already named no origin, so the embedded editor, a hosted chat's own page and
-  KilasFlow user auth on a chat refused this instance's own requests with nothing in
-  the log to say why.
-
-- A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
-  separates entries with newlines and tabs, where it took only commas and
-  spaces, and ignores a trailing slash on an entry, so an origin pasted from
-  the address bar (`https://shop.example/`) matches the browser's `Origin`.
-- Every empty list uses one empty-state composition (a glyph chip, a title, a
-  line of what to do and at most one action), including the Executions tab
-  of a workflow, which had its own.
-- Hand-made overlays in the editor (node and edge toolbars, the node context menu, expression suggestions, the run-issues toast, the node picker, the node view, the small-screen property sheet and the shortcuts dialog) sit on the overlay surface with the --kf-shadow-2/3 elevation tokens instead of Tailwind's stock shadows; a lint keeps it that way. Clean reimplementation inspired by n8n's elevation UX.
-
-- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
-  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
-  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
-  so no text is smaller than 11 px. Node subtitles, port labels and
-  key-value field names are in the sans face; mono is left to expressions,
-  code, JSON and ids. Table headers are sentence case.
-- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
-
-- Corners use three radius steps: 4px for chips and badges, 6px for controls (buttons, inputs, menu items; was 8px) and 10px for surfaces (cards, panels, nodes; cards were 14px). Tailwind's radius utilities map onto the --kf-radius tokens. Clean reimplementation inspired by n8n's tighter corners.
-
-- **Canvas visual pass.** Sticky notes take their seven colours from one
-  token formula in both themes (the same hue, theme lightness), and the
-  inspector's colour swatches are the notes themselves in the current theme.
-  The item count on a wire is a sans pill on the raised surface. A tile's
-  lift and its invalid halo are theme tokens, so light tiles no longer carry
-  a dark-tuned shadow. An integration whose brand colour is a red that would
-  read as an error draws in the app colour instead.
-- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
-
-- **Toasts, menus and dialogs.** One toast system is mounted at the root for
-  every page and the embedded editor, styled with the theme tokens and
-  announced through a polite live region. Every copy button confirms (or says
-  it could not copy) in a toast instead of an inline line of its own, and a
-  data table export confirms there too. Menus, popovers, selects and tooltips
-  sit on the overlay surface with the level-2 shadow; dialogs and sheets use
-  level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
-  scroll sideways. Tooltips are no longer inverted.
-
-- The inspector no longer draws a frame around a whole list of conditions,
-  rules, fields or assignments: each row keeps its own card, so the IF,
-  Switch and Set panels stack at most two bordered boxes.
-
-- n8n's Split In Batches version 1 and 2 import without a blocking entry when
-  no node reads the loop's context; one whose `noItemsLeft`,
-  `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
-  the entry names the readers.
-- The Google Sheets OAuth2 credential's default scope adds `drive.file`, which
-  Delete Document needs. A credential connected before this keeps working for
-  everything else; connect it again to delete spreadsheets.
-- The WhatsApp Business Cloud node's Media resource: Upload (the item's file,
-  at most 25 MiB), Get Media URL (n8n's Download, `mediaUrlGet`), Delete, and
-  a Download Media of its own that fetches the file into a binary field with
-  the same token, only over HTTPS from Meta's media host. Send takes a media
-  message's file from the item's binary data too, uploading it first. A `429`
-  is waited out for Meta's `Retry-After` up to three times, and a refusal
-  names Meta's message, type, code, subcode and trace ID, with `code` as a
-  number on the error item. n8n's WhatsApp node now imports its Media
-  resource and Send from binary data instead of the placeholder, and drops
-  n8n's Request Options, naming any that was set.
-- The editor's test chat for a Chat Trigger moves from the floating card in
-  the canvas's corner into a dock under the canvas, beside the run it
-  started, and the dock replaces the AI logs strip there. Its Chat column
-  shows the session (`Session 1a2b3…`, a click copies the whole id), Reset
-  session, replies as text on the page with Copy, your messages with Send
-  again and Copy to input, and Try again on a failed run; ↑ in an empty input
-  brings back what you sent. Its Logs column lists the run's steps in the
-  order they ran, with each one's status and time, live while it runs; a step
-  selects its node, and the run's model and tool calls sit beside the list.
-  A reply's Show in logs shows that message's run instead of the latest. The
-  dock collapses to its header strip, its top edge and the line between the
-  columns resize it, and it remembers all three. **Open chat** sits beside
-  Execute workflow at the bottom of the canvas (and replaces it when the chat
-  trigger is the only trigger), and the Chat Trigger node has an Open chat of
-  its own instead of Execute step. A workflow without a chat trigger keeps
-  the AI logs alone, in the same dock.
-
-### Changed
-
-- The editor's motion follows its timing tokens. The node picker slides in
-  over 220 ms and out over 140 ms instead of popping out; fit view, the zoom
-  buttons and keys, zooming to a node and Tidy up move the viewport over
-  280 ms; and Ctrl or Cmd + wheel zooms 1.25× per 100 px of wheel travel
-  about the pointer, where a mouse notch zoomed 4× on a Mac. A trackpad
-  pinch zooms as before. Sheets enter and leave on the same panel and exit
-  timings.
-- With *reduce motion* set in the operating system nothing slides, scales,
-  spins or marches, while hover and press colours still fade, over 120 ms at
-  most (the old setting cut every transition, colour included, to nothing,
-  and still played each keyframe for a frame): the viewport jumps, dialogs
-  and menus appear at once, the node picker fades over 120 ms, and spinners,
-  skeleton pulses, run badges and running edges stand still.
-- The node inspector slides in over 220 ms and out over 140 ms instead of
-  appearing and vanishing in one frame. The canvas beside it takes its new
-  width in one step and the view pans so the selected node stays in sight;
-  on a canvas of more than 150 nodes that pan is a jump, because animating it
-  there stalled frames for 130 to 250 ms while the inspector opened. While
-  the inspector leaves it lies over the canvas and lets clicks through.
-  With *reduce motion* set it fades over 120 ms at most.
-- The node inspector and the node picker open more smoothly beside a large
-  canvas. The inspector's fields are built in the frame after its column
-  opens, the picker draws the rows that fill its panel first and the rest a
-  few at a time, and the canvas has a layer of its own, so a panel sliding over
-  it no longer has every step under it painted again. On a 300-node canvas in
-  CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
-  the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
-- The placeholder for a webhook's address in the node inspector is as tall as
-  the address, which wraps in the narrow panel, so the fields under it stay
-  put when it arrives. At the default width they used to move down 30 px.
-- The workflow editor, an execution's page (and the run beside a workflow's
-  Executions tab), an execution's graph and a webhook's address in the node
-  inspector load behind skeletons instead of a line of "Loading…" text: blocks
-  in the loaded layout (the editor's 40 px toolbar row and its canvas with
-  faint step tiles; the run's heading, figures, graph and node rail), with a
-  sheen that sweeps every 1.4 s, so the content lands where its placeholders
-  were. The sentence is still read out to screen readers. The dashboard
-  lists, the data store grid and the version history draw their skeletons the
-  same way instead of pulsing, and with *reduce motion* set every skeleton
-  stands still.
-- Every transition and animation in the dashboard and editor takes its timing
-  from the motion tokens: hover and colour feedback 120 ms (was 150 ms);
-  menus, popovers and selects (100 ms) and tooltips (150 ms) 180 ms in and
-  140 ms out; dialogs and the node view 220 ms in and 140 ms out (100 ms);
-  the canvas ports 120 ms on the standard curve. `pnpm lint:tokens` fails on a
-  raw `duration-*` or `delay-*` class, an `ease-in`/`ease-out`/`ease-linear`
-  utility, an entrance or exit without token timings, or a time written into
-  a transition or animation.
-- A `whatsAppApi` credential saved with no allowed domains may now also be
-  sent to `lookaside.fbsbx.com`, the host Meta serves WhatsApp media from, so
-  an HTTP Request can fetch the URL Get Media URL returns. The Graph API
-  version the node and the credential's test call is pinned in one place.
-- Importing an n8n OpenAI node on its Assistant or Thread resource now says
-  that OpenAI shut the Assistants API down on August 26, 2026, and how to
-  rebuild the step with an AI Agent, instead of pointing at an HTTP Request
-  that would call the retired endpoint.
-- The Notion node's Block: Get Many outputs each block with `parent_id`, the
-  ID of the block it was read under (the asked-for block for its own
-  children), as n8n's node does. With Also Fetch Nested Blocks on, the limit
-  now counts nested blocks too and reading stops once it is reached, every
-  block read at any depth counts towards the 10,000 bound, and a child page's
-  own content is no longer read.
-- The dashboard's filters are the app's own styled select instead of the
-  browser's native one: State, Tag and Sort on the workflow list, Status and
-  Workflow on the executions list, the status filter of a workflow's
-  Executions view, and the workflow map in the n8n import dialog. Each opens
-  with Enter, Space or the arrow keys, moves with the arrows, picks with
-  Enter and closes with Escape, and writes the same URL query as before. The
-  n8n import dialog's file and the data table's CSV import are a "Choose
-  file" button with the chosen file's name beside it, still the native file
-  input underneath (Tab reaches it, Enter or Space opens the picker), and a
-  file can be dropped on it. Durations, revisions and column counts in the
-  dashboard lists are right-aligned tabular figures.
-- The rest of the dashboard's pickers are the styled select too, so none
-  draws the operating system's menu in the dark theme: the credential form's
-  Type and every field with a list of choices (an SSL mode, a key type), the
-  sidebar's language switcher, and in a data table the row form's options
-  field, the filter's match, column and operator, and the column dialog's
-  Type and "Points into". Each keeps its label, its required and invalid
-  state and its hints; a credential's Type stays locked while editing or when
-  a node chose it, and an empty "Choose…" entry is offered exactly where it
-  was before. The workflow editor's own pickers are unchanged.
-- The workflow editor's and the embed's pickers are the styled select too:
-  every list in a node's inspector (an options property, a resource
-  locator's mode and list, a mapper's mode and columns, a condition's
-  combinator, type and operator, a Set row's type and true/false value, a
-  collection's "Add option"), the credential and sign-in way pickers, the
-  workflow settings dialog's error workflow, timezone and saving rows, the
-  run data's page size, the import report's credential picker (its types
-  grouped as before) and the embedded run list's status and trigger filters.
-  Values, labels and what is saved are unchanged, and "New … credential" and
-  "Add option" still act without becoming the shown value. A focused select
-  keeps its keys from the canvas as a native one did, so Backspace or Delete
-  there no longer deletes the selected node and a typed letter no longer
-  runs a canvas shortcut; on any styled select, a named key such as Tab or
-  Delete no longer picks an option whose label starts with its name (an
-  option called "Table" or "Delete"). A closed select's list is not built
-  until it is first opened.
-- The Notion node's Block: Get Many has Simplify Output, off by default: each
-  block gets `root_id`, loses its created and edited times and creator, and
-  has its text as `content`, as n8n's node gives it from version 2.1. A
-  rich_text block keeps its type object beside `content`. Importing n8n's
-  Notion 2.1 or 2.2 writes down n8n's default (on); a saved Simplify Output
-  used to make the node a placeholder, and an unsaved one listed blocks
-  unsimplified.
-- The dashboard and the editor are set in Atkinson Hyperlegible Next, with
-  Atkinson Hyperlegible Mono for expressions, code, JSON and ids, in place of
-  Geist and the viewer's own monospace font. Both keep look-alike characters
-  (0 and O, 1, l and I) apart at the canvas's 11 px. The binary serves them, 52 KB
-  for a page in a Latin script, and nothing is asked of a font CDN. Running text
-  is a little narrower than before and code a little wider. Cyrillic and
-  Vietnamese, which Geist covered, now use the system font, as Thai and Chinese
-  always did. An embed whose host picked `system` or `serif` keeps that for
-  its text and gets the new font for code.
-- Icons come in three sizes, 14, 16 and 20 px, and draw the same 1.5 px
-  line at each of them, instead of a 2-unit stroke that thinned or thickened
-  with the icon. The 12 px icons (compact buttons, copy and remove actions,
-  the chat panel's tool rows, the datastore grid's column and file actions)
-  are 14 px now, and so are the canvas zoom controls (10 px before) and the
-  glyphs in a node's run badge, which grows from 18 to 20 px to hold them.
-  A node's glyph on the canvas keeps its tile size and zooms with the canvas,
-  so its line scales with it. `pnpm lint:tokens` fails on any other icon
-  size.
-
-### Fixed
-
-- **The server's memory no longer grows with every run.** The live event feed
-  kept the output of every step of every execution until the process ended. A
-  finished run's events are now kept for a minute, and 64 MiB of them at most,
-  and those of a run gone quiet without ending for an hour; the stored run is the lasting record, as before.
-
-- A Chat Trigger imported from n8n no longer blocks on a text that n8n marked as an expression but that has no `{{` in it, such as an opening message written `=Hi there!`. n8n's editor adds the `=` to any field switched to Expression and shows such a value as the text after it, so the opening messages, title, subtitle, input placeholder, Get Started label, allowed file types and custom CSS are carried as that fixed text and the chat activates. A text with `{{` in it, allowed origins (which n8n reads without evaluating them) and a text starting `==` are still expressions and still block. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
-
-- The docs say what a new user can install. The install quickstart, the embed
-  quickstart's released path and the SDK guide named `v0.2.0` before it was
-  released, so their commands failed; they now start from what works on any day
-  and say how to pick a release. `.env.example` no longer says that nothing was
-  ever released. [Upgrading from 0.1.0](docs/src/content/docs/operate/upgrades.md)
-  gains migrations `000053` and `000054` and the later changes that need an
-  action, and a test fails when a migration is missing from it. Pages that
-  described embed themes, tenant notifications and the n8n import score as they
-  were months ago are corrected.
-
-- A collection's options in the properties panel now follow the parameters as the panel shows them, defaults included. An option that depends on a parameter left at its default, such as a public Chat Trigger's page title under the default hosted mode, was shown as "set but does not apply to this operation".
-
-- An HTTP Request imported from n8n asks only for the credential its
-  authentication actually uses. n8n keeps a credential chosen under an earlier
-  setting in the node's credentials map (a `googlePalmApi` beside the
-  `anthropicApi` the node names, a generic `httpHeaderAuth` beside a
-  predefined `facebookGraphApi`) and never reads it, yet the import asked for
-  every listed type and blocked when one of them had no KilasFlow
-  counterpart. The leftover types are now named in a dropped note, a node set
-  to None asks for nothing, and every listed type is still asked for when the
-  mode or type is chosen by an expression. A node that lists only leftovers
-  still blocks on the type its setting names. The modes follow n8n's
-  versions: Basic, Header, Query, Digest, OAuth1 and OAuth2 Auth are read only
-  by version 1 (a later node keeping one sent its request unsigned, and now
-  imports with None and a note), and client certificates only from version 3.
-  The same holds for both HTTP Request Tools, and the template scoreboard
-  counts the credentials a node uses, the way the import asks for them.
-
-- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
-  a poll through a Wait that the Loop Over Items is not wrapped around, so a
-  poll that feeds batches on every pass still stops at its cap.
-- A node that ran on an earlier pass of a loop keeps that run as its output
-  when a later pass leaves it behind, so a Merge after the loop is handed the
-  last real result instead of nothing (the skipped pass is still a row in the
-  trace).
-- Text that read below 4.5:1 on a live page in the light theme: the canvas
-  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
-  Succeeded badges over the page background (4.4:1). The light danger and
-  success colours are a step darker, and the canvas badges use a semibold
-  weight instead of bold, so every page keeps to three weights.
-
-- The workflows, executions, credentials, data tables, API keys, variables, schedules and endpoint keys lists offer a row's actions the same way: at most one inline icon button, then a "⋯" menu. Deleting and revoking moved into that menu, and no row shows a red button any more; the confirmations are unchanged. A schedule that a Schedule Trigger node manages shows no buttons, only its link to the editor.
-
-- After a row is deleted or revoked, keyboard focus moves to the next row's menu button, or to the list's heading when no row is left, instead of being lost to the top of the page.
-
-- The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit instead of the 320px minimum.
-
-- Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
-
-- Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
-
-- Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
-
-- A Date & Time node exported to n8n put a format's, a rounding's or an
-  extraction's date under `magnitude`, which n8n reads only for adding and
-  subtracting, and its tokens under Custom Format without setting Format to
-  custom, so n8n ignored both; a unit, rounding, part or zone written as an
-  expression was dropped. Each now goes out under the name n8n reads.
-- A Date & Time node's rounding and comparison now cross to and from n8n's
-  version 2 as n8n reads them. Rounding down exported its unit under `to`,
-  which n8n reads only for rounding up, so n8n rounded to a month; the unit
-  now goes under `toNearest` when rounding down and `to` when rounding up, in
-  n8n's singular names (`day`, `hour`). Importing read `to` whatever the
-  mode, and an absent unit as this node's day where n8n's default is a month;
-  both now follow n8n. A comparison's units went out as `timeUnit`, which
-  n8n's comparison does not read, and n8n's list of units came in as nothing,
-  so a difference in hours imported as one in days; they now cross as n8n's
-  `units` list. A comparison in several units, which n8n splits across them
-  (1 day and 3 hours) where this node gives each unit the whole difference,
-  imports with a blocking issue asking for one unit.
-- A Supabase string filter could let a parameter's value add a condition:
-  inside a logic tree or a list, a `$1` written next to other text in the
-  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
-  and PostgREST split the value at the comma of a parameter such as
-  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
-  value, or sit inside a value written in double quotes
-  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
-  before any request.
-- The Question and Answer Chain fills `{context}` in a custom System Prompt
-  Template with the retrieved documents (or the item's context field) and
-  then sends the question alone as the user turn, as n8n's chain does;
-  `{input}` there is the question. Only placeholders written in the template's
-  own text are filled, never ones an expression returns. A template without
-  `{context}` keeps the reference text beside the question as before. An
-  expression in the template is now evaluated per item; it used to be sent to
-  the model as its unevaluated marker. Importing a chain before version 1.5
-  renames its template's `{question}` to `{input}`, as n8n does when it runs
-  one.
-- The Information Extractor, Text Classifier, Summarization Chain (version 1)
-  and Sentiment Analysis now evaluate an expression in their System Prompt
-  Template for each item; it used to reach the model as the unevaluated
-  expression. The Summarization Chain's together mode makes one call and
-  takes the first item's value.
-
-- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
-
-- Deleting a schedule, or several ticked workflows, asks in the app's own dialog instead of the browser's confirm box: in the app's language and theme, with a failure shown where it was asked, and with focus on the next row afterwards. When some of the ticked workflows cannot be deleted the rest still go, and the ones that stay remain ticked with the reason; one failure used to stop the rest and leave deleted rows on screen.
-
-- A node whose settings are invalid keeps its "!" mark on the canvas after a run. The badge of the last run used to take its place, which left a red ring as the only sign, hard to tell from a red logo such as Gmail's; the mark now moves to the other corner.
-
-- An imported n8n Extract From File text or JSON read with no destination
-  field now writes to `data`, n8n's default, instead of the native node's
-  `text`, so the nodes after it find the file's contents. A read's `encoding`
-  of UTF-8 and `readAsString` on no longer block the import.
-- Microsoft Outlook and Google credentials now refresh under the same
-  cross-replica lease generic OAuth2 credentials use, so two servers sharing a
-  PostgreSQL database no longer both spend one Microsoft refresh token, which
-  Microsoft rotates and refuses the second time. A refreshed Microsoft token is
-  also stored when the run that asked for it is cancelled mid-refresh.
-- An imported n8n workflow whose Auto-fixing Output Parser had its own repair
-  model no longer leaves that model standing wired to nothing, which run and
-  activate refused as a node cut off from the trigger. The wrapper already
-  merged into the parser it wrapped, repairing through the chain's model; a
-  model that fed only the wrapper is now left out with a note, and a model
-  that also feeds something else stays.
-- An imported AI workflow tool that called an n8n workflow ID now says so as
-  a blocking entry, as the Execute Workflow node does; it used to import clean
-  and fail when the agent picked the tool. An Execute Workflow node that takes
-  its sub-workflow from JSON, a file or a URL is reported too.
-
-### Security
-
-- An embed session, and an agent token bound to one workflow, cannot save,
-  publish, activate, run or retry a workflow holding the KilasFlow node, the
-  owner's published revision included; a tenant-wide agent token may use it
-  only to list and read. The node reaches every workflow and execution of the
-  workspace, and a run carries no caller of its own.
-
-- Scoped keys and embed sessions no longer receive a wait's resume links:
-  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them, and
-  keeps `resumeAt` and `waitingChatMessage`. The tenant's own key and a
-  signed-in member read the links as before.
-
-- An API endpoint with no authentication now counts a caller toward its *Rate
-  Limit (per caller)* before the workspace's own webhook allowance is touched,
-  so one caller past the limit no longer uses up the allowance of the
-  workspace's other endpoints. With `webhook.require_auth` on, the refusal of an
-  endpoint without authentication no longer names the workflow behind it.
-  `kilasflow mcp serve --http` refuses a `--timeout` of zero or less, since one
-  call without a deadline would hold every other client's.
-- Files sent with a public chat message are no longer kept as base64 in the
-  execution's stored input. They are written to binary storage before the run
-  is queued, and the execution names them by id, so deleting the execution
-  deletes them and the executions API never serves the contents. A
-  retry gets copies of its own, or is refused with `409` when the files are
-  gone; a file over `binary.max_bytes` is refused with `413` before anything
-  runs; files whose run was never stored are swept after an hour. A split API
-  and worker deployment must share `binary.root` for chats that take files, and
-  its workers should be upgraded first. Executions recorded by an earlier build
-  keep their copy until they are pruned, but it is no longer served. See
-  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
-
-## [0.2.0] - 2026-12-16
-
-### Upgrading from 0.1.0
-
-Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
-refuses the migrated database. Each migration and an action for each line is
-in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
-- Set the orchestrator's stop grace above `server.shutdown_timeout`.
-- `outbound.allowed_hosts` now covers every request, SMTP and IMAP included.
-- Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
-- A tenant's webhooks get `429` past 10,000 queued runs.
-- Moving a credential's address needs every secret resent, or answers `422`.
-- Credential names are capped at 120 characters (existing ones keep theirs).
-- Blank required fields are refused at validate, activation, publish and manual run.
-- A Wait resumed by webhook passes the call: read the payload as `$json.body`.
-- The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
-- `--skills-used` is accepted only by verbs that write to the server.
-- MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
-- MCP drops `auth_login`; `auth_logout`, `skills_install` need `confirm: true`.
-- Embed sessions and workflow-bound keys act on their own workflow's runs only.
-- The SDK has no breaking change; `@kilaslab/flow-react`, `flow-vue` and `flow-svelte` are new.
-
-### Added
 - **Svelte components for embedding.** `sdk-svelte/` (`@kilaslab/flow-svelte`,
   Svelte 5) mirrors the React and Vue wrappers: `<KilasFlowEditor>` and
   `<KilasFlowExecutions>` over `mountWorkflowEditor` and `mountExecutions`,
@@ -1344,7 +1053,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   logging the reason with the execution id.
   n8n's `respondWith: binary` (automatic or a named `inputFieldName`) now
   imports instead of blocking, and exports back; `jwt` still blocks.
-
 - **Google Calendar and Google Docs tools for the AI Agent.**
   `kilasflow.googleCalendarTool` and `kilasflow.googleDocsTool` offer the
   Google Calendar and Google Docs nodes to an agent, running the nodes
@@ -1433,7 +1141,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   asked at compile time only for the credential its Authentication shows,
   which also lets a Discord node set to a webhook compile without a bot
   credential.
-
 - **Airtable node.** `kilasflow.airtable` creates, updates, upserts, gets,
   searches and deletes records through Airtable's REST API with a personal
   access token credential (`airtableTokenApi`, held to `api.airtable.com`).
@@ -1696,7 +1403,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   `application/octet-stream` attachment with `nosniff` and a sandboxing
   content policy, so a stored file never runs in the editor. Files from
   pinned data are listed without View or Download, since no run stored them. The SDK reads one with `getExecutionBinary`.
-
 - HTTP Request authentication and multipart bodies (FEAT-c81kp3). A generic
   `oAuth2Api` credential under n8n's ID and fields: authorization code and PKCE
   sign in through the same Connect popup as the Google types (signed,
@@ -1756,7 +1462,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   buttons. Migration 000050 adds the `accept_types` column. Reading a cell
   into a workflow item's binary data, and writing one from it, is not
   supported yet.
-
 - Google Calendar (`kilasflow.googleCalendar`), Google Calendar Trigger
   (`kilasflow.googleCalendarTrigger`) and Google Docs (`kilasflow.googleDocs`)
   nodes, with `googleCalendarOAuth2Api` and `googleDocsOAuth2Api` credential
@@ -1798,7 +1503,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   value the run rendered, not what the browser posts.
 - Form fields gain n8n's checkbox, radio, password, hidden and Custom HTML
   types and the multi-select dropdown, on the Form Trigger as well.
-
 - Gmail threads, drafts, labels, replies and attachments. The Gmail node
   (`kilasflow.gmail`, and its agent tool) now replies to a message in its
   thread, adds and removes labels, marks mail read or unread and deletes it;
@@ -1866,7 +1570,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   than the table's row ceiling is refused with `422` while it is read, a job
   whose server stopped reads failed, and finished jobs are kept for 7 days. Reading a job takes `datastore:write`, the scope the import takes.
   Migration 000049 adds the `datastore_import_jobs` table.
-
 - Condition groups on the Data table node and its agent tool: *Condition
   Groups* nests any/all groups up to four levels, compiling into the same
   `{type, filters, groups}` filter the API and the SDK send. A group's join,
@@ -1949,7 +1652,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   server, only a required field with no default of its own (or a list) is
   asked for, so an imported node that leaves defaults out is not flagged;
   blank text counts as empty.
-
 - Documentation: [Build a WASM module pack](docs/src/content/docs/guides/wasm-module-pack.md),
   a tutorial that takes `pkg/sdk/example/fetch` from `sdk.MainCall` through
   its capabilities, credential and manifest to a sealed, installed pack and a
@@ -2289,7 +1991,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   columns, ascending or descending), and the AI datastore tool takes a `sort`
   argument limited to the table's own columns plus id, createdAt and
   updatedAt.
-
 - MCP tools describe themselves better. Every tool carries
   `readOnlyHint`, `destructiveHint` and `idempotentHint` worked out from its
   HTTP method and whether it is guarded; flags with a fixed set of values (an
@@ -2306,7 +2007,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   binary's bundle does not ship is sent anyway and reported in
   `meta.warnings` and on stderr. The server keeps the first 32 names, each cut to 128
   bytes, on every trail.
-
 - The Google Drive Trigger's File Created and File Updated events no longer
   fire for folders, as in n8n; Folder Created and Folder Updated do. File
   Created now pages on the file's creation time.
@@ -2321,6 +2021,418 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Tools to expose.
 
 ### Changed
+
+- **The app opens with less.** The first page loads fewer files, all asked for
+  at once, and the editor's files load while you name a workflow.
+- **What stops a workflow from running or being switched on is listed once**,
+  over the canvas, and each line opens its node.
+- The Form trigger starts with title, description and fields, a new form has a
+  first field, and its thank-you text is in view.
+- A Data table step's automatic mapping matches names that differ only in
+  case, spaces, underscores and hyphens, and its panel shows which columns get
+  nothing.
+- New Postgres Chat Memory nodes use the table `kilasflow_chat_histories`;
+  stored and imported ones keep theirs.
+- The step panel says when there are unsaved changes and saves them, and on
+  phones it uses the full height under a toolbar of two rows.
+- Tab from a newly added step goes into its panel, and N adds the next step.
+- The node picker finds nodes by everyday words in English and Indonesian, and
+  offers Simple Memory first.
+- **The dashboard keeps its place.** The executions list keeps its rows while
+  it filters or refreshes, says when it is not being updated, and Back returns
+  to the same rows. A run is titled by its workflow and its canvas fits the
+  window.
+- **Editing a data table keeps your place.** A cell opens with its value
+  selected, yes or no and options are picked from a list, times are edited in
+  a date field, a column has one menu, and a page holds 50 rows.
+- **The canvas reads whole and stays still.** Agent slot labels and step names
+  are shown whole, messages float over the canvas instead of pushing it down,
+  and dropping a node in a large workflow no longer redraws every node.
+- **Node forms show only what the chosen operation uses.** Switch rules,
+  Summarize fields and reminders are rows instead of JSON,
+  and the HTTP Request asks once how it signs in.
+- **The node panel keeps what you type** and suggests fields where the caret
+  is, and the node picker opens with the steps most workflows need.
+- **Hosted forms and dead ends are pages a person can read.** A form sent with
+  something missing comes back filled in with the field named, and a form or
+  chat address with no active workflow shows a page in a browser; programs
+  still get JSON.
+- **The API reference follows the reader's theme** and no longer links to
+  Scalar's hosted client.
+- **Dates in the dashboard follow the app's language**, and a new schedule
+  starts in your own time zone.
+- **Storing a run costs the database less.** Three indexes of the run history
+  that nothing read are gone, and the one on leases holds only the runs that
+  have one.
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
+- **Poll times that cannot run are refused.** A workflow whose polling trigger
+  has an unknown mode, an hour of 25 or a cron expression that never fires no
+  longer activates or runs by hand, and the message names the rule. A workflow
+  that is already active with such a rule goes on polling, as often as before if
+  it has no valid rule, and the server log names it.
+- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
+  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
+  as in n8n; it was every minute, or that many minutes.
+- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
+  up to 4 hours, or at its next poll time if that is sooner. The first poll after
+  activation starts at 1 minute and never waits more than 15.
+- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
+- An expression holds at most 128 KiB of text and nests at most 1,000 levels deep.
+  A longer or deeper one is refused where the workflow is checked.
+- The HTTP Request node fails when a response is larger than
+  `outbound.max_response_bytes` (8 MiB by default), and the error names the
+  setting. It passed on the first part, marked only by a `truncated` field, and a
+  JSON list that was cut arrived as text.
+- A new HMAC Signature credential created over the API, the CLI or MCP takes the
+  form's defaults for the fields it leaves out, the timestamp header included, and
+  refuses an algorithm it does not know. Without the header the signature covers
+  the body alone and a captured request could be sent again. Send
+  `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
+  exist stay as they are.
+- **A new server has an owner, and asks everybody to sign in.** The first visit
+  creates the owner account with an email address and a password, and until then the
+  server answers its health and that page alone. There is no setting to turn on and
+  no signing key to make. When anybody but the server's own computer can reach it,
+  a web proxy on that computer included, creating the owner takes a one-time code
+  from its log, as a link that fills it in. The install guide has tested Caddy and
+  nginx settings.
+  `kilasflow -create-owner` does the same without a browser, and
+  `kilasflow -reset-password` is the way back in for an owner who lost the password.
+  See [Who can use the server](docs/src/content/docs/operate/security.md#who-can-use-the-server).
+  - **A server that ran without a sign-in keeps working as it did.** Its dashboard
+    invites you to create the owner account, which turns sign-in on. Clients that
+    call the API without a key need one from then on; webhooks, API endpoints, forms
+    and chats answer as before. The page says so before you press the button, and
+    [the upgrade guide](docs/src/content/docs/operate/upgrades.md#a-server-that-ran-without-a-sign-in)
+    has the steps.
+  - **A server that asked for a sign-in goes on asking** when `auth.enabled: true` is
+    missing after the upgrade: an account, or an API key that has signed a request
+    in, is enough. The log says so, and `auth.enabled: false` still opens it.
+  - `auth.enabled` takes `auto` (the default), `true` and `false`. The two old values
+    mean what they meant. A script that starts a new server and calls its API without
+    a key needs `KILASFLOW_AUTH_ENABLED=false`.
+  - Signing in works over plain HTTP without `auth.cookie_insecure`, and over HTTPS
+    still gets the protected cookie. `auth.signing_key_env` is optional.
+  - `.env.example` publishes a new Compose stack on `127.0.0.1`
+    (`KILASFLOW_HOST_ADDRESS`). A stack whose `.env` does not name it is published as
+    before.
+- **Workflows with much data take half the memory on PostgreSQL.** Finished runs
+  are saved together, and large ones all went out in one statement. It holds 2 MB
+  at a time now, which also lets a quarter more such runs through.
+- **On SQLite, reading no longer waits for writing.** Lists, pages and data table
+  reads use connections of their own, in place of the one that every write queues
+  for. With 32 callers reading and writing a data table at once, the list of runs
+  loaded in 2 ms instead of 34, and a third more requests were answered.
+- **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
+  now runs at once in the process that took the request, instead of through the
+  queue, and is saved right before the first node that may write, send or call
+  something, under the same promise as before: a server that dies has the run done
+  again by another worker. A workflow that only reads is saved after its answer,
+  so a crash can lose the record of its last 0.2 seconds. Set *Execution* to
+  **Durable** to have every request saved before anything runs. A run shows up
+  live, and can be cancelled, once it has taken a second. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Large request bodies cost less.** A run that starts in the process that took
+  its request uses the body that was read there instead of reading it again, and
+  what is stored of its nodes is no longer copied several times on the way to
+  PostgreSQL. A 500 KB body takes about a quarter less CPU.
+- **Expressions are read once.** The server remembers the ones it evaluated
+  lately instead of parsing them again for every item and every run, so a workflow
+  that computes over many items takes noticeably less CPU.
+- **Webhooks start at once too.** A Webhook, or any other trigger another service
+  calls, no longer passes the queue when the server that receives it has a place
+  free. One that answers *Immediately* is saved before it is acknowledged, one that
+  answers from its run is saved as an API Endpoint's is, and a server that dies has
+  either done again.
+- **An expression that reads every item no longer slows a node down with their
+  number.** `$input.all()` and `$('Name').all()` made their list again for each item
+  that read it: 1,000 items divided by `$input.all().length` took two thirds of a
+  second of CPU, and take a twentieth now.
+- **The PostgreSQL node costs your database less.** A Select, or an Execute Query
+  that can only read, is sent as one READ ONLY transaction in one round trip, and
+  its connection needs no clean-up afterwards. After any other statement the
+  clean-up is one statement in place of eight. In our benchmark an endpoint that
+  reads one row answers about 80% more requests a second, and one that writes about
+  30% more. Results, errors and the isolation between runs are the same.
+- **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
+  were in everybody's way: the notice that wakes other processes was sent inside
+  the transaction that queues a run, and PostgreSQL commits those one at a time
+  for the whole server; and every run metered itself on one row of the day and
+  held it until it was on disk. Now the notice follows the commit, and a run that
+  finds the day's usage row taken uses a share of it (`usage_day_shares`,
+  migration 57). On a disk that takes 2.6 ms for a write, API requests from 32
+  callers went from 108 to 288 a second. On a disk ten times as fast nothing
+  changes there.
+- **An idle server asks its database a sixth of what it did**: 54 statements a
+  second with 32 workers, where it was 344. Looking for work that is not there is
+  one read instead of a transaction with four, a run's live events are relayed to
+  other processes together, and a run asks for 38 statements instead of 56.
+- **The website is new.** The home page shows the editor running a workflow, the
+  install commands, the embedding code beside what a customer sees, the measured
+  comparison with n8n and what is not built yet. The site uses the editor's
+  colours, typefaces and mark, follows the reader's light or dark setting, and
+  its sidebar opens only the group being read. Every page keeps its address.
+- **The documentation starts where a newcomer does.** Four short pages lead from
+  the install to the editor inside a page of your own, and the last of them now
+  needs only Docker, Node and pnpm. Every other guide opens with what it is for.
+- **PostgreSQL and Redis nodes keep their connections between runs.** Opening
+  one was most of what a short query cost: an endpoint that reads one row
+  answers in half the time, and a server handles more than twice as many.
+  Connections belong to one workspace and credential, and a PostgreSQL session
+  is wiped between two runs. Many runs at once take turns with the connections
+  that are kept instead of each opening its own. `sql.pool_connections` (10 for each credential, 0
+  turns it off) and `sql.pool_idle_time` (1 minute) set it.
+- **Runs over many items, and large bodies, cost far less.** Checking what a
+  step stored for credentials decoded and encoded every payload, which was over
+  half the processor time of a run over 1,000 items. Credentials are now withheld
+  while a step's data is written, and data that passes from node to node is
+  written once. Such a run takes about an eighth of the processor time it did.
+- **Long loops no longer slow down as they go, and data is copied less.** Each
+  pass of Loop Over Items copied everything the loop held, so its cost grew with
+  the square of its length. Nodes, expressions and the recorded steps now read
+  one copy of a node's data, and a node still gets its own to work on.
+- **Less work for the database.** Steps saved as they finish are no longer
+  prepared a second time when the run ends, a held webhook request reads its
+  run's status less often while it listens for the answer, and an idle server
+  looks for queued work 40 times a second at most instead of 10 times per
+  worker.
+- **Runs over tens of thousands of items are several times faster and fit in less
+  memory.** An expression evaluated for each item no longer prepares the whole
+  list again for each, whether it reads `$input`, `$('Name')` or `$node`, and
+  `first()` and `last()` prepare one item: a run of 10,000 items
+  through five nodes took 1.2 seconds and takes 0.3. In a container with a
+  memory limit the server now collects garbage before it reaches the limit,
+  where such a run used to end the process at 1 GiB; `GOMEMLIMIT` overrides it.
+- **A run no longer waits for the record of each step.** Where steps are saved
+  as they finish, they are now written and announced beside the run, and those
+  that finish during one write go into the next together, so a loop pays for a
+  few statements rather than several per step. A server that stops in the middle of a run may lose
+  the record of its latest steps (1,000 at most, with a database that cannot keep
+  up), as it already lost the step in progress; what is recovered, and from
+  where, does not change. A trace too long for one statement, from about 2,000
+  steps on SQLite and 4,000 on PostgreSQL, no longer fails to be stored.
+- **`kilasflow api` and the MCP `api` tool ask for confirmation on more
+  operations,** as the verbs that wrap them do: `create-tenant`, `update-tenant`,
+  `create-tenant-api-key`, `create-tenant-user`, `disable-tenant-user`,
+  `enable-tenant-user`, `set-tenant-user-password`, `create-api-key`,
+  `revoke-api-key`, `create-endpoint-key`, `delete-endpoint-key`,
+  `create-embed-session`, `set-datastore-column-unique`, `clear-datastore-file`,
+  `create-variable`, `update-variable` and `delete-variable`. A script that calls
+  one through `api` adds `--yes` (`confirm: true` over MCP).
+- **PostgreSQL compresses what runs store with lz4.** Saving a run over a 500 KB
+  body takes the database half the processor time it did. This applies to what is
+  written from now on and rewrites nothing already stored; a server without lz4
+  (before PostgreSQL 14, or built without it) keeps its default compression.
+- **`kilasflow api` asks for `--yes` on five more operations.** `publish-workflow-version`,
+  `create-schedule`, `update-schedule`, `delete-schedule` and
+  `delete-datastore-rows` now have guarded verbs, and an operation id a guarded
+  verb wraps needs the same consent whichever name reaches it: add `--yes` to a
+  script that calls one of them (`confirm: true` for the MCP `api` tool). The
+  first four also need a tenant-wide key, as the server already required.
+- **n8n template coverage: 365 of the 500 most-viewed templates import ready**
+  (only credentials left to attach), up from 326. The scoreboard in
+  `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
+  became ready this round, and 2395 is ready again now that a Chat Trigger's
+  opening messages marked as an expression without `{{ }}` import as text.
+- `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
+  server refuses to start on a value such as `flows.example.com` or `https://`. Such a
+  value already named no origin, so the embedded editor, a hosted chat's own page and
+  KilasFlow user auth on a chat refused this instance's own requests with nothing in
+  the log to say why.
+- A webhook trigger's `allowedOrigins` option (the CORS allow-list) now also
+  separates entries with newlines and tabs, where it took only commas and
+  spaces, and ignores a trailing slash on an entry, so an origin pasted from
+  the address bar (`https://shop.example/`) matches the browser's `Origin`.
+- Every empty list uses one empty-state composition (a glyph chip, a title, a
+  line of what to do and at most one action), including the Executions tab
+  of a workflow, which had its own.
+- Hand-made overlays in the editor (node and edge toolbars, the node context menu, expression suggestions, the run-issues toast, the node picker, the node view, the small-screen property sheet and the shortcuts dialog) sit on the overlay surface with the --kf-shadow-2/3 elevation tokens instead of Tailwind's stock shadows; a lint keeps it that way. Clean reimplementation inspired by n8n's elevation UX.
+- **One type scale.** Tailwind's `text-*` utilities now map to the six sizes
+  of the UI, 11/12/13/14/16/20 px (`text-2xs` is new, `text-sm` is the 13 px
+  body size, `text-base` 14 px), and every arbitrary `text-[…]` size is gone,
+  so no text is smaller than 11 px. Node subtitles, port labels and
+  key-value field names are in the sans face; mono is left to expressions,
+  code, JSON and ids. Table headers are sentence case.
+- Inspector: fixed values in key-value rows, Set rows and condition operands now read in the interface font; only expressions (and Set rows of array/object type, which hold JSON) keep the monospace face. Clean reimplementation inspired by n8n's inspector UX.
+- Corners use three radius steps: 4px for chips and badges, 6px for controls (buttons, inputs, menu items; was 8px) and 10px for surfaces (cards, panels, nodes; cards were 14px). Tailwind's radius utilities map onto the --kf-radius tokens. Clean reimplementation inspired by n8n's tighter corners.
+- **Canvas visual pass.** Sticky notes take their seven colours from one
+  token formula in both themes (the same hue, theme lightness), and the
+  inspector's colour swatches are the notes themselves in the current theme.
+  The item count on a wire is a sans pill on the raised surface. A tile's
+  lift and its invalid halo are theme tokens, so light tiles no longer carry
+  a dark-tuned shadow. An integration whose brand colour is a red that would
+  read as an error draws in the app colour instead.
+- Saving a workflow, importing one, deleting a workflow, credential or data table, saving a credential or data table, and a working credential test now confirm in the root toast; a failed test keeps its reason in the dialog. Clean reimplementation inspired by n8n's notification UX.
+- **Toasts, menus and dialogs.** One toast system is mounted at the root for
+  every page and the embedded editor, styled with the theme tokens and
+  announced through a polite live region. Every copy button confirms (or says
+  it could not copy) in a toast instead of an inline line of its own, and a
+  data table export confirms there too. Menus, popovers, selects and tooltips
+  sit on the overlay surface with the level-2 shadow; dialogs and sheets use
+  level 3. Dialogs take one of three widths (400, 560 or 720 px) and never
+  scroll sideways. Tooltips are no longer inverted.
+- The inspector no longer draws a frame around a whole list of conditions,
+  rules, fields or assignments: each row keeps its own card, so the IF,
+  Switch and Set panels stack at most two bordered boxes.
+- n8n's Split In Batches version 1 and 2 import without a blocking entry when
+  no node reads the loop's context; one whose `noItemsLeft`,
+  `currentRunIndex` or `maxRunIndex` another node reads is still blocking, and
+  the entry names the readers.
+- The Google Sheets OAuth2 credential's default scope adds `drive.file`, which
+  Delete Document needs. A credential connected before this keeps working for
+  everything else; connect it again to delete spreadsheets.
+- The WhatsApp Business Cloud node's Media resource: Upload (the item's file,
+  at most 25 MiB), Get Media URL (n8n's Download, `mediaUrlGet`), Delete, and
+  a Download Media of its own that fetches the file into a binary field with
+  the same token, only over HTTPS from Meta's media host. Send takes a media
+  message's file from the item's binary data too, uploading it first. A `429`
+  is waited out for Meta's `Retry-After` up to three times, and a refusal
+  names Meta's message, type, code, subcode and trace ID, with `code` as a
+  number on the error item. n8n's WhatsApp node now imports its Media
+  resource and Send from binary data instead of the placeholder, and drops
+  n8n's Request Options, naming any that was set.
+- The editor's test chat for a Chat Trigger moves from the floating card in
+  the canvas's corner into a dock under the canvas, beside the run it
+  started, and the dock replaces the AI logs strip there. Its Chat column
+  shows the session (`Session 1a2b3…`, a click copies the whole id), Reset
+  session, replies as text on the page with Copy, your messages with Send
+  again and Copy to input, and Try again on a failed run; ↑ in an empty input
+  brings back what you sent. Its Logs column lists the run's steps in the
+  order they ran, with each one's status and time, live while it runs; a step
+  selects its node, and the run's model and tool calls sit beside the list.
+  A reply's Show in logs shows that message's run instead of the latest. The
+  dock collapses to its header strip, its top edge and the line between the
+  columns resize it, and it remembers all three. **Open chat** sits beside
+  Execute workflow at the bottom of the canvas (and replaces it when the chat
+  trigger is the only trigger), and the Chat Trigger node has an Open chat of
+  its own instead of Execute step. A workflow without a chat trigger keeps
+  the AI logs alone, in the same dock.
+- The editor's motion follows its timing tokens. The node picker slides in
+  over 220 ms and out over 140 ms instead of popping out; fit view, the zoom
+  buttons and keys, zooming to a node and Tidy up move the viewport over
+  280 ms; and Ctrl or Cmd + wheel zooms 1.25× per 100 px of wheel travel
+  about the pointer, where a mouse notch zoomed 4× on a Mac. A trackpad
+  pinch zooms as before. Sheets enter and leave on the same panel and exit
+  timings.
+- With *reduce motion* set in the operating system nothing slides, scales,
+  spins or marches, while hover and press colours still fade, over 120 ms at
+  most (the old setting cut every transition, colour included, to nothing,
+  and still played each keyframe for a frame): the viewport jumps, dialogs
+  and menus appear at once, the node picker fades over 120 ms, and spinners,
+  skeleton pulses, run badges and running edges stand still.
+- The node inspector slides in over 220 ms and out over 140 ms instead of
+  appearing and vanishing in one frame. The canvas beside it takes its new
+  width in one step and the view pans so the selected node stays in sight;
+  on a canvas of more than 150 nodes that pan is a jump, because animating it
+  there stalled frames for 130 to 250 ms while the inspector opened. While
+  the inspector leaves it lies over the canvas and lets clicks through.
+  With *reduce motion* set it fades over 120 ms at most.
+- The node inspector and the node picker open more smoothly beside a large
+  canvas. The inspector's fields are built in the frame after its column
+  opens, the picker draws the rows that fill its panel first and the rest a
+  few at a time, and the canvas has a layer of its own, so a panel sliding over
+  it no longer has every step under it painted again. On a 300-node canvas in
+  CI the picker's entrance went from 3 or 4 frames of over 33 ms to none, and
+  the inspector's from a longest frame of 83 to 133 ms to one of 33 to 67 ms.
+- The placeholder for a webhook's address in the node inspector is as tall as
+  the address, which wraps in the narrow panel, so the fields under it stay
+  put when it arrives. At the default width they used to move down 30 px.
+- The workflow editor, an execution's page (and the run beside a workflow's
+  Executions tab), an execution's graph and a webhook's address in the node
+  inspector load behind skeletons instead of a line of "Loading…" text: blocks
+  in the loaded layout (the editor's 40 px toolbar row and its canvas with
+  faint step tiles; the run's heading, figures, graph and node rail), with a
+  sheen that sweeps every 1.4 s, so the content lands where its placeholders
+  were. The sentence is still read out to screen readers. The dashboard
+  lists, the data store grid and the version history draw their skeletons the
+  same way instead of pulsing, and with *reduce motion* set every skeleton
+  stands still.
+- Every transition and animation in the dashboard and editor takes its timing
+  from the motion tokens: hover and colour feedback 120 ms (was 150 ms);
+  menus, popovers and selects (100 ms) and tooltips (150 ms) 180 ms in and
+  140 ms out; dialogs and the node view 220 ms in and 140 ms out (100 ms);
+  the canvas ports 120 ms on the standard curve. `pnpm lint:tokens` fails on a
+  raw `duration-*` or `delay-*` class, an `ease-in`/`ease-out`/`ease-linear`
+  utility, an entrance or exit without token timings, or a time written into
+  a transition or animation.
+- A `whatsAppApi` credential saved with no allowed domains may now also be
+  sent to `lookaside.fbsbx.com`, the host Meta serves WhatsApp media from, so
+  an HTTP Request can fetch the URL Get Media URL returns. The Graph API
+  version the node and the credential's test call is pinned in one place.
+- Importing an n8n OpenAI node on its Assistant or Thread resource now says
+  that OpenAI shut the Assistants API down on August 26, 2026, and how to
+  rebuild the step with an AI Agent, instead of pointing at an HTTP Request
+  that would call the retired endpoint.
+- The Notion node's Block: Get Many outputs each block with `parent_id`, the
+  ID of the block it was read under (the asked-for block for its own
+  children), as n8n's node does. With Also Fetch Nested Blocks on, the limit
+  now counts nested blocks too and reading stops once it is reached, every
+  block read at any depth counts towards the 10,000 bound, and a child page's
+  own content is no longer read.
+- The dashboard's filters are the app's own styled select instead of the
+  browser's native one: State, Tag and Sort on the workflow list, Status and
+  Workflow on the executions list, the status filter of a workflow's
+  Executions view, and the workflow map in the n8n import dialog. Each opens
+  with Enter, Space or the arrow keys, moves with the arrows, picks with
+  Enter and closes with Escape, and writes the same URL query as before. The
+  n8n import dialog's file and the data table's CSV import are a "Choose
+  file" button with the chosen file's name beside it, still the native file
+  input underneath (Tab reaches it, Enter or Space opens the picker), and a
+  file can be dropped on it. Durations, revisions and column counts in the
+  dashboard lists are right-aligned tabular figures.
+- The rest of the dashboard's pickers are the styled select too, so none
+  draws the operating system's menu in the dark theme: the credential form's
+  Type and every field with a list of choices (an SSL mode, a key type), the
+  sidebar's language switcher, and in a data table the row form's options
+  field, the filter's match, column and operator, and the column dialog's
+  Type and "Points into". Each keeps its label, its required and invalid
+  state and its hints; a credential's Type stays locked while editing or when
+  a node chose it, and an empty "Choose…" entry is offered exactly where it
+  was before. The workflow editor's own pickers are unchanged.
+- The workflow editor's and the embed's pickers are the styled select too:
+  every list in a node's inspector (an options property, a resource
+  locator's mode and list, a mapper's mode and columns, a condition's
+  combinator, type and operator, a Set row's type and true/false value, a
+  collection's "Add option"), the credential and sign-in way pickers, the
+  workflow settings dialog's error workflow, timezone and saving rows, the
+  run data's page size, the import report's credential picker (its types
+  grouped as before) and the embedded run list's status and trigger filters.
+  Values, labels and what is saved are unchanged, and "New … credential" and
+  "Add option" still act without becoming the shown value. A focused select
+  keeps its keys from the canvas as a native one did, so Backspace or Delete
+  there no longer deletes the selected node and a typed letter no longer
+  runs a canvas shortcut; on any styled select, a named key such as Tab or
+  Delete no longer picks an option whose label starts with its name (an
+  option called "Table" or "Delete"). A closed select's list is not built
+  until it is first opened.
+- The Notion node's Block: Get Many has Simplify Output, off by default: each
+  block gets `root_id`, loses its created and edited times and creator, and
+  has its text as `content`, as n8n's node gives it from version 2.1. A
+  rich_text block keeps its type object beside `content`. Importing n8n's
+  Notion 2.1 or 2.2 writes down n8n's default (on); a saved Simplify Output
+  used to make the node a placeholder, and an unsaved one listed blocks
+  unsimplified.
+- The dashboard and the editor are set in Atkinson Hyperlegible Next, with
+  Atkinson Hyperlegible Mono for expressions, code, JSON and ids, in place of
+  Geist and the viewer's own monospace font. Both keep look-alike characters
+  (0 and O, 1, l and I) apart at the canvas's 11 px. The binary serves them, 52 KB
+  for a page in a Latin script, and nothing is asked of a font CDN. Running text
+  is a little narrower than before and code a little wider. Cyrillic and
+  Vietnamese, which Geist covered, now use the system font, as Thai and Chinese
+  always did. An embed whose host picked `system` or `serif` keeps that for
+  its text and gets the new font for code.
+- Icons come in three sizes, 14, 16 and 20 px, and draw the same 1.5 px
+  line at each of them, instead of a 2-unit stroke that thinned or thickened
+  with the icon. The 12 px icons (compact buttons, copy and remove actions,
+  the chat panel's tool rows, the datastore grid's column and file actions)
+  are 14 px now, and so are the canvas zoom controls (10 px before) and the
+  glyphs in a node's run badge, which grows from 18 to 20 px to hold them.
+  A node's glyph on the canvas keeps its tile size and zooms with the canvas,
+  so its line scales with it. `pnpm lint:tokens` fails on any other icon
+  size.
 - **Wires between nodes are smooth curves.** A main wire was drawn as a
   stepped line, so two nodes whose handles sat a few pixels apart got a small
   kink in the middle of the wire. A wire whose target is ahead of its source is
@@ -2463,7 +2575,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   40 px tall, the row the keyboard is on shows a selection rule on its left
   edge in both themes, and a category's heading stays in view while you
   scroll through its rows.
-
 - **Typing `{{` turns a text field into an expression everywhere.** A plain
   field, a Set row and a key-value row now follow one rule: typing `{{`
   switches to Expression with the closing braces added and the caret left
@@ -2520,9 +2631,404 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shared by worker processes. Set `ai.memory_store: memory` for the old
   in-process behaviour. The chat panel's memory notice no longer says a
   restart forgets the conversation.
+- **The Indonesian editor speaks one language.** The descriptions and settings of
+  28 common built-in nodes, the settings every node has and the true/false
+  branches are translated, where only the editor around them was. Nodes keep
+  their English names (Set, If, Merge) and are also found by an Indonesian word.
+  A workflow is now called "otomasi", and terms that read stiffly in Indonesian
+  (trigger, run, expression, credential, error) stay the ones people use. English
+  is unchanged.
+- **A failed step says what went wrong first.** The run view and the editor show
+  the sentence the service answered with; the method, path, status and error code
+  are folded under "Technical detail".
+- **An embedded run reads for the host's customer.** The run's id is folded under
+  "Technical detail" and a node's panel shows the node's name instead of its type
+  id; the dashboard keeps both in view. A step that put out one item opens as its
+  fields rather than as a table with JSON in its cells. On a phone, a run's start time no longer
+  runs into its duration in the embedded list.
+- **An embedded editor has one Execute button**, the one on the canvas. The
+  toolbar's second one is gone there, and a session minted with `testRuns` shows
+  a "Test run" label in place of a switch that could not be switched. The
+  dashboard's editor keeps both.
+- **Searching the node picker finds a node by what it does.** The labels of a
+  node's operations count, and so does a query whose words are all there but not
+  side by side. A pack can add search words of its own with `aliases`.
+- **The embedded data table reads like a table, not a schema.** Columns have
+  titles ("Full name", "Created") without their types, dates and yes or no follow
+  the reader's language, and a UUID is cut to eight characters with the whole
+  value on hover.
 
 ### Fixed
 
+- A run that runs out of time while it waits for another process to refresh an
+  OAuth2 token is told of its deadline, not that the refresh could not be
+  claimed.
+- Sending a hosted form twice, or reloading its thank-you page, no longer
+  starts a second run; the button says "Sending…".
+- A data table made while a step was open shows in the step's list at once.
+- Typing the closing braces of an expression no longer doubles them.
+- A chat shows its address as soon as it is made public and saved.
+- Wires of Switch and Text Classifier stay on their own rule when rules are
+  added or removed.
+- An agent's Memory and Tools "+", and the "+" of the last step, are no longer
+  covered by a toolbar or the panel.
+- A refused data table cell keeps what was typed, and Ctrl+S saves a sticky
+  note while it is being written.
+- An API's error in a run names the field that was wrong.
+- While the server restarts, the app keeps its navigation and opens the page
+  you asked for once it is back; an embedded editor can load again after an
+  error and recovers when its host renews the session.
+- The dialog that shows a new key once cut off its Copy button, and one long
+  variable made Settings wider than the window.
+- An edit in a data table went back to the first page, and a search without a
+  match said the table had no rows.
+- JSON typed in a node's field is saved by Ctrl+S from inside the field.
+- Google Drive's Share and Delete act on the folder named in the step, not on
+  the incoming item's `id`.
+- Gmail's Search and Filters work together, and dates without an offset use
+  the workflow's time zone.
+- Forms accept decimals in number fields, and turning off the attribution also
+  applies to the thank-you page.
+- Focus returns to where it was after dialogs, renames and the shortcut list,
+  which now closes on Escape.
+- A refused activation lists each problem once, and pasted or added steps land
+  clear of others and in view.
+- A step moved with the arrow keys is an unsaved change, so it is saved.
+- When a sign-in ends while a workflow has unsaved changes, the page stays and
+  offers the sign-in in a new tab; it used to leave and drop them.
+- The pages that create the owner account and sign in say what is wrong in the
+  visitor's language.
+- The pictures of the RSS, Email, text classifier, extractor, summary,
+  sentiment, Q&A and retriever nodes show on the dark canvas; they were drawn
+  black.
+- **The Google Drive node takes a link wherever it takes an id**, also one that
+  comes from the data, as a listed file's `webViewLink` kept in a sheet. It was
+  sent to Drive as an id and not found. The name of the file's field among the
+  node's options is read too.
+- **An import from n8n reads a lone `=` as n8n does.** A Drive folder written as
+  `=1AbC` kept the `=` in its id, and a Google Sheets column whose text has
+  `{{ }}` without being an expression was run as one; it is kept as text, and the
+  import says so.
+- **An answer or a file past the size limit names the settings that raise it**,
+  `outbound.max_response_bytes` and `binary.max_bytes`.
+- Publishing a revision, in the version panel or over the API, registers its
+  triggers with their services, as activating does. Going back to an older revision
+  whose trigger the running one no longer had could leave a workflow active without
+  receiving anything. When a service refuses, the revision that was running keeps
+  running and the panel says why.
+- A custom node whose output panics as it is written no longer ends the server
+  from an endpoint or webhook that runs in the process that took the request:
+  its run fails, and the next one starts.
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
+- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
+  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
+  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
+  of several poll times. They now follow all of them, in the workflow's timezone
+  or the server's default. The first look still comes right after activation, so
+  what arrives before the first poll time is not missed. The editor shows Poll
+  Times as a form; it showed an empty group.
+- **New poll times take effect when you publish them**, also when a poll is
+  running at that moment. Before, a trigger that polled once in two hours kept to
+  the poll it had planned.
+- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
+  for some weeks, and less for some calendars. A trigger that asked further back
+  started over and reported nothing. It now reads the calendar itself and reports
+  every event created or updated since its last poll, and the cancelled ones that
+  Google still returns. A single cancelled date of a repeating event starts one
+  run, not two.
+- **A poll that finds many items emits all of them.** The RSS trigger lost every
+  new entry past the 20th in one poll, the Gmail trigger every message past the
+  first 100 changes, or past the newest 25 after a long pause. The rest now
+  follow a minute later. An RSS feed with more than 200 entries no longer emits
+  its old ones over and over.
+- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
+  read status counted for the first poll only; after it, any new mail started a
+  run. A search with a quote left open no longer swallows the filters after it.
+- **The RSS trigger starts over when its feed URL changes**, instead of starting
+  runs for what the other feed already holds. The first entry of a feed that was
+  empty at activation now starts one.
+- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
+  runs at 14:00, n8n's default, instead of midnight.
+- Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
+  always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
+  built on one took the wrong branch. They now compare by instant and subtract
+  to milliseconds. `==` between two dates still asks whether they are the same
+  instant, and `$now` stays the same instant for all of a node's fields.
+- The Sort node, and Summarize's Min and Max, put date values in time order
+  when they have different offsets or fractions of a second.
+- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
+  the workflow's time zone, else in `execution.default_timezone`, as the run
+  did. It always answered in UTC.
+- `$execution.test` is there in JavaScript code (Code, Code Tool, Sort by code),
+  as in an expression. It was undefined, so a script that checked it called real
+  services in a test run.
+- A bug that made a node panic no longer stops the whole server, and the runs
+  of everybody else with it. The node fails with "the node stopped because of a
+  bug in KilasFlow", Continue on Error and the error workflow work as for any
+  other failure, and the details are in the server's log only. Such a node is
+  not tried again, even with Retry on Fail, since it may have sent something
+  already. A trigger that panics while it is polled fails that poll alone.
+- A sub-workflow whose output cannot be stored ends as failed. Its run stayed
+  "running" and was started again when its lease ran out.
+- An MCP client is no longer told the text of a panic in a tool.
+- A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
+  "neither a list of items nor a list per port". A module that prints a bare list
+  still works.
+- A WebAssembly pack in `item` mode, the default, runs for every input item. The
+  second item stopped the server.
+- A WebAssembly pack says which input item each of its output items came from, so
+  `$('Node').item` works after it. A pack in `batch` mode runs as one call also
+  when it continues on error.
+- An **Embeddings** node (OpenAI, OpenRouter, Gemini or a local Ollama) that is
+  only attached to a vector store no longer has to be fed items. A store built
+  in the editor was refused with "requires an incoming main connection"; an
+  imported one worked.
+- A field that is only a date, such as `{{ $now }}`, is written without quotation
+  marks: in Edit Fields (Set) as a string, in a message, a query parameter, a CSV
+  or an Excel file.
+- Importing an n8n Gemini or Mistral chat model, Gemini embeddings or the Google
+  Gemini node names the credential the node here takes. It named one that the node
+  refuses.
+- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
+  refused as an empty prompt, so a chat could not talk to the agent.
+  `examples/workflows/coding-agent-chat.json` is a chat with one.
+- **The Coding Agent has an icon that says what it is**: a robot between code
+  brackets, where it had a folder.
+- **`make` works in a Coding Agent's run** where the server has a user of its own:
+  the run had lost that user's number.
+- **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
+  its own, such as the Vector Store Tool, left those calls out of the run's AI
+  log when an MCP client called it, so usage metering missed their tokens.
+- **An agent exported to n8n keeps its output parser connected.** The switch
+  that gives n8n's agent and LLM chain a parser input was left out, so n8n
+  dropped the parser when it opened the file.
+- **A tool that returns nothing no longer ends the agent's run.** Its empty
+  result went to the model with no content, which OpenAI refuses.
+- **An endpoint or webhook that ends on a data table answers with its rows.**
+  With *Respond* on *When the last node finishes*, a workflow whose last node read
+  or wrote a data table answered with the node before it, which was usually the
+  caller's own request, headers included. It now answers with the rows, and so does
+  a chat, whose visitor used to get an empty answer. A workflow in which nothing
+  after the trigger put out an item echoed the request too; it now answers `[]` for
+  *All entries* and otherwise `500 {"message":"No item to return was found"}`, as
+  the documentation said it would.
+- **A run no longer gives up on a token refresh just before it could do it
+  itself.** With several servers, a run that found another one renewing the same
+  OAuth2 token waits for it, and takes over when that server has died. A database
+  that answered late at the end of the wait, two minutes, ended the run with
+  "another server has been refreshing its token for too long" instead.
+- **The editor says what each parameter is for again.** Every node describes its
+  parameters, and since the editor's fields were redrawn none of it was shown. A
+  question mark beside a field's name, there when the pointer or the keyboard is
+  on the field, opens the description under it. An API Endpoint set to *Fast* says
+  what that gives up without being asked.
+- **A double click near the right edge of the canvas opens the node.** Its first
+  click brought the side panel in over the node, so the second one landed on the
+  panel: it selected the panel's text and the node stayed shut.
+- **The server no longer warns about settings that are Docker Compose's.**
+  Setting `KILASFLOW_HOST_PORT` or `KILASFLOW_IMAGE` in `.env`, as the Compose
+  files ask, made it log that the key "matches nothing and was ignored".
+- **A workflow can log somebody in with a cookie.** A Respond to Webhook node that
+  sent `Set-Cookie`, or a header such as `X-Token`, answered its caller with the
+  text `[redacted]`. The caller now gets what the workflow wrote, also when another
+  process ran it. Whoever reads the run sees `[redacted]` in those headers, and now
+  also for a token inside a JSON body, which was shown in full before.
+- An execution's canvas names an agent's ports as the editor does, in rows,
+  instead of printing three or four names over each other.
+- **An object an expression builds leaves out what is not there.**
+  `{{ { name: $json.name, reason: $json.reason } }}` with no `reason` sent
+  `"reason": null`, which many APIs read as "clear it". The member is now left
+  out, as `JSON.stringify` does it; a `null` you write yourself is still sent.
+- **A node pack shows the service's own words in more cases.** An error body such
+  as `{"error":{"message":"…"}}` or a problem+json `detail` now ends the node's
+  error message, where only a flat `message`, `error` or `description` did.
+- **A SQLite path with a `#` in it is refused at start.** SQLite reads `#` as the
+  end of the file name, so kilas-flow filled another file than the one you named,
+  without its usual safety settings, and the check that keeps workflows away from
+  its own database watched the wrong name. The message says which file to move.
+- **PostgreSQL nodes work through a connection pooler in transaction mode,**
+  such as PgBouncer or Supabase's pooler on port 6543. Queries failed there with
+  "prepared statement already exists" or "does not exist".
+- **A whole number read from a database is a number to the next node.** An
+  integer column of PostgreSQL, MySQL or SQLite, and a data table's `id`, made
+  `{{ $json.price * 2 }}` empty, `{{ $json.id > 0 }}` false and
+  `{{ $json.qty + 1 }}` text, and failed a strict number condition in IF, Filter
+  and Switch, although the run's data showed the number. Integers past 2^53
+  still keep every digit when they are passed along.
+- **The server's memory no longer grows with every run.** The live event feed
+  kept the output of every step of every execution until the process ended. A
+  finished run's events are now kept for a minute, and 64 MiB of them at most,
+  and those of a run gone quiet without ending for an hour; the stored run is the lasting record, as before.
+- A Chat Trigger imported from n8n no longer blocks on a text that n8n marked as an expression but that has no `{{` in it, such as an opening message written `=Hi there!`. n8n's editor adds the `=` to any field switched to Expression and shows such a value as the text after it, so the opening messages, title, subtitle, input placeholder, Get Started label, allowed file types and custom CSS are carried as that fixed text and the chat activates. A text with `{{` in it, allowed origins (which n8n reads without evaluating them) and a text starting `==` are still expressions and still block. See [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
+- The docs say what a new user can install. The install quickstart, the embed
+  quickstart's released path and the SDK guide named `v0.2.0` before it was
+  released, so their commands failed; they now start from what works on any day
+  and say how to pick a release. `.env.example` no longer says that nothing was
+  ever released. [Upgrading from 0.1.0](docs/src/content/docs/operate/upgrades.md)
+  gains migrations `000053` and `000054` and the later changes that need an
+  action, and a test fails when a migration is missing from it. Pages that
+  described embed themes, tenant notifications and the n8n import score as they
+  were months ago are corrected.
+- A collection's options in the properties panel now follow the parameters as the panel shows them, defaults included. An option that depends on a parameter left at its default, such as a public Chat Trigger's page title under the default hosted mode, was shown as "set but does not apply to this operation".
+- An HTTP Request imported from n8n asks only for the credential its
+  authentication actually uses. n8n keeps a credential chosen under an earlier
+  setting in the node's credentials map (a `googlePalmApi` beside the
+  `anthropicApi` the node names, a generic `httpHeaderAuth` beside a
+  predefined `facebookGraphApi`) and never reads it, yet the import asked for
+  every listed type and blocked when one of them had no KilasFlow
+  counterpart. The leftover types are now named in a dropped note, a node set
+  to None asks for nothing, and every listed type is still asked for when the
+  mode or type is chosen by an expression. A node that lists only leftovers
+  still blocks on the type its setting names. The modes follow n8n's
+  versions: Basic, Header, Query, Digest, OAuth1 and OAuth2 Auth are read only
+  by version 1 (a later node keeping one sent its request unsigned, and now
+  imports with None and a note), and client certificates only from version 3.
+  The same holds for both HTTP Request Tools, and the template scoreboard
+  counts the credentials a node uses, the way the import asks for them.
+- **Clearing old runs no longer holds up a busy SQLite server.** With
+  `execution.retention` set, the sweep that runs every fifteen minutes deleted
+  its batches back to back, and SQLite has one connection to share: in a load
+  test, clearing 8,500 runs kept webhook callers waiting for up to 23 seconds.
+  On SQLite a sweep now works in batches of about 50 ms and rests three times
+  as long after each. Two indexes keep those batches short however long the history is.
+- A batch of any Loop Over Items no longer starts afresh the 100-pass count of
+  a poll through a Wait that the Loop Over Items is not wrapped around, so a
+  poll that feeds batches on every pass still stops at its cap.
+- A node that ran on an earlier pass of a loop keeps that run as its output
+  when a later pass leaves it behind, so a Merge after the loop is handed the
+  last real result instead of nothing (the skipped pass is still a row in the
+  trace).
+- Text that read below 4.5:1 on a live page in the light theme: the canvas
+  credit link (2.6:1), the breadcrumb separator (2.9:1), and the Failed and
+  Succeeded badges over the page background (4.4:1). The light danger and
+  success colours are a step darker, and the canvas badges use a semibold
+  weight instead of bold, so every page keeps to three weights.
+- The workflows, executions, credentials, data tables, API keys, variables, schedules and endpoint keys lists offer a row's actions the same way: at most one inline icon button, then a "⋯" menu. Deleting and revoking moved into that menu, and no row shows a red button any more; the confirmations are unchanged. A schedule that a Schedule Trigger node manages shows no buttons, only its link to the editor.
+- After a row is deleted or revoked, keyboard focus moves to the next row's menu button, or to the list's heading when no row is left, instead of being lost to the top of the page.
+- The right rail (inspector, version panel, node picker) opens at its 360px default on a first visit instead of the 320px minimum.
+- Right-clicking a node near the canvas's right edge keeps its menu open. Opening the inspector panned the canvas to the node, and that pan closed the menu before anything in it could be chosen; the canvas now moves once the menu is closed. The menu itself is kept inside the canvas the inspector leaves.
+- **While its database is away, the server asks callers to try again.** A
+  webhook delivery that arrived while PostgreSQL restarted was answered `404`,
+  the answer for an address that does not exist, which some senders take as a
+  reason to stop. An API key, a signed-in session or a chat's visitor was
+  answered `401`, as if the sign-in were no good, and the page of a waiting
+  form said that the form was gone. All of them are now `503` with
+  `Retry-After`. Nothing was accepted and lost before, and nothing is now.
+- A Code node's run no longer stands still until its time limit, which
+  happened rarely and under load. A fault in Go 1.26 and later
+  ([go.dev/issue/81759](https://go.dev/issue/81759)) could stop the worker
+  process that ran the code; the worker no longer reads in the way that meets it.
+- **A retry with an `Idempotency-Key` no longer repeats the work of a server
+  that was killed.** The answer a key replays was recorded after the run or the
+  row it is about, so a server killed between the two left work that the
+  retry, once the key's two-minute lease was over, did again. A run, a tool call
+  and a datastore insert now commit together with their answer. A repeated
+  `POST /events` whose first try ended halfway reaches, within five minutes,
+  only the workflows the first one did not, also when it carries no `eventId`.
+- A row, credential, variable or schedule that meets a database going away is
+  answered `500` and can be sent again. It could be answered `422`, as if the
+  request were wrong.
+- **A webhook delivery is no longer lost when the server or its database dies
+  while accepting it.** The delivery's identifier was remembered before its run
+  was stored, so when a crash fell between the two, the sender's retries were
+  answered as duplicates for five minutes and nothing ever ran. A retry now
+  finds that out and runs the delivery, once. The same holds for an event a
+  host publishes with an `eventId`, where a publisher that hung up was enough.
+  An API Endpoint does the same, where it used to answer `404`.
+- Skeleton rows in the light theme are dark enough to read as placeholders (1.3:1 on the page, was 1.18:1).
+- **A short Wait no longer fails its run when the database is slow.** When
+  storing the wait took longer than the wait itself, because the database was
+  away for a few seconds, the run ended with "the deadline is in the past". The
+  pause is simply over then, and the run goes on.
+- Start and last-called timestamps in the executions and API tables use tabular figures, and a sticky note's image chip reads in the sans family. Clean reimplementation inspired by n8n's table and canvas UX.
+- A Date & Time node exported to n8n put a format's, a rounding's or an
+  extraction's date under `magnitude`, which n8n reads only for adding and
+  subtracting, and its tokens under Custom Format without setting Format to
+  custom, so n8n ignored both; a unit, rounding, part or zone written as an
+  expression was dropped. Each now goes out under the name n8n reads.
+- A Date & Time node's rounding and comparison now cross to and from n8n's
+  version 2 as n8n reads them. Rounding down exported its unit under `to`,
+  which n8n reads only for rounding up, so n8n rounded to a month; the unit
+  now goes under `toNearest` when rounding down and `to` when rounding up, in
+  n8n's singular names (`day`, `hour`). Importing read `to` whatever the
+  mode, and an absent unit as this node's day where n8n's default is a month;
+  both now follow n8n. A comparison's units went out as `timeUnit`, which
+  n8n's comparison does not read, and n8n's list of units came in as nothing,
+  so a difference in hours imported as one in days; they now cross as n8n's
+  `units` list. A comparison in several units, which n8n splits across them
+  (1 day and 3 hours) where this node gives each unit the whole difference,
+  imports with a blocking issue asking for one unit.
+- A Supabase string filter could let a parameter's value add a condition:
+  inside a logic tree or a list, a `$1` written next to other text in the
+  same value (`or=(name.ilike.*$1*)`, `id=in.(a$1)`) was quoted on its own,
+  and PostgREST split the value at the comma of a parameter such as
+  `x,id.gt.0`. Inside parentheses or braces a parameter must now be the whole
+  value, or sit inside a value written in double quotes
+  (`or=(name.ilike."*$1*")`), where it is escaped; anything else is refused
+  before any request.
+- The Question and Answer Chain fills `{context}` in a custom System Prompt
+  Template with the retrieved documents (or the item's context field) and
+  then sends the question alone as the user turn, as n8n's chain does;
+  `{input}` there is the question. Only placeholders written in the template's
+  own text are filled, never ones an expression returns. A template without
+  `{context}` keeps the reference text beside the question as before. An
+  expression in the template is now evaluated per item; it used to be sent to
+  the model as its unevaluated marker. Importing a chain before version 1.5
+  renames its template's `{question}` to `{input}`, as n8n does when it runs
+  one.
+- The Information Extractor, Text Classifier, Summarization Chain (version 1)
+  and Sentiment Analysis now evaluate an expression in their System Prompt
+  Template for each item; it used to reach the model as the unevaluated
+  expression. The Summarization Chain's together mode makes one call and
+  takes the first item's value.
+- The canvas's library credit link renders at the type scale's 11px floor instead of the library's 10px.
+- Deleting a schedule, or several ticked workflows, asks in the app's own dialog instead of the browser's confirm box: in the app's language and theme, with a failure shown where it was asked, and with focus on the next row afterwards. When some of the ticked workflows cannot be deleted the rest still go, and the ones that stay remain ticked with the reason; one failure used to stop the rest and leave deleted rows on screen.
+- A node whose settings are invalid keeps its "!" mark on the canvas after a run. The badge of the last run used to take its place, which left a red ring as the only sign, hard to tell from a red logo such as Gmail's; the mark now moves to the other corner.
+- An imported n8n Extract From File text or JSON read with no destination
+  field now writes to `data`, n8n's default, instead of the native node's
+  `text`, so the nodes after it find the file's contents. A read's `encoding`
+  of UTF-8 and `readAsString` on no longer block the import.
+- Microsoft Outlook and Google credentials now refresh under the same
+  cross-replica lease generic OAuth2 credentials use, so two servers sharing a
+  PostgreSQL database no longer both spend one Microsoft refresh token, which
+  Microsoft rotates and refuses the second time. A refreshed Microsoft token is
+  also stored when the run that asked for it is cancelled mid-refresh.
+- An imported n8n workflow whose Auto-fixing Output Parser had its own repair
+  model no longer leaves that model standing wired to nothing, which run and
+  activate refused as a node cut off from the trigger. The wrapper already
+  merged into the parser it wrapped, repairing through the chain's model; a
+  model that fed only the wrapper is now left out with a note, and a model
+  that also feeds something else stays.
+- An imported AI workflow tool that called an n8n workflow ID now says so as
+  a blocking entry, as the Execute Workflow node does; it used to import clean
+  and fail when the agent picked the tool. An Execute Workflow node that takes
+  its sub-workflow from JSON, a file or a URL is reported too.
+- **A run no longer runs twice when the machine wakes from sleep.** A wall clock
+  that jumps ahead by more than a worker's lease (a laptop waking, a paused
+  virtual machine resuming, a large NTP correction) made every running
+  execution look abandoned, so another worker of the same server started it
+  again beside the first and its HTTP calls and messages went out twice.
+  Workers now notice the jump and give the living ones a lease's time to renew,
+  and a server that was paused (`docker pause`, a suspended machine) renews the
+  leases of its own runs before it looks for abandoned ones.
 - **The template coverage scoreboard counts an HTTP Request's predefined
   credential as attachable.** An HTTP Request in Predefined Credential Type mode
   takes the one signing type it names (OpenAI, Mistral and the rest), and the
@@ -2661,7 +3167,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   became a run. An MCP Server Trigger tool call whose arguments nest that
   deep is refused before a run is queued; it used to wait out the response
   timeout.
-
 - Connect works on an OAuth credential whose refresh token has stopped
   working. Connect read the credential through the token refresh, so a Google
   (or generic OAuth2) credential whose refresh token was revoked, expired or
@@ -2724,7 +3229,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   switch is now a note instead of a blocking issue. A parser that was
   connected and did not import still blocks. This was the agent's biggest
   blocker in n8n's most-viewed templates (14 of them).
-
 - The MCP server (`kilasflow mcp` and the MCP Server Trigger's endpoint) no
   longer runs or answers a request sent without an id. JSON-RPC makes such a
   message a notification, which is never answered; a `tools/call` without an
@@ -2747,7 +3251,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   exiting under them, and a run claimed just as a shutdown cancels it is
   settled as cancelled instead of being left `running` until its lease
   expires. `server.shutdown_timeout: 0` still cancels at once.
-
 - End-to-end suite: each PostgreSQL-backed test server now gets a database
   of its own, created and dropped by the harness
   (`e2e/fixtures/pg-database-driver.go`). Servers that shared one database
@@ -2840,9 +3343,67 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   of `error`, fails it too, with the provider's message. A run cancelled
   mid-stream is reported as cancelled, not as a cut-off stream. A
   `finish_reason` of `length` is still a short answer, as it is unstreamed.
+- Editing a boolean cell of a data table stored false for anything but the word
+  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
+- An embedded editor no longer links a run to the dashboard's page of it, which
+  its frame cannot open.
+- The editor says when an active workflow still runs an older revision than the
+  one saved last. It read "All changes saved" beside "Active" while production
+  ran the version before. It now reads "Saved, not live yet", with one button,
+  Publish changes, that puts the saved revision live and saves first when it has
+  to. An embedded editor shows the button to a session with `workflow:publish` or
+  `workflow:activate`, and tells its host with `workflow-published`.
+- An embedded editor's data table picker and column list show the tables its
+  session was granted, by the published revision or the mint's `allow`. They
+  refused every embed session, so a granted table could be saved but not chosen.
+- Automatic mapping in a Data table node says which incoming fields it did not
+  save because the table has no column for them: a warning on the run, in the
+  editor and on the run's page.
+- A Data table insert, update or upsert with automatic mapping fails when none of
+  the item's fields is a column. It used to write a row of empty cells and
+  succeed. An item with no fields still inserts an empty row.
+- A node that needs a credential starts with it selected when exactly one that
+  fits is available, in place of none.
+- Common refusals of a save or an activation are in the editor's language, a
+  refused activation names the steps to fix, and an issue about a step goes away
+  when the step is deleted.
+- "Run succeeded" adds how many steps ran when the run did not go through all of
+  them. An embedded editor's test-run label no longer looks like a button.
+- After an activation that failed and was rolled back, the editor's switch shows
+  the workflow as inactive, which it is.
 
 ### Security
 
+- **A Coding Agent's confinement covers file attributes and other processes'
+  settings.** A run changes the mode, the owner and the times of files in its own
+  folders only, and it opens no terminal.
+- An embed session, and an agent token bound to one workflow, cannot save,
+  publish, activate, run or retry a workflow holding the KilasFlow node, the
+  owner's published revision included; a tenant-wide agent token may use it
+  only to list and read. The node reaches every workflow and execution of the
+  workspace, and a run carries no caller of its own.
+- Scoped keys and embed sessions no longer receive a wait's resume links:
+  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them, and
+  keeps `resumeAt` and `waitingChatMessage`. The tenant's own key and a
+  signed-in member read the links as before.
+- An API endpoint with no authentication now counts a caller toward its *Rate
+  Limit (per caller)* before the workspace's own webhook allowance is touched,
+  so one caller past the limit no longer uses up the allowance of the
+  workspace's other endpoints. With `webhook.require_auth` on, the refusal of an
+  endpoint without authentication no longer names the workflow behind it.
+  `kilasflow mcp serve --http` refuses a `--timeout` of zero or less, since one
+  call without a deadline would hold every other client's.
+- Files sent with a public chat message are no longer kept as base64 in the
+  execution's stored input. They are written to binary storage before the run
+  is queued, and the execution names them by id, so deleting the execution
+  deletes them and the executions API never serves the contents. A
+  retry gets copies of its own, or is refused with `409` when the files are
+  gone; a file over `binary.max_bytes` is refused with `413` before anything
+  runs; files whose run was never stored are swept after an hour. A split API
+  and worker deployment must share `binary.root` for chats that take files, and
+  its workers should be upgraded first. Executions recorded by an earlier build
+  keep their copy until they are pruned, but it is no longer served. See
+  [Chat Trigger](docs/src/content/docs/concepts/chat-trigger.md).
 - `kilasflow mcp serve --http` no longer lends the server's filesystem to
   whoever holds the bearer token. A tool argument that names a path on the
   server's machine — `file`, `dir`, `out`, `out_dir`, `body_file`,
@@ -2896,7 +3457,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Expired webhook delivery claims are now swept every hour. They were only
   cleared when the same delivery id arrived again, so the table kept every
   retried webhook it had seen.
-
 - A workspace can no longer hold more than 100 endpoint keys when several
   are created at the same moment. Creates now count the keys and insert one
   at a time per workspace on PostgreSQL.
@@ -2930,11 +3490,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   `/64` rather than by its exact address, so a client given a whole `/64`
   can no longer reset its count, or fill the per-workspace caller table, by
   changing address.
-- A workspace endpoint key (`kfk1_…`) sent to an endpoint or webhook that
-  does not use API key authentication is now withheld from the workflow and
-  the stored run, as it already was on endpoints that check keys. A host that
-  sends its key on every call no longer shows it to workflows that would
-  otherwise be able to read it.
 - `outbound.allowed_hosts` now bounds the Send Email and Email Trigger (IMAP)
   nodes as well. Their SMTP and IMAP dials applied the private-address guard
   but not the host list, so a tenant could point a mail credential at any

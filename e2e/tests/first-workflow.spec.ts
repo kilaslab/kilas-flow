@@ -18,6 +18,8 @@ import { freePort } from '../helpers/server';
 // - The port on the page (8080) is replaced with a free one.
 // - The "checkout" is a scratch directory holding `bin/`, a link to the binary
 //   global-setup built, so the page's files are not written into the repository.
+// - Creating the owner account in step 1 and the API key in step 5 are clicks in
+//   the browser. The spec sends the requests those clicks send.
 // - Steps 2 to 4 are clicks in the editor. In their place the spec creates the
 //   same workflow from the page's own JSON document (step 5), which is the
 //   document those clicks save, activates it, and runs step 4's commands
@@ -64,14 +66,26 @@ test('the first-workflow page works as written: its commands build, activate and
 
 	let server: BackgroundShell | undefined;
 	try {
-		// 1. Settings and the server.
-		await run('settings');
+		// 1. The server, and the account its page asks for on the first visit.
 		server = await shBackground(block('server'), { cwd: checkout, ready: /http server listening/ });
-		expect(server.output()).toContain('created the first account');
-		expect(server.output()).toContain('email=you@example.com');
+		expect((await fetch(`${baseURL}/api/v1/workflows`)).status).toBe(401);
+		const owner = await fetch(`${baseURL}/api/v1/setup/owner`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'you@example.com', password: 'correct horse battery' })
+		});
+		expect(owner.status).toBe(200);
+		const session = owner.headers.getSetCookie()[0].split(';')[0];
 
-		// 5, the key first: the stand-in for the editor needs it.
-		await run('api-key');
+		// 5, the key first: the stand-in for the editor needs it. The page has the
+		// reader make it in the settings, which is this request.
+		const minted = await fetch(`${baseURL}/api/v1/api-keys`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', Cookie: session },
+			body: JSON.stringify({ label: 'first workflow' })
+		});
+		expect(minted.status).toBe(201);
+		await run('api-key', block('api-key').replace('kfa1_…', (await minted.json()).token));
 		expect(shell.KILASFLOW_URL).toBe(baseURL);
 		expect(shell.KILASFLOW_TOKEN).toMatch(/^kfa1_[0-9a-f]+_.+/);
 		await run('workflow-file');

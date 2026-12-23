@@ -10,8 +10,9 @@ KilasFlow, that person may be a customer of your customer. So KilasFlow limits
 what a workflow can reach: the addresses it calls, the databases it opens, the
 code it runs, the files it stores and the requests it accepts.
 
-Some things are left to you. The first is sign-in: it is off by default, and
-until you turn it on, everyone who can reach the server is its administrator.
+Some things are left to you. A server that ran without a sign-in before 0.2.0 still
+does after an upgrade, and everyone who can reach it is its administrator until you
+create its owner account.
 Read [What is *not* defended](#what-is-not-defended) before you let others in.
 
 ## Outbound HTTP
@@ -118,8 +119,8 @@ parent domain.
 | Request timeout | 30 s | `outbound.timeout` |
 
 A configured value of `0` means "keep the default", not "unbounded". An
-over-limit response body is truncated at the limit and reported as truncated,
-rather than read into memory.
+over-limit response body is never read into memory whole. The HTTP Request node
+fails with an error that names the limit; it passes no part of the answer on.
 
 Tenant-authored egress never goes through a proxy, even when `HTTP_PROXY` or
 `HTTPS_PROXY` is set in the process environment. A proxy would receive the
@@ -128,11 +129,10 @@ resolved or checked against the private-address guard. An operator who needs
 egress through a proxy terminates it outside this client, where the proxy
 enforces its own policy.
 
-Both of the call sites that used to differ here are now constructed with the
-configured policy: the edit-time option loader and the webhook lifecycle
-coordinator are both handed the policy built out of `outbound.*`, so a custom
-allowlist, timeout or response-size bound applies to them exactly as it applies
-to a workflow's own HTTP node. `cmd/kilasflow/main.go` is where that wiring
+The edit-time option loader and the webhook lifecycle coordinator are handed the
+same policy, built out of `outbound.*`, so a custom allowlist, timeout or
+response-size bound applies to them exactly as it applies to a workflow's own
+HTTP node. `cmd/kilasflow/main.go` is where that wiring
 lives, and it is worth re-reading whenever a section is added to the policy.
 
 ### Credentials narrow it further
@@ -237,7 +237,7 @@ about at boot. The zero guard, and an empty root, refuse every SQLite credential
 
 **A SQLite open cannot hold a request or a worker.** The driver opens the file
 with no context, and only a running statement can be interrupted, so a blocked
-open used to ignore every deadline. It now runs in a goroutine the caller
+open would ignore every deadline. It therefore runs in a goroutine the caller
 abandons at its deadline, or after 30 seconds when the caller has none. If the
 driver returns later, the handle it opened is closed. While that open is still
 stuck, the same file is refused straight away rather than queued behind it, and
@@ -549,7 +549,8 @@ workflow can do here. Every process of a run is treated as hostile.
 | Landlock | Every file but the run's folder, home and scratch and the system's own programs; tracing and, from Linux 6.12, signalling a process outside the run. Refused below Linux 6.2 |
 | Network namespace | Everything but a loopback interface that holds the run's proxies. Needs user namespaces or root; Docker's default seccomp profile allows neither |
 | Landlock, by port | Where there is no namespace: every TCP port but the proxies' (from Linux 6.7), on any address |
-| System call filter | Any socket but TCP, io_uring, tracing and the kernel's keyrings. It lists what is refused and is not an allow list |
+| System call filter | Any socket but TCP, io_uring, tracing, the kernel's keyrings, extended attributes, setting the limits or the priority of another process, and calls newer than Linux 6.15. It lists what is refused and is not an allow list |
+| Supervisor, asked by the filter | Changing the mode, the owner or the times of a file outside the run's folders, watching one, and, before Linux 6.12, signalling a process outside the run. Landlock does not see these. The supervisor finds the file itself and makes the change only inside the folders |
 | Model proxy | The API key: the agent holds a token for this run that opens model calls alone. A run on the owner's own [subscription](/guides/coding-agent/#your-own-subscription) goes without: the agent's program holds that sign-in, one workspace of one person may use it, and it stops at editing files unless the operator raises that |
 | Tool server | The credentials of connected tools: the agent asks for a call, which runs in KilasFlow under the rules above, and is told the answer. It lists the connected tools alone and ends with the run |
 | Skills | What a run is told besides its prompt: the connected ones at the commit named, without the tools and hooks their front matter asks for |
@@ -566,12 +567,49 @@ starts from a fixed set of roots such as `$json`, and allows field reads,
 operators and calls to functions on a closed list. It has no statements, no
 assignment and no access to the host. No denylist blocks `require('fs')`: it
 cannot be written. Unknown functions fail at parse time,
-which means at save time.
+which means at save time. An expression holds at most 128 KiB of text and nests
+at most 1,000 levels deep; a longer or deeper one is refused. An evaluation stops
+after 10 million steps and fails its
+node, and `repeat`, `padStart` and `padEnd` build at most 16 MiB of text, so an
+expression cannot hold a worker or exhaust the server's memory.
 
 `$env` exposes only variables prefixed `KILASFLOW_WORKFLOW_ENV_`, so a workflow
 cannot read the database DSN or the credential master key out of the process
 environment. The allowlist is built once at composition; nothing reads
 `os.Environ()` during execution.
+
+## Node packs that carry code
+
+Most [node packs](/reference/node-packs/) are a description: the server makes their
+requests itself, under the policy above. A pack with a WebAssembly module runs it in
+the same sandbox as the Go Code node, with only the host functions its manifest asks
+for: `http`, which goes through the same policy and scopes, and reading or writing
+the run's binary data. See [Build a WASM module pack](/guides/wasm-module-pack/).
+
+## Files on the server's disk
+
+The **Read/Write Files from Disk** node is the only one that reads or writes the
+server's own files, and it is off until you set
+[`files.root`](/operate/configuration-reference/#filesroot). Each tenant then works
+in a folder of its own below that directory, and a leading `/` in a path means that
+folder. A `..` or a symbolic link that leads out of it is refused. The node keeps no
+disk quota, so set one on the volume, and leave the setting empty on a shared
+server unless every tenant may keep files there.
+
+## A bug in a node
+
+Every node runs behind a guard. If its code panics, that node fails with "the
+node stopped because of a bug in KilasFlow", and the server and every other run
+go on. **On Error** and the error workflow apply as for any failure. The node is
+not tried again, even with **Retry on Fail**, because it may have sent something
+already. The details are in the server's log, under `panicked`, and nowhere else.
+
+Go gives no way to survive a few faults: running out of memory, a stack
+overflow, and a library's own goroutine that panics. Those end the process. Its
+runs are taken up again once their leases expire, here or on another server. A
+run starts at most three times, so one that ends the server each time then
+fails with `execution.crashed`. Give the process a memory limit and let your
+orchestrator restart it.
 
 ## Payloads
 
@@ -599,15 +637,20 @@ render sandboxed](/concepts/webhooks/#responses-render-sandboxed).
 
 These are as important as the list above.
 
-**Authentication is off by default.** With `auth.enabled` unset, nothing under
-`/api/v1` requires a credential. Reaching the port is equivalent to being an
-administrator, and the server logs that on every boot. See
-[tenancy and the embed boundary](/concepts/tenancy-and-embedding/).
+**A server can still run without a sign-in**: one that did so before 0.2.0, until it
+has an owner, and any with `auth.enabled: false`. Reaching the port is then
+equivalent to being an administrator, and the server logs that on every boot. A new
+server asks its first visitor to create the owner. See
+[who can use the server](/operate/security/#who-can-use-the-server).
 
 **Most of the API has no rate limit.** What starts work does: by default a tenant
 may start 120 manual runs, receive 600 webhook deliveries and publish 600 events a
 minute, and more than that answers `429`
-([settings](/operate/configuration-reference/#ratelimitrun_per_minute)). Sign-in
+([settings](/operate/configuration-reference/#ratelimitrun_per_minute)). A tenant
+with 10,000 runs waiting in the queue gets `429` for further webhook deliveries
+until some have started
+([`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)).
+Sign-in
 allows ten attempts a minute per account and per address, and caps how many
 password hashes are computed at once. Reads and edits through the API are not
 limited.

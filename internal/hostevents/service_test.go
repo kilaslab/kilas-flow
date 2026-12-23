@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,33 +89,29 @@ func (store fakeSubscriptions) HostEventSubscriptions(_ context.Context, _ repos
 	return store.byType[eventType], nil
 }
 
-// fakeClaims records claims in memory, the insert-fails-on-conflict half.
-type fakeClaims struct {
-	claimed  map[string]string
-	recorded map[string]string
-	existing map[string]string
+func (store fakeSubscriptions) HostEventTypes(_ context.Context, _ repository.TenantScope) ([]string, error) {
+	types := make([]string, 0, len(store.byType))
+	for eventType := range store.byType {
+		types = append(types, eventType)
+	}
+	return types, nil
 }
 
-func (store *fakeClaims) ClaimEventDelivery(_ context.Context, _, eventID, workflowID, _ string, _ time.Duration) (string, bool, error) {
+// fakeClaims records claims in memory, the insert-fails-on-conflict half.
+type fakeClaims struct {
+	claimed map[string]string
+}
+
+func (store *fakeClaims) ClaimEventDelivery(_ context.Context, _, eventID, workflowID, executionID string, _ time.Duration) (string, bool, error) {
 	if store.claimed == nil {
 		store.claimed = map[string]string{}
 	}
 	key := eventID + "\x00" + workflowID
-	if _, found := store.claimed[key]; found {
-		return store.existing[key], false, nil
+	if owner, found := store.claimed[key]; found {
+		return owner, false, nil
 	}
-	store.claimed[key] = ""
-	return "", true, nil
-}
-
-func (store *fakeClaims) RecordEventExecution(_ context.Context, _, eventID, workflowID, executionID string) error {
-	if store.recorded == nil {
-		store.recorded = map[string]string{}
-	}
-	store.recorded[eventID+"\x00"+workflowID] = executionID
-	store.existing = store.claimed
-	store.existing[eventID+"\x00"+workflowID] = executionID
-	return nil
+	store.claimed[key] = executionID
+	return executionID, true, nil
 }
 
 // fakeRunner queues runs in order, optionally failing the named workflow with
@@ -124,13 +121,29 @@ type fakeRunner struct {
 	failWith map[string]error
 	inputs   map[string]json.RawMessage
 	counter  int
+	stored   map[string]bool // the IDs the caller minted
+	claims   *fakeClaims     // settled with the run, as the store does
 }
 
-func (runner *fakeRunner) QueueHostEvent(_ context.Context, _ repository.TenantScope, workflowID, _, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
+func (runner *fakeRunner) Get(_ context.Context, _ repository.TenantScope, executionID string) (execution.Record, error) {
+	if !runner.stored[executionID] {
+		return execution.Record{}, repository.ErrNotFound
+	}
+	return execution.Record{ID: executionID}, nil
+}
+
+func (runner *fakeRunner) QueueHostEvent(_ context.Context, _ repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, _, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err, found := runner.failWith[workflowID]; found {
 		return execution.Record{}, err
 	}
 	runner.counter++
+	if runner.stored == nil {
+		runner.stored = map[string]bool{}
+	}
+	runner.stored[executionID] = true
+	if key := claim.EventID + "\x00" + workflowID; runner.claims != nil && runner.claims.claimed[key] == repository.PendingDelivery(executionID) {
+		runner.claims.claimed[key] = executionID
+	}
 	if runner.inputs == nil {
 		runner.inputs = map[string]json.RawMessage{}
 	}
@@ -208,8 +221,8 @@ func TestPublishDeduplicatesPerEventAndWorkflow(t *testing.T) {
 			{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1"},
 		},
 	}}
-	claims := &fakeClaims{existing: map[string]string{}}
-	runner := &fakeRunner{}
+	claims := &fakeClaims{claimed: map[string]string{}}
+	runner := &fakeRunner{claims: claims}
 	service := NewService(subscriptions, claims, runner, time.Minute)
 	tenant := repository.TenantScope{ID: "tenant"}
 
@@ -348,8 +361,7 @@ func TestPublishReportsEachWorkflowsMetadata(t *testing.T) {
 		},
 	}}
 	claims := &fakeClaims{
-		claimed:  map[string]string{"evt-1\x00wf_c": "exec_old"},
-		existing: map[string]string{"evt-1\x00wf_c": "exec_old"},
+		claimed: map[string]string{"evt-1\x00wf_c": "exec_old"},
 	}
 	runner := &fakeRunner{failWith: map[string]error{"wf_b": errNotFound}}
 	service := NewService(subscriptions, claims, runner, time.Minute)
@@ -370,5 +382,61 @@ func TestPublishReportsEachWorkflowsMetadata(t *testing.T) {
 	}
 	if !reflect.DeepEqual(result, want) {
 		t.Fatalf("Publish() = %+v, want %+v", result, want)
+	}
+}
+
+// A publish that ends between the claim and the queue (the publisher hung up,
+// the database went away) leaves a claim with no run. Its retry used to be
+// reported as a duplicate, and the event reached nobody.
+func TestARetryRunsAnEventWhoseFirstPublishDiedHalfway(t *testing.T) {
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"order.paid": {{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1"}},
+	}}
+	broken := errors.New("the connection is gone")
+	claims := &fakeClaims{}
+	runner := &fakeRunner{failWith: map[string]error{"wf_a": broken}, claims: claims}
+	service := NewService(subscriptions, claims, runner, time.Minute)
+	publish := func() (Result, error) {
+		return service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, Event{ID: "evt-1", Type: "order.paid"})
+	}
+	if _, err := publish(); !errors.Is(err, broken) {
+		t.Fatalf("Publish() error = %v, want the queue's", err)
+	}
+	runner.failWith = nil
+	if result, err := publish(); err != nil || len(result.Matched) != 1 {
+		t.Fatalf("the retry = %+v, %v, want the workflow to run", result, err)
+	}
+	result, err := publish()
+	if err != nil || len(result.Matched) != 0 || len(result.Filtered) != 1 || result.Filtered[0].Reason != FilteredDuplicate {
+		t.Fatalf("the retry after that = %+v, %v, want a duplicate", result, err)
+	}
+	if len(runner.queued) != 1 {
+		t.Errorf("the event ran %d times", len(runner.queued))
+	}
+}
+
+// A publish with an Idempotency-Key and no event ID is told apart by the key
+// alone: its retry reaches the workflows the first one did not, and the event
+// carries no ID the host never gave it.
+func TestARetryWithoutAnEventIDReachesOnlyTheRest(t *testing.T) {
+	subscriptions := fakeSubscriptions{byType: map[string][]repository.HostEventTarget{
+		"order.paid": {{WorkflowID: "wf_a", WorkflowVersionID: "v1", NodeID: "n1"}, {WorkflowID: "wf_b", WorkflowVersionID: "v1", NodeID: "n1"}},
+	}}
+	claims := &fakeClaims{}
+	runner := &fakeRunner{failWith: map[string]error{"wf_b": errors.New("the connection is gone")}, claims: claims}
+	service := NewService(subscriptions, claims, runner, time.Minute)
+	event := Event{Type: "order.paid", RetryID: "key:1"}
+	if _, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event); err == nil {
+		t.Fatal("Publish() = nil error, want the queue's")
+	}
+	runner.failWith = nil
+	if _, err := service.Publish(context.Background(), repository.TenantScope{ID: "tenant"}, event); err != nil {
+		t.Fatalf("Publish(retry) error = %v", err)
+	}
+	if !reflect.DeepEqual(runner.queued, []string{"wf_a", "wf_b"}) {
+		t.Errorf("queued %v, want each workflow once", runner.queued)
+	}
+	if strings.Contains(string(runner.inputs["wf_b"]), "key:1") {
+		t.Errorf("the workflow reads %s", runner.inputs["wf_b"])
 	}
 }

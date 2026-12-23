@@ -8,13 +8,13 @@ was built and tested against.
 
 ## Unreleased
 
+## 0.2.0
+
 - **Additive**: `<KilasFlowDatastore>` mounts the embedded data table grid with
   `mountDatastore`, from a datastore session. It emits `ready`,
   `rows-changed`, `session-expiring`, `unauthorized`, `grid-error` (the grid's
   own `error` event), `event` and `error`, takes `refreshSession`, and exposes
   `refresh()` on a template ref.
-
-## 0.2.0
 
 - **Additive**: `<KilasFlowEditor>` mounts the embedded workflow editor with
   `mountWorkflowEditor` from `@kilaslab/flow-sdk/browser`, with a typed prop

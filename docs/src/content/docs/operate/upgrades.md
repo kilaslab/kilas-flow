@@ -78,17 +78,60 @@ image) plus its WAL sidecars. Back up the whole directory:
    is a database the server cannot open.
 
 Restore is the reverse: stop the container, put the files back, fix
-ownership, start.
+ownership, start. With the repository's `compose.yaml` the directory is a
+named volume, which a throwaway container can read and write with its
+ownership kept:
+
+```sh
+docker compose stop kilasflow
+# back up
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/kilasflow-data.tgz -C /data .
+# restore
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
+docker compose start kilasflow
+```
+
+Keep the [keys](#keep-the-keys-with-the-backup) too.
 
 ## Backup and restore: PostgreSQL
 
-Use the database's own tools against the Compose service (the port is not
-published to the host, so run through the stack):
+With PostgreSQL an installation is in two places: the database, and the data
+directory (`/app/data` in the image), which holds what runs and data tables
+stored as files (`binary.root`) and the SQLite files workflows use
+(`sql.sqlite_root`). Back up both, with the server stopped, so that every file
+the database names is in the copy. Use the database's own tools against the
+Compose service (the port is not published to the host, so run through the
+stack):
 
 ```sh
-docker compose -f compose.yaml -f compose.postgres.yaml exec postgres \
-  pg_dump -U kilasflow kilasflow > kilasflow.sql
+stack() { docker compose -f compose.yaml -f compose.postgres.yaml "$@"; }
+stack stop kilasflow
+stack exec -T postgres pg_dump -U kilasflow kilasflow > kilasflow.sql
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  tar czf /backup/kilasflow-data.tgz -C /data .
+stack start kilasflow
 ```
+
+A `pg_dump` on a schedule while the server runs is still a sound copy of the
+database. A file written or deleted between the dump and the copy of the data
+directory is the one thing that can be missing from the pair.
+
+To restore, give the dump an empty database, and put the files back:
+
+```sh
+stack stop kilasflow
+stack exec -T postgres dropdb -U kilasflow --force kilasflow
+stack exec -T postgres createdb -U kilasflow kilasflow
+stack exec -T postgres psql -U kilasflow -d kilasflow -q -v ON_ERROR_STOP=1 < kilasflow.sql
+docker run --rm -v kilasflow_kilasflow-data:/data -v "$PWD":/backup alpine \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kilasflow-data.tgz -C /data'
+stack start kilasflow
+```
+
+On a new machine, start the database alone first (`stack up -d postgres`), and
+the server with `stack up -d` at the end.
 
 Restore into a server that can provide the same extensions, on the same major
 version. PostgreSQL does not read a data directory written by a newer major,
@@ -102,6 +145,21 @@ requirements](/start/install/#postgresql-requirements) for the two ways to
 satisfy it. The named volume `kilasflow-postgres` can also be backed up at the
 volume level, but a dump is the form that survives a move between machines and
 majors.
+
+## Keep the keys with the backup
+
+A backup does not hold the keys the server reads from its environment.
+Without the same `KILASFLOW_ENCRYPTION_KEY`, a restored installation starts
+and no saved credential opens. Without the same `KILASFLOW_AUTH_SIGNING_KEY`,
+`KILASFLOW_EMBED_SIGNING_KEY` and `KILASFLOW_NOTIFICATIONS_SIGNING_KEY`, users
+sign in again, embed tokens already handed out are refused and receivers
+refuse the notifications' signatures. The first of them is optional; with one of
+the other two missing, that feature is off. Keep them where you keep secrets, not
+beside the dump: the two together are every credential in the clear.
+
+A backup also brings back whether the server asks for a sign-in. One made before the
+[owner account](/operate/security/#who-can-use-the-server) existed has no owner: create it
+again right after the restore.
 
 ## Upgrading
 
@@ -120,6 +178,10 @@ majors.
    database is unreachable or while a datastore migration is outstanding, and
    its `datastores` block shows the schema-version spread the instance sees.
 
+Switching drivers (SQLite to PostgreSQL or back) is not an upgrade path:
+there is no migration between backends, the new side comes up empty, and
+anything worth keeping must be exported first.
+
 A database populated by a build that predates webhook routes can hold webhook
 bindings with no route, which used to answer on their path label. The
 `webhook_route_backfill` migration gives each of them a minted route on the first
@@ -130,26 +192,25 @@ one with `GET /workflows/{id}/webhooks`, and activate again any workflow whose
 trigger registers its own address with the sender (Telegram, WAHA), so that the
 sender learns it. Bindings that already have a route are not touched.
 
-This release seals credentials and captured trigger values in a versioned
-format, bound to the row they belong to. Two things follow when you upgrade:
+The rest of this section is only for a build from before 0.1.0. A database that
+0.1.0 created already has the sealed format and needs no reseal.
 
-- **A binary from an earlier release cannot open the new format.** Upgrade
-  every replica together rather than leaving an old one serving beside a new
-  one, and do not downgrade without restoring the backup taken in step 1:
-  anything the new release saved is unreadable to the old one.
+0.1.0 seals credentials and captured trigger values in a versioned format, bound
+to the row they belong to. Two things follow when you upgrade to it or past it:
+
+- **An older build cannot open the new format.** Upgrade every replica together
+  rather than leaving an old one serving beside a new one, and do not downgrade
+  without restoring the backup taken in step 1: anything the new build saved is
+  unreadable to the old one.
 - **Existing payloads still open, but are not yet bound to their rows.** Run
   `kilasflow -reseal-credentials` once with the server's configuration after
   every replica is upgraded. It reseals the stored rows in place and exits.
   A copy of an old payload taken before that (a dump, a backup) still opens in
   any row until you set `security.legacy_seals: refuse` or rotate the key; see
-  [Key rotation](/operate/key-rotation/#after-upgrading-to-this-release).
+  [Key rotation](/operate/key-rotation/#after-upgrading-from-before-010).
 
 A Google Connect popup that is open during the upgrade fails when it returns,
 because its state is now signed with a derived key. Press Connect again.
-
-Switching drivers (SQLite to PostgreSQL or back) is not an upgrade path:
-there is no migration between backends, the new side comes up empty, and
-anything worth keeping must be exported first.
 
 ## Upgrading from 0.1.0 to 0.2.0
 
@@ -170,23 +231,25 @@ this section is the part of it that asks something of you.
 2. Back up, per [SQLite](#backup-and-restore-sqlite) or
    [PostgreSQL](#backup-and-restore-postgresql). The backup is the only way
    back to 0.1.0 (see [Migrations](#migrations)).
-3. Stop every 0.1.0 replica before starting a 0.2.0 one. There is no
+3. Let the runs in progress finish, then stop every 0.1.0 replica before
+   starting a 0.2.0 one ([what happens to runs](#runs-during-the-upgrade)).
+   There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 56 but this build of kilasflow knows
+   `database is at schema version 60 but this build of kilasflow knows
    migrations only up to 38`.
-4. If you set `server.public_url` or `outbound.allowed_hosts`, or run KilasFlow
-   under an orchestrator other than the repository's `compose.yaml`, make the
-   changes in the first three lines of the checklist below before you start
-   0.2.0.
+4. Go through "Running the server" in the checklist below before you start
+   0.2.0, above all if you set `server.public_url` or
+   `outbound.allowed_hosts`, or run KilasFlow with anything else than the new
+   `compose.yaml` (the one of 0.1.0 included).
 
 Then pull the new image and start it, and check `/api/v1/ready`, as in
 [Upgrading](#upgrading).
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds eighteen, `000039` to
-`000056`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds twenty-two, `000039` to
+`000060`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -208,6 +271,10 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000054_execution_custom_data` | Adds `execution_custom_data`, the key/value pairs an Execution Data node saves about its run, with an index for filtering runs by them. |
 | `000055_payload_compression` | On PostgreSQL, compresses the inputs and outputs of runs with lz4 from now on, and rewrites nothing already stored. A server without lz4 (before version 14, or built without it) keeps its default, also after a later upgrade of PostgreSQL. Does nothing on SQLite. |
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
+| `000057_usage_day_shares` | Adds `usage_day_shares`, where runs of one tenant that end at the same moment meter themselves without waiting for each other. On SQLite it stays empty. |
+| `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
+| `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one with accounts, or with an API key that has signed a request in, asks for a sign-in; any other that has been used keeps running [without one](#a-server-that-ran-without-a-sign-in) until it has an owner. |
+| `000060_run_history_indexes` | Drops three indexes of `executions` and `execution_node_runs` that nothing read, and narrows the one on `lease_expires_at` to runs that hold a lease. |
 
 What the repository does with them:
 
@@ -217,19 +284,100 @@ What the repository does with them:
   stops the process. Two processes starting together apply each one once.
   The per-datastore pass that follows has nothing to do: the datastore
   schema version is still 1.
-- **They only add.** New tables, new columns that are nullable or have a
-  default, and new indexes. No existing row is rewritten and nothing is
+- **They keep your data as it is.** New tables, new columns that are nullable or
+  have a default, new indexes, and a few old indexes dropped. No existing row is rewritten and nothing is
   backfilled, so the usage ledger counts runs that end after the upgrade,
   not the history before it.
 - **Downtime.** Plan the stop in step 3 above. Most statements are
-  instant; the two that scale with your data are `000043` and `000051`,
-  which build indexes on `executions` (on PostgreSQL with a plain
-  `CREATE INDEX`, which blocks writes to that table while it builds). The
+  instant; the four that scale with your data are `000043`, `000051`, `000058`
+  and `000060`, which build indexes on `executions` (`000058` also on
+  `execution_waits`; on PostgreSQL with a plain `CREATE INDEX`, which blocks
+  writes to the table while it builds). The
   indexes of `000053` and `000054` are on new, empty tables. A large execution
   history makes that first boot slower.
 - **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
   command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
   taken before the upgrade and start the 0.1.0 image.
+
+### A server that ran without a sign-in
+
+0.1.0 asked for a sign-in only with `auth.enabled: true`. If you never set that,
+nor the first account in the settings, anyone who can reach the port can use and change everything, and 0.2.0 leaves that
+as it is, so the upgrade locks nobody out. The dashboard shows an invitation, and
+the log prints a link at every start:
+
+```sh
+docker compose logs kilasflow | grep 'setup#'
+```
+
+Open it, put your server's address in place of `localhost` if you are on another
+computer, and create the owner account. It takes effect at once:
+
+- The dashboard and the API ask for a sign-in or an API key. **Scripts and apps
+  that call the API without a key stop working**, so make them one first, under
+  **Settings**, **API keys**. A key made before the change works after it.
+- **API keys that exist already keep full access**, also one that somebody else
+  made while the server was open, and it can make more keys. Look through
+  **Settings**, **API keys** right after you create the account, and remove those
+  you don't know. Do the same with the endpoint keys and the active workflows.
+- Webhooks, API endpoints, forms and chats of active workflows answer as before,
+  and so do embed tokens.
+- Everything you built is in the owner's workspace.
+
+If something in front of KilasFlow already decides who gets in, and you want to
+keep it that way, set `KILASFLOW_AUTH_ENABLED=false`. The invitation then goes
+away.
+
+The new `compose.yaml` publishes the port as the old one did unless `.env` says
+`KILASFLOW_HOST_ADDRESS`. Set it to `127.0.0.1` if only that computer, or a proxy on
+it, has to reach KilasFlow.
+
+### A server that asked for a sign-in
+
+It goes on asking, with the same accounts, passwords, sessions and keys, also if
+`auth.enabled: true` gets lost in the upgrade. 0.2.0 takes a database of 0.1.0
+that has an account, or an API key that has signed a request in, for a server
+with a sign-in. Without the setting, the log says one of these at every start:
+
+```text
+this server asks for a sign-in, because it has accounts
+this server asks for a sign-in and has no accounts
+```
+
+That includes a server where sign-in was tried once and switched off again by
+removing the setting, and one whose used keys have been revoked since. To keep one of
+those open, set `KILASFLOW_AUTH_ENABLED=false`, which always wins. If nobody remembers the
+password, `kilasflow -reset-password you@example.com` sets a new one, and on a server
+that has keys but no accounts `kilasflow -create-owner you@example.com` makes the
+first.
+
+One kind of server has neither: a setup with only an operator key that has never
+called the API. Keep `KILASFLOW_AUTH_ENABLED=true` for its first start of 0.2.0.
+
+### Runs during the upgrade
+
+Queued runs, runs waiting in a Wait node and schedules are in the database.
+0.2.0 picks them up where they were, each once. Runs that are *executing* when
+0.1.0 stops are the ones to plan for:
+
+- **One process** (`--role both`, the default): 0.1.0 cancels its runs as soon
+  as it is told to stop and records them as cancelled. They do not run again.
+- **Separate API and workers:** a 0.1.0 worker that is stopped in the middle of
+  a run can leave it marked as running, as a process that is killed does. Once
+  the run's lease has run out (twice `execution.default_timeout`), 0.2.0 takes
+  it for a run whose worker died and starts it again from its first node, or
+  from the last Wait it had passed. A message or an HTTP call it had already
+  made is then made again.
+
+To avoid both, stop what brings in work first and let the runs in progress
+finish. In a split deployment, stop the API processes, wait until this returns
+no `running` row, and stop the workers then (add your `database.table_prefix`
+if you set one):
+
+```sql
+SELECT status, count(*) FROM executions
+WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
+```
 
 ### Breaking changes and what to do
 
@@ -238,15 +386,31 @@ changelog section that has the full entry.
 
 **Running the server**
 
+- [ ] **Create the owner account if your server runs without a sign-in.** It keeps
+  working as it did until you do; [the steps](#a-server-that-ran-without-a-sign-in)
+  are above. A server with accounts [asks for a sign-in](#a-server-that-asked-for-a-sign-in),
+  even where 0.1.0 had the setting switched off by leaving it out:
+  `KILASFLOW_AUTH_ENABLED=false` keeps it open. With `auth.enabled: true` nothing
+  changes, except that the session signing key is now optional and
+  `auth.cookie_insecure` no longer needed over plain HTTP. A server you install
+  **new** asks for the owner on its first visit: scripts that start one and call its API without a key need
+  `KILASFLOW_AUTH_ENABLED=false`, or an operator key and
+  `KILASFLOW_AUTH_ENABLED=true`.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **`server.public_url` must be an absolute `http` or `https` URL** when it
   is set. The server refuses to start on a value such as `flows.example.com`:
   write `https://flows.example.com`.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A SQLite path with a `#` in it is refused at start.** SQLite ends the
+  file name there, so 0.1.0 filled another file than the one you named. The
+  message says which file to move and what to call it.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **Shutdown drains runs.** On `SIGTERM` a run in flight keeps going for
   up to `server.shutdown_timeout` (15 s by default, less a short settle
   margin) instead of being cancelled at once, and
   `compose.yaml` now sets `stop_grace_period: 20s`. If you use your own
-  Compose file, Kubernetes or another orchestrator, set its stop or
+  Compose file, the `compose.yaml` of 0.1.0, Kubernetes or another
+  orchestrator, set its stop or
   termination grace period above
   [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout),
   and raise both together. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
@@ -274,10 +438,17 @@ changelog section that has the full entry.
   `Retry-After: 30`; schedules, polls and runs started from the editor or the
   API are not refused. Raise it, or set `0` to turn the bound off, if a
   tenant legitimately queues more. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **PostgreSQL and Redis nodes keep connections open between runs**, up to 10
+  for each credential in each process, for a minute. If a database has few
+  connections to spare, lower
+  [`sql.pool_connections`](/operate/configuration-reference/#sqlpool_connections),
+  or set `0` to close them after each run. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **Expressions have limits.** 10 million evaluation steps, 16 MiB from
   `repeat`, `padStart` and `padEnd`, 32 levels of nested template literals,
-  and a `JSON.stringify` indent clamped to ten. A workflow past the step or
-  size limits now fails its node with a message saying so; nothing to
+  and a `JSON.stringify` indent clamped to ten. One expression is at most
+  128 KiB of text and 1,000 levels deep; the text around it is not limited. A
+  workflow past the step or size limits fails its node with a message saying so,
+  and one with a longer expression is refused where it is checked; nothing to
   configure.
   ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
 
@@ -316,8 +487,8 @@ changelog section that has the full entry.
 **Workflows**
 
 - [ ] **AI chains evaluate expressions in their System Prompt Template.** In the
-  Question and Answer Chain, Information Extractor, Text Classifier and
-  Summarization Chain, an expression there used to reach the model unevaluated;
+  Question and Answer Chain, Information Extractor, Text Classifier, Sentiment
+  Analysis and Summarization Chain, an expression there used to reach the model unevaluated;
   it now gives its value for each item. In the Question and Answer Chain, a
   template that contains `{context}` gets the reference text in that place, and
   the question is then sent alone as the user turn. Reread the templates that
@@ -333,11 +504,102 @@ changelog section that has the full entry.
   `[[{"json":…}]]` shape, or an empty body, now finds its payload under
   `body`: read `$json.body` after the Wait.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A Data table write with automatic mapping fails when nothing matches.** An
+  insert, update or upsert whose item has fields, none of them a column of the
+  table, wrote a row of empty cells in 0.1.0 and the run succeeded. The step now
+  fails and names the fields. Rename them to match the columns, or map the
+  columns yourself; to go on with the other items, turn on Continue on fail. An
+  item with no fields at all still inserts an empty row.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **The Google Drive Trigger's File Created and File Updated no longer fire for
+  folders.** A workflow that waits for a folder stops starting: set its event to
+  Folder Created or Folder Updated and publish it again.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
+- [ ] **The settings that say which runs to keep now work.** 0.1.0 stored
+  `saveDataSuccessExecution`, `saveDataErrorExecution` and
+  `saveManualExecutions` in a workflow's settings and ignored them. If your code
+  writes them, a run they say not to keep is deleted five minutes after it ends.
+  ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
+- [ ] **A streamed AI answer has to end properly.** One from an
+  OpenAI-compatible server that stops without `[DONE]` or a `finish_reason` now
+  fails its node, where 0.1.0 took it for whole. Check a model gateway of your
+  own. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **The Gmail Trigger emits the whole message.** With Simplify on, the
   item still carries `id` and `threadId`. With `simple: false` it is
   Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
   `from.value`): rewrite expressions written for the latter.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **Gmail's Search and Filters both apply.** 0.1.0 ignored every filter of a
+  step that also had a Search, so such a step now finds less mail. Clear the
+  filters you do not want.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **A Gmail date without an offset is in the workflow's time zone**, no longer
+  in UTC. This is Received After and Received Before: `2026-01-02T09:30` in a
+  workflow set to Asia/Jakarta is seven hours earlier than it was. Write the
+  offset, or a `Z`, where UTC is meant.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **An HTTP Request's Raw body wins over Body fields.** A step with Body type
+  set to Raw text sent its Body fields as JSON when it had both. It now sends the
+  text, also when the text is empty. Set Body type to JSON or a form where the fields
+  are what you want to send.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **The Data table node's automatic mapping also matches names that differ in
+  case, spaces, underscores and hyphens.** A field `Full name` now fills an empty
+  `full_name`, where 0.1.0 dropped it, and is refused if its value does not fit
+  the column. Exact names work as before and come first, and a field that could
+  fill two columns is left out. Set Mapping column mode to manual, or remove the
+  field before the step, to keep it out of the table.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **Google Drive's Share and Delete Permanently read Folder ID for a folder.**
+  0.1.0 read File ID first, also for a folder. A step with Resource set to Folder
+  that names its folder in File ID alone now stops and changes nothing: put the
+  ID in Folder ID.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **Polling triggers follow their Poll Times.** Set to Every Day, Every Week,
+  Every Month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
+  RSS triggers polled every minute in 0.1.0. They now [poll at the times they
+  say](/concepts/webhooks/#triggers-that-look-for-something-new), in the workflow's
+  time zone. To keep the old pace, choose *Every Minute*. *Every X* without a unit
+  is hours, as in n8n, where it was minutes. A time that cannot run is refused at
+  the next activation; a workflow that is already active with one keeps polling,
+  and the log names it.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **The Gmail Trigger's filters hold for every poll.** After its first poll it
+  used to let every new message through, whatever its search, sender, label or read
+  status said. Such a workflow starts fewer runs now.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **Dates compare in expressions.** `{{ $now > $today }}` and every other `<`,
+  `>`, `<=` or `>=` between two dates was false, so an IF built on one always took
+  the same branch. It now takes the one it describes. Reread such conditions, above
+  all where you worked around it. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **An HTTP Request fails on a response past the size limit.** A response over
+  [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes)
+  (8 MiB) was cut there and passed on with `truncated: true`. Raise the setting
+  where larger answers are expected. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Wait set to continue on an error pauses once for all its items.** It
+  paused for each item in turn. To wait for each one, put it in a Loop Over Items
+  with a batch size of 1. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Send Email node with an operation it does not have is refused at
+  activation.** That is one imported from n8n's *Send and Wait for Response*, which
+  0.1.0 took for a plain send. Import it again, and it asks and waits; that needs
+  `server.public_url`. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A whole number read from a database is a number.** An integer column of
+  PostgreSQL, MySQL or SQLite and a data table's `id` used to act as text or as
+  nothing in an expression: `{{ $json.id > 0 }}` was false and
+  `{{ $json.qty + 1 }}` was text. Reread the conditions and sums that
+  worked around it. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **An object built in an expression leaves out members that are not there.**
+  They used to be sent as `null`. Write `null` yourself where the receiver needs
+  it: `{{ { reason: $json.reason ?? null } }}`.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A webhook that answers *When the last node finishes* no longer echoes its
+  request.** When the nodes after the trigger put nothing out, such as a Filter
+  that keeps nothing, it used to answer `200` with the trigger's own data. It now
+  answers `500 {"message":"No item to return was found"}`, or `[]` for *All
+  entries*. Where a sender retries on a `500`, set *Response data* to *No data*.
+  One that ends on a data table answers with the table's rows, and so does a chat:
+  end it on an Edit Fields node to choose what the visitor sees.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **`$('X').item` refuses an item that came round X** (down an IF's
   other arm or a Merge's other input), where it used to answer with the item
   of X at the same position. A workflow that relied on that now fails the
@@ -400,11 +662,15 @@ changelog section that has the full entry.
   the session's confinement, with the error workflow the published revision
   names granted at mint. Use the tenant key for anything wider.
   ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
+- [ ] **Scoped keys and embed sessions no longer read a wait's resume links.**
+  `GET /executions/{id}` leaves out `resumeUrl` and `approvalUrl` for them. Read
+  them with the tenant's own key. ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
 - [ ] **Data table writes are stricter.** A number column refuses `NaN` and
-  infinities, a CSV import writes all its rows or none (`422` naming the
-  line), and repeated filter triples on `GET /datastores/{id}/rows` all
-  apply. Check callers that relied on a partial import or on the second
-  triple being ignored. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+  infinities, and a CSV import writes all its rows or none (`422` naming the
+  line). `GET /datastores/{id}/rows` reads one filter for each repeated
+  `columnName`, `condition` and `value`; 0.1.0 split each of them at commas and
+  ignored repeats, so a caller that sends `columnName=a,b` must now repeat them.
+  Check callers that relied on either. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 
 ### Embedding hosts and the SDK
 

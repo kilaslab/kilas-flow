@@ -133,11 +133,12 @@ func (workspace *tenantWorkspace) ListExecutions(ctx context.Context, filter rep
 	if !ok {
 		return repository.ExecutionPage{}, ErrWorkspaceUnavailable
 	}
+	workspace.service.CatchUp(ctx, workspace.tenant.ID)
 	return history.List(ctx, workspace.tenant, filter)
 }
 
 func (workspace *tenantWorkspace) GetExecution(ctx context.Context, executionID string) (execution.Record, error) {
-	return workspace.service.executions.Get(ctx, workspace.tenant, executionID)
+	return workspace.service.Get(ctx, workspace.tenant, executionID)
 }
 
 // DeleteExecution removes one finished execution the way DELETE
@@ -150,7 +151,7 @@ func (workspace *tenantWorkspace) DeleteExecution(ctx context.Context, execution
 	if !ok {
 		return ErrWorkspaceUnavailable
 	}
-	record, err := workspace.service.executions.Get(ctx, workspace.tenant, executionID)
+	record, err := workspace.service.Get(ctx, workspace.tenant, executionID)
 	if err != nil {
 		return err
 	}

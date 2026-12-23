@@ -309,7 +309,9 @@ func supervise() int {
 		return report(exit{Failure: "the work could not be read"})
 	}
 	if run.Isolate {
-		keepIdentity(run.User, run.Group)
+		if err := keepIdentity(run.User, run.Group); err != nil {
+			return report(exit{Failure: "the run's user could not be kept: " + err.Error()})
+		}
 		if err := openPorts(run.Listen, 4); err != nil {
 			return report(exit{Failure: err.Error()})
 		}
@@ -335,6 +337,15 @@ func supervise() int {
 		return report(exit{Failure: err.Error()})
 	}
 	cmd.ExtraFiles = []*os.File{workRead, failureWrite}
+	if run.Domain != nil {
+		mine, theirs, err := socketPair()
+		if err != nil {
+			return report(exit{Failure: err.Error()})
+		}
+		defer theirs.Close()
+		cmd.ExtraFiles = append(cmd.ExtraFiles, theirs)
+		go keepWatch(*run.Domain, mine)
+	}
 	// A process group of the agent's own, so asking it to end reaches the
 	// commands it is running and not this process.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -398,6 +409,7 @@ func supervise() int {
 func launch() int {
 	work, failure := os.NewFile(3, "work"), os.NewFile(4, "failure")
 	syscall.CloseOnExec(4)
+	const warden = 5 // The socket to the supervisor, of a confined program.
 	fail := func(err error) int {
 		_, _ = fmt.Fprint(failure, clip(err.Error(), 1<<10))
 		return 126
@@ -417,7 +429,7 @@ func launch() int {
 	syscall.Umask(0o077)
 	runtime.LockOSThread()
 	if run.Domain != nil {
-		if err := confineThread(*run.Domain); err != nil {
+		if err := confineThread(*run.Domain, run.Isolate, warden); err != nil {
 			return fail(fmt.Errorf("the agent could not be confined: %w", err))
 		}
 	}

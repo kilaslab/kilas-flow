@@ -1,6 +1,6 @@
 ---
 title: Node catalogue
-description: Every node type a default install serves — parameters, ports, credentials and the n8n equivalent — generated from the live catalogue.
+description: Every node type a default install serves — what it does, its parameters, ports and credentials, and the n8n nodes that import onto it. Generated from the live catalogue.
 sidebar:
   order: 7
 ---
@@ -9,170 +9,276 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **156 distinct node types** across **165 type-and-version pairs**: 152 types (159 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
-The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
+The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
 ## Index
 
-| Type | Name | Versions | Category | Source | n8n equivalent |
-| --- | --- | --- | --- | --- | --- |
-| [`kilasflow.agent`](#kilasflowagent) | AI Agent | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.agent` |
-| [`kilasflow.agentSkill`](#kilasflowagentskill) | Agent Skill | 1 | AI | builtin | — |
-| [`kilasflow.aggregate`](#kilasflowaggregate) | Aggregate | 1 | Transform | builtin | — |
-| [`kilasflow.airtable`](#kilasflowairtable) | Airtable | 1 | Database | builtin | — |
-| [`kilasflow.airtableTool`](#kilasflowairtabletool) | Airtable Tool | 1 | AI | builtin | — |
-| [`kilasflow.apiEndpoint`](#kilasflowapiendpoint) | API Endpoint | 1 | Triggers | builtin | — |
-| [`kilasflow.apiTemplateIo`](#kilasflowapitemplateio) | APITemplate.io | 1 | Core | builtin | `n8n-nodes-base.apiTemplateIo` |
-| [`kilasflow.calculator`](#kilasflowcalculator) | Calculator | 1 | Core | builtin | — |
-| [`kilasflow.calculatorTool`](#kilasflowcalculatortool) | Calculator Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCalculator` |
-| [`kilasflow.chainLlm`](#kilasflowchainllm) | Basic LLM Chain | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.chainLlm` |
-| [`kilasflow.chainRetrievalQa`](#kilasflowchainretrievalqa) | Question and Answer Chain | 1 | AI | builtin | — |
-| [`kilasflow.chainSummarization`](#kilasflowchainsummarization) | Summarization Chain | 1, 2 | AI | builtin | — |
-| [`kilasflow.characterTextSplitter`](#kilasflowcharactertextsplitter) | Character Text Splitter | 1 | AI | builtin | — |
-| [`kilasflow.chatModel`](#kilasflowchatmodel) | OpenAI-Compatible Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
-| [`kilasflow.chatTrigger`](#kilasflowchattrigger) | When chat message received | 1 | Triggers | builtin | — |
-| [`kilasflow.code`](#kilasflowcode) | Code | 1 | Core | builtin | — |
-| [`kilasflow.codeTool`](#kilasflowcodetool) | Code Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolCode` |
-| [`kilasflow.codingAgent`](#kilasflowcodingagent) | Coding Agent | 1 | AI | builtin | — |
-| [`kilasflow.compareDatasets`](#kilasflowcomparedatasets) | Compare Datasets | 1 | Transform | builtin | — |
-| [`kilasflow.compression`](#kilasflowcompression) | Compression | 1 | Transform | builtin | — |
-| [`kilasflow.convertToFile`](#kilasflowconverttofile) | Convert to File | 1 | Transform | builtin | — |
-| [`kilasflow.crypto`](#kilasflowcrypto) | Crypto | 1 | Transform | builtin | — |
-| [`kilasflow.datastore`](#kilasflowdatastore) | Data table | 1 | Datastore | builtin | — |
-| [`kilasflow.datastoreTool`](#kilasflowdatastoretool) | Data table Tool | 1 | AI | builtin | — |
-| [`kilasflow.dateTime`](#kilasflowdatetime) | Date & Time | 1 | Transform | builtin | — |
-| [`kilasflow.dateTimeTool`](#kilasflowdatetimetool) | Date & Time Tool | 1 | AI | builtin | — |
-| [`kilasflow.discord`](#kilasflowdiscord) | Discord | 2 | Communication | builtin | — |
-| [`kilasflow.documentLoader`](#kilasflowdocumentloader) | Default Data Loader | 1 | AI | builtin | — |
-| [`kilasflow.editImage`](#kilasfloweditimage) | Edit Image | 1 | Transform | builtin | — |
-| [`kilasflow.emailReadImap`](#kilasflowemailreadimap) | Email Trigger (IMAP) | 1 | Triggers | builtin | — |
-| [`kilasflow.emailSend`](#kilasflowemailsend) | Send Email | 1 | Communication | builtin | — |
-| [`kilasflow.embeddings`](#kilasflowembeddings) | Embeddings | 1 | AI | builtin | — |
-| [`kilasflow.embeddingsAwsBedrock`](#kilasflowembeddingsawsbedrock) | Embeddings AWS Bedrock | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
-| [`kilasflow.embeddingsAzureOpenAi`](#kilasflowembeddingsazureopenai) | Embeddings Azure OpenAI | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
-| [`kilasflow.embeddingsCohere`](#kilasflowembeddingscohere) | Embeddings Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
-| [`kilasflow.embeddingsGoogleVertex`](#kilasflowembeddingsgooglevertex) | Embeddings Google Vertex | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
-| [`kilasflow.embeddingsHuggingFaceInference`](#kilasflowembeddingshuggingfaceinference) | Embeddings Hugging Face Inference | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
-| [`kilasflow.embeddingsMistralCloud`](#kilasflowembeddingsmistralcloud) | Embeddings Mistral Cloud | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
-| [`kilasflow.errorTrigger`](#kilasflowerrortrigger) | Error Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.executeWorkflow`](#kilasflowexecuteworkflow) | Execute Sub-workflow | 1 | Flow | builtin | — |
-| [`kilasflow.executeWorkflowTrigger`](#kilasflowexecuteworkflowtrigger) | When Executed by Another Workflow | 1 | Triggers | builtin | — |
-| [`kilasflow.executionData`](#kilasflowexecutiondata) | Execution Data | 1 | Core | builtin | — |
-| [`kilasflow.extractFromFile`](#kilasflowextractfromfile) | Extract From File | 1 | Core | builtin | — |
-| [`kilasflow.facebookGraphApi`](#kilasflowfacebookgraphapi) | Facebook Graph API | 1 | Communication | builtin | `n8n-nodes-base.facebookGraphApi` |
-| [`kilasflow.filter`](#kilasflowfilter) | Filter | 1 | Flow | builtin | — |
-| [`kilasflow.foreignCode`](#kilasflowforeigncode) | Code (JavaScript or Python) | 1 | Core | builtin | — |
-| [`kilasflow.form`](#kilasflowform) | Form Page | 1 | Flow | builtin | — |
-| [`kilasflow.formTrigger`](#kilasflowformtrigger) | Form | 1 | Triggers | builtin | — |
-| [`kilasflow.github`](#kilasflowgithub) | GitHub | 1 | Development | builtin | — |
-| [`kilasflow.gmail`](#kilasflowgmail) | Gmail | 1 | Communication | builtin | — |
-| [`kilasflow.gmailTool`](#kilasflowgmailtool) | Gmail Tool | 1 | AI | builtin | — |
-| [`kilasflow.gmailTrigger`](#kilasflowgmailtrigger) | Gmail Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleAnalytics`](#kilasflowgoogleanalytics) | Google Analytics | 1 | Analytics | builtin | `n8n-nodes-base.googleAnalytics` |
-| [`kilasflow.googleCalendar`](#kilasflowgooglecalendar) | Google Calendar | 1 | Productivity | builtin | `n8n-nodes-base.googleCalendar` |
-| [`kilasflow.googleCalendarTool`](#kilasflowgooglecalendartool) | Google Calendar Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleCalendarTrigger`](#kilasflowgooglecalendartrigger) | Google Calendar Trigger | 1 | Triggers | builtin | `n8n-nodes-base.googleCalendarTrigger` |
-| [`kilasflow.googleDocs`](#kilasflowgoogledocs) | Google Docs | 1 | Productivity | builtin | `n8n-nodes-base.googleDocs` |
-| [`kilasflow.googleDocsTool`](#kilasflowgoogledocstool) | Google Docs Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleDrive`](#kilasflowgoogledrive) | Google Drive | 1 | Files | builtin | — |
-| [`kilasflow.googleDriveTrigger`](#kilasflowgoogledrivetrigger) | Google Drive Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleGemini`](#kilasflowgooglegemini) | Google Gemini | 1 | AI | builtin | — |
-| [`kilasflow.googleSheets`](#kilasflowgooglesheets) | Google Sheets | 1 | Files | builtin | — |
-| [`kilasflow.googleSheetsTool`](#kilasflowgooglesheetstool) | Google Sheets Tool | 1 | AI | builtin | — |
-| [`kilasflow.googleSheetsTrigger`](#kilasflowgooglesheetstrigger) | Google Sheets Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.googleTasks`](#kilasflowgoogletasks) | Google Tasks | 1 | Productivity | builtin | `n8n-nodes-base.googleTasks` |
-| [`kilasflow.googleTasksTool`](#kilasflowgoogletaskstool) | Google Tasks Tool | 1 | AI | builtin | — |
-| [`kilasflow.hackerNews`](#kilasflowhackernews) | Hacker News | 1 | Core | builtin | `n8n-nodes-base.hackerNews` |
-| [`kilasflow.hostEvent`](#kilasflowhostevent) | Host Event | 1 | Triggers | builtin | — |
-| [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
-| [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
-| [`kilasflow.httpTool`](#kilasflowhttptool) | HTTP Request Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
-| [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
-| [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
-| [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
-| [`kilasflow.kilasflow`](#kilasflowkilasflow) | KilasFlow | 1 | Core | builtin | — |
-| [`kilasflow.limit`](#kilasflowlimit) | Limit | 1 | Flow | builtin | — |
-| [`kilasflow.linkedIn`](#kilasflowlinkedin) | LinkedIn | 1 | Communication | builtin | `n8n-nodes-base.linkedIn` |
-| [`kilasflow.lmChatAnthropic`](#kilasflowlmchatanthropic) | Anthropic Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
-| [`kilasflow.lmChatAzureOpenAi`](#kilasflowlmchatazureopenai) | Azure OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
-| [`kilasflow.lmChatOpenAi`](#kilasflowlmchatopenai) | OpenAI Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
-| [`kilasflow.lmChatOpenRouter`](#kilasflowlmchatopenrouter) | OpenRouter Chat Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
-| [`kilasflow.lmOpenHuggingFaceInference`](#kilasflowlmopenhuggingfaceinference) | Hugging Face Inference Model | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
-| [`kilasflow.loop`](#kilasflowloop) | Loop Over Items | 1 | Flow | builtin | — |
-| [`kilasflow.manual`](#kilasflowmanual) | Manual Trigger | 1 | Triggers | builtin | `n8n-nodes-base.manualTrigger` |
-| [`kilasflow.markdown`](#kilasflowmarkdown) | Markdown | 1 | Transform | builtin | — |
-| [`kilasflow.mcpClientTool`](#kilasflowmcpclienttool) | MCP Client Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.mcpClientTool` |
-| [`kilasflow.mcpTrigger`](#kilasflowmcptrigger) | MCP Server Trigger | 1 | Triggers | builtin | `@n8n/n8n-nodes-langchain.mcpTrigger` |
-| [`kilasflow.memoryBuffer`](#kilasflowmemorybuffer) | Simple Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
-| [`kilasflow.memoryManager`](#kilasflowmemorymanager) | Chat Memory Manager | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryManager` |
-| [`kilasflow.memoryPostgresChat`](#kilasflowmemorypostgreschat) | Postgres Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
-| [`kilasflow.memoryRedisChat`](#kilasflowmemoryredischat) | Redis Chat Memory | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
-| [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
-| [`kilasflow.microsoftExcel`](#kilasflowmicrosoftexcel) | Microsoft Excel 365 | 1 | Data | builtin | — |
-| [`kilasflow.microsoftOutlook`](#kilasflowmicrosoftoutlook) | Microsoft Outlook | 1 | Communication | builtin | — |
-| [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
-| [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
-| [`kilasflow.notion`](#kilasflownotion) | Notion | 1 | Productivity | builtin | `n8n-nodes-base.notion` |
-| [`kilasflow.openAi`](#kilasflowopenai) | OpenAI | 1 | AI | builtin | — |
-| [`kilasflow.openWeatherMap`](#kilasflowopenweathermap) | OpenWeatherMap | 1 | Core | builtin | `n8n-nodes-base.openWeatherMap` |
-| [`kilasflow.outputParser`](#kilasflowoutputparser) | Structured Output Parser | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.outputParserStructured` |
-| [`kilasflow.postgres`](#kilasflowpostgres) | PostgreSQL | 1, 2 | Database | builtin | `n8n-nodes-base.postgres` |
-| [`kilasflow.postgresTool`](#kilasflowpostgrestool) | PostgreSQL Tool | 2 | AI | builtin | — |
-| [`kilasflow.readWriteFile`](#kilasflowreadwritefile) | Read/Write Files from Disk | 1 | Files | builtin | — |
-| [`kilasflow.reddit`](#kilasflowreddit) | Reddit | 1 | Communication | builtin | — |
-| [`kilasflow.redis`](#kilasflowredis) | Redis | 1 | Database | builtin | — |
-| [`kilasflow.removeDuplicates`](#kilasflowremoveduplicates) | Remove Duplicates | 1 | Transform | builtin | — |
-| [`kilasflow.renameKeys`](#kilasflowrenamekeys) | Rename Keys | 1 | Transform | builtin | — |
-| [`kilasflow.rerankerCohere`](#kilasflowrerankercohere) | Reranker Cohere | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.rerankerCohere` |
-| [`kilasflow.respondToChat`](#kilasflowrespondtochat) | Respond to Chat | 1 | Core | builtin | — |
-| [`kilasflow.respondToWebhook`](#kilasflowrespondtowebhook) | Respond to Webhook | 1 | Core | builtin | `n8n-nodes-base.respondToWebhook` |
-| [`kilasflow.retrieverVectorStore`](#kilasflowretrievervectorstore) | Vector Store Retriever | 1 | AI | builtin | — |
-| [`kilasflow.rssFeedRead`](#kilasflowrssfeedread) | RSS Read | 1 | Core | builtin | — |
-| [`kilasflow.rssFeedReadTool`](#kilasflowrssfeedreadtool) | RSS Read Tool | 1 | AI | builtin | — |
-| [`kilasflow.rssFeedReadTrigger`](#kilasflowrssfeedreadtrigger) | RSS Feed Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.schedule`](#kilasflowschedule) | Schedule | 1 | Triggers | builtin | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
-| [`kilasflow.sentimentAnalysis`](#kilasflowsentimentanalysis) | Sentiment Analysis | 1, 2 | AI | builtin | — |
-| [`kilasflow.serpApiTool`](#kilasflowserpapitool) | SerpAPI Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolSerpApi` |
-| [`kilasflow.set`](#kilasflowset) | Set | 1 | Core | builtin | `n8n-nodes-base.set` |
-| [`kilasflow.slack`](#kilasflowslack) | Slack | 2 | Communication | builtin | — |
-| [`kilasflow.slackTool`](#kilasflowslacktool) | Slack Tool | 2 | AI | builtin | — |
-| [`kilasflow.slackTrigger`](#kilasflowslacktrigger) | Slack Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.sort`](#kilasflowsort) | Sort | 1 | Transform | builtin | — |
-| [`kilasflow.splitOut`](#kilasflowsplitout) | Split Out | 1 | Transform | builtin | — |
-| [`kilasflow.sqlite`](#kilasflowsqlite) | SQLite | 1 | Database | builtin | — |
-| [`kilasflow.stickyNote`](#kilasflowstickynote) | Sticky Note | 1 | Annotation | builtin | — |
-| [`kilasflow.stopAndError`](#kilasflowstopanderror) | Stop and Error | 1 | Core | builtin | — |
-| [`kilasflow.summarize`](#kilasflowsummarize) | Summarize | 1 | Transform | builtin | — |
-| [`kilasflow.supabase`](#kilasflowsupabase) | Supabase | 1 | Database | builtin | — |
-| [`kilasflow.supabaseTool`](#kilasflowsupabasetool) | Supabase Tool | 1 | AI | builtin | — |
-| [`kilasflow.switch`](#kilasflowswitch) | Switch | 1 | Flow | builtin | — |
-| [`kilasflow.telegramTrigger`](#kilasflowtelegramtrigger) | Telegram Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.textClassifier`](#kilasflowtextclassifier) | Text Classifier | 1 | AI | builtin | — |
-| [`kilasflow.textSplitter`](#kilasflowtextsplitter) | Recursive Character Text Splitter | 1 | AI | builtin | — |
-| [`kilasflow.thinkTool`](#kilasflowthinktool) | Think Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolThink` |
-| [`kilasflow.tokenTextSplitter`](#kilasflowtokentextsplitter) | Token Splitter | 1 | AI | builtin | — |
-| [`kilasflow.toolTrigger`](#kilasflowtooltrigger) | Tool Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.unsupported`](#kilasflowunsupported) | Unsupported node | 1, 2, 4, 8 | Imported | builtin | — |
-| [`kilasflow.vectorStore`](#kilasflowvectorstore) | Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStorePGVector`](#kilasflowvectorstorepgvector) | Postgres PGVector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStorePinecone`](#kilasflowvectorstorepinecone) | Pinecone Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreQdrant`](#kilasflowvectorstoreqdrant) | Qdrant Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreSupabase`](#kilasflowvectorstoresupabase) | Supabase Vector Store | 1 | AI | builtin | — |
-| [`kilasflow.vectorStoreTool`](#kilasflowvectorstoretool) | Vector Store Tool | 1 | AI | builtin | — |
-| [`kilasflow.wait`](#kilasflowwait) | Wait | 1 | Flow | builtin | — |
-| [`kilasflow.webhook`](#kilasflowwebhook) | Webhook | 1 | Triggers | builtin | `n8n-nodes-base.webhook` |
-| [`kilasflow.whatsApp`](#kilasflowwhatsapp) | WhatsApp Business Cloud | 1 | Communication | builtin | — |
-| [`kilasflow.whatsAppTrigger`](#kilasflowwhatsapptrigger) | WhatsApp Trigger | 1 | Triggers | builtin | — |
-| [`kilasflow.wikipediaTool`](#kilasflowwikipediatool) | Wikipedia Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWikipedia` |
-| [`kilasflow.wordpress`](#kilasflowwordpress) | WordPress | 1 | Communication | builtin | — |
-| [`kilasflow.workflowTool`](#kilasflowworkflowtool) | Workflow Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolWorkflow` |
-| [`kilasflow.xml`](#kilasflowxml) | XML | 1 | Transform | builtin | — |
-| [`kilasflow.youTube`](#kilasflowyoutube) | YouTube | 1 | Marketing | builtin | — |
-| [`pack.telegram`](#packtelegram) | Telegram | 1 | Messaging | pack | — |
-| [`pack.telegramTool`](#packtelegramtool) | Telegram Tool | 1 | AI | pack | — |
-| [`pack.waha`](#packwaha) | WAHA | 202409, 202502 | Messaging | pack | — |
-| [`pack.wahaTrigger`](#packwahatrigger) | WAHA Trigger | 202409, 202502 | Triggers | pack | — |
+### Triggers
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [API Endpoint](#kilasflowapiendpoint) | Serves this workflow as one endpoint of your API, such as GET /v1/users/:id. | `kilasflow.apiEndpoint` |
+| [Email Trigger (IMAP)](#kilasflowemailreadimap) | Starts a workflow when a new email arrives in a mailbox. | `kilasflow.emailReadImap` |
+| [Error Trigger](#kilasflowerrortrigger) | Starts an error workflow when another workflow fails. | `kilasflow.errorTrigger` |
+| [Form](#kilasflowformtrigger) | Shows a form at the workflow's URL and starts the workflow when someone submits it. | `kilasflow.formTrigger` |
+| [Gmail Trigger](#kilasflowgmailtrigger) | Starts a workflow when a new email arrives in Gmail. | `kilasflow.gmailTrigger` |
+| [Google Calendar Trigger](#kilasflowgooglecalendartrigger) | Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. | `kilasflow.googleCalendarTrigger` |
+| [Google Drive Trigger](#kilasflowgoogledrivetrigger) | Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive. | `kilasflow.googleDriveTrigger` |
+| [Google Sheets Trigger](#kilasflowgooglesheetstrigger) | Starts a workflow when a row is added or changed in a Google Sheets tab. | `kilasflow.googleSheetsTrigger` |
+| [Host Event](#kilasflowhostevent) | Starts a workflow when the app KilasFlow is built into sends an event you choose. | `kilasflow.hostEvent` |
+| [Manual Trigger](#kilasflowmanual) | Starts the workflow when you run it by hand. | `kilasflow.manual` |
+| [MCP Server Trigger](#kilasflowmcptrigger) | Publishes the tools connected to it as an MCP server, for MCP clients to list and call. | `kilasflow.mcpTrigger` |
+| [RSS Feed Trigger](#kilasflowrssfeedreadtrigger) | Starts a workflow when an RSS or Atom feed publishes a new entry. | `kilasflow.rssFeedReadTrigger` |
+| [Schedule](#kilasflowschedule) | Starts a workflow on a schedule you set, such as every hour or every Monday. | `kilasflow.schedule` |
+| [Slack Trigger](#kilasflowslacktrigger) | Starts a workflow when Slack's Events API delivers an event. | `kilasflow.slackTrigger` |
+| [Telegram Trigger](#kilasflowtelegramtrigger) | Starts a workflow when a Telegram bot receives an update. | `kilasflow.telegramTrigger` |
+| [Tool Trigger](#kilasflowtooltrigger) | Lets the AI agent of the app KilasFlow is built into run this workflow as a tool. | `kilasflow.toolTrigger` |
+| [WAHA Trigger](#packwahatrigger) | Starts a workflow when a WAHA session delivers an event. | `pack.wahaTrigger` |
+| [Webhook](#kilasflowwebhook) | Starts a workflow when another service sends an HTTP request to its URL. | `kilasflow.webhook` |
+| [WhatsApp Trigger](#kilasflowwhatsapptrigger) | Starts a workflow when Meta delivers a WhatsApp Business Account event. | `kilasflow.whatsAppTrigger` |
+| [When chat message received](#kilasflowchattrigger) | Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site. | `kilasflow.chatTrigger` |
+| [When Executed by Another Workflow](#kilasflowexecuteworkflowtrigger) | Starts this workflow when another workflow calls it, with the items it was given. | `kilasflow.executeWorkflowTrigger` |
+
+### Core
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [APITemplate.io](#kilasflowapitemplateio) | Generates an image or a PDF from an APITemplate.io template. | `kilasflow.apiTemplateIo` |
+| [Calculator](#kilasflowcalculator) | Evaluates an arithmetic expression per item. | `kilasflow.calculator` |
+| [Code](#kilasflowcode) | Runs Go code you write on the incoming items, in a sandbox. | `kilasflow.code` |
+| [Code (JavaScript or Python)](#kilasflowforeigncode) | An imported n8n Code or Function node. | `kilasflow.foreignCode` |
+| [Code (JavaScript)](#kilasflowjscode) | Runs JavaScript you write on the incoming items. | `kilasflow.jsCode` |
+| [Execution Data](#kilasflowexecutiondata) | Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them. | `kilasflow.executionData` |
+| [Extract From File](#kilasflowextractfromfile) | Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. | `kilasflow.extractFromFile` |
+| [Hacker News](#kilasflowhackernews) | Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. | `kilasflow.hackerNews` |
+| [HTTP Request](#kilasflowhttprequest) | Calls an external HTTP API and returns its response as items. | `kilasflow.httpRequest` |
+| [IF](#kilasflowif) | Routes items to the true or false branch. | `kilasflow.if` |
+| [KilasFlow](#kilasflowkilasflow) | Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. | `kilasflow.kilasflow` |
+| [Merge](#kilasflowmerge) | Combines several item streams. | `kilasflow.merge` |
+| [OpenWeatherMap](#kilasflowopenweathermap) | Reads the current weather or the five-day forecast for a place from OpenWeatherMap. | `kilasflow.openWeatherMap` |
+| [Respond to Chat](#kilasflowrespondtochat) | Sends a message into the chat that started the workflow, and can wait for the reply. | `kilasflow.respondToChat` |
+| [Respond to Webhook](#kilasflowrespondtowebhook) | Sends the response back to whoever called the Webhook trigger. | `kilasflow.respondToWebhook` |
+| [RSS Read](#kilasflowrssfeedread) | Reads the entries of an RSS or Atom feed into items. | `kilasflow.rssFeedRead` |
+| [Set](#kilasflowset) | Adds or replaces fields on every incoming item. | `kilasflow.set` |
+| [Stop and Error](#kilasflowstopanderror) | Stops the workflow and fails it with the message you give. | `kilasflow.stopAndError` |
+
+### Flow
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Execute Sub-workflow](#kilasflowexecuteworkflow) | Runs another of your workflows and, if you want, returns its items. | `kilasflow.executeWorkflow` |
+| [Filter](#kilasflowfilter) | Passes on only the items whose conditions match. | `kilasflow.filter` |
+| [Form Page](#kilasflowform) | Adds a further page, or the ending, to a form that starts at a Form trigger. | `kilasflow.form` |
+| [Limit](#kilasflowlimit) | Passes on at most a fixed number of items. | `kilasflow.limit` |
+| [Loop Over Items](#kilasflowloop) | Splits incoming items into batches and runs the connected body once per batch. | `kilasflow.loop` |
+| [No Operation](#kilasflownoop) | Passes items through unchanged. | `kilasflow.noOp` |
+| [Switch](#kilasflowswitch) | Routes each item to the first rule it matches, or to a fallback. | `kilasflow.switch` |
+| [Wait](#kilasflowwait) | Pauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. | `kilasflow.wait` |
+
+### Transform
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Aggregate](#kilasflowaggregate) | Collapses many items into one, gathering a field or whole items into a list. | `kilasflow.aggregate` |
+| [Compare Datasets](#kilasflowcomparedatasets) | Compares two item streams by matching fields and sorts every item into: in A only, same, different, or in B only. | `kilasflow.compareDatasets` |
+| [Compression](#kilasflowcompression) | Compresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files, in the item's binary data. | `kilasflow.compression` |
+| [Convert to File](#kilasflowconverttofile) | Turns items into a file in binary data: CSV, XLSX, JSON, a text file, or a file decoded from a base64 string. | `kilasflow.convertToFile` |
+| [Crypto](#kilasflowcrypto) | Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field. | `kilasflow.crypto` |
+| [Date & Time](#kilasflowdatetime) | Reads, shifts, rounds, formats and compares dates. | `kilasflow.dateTime` |
+| [Edit Image](#kilasfloweditimage) | Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. | `kilasflow.editImage` |
+| [HTML](#kilasflowhtml) | Extracts values from HTML with CSS selectors, writes an HTML table from items, or renders an HTML template. | `kilasflow.html` |
+| [JWT](#kilasflowjwt) | Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with. | `kilasflow.jwt` |
+| [Markdown](#kilasflowmarkdown) | Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field. | `kilasflow.markdown` |
+| [Remove Duplicates](#kilasflowremoveduplicates) | Drops items that repeat within this run, or that earlier runs of the workflow already let through. | `kilasflow.removeDuplicates` |
+| [Rename Keys](#kilasflowrenamekeys) | Renames fields on each item. | `kilasflow.renameKeys` |
+| [Sort](#kilasflowsort) | Reorders items by one or more fields, with a JavaScript comparator, or at random. | `kilasflow.sort` |
+| [Split Out](#kilasflowsplitout) | Turns a list field into one item per element. | `kilasflow.splitOut` |
+| [Summarize](#kilasflowsummarize) | Groups items and reduces each group to one row, like a pivot table. | `kilasflow.summarize` |
+| [XML](#kilasflowxml) | Converts an XML document held in a field into JSON, or an item's JSON into an XML document. | `kilasflow.xml` |
+
+### Datastore
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Data table](#kilasflowdatastore) | Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. | `kilasflow.datastore` |
+
+### Database
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Airtable](#kilasflowairtable) | Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. | `kilasflow.airtable` |
+| [MySQL](#kilasflowmysql) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.mysql` |
+| [PostgreSQL](#kilasflowpostgres) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.postgres` |
+| [Redis](#kilasflowredis) | Reads and writes keys, lists and channels on a Redis server you configure with a credential. | `kilasflow.redis` |
+| [SQLite](#kilasflowsqlite) | Runs SQL against a SQLite database you configure with a credential. | `kilasflow.sqlite` |
+| [Supabase](#kilasflowsupabase) | Creates, reads, updates and deletes rows in a table of your Supabase project through its REST API, with filters built from conditions or written as PostgREST query parameters. | `kilasflow.supabase` |
+
+### AI: agents and chains
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [AI Agent](#kilasflowagent) | Runs a model with optional memory and tools until it answers. | `kilasflow.agent` |
+| [Basic LLM Chain](#kilasflowchainllm) | Prompts a language model once per item, with an optional output parser. | `kilasflow.chainLlm` |
+| [Chat Memory Manager](#kilasflowmemorymanager) | Reads, adds or deletes the messages of a conversation in the memory connected to it. | `kilasflow.memoryManager` |
+| [Coding Agent](#kilasflowcodingagent) | Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed. | `kilasflow.codingAgent` |
+| [Embeddings](#kilasflowembeddings) | Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. | `kilasflow.embeddings` |
+| [Google Gemini](#kilasflowgooglegemini) | Messages a Gemini model through Google's OpenAI-compatible endpoint. | `kilasflow.googleGemini` |
+| [Information Extractor](#kilasflowinformationextractor) | Extracts the attributes you name from text, as a JSON object the model fills in. | `kilasflow.informationExtractor` |
+| [OpenAI](#kilasflowopenai) | Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio. | `kilasflow.openAi` |
+| [Pinecone Vector Store](#kilasflowvectorstorepinecone) | Inserts documents into and retrieves them from a Pinecone index you own. | `kilasflow.vectorStorePinecone` |
+| [Postgres PGVector Store](#kilasflowvectorstorepgvector) | Inserts and retrieves vectors in a PostgreSQL database you own. | `kilasflow.vectorStorePGVector` |
+| [Qdrant Vector Store](#kilasflowvectorstoreqdrant) | Inserts and retrieves documents in a Qdrant collection over its REST API. | `kilasflow.vectorStoreQdrant` |
+| [Question and Answer Chain](#kilasflowchainretrievalqa) | Answers a question with a chat model, from documents a retriever finds or reference text carried on the item. | `kilasflow.chainRetrievalQa` |
+| [Sentiment Analysis](#kilasflowsentimentanalysis) | Places each item's text in one of the sentiment categories you name, and routes it to that category's output. | `kilasflow.sentimentAnalysis` |
+| [Summarization Chain](#kilasflowchainsummarization) | Summarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff. | `kilasflow.chainSummarization` |
+| [Supabase Vector Store](#kilasflowvectorstoresupabase) | Inserts and retrieves vectors in a table of your Supabase project through its REST API. | `kilasflow.vectorStoreSupabase` |
+| [Text Classifier](#kilasflowtextclassifier) | Classifies each item's text into one of the categories you name, and routes it to that category's output. | `kilasflow.textClassifier` |
+| [Vector Store](#kilasflowvectorstore) | Inserts, deletes and similarity-searches documents in this server's own vector collections: an exact scan on SQLite, pgvector on PostgreSQL. | `kilasflow.vectorStore` |
+
+### AI: models
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Anthropic Chat Model](#kilasflowlmchatanthropic) | Supplies a Claude model from Anthropic to an AI Agent. | `kilasflow.lmChatAnthropic` |
+| [Azure OpenAI Chat Model](#kilasflowlmchatazureopenai) | Supplies a model deployed in Azure OpenAI to an AI Agent. | `kilasflow.lmChatAzureOpenAi` |
+| [Hugging Face Inference Model](#kilasflowlmopenhuggingfaceinference) | Supplies a model served through Hugging Face Inference Providers to an AI Agent or a chain. | `kilasflow.lmOpenHuggingFaceInference` |
+| [Model Selector](#kilasflowmodelselector) | Chooses which chat model answers each item, by rules you set. | `kilasflow.modelSelector` |
+| [OpenAI Chat Model](#kilasflowlmchatopenai) | Supplies an OpenAI chat model to an AI Agent. | `kilasflow.lmChatOpenAi` |
+| [OpenAI-Compatible Chat Model](#kilasflowchatmodel) | Supplies an OpenAI-compatible chat model to an AI Agent. | `kilasflow.chatModel` |
+| [OpenRouter Chat Model](#kilasflowlmchatopenrouter) | Supplies a model from OpenRouter's catalogue to an AI Agent. | `kilasflow.lmChatOpenRouter` |
+
+### AI: memory
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Postgres Chat Memory](#kilasflowmemorypostgreschat) | Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses. | `kilasflow.memoryPostgresChat` |
+| [Redis Chat Memory](#kilasflowmemoryredischat) | Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses. | `kilasflow.memoryRedisChat` |
+| [Simple Memory](#kilasflowmemorybuffer) | Lets an AI Agent remember the last few messages of a conversation. | `kilasflow.memoryBuffer` |
+
+### AI: tools
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [AI Agent Tool](#kilasflowagenttool) | An agent that another AI Agent can give a task to. | `kilasflow.agentTool` |
+| [Airtable Tool](#kilasflowairtabletool) | Lets an AI Agent search, read, create, update and delete the records of an Airtable table through the Airtable node. | `kilasflow.airtableTool` |
+| [Calculator Tool](#kilasflowcalculatortool) | Evaluates an arithmetic expression for an AI Agent. | `kilasflow.calculatorTool` |
+| [Code Tool](#kilasflowcodetool) | Lets an AI Agent call JavaScript you write. | `kilasflow.codeTool` |
+| [Data table Tool](#kilasflowdatastoretool) | Lets an AI Agent read and write rows in a data table. | `kilasflow.datastoreTool` |
+| [Date & Time Tool](#kilasflowdatetimetool) | Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, through the Date & Time node. | `kilasflow.dateTimeTool` |
+| [Gmail Tool](#kilasflowgmailtool) | Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node. | `kilasflow.gmailTool` |
+| [Google Calendar Tool](#kilasflowgooglecalendartool) | Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's availability through the Google Calendar node. | `kilasflow.googleCalendarTool` |
+| [Google Docs Tool](#kilasflowgoogledocstool) | Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. | `kilasflow.googleDocsTool` |
+| [Google Sheets Tool](#kilasflowgooglesheetstool) | Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. | `kilasflow.googleSheetsTool` |
+| [Google Tasks Tool](#kilasflowgoogletaskstool) | Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. | `kilasflow.googleTasksTool` |
+| [HTTP Request Tool](#kilasflowhttptool) | Lets an AI Agent call an HTTP API as a tool. | `kilasflow.httpTool` |
+| [Human Review](#kilasflowhumanreview) | Asks a person before an AI Agent may use the tools connected to it. | `kilasflow.humanReview` |
+| [MCP Client Tool](#kilasflowmcpclienttool) | Lets an AI Agent use the tools of an MCP (Model Context Protocol) server. | `kilasflow.mcpClientTool` |
+| [PostgreSQL Tool](#kilasflowpostgrestool) | Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. | `kilasflow.postgresTool` |
+| [RSS Read Tool](#kilasflowrssfeedreadtool) | Lets an AI Agent read an RSS or Atom feed through the RSS Read node. | `kilasflow.rssFeedReadTool` |
+| [SerpAPI Tool](#kilasflowserpapitool) | Lets an AI Agent search Google through SerpAPI and read the best answer on the result page. | `kilasflow.serpApiTool` |
+| [Slack Tool](#kilasflowslacktool) | Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. | `kilasflow.slackTool` |
+| [Supabase Tool](#kilasflowsupabasetool) | Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. | `kilasflow.supabaseTool` |
+| [Telegram Tool](#packtelegramtool) | Lets an AI Agent send Telegram messages and run the Telegram node's other operations. | `pack.telegramTool` |
+| [Think Tool](#kilasflowthinktool) | Gives an AI Agent a scratchpad to reason in before it answers. | `kilasflow.thinkTool` |
+| [Vector Store Tool](#kilasflowvectorstoretool) | Answers an AI Agent's question from a vector store: retrieves the closest documents and has its own chat model answer from them. | `kilasflow.vectorStoreTool` |
+| [Wikipedia Tool](#kilasflowwikipediatool) | Lets an AI Agent search Wikipedia and read the summaries of the best matches. | `kilasflow.wikipediaTool` |
+| [Workflow Tool](#kilasflowworkflowtool) | Lets an AI Agent run another of your workflows as a tool. | `kilasflow.workflowTool` |
+
+### AI: vector stores and what they take
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Agent Skill](#kilasflowagentskill) | Gives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use. | `kilasflow.agentSkill` |
+| [Character Text Splitter](#kilasflowcharactertextsplitter) | Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters. | `kilasflow.characterTextSplitter` |
+| [Default Data Loader](#kilasflowdocumentloader) | Turns incoming JSON or extracted text into documents for a Vector Store. | `kilasflow.documentLoader` |
+| [Embeddings AWS Bedrock](#kilasflowembeddingsawsbedrock) | Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon Bedrock. | `kilasflow.embeddingsAwsBedrock` |
+| [Embeddings Azure OpenAI](#kilasflowembeddingsazureopenai) | Turns text into vectors with an embeddings model deployed in Azure OpenAI. | `kilasflow.embeddingsAzureOpenAi` |
+| [Embeddings Cohere](#kilasflowembeddingscohere) | Turns text into vectors with a Cohere embed model. | `kilasflow.embeddingsCohere` |
+| [Embeddings Google Vertex](#kilasflowembeddingsgooglevertex) | Turns text into vectors with a Google embedding model on Vertex AI. | `kilasflow.embeddingsGoogleVertex` |
+| [Embeddings Hugging Face Inference](#kilasflowembeddingshuggingfaceinference) | Turns text into vectors with a feature-extraction model on Hugging Face Inference, or on an Inference Endpoint of your own. | `kilasflow.embeddingsHuggingFaceInference` |
+| [Embeddings Mistral Cloud](#kilasflowembeddingsmistralcloud) | Turns text into vectors with Mistral AI's embeddings model. | `kilasflow.embeddingsMistralCloud` |
+| [Recursive Character Text Splitter](#kilasflowtextsplitter) | Splits documents into overlapping chunks by paragraph, line, then word. | `kilasflow.textSplitter` |
+| [Reranker Cohere](#kilasflowrerankercohere) | Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. | `kilasflow.rerankerCohere` |
+| [Structured Output Parser](#kilasflowoutputparser) | Makes the model answer in a JSON shape you define. | `kilasflow.outputParser` |
+| [Token Splitter](#kilasflowtokentextsplitter) | Splits documents into chunks of at most Chunk size tokens. | `kilasflow.tokenTextSplitter` |
+| [Vector Store Retriever](#kilasflowretrievervectorstore) | Gives a Question and Answer Chain a vector store to answer from: for each question the chain retrieves the closest documents. | `kilasflow.retrieverVectorStore` |
+
+### Files
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Drive](#kilasflowgoogledrive) | Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives. | `kilasflow.googleDrive` |
+| [Google Sheets](#kilasflowgooglesheets) | Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account. | `kilasflow.googleSheets` |
+| [Read/Write Files from Disk](#kilasflowreadwritefile) | Reads files from, or writes a file to, this tenant's own folder on the server. | `kilasflow.readWriteFile` |
+
+### Communication
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Discord](#kilasflowdiscord) | Sends a Discord message, as a bot or through a channel webhook. | `kilasflow.discord` |
+| [Facebook Graph API](#kilasflowfacebookgraphapi) | Calls Meta's Graph API for each item: reads or deletes a node or one of its edges, or posts to it with query parameters and, optionally, a file from the item's binary data. | `kilasflow.facebookGraphApi` |
+| [Gmail](#kilasflowgmail) | Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels. | `kilasflow.gmail` |
+| [LinkedIn](#kilasflowlinkedin) | Publishes a LinkedIn post as a member or an organization: text, a link to an article, or an image from the item. | `kilasflow.linkedIn` |
+| [Microsoft Outlook](#kilasflowmicrosoftoutlook) | Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates and sends drafts and lists mail folders, through Microsoft Graph with an Outlook OAuth2 credential. | `kilasflow.microsoftOutlook` |
+| [Reddit](#kilasflowreddit) | Creates, reads, searches and deletes posts, writes, reads and deletes comments, and reads subreddits, users and the signed-in account, through Reddit's API with a Reddit OAuth2 credential. | `kilasflow.reddit` |
+| [Send Email](#kilasflowemailsend) | Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data. | `kilasflow.emailSend` |
+| [Slack](#kilasflowslack) | Posts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. | `kilasflow.slack` |
+| [WhatsApp Business Cloud](#kilasflowwhatsapp) | Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. | `kilasflow.whatsApp` |
+| [WordPress](#kilasflowwordpress) | Creates, updates, gets, lists and deletes the posts and pages of a WordPress site through its REST API, signing in with an application password. | `kilasflow.wordpress` |
+
+### Messaging
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Telegram](#packtelegram) | Send messages, media and chat actions through a Telegram bot. | `pack.telegram` |
+| [WAHA](#packwaha) | WhatsApp through a self-hosted WAHA instance. | `pack.waha` |
+
+### Productivity
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Calendar](#kilasflowgooglecalendar) | Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. | `kilasflow.googleCalendar` |
+| [Google Docs](#kilasflowgoogledocs) | Creates Google Docs documents, reads their text and edits them: insert text or a page break, replace text everywhere, delete a range. | `kilasflow.googleDocs` |
+| [Google Tasks](#kilasflowgoogletasks) | Adds, reads, lists, changes and removes the tasks of a Google Tasks list. | `kilasflow.googleTasks` |
+| [Notion](#kilasflownotion) | Creates, reads, queries and updates database pages, creates, reads, searches and trashes pages, reads and searches databases, and reads and appends blocks, through Notion's API with an internal integration's secret. | `kilasflow.notion` |
+
+### Data
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Microsoft Excel 365](#kilasflowmicrosoftexcel) | Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, looks rows up in a table and appends rows to either, in OneDrive and Microsoft 365 workbooks through Microsoft Graph with an Excel OAuth2 credential. | `kilasflow.microsoftExcel` |
+
+### Development
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [GitHub](#kilasflowgithub) | Works with GitHub through its REST API, signing in with a personal access token: issues and their comments, files in a repository, releases, pull request reviews, a repository's details and listings, and repositories of users and organizations. | `kilasflow.github` |
+
+### Analytics
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Google Analytics](#kilasflowgoogleanalytics) | Reads a Google Analytics 4 report: metrics over a date range, split by dimensions. | `kilasflow.googleAnalytics` |
+
+### Marketing
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [YouTube](#kilasflowyoutube) | Uploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories. | `kilasflow.youTube` |
+
+### Annotation
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Sticky Note](#kilasflowstickynote) | A note on the canvas. | `kilasflow.stickyNote` |
+
+### Imported
+
+| Node | What it does | Type |
+| --- | --- | --- |
+| [Unsupported node](#kilasflowunsupported) | An imported node KilasFlow has no equivalent for. | `kilasflow.unsupported` |
 
 ## kilasflow.agent
 
@@ -186,7 +292,8 @@ Runs a model with optional memory and tools until it answers.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.agent` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.agent` |
 
 Parameters:
 
@@ -196,9 +303,21 @@ Parameters:
 | `systemMessage` | string | no | — | The message sent to the agent before the conversation starts. Supports expressions. |
 | `systemPrompt` | string | no | — | Kept for graphs saved before the system message existed. It is used only when no system message is set. |
 | `maxIterations` | number | no | `10` |  |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 | `returnIntermediateSteps` | boolean | no | `false` | Include the full ordered message list, tool turns included, in the output item. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the prompt, for a vision model to read. The attachments are also carried through to the output item. Turn off for a model that reads text only. |
 | `enableStreaming` | boolean | no | `false` | Stream the model's response in real time as it generates text. |
+| `options` | collection | no | — | An option you do not add is off. |
+| `options.toolConcurrency` | number | no | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. |
+| `options.planning` | boolean | no | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| `options.forceToolCallOnFirstIteration` | boolean | no | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| `options.summarizeAboveTokens` | number | no | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. |
+| `options.searchToolsAbove` | number | no | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. |
+| `options.maxToolCalls` | number | no | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. |
+| `options.maxTotalTokens` | number | no | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. |
+| `options.maxCost` | number | no | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. |
+| `options.inputTokenPrice` | number | no | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. |
+| `options.outputTokenPrice` | number | no | `0` |  |
 
 ## kilasflow.agentSkill
 
@@ -212,7 +331,8 @@ Gives a Coding Agent one skill: instructions it loads when a task calls for them
 | Inputs | — |
 | Outputs | `skill` (ai_skill) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -233,6 +353,44 @@ description: Writes release notes from the git history. Use when asked for a cha
 | `path` | string | no | — | The folder that holds the skill's SKILL.md, such as skills/pdf. Empty is the repository's root. |
 | `commit` | string | no | — | The whole 40 character commit ID. The skill stays as it was at that commit until you change it here. |
 
+## kilasflow.agentTool
+
+An agent that another AI Agent can give a task to. It has its own model and tools, and hands back only its answer.
+
+| | |
+| --- | --- |
+| Display name | AI Agent Tool |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `model` (ai_languageModel, Chat Model), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `outputParser` (ai_outputParser, Output Parser) |
+| Outputs | `tool` (ai_tool) |
+| Credentials | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.agentTool` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| `toolDescription` | string | yes | — | What the tool does, written for the model. |
+| `prompt` | string | yes | `{"mode":"expression","value":"{{ $fromAI('task', 'What to do, with everything needed to do it: this agent does not see the conversation') }}"}` | What this agent is asked. As it stands, the agent that calls it writes the task. It sees nothing of that agent's conversation, so the task has to say all it needs. |
+| `systemMessage` | string | no | — | What this agent is for and how it should work. Supports expressions. |
+| `maxIterations` | number | no | `10` |  |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
+| `passthroughBinaryImages` | boolean | no | `true` | Send the images of the calling agent's input item to this agent's model too. Turn off for a model that reads text only. |
+| `options` | collection | no | — | An option you do not add is off. |
+| `options.toolConcurrency` | number | no | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. |
+| `options.planning` | boolean | no | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| `options.forceToolCallOnFirstIteration` | boolean | no | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| `options.summarizeAboveTokens` | number | no | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. |
+| `options.searchToolsAbove` | number | no | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. |
+| `options.maxToolCalls` | number | no | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. |
+| `options.maxTotalTokens` | number | no | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. |
+| `options.maxCost` | number | no | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. |
+| `options.inputTokenPrice` | number | no | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. |
+| `options.outputTokenPrice` | number | no | `0` |  |
+
 ## kilasflow.aggregate
 
 Collapses many items into one, gathering a field or whole items into a list.
@@ -245,7 +403,8 @@ Collapses many items into one, gathering a field or whole items into a list.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.aggregate` |
 
 Parameters:
 
@@ -267,7 +426,8 @@ Creates, updates, upserts, deletes, gets and searches the records of an Airtable
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `airtableTokenApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.airtable` |
 
 Parameters:
 
@@ -284,7 +444,7 @@ Parameters:
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
 | `limit` | number | no | `100` | The most records to return. |
 | `sort` | fixedCollection | no | — |  |
-| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
+| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
 | `options` | collection | no | — |  |
 | `options.typecast` | boolean | no | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
 | `options.ignoreFields` | string | no | — | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
@@ -304,7 +464,8 @@ Lets an AI Agent search, read, create, update and delete the records of an Airta
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `airtableTokenApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.airtableTool` |
 
 Parameters:
 
@@ -323,7 +484,7 @@ Parameters:
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
 | `limit` | number | no | `100` | The most records to return. |
 | `sort` | fixedCollection | no | — |  |
-| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
+| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
 | `options` | collection | no | — |  |
 | `options.typecast` | boolean | no | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
 | `options.ignoreFields` | string | no | — | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
@@ -343,7 +504,8 @@ Serves this workflow as one endpoint of your API, such as GET /v1/users/:id.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth`, `hmacAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -358,7 +520,7 @@ Parameters:
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
-| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.responseHeaders` | keyValue | no | — | Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
 | `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
@@ -366,6 +528,7 @@ Parameters:
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
 | `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
+| `options.execution` | options | no | `automatic` | Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. Durable saves every run before it starts and after every step. Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, so do not choose it where that costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `automatic`, `durable`, `fast`. |
 
 ## kilasflow.apiTemplateIo
 
@@ -379,7 +542,8 @@ Generates an image or a PDF from an APITemplate.io template.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `apiTemplateIoApi` (required) |
-| n8n equivalent | `n8n-nodes-base.apiTemplateIo` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.apiTemplateIo` |
 
 Parameters:
 
@@ -411,7 +575,8 @@ Evaluates an arithmetic expression per item.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -431,7 +596,8 @@ Evaluates an arithmetic expression for an AI Agent.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCalculator` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolCalculator` |
 
 Parameters:
 
@@ -453,7 +619,8 @@ Prompts a language model once per item, with an optional output parser.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.chainLlm` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainLlm` |
 
 Parameters:
 
@@ -464,6 +631,7 @@ Parameters:
 | `text` | string | no | — | The user message. Supports expressions. |
 | `messages` | fixedCollection | no | — | Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 
 ## kilasflow.chainRetrievalQa
 
@@ -477,7 +645,8 @@ Answers a question with a chat model, from documents a retriever finds or refere
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model), `retriever` (ai_retriever, Retriever) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainRetrievalQa` |
 
 Parameters:
 
@@ -500,7 +669,8 @@ Summarizes each item's text with a chat model, splitting long text into chunks a
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chainSummarization` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -557,7 +727,7 @@ Here is the next part of the text:
 Rewrite the summary so that it also covers the next part. If the next part adds nothing, return the summary unchanged.
 
 Summary:` | The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk. |
-| `outputKey` | options | no | `response` | The field the summary lands in: response as n8n's version 2 writes it, or output as its version 2.1 does. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
+| `outputKey` | options | no | `response` | The field the summary lands in. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
 | `options.binaryDataKey` | string | no | `data` | The binary property that holds each item's file. Left at data, an item with no file there is read from its only file, if it has one. |
 | `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map Reduce; Refine makes one per chunk and Stuff one in all). |
@@ -574,7 +744,8 @@ Splits documents on one separator, then joins the pieces into chunks of at most 
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` |
 
 Parameters:
 
@@ -596,7 +767,8 @@ Supplies an OpenAI-compatible chat model to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `httpBearerAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmOllama`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatDeepSeek`, `@n8n/n8n-nodes-langchain.lmChatGoogleGemini`, `@n8n/n8n-nodes-langchain.lmChatGroq`, `@n8n/n8n-nodes-langchain.lmChatMistralCloud`, `@n8n/n8n-nodes-langchain.lmChatOllama`, `@n8n/n8n-nodes-langchain.lmChatXAiGrok`, `@n8n/n8n-nodes-langchain.lmOllama` |
 
 Parameters:
 
@@ -627,7 +799,8 @@ Starts a workflow from a chat message: in the editor, on a hosted chat page, or 
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chatTrigger` |
 
 Parameters:
 
@@ -664,7 +837,8 @@ Runs Go code you write on the incoming items, in a sandbox.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -687,7 +861,8 @@ Lets an AI Agent call JavaScript you write. The code reads the model's input as 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolCode` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolCode` |
 
 Parameters:
 
@@ -726,7 +901,8 @@ Gives Claude Code or OpenCode a task to do in a folder, and returns its answer a
 | Inputs | `main` (main), `memory` (ai_memory, Memory), `tools` (ai_tool, Tools), `skills` (ai_skill, Skills), `outputParser` (ai_outputParser, Output Parser) |
 | Outputs | `main` (main) |
 | Credentials | `anthropicApi`, `anthropicApi`, `openAiApi`, `openRouterApi` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -764,7 +940,8 @@ Compares two item streams by matching fields and sorts every item into: in A onl
 | Inputs | `input1` (main, Input A), `input2` (main, Input B) |
 | Outputs | `onlyInA` (main, In A only), `same` (main, Same), `different` (main, Different), `onlyInB` (main, In B only) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.compareDatasets` |
 
 Parameters:
 
@@ -788,7 +965,8 @@ Compresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.compression` |
 
 Parameters:
 
@@ -813,7 +991,8 @@ Turns items into a file in binary data: CSV, XLSX, JSON, a text file, or a file 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.convertToFile`, `n8n-nodes-base.spreadsheetFile` |
 
 Parameters:
 
@@ -835,7 +1014,7 @@ Parameters:
 
 ## kilasflow.crypto
 
-Hashes or signs a value, or generates a random string or UUID, and writes the result to a field.
+Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field.
 
 | | |
 | --- | --- |
@@ -845,13 +1024,16 @@ Hashes or signs a value, or generates a random string or UUID, and writes the re
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.crypto` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. Options: `hash`, `hmac`, `sign`, `generate`. |
+| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through. Options: `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign`, `generate`. |
+| `password` | string | no | — | The password as the user typed it. |
+| `passwordHash` | string | no | — | The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account. |
 | `type` | options | no | `MD5` | The digest. MD5 and SHA1 are checksums, not protection against a determined attacker. Options: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3-224`, `SHA3-256`, `SHA3-384`, `SHA3-512`. |
 | `value` | string | no | — | The text to hash or sign. |
 | `dataPropertyName` | string | no | `data` | The field the result is written to. Dot notation reaches a nested field. |
@@ -864,7 +1046,7 @@ Parameters:
 
 ## kilasflow.datastore
 
-Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.
+Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column or on a unique column is one statement (never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.
 
 | | |
 | --- | --- |
@@ -874,7 +1056,8 @@ Stores rows in a KilasFlow data table: insert, read, update, upsert, increment a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dataTable` |
 
 Parameters:
 
@@ -884,7 +1067,7 @@ Parameters:
 | `operation` | options | yes | `insert` |  Options: `insert`, `get`, `update`, `upsert`, `increment`, `delete`, `ifExists`, `ifNotExists`, `create`, `list`, `rename`, `deleteTable`, …. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -906,7 +1089,8 @@ Lets an AI Agent read and write rows in a data table. An Insert with no column v
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dataTableTool` |
 
 Parameters:
 
@@ -919,7 +1103,7 @@ Parameters:
 | `legacyInsertNotice` | notice | no | — | An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -941,7 +1125,8 @@ Reads, shifts, rounds, formats and compares dates.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dateTime` |
 
 Parameters:
 
@@ -955,7 +1140,7 @@ Parameters:
 | `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
 | `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
 | `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
-| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
 | `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
 
@@ -971,7 +1156,8 @@ Lets an AI Agent read the current date, shift, round, format and compare dates, 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.dateTimeTool` |
 
 Parameters:
 
@@ -987,7 +1173,7 @@ Parameters:
 | `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
 | `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
 | `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
-| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
 | `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
 
@@ -1003,7 +1189,8 @@ Sends a Discord message, as a bot or through a channel webhook. Other Discord re
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `discordBotApi` (required), `discordWebhookApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.discord` |
 
 Parameters:
 
@@ -1037,7 +1224,8 @@ Turns incoming JSON or extracted text into documents for a Vector Store. Connect
 | Inputs | `main` (main), `splitter` (ai_textSplitter) |
 | Outputs | `document` (ai_document) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` |
 
 Parameters:
 
@@ -1058,7 +1246,8 @@ Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers p
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.editImage` |
 
 Parameters:
 
@@ -1109,7 +1298,8 @@ Starts a workflow when a new email arrives in a mailbox. Each email starts the w
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `imap` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.emailReadImap` |
 
 Parameters:
 
@@ -1118,11 +1308,11 @@ Parameters:
 | `mailbox` | string | no | `INBOX` |  |
 | `postProcessAction` | options | no | `read` | What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll. Options: `read`, `nothing`. |
 | `format` | options | no | `simple` | Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded. Options: `simple`, `raw`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.emailSend
 
-Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data.
+Sends an email over SMTP: text or HTML, with attachments from the workflow's binary data. Can also ask a question by email and wait for the answer.
 
 | | |
 | --- | --- |
@@ -1132,15 +1322,18 @@ Sends an email over SMTP: text or HTML, with attachments from the workflow's bin
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `smtp` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.emailSend` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `operation` | options | no | `send` | Send and Wait mails one question with links to answer it, for the whole input. The workflow continues when somebody answers. Options: `send`, `sendAndWait`. |
 | `fromEmail` | string | yes | — | The sender's address, optionally with a name: Ops <ops@example.test>. |
 | `toEmail` | string | yes | — | The recipient's address. Several can be comma-separated. |
 | `subject` | string | no | — |  |
+| `message` | string | yes | — | The question, as plain text. The links to answer it follow. Supports expressions. |
 | `emailFormat` | options | no | `html` | Send the message as plain text, as HTML, or as both — the recipient's client picks. Options: `text`, `html`, `both`. |
 | `text` | string | no | — | The plain-text body. Supports expressions. |
 | `html` | string | no | — | The HTML body. Supports expressions. |
@@ -1151,6 +1344,17 @@ Parameters:
 | `options.attachments` | string | no | — | Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName. |
 | `options.fileAttachments` | string | no | — | Binary properties to attach as files, comma-separated. |
 | `options.allowUnauthorizedCerts` | boolean | no | `false` | Connect even if the server's certificate cannot be verified. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer, 7 days at most. When the limit passes the workflow goes on with this node's items. Without a limit, a question nobody answers fails the run after 7 days. |
+| `options.appendAttribution` | boolean | no | `true` | End the mail and the answer page with a line that says KilasFlow sent it. |
+| `options.messageButtonLabel` | string | no | — | The link in the mail when the answer is a text or a form. Respond when empty. |
+| `options.responseFormTitle` | string | no | — | The subject when empty. |
+| `options.responseFormDescription` | string | no | — | The message when empty. |
+| `options.responseFormButtonLabel` | string | no | — | Submit when empty. |
+| `responseType` | options | no | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {<field>: value}}. Options: `approval`, `freeText`, `customForm`. |
+| `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
+| `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
+| `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
 
 ## kilasflow.embeddings
 
@@ -1164,7 +1368,8 @@ Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, Ope
 | Inputs | `main` (main) |
 | Outputs | `main` (main), `embedding` (ai_embedding) |
 | Credentials | `openAiApi`, `openRouterApi`, `googleGeminiApi`, `httpBearerAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsGoogleGemini`, `@n8n/n8n-nodes-langchain.embeddingsOllama`, `@n8n/n8n-nodes-langchain.embeddingsOpenAi` |
 
 Parameters:
 
@@ -1186,7 +1391,8 @@ Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `aws` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
 
 Parameters:
 
@@ -1194,7 +1400,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | yes | — | The ID of a Titan or Cohere embedding model, such as amazon.titan-embed-text-v2:0, or of an inference profile, such as us.cohere.embed-v4:0. The model has to be available in the credential's region. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.additionalModelRequestFields` | json | no | `{}` | A JSON object added to each request, such as {"dimensions": 512} for Titan v2 or {"output_dimension": 512} for Cohere v4. |
 | `options.maxRetries` | number | no | `2` | How many more times a throttled or failed request is sent, 10 at most. |
 | `options.timeout` | number | no | `60000` | How long one request may take, in milliseconds. 0 allows this deployment's model ceiling; more than that is refused. |
@@ -1211,7 +1417,8 @@ Turns text into vectors with an embeddings model deployed in Azure OpenAI. Attac
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `azureOpenAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
 
 Parameters:
 
@@ -1219,9 +1426,9 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | yes | — | The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.batchSize` | number | no | `512` | How many texts one request carries, at most 2048. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
+| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded. |
 | `options.timeout` | number | no | `-1` | How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
 | `options.dimensions` | number | no | `1536` | How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. |
 
@@ -1237,7 +1444,8 @@ Turns text into vectors with a Cohere embed model. Attach it to a Vector Store.
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `cohereApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsCohere` |
 
 Parameters:
 
@@ -1258,7 +1466,8 @@ Turns text into vectors with a Google embedding model on Vertex AI. Attach it to
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `googleApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsGoogleVertex` |
 
 Parameters:
 
@@ -1281,7 +1490,8 @@ Turns text into vectors with a feature-extraction model on Hugging Face Inferenc
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `huggingFaceApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
 
 Parameters:
 
@@ -1289,7 +1499,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `modelName` | string | no | `sentence-transformers/distilbert-base-nli-mean-tokens` | A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
 | `options.provider` | options | no | `auto` | Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. Options: `auto`, `hf-inference`. |
 
@@ -1305,7 +1515,8 @@ Turns text into vectors with Mistral AI's embeddings model. Attach it to a Vecto
 | Inputs | — |
 | Outputs | `embedding` (ai_embedding) |
 | Credentials | `mistralCloudApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
 
 Parameters:
 
@@ -1313,9 +1524,9 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | no | `mistral-embed` | The Mistral embeddings model, such as mistral-embed. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.batchSize` | number | no | `512` | How many texts one request carries, at most 512. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
+| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded. |
 
 ## kilasflow.errorTrigger
 
@@ -1329,7 +1540,8 @@ Starts an error workflow when another workflow fails.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.errorTrigger` |
 
 ## kilasflow.executeWorkflow
 
@@ -1343,16 +1555,17 @@ Runs another of your workflows and, if you want, returns its items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executeWorkflow` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `workflowId` | resourceLocator | yes | — | The workflow to run. It must belong to this tenant and be active: a run is pinned to an immutable revision, and the active one is the only revision this server treats as the one that runs. Modes: `list`, `id`. |
-| `mode` | options | no | `each` | Both run the sub-workflow to completion. The difference is whether its items replace this node's output or the incoming items pass through unchanged. Options: `each`, `fireAndForget`. |
+| `mode` | options | no | `each` | Waiting gives you its items and its failure. In the background it is a run of its own: the incoming items pass through at once, and a failure shows on that run only. Options: `each`, `fireAndForget`, `background`. |
 | `itemsPerCall` | options | no | `allItems` |  Options: `allItems`, `eachItem`. |
-| `inputFields` | keyValue | no | — | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged, which is what an n8n call that defines no fields sends too. |
+| `inputFields` | keyValue | no | — | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged. |
 
 ## kilasflow.executeWorkflowTrigger
 
@@ -1366,7 +1579,8 @@ Starts this workflow when another workflow calls it, with the items it was given
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executeWorkflowTrigger` |
 
 Parameters:
 
@@ -1387,7 +1601,8 @@ Saves key/value pairs on this execution, such as a customer or order ID, so you 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executionData` |
 
 Parameters:
 
@@ -1407,7 +1622,8 @@ Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. Scanned 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.extractFromFile`, `n8n-nodes-base.moveBinaryData` |
 
 Parameters:
 
@@ -1417,7 +1633,7 @@ Parameters:
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `delimiter` | string | no | — | The character that separates a CSV file's columns: one character, or \t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only. |
-| `rawData` | boolean | no | `false` | Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction), as n8n's RAW Data option does. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only. |
+| `rawData` | boolean | no | `false` | Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction). A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
 
 ## kilasflow.facebookGraphApi
@@ -1432,7 +1648,8 @@ Calls Meta's Graph API for each item: reads or deletes a node or one of its edge
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `facebookGraphApi` (required) |
-| n8n equivalent | `n8n-nodes-base.facebookGraphApi` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.facebookGraphApi` |
 
 Parameters:
 
@@ -1462,7 +1679,8 @@ Passes on only the items whose conditions match.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.filter` |
 
 Parameters:
 
@@ -1482,7 +1700,8 @@ An imported n8n Code or Function node. JavaScript from a Code node runs as a Cod
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.code`, `n8n-nodes-base.function`, `n8n-nodes-base.functionItem` |
 
 Parameters:
 
@@ -1507,7 +1726,8 @@ Adds a further page, or the ending, to a form that starts at a Form trigger. The
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.form` |
 
 Parameters:
 
@@ -1540,24 +1760,25 @@ Shows a form at the workflow's URL and starts the workflow when someone submits 
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth` |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-base.formTrigger`, `n8n-nodes-base.formTrigger` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 | `formTitle` | string | yes | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `responseMode` | options | yes | `immediate` |  Options: `immediate`, `lastNode`, `responseNode`. |
 | `appendAttribution` | boolean | no | `true` | Add a line naming KilasFlow under the form. |
-| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
 | `options` | collection | no | — |  |
-| `options.responseData` | string | no | — | The thank-you text shown after a submission. |
+| `options.responseData` | string | no | — | What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
 | `options.allowedOrigins` | string | no | `*` |  |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
+| `path` | string | yes | — | A label of your own. It is not part of the form's address, which is at the top of this panel. |
+| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 
 ## kilasflow.github
 
@@ -1571,7 +1792,8 @@ Works with GitHub through its REST API, signing in with a personal access token:
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `githubApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.github` |
 
 Parameters:
 
@@ -1579,7 +1801,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. Options: `accessToken`. |
 | `resource` | options | no | `issue` |  Options: `file`, `issue`, `organization`, `release`, `repository`, `review`, `user`. |
-| `operation` | options | no | `create` | What to do. Each resource offers some of these; the resource in brackets says which. Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
+| `operation` | options | no | `create` |  Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
 | `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
 | `repository` | resourceLocator | yes | — | The repository's name, without its owner. Modes: `name`, `url`. |
 | `filePath` | string | no | — | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
@@ -1652,21 +1874,21 @@ Gets, sends and replies to Gmail messages, with attachments, and manages threads
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmail` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
+| `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
+| `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
+| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
@@ -1674,12 +1896,41 @@ Parameters:
 | `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
 | `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
-| `q` | string | no | — |  |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
+| `simple` | boolean | no | `true` | On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `q` | string | no | — | A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.attachmentsUi` | fixedCollection | no | — |  |
+| `options.ccList` | string | no | — | Copies go to these addresses, separated by commas. |
+| `options.bccList` | string | no | — | Hidden copies go to these addresses, separated by commas. |
+| `options.senderName` | string | no | — | The name shown beside your address. |
+| `options.fromAlias` | string | no | — | Send as this address, one of the account's own aliases. |
+| `options.replyTo` | string | no | — | Where answers go, when not to the sender. |
+| `options.replyToSenderOnly` | boolean | no | `true` | Answer the sender alone. Off: everyone the mail went to. |
+| `options.sendTo` | string | no | — | The draft's recipient, used when To above is empty. |
+| `options.threadId` | string | no | — | Files the draft in this conversation. |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
+| `options.returnOnlyMessages` | boolean | no | `true` | One item for each message, instead of one for the thread. |
+| `options.includeSpamTrash` | boolean | no | `true` |  |
+| `options.labelListVisibility` | options | no | `labelShow` | Whether the label shows in Gmail's list of labels. Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `options.messageListVisibility` | options | no | `show` | Whether the label shows on messages in the list. Options: `show`, `hide`. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button in the mail that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. The mail's subject unless set. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The mail's message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
 
 ## kilasflow.gmailTool
 
@@ -1693,7 +1944,8 @@ Lets an AI Agent read, send and reply to Gmail messages, and manage threads, dra
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmailTool` |
 
 Parameters:
 
@@ -1702,14 +1954,13 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
+| `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
+| `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
+| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
@@ -1717,12 +1968,41 @@ Parameters:
 | `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
 | `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
-| `q` | string | no | — |  |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
+| `simple` | boolean | no | `true` | On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `q` | string | no | — | A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.attachmentsUi` | fixedCollection | no | — |  |
+| `options.ccList` | string | no | — | Copies go to these addresses, separated by commas. |
+| `options.bccList` | string | no | — | Hidden copies go to these addresses, separated by commas. |
+| `options.senderName` | string | no | — | The name shown beside your address. |
+| `options.fromAlias` | string | no | — | Send as this address, one of the account's own aliases. |
+| `options.replyTo` | string | no | — | Where answers go, when not to the sender. |
+| `options.replyToSenderOnly` | boolean | no | `true` | Answer the sender alone. Off: everyone the mail went to. |
+| `options.sendTo` | string | no | — | The draft's recipient, used when To above is empty. |
+| `options.threadId` | string | no | — | Files the draft in this conversation. |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
+| `options.returnOnlyMessages` | boolean | no | `true` | One item for each message, instead of one for the thread. |
+| `options.includeSpamTrash` | boolean | no | `true` |  |
+| `options.labelListVisibility` | options | no | `labelShow` | Whether the label shows in Gmail's list of labels. Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `options.messageListVisibility` | options | no | `show` | Whether the label shows on messages in the list. Options: `show`, `hide`. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button in the mail that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. The mail's subject unless set. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The mail's message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
 
 ## kilasflow.gmailTrigger
 
@@ -1736,17 +2016,27 @@ Starts a workflow when a new email arrives in Gmail. Each email starts the workf
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `gmailOAuth2` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.gmailTrigger` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
+| `q` | string | no | — | Only mail this search finds, as in Gmail's own search box. |
 | `filters` | collection | no | — |  |
-| `q` | string | no | — |  |
-| `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
-| `pollTimes` | collection | no | — |  |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleAnalytics
 
@@ -1760,7 +2050,8 @@ Reads a Google Analytics 4 report: metrics over a date range, split by dimension
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleAnalyticsOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleAnalytics` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleAnalytics` |
 
 Parameters:
 
@@ -1799,28 +2090,29 @@ Creates, reads, updates and deletes Google Calendar events, and checks a calenda
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleCalendar` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendar` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `event` |  Options: `event`, `calendar`. |
-| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
 | `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
 | `eventId` | string | yes | — |  |
 | `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
 | `end` | dateTime | yes | — | When the event ends. |
 | `useDefaultReminders` | boolean | no | `true` |  |
-| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `remindersUi` | fixedCollection | no | — |  |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.summary` | string | no | — | The event's title. |
 | `additionalFields.description` | string | no | — |  |
 | `additionalFields.location` | string | no | — |  |
-| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `additionalFields.guestsCanModify` | boolean | no | `false` |  |
 | `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -1839,10 +2131,10 @@ Parameters:
 | `updateFields.summary` | string | no | — | The event's title. |
 | `updateFields.description` | string | no | — |  |
 | `updateFields.location` | string | no | — |  |
-| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `updateFields.guestsCanModify` | boolean | no | `false` |  |
 | `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -1857,7 +2149,7 @@ Parameters:
 | `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `updateFields.start` | dateTime | no | — |  |
 | `updateFields.end` | dateTime | no | — |  |
-| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `50` |  |
 | `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
@@ -1888,7 +2180,8 @@ Lets an AI Agent create, read, list, update and delete Google Calendar events an
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendarTool` |
 
 Parameters:
 
@@ -1897,21 +2190,21 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `event` |  Options: `event`, `calendar`. |
-| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
 | `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
 | `eventId` | string | yes | — |  |
 | `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
 | `end` | dateTime | yes | — | When the event ends. |
 | `useDefaultReminders` | boolean | no | `true` |  |
-| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `remindersUi` | fixedCollection | no | — |  |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.summary` | string | no | — | The event's title. |
 | `additionalFields.description` | string | no | — |  |
 | `additionalFields.location` | string | no | — |  |
-| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `additionalFields.guestsCanModify` | boolean | no | `false` |  |
 | `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -1930,10 +2223,10 @@ Parameters:
 | `updateFields.summary` | string | no | — | The event's title. |
 | `updateFields.description` | string | no | — |  |
 | `updateFields.location` | string | no | — |  |
-| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `updateFields.guestsCanModify` | boolean | no | `false` |  |
 | `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -1948,7 +2241,7 @@ Parameters:
 | `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `updateFields.start` | dateTime | no | — |  |
 | `updateFields.end` | dateTime | no | — |  |
-| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `50` |  |
 | `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
@@ -1979,7 +2272,8 @@ Starts a workflow when an event in a Google Calendar is created, updated or canc
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleCalendarOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleCalendarTrigger` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleCalendarTrigger` |
 
 Parameters:
 
@@ -1989,7 +2283,7 @@ Parameters:
 | `triggerOn` | options | yes | `eventCreated` |  Options: `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted`, `eventUpdated`. |
 | `options` | collection | no | — |  |
 | `options.matchTerm` | string | no | — | Only events whose text contains this. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleDocs
 
@@ -2003,7 +2297,8 @@ Creates Google Docs documents, reads their text and edits them: insert text or a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleDocsOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleDocs` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDocs` |
 
 Parameters:
 
@@ -2032,7 +2327,8 @@ Lets an AI Agent create, read and edit Google Docs documents through the Google 
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleDocsOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDocsTool` |
 
 Parameters:
 
@@ -2063,26 +2359,42 @@ Searches, downloads, moves and manages files in Google Drive, My Drive and share
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleDriveOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDrive` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
-| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`, `get`, `list`, …. |
-| `fileId` | string | no | — |  |
-| `folderId` | string | no | — |  |
+| `operation` | options | no | `search` | Delete Permanently skips the trash: what it deletes cannot be brought back. Options: `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, …. |
+| `fileId` | string | no | — | The file to act on: the long code in its link. Empty takes the id of the incoming item. |
+| `name` | string | no | — | What the result is called. Empty keeps the name it has, or the incoming item's. |
+| `content` | string | no | — | The text the file holds. |
+| `folderId` | string | no | — | To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
+| `folderNoRootId` | string | no | — | The folder an imported workflow deletes. It is used instead of Folder ID. |
 | `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
-| `corpora` | options | no | — | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
-| `searchMethod` | options | no | — |  Options: `query`, `name`. |
-| `queryString` | string | no | — |  |
-| `filter` | collection | no | — | driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them. |
-| `name` | string | no | — |  |
-| `content` | string | no | — |  |
-| `binaryPropertyName` | string | no | `data` |  |
+| `binaryPropertyName` | string | no | `data` | The name of the item's file: the one to upload, or the one a download makes. |
+| `permissions` | json | no | — | The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
+| `type` | options | no | `user` |  Options: `user`, `group`, `domain`, `anyone`. |
+| `emailAddress` | string | no | — | The person's or the group's address. |
+| `domain` | string | no | — | The Google Workspace domain, such as example.com. |
+| `role` | options | no | `reader` |  Options: `reader`, `commenter`, `writer`. |
+| `searchMethod` | options | no | `query` |  Options: `name`, `query`. |
+| `queryString` | string | no | — | Part of the name, or a Drive search query such as name contains 'invoice' and mimeType = 'application/pdf'. |
+| `corpora` | options | no | `user` | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
+| `filter` | collection | no | — |  |
+| `filter.folderId` | string | no | — | Only what is directly in this folder. |
+| `filter.driveId` | string | no | — | Only this shared drive, when Drive above is empty. |
+| `filter.whatToSearch` | options | no | `files` |  Options: `files`, `folders`, `all`. |
+| `filter.fileTypes` | string | no | — | Only these MIME types, such as application/pdf. |
+| `filter.includeTrashed` | boolean | no | `true` |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `100` |  |
+| `options` | collection | no | — |  |
+| `options.deletePermanently` | boolean | no | `false` | Skip the trash. What is deleted this way cannot be brought back. |
+| `options.q` | string | no | — | Only shared drives this query finds, such as name contains 'Team'. |
+| `options.colorRgb` | string | no | — | The shared drive's colour, such as #4285f4. |
 
 ## kilasflow.googleDriveTrigger
 
@@ -2096,7 +2408,8 @@ Starts a workflow when a file or folder in Google Drive is created or updated, i
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleDriveOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleDriveTrigger` |
 
 Parameters:
 
@@ -2104,11 +2417,12 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `triggerOn` | options | no | `specificFolder` |  Options: `specificFile`, `specificFolder`, `anyFileFolder`. |
 | `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated`, `watchFolderUpdated`. |
-| `fileToWatch` | string | no | — |  |
-| `folderToWatch` | string | no | — |  |
+| `fileToWatch` | string | no | — | The file's ID: the long code in its link. |
+| `folderToWatch` | string | no | — | The folder's ID: the long code in its link. |
 | `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
-| `options` | collection | no | — | fileType: a MIME type to watch, or all. |
-| `pollTimes` | collection | no | — |  |
+| `options` | collection | no | — |  |
+| `options.fileType` | string | no | `all` | Only files of this MIME type, such as application/pdf, or all. |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleGemini
 
@@ -2122,7 +2436,8 @@ Messages a Gemini model through Google's OpenAI-compatible endpoint.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleGeminiApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.googleGemini` |
 
 Parameters:
 
@@ -2155,7 +2470,8 @@ Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds an
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheets` |
 
 Parameters:
 
@@ -2163,7 +2479,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
-| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
 | `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
 | `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
@@ -2207,7 +2523,8 @@ Lets an AI Agent look rows up, add them, change them and delete them in a Google
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleSheetsOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheetsTool` |
 
 Parameters:
 
@@ -2217,7 +2534,7 @@ Parameters:
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
-| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
 | `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
 | `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
@@ -2261,7 +2578,8 @@ Starts a workflow when a row is added or changed in a Google Sheets tab. Rows al
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `googleSheetsTriggerOAuth2Api` (required), `googleApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleSheetsTrigger` |
 
 Parameters:
 
@@ -2277,7 +2595,7 @@ Parameters:
 | `options.dataLocationOnSheet` | fixedCollection | no | — |  |
 | `options.valueRender` | options | no | `UNFORMATTED_VALUE` |  Options: `UNFORMATTED_VALUE`, `FORMATTED_VALUE`, `FORMULA`. |
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleTasks
 
@@ -2291,7 +2609,8 @@ Adds, reads, lists, changes and removes the tasks of a Google Tasks list.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `googleTasksOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.googleTasks` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleTasks` |
 
 Parameters:
 
@@ -2341,7 +2660,8 @@ Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `googleTasksOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.googleTasksTool` |
 
 Parameters:
 
@@ -2393,14 +2713,15 @@ Searches Hacker News, or reads one item with its comments or one user's profile,
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.hackerNews` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.hackerNews` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `article` | Search across every item, read one item by its ID, or read one user's profile. Options: `all`, `article`, `user`. |
-| `operation` | options | no | `get` | All runs Get Many; Article and User run Get. Left empty, the resource's own operation runs. Options: `get`, `getAll`. |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`. |
 | `articleId` | string | yes | — | The item's numeric ID: the number after id= in its address on news.ycombinator.com. Comments are items too. |
 | `username` | string | yes | — | The user's Hacker News name, as on their profile page. |
 | `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
@@ -2422,7 +2743,8 @@ Starts a workflow when the app KilasFlow is built into sends an event you choose
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -2443,7 +2765,8 @@ Extracts values from HTML with CSS selectors, writes an HTML table from items, o
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.html` |
 
 Parameters:
 
@@ -2477,7 +2800,8 @@ Calls an external HTTP API and returns its response as items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
-| n8n equivalent | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
+| Source | builtin |
+| Imports from n8n | `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-base.httpRequest`, `n8n-nodes-gowa.gowa` |
 
 Parameters:
 
@@ -2523,7 +2847,8 @@ Lets an AI Agent call an HTTP API as a tool.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolHttpRequest`, `n8n-nodes-base.httpRequestTool` |
 
 Parameters:
 
@@ -2559,6 +2884,38 @@ Parameters:
 | `neverError` | boolean | no | `false` | Return 4xx and 5xx responses as items instead of failing the node. |
 | `requestTimeoutSeconds` | number | no | `30` |  |
 
+## kilasflow.humanReview
+
+Asks a person before an AI Agent may use the tools connected to it.
+
+| | |
+| --- | --- |
+| Display name | Human Review |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `telegramApi`, `gmailOAuth2` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chatHitlTool`, `n8n-nodes-base.discordHitlTool`, `n8n-nodes-base.emailSendHitlTool`, `n8n-nodes-base.gmailHitlTool`, `n8n-nodes-base.googleChatHitlTool`, `n8n-nodes-base.microsoftOutlookHitlTool`, `n8n-nodes-base.microsoftTeamsHitlTool`, `n8n-nodes-base.slackHitlTool`, `n8n-nodes-base.telegramHitlTool`, `n8n-nodes-base.whatsAppHitlTool` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `channel` | options | no | `page` | Who decides. The review page, linked from the run, the Telegram message and the mail each offer Approve and Reject; whoever has the link can answer, once. Another workflow is handed the links and can send them any way it likes, WhatsApp for one. Options: `page`, `chat`, `telegram`, `gmail`, `workflow`. |
+| `chatNotice` | notice | no | — | This confirms what they want; it does not check that they may have it. Needs a When chat message received trigger with its response mode set to Using Respond to Chat nodes. |
+| `chatId` | string | yes | — | The Telegram chat or group to ask. |
+| `to` | string | yes | — | The one address to ask. |
+| `subject` | string | no | `An AI agent needs your approval` |  |
+| `workflowId` | resourceLocator | yes | — | Runs once for each question. Its input item holds message, tool, parameters, approveUrl, rejectUrl and reviewUrl. Modes: `list`, `id`. |
+| `message` | string | yes | `{"mode":"expression","value":"The agent wants to use {{ $tool.name }}:\n\n{{ $tool.parameters.toJsonString() }}"}` | What the person reads. $tool.name is the tool the agent wants to use and $tool.parameters what it wants to give it; $json is the agent's input item. |
+| `onlyTools` | string | no | — | Tool names separated by commas, like send_refund, delete_row. The other connected tools run without asking. Empty asks for every tool, which is safest: a name that matches no tool is an error. |
+| `waitHours` | number | no | `24` | How long the person has to answer, 168 hours (7 days) at most. With no answer the tool does not run and the agent is told so. |
+| `approveLabel` | string | no | `Approve` |  |
+| `rejectLabel` | string | no | `Reject` |  |
+| `askReason` | boolean | no | `true` | Adds a text box to the review page. The agent reads the reason and can correct itself. |
+
 ## kilasflow.if
 
 Routes items to the true or false branch.
@@ -2571,7 +2928,8 @@ Routes items to the true or false branch.
 | Inputs | `main` (main) |
 | Outputs | `true` (main), `false` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.if` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.if` |
 
 Parameters:
 
@@ -2591,7 +2949,8 @@ Extracts the attributes you name from text, as a JSON object the model fills in.
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.informationExtractor` |
 
 Parameters:
 
@@ -2614,7 +2973,8 @@ Runs JavaScript you write on the incoming items. Code written for n8n's Code nod
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.code` |
 
 Parameters:
 
@@ -2630,6 +2990,33 @@ return items;
 ` | The body of an async function: `await` works, and what it returns becomes the node's items. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy. |
 | `scriptTimeoutSeconds` | number | no | `10` | Bounds the code's own running time. It can lower the server's limit, never raise it. |
 
+## kilasflow.jwt
+
+Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.
+
+| | |
+| --- | --- |
+| Display name | JWT |
+| Category | Transform (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | `jwtAuth` (required) |
+| Source | builtin |
+| Imports from n8n | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `operation` | options | yes | `sign` | Verify fails the item when the signature is wrong or the token has expired. Decode only reads what a token says and proves nothing about who wrote it. Options: `sign`, `verify`, `decode`. |
+| `claims` | json | no | `{}` | What the token says, as a JSON object. Write anything a user typed as {{ { sub: String($json.id), name: $json.name } }}, not between quotes inside the JSON, where it could add claims of its own. Anyone who holds the token can read it. The time of signing is added as iat. |
+| `expiresIn` | number | no | `3600` | How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short. Every endpoint that uses this credential accepts it: sign a token that is for something else, such as a password reset, with another credential. |
+| `token` | string | no | — | The token to read. A leading "Bearer " is ignored. |
+| `issuer` | string | no | — | Accept only a token whose iss claim is this. Left out, any is accepted. |
+| `audience` | string | no | — | Accept only a token whose aud claim names this. Left out, any is accepted. |
+| `dataPropertyName` | string | no | — | The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field. |
+
 ## kilasflow.kilasflow
 
 Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace.
@@ -2642,14 +3029,15 @@ Lists, reads, activates and deactivates this workspace's workflows, and lists, r
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.n8n` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `workflow` |  Options: `execution`, `workflow`. |
-| `operation` | options | no | `getAll` | Workflow: getAll, get, activate, deactivate. Execution: getAll, get, delete. Options: `activate`, `deactivate`, `delete`, `get`, `getAll`. |
+| `operation` | options | no | `getAll` |  Options: `activate`, `deactivate`, `delete`, `get`, `getAll`. |
 | `workflowId` | resourceLocator | yes | — | A workflow of this workspace. Activating pins its latest revision, as the dashboard's Activate does; deactivating keeps the pinned revision. A workflow may deactivate itself: the run carries on to its end, and no new run starts. Modes: `list`, `id`. |
 | `executionId` | string | yes | — | An execution of this workspace. Only a finished execution (succeeded, failed or cancelled) can be deleted, so a run cannot delete itself or a run that called it. |
 | `returnAll` | boolean | no | `false` | Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
@@ -2675,7 +3063,8 @@ Passes on at most a fixed number of items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.limit` |
 
 Parameters:
 
@@ -2696,7 +3085,8 @@ Publishes a LinkedIn post as a member or an organization: text, a link to an art
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `linkedInOAuth2Api` (required) |
-| n8n equivalent | `n8n-nodes-base.linkedIn` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.linkedIn` |
 
 Parameters:
 
@@ -2731,7 +3121,8 @@ Supplies a Claude model from Anthropic to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `anthropicApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatAnthropic` |
 
 Parameters:
 
@@ -2763,7 +3154,8 @@ Supplies a model deployed in Azure OpenAI to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `azureOpenAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 
 Parameters:
 
@@ -2793,7 +3185,8 @@ Supplies an OpenAI chat model to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `openAiApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatOpenAi` |
 
 Parameters:
 
@@ -2825,7 +3218,8 @@ Supplies a model from OpenRouter's catalogue to an AI Agent.
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `openRouterApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` |
 
 Parameters:
 
@@ -2857,7 +3251,8 @@ Supplies a model served through Hugging Face Inference Providers to an AI Agent 
 | Inputs | — |
 | Outputs | `model` (ai_languageModel) |
 | Credentials | `huggingFaceApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` |
 
 Parameters:
 
@@ -2888,7 +3283,8 @@ Splits incoming items into batches and runs the connected body once per batch.
 | Inputs | `main` (main) |
 | Outputs | `done` (main), `loop` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.splitInBatches` |
 
 Parameters:
 
@@ -2909,7 +3305,8 @@ Starts the workflow when you run it by hand.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.manualTrigger` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.manualTrigger` |
 
 ## kilasflow.markdown
 
@@ -2923,7 +3320,8 @@ Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.markdown` |
 
 Parameters:
 
@@ -2963,7 +3361,8 @@ Lets an AI Agent use the tools of an MCP (Model Context Protocol) server.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `httpBearerAuth`, `httpHeaderAuth`, `httpBasicAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpClientTool` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.mcpClientTool`, `n8n-nodes-mcp.mcpClientTool` |
 
 Parameters:
 
@@ -2986,7 +3385,8 @@ Publishes the tools connected to it as an MCP server, for MCP clients to list an
 | Inputs | `tools` (ai_tool, Tools) |
 | Outputs | — |
 | Credentials | `httpBearerAuth`, `httpHeaderAuth` |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.mcpTrigger` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.mcpTrigger` |
 
 Parameters:
 
@@ -3007,7 +3407,8 @@ Lets an AI Agent remember the last few messages of a conversation.
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryBufferWindow` |
 
 Parameters:
 
@@ -3031,7 +3432,8 @@ Reads, adds or deletes the messages of a conversation in the memory connected to
 | Inputs | `main` (main), `memory` (ai_memory, Memory) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryManager` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryManager` |
 
 Parameters:
 
@@ -3058,7 +3460,8 @@ Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table 
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryPostgresChat` |
 
 Parameters:
 
@@ -3066,7 +3469,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
-| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `tableName` | string | no | `n8n_chat_histories` | Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.memoryRedisChat
@@ -3081,7 +3484,8 @@ Keeps an AI Agent's conversation in a Redis server you own, under the list key n
 | Inputs | — |
 | Outputs | `memory` (ai_memory) |
 | Credentials | `redis` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.memoryRedisChat` |
 
 Parameters:
 
@@ -3104,7 +3508,8 @@ Combines several item streams.
 | Inputs | `input1` (main, Input 1), `input2` (main, Input 2) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.merge` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.merge` |
 
 Parameters:
 
@@ -3128,14 +3533,15 @@ Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, loo
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `microsoftExcelOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.microsoftExcel` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `workbook` |  Options: `table`, `workbook`, `worksheet`. |
-| `operation` | options | no | `getAll` | Workbook: getAll, addWorksheet. Sheet: getAll, readRows, append. Table: append, getRows, getColumns, lookup. Options: `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows`, `lookup`. |
+| `operation` | options | no | `getAll` |  Options: `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows`, `lookup`. |
 | `workbook` | resourceLocator | no | — | The workbook's drive item ID, as Microsoft Graph gives it. Listing workbooks ignores it. Modes: `id`. |
 | `worksheet` | resourceLocator | yes | — | The sheet's ID or its name. Modes: `id`. |
 | `table` | resourceLocator | yes | — | The table's ID or its name. Modes: `id`. |
@@ -3176,14 +3582,15 @@ Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `microsoftOutlookOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.microsoftOutlook` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `draft`, `folder`, `folderMessage`. |
-| `operation` | options | no | `send` | Message: get, getAll, update, move, delete, reply, send. Draft: create, send. Folder and Folder Message: getAll. Options: `create`, `delete`, `get`, `getAll`, `move`, `reply`, `send`, `update`. |
+| `operation` | options | no | `send` |  Options: `create`, `delete`, `get`, `getAll`, `move`, `reply`, `send`, `update`. |
 | `messageId` | resourceLocator | yes | — | The message's ID, as Microsoft Graph gives it. Modes: `id`. |
 | `draftId` | resourceLocator | yes | — | The draft's ID, as Microsoft Graph gives it. Modes: `id`. |
 | `folderId` | resourceLocator | no | — | The folder's ID, as Microsoft Graph gives it. Modes: `id`, `url`. |
@@ -3235,6 +3642,29 @@ Parameters:
 | `options.fields` | multiOptions | no | — |  Options: `childFolderCount`, `displayName`, `isHidden`, `parentFolderId`, `totalItemCount`, `unreadItemCount`. |
 | `options.folderId` | resourceLocator | no | — | The parent folder's ID, as Microsoft Graph gives it. |
 
+## kilasflow.modelSelector
+
+Chooses which chat model answers each item, by rules you set.
+
+| | |
+| --- | --- |
+| Display name | Model Selector |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `model1` (ai_languageModel, Model 1), `model2` (ai_languageModel, Model 2) |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.modelSelector` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | Wire its Model output into the Chat Model input of an agent or a chain. The rules read the item that node is working on, so $json is that item. |
+| `numberInputs` | number | yes | `2` | How many models to choose from. Each has an input of its own. |
+| `rules` | fixedCollection | yes | — | Read from the top: the first rule that matches decides the model. A rule with no conditions always matches, so put one last for everything else. An item that matches no rule fails. |
+
 ## kilasflow.mysql
 
 Selects, inserts, updates and deletes rows, or runs SQL you write. Works with MariaDB too.
@@ -3247,7 +3677,8 @@ Selects, inserts, updates and deletes rows, or runs SQL you write. Works with Ma
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `mysql` (required) |
-| n8n equivalent | `n8n-nodes-base.mySql` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.mySql` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -3291,7 +3722,8 @@ Passes items through unchanged. Useful as a join point or a label.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.noOp` |
 
 ## kilasflow.notion
 
@@ -3305,14 +3737,15 @@ Creates, reads, queries and updates database pages, creates, reads, searches and
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `notionApi` (required) |
-| n8n equivalent | `n8n-nodes-base.notion` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.notion` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `page` |  Options: `block`, `database`, `databasePage`, `page`. |
-| `operation` | options | no | `create` | Block: append, getAll. Database: get, getAll, search. Database Page: create, get, getAll, update. Page: create, get, archive, search. Options: `append`, `archive`, `create`, `get`, `getAll`, `search`, `update`. |
+| `operation` | options | no | `create` |  Options: `append`, `archive`, `create`, `get`, `getAll`, `search`, `update`. |
 | `blockId` | resourceLocator | yes | — | The block or page whose children are read or added to: its ID, or a link to it (a link to a block names it after the #). Modes: `url`, `id`. |
 | `databaseId` | resourceLocator | yes | — | The database: its ID, a link to it, or the ID of one of its data sources. Modes: `url`, `id`. |
 | `pageId` | resourceLocator | yes | — | The page: its ID or a link to it. For Page Create, the parent page the new page goes under. Modes: `url`, `id`. |
@@ -3349,14 +3782,15 @@ Calls OpenAI directly: message a model, read or draw an image, transcribe, trans
 | Inputs | `main` (main), `tools` (ai_tool, Tools) |
 | Outputs | `main` (main) |
 | Credentials | `openAiApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.openAi` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | — | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed. Options: `message`, `analyze`, `generate`, `transcribe`, `translate`. |
+| `operation` | options | no | — | What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Options: `message`, `analyze`, `transcribe`, `translate`, `generate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
@@ -3394,7 +3828,8 @@ Reads the current weather or the five-day forecast for a place from OpenWeatherM
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `openWeatherMapApi` (required) |
-| n8n equivalent | `n8n-nodes-base.openWeatherMap` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.openWeatherMap` |
 
 Parameters:
 
@@ -3422,7 +3857,8 @@ Makes the model answer in a JSON shape you define.
 | Inputs | — |
 | Outputs | `parser` (ai_outputParser) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.outputParserStructured` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.outputParserAutofixing`, `@n8n/n8n-nodes-langchain.outputParserItemList`, `@n8n/n8n-nodes-langchain.outputParserStructured` |
 
 Parameters:
 
@@ -3445,7 +3881,8 @@ Selects, inserts, updates and deletes rows, or runs SQL you write.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | `n8n-nodes-base.postgres` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.postgres` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -3492,7 +3929,8 @@ Lets an AI Agent select, insert, update and delete rows through the PostgreSQL n
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.postgresTool` |
 
 Parameters:
 
@@ -3539,7 +3977,8 @@ Reads files from, or writes a file to, this tenant's own folder on the server. O
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.readWriteFile` |
 
 Parameters:
 
@@ -3555,7 +3994,7 @@ Parameters:
 | `options.mimeType` | string | no | — | The file's media type. Empty detects it from the name and the bytes. |
 | `options.dataPropertyName` | string | no | `data` | The binary field each file is read into. |
 | `options.literalBrackets` | boolean | no | `true` | Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
-| `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. n8n's version 1 of this node behaves this way. |
+| `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. |
 | `options.append` | boolean | no | `false` | Add to the end of an existing file instead of replacing it. |
 
 ## kilasflow.reddit
@@ -3570,14 +4009,15 @@ Creates, reads, searches and deletes posts, writes, reads and deletes comments, 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `redditOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.reddit` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `post` |  Options: `post`, `postComment`, `profile`, `subreddit`, `user`. |
-| `operation` | options | no | `create` | Post: create, delete, get, getAll, search. Post Comment: create, getAll, delete, reply. Profile and User: get. Subreddit: get, getAll. Options: `create`, `delete`, `get`, `getAll`, `reply`, `search`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `reply`, `search`. |
 | `location` | options | no | `subreddit` | Search one subreddit, or the whole of Reddit. Options: `allReddit`, `subreddit`. |
 | `subreddit` | string | no | — | The subreddit's name, without r/. A search of All Reddit ignores it. |
 | `kind` | options | no | `self` |  Options: `self`, `link`. |
@@ -3614,7 +4054,8 @@ Reads and writes keys, lists and channels on a Redis server you configure with a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `redis` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.redis` |
 
 Parameters:
 
@@ -3628,6 +4069,7 @@ Parameters:
 | `valueIsJSON` | boolean | no | `true` | On, a hash value is a JSON object. Off, it is field and value pairs separated by spaces. |
 | `expire` | boolean | no | `false` | Give the key a time to live. |
 | `ttl` | number | no | `60` | Seconds until the key expires, when Expire is on. |
+| `condition` | options | no | `always` | With a condition the item gets a stored field, true or false, and Redis decides it at once however many runs ask together. Only if the key does not exist is a lock, or a guard against doing something twice: set Expire, and go on only when stored is true. Text values only. Options: `always`, `ifMissing`, `ifExists`. |
 | `keyPattern` | string | no | — | A Redis glob such as user:* that the returned keys match. |
 | `getValues` | boolean | no | `true` | Return each key with its value. Off returns the key names only. |
 | `list` | string | no | — | The name of the list. |
@@ -3649,7 +4091,8 @@ Drops items that repeat within this run, or that earlier runs of the workflow al
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.removeDuplicates` |
 
 Parameters:
 
@@ -3678,7 +4121,8 @@ Renames fields on each item. Dot notation reaches into nested objects.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.renameKeys` |
 
 Parameters:
 
@@ -3698,7 +4142,8 @@ Reorders a vector store's matches by how relevant Cohere's rerank model finds ea
 | Inputs | — |
 | Outputs | `reranker` (ai_reranker) |
 | Credentials | `cohereApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.rerankerCohere` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.rerankerCohere` |
 
 Parameters:
 
@@ -3720,7 +4165,8 @@ Sends a message into the chat that started the workflow, and can wait for the re
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.chat` |
 
 Parameters:
 
@@ -3745,7 +4191,8 @@ Sends the response back to whoever called the Webhook trigger.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.respondToWebhook` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.respondToWebhook` |
 
 Parameters:
 
@@ -3773,7 +4220,8 @@ Gives a Question and Answer Chain a vector store to answer from: for each questi
 | Inputs | `vectorStore` (ai_vectorStore, Vector Store) |
 | Outputs | `retriever` (ai_retriever, Retriever) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.retrieverVectorStore` |
 
 Parameters:
 
@@ -3793,7 +4241,8 @@ Reads the entries of an RSS or Atom feed into items.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedRead` |
 
 Parameters:
 
@@ -3815,7 +4264,8 @@ Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedReadTool` |
 
 Parameters:
 
@@ -3839,14 +4289,15 @@ Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry sta
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rssFeedReadTrigger` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `feedUrl` | string | yes | `https://blog.n8n.io/rss/` | The feed to poll. Supports expressions. |
-| `pollTimes` | collection | no | — |  |
+| `feedUrl` | string | yes | — | The feed to watch, such as https://example.com/feed.xml. |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.schedule
 
@@ -3860,13 +4311,14 @@ Starts a workflow on a schedule you set, such as every hour or every Monday.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.scheduleTrigger`, `n8n-nodes-base.cron`, `n8n-nodes-base.interval` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.cron`, `n8n-nodes-base.interval`, `n8n-nodes-base.scheduleTrigger` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone setting, which defaults to UTC. |
+| `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
 | `cron` | string | no | — | Kept for workflows saved before Trigger Rules existed. It is used only when no rule is set; add a Custom (Cron) interval instead. |
 
 ## kilasflow.sentimentAnalysis
@@ -3881,7 +4333,8 @@ Places each item's text in one of the sentiment categories you name, and routes 
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `0` (main, Positive), `1` (main, Neutral), `2` (main, Negative) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.sentimentAnalysis` |
 
 Parameters below are version `2`, the newest; earlier versions may differ.
 
@@ -3908,7 +4361,8 @@ Lets an AI Agent search Google through SerpAPI and read the best answer on the r
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `serpApi` (required) |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolSerpApi` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolSerpApi` |
 
 Parameters:
 
@@ -3935,7 +4389,8 @@ Adds or replaces fields on every incoming item.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | `n8n-nodes-base.set` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.set` |
 
 Parameters:
 
@@ -3967,7 +4422,8 @@ Posts, updates and searches Slack messages, reads a channel's history and a thre
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slack` |
 
 Parameters:
 
@@ -3975,7 +4431,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
 | `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
-| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
@@ -4019,7 +4475,8 @@ Lets an AI Agent send, update and search Slack messages, read a channel's histor
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `slackApi` (required), `slackOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slackTool` |
 
 Parameters:
 
@@ -4029,7 +4486,7 @@ Parameters:
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
 | `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
-| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
@@ -4073,7 +4530,8 @@ Starts a workflow when Slack's Events API delivers an event. Every request is ch
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `slackApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.slackTrigger` |
 
 Parameters:
 
@@ -4099,7 +4557,8 @@ Reorders items by one or more fields, with a JavaScript comparator, or at random
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.sort` |
 
 Parameters:
 
@@ -4113,7 +4572,7 @@ const field = 'myField';
 if (a.json[field] < b.json[field]) return -1;
 if (a.json[field] > b.json[field]) return 1;
 return 0;
-` | The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, 0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. Left out, the default sorts by `myField`, as n8n's does. |
+` | The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, 0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. Left out, items are sorted by `myField`. |
 
 ## kilasflow.splitOut
 
@@ -4127,7 +4586,8 @@ Turns a list field into one item per element.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.itemLists`, `n8n-nodes-base.splitOut` |
 
 Parameters:
 
@@ -4150,7 +4610,8 @@ Runs SQL against a SQLite database you configure with a credential.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `sqlite` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -4176,7 +4637,8 @@ A note on the canvas. It never runs and never affects a workflow's result.
 | Inputs | — |
 | Outputs | — |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.stickyNote` |
 
 Parameters:
 
@@ -4199,7 +4661,8 @@ Stops the workflow and fails it with the message you give.
 | Inputs | `main` (main) |
 | Outputs | — |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.stopAndError` |
 
 Parameters:
 
@@ -4220,14 +4683,16 @@ Groups items and reduces each group to one row, like a pivot table.
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.summarize` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `fieldsToSummarize` | json | yes | — | A list of `{aggregation, field, includeEmpty}` rows, one per summary column. |
+| `fieldsToSummarize` | fixedCollection | yes | — | Each one is a column of the summary. |
 | `fieldsToSplitBy` | string | no | — | Comma-separated field names to group on. Empty summarises everything into one row. |
+| `separator` | string | no | — | What stands between the values a Concatenate joins. A comma unless set. |
 
 ## kilasflow.supabase
 
@@ -4241,7 +4706,8 @@ Creates, reads, updates and deletes rows in a table of your Supabase project thr
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.supabase` |
 
 Parameters:
 
@@ -4277,7 +4743,8 @@ Lets an AI Agent create, read, update and delete the rows of a Supabase table th
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.supabaseTool` |
 
 Parameters:
 
@@ -4315,14 +4782,15 @@ Routes each item to the first rule it matches, or to a fallback.
 | Inputs | `main` (main) |
 | Outputs | `0` (main, Rule 1) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.switch` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rules` | json | yes | — | One rule per output, each `{conditions, outputKey}`. The first match wins unless Send to All Matching Outputs is on. |
-| `fallbackOutput` | options | no | `none` | Where an item that matched no rule goes. Without one it is dropped, which is what n8n does. Options: `none`, `extra`. |
+| `rules` | fixedCollection | yes | — | Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on. |
+| `fallbackOutput` | options | no | `none` | Where an item that matched no rule goes. Without one it is dropped. Options: `none`, `extra`. |
 | `allMatchingOutputs` | boolean | no | `false` | Send an item to every rule it matches rather than only the first. |
 
 ## kilasflow.telegramTrigger
@@ -4337,7 +4805,8 @@ Starts a workflow when a Telegram bot receives an update.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.telegramTrigger` |
 
 Parameters:
 
@@ -4367,7 +4836,8 @@ Classifies each item's text into one of the categories you name, and routes it t
 | Inputs | `main` (main), `model` (ai_languageModel, Chat Model) |
 | Outputs | `0` (main, Category 1) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textClassifier` |
 
 Parameters:
 
@@ -4377,7 +4847,7 @@ Parameters:
 | `categories` | fixedCollection | yes | — | The categories to classify into. Each is one output of this node. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert text classifier. You read text and name the one category it belongs to, with no commentary.` | The system turn sent before the text. Supports expressions. |
-| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories, as n8n's option does. Options: `discard`, `other`. |
+| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories. Options: `discard`, `other`. |
 | `options.fallbackCategory` | string | no | — | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 ## kilasflow.textSplitter
@@ -4392,7 +4862,8 @@ Splits documents into overlapping chunks by paragraph, line, then word.
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter` |
 
 Parameters:
 
@@ -4413,7 +4884,8 @@ Gives an AI Agent a scratchpad to reason in before it answers. Obtains nothing a
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolThink` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolThink` |
 
 Parameters:
 
@@ -4434,7 +4906,8 @@ Splits documents into chunks of at most Chunk size tokens. Tokens are estimated,
 | Inputs | — |
 | Outputs | `splitter` (ai_textSplitter) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.textSplitterTokenSplitter` |
 
 Parameters:
 
@@ -4455,7 +4928,8 @@ Lets the AI agent of the app KilasFlow is built into run this workflow as a tool
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters:
 
@@ -4477,7 +4951,8 @@ An imported node KilasFlow has no equivalent for. Replace it before running this
 | Inputs | `main` (main), `input2` (main), `input3` (main), `input4` (main), `input5` (main), `input6` (main), `input7` (main), `input8` (main), `inModel` (ai_languageModel), `inMemory` (ai_memory), `inTool` (ai_tool), `inEmbedding` (ai_embedding), `inDocument` (ai_document), `inTextSplitter` (ai_textSplitter), `inVectorStore` (ai_vectorStore), `inOutputParser` (ai_outputParser), `inRetriever` (ai_retriever), `inReranker` (ai_reranker), `inAgent` (ai_agent), `inChain` (ai_chain) |
 | Outputs | `main` (main), `output1` (main), `output2` (main), `output3` (main), `output4` (main), `output5` (main), `output6` (main), `output7` (main), `outModel` (ai_languageModel), `outMemory` (ai_memory), `outTool` (ai_tool), `outEmbedding` (ai_embedding), `outDocument` (ai_document), `outTextSplitter` (ai_textSplitter), `outVectorStore` (ai_vectorStore), `outOutputParser` (ai_outputParser), `outRetriever` (ai_retriever), `outReranker` (ai_reranker), `outAgent` (ai_agent), `outChain` (ai_chain) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | — |
 
 Parameters below are version `8`, the newest; earlier versions may differ.
 
@@ -4504,13 +4979,14 @@ Inserts, deletes and similarity-searches documents in this server's own vector c
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `mode` | options | no | — | n8n cluster mode. Leave empty on native sequential graphs that use Operation. Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `mode` | options | no | — | What the step does when an embeddings model or an agent is connected to it. By operation runs the Operation below on each item. Options: ``, `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
 | `operation` | options | yes | `insert` |  Options: `insert`, `search`, `delete`. |
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
@@ -4537,7 +5013,8 @@ Inserts and retrieves vectors in a PostgreSQL database you own. The table must a
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `postgres` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStorePGVector` |
 
 Parameters:
 
@@ -4569,7 +5046,8 @@ Inserts documents into and retrieves them from a Pinecone index you own. The ind
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `pineconeApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStorePinecone` |
 
 Parameters:
 
@@ -4600,7 +5078,8 @@ Inserts and retrieves documents in a Qdrant collection over its REST API. Insert
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `qdrantApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` |
 
 Parameters:
 
@@ -4631,7 +5110,8 @@ Inserts and retrieves vectors in a table of your Supabase project through its RE
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `supabaseApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` |
 
 Parameters:
 
@@ -4660,7 +5140,8 @@ Answers an AI Agent's question from a vector store: retrieves the closest docume
 | Inputs | `vectorStore` (ai_vectorStore, Vector Store), `model` (ai_languageModel, Chat Model) |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolVectorStore` |
 
 Parameters:
 
@@ -4682,13 +5163,14 @@ Pauses the workflow for a set time, until a date, or until a webhook is called, 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.wait` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body, as n8n's Wait emits; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
 | `formTitle` | string | no | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
@@ -4716,7 +5198,8 @@ Starts a workflow when another service sends an HTTP request to its URL.
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `httpBasicAuth`, `httpHeaderAuth`, `jwtAuth` |
-| n8n equivalent | `n8n-nodes-base.webhook` |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.webhook` |
 
 Parameters:
 
@@ -4725,7 +5208,7 @@ Parameters:
 | `path` | string | yes | — | A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
 | `deliveryIdHeader` | string | no | — | Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | `httpMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
-| `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint, which is how n8n's v2.1 webhook works. |
+| `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint. |
 | `httpMethods` | multiOptions | no | `["GET"]` | Every method this endpoint answers. One binding is created per method. Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `authentication` | options | yes | `none` | An authenticated endpoint needs a credential of the matching type attached to the node before the workflow can be activated. Options: `none`, `basicAuth`, `headerAuth`, `jwtAuth`. |
 | `responseMode` | options | yes | `immediate` |  Options: `immediate`, `lastNode`, `responseNode`. |
@@ -4754,14 +5237,15 @@ Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID 
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `whatsAppApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.whatsApp` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `media`. |
-| `operation` | options | no | `sendTemplate` | Message: Send or Send Template. Media: Upload, Get Media URL (Meta's short-lived address and details, which is what n8n's Download returns), Download (the file itself, as binary data) or Delete. A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
+| `operation` | options | no | `sendTemplate` | A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get Media URL gives Meta's short-lived address of a file, Download Media the file itself. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
 | `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
 | `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
 | `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
@@ -4795,7 +5279,8 @@ Starts a workflow when Meta delivers a WhatsApp Business Account event. Every de
 | Inputs | — |
 | Outputs | `main` (main) |
 | Credentials | `whatsAppTriggerApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.whatsAppTrigger` |
 
 Parameters:
 
@@ -4817,7 +5302,8 @@ Lets an AI Agent search Wikipedia and read the summaries of the best matches.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolWikipedia` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolWikipedia` |
 
 Parameters:
 
@@ -4839,7 +5325,8 @@ Creates, updates, gets, lists and deletes the posts and pages of a WordPress sit
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `wordpressApi` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.wordpress` |
 
 Parameters:
 
@@ -4922,7 +5409,8 @@ Lets an AI Agent run another of your workflows as a tool.
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | — |
-| n8n equivalent | `@n8n/n8n-nodes-langchain.toolWorkflow` |
+| Source | builtin |
+| Imports from n8n | `@n8n/n8n-nodes-langchain.toolWorkflow` |
 
 Parameters:
 
@@ -4945,7 +5433,8 @@ Converts an XML document held in a field into JSON, or an item's JSON into an XM
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | — |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.xml` |
 
 Parameters:
 
@@ -4981,14 +5470,15 @@ Uploads, finds, reads, updates, rates and deletes YouTube videos, manages playli
 | Inputs | `main` (main) |
 | Outputs | `main` (main) |
 | Credentials | `youTubeOAuth2Api` (required) |
-| n8n equivalent | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.youTube` |
 
 Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `channel` |  Options: `channel`, `playlist`, `playlistItem`, `video`, `videoCategory`. |
-| `operation` | options | no | `getAll` | Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. Video: Get, Get Many, Update, Upload, Rate, Delete. Video Category: Get Many. Options: `add`, `create`, `delete`, `get`, `getAll`, `rate`, `update`, `upload`. |
+| `operation` | options | no | `getAll` |  Options: `add`, `create`, `delete`, `get`, `getAll`, `rate`, `update`, `upload`. |
 | `channelId` | string | yes | — |  |
 | `playlistId` | string | yes | — | The playlist to read, change or delete, or to add an item to or list the items of. |
 | `playlistItemId` | string | yes | — |  |
@@ -4997,7 +5487,7 @@ Parameters:
 | `regionCode` | string | no | — | A two-letter country code such as US. Video Category: the region whose categories are listed (required). Video Upload and Update: only which region's categories the editor offers; it is not sent. |
 | `categoryId` | string | no | — | The video's category, such as 22 for People & Blogs. YouTube needs it to update a video's title and description. |
 | `binaryProperty` | string | yes | `data` | The item's binary field that holds the video file. |
-| `rating` | options | yes | — | None removes the signed-in account's rating. Options: `dislike`, `like`, `none`. |
+| `rating` | options | yes | `like` | None removes the signed-in account's rating. Options: `dislike`, `like`, `none`. |
 | `part` | multiOptions | no | `["*"]` | The parts of each resource the answer holds; * is every part the resource has. Not used by a video Get Many, which searches. Options: `*`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `liveStreamingDetails`, `localizations`, `player`, `recordingDetails`, `snippet`, `statistics`, `status`, …. |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `25` | How many to return at most. More than 50 are read a page at a time. |
@@ -5027,7 +5517,7 @@ Parameters:
 | `options.recordingDate` | dateTime | no | — |  |
 | `options.selfDeclaredMadeForKids` | boolean | no | `false` |  |
 | `options.tags` | string | no | — | Keyword tags, separated by commas. |
-| `options.notifySubscribers` | boolean | no | `false` | Whether the channel's subscribers are told about the new video. Off unless set, as in n8n. |
+| `options.notifySubscribers` | boolean | no | `false` | Whether the channel's subscribers are told about the new video. Off unless set. |
 | `options.endAt` | string | no | — | Playlist item: when the video stops playing in the playlist. |
 | `options.hl` | string | no | — | Channel Get Many: the language localized metadata is answered in. |
 | `options.note` | string | no | — | Playlist item: a note of up to 280 characters. |
@@ -5048,7 +5538,7 @@ Parameters:
 | `updateFields.recordingDate` | dateTime | no | — |  |
 | `updateFields.selfDeclaredMadeForKids` | boolean | no | `false` |  |
 | `updateFields.tags` | string | no | — | Keyword tags, separated by commas. |
-| `updateFields.notifySubscribers` | boolean | no | `false` | Kept for n8n's parameter shape: YouTube notifies subscribers only of an upload, so an update sends nothing for it. |
+| `updateFields.notifySubscribers` | boolean | no | `false` | YouTube tells subscribers only about an upload, so this changes nothing for an update. |
 | `updateFields.onBehalfOfContentOwner` | string | no | — |  |
 
 ## pack.telegram
@@ -5063,7 +5553,8 @@ Send messages, media and chat actions through a Telegram bot.
 | Inputs | `main` (main, Input) |
 | Outputs | `main` (main, Output) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `n8n-nodes-base.telegram` |
 | Documentation | https://core.telegram.org/bots/api |
 
 Parameters:
@@ -5093,11 +5584,17 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
-| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
-| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
-| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
+| `approvalOptions` | fixedCollection | no | — | The buttons under an approval. Without this there is one, Approve. |
+| `options` | collection | no | — |  |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the message ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button under the message that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
+| `chatApproval` | boolean | no | `false` | Kept from an imported workflow. Approving inside the chat is not supported here, and the step does not run while this is on. Off, it approves through link buttons, which anyone in the chat can press. |
 
 ## pack.telegramTool
 
@@ -5111,7 +5608,8 @@ Lets an AI Agent send Telegram messages and run the Telegram node's other operat
 | Inputs | — |
 | Outputs | `tool` (ai_tool) |
 | Credentials | `telegramApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `n8n-nodes-base.telegramTool` |
 | Documentation | https://core.telegram.org/bots/api |
 
 Parameters:
@@ -5143,11 +5641,17 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
-| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
-| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
-| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
+| `approvalOptions` | fixedCollection | no | — | The buttons under an approval. Without this there is one, Approve. |
+| `options` | collection | no | — |  |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the message ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button under the message that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
+| `chatApproval` | boolean | no | `false` | Kept from an imported workflow. Approving inside the chat is not supported here, and the step does not run while this is on. Off, it approves through link buttons, which anyone in the chat can press. |
 
 ## pack.waha
 
@@ -5161,7 +5665,8 @@ WhatsApp through a self-hosted WAHA instance.
 | Inputs | `main` (main, Input) |
 | Outputs | `main` (main, Output) |
 | Credentials | `wahaApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `@devlikeapro/n8n-nodes-waha.WAHA`, `n8n-nodes-waha.WAHA` |
 | Documentation | https://waha.devlike.pro/docs/overview/quick-start/ |
 
 Parameters below are version `202502`, the newest; earlier versions may differ.
@@ -5249,7 +5754,8 @@ Starts a workflow when a WAHA session delivers an event.
 | Inputs | — |
 | Outputs | `session.status` (main, session.status), `message` (main, message), `message.reaction` (main, message.reaction), `message.any` (main, message.any), `message.ack` (main, message.ack), `message.waiting` (main, message.waiting), `message.revoked` (main, message.revoked), `state.change` (main, state.change), `group.join` (main, group.join), `group.leave` (main, group.leave), `group.v2.join` (main, group.v2.join), `group.v2.leave` (main, group.v2.leave), `group.v2.update` (main, group.v2.update), `group.v2.participants` (main, group.v2.participants), `presence.update` (main, presence.update), `poll.vote` (main, poll.vote), `poll.vote.failed` (main, poll.vote.failed), `chat.archive` (main, chat.archive), `call.received` (main, call.received), `call.accepted` (main, call.accepted), `call.rejected` (main, call.rejected), `label.upsert` (main, label.upsert), `label.deleted` (main, label.deleted), `label.chat.added` (main, label.chat.added), `label.chat.deleted` (main, label.chat.deleted), `engine.event` (main, engine.event), `other` (main, Other) |
 | Credentials | `wahaApi` (required) |
-| n8n equivalent | — |
+| Source | pack |
+| Imports from n8n | `@devlikeapro/n8n-nodes-waha.wahaTrigger`, `n8n-nodes-waha.wahaTrigger` |
 | Documentation | https://waha.devlike.pro/docs/how-to/webhooks/ |
 
 Parameters below are version `202502`, the newest; earlier versions may differ.

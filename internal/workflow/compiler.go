@@ -23,6 +23,17 @@ type TypeCatalog interface {
 
 // NodeDefinition is the compiler-facing portion of registered node metadata.
 type NodeDefinition struct {
+	// Pauses marks a node that may park its run; see validateFastEndpoints.
+	Pauses bool
+	// Harmless reports whether running a node so configured again, or losing
+	// that it ran, changes nothing outside its run. Nil is a node that may do
+	// anything, which is what one nobody looked at is.
+	Harmless func(parameters map[string]any) bool
+	// AsksFirst marks a node that finds out only while it runs whether it is
+	// about to have an effect, and calls engine.Request.Effects before it does.
+	AsksFirst bool
+	// Answers marks a node that answers the caller while the run goes on.
+	Answers bool
 	Type    string
 	Version TypeVersion
 	Inputs  []Port
@@ -89,6 +100,12 @@ type NodeDefinition struct {
 	AcceptsCredential func(parameters map[string]any, credentialType string) bool
 	ExecutorID        string
 	Validate          ConfigValidator
+	// ValidateNew checks what a version must satisfy to be let in and what a
+	// version already in is not held to: Compile and CompileUnpinned run it
+	// after Validate, CompileAdmitted does not. It is where a refusal goes that
+	// did not exist when some active workflow was activated, and that the node
+	// can still run without.
+	ValidateNew ConfigValidator
 	// ParameterLabel names a place in a node's stored parameters the way the
 	// editor labels it — `Fields to Set → x` for the stored path
 	// `assignments`, `assignments`, 0, `value` — or "" when it cannot. The
@@ -119,6 +136,9 @@ type NodeDefinition struct {
 	// WholeBatch marks a node the runner must never split into one-item
 	// calls; see node.Definition.
 	WholeBatch bool
+	// WholeBatchFor is WholeBatch for a node that is so in some configurations
+	// only; see node.Definition.
+	WholeBatchFor func(parameters map[string]any) bool
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone; see node.Definition.
 	ErrorAsMessage bool
@@ -295,15 +315,16 @@ func Compile(document Document, catalog Catalog) (IR, error) {
 // dequeues) and the retry of a production run. It honours pinData exactly as
 // Compile does; CompileAdmittedUnpinned is its counterpart for CompileUnpinned.
 //
-// It differs from Compile in one rule only: a required parameter is missing
-// when it is absent or null, not when it is blank. That was the whole rule
-// before blank text, an empty locator or an empty list counted as missing,
-// and every version activated before then was checked by it. Holding such a
-// version to the stricter rule at run time would stop an active workflow on
-// its next webhook or schedule over a blank field on a branch that may never
-// run, with nobody at the editor to read why. A blank field the node cannot
-// run with still fails, as it always did: in the node's own validator, which
-// Compile also runs, or in the run itself.
+// It differs from Compile in two ways. It leaves out a definition's
+// ValidateNew, and a required parameter is missing when it is absent or null,
+// not when it is blank. Absent or null was the whole rule before blank text,
+// an empty locator or an empty list counted as missing, and every version
+// activated before then was checked by it. Holding such a version to the
+// stricter rule at run time would stop an active workflow on its next webhook
+// or schedule over a blank field on a branch that may never run, with nobody
+// at the editor to read why. A blank field the node cannot run with still
+// fails, as it always did: in the node's own validator, which Compile also
+// runs, or in the run itself.
 func CompileAdmitted(document Document, catalog Catalog) (IR, error) {
 	return compile(document, catalog, absentIsMissing)
 }
@@ -443,6 +464,9 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		if definition.Validate != nil {
 			invalid = definition.Validate(node)
 		}
+		if invalid == nil && rule == blankIsMissing && definition.ValidateNew != nil {
+			invalid = definition.ValidateNew(node)
+		}
 		restated := restatedRequirement(invalid, missing)
 		for _, key := range missing {
 			message := fmt.Sprintf("node %q: %s is required", node.ID, key)
@@ -570,6 +594,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 		validateExecutableTopology(ir, stranded, issues)
 		validateChatTriggerUniqueness(ir, issues)
 		validateEndpointStreamNodes(ir, issues)
+		validateFastEndpoints(ir, definitions, issues)
 		validatePortCardinality(ir, stranded, issues)
 		validateAgentToolNames(ir, stranded, issues)
 	}
@@ -629,11 +654,18 @@ func validateChatTriggerUniqueness(ir IR, issues *ValidationErrors) {
 
 func validateExecutableTopology(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	incoming := make(map[string]map[string]int, len(ir.Nodes))
+	attaches := make(map[string]bool)
+	sendsItems := make(map[string]bool)
 	for _, edge := range ir.Edges {
 		if incoming[edge.Target.NodeID] == nil {
 			incoming[edge.Target.NodeID] = make(map[string]int)
 		}
 		incoming[edge.Target.NodeID][edge.Target.Port]++
+		if edge.Kind == ConnectionMain {
+			sendsItems[edge.Source.NodeID] = true
+		} else {
+			attaches[edge.Source.NodeID] = true
+		}
 	}
 
 	roots := 0
@@ -660,6 +692,12 @@ func validateExecutableTopology(ir IR, stranded map[string]bool, issues *Validat
 		// A disabled node no root reaches never runs, so the input it would
 		// need in order to run is not a reason to refuse the workflow.
 		if stranded[node.ID] {
+			continue
+		}
+		// A node that can be a step or an attachment, such as Embeddings, is
+		// an attachment when it is wired only as one: it configures the node
+		// it is connected to and takes no items.
+		if attaches[node.ID] && !sendsItems[node.ID] && producesItems(node.Definition.Outputs) {
 			continue
 		}
 		for _, port := range node.Definition.Inputs {
@@ -1072,29 +1110,12 @@ func restatedRequirement(invalid error, missing []string) string {
 }
 
 func cloneNodeDefinition(definition NodeDefinition) NodeDefinition {
-	return NodeDefinition{
-		Type:                   definition.Type,
-		Version:                definition.Version,
-		LoopEntry:              definition.LoopEntry,
-		ReentryPoint:           definition.ReentryPoint,
-		WholeBatch:             definition.WholeBatch,
-		ErrorAsMessage:         definition.ErrorAsMessage,
-		AttachmentRoot:         definition.AttachmentRoot,
-		Inputs:                 append([]Port(nil), definition.Inputs...),
-		Outputs:                append([]Port(nil), definition.Outputs...),
-		RequiredParameters:     append([]string(nil), definition.RequiredParameters...),
-		RequiredFor:            definition.RequiredFor,
-		ParameterMissing:       definition.ParameterMissing,
-		PortsFor:               definition.PortsFor,
-		RequiredInputsFor:      definition.RequiredInputsFor,
-		RequiredCredentials:    append([]string(nil), definition.RequiredCredentials...),
-		RequiredCredentialsFor: definition.RequiredCredentialsFor,
-		CredentialTypes:        append([]string(nil), definition.CredentialTypes...),
-		AcceptsCredential:      definition.AcceptsCredential,
-		ExecutorID:             definition.ExecutorID,
-		Validate:               definition.Validate,
-		ParameterLabel:         definition.ParameterLabel,
-	}
+	definition.Inputs = append([]Port(nil), definition.Inputs...)
+	definition.Outputs = append([]Port(nil), definition.Outputs...)
+	definition.RequiredParameters = append([]string(nil), definition.RequiredParameters...)
+	definition.RequiredCredentials = append([]string(nil), definition.RequiredCredentials...)
+	definition.CredentialTypes = append([]string(nil), definition.CredentialTypes...)
+	return definition
 }
 
 // undeclaredCredentials refuses every credential a node attaches under a type

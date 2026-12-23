@@ -87,6 +87,8 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`DELETE /api/v1/credentials/{id}`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`POST /api/v1/credentials/{id}/test`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
 | [`POST /api/v1/credentials/{id}/oauth/start`](/reference/api/credentials/) | 403 “This embed session cannot manage credentials.” |
+| [`GET /api/v1/setup`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
+| [`POST /api/v1/setup/owner`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/auth/login`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`POST /api/v1/auth/logout`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/auth/me`](/reference/api/auth/) | 403 “This embed session cannot use this endpoint.” |
@@ -115,6 +117,7 @@ Every other operation is refused to every embed scope, with the sentence below. 
 | [`DELETE /api/v1/variables/{id}`](/reference/api/variables/) | 403 “This embed session cannot manage variables.” |
 | [`GET /api/v1/notifications/deliveries`](/reference/api/notifications/) | 403 “This embed session cannot read notification deliveries.” |
 | [`POST /api/v1/events`](/reference/api/host-events/) | 403 “This embed session cannot use this endpoint.” |
+| [`GET /api/v1/events/subscriptions`](/reference/api/host-events/) | 403 “This embed session cannot use this endpoint.” |
 | [`GET /api/v1/tools`](/reference/api/tools/) | 403 “This embed session cannot use the workspace's tools.” |
 | [`POST /api/v1/tools/{name}/call`](/reference/api/tools/) | 403 “This embed session cannot use the workspace's tools.” |
 | [`GET /api/v1/expression-grammar`](/reference/api/nodes/) | 403 “This embed session cannot use this endpoint.” |

@@ -99,3 +99,6 @@ internal/interop/n8n/templates/fixtures/
 
 # Paraglide/inlang local cache
 web/project.inlang/cache/
+
+# What e2e/resilience measured.
+e2e/resilience/results/

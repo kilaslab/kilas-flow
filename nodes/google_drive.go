@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -31,86 +32,19 @@ const (
 
 func googleDriveNode() node.Definition {
 	return node.Definition{
-		Type:        GoogleDriveNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Google Drive",
-		Description: "Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.",
-		Category:    "Files",
-		Group:       []node.NodeGroup{node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:folder"},
-		IconColor:   "#4285f4",
-		Subtitle:    "{{ $parameter.operation }}",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
-		Parameters: []node.PropertyDefinition{
-			{
-				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "file",
-				Options: []node.PropertyOption{
-					{Label: "File", Value: "file"},
-					{Label: "Folder", Value: "folder"},
-					{Label: "File or Folder", Value: "fileFolder"},
-					{Label: "Shared Drive", Value: "drive"},
-				},
-			},
-			{
-				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "search",
-				Options: []node.PropertyOption{
-					{Label: "Search", Value: "search"},
-					{Label: "Download", Value: "download"},
-					{Label: "Move", Value: "move"},
-					{Label: "Copy", Value: "copy"},
-					{Label: "Create", Value: "create"},
-					{Label: "Create From Text", Value: "createFromText"},
-					{Label: "Delete", Value: "delete"},
-					{Label: "Share", Value: "share"},
-					{Label: "Update", Value: "update"},
-					{Label: "Upload", Value: "upload"},
-					{Label: "Get (shared drive)", Value: "get"},
-					{Label: "List (shared drives)", Value: "list"},
-					{Label: "Delete (shared drive)", Value: "deleteDrive"},
-				},
-			},
-			{Key: "fileId", Label: "File ID", Kind: node.PropertyString},
-			{Key: "folderId", Label: "Folder ID", Kind: node.PropertyString},
-			{
-				Key: "driveId", Label: "Drive", Kind: node.PropertyString,
-				Description: "A shared drive's ID. Empty, root or My Drive work in My Drive.",
-			},
-			{
-				Key: "corpora", Label: "Corpora", Kind: node.PropertyOptions,
-				Description: "Which files a search covers. A shared drive in Drive searches that drive alone.",
-				Options: []node.PropertyOption{
-					{Label: "User", Value: "user"},
-					{Label: "Domain", Value: "domain"},
-					{Label: "Drive", Value: "drive"},
-					{Label: "All Drives", Value: "allDrives"},
-				},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "search"}},
-			},
-			{
-				Key: "searchMethod", Label: "Search Method", Kind: node.PropertyOptions,
-				Options:     []node.PropertyOption{{Label: "Query", Value: "query"}, {Label: "Name contains", Value: "name"}},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "search"}},
-			},
-			{Key: "queryString", Label: "Query", Kind: node.PropertyString},
-			{
-				Key: "filter", Label: "Filter", Kind: node.PropertyCollection,
-				Description: "driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "search"}},
-			},
-			{Key: "name", Label: "Name", Kind: node.PropertyString},
-			{Key: "content", Label: "Content", Kind: node.PropertyString},
-			{Key: "binaryPropertyName", Label: "Binary property", Kind: node.PropertyString, Default: "data"},
-			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "search"}, {Key: "operation", Equals: "list"}},
-			},
-			{
-				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: float64(driveDefaultLimit),
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "search"}, {Key: "operation", Equals: "list"}},
-			},
-		},
+		Type:           GoogleDriveNodeType,
+		Version:        workflow.V(1),
+		DisplayName:    "Google Drive",
+		Description:    "Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.",
+		Category:       "Files",
+		Group:          []node.NodeGroup{node.GroupOutput},
+		Icon:           &node.NodeIcon{Light: "builtin:folder"},
+		IconColor:      "#4285f4",
+		Subtitle:       "{{ $parameter.operation }}",
+		Inputs:         mainInput(),
+		Outputs:        mainOutput(),
+		Credentials:    []node.CredentialRequirement{{Type: GoogleDriveCredentialType, Required: true}},
+		Parameters:     googleDriveParameters(),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleDriveExecutorID,
 	}
@@ -150,9 +84,14 @@ func googleDriveTrigger() node.Definition {
 			},
 			{
 				Key: "fileToWatch", Label: "File to watch", Kind: node.PropertyString,
+				Description: "The file's ID: the long code in its link.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "triggerOn", Equals: "specificFile"}},
 			},
-			{Key: "folderToWatch", Label: "Folder to watch", Kind: node.PropertyString},
+			{
+				Key: "folderToWatch", Label: "Folder to watch", Kind: node.PropertyString,
+				Description: "The folder's ID: the long code in its link.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "triggerOn", Equals: "specificFolder"}},
+			},
 			{
 				Key: "driveToWatch", Label: "Drive to watch", Kind: node.PropertyString,
 				Description: "A shared drive's ID; empty or My Drive watches My Drive.",
@@ -160,12 +99,16 @@ func googleDriveTrigger() node.Definition {
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "fileType: a MIME type to watch, or all.",
+				Fields: []node.PropertyDefinition{
+					{Key: "fileType", Label: "File Type", Kind: node.PropertyString, Default: "all",
+						Description: "Only files of this MIME type, such as application/pdf, or all."},
+				},
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleDriveTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 	}
 }
 
@@ -204,7 +147,7 @@ func (executor *GoogleDriveExecutor) Execute(ctx context.Context, ir workflow.IR
 
 func (executor *GoogleDriveExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	operation := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["operation"], "search")))
-	resource := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["resource"], "file")))
+	resource := driveResource(ir)
 	if resource == "drive" {
 		return executor.sharedDrive(ctx, ir, item, request, operation)
 	}
@@ -267,10 +210,10 @@ func isMyDrive(id string) bool {
 // driveSharedDriveID is the shared drive the node works in: driveId, or a
 // search filter's driveId; empty for My Drive.
 func driveSharedDriveID(ir workflow.IRNode) string {
-	id := locatorValue(ir.Parameters["driveId"])
+	id := driveID(ir.Parameters["driveId"])
 	if id == "" {
 		filter, _ := ir.Parameters["filter"].(map[string]any)
-		id = locatorValue(filter["driveId"])
+		id = driveID(filter["driveId"])
 	}
 	if isMyDrive(id) {
 		return ""
@@ -331,7 +274,7 @@ func driveSearchQuery(ir workflow.IRNode, item workflow.Item) string {
 	}
 	// n8n's filter names the root (or My Drive) when the whole drive is
 	// searched, so only another folder narrows the search.
-	folder := locatorValue(filter["folderId"])
+	folder := driveID(filter["folderId"])
 	if isMyDrive(folder) {
 		folder = ""
 	}
@@ -456,7 +399,9 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store downloaded file: %w", ir.Name, err)
 	}
-	property := textValue(ir.Parameters["binaryPropertyName"], "data")
+	// n8n keeps the name of the file's field among the options.
+	options, _ := ir.Parameters["options"].(map[string]any)
+	property := textValue(ir.Parameters["binaryPropertyName"], textValue(options["binaryPropertyName"], "data"))
 	if property == "" {
 		property = "data"
 	}
@@ -479,9 +424,9 @@ func (executor *GoogleDriveExecutor) move(ctx context.Context, ir workflow.IRNod
 	if fileID == "" {
 		return nil, fmt.Errorf("node %q: fileId is required to move", ir.Name)
 	}
-	destination := locatorValue(ir.Parameters["folderId"])
+	destination := driveID(ir.Parameters["folderId"])
 	if destination == "" {
-		destination = locatorValue(item.JSON["folderId"])
+		destination = driveID(item.JSON["folderId"])
 	}
 	if strings.EqualFold(destination, "root") && driveSharedDriveID(ir) != "" {
 		destination = driveSharedDriveID(ir)
@@ -521,12 +466,12 @@ func (executor *GoogleDriveExecutor) copy(ctx context.Context, ir workflow.IRNod
 }
 
 func (executor *GoogleDriveExecutor) delete(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	fileID := driveFileID(ir, item)
-	if fileID == "" {
-		fileID = driveFolderID(ir, item)
+	fileID, err := driveTargetID(ir, item)
+	if err != nil {
+		return nil, err
 	}
 	if fileID == "" {
-		return nil, fmt.Errorf("node %q: fileId is required to delete", ir.Name)
+		return nil, fmt.Errorf("node %q: name the file or folder to delete", ir.Name)
 	}
 	if _, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodDelete, driveAPIRoot+"/files/"+url.PathEscape(fileID), driveParams(nil), nil); err != nil {
 		return nil, err
@@ -540,12 +485,14 @@ func (executor *GoogleDriveExecutor) delete(ctx context.Context, ir workflow.IRN
 func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, operation string) ([]workflow.Item, error) {
 	targetID := ""
 	if operation == "deletefolder" {
-		targetID = locatorValue(ir.Parameters["folderNoRootId"])
+		targetID = driveID(ir.Parameters["folderNoRootId"])
 		if targetID == "" {
-			targetID = locatorValue(ir.Parameters["folderId"])
+			var err error
+			if targetID, err = driveFolderTargetID(ir, item); err != nil {
+				return nil, err
+			}
 		}
-	}
-	if targetID == "" {
+	} else {
 		targetID = driveFileID(ir, item)
 	}
 	if targetID == "" || isMyDrive(targetID) {
@@ -649,20 +596,23 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 }
 
 func (executor *GoogleDriveExecutor) share(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	fileID := driveFileID(ir, item)
-	if fileID == "" {
-		fileID = driveFolderID(ir, item)
+	fileID, err := driveTargetID(ir, item)
+	if err != nil {
+		return nil, err
 	}
 	if fileID == "" {
-		return nil, fmt.Errorf("node %q: fileId is required to share", ir.Name)
+		return nil, fmt.Errorf("node %q: name the file or folder to share", ir.Name)
 	}
 	permissions, _ := ir.Parameters["permissions"].(map[string]any)
 	role := textValue(permissions["role"], textValue(ir.Parameters["role"], "reader"))
 	kind := textValue(permissions["type"], textValue(ir.Parameters["type"], "user"))
 	email := textValue(permissions["emailAddress"], textValue(ir.Parameters["emailAddress"], ""))
 	body := map[string]any{"role": role, "type": kind}
-	if email != "" {
+	if email != "" && (kind == "user" || kind == "group") {
 		body["emailAddress"] = email
+	}
+	if domain := textValue(permissions["domain"], textValue(ir.Parameters["domain"], "")); domain != "" && kind == "domain" {
+		body["domain"] = domain
 	}
 	var payload map[string]any
 	if err := executor.google.json(ctx, request, ir, GoogleDriveCredentialType, http.MethodPost, driveAPIRoot+"/files/"+url.PathEscape(fileID)+"/permissions", driveParams(nil), body, &payload); err != nil {
@@ -692,7 +642,7 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 // sharedDrive runs n8n's Shared Drive resource: create, get, list, update and
 // deleteDrive, on Drive's drives collection.
 func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, operation string) ([]workflow.Item, error) {
-	driveID := locatorValue(ir.Parameters["driveId"])
+	driveID := driveID(ir.Parameters["driveId"])
 	needsID := func() error {
 		if isMyDrive(driveID) {
 			return fmt.Errorf("node %q: driveId (a shared drive's ID) is required", ir.Name)
@@ -769,21 +719,83 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
 }
 
+// driveLinkID finds the id in a link to a file or a folder: /file/d/<id>/view,
+// /document/d/<id>/edit, /drive/folders/<id>, or an older one with ?id=<id>.
+var driveLinkID = regexp.MustCompile(`(?:/d/|/folders/|[?&]id=)([A-Za-z0-9_-]+)`)
+
+// driveID reads a file's, a folder's or a shared drive's id from a locator. n8n
+// takes a link there too, in its By URL mode, and the link can come from the data,
+// as webViewLink of a listed file does.
+func driveID(raw any) string {
+	value := locatorValue(raw)
+	link, err := url.Parse(value)
+	if err != nil || (link.Scheme != "https" && link.Scheme != "http") {
+		return value
+	}
+	if host := strings.ToLower(link.Hostname()); host != "drive.google.com" && host != "docs.google.com" {
+		return value
+	}
+	if found := driveLinkID.FindStringSubmatch(value); found != nil {
+		return found[1]
+	}
+	return value
+}
+
 func driveFileID(ir workflow.IRNode, item workflow.Item) string {
-	if id := locatorValue(ir.Parameters["fileId"]); id != "" {
+	if id := driveID(ir.Parameters["fileId"]); id != "" {
 		return id
 	}
-	return locatorValue(item.JSON["id"])
+	return driveID(item.JSON["id"])
+}
+
+// driveTargetID is what Share and Delete act on: for a folder the Folder ID,
+// for anything else the File ID, and the incoming item's id when that one is
+// empty. The other field is off the form and may hold what it did for another
+// operation, and Delete skips the trash, so it is not a stand-in.
+//
+// A file step that names no file, on an item without an id, still takes the
+// folder: 0.1.0 did, and nothing else is named that it could be instead.
+func driveTargetID(ir workflow.IRNode, item workflow.Item) (string, error) {
+	if driveResource(ir) == "folder" {
+		return driveFolderTargetID(ir, item)
+	}
+	if id := driveFileID(ir, item); id != "" {
+		return id, nil
+	}
+	return driveFolderID(ir, item), nil
+}
+
+// driveFolderTargetID is the folder a step deletes or shares. A step saved by
+// 0.1.0 may name it in File ID, which its form had for folders too and the
+// form no longer shows. That value may as well be a file from before the step
+// was about a folder, so the step says what to do rather than pick one.
+func driveFolderTargetID(ir workflow.IRNode, item workflow.Item) (string, error) {
+	if id := driveID(ir.Parameters["folderId"]); id != "" {
+		return id, nil
+	}
+	incoming := driveID(item.JSON["id"])
+	if stored := driveID(ir.Parameters["fileId"]); stored != "" && stored != incoming {
+		return "", fmt.Errorf("node %q: Folder ID is empty, and this step also holds the File ID %q. Nothing was changed. Put the folder's ID in Folder ID, or {{ $json.id }} for the incoming item's", ir.Name, stored)
+	}
+	if incoming != "" {
+		return incoming, nil
+	}
+	return driveFolderID(ir, item), nil
+}
+
+// driveResource is what kind of thing a step is about, in lower case.
+func driveResource(ir workflow.IRNode) string {
+	return strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["resource"], "file")))
 }
 
 func driveFolderID(ir workflow.IRNode, item workflow.Item) string {
-	if id := locatorValue(ir.Parameters["folderId"]); id != "" {
+	if id := driveID(ir.Parameters["folderId"]); id != "" {
 		return id
 	}
-	if id := locatorValue(ir.Parameters["folderToWatch"]); id != "" {
+	if id := driveID(ir.Parameters["folderToWatch"]); id != "" {
 		return id
 	}
-	return locatorValue(item.JSON["folderId"])
+	return driveID(item.JSON["folderId"])
 }
 
 // driveParentID is where a new or copied file goes: the folder, and in a
@@ -838,15 +850,15 @@ func driveTriggerWatchOf(parameters map[string]any) driveTriggerWatch {
 	watch := driveTriggerWatch{
 		event:     strings.ToLower(strings.TrimSpace(textValue(parameters["event"], "fileUpdated"))),
 		triggerOn: strings.ToLower(strings.TrimSpace(textValue(parameters["triggerOn"], ""))),
-		file:      locatorValue(parameters["fileToWatch"]),
-		folder:    locatorValue(parameters["folderToWatch"]),
+		file:      driveID(parameters["fileToWatch"]),
+		folder:    driveID(parameters["folderToWatch"]),
 	}
 	if watch.folder == "" {
-		watch.folder = locatorValue(parameters["folderId"])
+		watch.folder = driveID(parameters["folderId"])
 	}
-	if drive := locatorValue(parameters["driveToWatch"]); !isMyDrive(drive) {
+	if drive := driveID(parameters["driveToWatch"]); !isMyDrive(drive) {
 		watch.sharedDrive = drive
-	} else if drive := locatorValue(parameters["driveId"]); !isMyDrive(drive) {
+	} else if drive := driveID(parameters["driveId"]); !isMyDrive(drive) {
 		watch.sharedDrive = drive
 	}
 	if watch.triggerOn == "" {
@@ -883,6 +895,9 @@ func driveTimeAfter(stamp, cursor string) bool {
 func (watch driveTriggerWatch) createdEvent() bool {
 	return watch.event == "filecreated" || watch.event == "foldercreated"
 }
+
+// drivePollBatch caps how many files one tick reads.
+const drivePollBatch = 50
 
 func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
 	ir := irFromNode(claim.Node)
@@ -945,7 +960,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 	params.Set("q", strings.Join(clauses, " and "))
 	params.Set("fields", "files(id,name,mimeType,parents,driveId,modifiedTime,createdTime,size,webViewLink)")
 	params.Set("orderBy", timeField)
-	params.Set("pageSize", "50")
+	params.Set("pageSize", strconv.Itoa(drivePollBatch))
 	driveParams(params)
 	params.Set("includeItemsFromAllDrives", "true")
 	if watch.sharedDrive != "" {
@@ -971,6 +986,10 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			latest = stamp
 		}
 		items = append(items, workflow.Item{JSON: file})
+	}
+	if len(payload.Files) == drivePollBatch {
+		// The oldest changes come first, so the rest lie past this cursor.
+		claim.LeaveBacklog()
 	}
 	cursor.ModifiedTime = latest
 	encoded, _ := json.Marshal(cursor)

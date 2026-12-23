@@ -39,6 +39,7 @@ import type {
 	EndpointRequestListResource,
 	EndpointStatsListResource,
 	EvalExpressionResource,
+	EventSubscriptionsResource,
 	ExecutionDocumentResource,
 	ExecutionListResource,
 	ExecutionRequestResource,
@@ -76,6 +77,9 @@ import type {
 	PreviewScheduleParams,
 	PrincipalResource,
 	PublishEventResult,
+	ToolCallResource,
+	ToolListResource,
+	ToolResource,
 	ReadyOutputBody,
 	RowCountOutputBody,
 	RowListOutputBody,
@@ -220,6 +224,14 @@ export interface EmbedSessionRequest {
 	 * it, so confine it as you confine the editor sessions you mint.
 	 */
 	allow?: EmbedAllowSet;
+	/**
+	 * Make every run this session queues, retries included, a test run. Node
+	 * pack requests of such a run carry `X-KilasFlow-Execution-Test: true`, so
+	 * your API can leave real customers alone, and the editor shows test mode
+	 * on with no way to turn it off. The server holds the session to it.
+	 * Workflow sessions only; runs that triggers start are not affected.
+	 */
+	testRuns?: boolean;
 }
 
 /** One kind of an embed session's `allow` set: ids, or the whole tenant. */
@@ -621,6 +633,18 @@ export interface RunWorkflowDraftOptions {
 	signal?: AbortSignal;
 }
 
+/** One call of a tool a workflow publishes. */
+export interface ToolCall {
+	/** What the model filled in, checked against the tool's `inputSchema`. */
+	input?: Record<string, unknown>;
+	/**
+	 * What your backend knows about the call and the model did not choose, such
+	 * as the customer it is talking to. The workflow reads it apart from the
+	 * input.
+	 */
+	context?: Record<string, unknown>;
+}
+
 /**
  * One host event to publish: the recommended host → workflow path. Every
  * active workflow whose event trigger lists the event's type runs, from its
@@ -990,6 +1014,50 @@ export class KilasFlowClient {
 		if (event.payload !== undefined) body.payload = event.payload;
 		if (event.occurredAt !== undefined) body.occurredAt = event.occurredAt;
 		return this.#transport.request('POST', '/events', { body, signal, headers });
+	}
+
+	/**
+	 * Lists the event types at least one active workflow of the tenant listens
+	 * for. A host that raises many events, or whose events carry its customers'
+	 * data, can keep the list for a short while and publish only what is on it.
+	 */
+	async listEventSubscriptions(signal?: AbortSignal): Promise<string[]> {
+		const listed: EventSubscriptionsResource = await this.#transport.request('GET', '/events/subscriptions', { signal });
+		return listed.types ?? [];
+	}
+
+	// --- Tools ---------------------------------------------------------------
+
+	/**
+	 * Lists the tools the tenant's active workflows publish with a Tool
+	 * Trigger. `name`, `description` and `inputSchema` are what a model API
+	 * takes as a tool definition.
+	 */
+	async listTools(signal?: AbortSignal): Promise<ToolResource[]> {
+		const listed: ToolListResource = await this.#transport.request('GET', '/tools', { signal });
+		return listed.tools ?? [];
+	}
+
+	/**
+	 * Calls a tool and waits for its answer: `succeeded` with the `result`,
+	 * `failed`, or `running` when the workflow has not answered within 25
+	 * seconds. Input that does not match the tool's schema is
+	 * refused with 422, one error per field, and runs nothing.
+	 *
+	 * The call is retryable: pass the model's own tool-call id as the
+	 * idempotency key, and a retry after a timeout never runs the workflow
+	 * twice. Repeating a `running` call with its key waits for its answer.
+	 */
+	async callTool(
+		name: string,
+		call: ToolCall = {},
+		options?: AbortSignal | IdempotentWriteOptions
+	): Promise<ToolCallResource> {
+		const { signal, headers } = idempotentWrite(options, 'callTool');
+		const body: Record<string, unknown> = {};
+		if (call.input !== undefined) body.input = call.input;
+		if (call.context !== undefined) body.context = call.context;
+		return this.#transport.request('POST', `/tools/${encodeURIComponent(name)}/call`, { body, signal, headers });
 	}
 
 	// --- Executions ----------------------------------------------------------

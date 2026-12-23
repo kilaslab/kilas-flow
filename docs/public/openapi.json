@@ -159,11 +159,12 @@
             "type": "integer"
           },
           "purpose": {
-            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.",
+            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.",
             "enum": [
               "step",
               "answer",
-              "repair"
+              "repair",
+              "summary"
             ],
             "type": "string"
           },
@@ -182,6 +183,7 @@
           "status": {
             "enum": [
               "running",
+              "waiting",
               "completed",
               "failed"
             ],
@@ -412,6 +414,50 @@
         ],
         "type": "object"
       },
+      "AIModelFailedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
       "AIModelStartedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -544,7 +590,95 @@
         ],
         "type": "object"
       },
+      "AIToolProgressEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
       "AIToolStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AIToolWaitingEvent": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -1267,6 +1401,48 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "CreateOwnerInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/CreateOwnerInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The one-time code from the server's log, where GET /setup says it is required",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "email": {
+            "description": "The address to sign in with. On a server that has accounts already it may be one of theirs, with its password",
+            "maxLength": 255,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owner's name, as the dashboard shows it",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "password": {
+            "description": "At least 8 characters. Hashed with PBKDF2 before it reaches the database",
+            "maxLength": 1024,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
         ],
         "type": "object"
       },
@@ -2470,6 +2646,10 @@
               "null"
             ]
           },
+          "testRuns": {
+            "description": "Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected.",
+            "type": "boolean"
+          },
           "ttlSeconds": {
             "description": "Session lifetime; capped by the server",
             "format": "int64",
@@ -2526,6 +2706,9 @@
               "array",
               "null"
             ]
+          },
+          "testRuns": {
+            "type": "boolean"
           },
           "token": {
             "type": "string"
@@ -3140,6 +3323,31 @@
         ],
         "type": "object"
       },
+      "EventSubscriptionsResource": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/EventSubscriptionsResource.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "types": {
+            "description": "The event types with at least one listening workflow, each once, in alphabetical order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "types"
+        ],
+        "type": "object"
+      },
       "ExecutionCancelledEvent": {
         "additionalProperties": false,
         "properties": {
@@ -3465,7 +3673,7 @@
             "type": "string"
           },
           "actorId": {
-            "description": "Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution.",
             "type": "string"
           },
           "actorKeyId": {
@@ -3473,16 +3681,17 @@
             "type": "string"
           },
           "actorKind": {
-            "description": "Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.",
             "enum": [
               "user",
               "key",
-              "embed"
+              "embed",
+              "workflow"
             ],
             "type": "string"
           },
           "actorLabel": {
-            "description": "Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution.",
             "type": "string"
           },
           "approvalUrl": {
@@ -3578,6 +3787,10 @@
             "description": "The question a Respond to Chat node asked, for a run waiting on the chat's reply only",
             "type": "string"
           },
+          "waitingQuestion": {
+            "description": "What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens",
+            "type": "string"
+          },
           "workflowId": {
             "type": "string"
           },
@@ -3644,7 +3857,7 @@
         "additionalProperties": false,
         "properties": {
           "actorId": {
-            "description": "Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution.",
             "type": "string"
           },
           "actorKeyId": {
@@ -3652,16 +3865,17 @@
             "type": "string"
           },
           "actorKind": {
-            "description": "Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.",
             "enum": [
               "user",
               "key",
-              "embed"
+              "embed",
+              "workflow"
             ],
             "type": "string"
           },
           "actorLabel": {
-            "description": "Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution.",
+            "description": "Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution.",
             "type": "string"
           },
           "customData": {
@@ -4003,7 +4217,7 @@
             "type": "string"
           },
           "authEnabled": {
-            "description": "Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled",
+            "description": "Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created",
             "examples": [
               true
             ],
@@ -5049,6 +5263,9 @@
       "OptionsLoader": {
         "additionalProperties": false,
         "properties": {
+          "baseUrlCredentialField": {
+            "type": "string"
+          },
           "baseUrlParameter": {
             "type": "string"
           },
@@ -5494,6 +5711,7 @@
               "null"
             ]
           },
+          "initial": {},
           "key": {
             "type": "string"
           },
@@ -5620,6 +5838,15 @@
           },
           "value": {
             "type": "string"
+          },
+          "visibleWhen": {
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5914,6 +6141,9 @@
       "ResourceMapperDeclaration": {
         "additionalProperties": false,
         "properties": {
+          "matchesLoosely": {
+            "type": "boolean"
+          },
           "matchingColumnsRequired": {
             "type": "boolean"
           },
@@ -6324,6 +6554,43 @@
         },
         "required": [
           "metadata"
+        ],
+        "type": "object"
+      },
+      "SetupOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SetupOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "codeRequired": {
+            "description": "Whether creating the owner takes the one-time code from the server's log. Not in the first hour of a new server that only this computer can reach",
+            "type": "boolean"
+          },
+          "container": {
+            "description": "Whether the server knows that it runs in a container whose port is published, so its log is the container's",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up",
+            "enum": [
+              "new",
+              "open",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "codeRequired",
+          "container"
         ],
         "type": "object"
       },
@@ -8074,7 +8341,7 @@
         "type": "http"
       },
       "session": {
-        "description": "Browser session cookie issued by POST /api/v1/auth/login. Anything that can hold a cookie can use it.",
+        "description": "Browser session cookie issued by POST /api/v1/auth/login. Anything that can hold a cookie can use it. A sign-in over plain HTTP gets it as kilasflow_session.",
         "in": "cookie",
         "name": "__Host-kilasflow_session",
         "type": "apiKey"
@@ -11018,6 +11285,38 @@
         ]
       }
     },
+    "/api/v1/events/subscriptions": {
+      "get": {
+        "description": "Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.",
+        "operationId": "list-event-subscriptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventSubscriptionsResource"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "List the event types workflows listen for",
+        "tags": [
+          "Events"
+        ]
+      }
+    },
     "/api/v1/executions": {
       "get": {
         "description": "Returns one page of execution history, newest first.",
@@ -11675,6 +11974,39 @@
                       {
                         "properties": {
                           "data": {
+                            "$ref": "#/components/schemas/AIModelFailedEvent"
+                          },
+                          "event": {
+                            "const": "ai.model.failed",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.model.failed",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
                             "$ref": "#/components/schemas/AIModelStartedEvent"
                           },
                           "event": {
@@ -11774,6 +12106,39 @@
                       {
                         "properties": {
                           "data": {
+                            "$ref": "#/components/schemas/AIToolProgressEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.progress",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.progress",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
                             "$ref": "#/components/schemas/AIToolStartedEvent"
                           },
                           "event": {
@@ -11802,6 +12167,39 @@
                           "event"
                         ],
                         "title": "Event ai.tool.started",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AIToolWaitingEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.waiting",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.waiting",
                         "type": "object"
                       },
                       {
@@ -13085,6 +13483,96 @@
         "summary": "Update a schedule",
         "tags": [
           "Schedules"
+        ]
+      }
+    },
+    "/api/v1/setup": {
+      "get": {
+        "description": "Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.",
+        "operationId": "get-setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Say whether this server still needs an owner",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/setup/owner": {
+      "post": {
+        "description": "Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.",
+        "operationId": "create-owner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOwnerInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrincipalResource"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Create the owner account",
+        "tags": [
+          "Auth"
         ]
       }
     },
@@ -15263,7 +15751,7 @@
     },
     "/api/v1/workflows/{id}/versions/{versionId}/publish": {
       "post": {
-        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
+        "description": "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.",
         "operationId": "publish-workflow-version",
         "parameters": [
           {
@@ -15460,5 +15948,13 @@
         ]
       }
     }
-  }
+  },
+  "security": [
+    {
+      "apiKey": []
+    },
+    {
+      "session": []
+    }
+  ]
 }

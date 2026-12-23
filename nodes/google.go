@@ -217,7 +217,7 @@ func (google *GoogleClient) doAs(ctx context.Context, request engine.Request, ir
 		return nil, nil, fmt.Errorf("node %q: read google response: %w", ir.Name, err)
 	}
 	if truncated {
-		return nil, response, fmt.Errorf("node %q: google response exceeds the configured size limit", ir.Name)
+		return nil, response, fmt.Errorf("node %q: %w", ir.Name, google.policy.TooLarge("Google's answer"))
 	}
 	if response.StatusCode >= 400 {
 		return contents, response, fmt.Errorf("node %q: google api status %d: %s", ir.Name, response.StatusCode, strings.TrimSpace(string(contents)))

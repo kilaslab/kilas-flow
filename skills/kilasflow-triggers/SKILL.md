@@ -5,12 +5,17 @@ kilasflow_skills_version: 1
 kilasflow_commands:
   - kilasflow run
   - kilasflow event publish
+  - kilasflow event subscriptions
+  - kilasflow tool list
+  - kilasflow tool call
   - kilasflow schedule list
   - kilasflow schedule preview
   - kilasflow schedule create
   - kilasflow schedule update
   - kilasflow schedule delete
   - kilasflow workflow webhooks
+  - kilasflow endpoint list
+  - kilasflow endpoint requests
   - kilasflow workflow activate
   - kilasflow workflow deactivate
   - kilasflow workflow get
@@ -21,6 +26,7 @@ kilasflow_commands:
 kilasflow_operations:
   - run-workflow
   - publish-event
+  - list-event-subscriptions
   - list-schedules
   - preview-schedule
   - create-schedule
@@ -31,12 +37,15 @@ kilasflow_operations:
   - list-executions
   - get-execution
   - list-workflow-webhooks
+  - list-endpoints
+  - list-endpoint-requests
   - activate-workflow
   - deactivate-workflow
 kilasflow_nodes:
   - kilasflow.manual
   - kilasflow.chatTrigger
   - kilasflow.webhook
+  - kilasflow.apiEndpoint
   - kilasflow.formTrigger
   - kilasflow.schedule
   - kilasflow.executeWorkflowTrigger
@@ -61,11 +70,13 @@ kilasflow_not_shipped: []
   - `kilasflow.manual` — the editor or a manual run; the root a bare `kilasflow run` starts from.
   - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Made public (`public: true`) and active, it also answers visitors at the workflow's own `/webhook/<route>/chat`, as a hosted page or for a chat widget.
   - `kilasflow.webhook` — an inbound HTTP request on one of the methods the node declares (`httpMethod`, or `multipleMethods` with `httpMethods`).
+  - `kilasflow.apiEndpoint`: a request to an address you design, such as `GET /v1/orders/:id`, served under `/endpoints/<handle>/`. It is the one for an HTTP API of the tenant's own: it checks the request against a JSON Schema, answers 405 for a wrong method, and can ask for an endpoint key, a JWT or an HMAC signature. End its branch with `kilasflow.respondToWebhook`. `kilasflow endpoint list` (`list-endpoints`) prints every active one with its address, `kilasflow endpoint requests` (`list-endpoint-requests`) what was asked and answered (docs: concepts/api-endpoints).
   - `kilasflow.formTrigger` — a hosted page at the workflow's own URL that is a GET, plus the POST its submission is.
   - `kilasflow.schedule` — cron, from the node's Trigger Rules intervals or the legacy `cron` parameter.
   - `kilasflow.executeWorkflowTrigger` — where a workflow called by `kilasflow.executeWorkflow` begins.
 - A trigger binds an endpoint only when it is enabled and resolves a non-empty path: extraction skips a disabled node, so switching one off is how a document stops serving a URL without deactivating the whole workflow.
-- The kind is recorded on the run: `manual`, `webhook`, `schedule` or `subworkflow`. A sub-workflow call, including an error workflow, is `subworkflow` and carries `parentExecutionId`.
+  - `kilasflow.toolTrigger` — a call from the AI agent of the product KilasFlow is embedded in. The node declares a tool `name`, a `description` that says when to use it, and typed `inputs`; the workflow reads `$json.input.<name>` (what the agent filled in, already checked) and `$json.context` (what the product itself says about the call). Its answer is the body of the first Respond to Webhook node; without one the call succeeds with no result. An active workflow's tools are listed by `kilasflow tool list` (`list-tools`) and run by `kilasflow tool call <name> --input '<json>'` (`call-tool`).
+- The kind is recorded on the run: `manual`, `webhook`, `schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`. A sub-workflow call, including an error workflow, is `subworkflow` and carries `parentExecutionId`.
 - Check the state before believing anything: `kilasflow workflow get <workflowId>` (`get-workflow`) reports `active`, `latestVersion` and `activeVersion`. An inactive workflow has no endpoint and no schedule row, and every delivery to it is a 404.
 - Start one yourself with `kilasflow run <workflowId>` (`run-workflow`): `--input` or `--input-file` for the item, `--trigger <nodeId>` to start from one trigger only, `--wait` to follow it and exit non-zero on a failed run (`--poll` sets the read-back interval; the global `--timeout` is the wait deadline, five minutes when you name none). A workflow that declares several triggers otherwise fires all of them with the same item.
 - A trigger node it cannot start from is refused, not ignored: the answer is 422 with the node named, and `/triggerNodeId` as the path — a disabled node, a node this workflow does not have, or a node something feeds into.
@@ -74,7 +85,7 @@ kilasflow_not_shipped: []
 - A schedule beside the workflow's own trigger is a guarded write: `kilasflow schedule create <workflowId> --cron "…" --yes` (`create-schedule`, `--node <nodeId>` to start from one trigger, `--active false` to store it paused), `kilasflow schedule update <scheduleId> --cron "…"` or `--active false --yes` (`update-schedule`; what you leave out stays as it is) and `kilasflow schedule delete <scheduleId> --yes` (`delete-schedule`). They need the user's explicit instruction. The rows a Schedule Trigger node owns are created and removed by activation, so change those in the document.
 - Read an address before anything is active: `kilasflow workflow webhooks <workflowId>` (`list-workflow-webhooks`) mints the route on first read and answers the same one ever after, so it can be handed to a sender first.
 - Make a manual run you may repeat safe with `--idempotency-key <key>` on `kilasflow run`: the same key with the same request answers with the first run. A webhook delivery is deduplicated separately, by the sender's delivery id.
-- Start every workflow that listens for something that happened in your own system with one call: `kilasflow event publish <type> --payload '<json>'` (`publish-event`) runs the active revision of each workflow whose event trigger lists the type, and answers which ran. Add `--idempotency-key <key>` or `--event-id <id>` so a retry starts nothing twice.
+- Start every workflow that listens for something that happened in your own system with one call: `kilasflow event publish <type> --payload '<json>'` (`publish-event`) runs the active revision of each workflow whose event trigger lists the type, and answers which ran. Add `--idempotency-key <key>` or `--event-id <id>` so a retry starts nothing twice. `kilasflow event subscriptions` (`list-event-subscriptions`) lists the types some active workflow listens for.
 - The publish trail is a read: `kilasflow workflow publish-events <workflowId>` (`list-workflow-publish-events`) records `published`, `unpublished` and `restored` with the actor and the reason. Activation writes one; deactivation writes the version that stopped serving.
 - Confirm a delivery became a run with `kilasflow exec list --workflow <workflowId> --trigger webhook` (`list-executions`, `--status` is repeatable) and read the record with `kilasflow exec get <executionId>` (`get-execution`).
 - Turning a workflow on is a guarded verb: `kilasflow workflow activate <workflowId> --yes` (`activate-workflow`) publishes the endpoint and exits 3 with `confirmation_required` without `--yes`, which is passed only on the user's explicit instruction. `kilasflow workflow deactivate <workflowId> --yes` (`deactivate-workflow`, idempotent, retains the pinned revision) turns it off. Activation's answer carries `notices[]`, one per trigger that still needs you to paste a URL somewhere.
@@ -106,6 +117,11 @@ a workflow did not start
 |     -> 401: this trigger's own check refused the delivery
 |        500: its credential cannot verify anything — the endpoint's fault, not the caller's
 |        413: the body was larger than webhook.max_body_bytes (1 MiB by default)
+|
++-- the caller got 429
+|     -> Retry-After says when to try again; nothing ran
+|        code rate_limited: the tenant is past its webhook deliveries per minute
+|        otherwise: it already has execution.max_queued_per_tenant runs waiting
 |
 +-- the caller got 200 with "Workflow was started" and no run exists
 |     -> kilasflow exec list --workflow <workflowId> --trigger webhook

@@ -125,7 +125,7 @@ test('the embed quickstart works as written: a workflow is saved and run in the 
 		await frame.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(activity.filter({ hasText: 'editor: workflow-saved' })).toHaveCount(1);
 
-		await frame.getByRole('button', { name: 'Execute', exact: true }).click();
+		await frame.getByRole('button', { name: 'Execute workflow', exact: true }).click();
 		// A webhook trigger asks for the request to run with (FEAT-bfrkyk); the
 		// page says to keep the sample it offers.
 		await frame.getByTestId('sample-input-run').click();
@@ -241,8 +241,10 @@ test('the embed quickstart works as written: a workflow is saved and run in the 
 			await expect(stat(leftover)).rejects.toThrow(/ENOENT/);
 		}
 
-		// Every command block on the page was run above.
-		expect(doc.unused()).toEqual([]);
+		// Every command block on the page was run above, but for the Docker way
+		// to start the server: scripts/smoke-quickstart-docker.mjs runs that one,
+		// in the CI job that has the image.
+		expect(doc.unused()).toEqual(['server-docker']);
 	} finally {
 		if (testInfo.status !== testInfo.expectedStatus) {
 			await testInfo.attach('kilasflow-output', { body: server?.output() ?? '', contentType: 'text/plain' });

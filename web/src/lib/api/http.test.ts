@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
+import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, holdPage, message, ServerUnreachableError, setEmbedToken, setEmbedUnauthorizedListener, setSignedOutListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -134,6 +134,41 @@ describe('apiFetch', () => {
 	});
 });
 
+describe('a session that ended', () => {
+	const assign = vi.fn();
+	const listener = vi.fn();
+	beforeEach(() => {
+		vi.stubGlobal('window', { location: { pathname: '/app/workflows/wf-1', search: '', assign } });
+		fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }));
+		setSignedOutListener(listener);
+	});
+	afterEach(() => {
+		setSignedOutListener(null);
+		vi.stubGlobal('window', undefined);
+		assign.mockReset();
+		listener.mockReset();
+	});
+	const refused = (url: string, options = {}) => expect(apiFetch(url, options)).rejects.toMatchObject({ status: 401 });
+
+	it('sends a page with nothing to lose to the sign-in page', async () => {
+		await refused('/api/v1/workflows');
+		expect(assign).toHaveBeenCalledWith('/login?next=%2Fapp%2Fworkflows%2Fwf-1');
+		expect(listener).not.toHaveBeenCalled();
+	});
+
+	it('keeps a page whose save was refused, or that holds unsaved edits', async () => {
+		await refused('/api/v1/workflows/wf-1', { method: 'PUT', body: {} });
+		const letGo = holdPage();
+		await refused('/api/v1/workflows/wf-1');
+		expect(listener).toHaveBeenCalledTimes(2);
+		expect(assign).not.toHaveBeenCalled();
+		letGo();
+		letGo();
+		await refused('/api/v1/workflows/wf-1');
+		expect(assign).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('wording a failed request for a user', () => {
 	// The status used to lead the sentence ("422 — …"). In front of a message
 	// about a form field it told the person filling the form in nothing they
@@ -167,6 +202,32 @@ describe('wording a failed request for a user', () => {
 			expect(message(thrown)).toBe('The request could not be completed.');
 		}
 	);
+});
+
+describe('a request nobody answered', () => {
+	it.each([
+		['apiFetch', () => apiFetch('/api/v1/workflows')],
+		['apiDownload', () => apiDownload('/api/v1/datastores/ds_1/export')]
+	])('%s says so in words, whatever the browser called it', async (_name, request) => {
+		fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+		const error = await request().catch((reason: unknown) => reason);
+		expect(error).toBeInstanceOf(ServerUnreachableError);
+		expect(message(error)).toBe('The server could not be reached. Check your connection and try again.');
+		expect(errorStatus(error)).toBeNull();
+	});
+
+	it('leaves an abort what it is, because callers ignore it', async () => {
+		const aborted = new DOMException('The operation was aborted.', 'AbortError');
+		fetchMock.mockRejectedValue(aborted);
+		await expect(apiFetch('/api/v1/workflows')).rejects.toBe(aborted);
+	});
+
+	it("keeps a mistake in the app's own code for the console", () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(message(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe('The request could not be completed.');
+		expect(logged).toHaveBeenCalled();
+		logged.mockRestore();
+	});
 });
 
 describe('the status of a failed request', () => {

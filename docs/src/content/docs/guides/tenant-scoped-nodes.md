@@ -15,9 +15,8 @@ tenant was never given.
 ## Declaring it in a manifest
 
 A pack declares who may see it with the `visibleTo` manifest field, an array of
-tenant IDs. The relevant fields of `pack.json` look like this (the full field
-list is in the [node pack reference](/reference/node-packs/); `parameters` and
-`generator` are required there and left out here):
+tenant IDs. In `pack.json` it looks like this (the full field list is in the
+[node pack reference](/reference/node-packs/)):
 
 ```json
 {
@@ -27,7 +26,9 @@ list is in the [node pack reference](/reference/node-packs/); `parameters` and
   "category": "Acme",
   "visibleTo": ["acme"],
   "requestDefaults": { "baseURL": "https://api.acme.example" },
-  "resources": []
+  "resources": [
+    { "name": "contact", "operations": [{ "name": "list", "method": "GET", "url": "/contacts" }] }
+  ]
 }
 ```
 
@@ -83,9 +84,9 @@ reference](/operate/configuration-reference/).
 ## Where tenant IDs come from
 
 A tenant ID is the ID of a tenant row. An operator creates one with
-`POST /api/v1/tenants`, and the response's `id` is what a grant names. With
-authentication off, which is the default, the deployment has a single tenant
-named `default` and every caller resolves to it.
+`POST /api/v1/tenants`, and the response's `id` is what a grant names. The owner
+of a new server is in the tenant `default`, and on a server that asks nobody to
+sign in every caller resolves to it.
 
 ## What a tenant sees
 
@@ -262,16 +263,18 @@ that failed open would be switched off by a settings outage.
   with the same privileges; the scope only decides who may use it. Isolation is
   the tenant's storage boundary, not this.
 - **Credential types are deployment-wide.** `GET /credential-types` is not
-  scoped to a tenant. A pack names credential types that exist; it does not carry
-  one.
+  scoped to a tenant. A credential type that a scoped pack
+  [declares](/guides/build-nodes-for-your-api/#declaring-your-own-credential-type)
+  is listed for every tenant, so keep a customer's name out of it if the others
+  should not see it.
 - **No runtime install and no per-tenant pack upload.** Packs are placed on disk
   or compiled in the binary, and the registry is read-only once serving begins.
 
 ## Verification recipe
 
 Scope an installed pack to a tenant other than the caller's and confirm the
-catalogue and a run both refuse it. With a scratch install (auth off), the caller
-resolves to `default`:
+catalogue and a run both refuse it. On a scratch install started with
+`KILASFLOW_AUTH_ENABLED=false`, the caller resolves to `default`:
 
 ```sh
 # Baseline: the type is visible to the default tenant.

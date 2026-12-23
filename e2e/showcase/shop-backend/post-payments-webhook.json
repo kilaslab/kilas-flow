@@ -1,0 +1,96 @@
+{
+	"schemaVersion": 1,
+	"name": "POST /payments/webhook",
+	"nodes": [
+		{
+			"id": "n1",
+			"name": "Request",
+			"type": "kilasflow.apiEndpoint",
+			"typeVersion": 1,
+			"position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"method": "POST",
+				"version": "v1",
+				"path": "/payments/webhook",
+				"summary": "Payment provider's callback",
+				"responseMode": "responseNode",
+				"authentication": "hmacAuth",
+				"options": {
+					"bodySchema": "{\"type\": \"object\", \"required\": [\"id\", \"orderId\", \"amount\"], \"properties\": {\"id\": {\"type\": \"string\"}, \"orderId\": {\"type\": \"integer\"}, \"amount\": {\"type\": \"integer\"}}}"
+				}
+			},
+			"credentials": {
+				"hmacAuth": "hmacAuth"
+			}
+		},
+		{
+			"id": "n2",
+			"name": "Record payment once",
+			"type": "kilasflow.postgres",
+			"typeVersion": 2,
+			"position": {
+				"x": 300,
+				"y": 0
+			},
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "WITH seen AS (INSERT INTO payments (provider_event_id, order_id, amount) SELECT $1, o.id, $3::bigint FROM orders o WHERE o.id = $2::bigint AND o.total = $3::bigint ON CONFLICT DO NOTHING RETURNING order_id)\n, paid AS (UPDATE orders SET status = 'paid' WHERE id = (SELECT order_id FROM seen) AND status = 'pending' RETURNING id) SELECT (SELECT count(*) FROM seen)::int AS recorded, (SELECT count(*) FROM paid)::int AS paid",
+				"queryParameters": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify([$json.body.id, $json.body.orderId, $json.body.amount]) }}"
+				}
+			},
+			"credentials": {
+				"postgres": "postgres"
+			}
+		},
+		{
+			"id": "n3",
+			"name": "Respond",
+			"type": "kilasflow.respondToWebhook",
+			"typeVersion": 1,
+			"position": {
+				"x": 600,
+				"y": 0
+			},
+			"parameters": {
+				"respondWith": "json",
+				"responseCode": 200,
+				"responseBodyJSON": {
+					"mode": "expression",
+					"value": "{{ JSON.stringify($json) }}"
+				}
+			}
+		}
+	],
+	"connections": [
+		{
+			"id": "c1",
+			"kind": "main",
+			"source": {
+				"nodeId": "n1",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n2",
+				"port": "main"
+			}
+		},
+		{
+			"id": "c2",
+			"kind": "main",
+			"source": {
+				"nodeId": "n2",
+				"port": "main"
+			},
+			"target": {
+				"nodeId": "n3",
+				"port": "main"
+			}
+		}
+	],
+	"settings": {}
+}

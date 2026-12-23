@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -16,12 +17,14 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/pgpayload"
 )
 
 // DB wraps the GORM handle.
@@ -30,6 +33,8 @@ import (
 // rather than on this type, so the ORM stays swappable.
 type DB struct {
 	*gorm.DB
+	// readers is SQLite's pool of read-only connections; nil without one.
+	readers *sql.DB
 }
 
 // Open connects to the configured database and verifies it is reachable.
@@ -77,15 +82,45 @@ func Open(ctx context.Context, cfg config.Database, log *slog.Logger) (*DB, erro
 	}
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
-	db := &DB{gormDB}
+	db := &DB{DB: gormDB}
 
 	if err := db.Ping(ctx); err != nil {
 		return nil, err
 	}
 
+	if cfg.Driver == "sqlite" {
+		if err := db.openReaders(cfg.DSN); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+	}
+
 	log.Info("database connected", "driver", cfg.Driver)
 
 	return db, nil
+}
+
+// openReaders gives a SQLite file its read-only connections. A database in
+// memory exists in its one connection only, and a caller that wrote the whole
+// URI may have chosen a mode in which readers and the writer block each other.
+func (db *DB) openReaders(dsn string) error {
+	path, err := SQLitePath(dsn)
+	if err != nil || path == "" || strings.HasPrefix(dsn, "file:") {
+		return err
+	}
+	uri, err := sqliteDSN(dsn)
+	if err != nil {
+		return err
+	}
+	pool, err := sql.Open(sqlite.DriverName, uri+"&_pragma=query_only(1)")
+	if err != nil {
+		return fmt.Errorf("open the read connections: %w", err)
+	}
+	pool.SetMaxOpenConns(sqliteReaders)
+	pool.SetMaxIdleConns(sqliteReaders)
+	pool.SetConnMaxLifetime(time.Hour)
+	db.readers = pool
+	return db.Use(readers{pool: pool, writer: db.ConnPool})
 }
 
 // Ping reports whether the database is reachable. It backs the /ready probe.
@@ -104,6 +139,13 @@ func (db *DB) Ping(ctx context.Context) error {
 
 // Close releases the connection pool.
 func (db *DB) Close() error {
+	if db.readers != nil {
+		// First, so that the writer is the last to go and folds the WAL back
+		// into the file.
+		if err := db.readers.Close(); err != nil {
+			return err
+		}
+	}
 	sqlDB, err := db.DB.DB()
 	if err != nil {
 		return err
@@ -122,7 +164,7 @@ func dialectorFor(cfg config.Database) (gorm.Dialector, error) {
 		return sqlite.Open(dsn), nil
 
 	case "postgres":
-		return postgres.Open(cfg.DSN), nil
+		return postgres.New(postgres.Config{DSN: cfg.DSN, OptionOpenDB: []stdlib.OptionOpenDB{pgpayload.Option()}}), nil
 
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q", cfg.Driver)
@@ -178,6 +220,16 @@ func sqliteDSN(dsn string) (string, error) {
 	if strings.HasPrefix(dsn, "file:") {
 		// Caller supplied a full URI; assume they know what they want.
 		return dsn, nil
+	}
+
+	// SQLite is handed a URI, in which # ends the name. It would open a file
+	// called by the part before it, without the pragmas below, while SQLitePath
+	// guards the whole name. Escaping it instead would open a new, empty file
+	// beside the one that such an installation has been filling.
+	if strings.Contains(dsn, "#") {
+		return "", fmt.Errorf("the database path %q contains #, which SQLite reads as the end of the file name: "+
+			"choose a path without it, and if kilas-flow already ran with this one, move the file it made, %q",
+			dsn, dsn[:strings.IndexByte(dsn, '#')])
 	}
 
 	if dir := filepath.Dir(dsn); dir != "" && dir != "." {

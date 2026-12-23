@@ -50,8 +50,11 @@ type WorkflowInfo struct {
 
 // ExecutionInfo backs $execution.
 type ExecutionInfo struct {
-	ID          string `json:"id"`
-	Mode        string `json:"mode"`
+	ID   string `json:"id"`
+	Mode string `json:"mode"`
+	// Test backs $execution.test: true for a run its caller marked as a
+	// trial, which code reads to keep from acting for real.
+	Test        bool   `json:"test"`
 	ResumeURL   string `json:"resumeUrl"`
 	ApprovalURL string `json:"approvalUrl"`
 	// ResumeFormURL backs $execution.resumeFormUrl, the hosted form a Wait or

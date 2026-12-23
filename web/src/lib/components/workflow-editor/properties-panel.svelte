@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import { goto } from '$app/navigation';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
@@ -8,12 +8,13 @@
 	import { testCredential } from '#lib/api/generated/credentials/credentials.js';
 	import { createListWorkflowWebhooks, getListWorkflowWebhooksQueryKey } from '#lib/api/generated/workflows/workflows.js';
 	import { missingRequiredParameters } from '#lib/workflow-editor/required-parameters.js';
+	import { nothingToSet } from '#lib/workflow-editor/collection.js';
 	import { propertyVisible, withDefaults } from '#lib/workflow-editor/visibility.js';
-	import type { CredentialResource, CredentialTypeResource, Definition, Node, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
+	import type { CredentialResource, CredentialTypeResource, Definition, Node, OptionsLoader, PropertyDefinition, WebhookRouteResource } from '#lib/api/generated/models/index.js';
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential } from '#lib/workflow-editor/credentials.js';
-	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
+	import { SIGN_IN_WITH_SERVICE, credentialGate, credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential, signInParameters, signInWay } from '#lib/workflow-editor/credentials.js';
+	import { API_ENDPOINT_NODE_TYPE, CHAT_TRIGGER_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -23,11 +24,14 @@
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
+	import { emptyLocator } from '#lib/workflow-editor/resource-locator.js';
 	import WebhookAddress from './webhook-address.svelte';
 	import UnsupportedSummary from './unsupported-summary.svelte';
 	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { canTest } from '#lib/dashboard/credential-test.js';
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
 	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
@@ -96,6 +100,8 @@
 		suggestedReplacement?: string | null;
 	} = $props();
 
+	const embedded = isEmbedded();
+
 	// Display names for credential type ids. Loaded here rather than passed
 	// down: the panel is rendered by the canvas editor owned elsewhere, and
 	// threading a prop through it would touch files outside this slice.
@@ -118,20 +124,33 @@
 	// credential, instead of a picker per type. The way follows the attached
 	// credential; a way chosen with nothing attached yet is held per node.
 	const attachedCredentialTypes = $derived(applicableCredentialTypes.filter((typeID) => Boolean(node.credentials?.[typeID])));
-	const authPicker = $derived(applicableCredentialTypes.length > 1);
+	// The HTTP Request holds the same answer in parameters of its own (which
+	// n8n wrote them as): that node gets one control for it, over them.
+	const signIn = $derived(signInWay(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials));
+	const authPicker = $derived(signIn !== null || applicableCredentialTypes.length > 1);
 	let chosenAuth = $state<{ nodeID: string; typeID: string } | null>(null);
-	const authType = $derived(chosenAuth?.nodeID === node.id ? chosenAuth.typeID : (attachedCredentialTypes[0] ?? ''));
+	const authType = $derived(signIn ? signIn.way : chosenAuth?.nodeID === node.id ? chosenAuth.typeID : (attachedCredentialTypes[0] ?? ''));
 	const shownCredentialTypes = $derived(
-		authPicker ? [...new Set([authType, ...attachedCredentialTypes].filter(Boolean))] : applicableCredentialTypes
+		!authPicker || signIn?.way === SIGN_IN_WITH_SERVICE
+			? applicableCredentialTypes
+			: [...new Set([authType, ...attachedCredentialTypes].filter(Boolean))]
 	);
+	// The setting that decides which credential the node uses, when it has one
+	// (Slack's and a webhook's Authentication): the credential goes under it,
+	// where the choice is made, and at the top of the panel otherwise.
+	const gateKey = $derived(credentialGate(definition));
 
-	function chooseAuth(typeID: string) {
+	function chooseAuth(way: string) {
 		// One way at a time: switching detaches the credential of the old way,
 		// as the run would only ever send one of them.
 		for (const attached of attachedCredentialTypes) {
-			if (attached !== typeID) onCredentialChange?.(attached, '');
+			if (attached !== way) onCredentialChange?.(attached, '');
 		}
-		chosenAuth = { nodeID: node.id, typeID };
+		if (!signIn) {
+			chosenAuth = { nodeID: node.id, typeID: way };
+			return;
+		}
+		for (const [key, value] of Object.entries(signInParameters(way))) onChange('parameters', key, value);
 	}
 	let tab = $state<PropertyScope>('parameters');
 	const tabButtons: Record<PropertyScope, HTMLButtonElement | undefined> = { parameters: undefined, settings: undefined };
@@ -162,12 +181,13 @@
 
 	const authChoices = $derived<OptionSelectOption[]>([
 		{ value: '', label: m.properties_credential_none() },
-		...applicableCredentialTypes.map((typeID) => ({ value: typeID, label: credentialTypeName(typeID) }))
+		...(signIn?.types ?? applicableCredentialTypes).map((typeID) => ({ value: typeID, label: credentialTypeName(typeID) })),
+		...(signIn ? [{ value: SIGN_IN_WITH_SERVICE, label: m.properties_auth_service() }] : [])
 	]);
 
 	function credentialChoices(typeID: string, matching: readonly CredentialResource[], labels: Map<string, string>): OptionSelectOption[] {
 		return [
-			{ value: '', label: m.properties_credential_none() },
+			{ value: '', label: credentialRequired ? m.properties_choose() : m.properties_credential_none() },
 			...matching.map((candidate) => ({ value: candidate.id, label: labels.get(candidate.id) ?? candidate.name })),
 			...(onCreateCredential ? [{ value: NEW_CREDENTIAL, label: m.properties_credential_new_option({ type: credentialTypeName(typeID) }), testid: 'credential-new-option' }] : [])
 		];
@@ -180,6 +200,11 @@
 		const date = new Date(createdAt);
 		if (Number.isNaN(date.getTime())) return '';
 		return m.properties_credential_added({ date: new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date) });
+	}
+
+	/** Whether the server can try a credential of this type; one it cannot gets no Test button, as in the credential's own form. */
+	function testableType(typeID: string): boolean {
+		return canTest((credentialTypeList.data ?? []).find((candidate) => candidate.id === typeID));
 	}
 
 	/** Display name for a credential type id; falls back to the raw id. */
@@ -222,6 +247,15 @@
 			}
 		}
 	}));
+	// A save or an activation can give a node its address (a chat made public),
+	// so either asks again. The answer on screen stays until the new one is in.
+	let askedFor: { id: string; saved: Node | null; active: boolean } | null = null;
+	$effect(() => {
+		const now = { id: node.id, saved: savedNode, active };
+		const changed = askedFor !== null && askedFor.id === now.id && (askedFor.saved !== now.saved || askedFor.active !== now.active);
+		askedFor = now;
+		if (changed) untrack(() => { if (webhooks.isEnabled) void webhooks.refetch(); });
+	});
 	const webhookView = $derived(
 		definition.webhook
 			? webhookAddress({
@@ -237,6 +271,11 @@
 				})
 			: null
 	);
+	/** What people call the address of these triggers; a webhook's is a URL to them too. */
+	const ADDRESS_TITLES: Record<string, () => string> = {
+		'kilasflow.formTrigger': m.properties_address_form,
+		[CHAT_TRIGGER_NODE_TYPE]: m.properties_address_chat
+	};
 	const activeTab = $derived(tab === 'parameters' && (definition.parameters?.length ?? 0) === 0 ? 'settings' : tab);
 	// An import placeholder's parameters are the capsule an export gives back
 	// to n8n, shown as a summary rather than as fields to fill in.
@@ -280,6 +319,15 @@
 	 * fetched with it.
 	 */
 	const loaderContext = $derived(`${node.type}@${node.typeVersion}:${Object.values(node.credentials ?? {}).join(',')}`);
+	// With the defaults the panel shows: a node from an import or the API stores
+	// only what differs from them, and the server asked for "a resource first"
+	// under a resource that was plainly chosen.
+	const loaderParameters = $derived(withDefaults(definition.parameters ?? [], (node.parameters ?? {}) as Record<string, unknown>));
+	/** Whether a list is read with a credential the node does not have yet: the server would only answer that, by its type's id. */
+	function credentialMissingFor(loader: OptionsLoader | undefined): boolean {
+		return Boolean(loader?.credentialType) && !loader?.credentialOptional && !loaderCredentialId(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials);
+	}
+
 	/**
 	 * Fetches a property's selectable values from the server.
 	 *
@@ -287,7 +335,20 @@
 	 * definition, because everything in this request comes from a browser and
 	 * the server makes an outbound call shaped by it.
 	 */
+	/** The setting a list or a set of columns is read from, when it still has to be chosen: asking before that can only fail. */
+	function unchosenFor(loader: OptionsLoader | undefined): PropertyDefinition | undefined {
+		return (definition.parameters ?? []).find(
+			(candidate) =>
+				candidate.kind === 'resourceLocator' &&
+				candidate.required &&
+				(loader?.dependsOn ?? []).includes(candidate.key) &&
+				propertyVisible(candidate, loaderParameters, String(node.typeVersion ?? '')) &&
+				emptyLocator(candidate, loaderParameters[candidate.key])
+		);
+	}
+
 	async function loadOptions(property: PropertyDefinition, mode?: string) {
+		if (credentialMissingFor(mode ? (property.modes ?? []).find((candidate) => candidate.name === mode)?.loadOptions : property.loadOptions)) return { options: [], reason: m.properties_options_need_credential() };
 		// A refusal (a non-2xx) never arrives here: apiFetch throws, and the
 		// field that asked catches it and shows the server's own message. The
 		// `reason` below is only for an answer with no options and no error.
@@ -297,7 +358,7 @@
 			// A resource locator carries a loader per mode rather than one for
 			// the property, because "from list" searches and "by ID" does not.
 			mode,
-			parameters: node.parameters ?? {},
+			parameters: loaderParameters,
 			credentialId: loaderCredentialId(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials)
 		});
 		if (response.status !== 200) return { options: [], reason: m.properties_error_options_unavailable() };
@@ -306,11 +367,14 @@
 
 	/** A resource mapper's columns. Its own call, for the reason above. */
 	async function loadSchema(property: PropertyDefinition) {
+		if (credentialMissingFor(property.mapper?.schema)) return { fields: [], reason: m.properties_options_need_credential() };
 		// Same contract as loadOptions: failures reach the field as a throw.
+		const unchosen = unchosenFor(property.mapper?.schema);
+		if (unchosen) return { fields: [], reason: m.properties_columns_choose_first({ field: unchosen.label }) };
 		const response = await loadNodePropertySchema(node.type, {
 			version: String(node.typeVersion ?? ''),
 			property: property.key,
-			parameters: node.parameters ?? {},
+			parameters: loaderParameters,
 			credentialId: loaderCredentialId(definition, (node.parameters ?? {}) as Record<string, unknown>, node.credentials)
 		});
 		if (response.status !== 200) return { fields: [], reason: m.properties_error_columns_unavailable() };
@@ -326,13 +390,85 @@
 	const shownValues = $derived(withDefaults(properties, values));
 	const visibleProperties = $derived(
 		properties.filter((property) =>
-			propertyVisible(property, shownValues, String(node.typeVersion ?? ''))
+			!(activeTab === 'parameters' && property.key !== gateKey && signIn?.replaces.includes(property.key)) &&
+			propertyVisible(property, shownValues, String(node.typeVersion ?? '')) && !nothingToSet(property, values[property.key], shownValues)
 		)
 	);
+	// Where the credential goes: under the setting that calls for it, or on top
+	// when there is none, or none to see.
+	const gateShown = $derived(gateKey !== null && visibleProperties.some((property) => property.key === gateKey));
 	// The required parameters this node shows and leaves empty, which the
 	// canvas marks with its badge; the field says so under itself.
 	const missingKeys = $derived(new Set(pinned ? [] : missingRequiredParameters(node, definition).map((property) => property.key)));
 </script>
+
+<!-- How the node signs in: which way, where there are several, and the saved
+     credential for it. -->
+{#snippet credentialSection()}
+	{#if activeTab === 'parameters' && onCredentialChange && (signIn || applicableCredentialTypes.length > 0)}
+		{#if authPicker}
+			<div class="grid grid-cols-[minmax(0,1fr)] gap-1">
+				<label class="text-xs font-medium leading-tight" for={`credential-auth-${node.id}`}>{m.properties_auth_type()}</label>
+				<OptionSelect id={`credential-auth-${node.id}`} data-testid="credential-auth-type" value={authType} options={authChoices} class="w-full" onchange={chooseAuth} />
+			</div>
+		{/if}
+		{#if signIn?.way === SIGN_IN_WITH_SERVICE && signIn.service}
+			{@const service = signIn.service}
+			<PropertyField property={service} value={values[service.key]} siblings={values} shownWith={shownValues} contextKey={loaderContext} ownerKey={node.id} onChange={(value) => onChange('parameters', service.key, value)} {loadOptions} />
+		{/if}
+		{#if shownCredentialTypes.length > 0}
+			<!-- One column that may shrink below its content: the selects' triggers
+			     truncate a long credential name, which would otherwise push the
+			     block, and the panel, sideways. -->
+			<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
+				<p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+					{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true"> *</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
+				</p>
+				{#each shownCredentialTypes as typeID (typeID)}
+					{@const matching = credentials.filter((candidate) => candidate.type === typeID)}
+					{@const labels = credentialOptionLabels(matching, addedLabel)}
+					{@const needed = credentialRequired && !Object.keys(node.credentials ?? {}).length}
+					<div class="grid grid-cols-[minmax(0,1fr)] gap-1">
+						<label class="text-xs font-medium leading-tight" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
+						<div class="flex min-w-0 items-center gap-2">
+							<OptionSelect
+								id={`credential-${typeID}`}
+								value={selectedCredential(typeID)}
+								options={credentialChoices(typeID, matching, labels)}
+								controlled
+								title={labels.get(selectedCredential(typeID))}
+								class="w-full flex-1"
+								contentClass="max-w-96"
+								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
+								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
+								data-testid="credential-select"
+								onchange={(value) => pickCredential(typeID, value)}
+							/>
+							{#if selectedCredential(typeID) && !credentialDeleted(typeID) && testableType(typeID)}
+								<Button variant="outline" class="shrink-0 px-2 text-2xs" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
+									{testingCredentialID ? m.credentials_testing() : m.credentials_test()}
+								</Button>
+							{/if}
+						</div>
+						{#if credentialDeleted(typeID)}
+							<p id={`credential-${typeID}-deleted`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_credential_deleted()}</p>
+						{/if}
+						{#if needed || matching.length === 0}
+							<!-- One line: what is wrong, and the way out of it. -->
+							<p class="text-2xs leading-4 text-muted-foreground">
+								{#if needed}<span class="text-destructive">{m.properties_credential_needed()}</span>{/if}
+								{#if matching.length === 0}{#if onCreateCredential}<button type="button" class="underline underline-offset-2 hover:text-foreground" data-testid="credential-create-here" onclick={() => onCreateCredential?.(typeID)}>{m.properties_create_credential({ type: credentialTypeName(typeID) })}</button>{:else}<button type="button" class="underline underline-offset-2 hover:text-foreground" onclick={() => void goto('/credentials')}>{m.properties_add_credential_elsewhere({ type: credentialTypeName(typeID) })}</button>{/if}{/if}
+							</p>
+						{/if}
+						{#if credentialTestResult && credentialTestResult.id === selectedCredential(typeID)}
+							<p role="status" class={`text-2xs leading-4 ${credentialTestResult.ok ? 'text-success' : 'text-destructive'}`}>{credentialTestResult.ok ? (credentialTestResult.detail ? m.credentials_test_connected_detail({ detail: credentialTestResult.detail }) : m.credentials_test_connected()) : m.credentials_test_failed({ detail: credentialTestResult.detail })}</p>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
+	{/if}
+{/snippet}
 
 <section aria-label={m.properties_panel_aria({ name: node.name })} class="flex h-full min-h-0 flex-col bg-card">
 	<div class="flex shrink-0 items-center gap-2 border-b border-border px-2 py-2">
@@ -359,7 +495,10 @@
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
 			{/if}
-			<p class="truncate font-mono text-2xs leading-tight text-muted-foreground">{definition.type}</p>
+			<!-- What the node is, once it has a name of its own; its kind until then.
+			     The type id is for whoever writes a document by hand: it is with the
+			     description, at the end of the panel. -->
+			<p class="truncate text-2xs leading-tight text-muted-foreground" data-testid="panel-node-kind">{node.name.startsWith(definition.displayName) ? definition.category : definition.displayName}</p>
 		</div>
 		{#if definition.documentationUrl}
 			<a href={definition.documentationUrl} target="_blank" rel="noreferrer" class="shrink-0 rounded-md border border-border px-1 py-0 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">{m.properties_docs()}</a>
@@ -379,69 +518,10 @@
 	     read and copy, and a read-only viewer needs it as much as an editor. -->
 	<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-2" role="tabpanel" id="node-tabpanel" aria-labelledby={`node-tab-${activeTab}`}>
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
-			{#if activeTab === 'parameters' && applicableCredentialTypes.length > 0 && onCredentialChange}
-				<!-- One column that may shrink below its content: the selects' triggers
-				     truncate a long credential name, which would otherwise push the
-				     block, and the panel, sideways. -->
-				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-lg border border-border bg-background/40 p-2" data-credential-block>
-					<p class="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
-						{m.properties_credential()}{#if credentialRequired}<span class="text-destructive" aria-hidden="true">*</span><span class="sr-only">{m.properties_credential_required()}</span>{/if}
-					</p>
-					{#if credentialRequired && !Object.keys(node.credentials ?? {}).length}
-						<p class="text-2xs leading-4 text-destructive">{m.properties_credential_needed()}</p>
-					{/if}
-					{#if authPicker}
-						<label class="text-2xs font-medium" for={`credential-auth-${node.id}`}>{m.properties_auth_type()}</label>
-						<OptionSelect
-							id={`credential-auth-${node.id}`}
-							data-testid="credential-auth-type"
-							value={authType}
-							options={authChoices}
-							class="w-full"
-							aria-describedby={`credential-auth-${node.id}-hint`}
-							onchange={chooseAuth}
-						/>
-						<p id={`credential-auth-${node.id}-hint`} class="text-2xs leading-4 text-muted-foreground">{m.properties_auth_type_hint()}</p>
-					{/if}
-					{#each shownCredentialTypes as typeID (typeID)}
-						{@const matching = credentials.filter((candidate) => candidate.type === typeID)}
-						{@const labels = credentialOptionLabels(matching, addedLabel)}
-						<label class="text-2xs font-medium" for={`credential-${typeID}`}>{credentialTypeName(typeID)}</label>
-						<div class="flex min-w-0 items-center gap-2">
-							<OptionSelect
-								id={`credential-${typeID}`}
-								value={selectedCredential(typeID)}
-								options={credentialChoices(typeID, matching, labels)}
-								controlled
-								title={labels.get(selectedCredential(typeID))}
-								class="w-full flex-1"
-								contentClass="max-w-96"
-								aria-invalid={credentialDeleted(typeID) ? 'true' : undefined}
-								aria-describedby={credentialDeleted(typeID) ? `credential-${typeID}-deleted` : undefined}
-								data-testid="credential-select"
-								onchange={(value) => pickCredential(typeID, value)}
-							/>
-							{#if selectedCredential(typeID) && !credentialDeleted(typeID)}
-								<Button variant="outline" class="shrink-0 px-2 text-2xs" disabled={testingCredentialID !== null} onclick={() => void testSelectedCredential(typeID)}>
-									{testingCredentialID ? m.credentials_testing() : m.credentials_test()}
-								</Button>
-							{/if}
-						</div>
-						{#if credentialDeleted(typeID)}
-							<p id={`credential-${typeID}-deleted`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_credential_deleted()}</p>
-						{/if}
-						{#if matching.length === 0}
-							<p class="text-2xs leading-4 text-muted-foreground">{m.properties_no_credential_yet({ type: credentialTypeName(typeID) })}{#if onCreateCredential}<button type="button" class="underline underline-offset-2" data-testid="credential-create-here" onclick={() => onCreateCredential?.(typeID)}>{m.properties_create_one_here()}</button>{:else}<button type="button" class="underline underline-offset-2" onclick={() => void goto('/credentials')}>{m.properties_add_one_under_credentials()}</button>{/if}.</p>
-						{:else if credentialTestResult && credentialTestResult.id === selectedCredential(typeID)}
-							<p role="status" class={`text-2xs leading-4 ${credentialTestResult.ok ? 'text-success' : 'text-destructive'}`}>{credentialTestResult.ok ? (credentialTestResult.detail ? m.credentials_test_connected_detail({ detail: credentialTestResult.detail }) : m.credentials_test_connected()) : m.credentials_test_failed({ detail: credentialTestResult.detail })}</p>
-						{/if}
-					{/each}
-					<p class="text-2xs leading-4 text-muted-foreground">{m.properties_credential_reference_note()}</p>
-				</div>
-			{/if}
+			{#if !gateShown}{@render credentialSection()}{/if}
 			{#if showNodeState}
 				<!-- What the author says about the node rather than how it is
 				     configured. Disabled is the document's own flag; the note is n8n's
@@ -451,7 +531,7 @@
 					{#if onDisabledChange}
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-disabled-label-${node.id}`} class="font-medium">{m.properties_disabled_label()}</span>
-							<Switch data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
+							<Switch class="after:-inset-x-2" data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
 						</div>
 						<p id={`node-disabled-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_disabled_hint()}</p>
 					{/if}
@@ -468,7 +548,7 @@
 						<p id={`node-notes-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_hint()}</p>
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-notes-flow-label-${node.id}`} class="font-medium">{m.properties_notes_in_flow()}</span>
-							<Switch data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
+							<Switch class="after:-inset-x-2" data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
 						</div>
 						<p id={`node-notes-flow-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_in_flow_hint()}</p>
 					{/if}
@@ -502,15 +582,21 @@
 								{/each}
 							</div>
 						</div>
+					{:else if signIn && property.key === gateKey}
+						{@render credentialSection()}
 					{:else}
 						<PropertyField {property} value={values[property.key] ?? property.default} missing={activeTab === 'parameters' && missingKeys.has(property.key)} siblings={values} shownWith={shownValues} contextKey={loaderContext} ownerKey={node.id} {upstreamNodeNames} {upstreamFieldPaths} {workflowNodeNames} preview={activeTab === 'parameters' ? expressionPreview : undefined} onChange={(value) => onChange(activeTab, property.key, value)} loadOptions={activeTab === 'parameters' ? loadOptions : undefined} loadSchema={activeTab === 'parameters' ? loadSchema : undefined} />
+						{#if property.key === gateKey}{@render credentialSection()}{/if}
 					{/if}
 				{/each}
 			{/if}
 		</div>
+		<!-- Whole, where it can wrap: in a bar at the foot of the panel it was
+		     one line, cut off. -->
+		<div class="grid gap-1 border-t border-border pt-3 text-2xs leading-4 text-muted-foreground" data-testid="panel-about">
+			{#if definition.description}<p>{definition.description}</p>{/if}
+			<!-- The host's customer has no use for it. -->
+			{#if !embedded}<p class="font-mono wrap-anywhere">{definition.type}@{definition.version}</p>{/if}
+		</div>
 	</div>
-	<footer class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border px-2 py-1 text-2xs leading-4 text-muted-foreground">
-		<span class="truncate">{m.properties_footer_version({ name: definition.displayName, version: definition.version })}</span>
-		{#if definition.description}<span class="min-w-0 flex-1 truncate" title={definition.description}>{definition.description}</span>{/if}
-	</footer>
 </section>

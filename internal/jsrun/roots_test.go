@@ -472,6 +472,19 @@ func TestNodeRootsReadWhatTheRunnerHandsThem(t *testing.T) {
 	}
 }
 
+// A trial run says so in code: on goja, and on the Node.js engine, where the
+// roots reach the code through a worker.
+func TestTheCodeKnowsATestRun(t *testing.T) {
+	for _, test := range []bool{true, false} {
+		roots := nodeRoots()
+		roots.Execution.Test = test
+		result := mustRun(t, newRunner(), jsrun.Task{Source: "return { json: { test: $execution.test } }", Roots: roots, Items: numbered(1)})
+		if got := result.Items[0].JSON["test"]; got != test {
+			t.Errorf("$execution.test = %#v in a run with test %v", got, test)
+		}
+	}
+}
+
 func TestNodeItemIsPairedPerItem(t *testing.T) {
 	result, err := runTask(t, jsrun.Task{
 		Source: "return { json: { from: $('Webhook').item.json.v } }",

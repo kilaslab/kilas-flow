@@ -70,9 +70,12 @@ type (
 	AIModelStartedEvent     ExecutionEvent
 	AIModelDeltaEvent       ExecutionEvent
 	AIModelCompletedEvent   ExecutionEvent
+	AIModelFailedEvent      ExecutionEvent
 	AIToolStartedEvent      ExecutionEvent
 	AIToolCompletedEvent    ExecutionEvent
 	AIToolFailedEvent       ExecutionEvent
+	AIToolWaitingEvent      ExecutionEvent
+	AIToolProgressEvent     ExecutionEvent
 	AIAgentCompletedEvent   ExecutionEvent
 	AIAgentFailedEvent      ExecutionEvent
 	OtherEvent              ExecutionEvent
@@ -123,12 +126,18 @@ func typedEvent(event ExecutionEvent, eventType events.Type) any {
 		return AIModelDeltaEvent(event)
 	case events.Type(ai.EventModelCompleted):
 		return AIModelCompletedEvent(event)
+	case events.Type(ai.EventModelFailed):
+		return AIModelFailedEvent(event)
 	case events.Type(ai.EventToolStarted):
 		return AIToolStartedEvent(event)
 	case events.Type(ai.EventToolCompleted):
 		return AIToolCompletedEvent(event)
 	case events.Type(ai.EventToolFailed):
 		return AIToolFailedEvent(event)
+	case events.Type(ai.EventToolWaiting):
+		return AIToolWaitingEvent(event)
+	case events.Type(ai.EventToolProgress):
+		return AIToolProgressEvent(event)
 	case events.Type(ai.EventAgentCompleted):
 		return AIAgentCompletedEvent(event)
 	case events.Type(ai.EventAgentFailed):
@@ -160,9 +169,12 @@ func executionEventSchemas() map[string]any {
 		string(ai.EventModelStarted):         AIModelStartedEvent{},
 		string(ai.EventModelDelta):           AIModelDeltaEvent{},
 		string(ai.EventModelCompleted):       AIModelCompletedEvent{},
+		string(ai.EventModelFailed):          AIModelFailedEvent{},
 		string(ai.EventToolStarted):          AIToolStartedEvent{},
 		string(ai.EventToolCompleted):        AIToolCompletedEvent{},
 		string(ai.EventToolFailed):           AIToolFailedEvent{},
+		string(ai.EventToolWaiting):          AIToolWaitingEvent{},
+		string(ai.EventToolProgress):         AIToolProgressEvent{},
 		string(ai.EventAgentCompleted):       AIAgentCompletedEvent{},
 		string(ai.EventAgentFailed):          AIAgentFailedEvent{},
 		OtherEventName:                       OtherEvent{},
@@ -261,10 +273,10 @@ type ExecutionSummary struct {
 	StartedAt         time.Time         `json:"startedAt"`
 	FinishedAt        *time.Time        `json:"finishedAt,omitempty"`
 	DurationMs        *int64            `json:"durationMs,omitempty" doc:"Wall-clock duration in milliseconds, once the execution has finished"`
-	ActorKind         string            `json:"actorKind,omitempty" enum:"user,key,embed" doc:"Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution."`
-	ActorLabel        string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution."`
+	ActorKind         string            `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution."`
+	ActorLabel        string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID        string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
-	ActorID           string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution."`
+	ActorID           string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	CustomData        map[string]string `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved."`
 }
 
@@ -727,6 +739,9 @@ func resumeFrom(input *executionEventsInput) uint64 {
 }
 
 func executionEventResource(event events.Event) ExecutionEvent {
+	if event.Type == events.WebhookResponse {
+		event.Data = execution.RedactResponse(event.Data)
+	}
 	return ExecutionEvent{
 		ID: event.ID, Type: string(event.Type), ExecutionID: event.ExecutionID,
 		WorkflowID: event.WorkflowID, NodeID: event.NodeID, Status: string(event.Status),
@@ -774,7 +789,11 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 	}
 	filter.CustomData = matches
 
-	page, err := handler.history.List(ctx, handler.tenants.Resolve(ctx), filter)
+	tenant := handler.tenants.Resolve(ctx)
+	if server, ok := handler.controller.(historyWriter); ok {
+		server.CatchUp(ctx, tenant.ID)
+	}
+	page, err := handler.history.List(ctx, tenant, filter)
 	// A cursor the client did not receive from this API is a bad request, not a
 	// server fault, so it must not be reported as a 500.
 	if errors.Is(err, repository.ErrInvalidCursor) {
@@ -789,7 +808,7 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 
 	resource := ExecutionListResource{Items: make([]ExecutionSummary, 0, len(page.Records)), NextCursor: page.NextCursor}
 	for _, record := range page.Records {
-		resource.Items = append(resource.Items, executionSummaryResource(record))
+		resource.Items = append(resource.Items, executionSummaryResource(withoutForeignCaller(ctx, record)))
 	}
 	return &executionListOutput{Body: resource}, nil
 }
@@ -849,7 +868,7 @@ func parseExecutionStatus(value string) (execution.Status, bool) {
 func parseExecutionTrigger(value string) (execution.Trigger, bool) {
 	switch trigger := execution.Trigger(value); trigger {
 	case execution.TriggerManual, execution.TriggerWebhook, execution.TriggerSchedule, execution.TriggerPoll,
-		execution.TriggerHostEvent, execution.TriggerSubworkflow:
+		execution.TriggerHostEvent, execution.TriggerTool, execution.TriggerSubworkflow:
 		return trigger, true
 	default:
 		return "", false
@@ -899,6 +918,16 @@ func (handler *Executions) ownsExecution(ctx context.Context, record execution.R
 	return huma.Error404NotFound("execution not found")
 }
 
+// withoutForeignCaller leaves out which workflow started a background run where
+// the caller is held to one workflow: that the tenant has another, and what it
+// is called, is not theirs to learn. The run itself says it was a workflow.
+func withoutForeignCaller(ctx context.Context, record execution.Record) execution.Record {
+	if _, confined := boundWorkflow(ctx); confined && record.ActorKind == repository.ActorKindWorkflow {
+		record.ActorLabel, record.ActorID = "", ""
+	}
+	return record
+}
+
 // ownsExecutionToAct is ownsExecution for the calls that change or start
 // something: retry, cancel and delete. A caller held to one workflow may act
 // only on that workflow's own runs.
@@ -932,6 +961,12 @@ func boundWorkflow(ctx context.Context) (string, bool) {
 	return "", false
 }
 
+// historyWriter writes down the runs it has answered, so that a caller who
+// asks for its run next finds it (engine.Service).
+type historyWriter interface {
+	CatchUp(ctx context.Context, tenantID string)
+}
+
 // waitingLinker is the optional controller half that says how a waiting
 // execution continues. Named so a test can hold the engine to it: an
 // anonymous assertion that drifts from the engine's signature fails silently
@@ -955,7 +990,7 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 	if err := handler.ownsExecution(ctx, record); err != nil {
 		return nil, err
 	}
-	resource := executionResource(record)
+	resource := executionResource(withoutForeignCaller(ctx, record))
 	// A waiting execution answers with how it continues: the resume link, the
 	// approval page when it waits on a decision, and the resume time when it
 	// waits on a timer. The lookup is optional so existing controller fakes
@@ -974,6 +1009,7 @@ func (handler *Executions) Get(ctx context.Context, input *executionPathInput) (
 					resource.ApprovalURL = links.ApprovalURL
 				}
 				resource.ResumeAt = links.ResumeAt
+				resource.WaitingQuestion = links.Question
 				if links.ChatWait {
 					question := links.ChatMessage
 					resource.WaitingChatMessage = &question

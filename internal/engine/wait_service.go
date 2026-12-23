@@ -15,7 +15,9 @@ package engine
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -27,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -85,6 +88,46 @@ func (service *Service) ResumeURL(token string) string {
 	return service.publicBaseURL + ResumePath(token)
 }
 
+// QuestionURL is a resume URL of its own for one question, beside the one this
+// leg of the run was handed. A node that sends the URL out needs it: the leg's
+// is shared by every node that runs before the next wait, so an answer to a
+// question that went out and then failed would otherwise be taken as the answer
+// to the next one. The token goes into the suspension's Ticket.
+//
+// step names the question. Asking the same one again in the same leg gives the
+// same URL, so a node retried after a lost response repeats its request rather
+// than sending a second one that differs from it.
+func (execution ExecutionContext) QuestionURL(step string) (address, token string, err error) {
+	base, _, found := strings.Cut(execution.ResumeURL, ResumePrefix+"/")
+	if !found {
+		return "", "", fmt.Errorf("this run has no resume URL, which only a stored execution has")
+	}
+	if execution.questionSecret == "" || step == "" {
+		token, err = NewResumeToken()
+		if err != nil {
+			return "", "", err
+		}
+		return base + ResumePath(token), token, nil
+	}
+	// Derived from a secret nobody is ever sent: the leg's own token would do
+	// as a key, but a workflow may have shown that one to anyone.
+	derived := hmac.New(sha256.New, []byte(execution.questionSecret))
+	derived.Write([]byte(step))
+	token = base64.RawURLEncoding.EncodeToString(derived.Sum(nil)[:16])
+	return base + ResumePath(token), token, nil
+}
+
+// QuestionFormURL is QuestionURL for a question answered on the hosted page its
+// suspension carries.
+func (execution ExecutionContext) QuestionFormURL(step string) (address, token string, err error) {
+	address, token, err = execution.QuestionURL(step)
+	if err != nil {
+		return "", "", err
+	}
+	base, _, _ := strings.Cut(address, ResumePrefix+"/")
+	return base + FormWaitingPath(token), token, nil
+}
+
 // ApprovalURL prefixes the approval page path the same way.
 func (service *Service) ApprovalURL(token string) string {
 	return service.publicBaseURL + ApprovalPath(token)
@@ -105,6 +148,9 @@ type resumeURLs struct {
 	resumeURL   string
 	approvalURL string
 	formURL     string
+	// secret is what this leg's question URLs are derived from (QuestionURL).
+	// It is never sent anywhere.
+	secret string
 }
 
 // mintResumeURLs mints the token one claim will suspend with, if it suspends.
@@ -113,20 +159,27 @@ func (service *Service) mintResumeURLs() (resumeURLs, error) {
 	if err != nil {
 		return resumeURLs{}, err
 	}
+	secret, err := NewResumeToken()
+	if err != nil {
+		return resumeURLs{}, err
+	}
 	return resumeURLs{
-		token: token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token),
+		secret: secret,
+		token:  token, resumeURL: service.ResumeURL(token), approvalURL: service.ApprovalURL(token),
 		formURL: service.FormWaitingURL(token),
 	}, nil
 }
 
-// WatchQueue LISTENs for queued executions and wakes an idle worker for each
-// notification. The 100 ms poll stays the fallback: a dropped notification
+// WatchQueue LISTENs for queued executions and wakes an idle worker for each one
+// another process queued; for its own, this process woke one already. The 100 ms poll stays the fallback: a dropped notification
 // costs latency, never a stuck execution. SQLite has no LISTEN/NOTIFY — call
 // this on PostgreSQL only; elsewhere it would only report dial errors while
 // the tick does the work.
 func (service *Service) WatchQueue(ctx context.Context, dsn, tablePrefix string, onError func(error)) error {
-	return repository.WatchExecutions(ctx, dsn, tablePrefix, func(repository.ExecutionWake) {
-		service.Wake()
+	return repository.WatchExecutions(ctx, dsn, tablePrefix, func(queued repository.ExecutionWake) {
+		if !service.own.forget(queued.ExecutionID) {
+			service.Wake()
+		}
 	}, onError)
 }
 
@@ -149,9 +202,7 @@ func (service *Service) sweepLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := service.SweepWaits(ctx); err != nil {
-				service.log.Error("sweeping expired waits", "error", err)
-			}
+			service.sweepWaits(ctx)
 		}
 	}
 }
@@ -285,14 +336,24 @@ func (service *Service) settleDueWaits() {
 		ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 	}
-	if _, err := service.SweepWaits(ctx); err != nil {
-		service.log.Error("settling a due wait", "error", err)
+	service.sweepWaits(ctx)
+}
+
+// sweepWaits is SweepWaits on a goroutine of the service's own, where nobody
+// hears of its error or recovers its panic.
+func (service *Service) sweepWaits(ctx context.Context) {
+	if err := panics.Catch(service.log, "settling due waits", func() error {
+		_, err := service.SweepWaits(ctx)
+		return err
+	}); err != nil {
+		service.log.Error("settling due waits", "error", err)
 	}
 }
 
 // SweepWaits settles every unconsumed wait past its deadline: timer waits
 // (interval, until), and a chat wait with a limit of its own, re-queue and
-// continue past the suspending node; approval, webhook and other chat waits
+// continue past the suspending node, and a node that is to run again
+// (SuspendError.Reenter) re-queues to be told nobody answered; other approval, webhook and other chat waits
 // fail by name so no execution stays suspended forever. A
 // wait another call already consumed reports settled, not failed: the sweeper
 // moves on rather than failing an execution twice.
@@ -306,7 +367,10 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	requeued := false
 	for _, wait := range waits {
 		resolution := ExpiredResolution{FailCode: repository.WaitExpiredCode}
-		if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
+		if reenters(wait) {
+			// The node decides what no answer means; an agent tells its model.
+			resolution = ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}
+		} else if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
 			output, err := timerResumeOutput(wait.Checkpoint)
 			if err != nil {
 				// A checkpoint that cannot be read cannot be continued: fail
@@ -343,6 +407,14 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 		service.Wake()
 	}
 	return settled, nil
+}
+
+// reenters reports whether a wait's node runs again when the wait ends.
+func reenters(wait repository.Wait) bool {
+	var header struct {
+		Reenter json.RawMessage `json:"reenter"`
+	}
+	return json.Unmarshal(wait.Checkpoint, &header) == nil && len(header.Reenter) > 0
 }
 
 // ExpiredResolution is the service's reading of one expired wait. It mirrors
@@ -484,7 +556,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 			ParentID: record.ParentExecutionID, RetryOf: record.RetryOf, Stack: stack,
 			ActorKind: record.ActorKind, ActorID: record.ActorID,
 			ResumeURL: resume.resumeURL, ApprovalURL: resume.approvalURL,
-			ResumeFormURL: resume.formURL,
+			ResumeFormURL: resume.formURL, questionSecret: resume.secret,
 		},
 		Workflow:    service.workflowContext(document),
 		Trigger:     triggerOf(document, record.TriggerNodeID),
@@ -497,6 +569,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}},
 		// Node runs are timed on the service's clock, the one a test moves.
 		Now: service.clock,
+		Log: service.log,
 		Events: func(event NodeEvent) {
 			trace.emit(service, events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,
@@ -558,9 +631,14 @@ func (service *Service) workflowContext(document workflow.Document) expression.W
 }
 
 // validateSuspend refuses a suspension the service cannot honour. A missing
-// mode, a deadline in the past, or a wait past the maximum never parks an
-// execution: the run fails loudly instead, so a misconfigured wait is an
-// error an author can see rather than a suspension nobody can resume.
+// mode or a wait past the maximum never parks an execution: the run fails
+// loudly instead, so a misconfigured wait is an error an author can see rather
+// than a suspension nobody can resume.
+//
+// A deadline that has passed is honoured: the node set it in the future, and
+// what came in between is a database that was slow or away for longer than the
+// wait. The wait is stored and is due at once, so a pause goes on and a wait
+// for somebody ends the way it does when nobody comes.
 func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) {
 	if suspended == nil {
 		return time.Time{}, fmt.Errorf("no suspension to honour")
@@ -570,16 +648,13 @@ func validateSuspend(suspended *SuspendError, now time.Time) (time.Time, error) 
 		mode = suspended.Ticket.Mode
 	}
 	switch mode {
-	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeForm, WaitModeChat:
+	case WaitModeApproval, WaitModeInterval, WaitModeUntil, WaitModeWebhook, WaitModeCallback, WaitModeForm, WaitModeChat:
 	default:
 		return time.Time{}, fmt.Errorf("node %q asked to wait without a wait mode", suspended.NodeID)
 	}
 	expiresAt := suspended.ExpiresAt
 	if expiresAt.IsZero() {
 		expiresAt = now.Add(DefaultApprovalTTL)
-	}
-	if !expiresAt.After(now) {
-		return time.Time{}, fmt.Errorf("%w: the deadline is in the past", ErrWaitExpired)
 	}
 	if expiresAt.Sub(now) > MaxWaitTTL {
 		return time.Time{}, fmt.Errorf("wait of %s exceeds the maximum of %s",
@@ -833,10 +908,20 @@ func (service *Service) ResumeCall(ctx context.Context, callerTenant, token stri
 	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: call.Item()}}}, viaEmbed)
 }
 
+// ResumeCallback resumes a wait held for a called service's answer
+// (WaitModeCallback): the answer's own object is the node's one item. Like
+// ResumeCall it reads nothing in the body as items.
+func (service *Service) ResumeCallback(ctx context.Context, callerTenant, token string, answer map[string]any, viaEmbed bool) (repository.Wait, execution.Record, error) {
+	if answer == nil {
+		answer = map[string]any{}
+	}
+	return service.ResumeItems(ctx, callerTenant, token, workflow.NodeOutput{{workflow.Item{JSON: answer}}}, viaEmbed)
+}
+
 // ResumeItems resumes a wait with output as the suspending node's output,
 // verbatim. It is the server's own path — a hosted form page passes the
 // fields it checked — and is never fed from a request body: a resume URL
-// goes through ResumeCall. An empty output is one empty item.
+// goes through ResumeCall or ResumeCallback. An empty output is one empty item.
 func (service *Service) ResumeItems(ctx context.Context, callerTenant, token string, output workflow.NodeOutput, viaEmbed bool) (repository.Wait, execution.Record, error) {
 	if viaEmbed {
 		return repository.Wait{}, execution.Record{}, ErrWaitEmbedDenied
@@ -1028,6 +1113,28 @@ type ResumeLinks struct {
 	// wait is one, since a question may be empty.
 	ChatMessage string
 	ChatWait    bool
+	// Question is what a person is asked on the page ResumeURL opens, when the
+	// wait is for a decision or a reply rather than for a form's next page.
+	Question string
+}
+
+// pageQuestion is the question a hosted page puts to whoever opens it, empty
+// for a page that is a form's (webhook.FormPage, whose package this one cannot
+// import).
+func pageQuestion(raw json.RawMessage) string {
+	var page struct {
+		SendAndWait struct {
+			Title   string `json:"title"`
+			Message string `json:"message"`
+		} `json:"sendAndWait"`
+	}
+	if json.Unmarshal(raw, &page) != nil {
+		return ""
+	}
+	if page.SendAndWait.Message != "" {
+		return page.SendAndWait.Message
+	}
+	return page.SendAndWait.Title
 }
 
 // WaitingLinks returns how a waiting execution continues: its machine resume
@@ -1056,10 +1163,11 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 		return links, true
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
-	if _, servesPage := FormPageOf(wait); servesPage {
+	if page, servesPage := FormPageOf(wait); servesPage {
 		// A form page is answered only at its own address — the resume URL
 		// refuses it — so that is the link that continues this run.
 		links.ResumeURL = service.FormWaitingURL(wait.ResumeToken)
+		links.Question = pageQuestion(page)
 	}
 	switch wait.Mode {
 	// An unnamed mode is an approval, as the resume handler reads it.

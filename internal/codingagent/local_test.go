@@ -4,7 +4,6 @@ package codingagent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -249,7 +248,7 @@ func TestNothingAnAgentStartedOutlivesItsRun(t *testing.T) {
 	t.Run("when the server dies", func(t *testing.T) {
 		t.Parallel()
 		folder := t.TempDir()
-		child, err := start(command{Path: "/bin/sh", Args: []string{"-c", "echo $$ > pid; trap '' TERM; setsid sleep 300 & wait"}, Env: []string{"PATH=/usr/bin:/bin"}, Dir: folder})
+		child, err := start(command{Path: "/bin/sh", Args: []string{"-c", "trap '' TERM; setsid sleep 300 & echo $$ > pid; wait"}, Env: []string{"PATH=/usr/bin:/bin"}, Dir: folder})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -378,10 +377,19 @@ func TestRefusals(t *testing.T) {
 		"no key":                   {func(r *Request) { r.Provider.APIKey = "" }, "no API key"},
 		"a key with a header":      {func(r *Request) { r.Provider.APIKey = "a\r\nX: y" }, "line break"},
 		"another provider":         {func(r *Request) { r.Provider.Kind = ProviderOpenAI }, "Anthropic"},
-		"a schema for OpenCode":    {func(r *Request) { r.Agent, r.Model, r.OutputSchema = OpenCode, "m", json.RawMessage(`{}`) }, "structured output"},
-		"a repository by ssh":      {func(r *Request) { r.Repository = &Repository{URL: "ssh://git@github.com/a/b"} }, "https"},
-		"a repository's option":    {func(r *Request) { r.Repository = &Repository{URL: "https://x.test/a", Branch: "--upload-pack=id"} }, "branch"},
-		"a repository's login":     {func(r *Request) { r.Repository = &Repository{URL: "https://user:pass@github.com/a/b"} }, "no user"},
+		"too many repairs":         {func(r *Request) { r.OutputRetries = 11 }, "at most 10 times"},
+		"a tool's name":            {func(r *Request) { r.Tools = []Tool{{Name: "a b"}} }, "rename the tool"},
+		"two tools of one name":    {func(r *Request) { r.Tools = []Tool{{Name: "a"}, {Name: "a"}} }, "two tools"},
+		"a session and a memory": {func(r *Request) {
+			r.SessionID, r.Conversation = "cas_"+strings.Repeat("0", 32), &Conversation{Key: ConversationKey("w", "k")}
+		}, "not both"},
+		"a skill at a branch": {func(r *Request) {
+			r.Skills = []Skill{{Source: &SkillSource{URL: "https://github.com/a/b", Commit: "main"}}}
+		}, "40 character"},
+		"a skill with no name":  {func(r *Request) { r.Skills = []Skill{{Text: "Do it"}} }, "two lines of ---"},
+		"a repository by ssh":   {func(r *Request) { r.Repository = &Repository{URL: "ssh://git@github.com/a/b"} }, "https"},
+		"a repository's option": {func(r *Request) { r.Repository = &Repository{URL: "https://x.test/a", Branch: "--upload-pack=id"} }, "branch"},
+		"a repository's login":  {func(r *Request) { r.Repository = &Repository{URL: "https://user:pass@github.com/a/b"} }, "no user"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := valid
@@ -655,7 +663,7 @@ func TestTheEgressProxyTunnels(t *testing.T) {
 		return near, nil
 	}
 	options.Policy.AllowedHosts = []string{"github.com"}
-	proxy, err := startEgressProxy(options.Policy, transport, "", 0)
+	proxy, err := startEgressProxy(options.Policy, transport, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,7 +720,7 @@ func TestAFailedCloneLeavesNothing(t *testing.T) {
 	local.options.Policy.AllowPrivateNetworks = false
 	request.Repository.URL = "https://localhost/x"
 	_, err = local.Run(t.Context(), request, nil)
-	wantError(t, err, CodeRefused, "the repository could not be cloned")
+	wantError(t, err, CodeRefused, "the repository could not be fetched")
 	if entries, _ := os.ReadDir(filepath.Join(local.store.workspaces, "default", "work")); len(entries) != 0 {
 		t.Errorf("the folder holds %v", entries)
 	}

@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // The runner's protocol: one POST per run, answered with one JSON object per
@@ -32,7 +34,7 @@ const (
 	// silentAfter is how long a caller waits for a line before it takes the
 	// runner for gone.
 	silentAfter       = 45 * time.Second
-	maxRunRequestSize = 8 << 20
+	maxRunRequestSize = 16 << 20
 	maxReplySize      = 64 << 20
 
 	// MinTokenLength is the shortest token a runner accepts from its operator.
@@ -44,10 +46,77 @@ var runIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // message is one line of a run's answer. Exactly one field is set, but on the
 // last line, where a run that failed has both a result and an error.
 type message struct {
-	Ping     bool    `json:"ping,omitempty"`
-	Progress string  `json:"progress,omitempty"`
-	Result   *Result `json:"result,omitempty"`
-	Error    *Error  `json:"error,omitempty"`
+	Ping     bool   `json:"ping,omitempty"`
+	Progress string `json:"progress,omitempty"`
+	// Call asks the server for one of the workflow's tools. Its answer comes
+	// back in a request of its own, to callsPath below the run's.
+	Call   *toolAsk `json:"call,omitempty"`
+	Result *Result  `json:"result,omitempty"`
+	Error  *Error   `json:"error,omitempty"`
+}
+
+// toolAsk is a tool call on its way to the server that has the tool, and
+// toolAnswer what it came to.
+type toolAsk struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
+
+type toolAnswer struct {
+	Output string `json:"output"`
+	Error  string `json:"error,omitempty"`
+}
+
+const (
+	callsPath = "/calls/"
+	// maxToolAnswerSize is a whole answer as JSON, where a character may take
+	// six.
+	maxToolAnswerSize = 6*maxToolAnswer + 64<<10
+)
+
+// serviceRun is a run in progress.
+type serviceRun struct {
+	cancel context.CancelCauseFunc
+	mu     sync.Mutex
+	calls  map[string]chan toolAnswer
+}
+
+// ask sends a call to the server and waits for its answer.
+func (run *serviceRun) ask(ctx context.Context, send func(message), name string, arguments json.RawMessage) (string, error) {
+	call := toolAsk{ID: randomHex(16), Name: name, Arguments: arguments}
+	answered := make(chan toolAnswer, 1)
+	run.mu.Lock()
+	run.calls[call.ID] = answered
+	run.mu.Unlock()
+	defer func() {
+		run.mu.Lock()
+		defer run.mu.Unlock()
+		delete(run.calls, call.ID)
+	}()
+	send(message{Call: &call})
+	select {
+	case answer := <-answered:
+		if answer.Error != "" {
+			return "", errors.New(answer.Error)
+		}
+		return answer.Output, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// answered hands an answer to the call that waits for it.
+func (run *serviceRun) answered(id string, answer toolAnswer) bool {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	waiting := run.calls[id]
+	delete(run.calls, id)
+	if waiting == nil {
+		return false
+	}
+	waiting <- answer
+	return true
 }
 
 // Service is a runner's HTTP side.
@@ -56,7 +125,7 @@ type Service struct {
 	token  string
 
 	mu   sync.Mutex
-	runs map[string]context.CancelCauseFunc
+	runs map[string]*serviceRun
 	busy sync.WaitGroup
 	// cancelled are IDs whose cancel came before their run.
 	cancelled map[string]struct{}
@@ -72,7 +141,7 @@ func NewService(runner Runner, token string) (*Service, error) {
 	if len(token) < MinTokenLength {
 		return nil, fmt.Errorf("the runner's token must be at least %d characters", MinTokenLength)
 	}
-	return &Service{runner: runner, token: token, runs: map[string]context.CancelCauseFunc{}, cancelled: map[string]struct{}{}}, nil
+	return &Service{runner: runner, token: token, runs: map[string]*serviceRun{}, cancelled: map[string]struct{}{}}, nil
 }
 
 // Wait returns when no run is left, or after limit.
@@ -103,11 +172,26 @@ func (service *Service) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		answer(writer, info, err)
 	case path == runsPath && request.Method == http.MethodPost:
 		service.run(writer, request)
+	case strings.HasPrefix(path, runsPath+"/") && request.Method == http.MethodPost:
+		id, call, _ := strings.Cut(strings.TrimPrefix(path, runsPath+"/"), callsPath)
+		var given toolAnswer
+		if err := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxToolAnswerSize)).Decode(&given); err != nil {
+			http.Error(writer, "the answer could not be read", http.StatusBadRequest)
+			return
+		}
+		service.mu.Lock()
+		run := service.runs[id]
+		service.mu.Unlock()
+		if run == nil || !run.answered(call, given) {
+			http.NotFound(writer, request)
+			return
+		}
+		writer.WriteHeader(http.StatusNoContent)
 	case strings.HasPrefix(path, runsPath+"/") && request.Method == http.MethodDelete:
 		service.mu.Lock()
 		id := strings.TrimPrefix(path, runsPath+"/")
-		cancel := service.runs[id]
-		if cancel == nil && runIDPattern.MatchString(id) && len(service.cancelled) < maxEarlyCancels {
+		run := service.runs[id]
+		if run == nil && runIDPattern.MatchString(id) && len(service.cancelled) < maxEarlyCancels {
 			// It overtook the run it is for.
 			service.cancelled[id] = struct{}{}
 			time.AfterFunc(earlyCancelKept, func() {
@@ -117,8 +201,8 @@ func (service *Service) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 			})
 		}
 		service.mu.Unlock()
-		if cancel != nil {
-			cancel(context.Canceled)
+		if run != nil {
+			run.cancel(context.Canceled)
 		}
 		writer.WriteHeader(http.StatusNoContent)
 	case strings.HasPrefix(path, tenantsPath) && request.Method == http.MethodDelete:
@@ -144,7 +228,10 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	var asked Request
-	if err := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxRunRequestSize)).Decode(&asked); err != nil {
+	reading := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxRunRequestSize))
+	// What this runner does not know, it would leave out of the run in silence.
+	reading.DisallowUnknownFields()
+	if err := reading.Decode(&asked); err != nil {
 		http.Error(writer, "the run could not be read", http.StatusBadRequest)
 		return
 	}
@@ -159,7 +246,8 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "this run is already going", http.StatusConflict)
 		return
 	}
-	service.runs[id] = cancel
+	run := &serviceRun{cancel: cancel, calls: map[string]chan toolAnswer{}}
+	service.runs[id] = run
 	if _, early := service.cancelled[id]; early {
 		cancel(context.Canceled)
 	}
@@ -208,6 +296,9 @@ func (service *Service) run(writer http.ResponseWriter, request *http.Request) {
 			}
 		}
 	})
+	asked.CallTool = func(ctx context.Context, name string, arguments json.RawMessage) (string, error) {
+		return run.ask(ctx, send, name, arguments)
+	}
 	result, err := service.runner.Run(ctx, asked, func(line string) { send(message{Progress: line}) })
 	close(stopped)
 	pinging.Wait()
@@ -300,6 +391,8 @@ func (client *Client) do(request *http.Request) (*http.Response, error) {
 		return response, nil
 	case http.StatusUnauthorized:
 		err = failf(CodeUnavailable, "the coding agent runner refused this server's token (codingagent.runner_token)")
+	case http.StatusBadRequest:
+		err = failf(CodeUnavailable, "the coding agent runner could not read what it was asked; it must be the same version of KilasFlow as this server")
 	default:
 		err = failf(CodeUnavailable, "the coding agent runner answered HTTP %d", response.StatusCode)
 	}
@@ -381,6 +474,10 @@ func (client *Client) Run(ctx context.Context, asked Request, progress Progress)
 		return Result{}, err
 	}
 	defer response.Body.Close()
+	// A call under way uses what belongs to the run, so none outlives this.
+	calling, stopCalls := context.WithCancel(ctx)
+	calls, going := newToolCalls(asked), sync.WaitGroup{}
+	defer func() { stopCalls(); going.Wait() }()
 	quiet := time.AfterFunc(client.silent, hangUp)
 	defer quiet.Stop()
 	lines := bufio.NewReaderSize(io.LimitReader(response.Body, maxReplySize), 64<<10)
@@ -410,9 +507,57 @@ func (client *Client) Run(ctx context.Context, asked Request, progress Progress)
 			}
 			return result, line.Error
 		case line.Result != nil:
+			if err := asked.fits(*line.Result); err != nil {
+				return Result{}, failf(CodeAnswer, "the coding agent runner's answer does not fit the output schema: %s", clip(err.Error(), 400))
+			}
 			return *line.Result, nil
 		case line.Progress != "":
 			progress.emit("%s", line.Progress)
+		case line.Call != nil:
+			// The runner asks one at a time; one that asks again while a call is
+			// under way is not this program.
+			if !runIDPattern.MatchString(line.Call.ID) {
+				return Result{}, failf(CodeUnavailable, "the coding agent runner's answer could not be read")
+			}
+			going.Wait()
+			going.Go(func() { client.answer(calling, id, *line.Call, calls) })
+		}
+	}
+}
+
+// answer runs a tool the runner asked for and sends it what came of it.
+func (client *Client) answer(ctx context.Context, run string, asked toolAsk, calls *toolCalls) {
+	var output string
+	err := panics.Catch(nil, "a coding agent's tool", func() (err error) {
+		output, err = calls.call(ctx, asked.Name, asked.Arguments)
+		return err
+	})
+	given := toolAnswer{Output: output}
+	if err != nil {
+		given = toolAnswer{Error: err.Error()}
+	}
+	encoded, err := json.Marshal(given)
+	if err != nil {
+		return
+	}
+	for try := range 3 {
+		request, err := client.request(ctx, http.MethodPost, runsPath+"/"+run+callsPath+asked.ID, bytes.NewReader(encoded))
+		if err != nil {
+			return
+		}
+		request.Header.Set("Content-Type", "application/json")
+		response, err := client.http.Do(request)
+		if err == nil {
+			response.Body.Close()
+			// Not found is a run that is over, or a call that was answered.
+			if response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusNotFound {
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Duration(try+1) * time.Second):
 		}
 	}
 }

@@ -46,7 +46,8 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 	// of it would fail the run the server is still draining. A worker ends
 	// when the server closes its stdin, and on Linux when the server dies.
 	signal.Ignore(os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	reader := bufio.NewReaderSize(in, 64<<10)
+	source := &input{in}
+	reader := bufio.NewReaderSize(source, 64<<10)
 	writer := bufio.NewWriterSize(out, 64<<10)
 	hello, _, err := readFrame(reader, maxServerHeader, maxServerBlob)
 	if err != nil || hello.Type != typeHello || hello.Limits == nil {
@@ -55,6 +56,8 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 	if hello.Node != nil {
 		return becomeNode(stderr, hello)
 	}
+	// Not before: node wants its stdin as the server made it.
+	source.Reader = polled(in)
 	if err := ready(writer, hello, confine); err != nil {
 		return broken(stderr, "saying it was ready", err)
 	}
@@ -90,6 +93,9 @@ func serve(in io.Reader, out io.Writer, stderr io.Writer, confine func(addressSp
 		}
 	}
 }
+
+// input is a reader that can be replaced beneath a buffer.
+type input struct{ io.Reader }
 
 // ready confines the worker as far as its platform allows, before it reads
 // any job, and tells the server what it took from itself.

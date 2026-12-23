@@ -96,6 +96,8 @@ func TestAScopedKeyIsRefusedTheOperationsOfSectionThreeTwo(t *testing.T) {
 		{"cannot drop a column", http.MethodDelete, "/api/v1/datastores/ds_1/columns/email", full, http.StatusForbidden, "cannot manage datastores"},
 		// The REST API draft is a read; nothing else reaches that path.
 		{"cannot post to the REST API draft", http.MethodPost, "/api/v1/datastores/ds_1/endpoint-workflow", full, http.StatusForbidden, "cannot use this endpoint"},
+		// The workspace's tools: a list is read, a call is posted, no more.
+		{"cannot create a tool", http.MethodPut, "/api/v1/tools/check_status", full, http.StatusForbidden, "cannot use this endpoint"},
 		// Approvals are answered by a person.
 		{"cannot resume an approval", http.MethodPost, "/api/v1/resume/tok_1", full, http.StatusForbidden, "cannot answer an approval"},
 		// And the default arm still refuses what nothing names: a pack
@@ -123,6 +125,11 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		// Self-description is how the CLI learns its own scopes before a
 		// guarded verb.
 		{"describes itself", http.MethodGet, "/api/v1/auth/me", reader, 0, ""},
+		{"lists the workspace's tools", http.MethodGet, "/api/v1/tools", reader, 0, ""},
+		{"calls a tool", http.MethodPost, "/api/v1/tools/check_status/call", runner, 0, ""},
+		{"cannot call a tool with read alone", http.MethodPost, "/api/v1/tools/check_status/call", reader, http.StatusForbidden, "cannot run workflows"},
+		{"a bound key cannot list the tools", http.MethodGet, "/api/v1/tools", agentKey("wf_1", embed.ScopeRead), http.StatusForbidden, "cannot use the workspace's tools"},
+		{"a bound key cannot call a tool", http.MethodPost, "/api/v1/tools/check_status/call", agentKey("wf_1", embed.ScopeRun), http.StatusForbidden, "cannot use the workspace's tools"},
 		{"lists workflows", http.MethodGet, "/api/v1/workflows", reader, 0, ""},
 		{"reads a workflow", http.MethodGet, "/api/v1/workflows/wf_1", reader, 0, ""},
 		{"reads a workflow's contract", http.MethodGet, "/api/v1/workflows/wf_1/contract", reader, 0, ""},
@@ -142,6 +149,7 @@ func TestAScopedKeyReachesWhatItsScopesName(t *testing.T) {
 		{"reads one credential type", http.MethodGet, "/api/v1/credential-types/slack", reader, 0, ""},
 		{"lists executions", http.MethodGet, "/api/v1/executions", reader, 0, ""},
 		{"reads an execution", http.MethodGet, "/api/v1/executions/ex_1", reader, 0, ""},
+		{"cannot list what every workflow listens for", http.MethodGet, "/api/v1/events/subscriptions", reader, http.StatusForbidden, ""},
 		{"streams an execution", http.MethodGet, "/api/v1/executions/ex_1/events", reader, 0, ""},
 		// Evaluating an expression re-reads what the trace already returned to
 		// this caller, so it is a read. Retrying it is work, and is asserted

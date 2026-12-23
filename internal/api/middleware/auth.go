@@ -2,12 +2,16 @@ package middleware
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/auth"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/shutdown"
 )
 
 // KeyAuthenticator resolves a presented API key to the row that owns it.
@@ -45,12 +49,19 @@ type UserLookup interface {
 // revocation; nothing else changes.
 const DefaultSessionRevalidationTTL = 5 * time.Second
 
+// SignIn says whether the server asks for a sign-in now. signin.Gate is the one
+// in production. The error is for "could not find out", and closes the gate.
+type SignIn interface {
+	Check(ctx context.Context) (bool, error)
+}
+
 // AuthOptions configures the authentication gate.
 type AuthOptions struct {
-	// Enabled turns the gate on. A disabled gate admits everything and stores
-	// no principal, which is the behaviour every installation had before
-	// identity existed.
-	Enabled bool
+	// SignIn turns the gate on and off, and is asked on every request: a server
+	// that ran without a sign-in starts asking for one when its owner account
+	// is created. An open gate admits everything and stores no principal. Nil
+	// keeps the gate closed.
+	SignIn SignIn
 	// Keys resolves API keys. Nil refuses every key rather than admitting one.
 	Keys KeyAuthenticator
 	// Sessions verifies browser sessions and spends stream tickets. Nil refuses
@@ -71,9 +82,8 @@ type AuthOptions struct {
 	// SessionRevalidationTTL is how long one lookup is trusted. Zero uses
 	// DefaultSessionRevalidationTTL.
 	SessionRevalidationTTL time.Duration
-	// CookieName is where the browser session lives. Empty falls back to the
-	// secure __Host- name.
-	CookieName string
+	// Cookies says which session cookies a request may present.
+	Cookies auth.SessionCookies
 	// APIPrefix is the only prefix this gate covers.
 	APIPrefix string
 }
@@ -84,7 +94,8 @@ type AuthOptions struct {
 // account exists, and login because presenting the password is the whole point
 // of it. Logout is public because clearing a cookie needs no proof of anything,
 // and refusing it would strand a browser holding a session the server no longer
-// recognises.
+// recognises. The two setup operations are how a server without an account gets
+// its first; the handler refuses them once there is an owner.
 //
 // The OpenAPI document and the docs page are not listed because they are served
 // outside the API prefix and this gate never sees them.
@@ -93,6 +104,8 @@ var publicOperations = map[string]bool{
 	"/ready":       true,
 	"/auth/login":  true,
 	"/auth/logout": true,
+	"/setup":       true,
+	"/setup/owner": true,
 }
 
 // Authenticate refuses an API request that carries no identity.
@@ -116,15 +129,11 @@ var publicOperations = map[string]bool{
 // or its account changes.
 func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 	prefix := opts.APIPrefix
-	cookieName := opts.CookieName
-	if cookieName == "" {
-		cookieName = auth.SessionCookieName
-	}
 	accounts := newSessionCache(opts.Users, opts.SessionRevalidationTTL)
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !opts.Enabled || prefix == "" || !strings.HasPrefix(r.URL.Path, prefix) {
+			if prefix == "" || !strings.HasPrefix(r.URL.Path, prefix) {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -143,8 +152,30 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 				return
 			}
 
-			principal, ok := opts.resolve(r, operation, cookieName, accounts)
-			if !ok {
+			required, err := opts.signInRequired(r.Context())
+			if err == nil && !required {
+				next.ServeHTTP(w, r)
+				return
+			}
+			var principal auth.Principal
+			if err == nil {
+				principal, err = opts.resolve(r, operation, accounts)
+			}
+			if errors.Is(err, repository.ErrUnavailable) {
+				// The credential was not judged, so it is not refused: a 401
+				// here would have a host drop a key that is fine, and a
+				// browser sign its user out, over a database that is
+				// restarting. Every credential gets this answer alike.
+				// A caller that went away ends the lookup too, which is no
+				// news about the database.
+				if r.Context().Err() == nil {
+					slog.ErrorContext(r.Context(), "a credential could not be checked", "error", err)
+				}
+				w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+				deny(w, http.StatusServiceUnavailable, "The credential could not be checked. Try again.")
+				return
+			}
+			if err != nil {
 				// The refusal names nothing: no tenant, no workflow, no user,
 				// and no hint about which of the several ways to authenticate
 				// came closest.
@@ -156,8 +187,17 @@ func Authenticate(opts AuthOptions) func(http.Handler) http.Handler {
 	}
 }
 
-// resolve tries each credential the request could be carrying.
-func (opts AuthOptions) resolve(r *http.Request, operation, cookieName string, accounts *sessionCache) (auth.Principal, bool) {
+func (opts AuthOptions) signInRequired(ctx context.Context) (bool, error) {
+	if opts.SignIn == nil {
+		return true, nil
+	}
+	return opts.SignIn.Check(ctx)
+}
+
+// resolve tries each credential the request could be carrying. Its error is a
+// refusal, except repository.ErrUnavailable: then the credential could not be
+// looked up at all.
+func (opts AuthOptions) resolve(r *http.Request, operation string, accounts *sessionCache) (auth.Principal, error) {
 	// The stream ticket is tried first for the one operation that accepts it,
 	// because a browser opening an EventSource cannot send a header and a
 	// cross-origin one will not send the cookie either. Spending the ticket
@@ -166,9 +206,9 @@ func (opts AuthOptions) resolve(r *http.Request, operation, cookieName string, a
 		if ticket := strings.TrimSpace(r.URL.Query().Get("ticket")); ticket != "" {
 			redeemed, err := opts.Sessions.RedeemTicket(ticket, executionID)
 			if err != nil {
-				return auth.Principal{}, false
+				return auth.Principal{}, auth.ErrUnauthenticated
 			}
-			return auth.Principal{TenantID: redeemed.TenantID, Kind: auth.KindSession, Label: "stream ticket"}, true
+			return auth.Principal{TenantID: redeemed.TenantID, Kind: auth.KindSession, Label: "stream ticket"}, nil
 		}
 	}
 
@@ -179,38 +219,52 @@ func (opts AuthOptions) resolve(r *http.Request, operation, cookieName string, a
 	// session — a key stays a key, and the principal below carries no user.
 	if token, found := bearerToken(r); found && auth.LooksLikeKey(token) {
 		if opts.Keys == nil {
-			return auth.Principal{}, false
+			return auth.Principal{}, auth.ErrUnauthenticated
 		}
 		key, err := opts.Keys.AuthenticateAPIKey(r.Context(), token)
 		if err != nil {
-			return auth.Principal{}, false
+			return auth.Principal{}, err
 		}
 		if key.Expired(time.Now()) {
 			// An expired key is refused the way a revoked one is: the store
 			// answered for it, and this is the one place that knows the clock.
-			return auth.Principal{}, false
+			return auth.Principal{}, auth.ErrUnauthenticated
 		}
 		return auth.Principal{
 			TenantID: key.TenantID, KeyID: key.ID, Kind: auth.KindAPIKey, Label: key.Label,
 			Scopes: key.Scopes, WorkflowID: key.WorkflowID, ExpiresAt: key.ExpiresAt,
-		}, true
+		}, nil
 	}
 
-	return opts.sessionPrincipal(r, cookieName, accounts)
+	return opts.sessionPrincipal(r, accounts)
 }
 
 // sessionPrincipal revalidates the browser session a request carries, if it
 // carries one.
-func (opts AuthOptions) sessionPrincipal(r *http.Request, cookieName string, accounts *sessionCache) (auth.Principal, bool) {
-	cookie, err := r.Cookie(cookieName)
-	if err != nil || opts.Sessions == nil {
-		return auth.Principal{}, false
+//
+// A browser can hold two: one from a sign-in over HTTPS and one from plain HTTP,
+// and on localhost one left by another server on another port. The first that
+// this server admits is the caller.
+func (opts AuthOptions) sessionPrincipal(r *http.Request, accounts *sessionCache) (auth.Principal, error) {
+	if opts.Sessions == nil {
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
-	session, err := opts.Sessions.VerifySession(cookie.Value)
+	for _, token := range opts.Cookies.Presented(r) {
+		principal, err := opts.revalidate(r.Context(), token, accounts)
+		if err == nil || errors.Is(err, repository.ErrUnavailable) {
+			return principal, err
+		}
+	}
+	return auth.Principal{}, auth.ErrUnauthenticated
+}
+
+// revalidate checks one session token and the account behind it.
+func (opts AuthOptions) revalidate(ctx context.Context, token string, accounts *sessionCache) (auth.Principal, error) {
+	session, err := opts.Sessions.VerifySession(token)
 	if err != nil {
 		// Includes a token minted before sessions carried a user version:
 		// it cannot be revalidated, so it is refused rather than trusted.
-		return auth.Principal{}, false
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	// A signature proves the token is ours, not that the account behind it
 	// is still the one that signed in. Re-reading the account is what makes
@@ -218,17 +272,20 @@ func (opts AuthOptions) sessionPrincipal(r *http.Request, cookieName string, acc
 	// every disagreement between the two is a refusal: the address that
 	// signed in must still resolve to the same account, in the same tenant,
 	// with the same credential state.
-	account, ok := accounts.current(r.Context(), session)
-	if !ok || account.disabled ||
+	account, err := accounts.current(ctx, session)
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	if account.disabled ||
 		account.userID != session.UserID ||
 		account.tenantID != session.TenantID ||
 		account.version != session.UserVersion {
-		return auth.Principal{}, false
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	return auth.Principal{
 		TenantID: session.TenantID, UserID: session.UserID,
 		Kind: auth.KindSession, Label: session.Email,
-	}, true
+	}, nil
 }
 
 // SessionGate answers, for a request outside the API, whether it carries a
@@ -238,28 +295,32 @@ func (opts AuthOptions) sessionPrincipal(r *http.Request, cookieName string, acc
 // disabled account or a changed password closes the chat as promptly as it
 // closes the API.
 type SessionGate struct {
-	opts       AuthOptions
-	cookieName string
-	accounts   *sessionCache
+	opts     AuthOptions
+	accounts *sessionCache
 }
 
 // NewSessionGate builds the gate from the authentication gate's own options.
-// A gate whose options are not Enabled admits no session: with sign-in off
-// there is no account a session could belong to.
+// While the server asks for no sign-in the gate admits no session: whoever
+// reaches it could have made one.
 func NewSessionGate(opts AuthOptions) *SessionGate {
-	cookieName := opts.CookieName
-	if cookieName == "" {
-		cookieName = auth.SessionCookieName
-	}
-	return &SessionGate{opts: opts, cookieName: cookieName, accounts: newSessionCache(opts.Users, opts.SessionRevalidationTTL)}
+	return &SessionGate{opts: opts, accounts: newSessionCache(opts.Users, opts.SessionRevalidationTTL)}
 }
 
-// Principal is the signed-in user a request's session names, revalidated.
-func (gate *SessionGate) Principal(r *http.Request) (auth.Principal, bool) {
-	if gate == nil || !gate.opts.Enabled {
-		return auth.Principal{}, false
+// Principal is the signed-in user a request's session names, revalidated. Its
+// error is a refusal, except repository.ErrUnavailable: then the account could
+// not be looked up at all.
+func (gate *SessionGate) Principal(r *http.Request) (auth.Principal, error) {
+	if gate == nil {
+		return auth.Principal{}, auth.ErrUnauthenticated
 	}
-	return gate.opts.sessionPrincipal(r, gate.cookieName, gate.accounts)
+	required, err := gate.opts.signInRequired(r.Context())
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	if !required {
+		return auth.Principal{}, auth.ErrUnauthenticated
+	}
+	return gate.opts.sessionPrincipal(r, gate.accounts)
 }
 
 // streamOperation reports whether a path is one execution's event stream, and

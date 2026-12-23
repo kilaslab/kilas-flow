@@ -29,8 +29,16 @@ first boot:
 mkdir data
 chmod 777 data
 make docker
-docker run -d -p 127.0.0.1::8080 -v ./data:/app/data kilasflow:latest
+docker run -d --name kilasflow -p 127.0.0.1:8080:8080 \
+  -e KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:8080 \
+  -v ./data:/app/data kilasflow:latest
 ```
+
+Open **http://localhost:8080** and create the owner account. The `PUBLISHED_ON`
+variable tells the server how its port is published, which it cannot see itself.
+Leave it out, or wait longer than an hour, and creating the owner takes the setup
+code from `docker logs kilasflow`; [Installation](/start/install/#on-a-server) has the rest about proxies
+and other computers.
 
 `kilasflow:latest` is the tag `make docker` writes next to the versioned one, so
 this runs the code in your checkout. To run a release, skip `make docker` and use
@@ -52,8 +60,9 @@ where Code nodes hold a lot of data: what their workers may take is set by
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 and [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb).
 
-What it gives up: SQLite tolerates a single writer, so the pool is pinned to
-one connection and every execution worker serialises on it. One process, one
+What it gives up: SQLite tolerates a single writer, so everything that writes
+shares one connection and every execution worker serialises on it. Reading has
+connections of its own and does not wait for that. One process, one
 file, no replication. Backups are file copies; see
 [Backups and upgrades](/operate/upgrades/).
 
@@ -62,8 +71,12 @@ file, no replication. Backups are file copies; see
 The Compose overlay `compose.postgres.yaml` is the working description:
 
 ```sh
-docker compose -f compose.yaml -f compose.postgres.yaml up -d
+docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
+
+This builds the code in your checkout. To run a release, name its image in `.env`
+as [Running a release](/start/install/#running-a-release) shows, and leave out
+`compose.build.yaml` and `--build`.
 
 It sets `KILASFLOW_DATABASE_DRIVER=postgres` and the DSN from
 `KILASFLOW_POSTGRES_USER/PASSWORD/DB` (defaulting to `kilasflow` throughout). It
@@ -82,7 +95,7 @@ Two facts that surprise operators coming from the SQLite default:
   derives from `execution.max_concurrent` plus headroom for the scheduler, the
   sweepers, the webhook receiver and the API (clamped to 4–50, idle matching
   open). Raising the worker count raises the pool with it; setting either key
-  takes it over. SQLite always reports one, because the single-writer pin and
+  takes it over. SQLite always reports one, the connection that writes, because the single-writer pin and
   the WAL pragma set are a pair and a configuration claiming otherwise would
   send an operator hunting the wrong thing.
 
@@ -109,6 +122,12 @@ One binary, three shapes via `--role` (default `both`, today's behaviour):
 - `api` serves the API and the scheduler with no workers.
 - `worker` (or `workers`) runs workers with no API and no scheduler.
 
+A process that is `both` starts the run of a webhook or an API endpoint itself when
+it has a place free. Behind an `api` process every run passes the queue, which
+takes longer for each request and keeps the runs away from the process that
+answers. If your endpoints must answer quickly, run `both` processes behind the
+load balancer.
+
 A split deployment is one `api` process beside N `worker` processes. The
 scheduler stays single by role, since workers never run it. Several `api`/`both`
 processes stay safe anyway: the due claim advances `next_run_at` inside the same
@@ -117,7 +136,7 @@ split role on the SQLite driver is refused at startup: SQLite holds one writer,
 no `LISTEN`/`NOTIFY` and one file, so two processes on it are a corruption story
 rather than a scaling story.
 
-Five behaviours make this work:
+These behaviours make it work:
 
 - **Distinct worker identities.** Each process identifies itself as
   `kilasflow-<host>-<pid>-<random>` in `lease_owner` and the logs, so two
@@ -125,8 +144,9 @@ Five behaviours make this work:
   `--worker-id` overrides the default when an operator wants stable names.
 - **Push wake with a poll fallback.** Queuing an execution notifies every
   listening process over PostgreSQL `LISTEN`/`NOTIFY`, so an idle worker in
-  another process picks work up in milliseconds rather than on its next
-  100 ms tick. The tick stays: a dropped notification costs latency, never a
+  another process picks work up in milliseconds rather than at its next
+  look at the queue. A process with idle workers still looks every 25 to 100 ms:
+  a dropped notification costs latency, never a
   stuck execution.
 - **Live events fan out.** A worker publishes node progress into its own
   broker and relays the event's identifiers (tenant, execution, node, sequence,
@@ -168,13 +188,19 @@ Five behaviours make this work:
 What breaks it:
 
 - **Clock skew.** Leases compare wall clocks across processes: a worker
-  whose clock runs ahead considers other workers' leases expired early and
-  reclaims executions that are still running. Persistence stays
-  at-most-once (fencing), but the graph's side effects (HTTP calls, sent
-  messages) happen twice. Run NTP on every worker, and keep
-  `execution.default_timeout` comfortably above both the skew and the longest
-  run: the same timeout bounds one run end to end and the lease it holds, so a
-  workflow that runs longer than its lease is reclaimed mid-flight by design.
+  whose clock runs ahead of the others by two thirds of a lease (twice
+  `execution.default_timeout`, 30 seconds at least, renewed every third of
+  that) considers their leases expired and reclaims executions that are still
+  running. Persistence stays at-most-once (fencing), but the graph's side
+  effects (HTTP calls, sent messages) happen twice. Run NTP on every worker,
+  and give them all the same `execution.default_timeout`: a worker judges the
+  others' leases by the length of its own. A clock that *jumps* ahead is another matter and is taken care of: when a
+  laptop wakes, a paused virtual machine resumes or NTP makes a large
+  correction, a process judges leases by the clock as it was for one lease
+  longer, so the workers that are alive have time to renew. A process that was
+  itself paused renews the leases of its own runs before it claims anything;
+  if it was paused for longer than its leases had left, another worker has taken them over
+  in the meantime, as it would for a process that died.
 - **SQLite.** One writer, no `LISTEN`/`NOTIFY`, one file: never point two
   processes at the same SQLite database. Multi-worker topologies require
   the PostgreSQL driver.
@@ -207,6 +233,24 @@ stops KilasFlow's own SQL nodes and nothing else; only database privileges
 stop everything else. The schema, role and DSN recipe, and the SaaS topology
 around it, are on [Deploy for SaaS](/operate/deploy-for-saas/).
 
+## Logs and stored history
+
+The server logs to standard output, as text by default. The Docker image sets
+`log.format: json`, which is the format to use anywhere a collector reads the log.
+Every finished execution leaves one line with its status, workflow and failing
+node; `log.execution_level: warn` keeps only the failed ones.
+
+Runs and revisions are kept forever until you set a limit, so a busy install's
+database grows with every run:
+
+- [`execution.retention`](/operate/configuration-reference/#executionretention)
+  deletes a run, its trace and its files once it has been finished for that long,
+  such as `720h`.
+- [`history.retention`](/operate/configuration-reference/#historyretention) and
+  [`history.max_versions`](/operate/configuration-reference/#historymax_versions)
+  bound the revisions kept of each workflow. The active one, the newest one
+  and those a stored run used always stay.
+
 ## Health endpoints
 
 Two endpoints for a load balancer or orchestrator, and the distinction is
@@ -230,6 +274,9 @@ For the series an operator alerts on (queue depth, claim latency, execution
 outcomes by trigger, webhook outcomes, per-node-type durations), see
 [Metrics](/operate/metrics/), the opt-in Prometheus endpoint served on its own
 listener, never on this API.
+
+The [Coding Agent](/guides/coding-agent/) node runs its agents in a container of
+their own, which the overlay `compose.agent-runner.yaml` adds to this stack.
 
 The opt-in JavaScript sidecar needs Node 24 in the image and the operator's
 community packages installed beside the binary: the catalogue is read from

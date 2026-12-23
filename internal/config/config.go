@@ -80,6 +80,17 @@ type Server struct {
 	// Port is the TCP port to listen on. Must be 1-65535.
 	// Env: KILASFLOW_SERVER_PORT. Default: 8080.
 	Port int `koanf:"port"`
+	// PublishedOn is the address and port this server is reached at when a
+	// container hides them, as "address:port". compose.yaml sets it to what it
+	// publishes; set it yourself only if you write your own.
+	//
+	// It names the links in the log. And on a new server it says whether only
+	// this computer can reach the port: the visitor who creates the owner
+	// account needs no code from the log if that address is a loopback one.
+	//
+	// Leave it empty when the container uses the host's network: nothing is
+	// published then, and the server sees its visitors itself.
+	PublishedOn string `koanf:"published_on"`
 	// ReadHeaderTimeout bounds reading one request's headers.
 	// Env: KILASFLOW_SERVER_READ_HEADER_TIMEOUT. Default: 10s.
 	ReadHeaderTimeout time.Duration `koanf:"read_header_timeout"`
@@ -99,7 +110,8 @@ type Server struct {
 	// PublicURL is how this instance is reachable from the internet, without a
 	// trailing slash. A webhook lifecycle hook has to tell a remote service
 	// where to deliver, and the listen address is not that: an instance behind
-	// a proxy or a tunnel binds one address and is reached at another.
+	// a proxy or a tunnel binds one address and is reached at another. A value
+	// that is no absolute http or https URL stops the server from starting.
 	//
 	// Empty disables self-registration rather than guessing, because a bot
 	// registered against a wrong address receives nothing and reports success.
@@ -399,17 +411,25 @@ type Secrets struct {
 // section named `auth_session` could never be reached by an environment
 // override.
 type Auth struct {
-	// Enabled gates the whole surface. It defaults to false because turning
-	// authentication on for an existing installation locks its operator out of
-	// a server they were reaching a moment ago — the API keys and accounts that
-	// would let them back in do not exist yet. An operator opts in once they
-	// have bootstrapped a user, and the server says so loudly at boot until
-	// they do.
-	Enabled bool `koanf:"enabled"`
+	// Enabled says whether this server asks for a sign-in: auto, true or false.
+	//
+	// auto leaves it to the server. A new one asks its first visitor to create
+	// the owner account and requires a sign-in from then on. One that was
+	// already in use without accounts keeps working as it did, and invites its
+	// operator to create that account, which turns sign-in on.
+	//
+	// true always requires one, and false never does: with false, anyone who
+	// can reach the port owns the server.
+	Enabled AuthMode `koanf:"enabled"`
 	// SigningKeyEnv names the environment variable holding the session and
 	// stream-ticket signing key: exactly 32 bytes, encoded as base64, hex, or
 	// raw bytes (`openssl rand -base64 32`). Like the credential and embed keys,
 	// it never comes from the config file.
+	//
+	// You need no key of your own. Without one the server derives it from the
+	// credential encryption key, or, when there is none of those either, makes
+	// one up and keeps it in the database. Set it to be able to change it, which
+	// signs everybody out.
 	//
 	// It is deliberately a different variable from the embed key. One key
 	// signing both would mean a forged value of either kind could be presented
@@ -420,23 +440,23 @@ type Auth struct {
 	// so this is also the longest a stolen session cookie keeps working: there
 	// is no server-side revocation to cut it short.
 	SessionTTL time.Duration `koanf:"session_ttl"`
-	// CookieInsecure drops the Secure attribute and the __Host- cookie prefix.
+	// CookieInsecure always drops the Secure attribute and the __Host- prefix
+	// from the session cookie.
 	//
-	// Only for an operator serving plain HTTP on a trusted network. It makes
-	// the session cookie readable by a network attacker and plantable by a
-	// sibling host, which is exactly what the prefix exists to prevent.
+	// You should not need it. A sign-in over HTTPS gets the protected cookie,
+	// and one over plain HTTP gets the unprotected one, because a browser keeps
+	// no other there. Setting this gives up the protection over HTTPS too.
 	CookieInsecure bool `koanf:"cookie_insecure"`
 	// BootstrapTenant is the tenant a fresh installation creates.
 	BootstrapTenant string `koanf:"bootstrap_tenant"`
-	// BootstrapEmail is the address of the first account, created once and only
-	// on an installation that has none: a deployment that already has users is
+	// BootstrapEmail is the address of the first account, for a server nobody
+	// opens in a browser. It is created once and only on an installation that
+	// has none: a deployment that already has users is
 	// never handed another owner by an environment variable somebody forgot to
 	// remove.
 	BootstrapEmail string `koanf:"bootstrap_email"`
 	// BootstrapPasswordEnv names the variable holding the first account's
-	// password. The password never comes from the file. Used once, with
-	// bootstrap_email and enabled: true on the same first start, or the lock
-	// closes before the key is cut.
+	// password. The password never comes from the file, and it is used once.
 	BootstrapPasswordEnv string `koanf:"bootstrap_password_env"`
 	// OperatorKeyEnv names the variable holding the operator's API key: the
 	// one credential that may provision customers. It is registered at boot
@@ -579,8 +599,8 @@ type RateLimit struct {
 	// balancer, because separate in-memory buckets each grant the full rate.
 	// Env: KILASFLOW_RATELIMIT_STORE. Default: "memory".
 	Store string `koanf:"store"`
-	// RunPerMinute is how many manual runs one tenant may queue per minute,
-	// through POST /workflows/{id}/run. The number is also the burst: the
+	// RunPerMinute is how many runs one tenant may start through the API per
+	// minute: a run by hand, a draft run, a retry and a tool call. The number is also the burst: the
 	// bucket holds a full minute's allowance and refills at a sixtieth of it
 	// per second.
 	// Env: KILASFLOW_RATELIMIT_RUN_PER_MINUTE. Default: 120.
@@ -689,7 +709,7 @@ type AI struct {
 type Execution struct {
 	// MaxConcurrent bounds how many workflow runs execute at once. The
 	// PostgreSQL pool derives from it (workers plus headroom), so raising it
-	// raises the pool with it; SQLite always runs on one connection.
+	// raises the pool with it; SQLite always writes on one connection.
 	// Env: KILASFLOW_EXECUTION_MAX_CONCURRENT. Default: 10.
 	MaxConcurrent int `koanf:"max_concurrent"`
 	// DefaultTimeout bounds one workflow run end to end, for a workflow that
@@ -728,13 +748,23 @@ type Execution struct {
 	// webhooks then stops at this depth instead of growing the shared queue
 	// without bound; the sender retries, and nothing already queued is lost.
 	// Only requests to the webhook URL (including forms, API endpoints and an
-	// MCP Server Trigger's tool list and tool calls) are refused: schedules,
-	// polls (Telegram's included), host events and runs started from the
-	// editor or the API still queue, since nothing would retry them. The count and the insert are separate
-	// statements, so concurrent deliveries can pass it by a few. Zero turns
-	// the bound off.
+	// MCP Server Trigger's tool list and tool calls) and workflows started in
+	// the background by another are refused, the latter by failing the node
+	// that starts them: schedules, polls (Telegram's included), host events and
+	// runs started from the editor or the API still queue, since nothing would
+	// retry them. The count and the insert are separate statements, so
+	// concurrent deliveries can pass it by a few. Zero turns the bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// FastConcurrency is how many requests to fast API endpoints (Execution
+	// set to Fast in the node's Options) this process runs at once, beside the
+	// MaxConcurrent runs of its workers. A request past it waits up to a
+	// second for a place, tenants taking turns and none holding more than three
+	// quarters of them, and is then refused with 503 and a Retry-After. Zero
+	// turns fast execution off: those endpoints are queued like any other. So
+	// they are in a process that serves the API without workers (--role=api).
+	// Env: KILASFLOW_EXECUTION_FAST_CONCURRENCY. Default: 32.
+	FastConcurrency int `koanf:"fast_concurrency"`
 	// DefaultTimezone is the instance's IANA zone, used by a workflow whose
 	// settings.timezone is absent or is n8n's literal "DEFAULT". Empty means
 	// UTC, which is what a server with no configured zone has always used.
@@ -795,7 +825,7 @@ const (
 // of its runs fails or completes, or a workflow is activated or deactivated.
 //
 // A tenant chooses its endpoint and events in the notifications section of
-// its settings (PATCH /api/v1/tenants/{id}/settings). The event is written to
+// its settings (PATCH /api/v1/tenants/{id}). The event is written to
 // a durable outbox in the same transaction as the change it reports, and a
 // dispatcher in every worker process delivers it at least once, retrying with
 // a capped exponential backoff and dead-lettering it after max_attempts. Each
@@ -885,6 +915,26 @@ type SQLNodes struct {
 	// anything that is not a regular file, stay refused either way.
 	// Env: KILASFLOW_SQL_SQLITE_UNCONFINED. Default: false.
 	SQLiteUnconfined bool `koanf:"sqlite_unconfined"`
+	// PoolConnections is how many connections the PostgreSQL and Redis nodes
+	// keep open between runs, for each credential. The next node run with the
+	// same credential takes one instead of connecting again, which for a short
+	// query is most of its time.
+	//
+	// Runs take turns with them: with all of them in use, a run waits up to a
+	// tenth of a second for one to come back before it opens one more, which is
+	// closed again after it. So this is what a credential settles at, and not a
+	// limit on slow statements. Idle connections count toward the database's own
+	// connection limit; when it has none left, they are closed to make room. A
+	// PostgreSQL session is wiped between two runs (settings, roles, locks,
+	// temporary tables), so nothing one run set reaches the next. Workspaces
+	// never share a connection. Zero closes every connection after its run.
+	// MySQL connections are always closed.
+	// Env: KILASFLOW_SQL_POOL_CONNECTIONS. Default: 10.
+	PoolConnections int `koanf:"pool_connections"`
+	// PoolIdleTime is how long an unused connection is kept. Every connection
+	// is closed after five minutes, used or not.
+	// Env: KILASFLOW_SQL_POOL_IDLE_TIME. Default: 1m.
+	PoolIdleTime time.Duration `koanf:"pool_idle_time"`
 }
 
 // Credential bounds the credential test endpoint.
@@ -1332,6 +1382,31 @@ type CodingAgent struct {
 	// Linux 6.7 a program that ignores the proxy is not stopped.
 	// Env: KILASFLOW_CODINGAGENT_NETWORK. Default: false.
 	Network bool `koanf:"network"`
+	// SubscriptionTenant names the one tenant whose nodes may use the
+	// subscriptions signed in to on the machine that runs agents: a Claude plan
+	// in Claude Code, ChatGPT or GitHub Copilot in OpenCode. It is for a server
+	// that is one person's own, `default` there. Empty, the default, is nobody,
+	// and `"*"` is not accepted: a subscription belongs to the person who pays
+	// for it, so a tenant with more than one user is refused too. Needs confine.
+	//
+	// KilasFlow never signs in and never stores a sign-in: its owner does it
+	// with the agent's own program, in login_root, or puts what
+	// `claude setup-token` printed in CLAUDE_CODE_OAUTH_TOKEN in the
+	// environment of the process that runs agents.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT. Default: "".
+	SubscriptionTenant string `koanf:"subscription_tenant"`
+	// SubscriptionMaxPermission is the most a run with a subscription may let
+	// its agent do, on top of max_permission. The agent's program has to hold
+	// the sign-in, so with `commands` or `full` a program that the agent runs
+	// could read it: raise it only where you trust what is in the folders.
+	// Env: KILASFLOW_CODINGAGENT_SUBSCRIPTION_MAX_PERMISSION. Default: "edit".
+	SubscriptionMaxPermission string `koanf:"subscription_max_permission"`
+	// LoginRoot is where the sign-ins are: `claude` in it is a Claude Code
+	// configuration directory (CLAUDE_CONFIG_DIR), and OpenCode's data directory
+	// (XDG_DATA_HOME) is login_root itself. Settings, plugins and hooks put in
+	// `claude` are deleted.
+	// Env: KILASFLOW_CODINGAGENT_LOGIN_ROOT. Default: "./data/agents/login".
+	LoginRoot string `koanf:"login_root"`
 	// Timeout is the longest one run may take. The workflow's own time limit
 	// (execution.default_timeout, or its settings) ends a run too.
 	// Env: KILASFLOW_CODINGAGENT_TIMEOUT. Default: 15m.
@@ -1428,7 +1503,7 @@ func Default() Config {
 			ClientSecretEnv: "KILASFLOW_GOOGLE_CLIENT_SECRET",
 		},
 		Auth: Auth{
-			Enabled:       false,
+			Enabled:       AuthAuto,
 			SigningKeyEnv: "KILASFLOW_AUTH_SIGNING_KEY",
 			SessionTTL:    12 * time.Hour,
 			// Spelled out rather than imported from the repository package,
@@ -1501,6 +1576,9 @@ func Default() Config {
 			// Deep enough for any burst a sender's retries would also absorb,
 			// shallow enough that a flood drains in well under a minute.
 			MaxQueuedPerTenant: 10000,
+			// Kept equal to engine.DefaultFastConcurrency. A fast run spends
+			// its time waiting for a database, so more than there are cores.
+			FastConcurrency: 32,
 		},
 		History: History{
 			// Keep everything. Deleting a customer's history is not a default
@@ -1536,6 +1614,9 @@ func Default() Config {
 			// share a volume and a backup. See the field for why SQLite
 			// credentials are confined by default.
 			SQLiteRoot: "./data/sqlite",
+			// Kept equal to sqlnode.DefaultPoolIdle and DefaultPoolIdleTime.
+			PoolConnections: 10,
+			PoolIdleTime:    time.Minute,
 		},
 		Credential: Credential{
 			// Short on purpose. A person is watching this one: a probe that
@@ -1579,21 +1660,23 @@ func Default() Config {
 		},
 		CodingAgent: CodingAgent{
 			// Off, and the narrowest useful ceilings for when it is not.
-			Mode:             "off",
-			MaxPermission:    "edit",
-			WorkspaceRoot:    "./data/agents/workspaces",
-			StateRoot:        "./data/agents/state",
-			ClaudePath:       "claude",
-			OpenCodePath:     "opencode",
-			Confine:          true,
-			Timeout:          15 * time.Minute,
-			MaxTurns:         50,
-			MaxBudgetUSD:     5,
-			MaxOutputBytes:   32 << 20,
-			MaxConcurrent:    2,
-			SessionRetention: 7 * 24 * time.Hour,
-			RunnerTokenEnv:   "KILASFLOW_CODINGAGENT_RUNNER_TOKEN",
-			RunnerListen:     "127.0.0.1:8090",
+			Mode:                      "off",
+			MaxPermission:             "edit",
+			WorkspaceRoot:             "./data/agents/workspaces",
+			StateRoot:                 "./data/agents/state",
+			SubscriptionMaxPermission: "edit",
+			LoginRoot:                 "./data/agents/login",
+			ClaudePath:                "claude",
+			OpenCodePath:              "opencode",
+			Confine:                   true,
+			Timeout:                   15 * time.Minute,
+			MaxTurns:                  50,
+			MaxBudgetUSD:              5,
+			MaxOutputBytes:            32 << 20,
+			MaxConcurrent:             2,
+			SessionRetention:          7 * 24 * time.Hour,
+			RunnerTokenEnv:            "KILASFLOW_CODINGAGENT_RUNNER_TOKEN",
+			RunnerListen:              "127.0.0.1:8090",
 		},
 		Code: Code{
 			// The go command on PATH, which is what a self-hosted install and
@@ -1705,6 +1788,7 @@ func load(path string, mustExist bool) (Config, error) {
 	// execution.max_concurrent sees the pool follow without also having to
 	// know that it exists.
 	cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns = cfg.Database.PoolSize(cfg.Execution.MaxConcurrent)
+	cfg.Auth.Enabled = cfg.Auth.Enabled.normalize()
 
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
@@ -1813,9 +1897,25 @@ const (
 	externalSecretTokenPrefix = "KILASFLOW_EXTERNAL_SECRET_TOKEN_"
 )
 
+// composeVariables are what this repository's Compose files read from .env for
+// themselves: the image, the port on the host, the PostgreSQL container's
+// account and the agent runner's memory. The same .env is the server's
+// env_file, so they reach it too, and "matches nothing and was ignored" about
+// the port somebody has just moved reads as if moving it had failed.
+var composeVariables = map[string]bool{
+	"KILASFLOW_AGENT_RUNNER_MEMORY": true,
+	"KILASFLOW_HOST_ADDRESS":        true,
+	"KILASFLOW_HOST_PORT":           true,
+	"KILASFLOW_IMAGE":               true,
+	"KILASFLOW_POSTGRES_DB":         true,
+	"KILASFLOW_POSTGRES_PASSWORD":   true,
+	"KILASFLOW_POSTGRES_USER":       true,
+}
+
 // readDirectly reports whether the process reads an environment variable itself
 // instead of through the configuration tree: one a *_env setting names, a
 // workflow variable, a secret binding's manager token, or one of the CLI's two.
+// The Compose files' own variables count too: Compose has read them.
 //
 // Only what is read is exempt. A variable a setting used to name and no longer
 // does — the setting was pointed elsewhere — is ignored now, and says so.
@@ -1823,7 +1923,7 @@ func readDirectly(variable string, named map[string]bool) bool {
 	return named[variable] ||
 		strings.HasPrefix(variable, workflowEnvPrefix) ||
 		strings.HasPrefix(variable, externalSecretTokenPrefix) ||
-		variable == cliURLVar || variable == cliTokenVar
+		variable == cliURLVar || variable == cliTokenVar || composeVariables[variable]
 }
 
 // variablesNamedByConfig returns the environment variables the configuration
@@ -2026,6 +2126,13 @@ func (c Config) Validate() error {
 		return fmt.Errorf("database.max_open_conns and database.max_idle_conns must not be negative")
 	}
 
+	if c.SQL.PoolConnections < 0 || c.SQL.PoolConnections > 100 {
+		return fmt.Errorf("sql.pool_connections is %d; expected 0 (off) to 100", c.SQL.PoolConnections)
+	}
+	if c.SQL.PoolConnections > 0 && (c.SQL.PoolIdleTime < time.Second || c.SQL.PoolIdleTime > 5*time.Minute) {
+		return fmt.Errorf("sql.pool_idle_time is %s; expected 1s to 5m", c.SQL.PoolIdleTime)
+	}
+
 	// A retention under a minute would expire a key before a retrying client
 	// could plausibly use it, and one over thirty days turns the retry guard
 	// into a ledger. Zero is included in the refusal: idempotency that never
@@ -2056,6 +2163,9 @@ func (c Config) Validate() error {
 	// execution ever recorded is older than the future.
 	if c.Execution.Retention < 0 {
 		return fmt.Errorf("execution.retention %s must not be negative", c.Execution.Retention)
+	}
+	if c.Execution.FastConcurrency < 0 || c.Execution.FastConcurrency > 10_000 {
+		return fmt.Errorf("execution.fast_concurrency %d must be between 0 and 10000; zero queues fast endpoints", c.Execution.FastConcurrency)
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
@@ -2122,11 +2232,11 @@ func (c Config) Validate() error {
 		return err
 	}
 
-	// Caught here rather than at the first login, because an instance that
-	// starts with authentication "on" and no key to sign with would answer
-	// every request with 401 and look like a broken deployment.
-	if c.Auth.Enabled && c.Auth.SigningKeyEnv == "" {
-		return fmt.Errorf("auth.signing_key_env is required when auth.enabled is true")
+	if err := c.Auth.Enabled.validate(); err != nil {
+		return err
+	}
+	if err := validatePublishedOn(c.Server.PublishedOn); err != nil {
+		return err
 	}
 
 	// A half-configured manager is worse than none: an address with no token

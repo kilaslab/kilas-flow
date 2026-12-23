@@ -48,6 +48,9 @@ import (
 const (
 	catalogueBegin = "<!-- generated:catalogue-size -->"
 	catalogueEnd   = "<!-- /generated:catalogue-size -->"
+
+	nodeTypesBegin = "<!-- generated:node-types -->"
+	nodeTypesEnd   = "<!-- /generated:node-types -->"
 	exitCodesBegin = "<!-- generated:exit-codes -->"
 	exitCodesEnd   = "<!-- /generated:exit-codes -->"
 
@@ -102,7 +105,8 @@ func facts() ([]fact, error) {
 	if err := shippedcatalogue.Register(registry); err != nil {
 		return nil, fmt.Errorf("assemble the shipped catalogue: %w", err)
 	}
-	sentence := shippedcatalogue.RenderSentence(shippedcatalogue.Count(registry))
+	counts := shippedcatalogue.Count(registry)
+	sentence := shippedcatalogue.RenderSentence(counts)
 	size := func() (string, error) { return sentence, nil }
 
 	return []fact{
@@ -111,8 +115,11 @@ func facts() ([]fact, error) {
 			body: func() (string, error) { return cli.RenderExitCodeReference(), nil }},
 		{name: "catalogue size", path: "docs/src/content/docs/concepts/node-registry.md",
 			begin: catalogueBegin, end: catalogueEnd, body: size},
-		{name: "catalogue size", path: "docs/src/content/docs/start/what-kilasflow-is.md",
-			begin: catalogueBegin, end: catalogueEnd, body: size},
+		{name: "node types", path: "README.md",
+			begin: nodeTypesBegin, end: nodeTypesEnd,
+			body: func() (string, error) {
+				return fmt.Sprintf("A default install has %d node types.", counts.Total().Types), nil
+			}},
 		{name: "credential types", path: "docs/src/content/docs/concepts/credentials.md",
 			begin: credentialsBegin, end: credentialsEnd,
 			body: func() (string, error) {

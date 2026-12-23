@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sheetsa1"
@@ -77,10 +80,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	}
 	operation := textValue(first["operation"], defaultOperation)
 	switch {
-	case resource == SheetsResourceSheet && (operation == SheetsOperationRead || operation == SheetsOperationAppend ||
-		operation == SheetsOperationAppendOrUpdate || operation == SheetsOperationUpdate || operation == SheetsOperationDelete ||
-		operation == SheetsOperationClear || operation == SheetsOperationCreate || operation == SheetsOperationRemove):
-	case resource == SheetsResourceSpreadsheet && (operation == SheetsOperationCreate || operation == SheetsOperationDeleteSpreadsheet):
+	case slices.Contains(googleSheetsOperations[resource], operation):
 	case resource != SheetsResourceSheet && resource != SheetsResourceSpreadsheet:
 		return nil, fmt.Errorf("node %q: unsupported google sheets resource %q", ir.Name, resource)
 	default:
@@ -409,6 +409,8 @@ func sheetsCellText(value any) string {
 		return strconv.FormatFloat(typed, 'f', -1, 64)
 	case bool:
 		return strconv.FormatBool(typed)
+	case time.Time:
+		return expression.DateText(typed)
 	default:
 		encoded, err := json.Marshal(typed)
 		if err != nil {

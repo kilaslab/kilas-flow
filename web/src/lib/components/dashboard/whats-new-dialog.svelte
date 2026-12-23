@@ -32,6 +32,8 @@
 			<code class="rounded bg-muted px-1 font-mono text-2xs break-words">{part.text}</code>
 		{:else if part.kind === 'strong'}
 			<strong class="font-medium text-foreground">{part.text}</strong>
+		{:else if part.kind === 'em'}
+			<em>{part.text}</em>
 		{:else if part.kind === 'link'}
 			<a href={part.href} target="_blank" rel="noreferrer" class="underline underline-offset-2 hover:text-foreground">{part.text}</a>
 		{:else}

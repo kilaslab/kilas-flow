@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -31,142 +35,22 @@ const (
 
 func gmailNode() node.Definition {
 	return node.Definition{
-		Type:        GmailNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Gmail",
-		Description: "Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.",
-		Category:    "Communication",
-		Group:       []node.NodeGroup{node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:mail"},
-		IconColor:   "#ea4335",
-		Subtitle:    "{{ $parameter.operation }}",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
-		Parameters: []node.PropertyDefinition{
-			{
-				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "message",
-				Options: []node.PropertyOption{
-					{Label: "Message", Value: "message"},
-					{Label: "Thread", Value: "thread"},
-					{Label: "Draft", Value: "draft"},
-					{Label: "Label", Value: "label"},
-				},
-			},
-			{
-				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
-				Description: "Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
-					"Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. " +
-					"Draft: create, get, getAll, delete. Label: create, get, getAll, delete.",
-				Options: []node.PropertyOption{
-					{Label: "Get", Value: "get"},
-					{Label: "Get Many", Value: "getAll"},
-					{Label: "Send", Value: "send"},
-					{Label: "Send and Wait for Response", Value: "sendAndWait"},
-					{Label: "Reply", Value: "reply"},
-					{Label: "Create", Value: "create"},
-					{Label: "Add Labels", Value: "addLabels"},
-					{Label: "Remove Labels", Value: "removeLabels"},
-					{Label: "Mark as Read", Value: "markAsRead"},
-					{Label: "Mark as Unread", Value: "markAsUnread"},
-					{Label: "Trash", Value: "trash"},
-					{Label: "Untrash", Value: "untrash"},
-					{Label: "Delete", Value: "delete"},
-				},
-			},
-			{Key: "messageId", Label: "Message ID", Kind: node.PropertyString, Description: "The message's ID; for a draft, the draft's ID."},
-			{
-				Key: "threadId", Label: "Thread ID", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "thread"}},
-			},
-			{
-				Key: "labelId", Label: "Label ID", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
-			},
-			{
-				Key: "labelIds", Label: "Label IDs", Kind: node.PropertyString,
-				Description: "Label IDs to add or remove, as a list or separated by commas.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "addLabels"}, {Key: "operation", Equals: "removeLabels"}},
-			},
-			{
-				Key: "name", Label: "Name", Kind: node.PropertyString, Description: "The new label's name.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
-			},
-			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
-			{Key: "to", Label: "To", Kind: node.PropertyString},
-			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
-			{Key: "message", Label: "Message", Kind: node.PropertyString},
-			{
-				Key: "emailType", Label: "Email Type", Kind: node.PropertyOptions, Default: "text",
-				Options: []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
-				},
-			},
-			{
-				Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
-				Options: []node.PropertyOption{
-					{Label: "Approval", Value: "approval"},
-					{Label: "Free Text", Value: "freeText"},
-					{Label: "Custom Form", Value: "customForm"},
-				},
-				Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
-					"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
-					"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}},
-			},
-			{
-				Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
-				Options: []node.PropertyOption{
-					{Label: "Using Fields Below", Value: formDefineFields},
-					{Label: "Using JSON", Value: formDefineJSON},
-				},
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}},
-			},
-			{
-				Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
-				Description: "An array of fields in the same shape as the rows below, such as " +
-					"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineJSON},
-				},
-			},
-			formFieldsProperty([]node.VisibilityCondition{
-				{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"}, {Key: "defineForm", Equals: formDefineFields},
-			}),
-			{
-				Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyCollection,
-				Description: "values.approvalType (single: approve only; double: approve and disapprove), " +
-					"values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle " +
-					"(primary or secondary).",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "approval"}},
-			},
-			{Key: "q", Label: "Search", Kind: node.PropertyString},
-			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
-				Description: fmt.Sprintf("Follow every page, up to %d results.", gmailMaxListed),
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
-			},
-			{
-				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: float64(gmailDefaultLimit),
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
-			},
-			{
-				Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
-				Description: "q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash.",
-			},
-			{
-				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, " +
-					"attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, " +
-					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. " +
-					"Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or " +
-					"atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, " +
-					"responseFormDescription, responseFormButtonLabel.",
-			},
-		},
+		Type:           GmailNodeType,
+		Version:        workflow.V(1),
+		DisplayName:    "Gmail",
+		Description:    "Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.",
+		Category:       "Communication",
+		Group:          []node.NodeGroup{node.GroupOutput},
+		Icon:           &node.NodeIcon{Light: "builtin:mail"},
+		IconColor:      "#ea4335",
+		Subtitle:       "{{ $parameter.operation }}",
+		Inputs:         mainInput(),
+		Outputs:        mainOutput(),
+		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Parameters:     gmailParameters(),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		WholeBatchFor:  gmailIsSendAndWait,
 		Validate:       validateGmailConfiguration,
 	}
 }
@@ -177,18 +61,25 @@ func validateGmailConfiguration(n workflow.Node) error {
 	if !gmailIsSendAndWait(n.Parameters) {
 		return nil
 	}
-	responseType, literal := n.Parameters["responseType"].(string)
+	return validateSendAndWaitForm(n.Parameters)
+}
+
+// validateSendAndWaitForm refuses the response settings a send and wait that
+// also answers by a custom form cannot run. Values an expression supplies are
+// checked when the node runs.
+func validateSendAndWaitForm(parameters map[string]any) error {
+	responseType, literal := parameters["responseType"].(string)
 	if literal && responseType != "" {
 		if err := webhook.SendAndWaitResponseTypeRefusal(responseType, true); err != nil {
 			return fmt.Errorf("send and wait %w", err)
 		}
 		if responseType == webhook.SendAndWaitCustomForm {
-			if err := validateGmailCustomForm(n.Parameters); err != nil {
+			if err := validateGmailCustomForm(parameters); err != nil {
 				return err
 			}
 		}
 	}
-	return webhook.ValidateSendAndWaitLimit(n.Parameters)
+	return webhook.ValidateSendAndWaitLimit(parameters)
 }
 
 // validateGmailCustomForm checks a custom form's fields as written; fields an
@@ -239,17 +130,15 @@ func gmailTrigger() node.Definition {
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
 					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
-			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection},
-			{Key: "q", Label: "Search", Kind: node.PropertyString},
-			{
-				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "downloadAttachments (each attachment as a binary property when the run starts), " +
-					"dataPropertyAttachmentsPrefixName (default attachment_).",
-			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			{Key: "q", Label: "Search", Kind: node.PropertyString,
+				Description: "Only mail this search finds, as in Gmail's own search box."},
+			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
+			{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailDownloadFields(nil)},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 	}
 }
 
@@ -386,7 +275,7 @@ func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	params := gmailListParams(ir)
+	params := gmailListParams(ir, request)
 	listed, err := executor.collect(ctx, ir, request, "/users/me/messages", params, "messages")
 	if err != nil {
 		return nil, err
@@ -559,37 +448,45 @@ func stripGmailHTML(raw string) string {
 	return strings.Join(strings.Fields(stripped), " ")
 }
 
-func gmailQuery(ir workflow.IRNode) string {
-	if q := strings.TrimSpace(textValue(ir.Parameters["q"], "")); q != "" {
-		return q
+// gmailSearch reads a search the user wrote and closes a quote left open, which
+// would make a part of the phrase of every term after it.
+func gmailSearch(raw any) string {
+	q := strings.TrimSpace(textValue(raw, ""))
+	if strings.Count(q, `"`)%2 == 1 {
+		q += `"`
 	}
+	return q
+}
+
+// gmailQuery is the search a list or a poll runs: Search, and every filter
+// that is a search term. A date without an offset is read in location.
+func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
-	if filters == nil {
-		return ""
-	}
 	parts := make([]string, 0, 4)
-	if q := strings.TrimSpace(textValue(filters["q"], textValue(filters["search"], ""))); q != "" {
+	if q := gmailSearch(ir.Parameters["q"]); q != "" {
+		parts = append(parts, q)
+	}
+	if q := gmailSearch(textValue(filters["q"], textValue(filters["search"], ""))); q != "" {
 		parts = append(parts, q)
 	}
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
 		parts = append(parts, "from:"+sender)
 	}
-	// A list of label IDs goes on the request's labelIds; a single name is a
-	// search term.
-	if _, isList := filters["labelIds"].([]any); !isList {
-		if label := strings.TrimSpace(textValue(filters["labelIds"], textValue(filters["label"], ""))); label != "" {
-			parts = append(parts, "label:"+label)
-		}
+	// A label's ID goes on the request's labelIds; a name is a search term, and
+	// Gmail writes the spaces in one as dashes.
+	_, names := gmailFilterLabels(filters)
+	for _, name := range names {
+		parts = append(parts, "label:"+strings.ReplaceAll(name, " ", "-"))
 	}
 	if read := strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))); read == "unread" {
 		parts = append(parts, "is:unread")
 	} else if read == "read" {
 		parts = append(parts, "is:read")
 	}
-	if after, ok := gmailFilterTime(filters["receivedAfter"]); ok {
+	if after, ok := gmailFilterTime(filters["receivedAfter"], location); ok {
 		parts = append(parts, fmt.Sprintf("after:%d", after))
 	}
-	if before, ok := gmailFilterTime(filters["receivedBefore"]); ok {
+	if before, ok := gmailFilterTime(filters["receivedBefore"], location); ok {
 		parts = append(parts, fmt.Sprintf("before:%d", before))
 	}
 	return strings.Join(parts, " ")
@@ -651,6 +548,68 @@ func NewGmailPoller(policy safehttp.Policy) *GmailPoller {
 type gmailPollCursor struct {
 	HistoryID string   `json:"historyId"`
 	Seen      []string `json:"seen"`
+	// At is when the mailbox was last read up to, in Unix seconds. It bounds
+	// the search a trigger with filters makes, and the one that takes over from
+	// history once Gmail has forgotten HistoryID, which it may after about a
+	// week: a trigger that polls once a month gets there every time.
+	At int64 `json:"at,omitempty"`
+	// From and For say what Seen covers: every message since From, in Unix
+	// seconds, that the filters For find. Reading further back, or with other
+	// filters, would take old mail for new.
+	From int64  `json:"from,omitempty"`
+	For  string `json:"for,omitempty"`
+	// Pending are the messages that search found and no poll has fetched yet,
+	// oldest first.
+	Pending []string `json:"pending,omitempty"`
+}
+
+const (
+	// gmailPollBatch caps how many pending messages one tick fetches.
+	gmailPollBatch = 100
+	// gmailPollHistoryPages caps how many empty pages of history one tick reads.
+	gmailPollHistoryPages = 10
+	// gmailPollListPages caps a search at 10 pages of 500 messages.
+	gmailPollListPages = 10
+	// gmailPollSeen caps the memory of messages already emitted. A search keeps
+	// all it found on top, because the next reads some of it again.
+	gmailPollSeen = 200
+	// gmailPollOverlap is read again by a search that starts at At, for mail
+	// that Gmail dates before it arrives, or lets a search find later. Seen
+	// keeps it from repeating.
+	gmailPollOverlap = time.Hour
+	// gmailPollBlindOverlap takes its place as long as Seen does not cover it.
+	gmailPollBlindOverlap = 5 * time.Minute
+)
+
+// searchFrom is the moment the next search with these filters starts at, or 0
+// when the cursor holds none.
+func (cursor gmailPollCursor) searchFrom(filters string) int64 {
+	if cursor.At == 0 {
+		return 0
+	}
+	covered := cursor.From
+	if covered == 0 || cursor.For != filters {
+		covered = cursor.At - int64(gmailPollBlindOverlap/time.Second)
+	}
+	return max(covered, cursor.At-int64(gmailPollOverlap/time.Second))
+}
+
+// newestSeen forgets the oldest IDs beyond a limit.
+func newestSeen(seen []string, limit int) []string {
+	return seen[max(0, len(seen)-limit):]
+}
+
+func (cursor gmailPollCursor) encode() string {
+	encoded, _ := json.Marshal(cursor)
+	return string(encoded)
+}
+
+// gmailPollMoment is the tick's own time.
+func gmailPollMoment(claim poller.Claim) int64 {
+	if claim.Now.IsZero() {
+		return time.Now().Unix()
+	}
+	return claim.Now.Unix()
 }
 
 func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
@@ -660,20 +619,48 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 	}
 	var cursor gmailPollCursor
 	_ = json.Unmarshal([]byte(claim.Cursor.Cursor), &cursor)
-	if strings.TrimSpace(cursor.HistoryID) != "" {
+	if cursor.At == 0 && claim.Cursor.LastPollAt != nil {
+		// A cursor from before At was kept.
+		cursor.At = claim.Cursor.LastPollAt.Unix()
+	}
+	if len(cursor.Pending) > 0 {
+		return pollerHandler.pollPending(ctx, claim, ir, cursor)
+	}
+	if strings.TrimSpace(cursor.HistoryID) != "" && !gmailFiltered(ir) {
 		items, next, err := pollerHandler.pollHistory(ctx, claim, ir, cursor)
 		if err == nil {
 			return items, next, nil
 		}
-		if !googleAPIStatus(err, 404) {
+		if !googleAPIStatus(err, 404) && !errors.Is(err, errGmailHistoryQuiet) {
 			return nil, claim.Cursor.Cursor, err
 		}
 	}
 	return pollerHandler.pollListed(ctx, claim, ir, cursor)
 }
 
+// gmailFiltered is true for a trigger that wants some of the mail and not all
+// of it. Which that is only a search can say: history lists every new message,
+// and a search term or a label's name means what Gmail makes of it.
+func gmailFiltered(ir workflow.IRNode) bool {
+	return gmailFilterKey(ir) != ""
+}
+
+// gmailFilterKey names what a trigger's filters ask for, empty without any.
+func gmailFilterKey(ir workflow.IRNode) string {
+	asked := url.Values{}
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	gmailLabelFilter(asked, filters)
+	// Only to tell one set of filters from another, so any zone will do.
+	if q := gmailQuery(ir, time.UTC); q != "" {
+		asked.Set("q", q)
+	}
+	return asked.Encode()
+}
+
 func (pollerHandler *GmailPoller) bootstrap(ctx context.Context, claim poller.Claim, ir workflow.IRNode) ([]workflow.Item, string, error) {
-	listed, err := pollerHandler.listMessages(ctx, claim, ir)
+	// What the next search reads again is all that has to be known.
+	from := gmailPollMoment(claim) - int64(gmailPollOverlap/time.Second)
+	listed, err := pollerHandler.listMessages(ctx, claim, ir, from)
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
@@ -681,23 +668,17 @@ func (pollerHandler *GmailPoller) bootstrap(ctx context.Context, claim poller.Cl
 	for _, message := range listed {
 		nextSeen = append(nextSeen, message.ID)
 	}
-	encoded, _ := json.Marshal(gmailPollCursor{HistoryID: pollerHandler.profileHistoryID(ctx, claim, ir), Seen: nextSeen})
-	return nil, string(encoded), nil
+	next := gmailPollCursor{Seen: nextSeen, At: gmailPollMoment(claim), From: from, For: gmailFilterKey(ir)}
+	if !gmailFiltered(ir) {
+		next.HistoryID = pollerHandler.profileHistoryID(ctx, claim, ir)
+	}
+	return nil, next.encode(), nil
 }
 
 func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
-	params := url.Values{}
-	params.Set("startHistoryId", cursor.HistoryID)
-	params.Add("historyTypes", "messageAdded")
-	contents, _, err := pollerHandler.google.do(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/history", params, nil)
+	payload, err := pollerHandler.historyPage(ctx, claim, ir, cursor.HistoryID)
 	if err != nil {
 		return nil, "", err
-	}
-	var payload map[string]any
-	if len(bytes.TrimSpace(contents)) > 0 {
-		if err := json.Unmarshal(contents, &payload); err != nil {
-			return nil, "", fmt.Errorf("node %q: decode google json: %w", ir.Name, err)
-		}
 	}
 	seen := map[string]struct{}{}
 	for _, id := range cursor.Seen {
@@ -730,44 +711,120 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 			seen[id] = struct{}{}
 		}
 	}
-	if len(nextSeen) > 200 {
-		nextSeen = nextSeen[len(nextSeen)-200:]
+	next := gmailPollCursor{
+		HistoryID: strings.TrimSpace(textValue(payload["historyId"], cursor.HistoryID)),
+		Seen:      newestSeen(nextSeen, gmailPollSeen), At: gmailPollMoment(claim),
 	}
-	historyID := strings.TrimSpace(textValue(payload["historyId"], cursor.HistoryID))
-	encoded, _ := json.Marshal(gmailPollCursor{HistoryID: historyID, Seen: nextSeen})
-	return items, string(encoded), nil
+	// The answer's historyId is the mailbox's newest, past the pages not read
+	// yet. Going on from the last record that was read is what keeps them.
+	if textValue(payload["nextPageToken"], "") != "" {
+		next.HistoryID, next.At = gmailLastRecord(history), cursor.At
+		claim.LeaveBacklog()
+	}
+	return items, next.encode(), nil
 }
 
+// errGmailHistoryQuiet says that many pages of history held no records, so
+// there is no record to go on from.
+var errGmailHistoryQuiet = errors.New("gmail history: only empty pages")
+
+// historyPage reads the first page of history after an ID that has records, or
+// the last page. Only a missing page token says that a page is the last: one
+// without records can have others behind it.
+func (pollerHandler *GmailPoller) historyPage(ctx context.Context, claim poller.Claim, ir workflow.IRNode, after string) (map[string]any, error) {
+	params := url.Values{}
+	params.Set("startHistoryId", after)
+	params.Add("historyTypes", "messageAdded")
+	for range gmailPollHistoryPages {
+		contents, _, err := pollerHandler.google.do(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/history", params, nil)
+		if err != nil {
+			return nil, err
+		}
+		var payload map[string]any
+		if len(bytes.TrimSpace(contents)) > 0 {
+			if err := json.Unmarshal(contents, &payload); err != nil {
+				return nil, fmt.Errorf("node %q: decode google json: %w", ir.Name, err)
+			}
+		}
+		token := textValue(payload["nextPageToken"], "")
+		if records, _ := payload["history"].([]any); token == "" || gmailLastRecord(records) != "" {
+			return payload, nil
+		}
+		params.Set("pageToken", token)
+	}
+	return nil, errGmailHistoryQuiet
+}
+
+// gmailLastRecord is the ID of the last of a page's history records.
+func gmailLastRecord(records []any) string {
+	last := ""
+	for _, record := range records {
+		row, _ := record.(map[string]any)
+		last = strings.TrimSpace(textValue(row["id"], last))
+	}
+	return last
+}
+
+// pollListed finds new mail by searching for it since the last poll: when the
+// trigger has filters, or when there is no history to read, because Gmail no
+// longer knows the stored ID, never gave one, or answers with one empty page
+// after another. It starts a fresh history ID first, so what arrives during the
+// search is not lost. A trigger with filters keeps none: were they removed, it
+// would bring back the mail they had left out.
 func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
-	listed, err := pollerHandler.listMessages(ctx, claim, ir)
+	if gmailFiltered(ir) {
+		cursor.HistoryID = ""
+	} else if historyID := pollerHandler.profileHistoryID(ctx, claim, ir); historyID != "" {
+		cursor.HistoryID = historyID
+	}
+	from := cursor.searchFrom(gmailFilterKey(ir))
+	listed, err := pollerHandler.listMessages(ctx, claim, ir, from)
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
-	seen := map[string]struct{}{}
+	cursor.At, cursor.From, cursor.For = gmailPollMoment(claim), from, gmailFilterKey(ir)
+	seen := map[string]bool{}
 	for _, id := range cursor.Seen {
-		seen[id] = struct{}{}
+		seen[id] = true
 	}
-	items := make([]workflow.Item, 0, len(listed))
-	nextSeen := append([]string{}, cursor.Seen...)
-	for _, message := range listed {
-		if _, already := seen[message.ID]; already {
+	// Gmail lists the newest first, and one message on two pages when others
+	// arrive in between.
+	found, foundIDs := map[string]bool{}, make([]string, 0, len(listed))
+	for _, message := range slices.Backward(listed) {
+		if found[message.ID] {
 			continue
 		}
-		produced, found, err := pollerHandler.messageItem(ctx, claim, ir, message.ID)
+		found[message.ID], foundIDs = true, append(foundIDs, message.ID)
+		if !seen[message.ID] {
+			cursor.Pending = append(cursor.Pending, message.ID)
+		}
+	}
+	// The next search can find all of these again, so none of them is forgotten,
+	// however many. Of the others, which a filter may let back in, the newest stay.
+	others := slices.DeleteFunc(cursor.Seen, func(id string) bool { return found[id] })
+	cursor.Seen = append(newestSeen(others, gmailPollSeen), foundIDs...)
+	return pollerHandler.pollPending(ctx, claim, ir, cursor)
+}
+
+// pollPending fetches the next of the messages a search found, which counts them
+// as seen already.
+func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
+	batch := cursor.Pending[:min(len(cursor.Pending), gmailPollBatch)]
+	cursor.Pending = cursor.Pending[len(batch):]
+	items := make([]workflow.Item, 0, len(batch))
+	for _, id := range batch {
+		produced, found, err := pollerHandler.messageItem(ctx, claim, ir, id)
 		if err != nil {
 			return nil, claim.Cursor.Cursor, err
 		}
 		if found {
 			items = append(items, produced)
 		}
-		nextSeen = append(nextSeen, message.ID)
-		seen[message.ID] = struct{}{}
 	}
-	if len(nextSeen) > 200 {
-		nextSeen = nextSeen[len(nextSeen)-200:]
+	if len(cursor.Pending) > 0 {
+		claim.LeaveBacklog()
 	}
-	encoded, _ := json.Marshal(gmailPollCursor{HistoryID: cursor.HistoryID, Seen: nextSeen})
-	return items, string(encoded), nil
+	return items, cursor.encode(), nil
 }
 
 // messageItem fetches one new message whole and shapes it as the Gmail
@@ -795,26 +852,48 @@ type gmailListedMessage struct {
 	ThreadID string
 }
 
-func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller.Claim, ir workflow.IRNode) ([]gmailListedMessage, error) {
+// listMessages lists the newest messages the trigger's filters match: the last
+// 25, or everything from a moment on when one is given.
+func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller.Claim, ir workflow.IRNode, from int64) ([]gmailListedMessage, error) {
 	params := url.Values{}
-	if q := gmailQuery(ir); q != "" {
+	location, _, err := workflowLocation("", textValue(claim.Document.Settings["timezone"], ""))
+	if err != nil {
+		location = time.UTC
+	}
+	q, limit := gmailQuery(ir, location), 25
+	if from > 0 {
+		// The bound comes first, where nothing the user wrote can reach it.
+		after := fmt.Sprintf("after:%d", from)
+		if q != "" {
+			after += " (" + q + ")"
+		}
+		q, limit = after, 500
+	}
+	if q != "" {
 		params.Set("q", q)
 	}
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	gmailLabelFilter(params, filters)
-	params.Set("maxResults", "25")
-	var listed struct {
-		Messages []struct {
-			ID       string `json:"id"`
-			ThreadID string `json:"threadId"`
-		} `json:"messages"`
-	}
-	if err := pollerHandler.google.json(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/messages", params, nil, &listed); err != nil {
-		return nil, err
-	}
-	out := make([]gmailListedMessage, 0, len(listed.Messages))
-	for _, message := range listed.Messages {
-		out = append(out, gmailListedMessage{ID: message.ID, ThreadID: message.ThreadID})
+	params.Set("maxResults", strconv.Itoa(limit))
+	out := make([]gmailListedMessage, 0)
+	for range gmailPollListPages {
+		var listed struct {
+			Messages []struct {
+				ID       string `json:"id"`
+				ThreadID string `json:"threadId"`
+			} `json:"messages"`
+			NextPageToken string `json:"nextPageToken"`
+		}
+		if err := pollerHandler.google.json(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/messages", params, nil, &listed); err != nil {
+			return nil, err
+		}
+		for _, message := range listed.Messages {
+			out = append(out, gmailListedMessage{ID: message.ID, ThreadID: message.ThreadID})
+		}
+		if from == 0 || listed.NextPageToken == "" {
+			break
+		}
+		params.Set("pageToken", listed.NextPageToken)
 	}
 	return out, nil
 }

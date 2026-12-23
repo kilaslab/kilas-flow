@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -446,5 +447,46 @@ func TestHTTPToolJSONQueryReadsTheModelsValuesAsData(t *testing.T) {
 	outcome = probeTool(t, descriptor, map[string]any{"q": map[string]any{"injected": "x"}}, nil)
 	if !outcome.failed || !strings.Contains(outcome.failure, `query parameter "q" is an object`) || len(upstream.sent()) != 1 {
 		t.Errorf("outcome = %+v with %d requests, want the call refused", outcome, len(upstream.sent()))
+	}
+}
+
+// Body fields are off the form for raw text. They must not stand in for a text
+// that is empty, which with an expression is so for some items only.
+func TestHTTPRequestRawBodyNeverSendsLeftoverFields(t *testing.T) {
+	t.Parallel()
+	leftover := map[string]any{"password": "old"}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       []string
+		mediaType  string
+	}{
+		"text":           {map[string]any{"body": "hello"}, []string{"hello", "hello"}, "text/plain"},
+		"no text":        {map[string]any{"body": ""}, []string{"", ""}, "text/plain"},
+		"an expression":  {map[string]any{"body": expr("{{ $json.text }}")}, []string{"first", ""}, "text/plain"},
+		"never any text": {nil, []string{`{"password":"old"}`, `{"password":"old"}`}, "application/json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			upstream := newRequestRecorder(t)
+			parameters := map[string]any{"method": "POST", "url": upstream.server.URL + "/in", "sendBody": true, "bodyType": "raw", "bodyFields": leftover}
+			for key, value := range test.parameters {
+				parameters[key] = value
+			}
+			if _, err := nodes.NewHTTPExecutor(localPolicy()).Execute(context.Background(), httpNode(parameters), workflow.NodeInput{"main": {
+				{JSON: map[string]any{"text": "first"}}, {JSON: map[string]any{"text": ""}},
+			}}, engine.Request{}); err != nil {
+				t.Fatal(err)
+			}
+			var sent []string
+			for _, request := range upstream.sent() {
+				sent = append(sent, string(request.body))
+				if got := request.header.Get("Content-Type"); !strings.HasPrefix(got, test.mediaType) {
+					t.Errorf("sent as %q, want %s", got, test.mediaType)
+				}
+			}
+			if !reflect.DeepEqual(sent, test.want) {
+				t.Errorf("sent %q, want %q", sent, test.want)
+			}
+		})
 	}
 }

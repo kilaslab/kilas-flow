@@ -176,9 +176,9 @@ export function subNodeCalls(connections: Connection[] | null | undefined, nodeI
 	return kind ? { parents, kind } : null;
 }
 
-/** Whether a graph has a node that calls a model, and so can have a log. */
+/** Whether a graph has a node that calls a model or a tool, and so can have a log. */
 export function hasAiNodes(connections: Connection[] | null | undefined): boolean {
-	return (connections ?? []).some((connection) => connection.kind === 'ai_languageModel');
+	return (connections ?? []).some((connection) => connection.kind === 'ai_languageModel' || connection.kind === 'ai_tool');
 }
 
 /**
@@ -199,11 +199,12 @@ export function callIdsOfSubNode(log: AiLog, attached: SubNodeCalls, nodeName: s
 }
 
 /** What tells a model call apart from the other calls to the same model. */
-export type CallTag = { kind: 'step' | 'repair'; n: number };
+export type CallTag = { kind: 'step' | 'repair' | 'summary'; n: number };
 
 /**
  * The tag a model call's row carries beside its name: the turn of an agent's
- * loop it was, or which repair of a chain's answer. Without it an agent's
+ * loop it was, which repair of a chain's answer, or that it only shortened the
+ * conversation. Without it an agent's
  * second turn and a chain's retry read as the same row as the call before
  * them, told apart only by where they sit.
  *
@@ -218,6 +219,7 @@ export function callTag(call: Pick<AICall, 'kind' | 'purpose' | 'iteration'>): C
 	// A repair's iteration is its attempt, and the first attempt was the
 	// answer, so attempt 2 is the first repair.
 	if (call.purpose === 'repair' && iteration > 1) return { kind: 'repair', n: iteration - 1 };
+	if (call.purpose === 'summary') return { kind: 'summary', n: iteration };
 	return null;
 }
 

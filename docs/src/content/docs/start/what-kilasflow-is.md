@@ -44,20 +44,30 @@ Sheets, AI models and more. [All nodes](/reference/node-catalogue/) describes
 each of them. If one you need is missing, you can call any HTTP API, write
 JavaScript, or [add your own nodes](/guides/build-nodes-for-your-api/).
 
-KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n:
-none of n8n's code is in it, only its file format, written again from scratch.
-[Import from n8n](/guides/n8n-migration/) says what an import keeps.
+Four things around the nodes are worth knowing early:
+
+- [AI agents](/guides/ai-agents/) that use your workflows and other nodes as tools,
+  and can ask a person before they act.
+- [API endpoints](/concepts/api-endpoints/): a workflow answers a path of its own,
+  with keys, request checks and an OpenAPI document.
+- [Data tables](/guides/data-tables/): rows that your workflows and your backend
+  share.
+- [Chat](/concepts/chat-trigger/): a workflow behind a chat page or a widget on
+  your site.
+
+KilasFlow also reads and writes n8n's workflow files. It is not a copy of n8n and
+contains none of its code: the part that reads and writes those files was written
+from scratch. [Import from n8n](/guides/n8n-migration/) says what an import keeps.
 
 The licence is Apache-2.0. You may embed KilasFlow, put your own name on it, and
 sell what you build with it.
 
 ## What it can't do yet
 
-**Sign-in is off until you turn it on.** Until then, everyone who can reach the
-server is its administrator, and the log says so at every start. [Turn it
-on](/start/install/#turning-authentication-on) before you put it on a network.
-There is no single sign-on: people use an email and a password, and programs use
-an API key.
+**There is no single sign-on.** The first visit to a new server creates its owner
+account, and from then on people sign in with an email and a password, and programs
+use an API key. [Who can use the server](/operate/security/#who-can-use-the-server)
+has the details.
 
 **Your customers share one database.** Each customer is a
 [tenant](/operate/tenants/). Every row names its tenant, and every query asks for
@@ -72,9 +82,12 @@ step that had already charged a card can charge it again, so where the service
 accepts an idempotency key (a name for the call, so that it counts once), send
 one. A run that was waiting is safe: it continues from where it stopped.
 
+**A run stops after two minutes** unless its workflow sets another limit. Time
+spent waiting does not count.
+
 **One wait lasts seven days at most.** A step that waits for a call, and names
-no deadline, gives up after 24 hours. A workflow called by another workflow
-cannot wait at all.
+no deadline, gives up after 24 hours. A workflow cannot wait while another
+workflow waits for its result; one started in the background can.
 
 **Results go to one address per tenant.** KilasFlow can post an event to your
 backend when a run ends, signed and retried, but to a single address for each

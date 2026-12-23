@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -163,6 +163,20 @@ describe('nodeSubtitle', () => {
 		expect(nodeSubtitle(n, d)).toBeNull();
 		const [half, halfDefinition] = withSubtitle('{{ $parameter.resource }}: {{ $parameter.operation }}', { resource: 'message' });
 		expect(nodeSubtitle(half, halfDefinition)).toBe('message');
+	});
+
+	it('lists a multi-select as its picked choices, by label', () => {
+		const [n, d] = withSubtitle('{{ $parameter.events }}', { events: ['order.paid', 'contact.tagged'] });
+		expect(nodeSubtitle(n, d)).toBe('order.paid, contact.tagged');
+		const labelled = {
+			...d,
+			parameters: [
+				{ key: 'events', label: 'Events', kind: 'multiOptions', options: [{ value: 'order.paid', label: 'Order paid' }] }
+			]
+		} as Definition;
+		expect(nodeSubtitle(n, labelled)).toBe('Order paid, contact.tagged');
+		const [rows, rowsDefinition] = withSubtitle('{{ $parameter.rows }}', { rows: [{ a: 1 }] });
+		expect(nodeSubtitle(rows, rowsDefinition)).toBeNull();
 	});
 
 	it('yields null for a definition that declares no subtitle', () => {
@@ -389,10 +403,11 @@ describe('nodeChrome', () => {
 		expect(nodeGlyphKind(openai)).toBe('brand-mono');
 		const facebook = nodeVisual({ ...d, type: 'kilasflow.facebookGraphApi', icon: { light: 'facebookGraph' } });
 		expect(nodeGlyphKind(facebook)).toBe('brand-mono');
-		// No logo: served artwork stays, as for a pack's node or an RSS feed.
+		// No logo: served artwork stays. Ours is one line that takes the node's
+		// colour, a pack's is drawn as it is.
 		const rss = nodeVisual({ ...d, type: 'kilasflow.rssFeedRead', icon: { light: 'rssFeed' } });
 		expect(rss.brand).toBeNull();
-		expect(nodeGlyphKind(rss)).toBe('artwork');
+		expect(nodeGlyphKind(rss)).toBe('artwork-mono');
 		const pack = nodeVisual({ ...d, type: 'acme.widget', icon: { light: 'widget.svg' } });
 		expect(nodeGlyphKind(pack)).toBe('artwork');
 	});
@@ -435,27 +450,27 @@ describe('shipped glyphs', () => {
 	});
 });
 
-describe('attachmentLabelRows', () => {
-	it('keeps the common one- and two-attachment hubs on a single label row', () => {
-		expect(attachmentLabelRows(1)).toBe(1);
-		expect(attachmentLabelRows(2)).toBe(1);
-	});
-
-	it('adds rows as attachments multiply, so same-row labels cannot collide', () => {
-		// Four attachments — model, memory, two tools — used to print
-		// "Chat Mode|Tools" with the pair overlapping on one row.
-		expect(attachmentLabelRows(4)).toBeGreaterThanOrEqual(2);
-		expect(attachmentLabelRows(6)).toBeGreaterThan(attachmentLabelRows(4) ?? 0);
-		// Same-row spacing is rows * slot; every labelled case must fit a label.
-		for (let count = 2; count <= 24; count++) {
-			const rows = attachmentLabelRows(count);
-			if (rows === null) continue;
-			expect(rows * (144 / (count + 1)), `count ${count}`).toBeGreaterThanOrEqual(48);
+describe('attachment slots', () => {
+	it('gives every labelled slot its own width, so no label is cut or printed over the next', () => {
+		for (let count = 1; count <= 24; count++) {
+			if (!labelsAttachments(count)) continue;
+			expect(hubMinWidth(count) / count, `count ${count}`).toBeGreaterThanOrEqual(ATTACHMENT_SLOT);
 		}
 	});
 
-	it('gives up on labelling rather than stack more rows than the tile is tall', () => {
-		expect(attachmentLabelRows(20)).toBeNull();
+	it('leaves a hub with up to three slots as wide as it always was', () => {
+		expect(hubMinWidth(1)).toBe(144);
+		expect(hubMinWidth(3)).toBe(144);
+		expect(hubMinWidth(4)).toBe(192);
+	});
+
+	it('gives up on labelling rather than grow a tile without end', () => {
+		expect(labelsAttachments(20)).toBe(false);
+		expect(hubMinWidth(20)).toBe(144);
+	});
+
+	it('puts each port in the middle of its slot', () => {
+		expect([0, 1, 2, 3].map((index) => slotOffset(index, 4))).toEqual(['12.5%', '37.5%', '62.5%', '87.5%']);
 	});
 });
 
@@ -518,5 +533,15 @@ describe('placeholderDefinition', () => {
 		const drawn = placeholderDefinition(placeholder, new Set([null, 'nothing']), new Set([undefined]));
 		expect(drawn.inputs).toEqual([MAIN]);
 		expect(drawn.outputs).toEqual([MAIN]);
+	});
+});
+
+describe('where ports sit on a tile', () => {
+	// The `+` of an unconnected output is 24px: closer than that, one lies over the next.
+	it('keeps two or three a + apart around the middle, and spreads the rest evenly', () => {
+		expect([0, 1].map((index) => portOffset(index, 2))).toEqual(['calc(50% + -12px)', 'calc(50% + 12px)']);
+		expect([0, 1, 2].map((index) => portOffset(index, 3))).toEqual(['calc(50% + -24px)', 'calc(50% + 0px)', 'calc(50% + 24px)']);
+		expect(portOffset(0, 1)).toBe('50%');
+		expect(portOffset(3, 4)).toBe('80%');
 	});
 });

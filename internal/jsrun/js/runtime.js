@@ -1534,6 +1534,7 @@
     var execution = {
       id: snapshot.execution.id,
       mode: snapshot.execution.mode,
+      test: snapshot.execution.test,
       resumeUrl: snapshot.execution.resumeUrl,
       approvalUrl: snapshot.execution.approvalUrl,
       resumeFormUrl: snapshot.execution.resumeFormUrl,

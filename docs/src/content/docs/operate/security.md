@@ -5,23 +5,85 @@ sidebar:
   order: 4
 ---
 
-## The API is unauthenticated by default
+## Who can use the server
 
-Nothing under `/api/v1` requires a credential unless the operator turns
-identity on (`auth.enabled`, with a signing key and a bootstrapped account on
-the same first start). Listing workflows, creating them, running them,
-reading executions and managing credentials are otherwise open to anything
-that can reach the port, and the server says so at every boot until identity is
-enabled.
+**A new server belongs to whoever creates its owner account.** Until somebody has,
+it answers its health, its readiness and the page that creates the account, and
+nothing else. From then on everything under `/api/v1` takes a dashboard session, an
+API key or an embed token. There is nothing to configure and no key to make first.
 
-The embed session token works in the opposite direction to the one people
-usually expect: it **restricts** a request to a single workflow and a set of
-scopes. A request without a token is not rejected: it is passed through with
-full access.
+The account can be created once. When two requests arrive together, on one process
+or on two, one of them gets the server and the other a `409`.
 
-So KilasFlow must sit behind something that authenticates, on a network that
-does not expose it directly. Treat reaching the port as equivalent to being
-an administrator, because it is.
+Creating it takes the **setup code** that the server prints in its log. The person
+at the computer the server runs on is spared it for the first hour of a new server:
+that takes a loopback connection to a loopback address that comes straight from a
+browser, and no `server.public_url`. A web proxy on the same computer, such as nginx,
+Caddy, HAProxy or Apache, is told apart by what it does to a request, with its usual
+settings and also where they add no header. Whoever comes through one needs the code. In a container the server cannot see how its port
+is published, so `compose.yaml` tells it in
+[`server.published_on`](/operate/configuration-reference/#serverpublished_on).
+Everybody else needs the code, and so does everybody on a server that has been in
+use.
+
+:::caution[Publishing a server before it has an owner]
+Some things on the same computer make their visitors look like local ones: what passes
+whole connections on, such as a TCP tunnel or `ssh -R`, and a proxy that adds no
+`X-Forwarded-For` and keeps its connections open the way a browser does, such as a
+small one in Node or Python. Create the owner before you
+publish a server through one, or set `server.public_url` first: then everybody needs
+the code.
+:::
+
+**A server that ran without a sign-in before 0.2.0 still does** after the upgrade,
+because locking out the people who use it would be worse than leaving it as it was.
+Everyone who can reach its port is an administrator. The log says so at every start
+and the dashboard shows an invitation, until somebody with the setup code [creates
+the owner account](/operate/upgrades/#a-server-that-ran-without-a-sign-in). An API
+key that anybody made before then keeps full access: look through **Settings**, **API
+keys**, and remove those you don't know.
+
+[`auth.enabled`](/operate/configuration-reference/#authenabled) overrides all of
+this. `true` always asks for a credential. `false` never does: use it only where
+something in front of KilasFlow decides who gets in, and never on a server that has
+tenants.
+
+Webhooks, API endpoints, forms and chats of active workflows are public addresses
+whatever this section says; each trigger has [authentication of its
+own](/concepts/webhooks/#authentication-on-the-way-in).
+
+An embed token **restricts** a request to a single workflow and a set of scopes. It
+never adds a right, and on a server without a sign-in a request that carries none
+has full access.
+
+Over plain HTTP the sign-in works too, with a cookie that is not protected against
+others on the network. Over HTTPS the browser gets one that never leaves the
+encrypted connection. A proxy that ends HTTPS should send `X-Forwarded-Proto`, or
+`server.public_url` should hold the `https://` address, so that KilasFlow knows and
+reads no other cookie.
+
+## Before anyone else can reach it
+
+1. **Create the owner account** ([how](/start/install/)), so that everybody has to
+   sign in, and serve the port over HTTPS.
+2. **Set `KILASFLOW_ENCRYPTION_KEY`** and keep a copy away from the server and
+   its backups: with the key beside it, a backup gives away every credential.
+3. **Set `server.public_url`** to the address people use.
+4. **Keep the network guard on.** Leave `outbound.allow_private_networks` off,
+   and list the internal services workflows may reach in
+   `outbound.allowed_private_endpoints`.
+5. **Decide who may call your webhooks.** `webhook.require_auth: true` refuses
+   any trigger that does not check its callers.
+6. **Take away what your tenants must not have.** `nodes.deny` hides built-in
+   node types ([how](/guides/tenant-scoped-nodes/#allowing-or-denying-built-in-nodes)).
+   The nodes that read the server's files (`files.root`) and run coding agents
+   (`codingagent.mode`) are off until you set those. Read the
+   [Coding Agent](/guides/coding-agent/) page before you do.
+7. **Use PostgreSQL privileges, not a prefix,** when the database is shared with
+   another application ([below](#what-isolates-and-what-does-not)).
+
+[Safety boundaries](/concepts/safety-boundaries/) says what confines the code
+your workflows run, and what does not.
 
 ## What is defended today
 
@@ -30,7 +92,8 @@ policy in the `outbound` section governs every workflow HTTP request (nodes,
 option loaders and trigger executors alike): private networks are refused
 unless `allow_private_networks` is turned on, which is what stops a
 tenant-authored URL probing the cloud metadata service or a neighbouring
-internal service. `allowed_hosts` narrows further when set, and
+internal service. `allowed_hosts` narrows further when set: it then has to name
+every host workflows reach, mail servers and OAuth token addresses included. And
 `allowed_private_endpoints` admits one `host:port` at a time (a loopback model
 server, a test stub) without handing every request the whole internal network.
 Redirects, response size and timeout are all bounded. A self-hosted operator
@@ -171,9 +234,11 @@ record back redacts instead: API responses, the live event feed and the editor's
 inspector pass the payload through the same rule, which normalises header names
 and withholds credential keys as `[redacted]`. The node-run trace keeps
 redacting on the way *in*, so a credential the runtime resolved never lands in a
-node's stored input or output. What follows for an operator is the part worth
-reading twice: **a raw table dump, a database backup or a support export carries
-inbound trigger headers and bodies verbatim.** Treat those files as
+node's stored input or output. What a workflow answers its caller is kept as it
+was sent, because a caller waiting in another process is answered from that row.
+What follows for an operator is the part worth reading twice: **a raw table dump,
+a database backup or a support export carries inbound trigger headers and bodies,
+and the answers sent to callers, verbatim.** Treat those files as
 credential-bearing, and prefer the API over a SQL client when handing run data
 to somebody else. The one header withheld before storage is the shared secret a
 Header-auth trigger verified: it is stored as `[redacted]` under the name its
@@ -234,6 +299,5 @@ permission check; it does not exist. What a tenant *is*, though, is a row: an
 id, a name, timestamps and a settings document only the operator credential can
 change (`PATCH /api/v1/tenants/{id}`: rate limits, plan limits, the nodes it may use,
 where its notifications go, and whether it publishes an API reference). Every
-tenant's rows share the same tables. With
-authentication off, which is the default, every caller is the operator and every
-request resolves to the one tenant named `default`.
+tenant's rows share the same tables. On a server that asks nobody to sign in, every
+caller is the operator and every request resolves to the one tenant named `default`.

@@ -23,8 +23,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
@@ -47,6 +50,10 @@ type Pack struct {
 	IconColor        string               `json:"iconColor,omitempty"`
 	Subtitle         string               `json:"subtitle,omitempty"`
 	DocumentationURL string               `json:"documentationUrl,omitempty"`
+	// Aliases are other words people look this node up by, which the picker's
+	// search matches beside its name: the service's other names, and what it
+	// is for in the language of the people who will use it.
+	Aliases []string `json:"aliases,omitempty"`
 	// CredentialType is the credential this pack authenticates with.
 	CredentialType string `json:"credentialType,omitempty"`
 	// CredentialTypes are credential types this pack declares for itself, each
@@ -110,14 +117,19 @@ type Provenance struct {
 
 // Resource is one group of operations, and one value of the `resource` picker.
 type Resource struct {
-	Name        string      `json:"name"`
+	Name string `json:"name"`
+	// Label is what the picker shows, when that is not the name: a label can be
+	// in the users' language and reworded, a name is stored in workflows.
+	Label       string      `json:"label,omitempty"`
 	Description string      `json:"description,omitempty"`
 	Operations  []Operation `json:"operations"`
 }
 
 // Operation is one request the node can make.
 type Operation struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// Label is what the picker shows, as on Resource.
+	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
 	Method      string `json:"method"`
 	// URL is appended to the request defaults' base URL. `{name}` placeholders
@@ -127,6 +139,10 @@ type Operation struct {
 	Sends      []routing.Send      `json:"sends,omitempty"`
 	Output     *routing.Output     `json:"output,omitempty"`
 	Pagination *routing.Pagination `json:"pagination,omitempty"`
+	// Wait makes the operation ask and then wait: the run's resume URL goes out
+	// in the request, the run pauses once the service has accepted it, and what
+	// the service posts to that URL is the node's output.
+	Wait *routing.Wait `json:"wait,omitempty"`
 	// Native marks an operation the server's own Go runs rather than the
 	// interpreter: the pack declares only its parameters, and the
 	// composition root installs the executor for exactly this node type,
@@ -159,11 +175,83 @@ type Parameter struct {
 	// value, or a searched list. A list mode carries the LoadOptions it is
 	// filled by.
 	Modes []property.PropertyMode `json:"modes,omitempty"`
+	// Groups are the named row shapes of a `fixedCollection`: a table the author
+	// fills in, such as a list of questions. With `typeOptions.multipleValues`
+	// the value is `{"<group>": [{"<field>": …}]}`.
+	Groups []ParameterGroup `json:"groups,omitempty"`
+	// Fields are the members of a `collection`, the settings added one at a
+	// time. Not part of the file format: only a pack compiled into the binary
+	// can set them, in Go, for an operation the server's own code runs.
+	Fields []property.PropertyDefinition `json:"-"`
 	// Resources and Operations are the values that show this property. Both are
 	// required: an operation name alone does not identify an operation, because
 	// names repeat across resources.
 	Resources  []string `json:"resources,omitempty"`
 	Operations []string `json:"operations,omitempty"`
+}
+
+// ParameterGroup is one row shape of a fixedCollection parameter.
+type ParameterGroup struct {
+	Key    string           `json:"key"`
+	Label  string           `json:"label"`
+	Fields []ParameterField `json:"fields"`
+}
+
+// ParameterField is one column of a ParameterGroup.
+//
+// Its own type rather than Parameter: a cell belongs to its row, so it has no
+// resources and operations of its own, and it loads nothing from the customer's
+// service, because a loader on a cell would escape the credential rule the
+// top-level parameters are held to.
+type ParameterField struct {
+	Key         string                    `json:"key"`
+	Label       string                    `json:"label"`
+	Description string                    `json:"description,omitempty"`
+	Kind        property.Kind             `json:"kind"`
+	Required    bool                      `json:"required,omitempty"`
+	Default     any                       `json:"default,omitempty"`
+	Options     []property.PropertyOption `json:"options,omitempty"`
+	TypeOptions *property.TypeOptions     `json:"typeOptions,omitempty"`
+	// VisibleWhen shows the field by the values of other fields of its row.
+	VisibleWhen []property.VisibilityCondition `json:"visibleWhen,omitempty"`
+}
+
+// groups converts the declared rows, refusing what a cell cannot be.
+func (parameter Parameter) groups() ([]property.PropertyGroup, error) {
+	if len(parameter.Groups) == 0 {
+		return nil, nil
+	}
+	if parameter.Kind != property.KindFixedCollection {
+		return nil, fmt.Errorf("groups belong to a fixedCollection, not to a %s", parameter.Kind)
+	}
+	groups := make([]property.PropertyGroup, 0, len(parameter.Groups))
+	for _, group := range parameter.Groups {
+		if strings.TrimSpace(group.Key) == "" || len(group.Fields) == 0 {
+			return nil, fmt.Errorf("a group needs a key and at least one field")
+		}
+		declared := property.PropertyGroup{Key: group.Key, Label: labelOr(group.Label, group.Key)}
+		for _, field := range group.Fields {
+			switch field.Kind {
+			case property.KindString, property.KindNumber, property.KindBoolean, property.KindOptions,
+				property.KindMultiOptions, property.KindDateTime, property.KindJSON:
+			default:
+				return nil, fmt.Errorf("group %q field %q: a field is a string, number, boolean, options, multiOptions, dateTime or json, not %q",
+					group.Key, field.Key, field.Kind)
+			}
+			for _, condition := range field.VisibleWhen {
+				if !slices.ContainsFunc(group.Fields, func(other ParameterField) bool { return other.Key == condition.Key }) {
+					return nil, fmt.Errorf("group %q field %q is shown by %q, which is not a field of its row", group.Key, field.Key, condition.Key)
+				}
+			}
+			declared.Fields = append(declared.Fields, property.PropertyDefinition{
+				Key: field.Key, Label: field.Label, Description: field.Description, Kind: field.Kind,
+				Required: field.Required, Default: field.Default, Options: field.Options,
+				TypeOptions: field.TypeOptions, VisibleWhen: field.VisibleWhen,
+			})
+		}
+		groups = append(groups, declared)
+	}
+	return groups, nil
 }
 
 // The two properties the format's cascade is built on.
@@ -219,9 +307,15 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		return node.Definition{}, nil, fmt.Errorf("node pack %q declares an empty visibleTo: omit the field to make the node visible to every tenant, or name at least one tenant", pack.Type)
 	}
 
+	codex, err := pack.codex()
+	if err != nil {
+		return node.Definition{}, nil, err
+	}
+
 	definition := node.Definition{
 		Type: pack.Type, Version: pack.Version,
 		DisplayName: pack.DisplayName, Description: pack.Description,
+		Codex:     codex,
 		Category:  pack.Category,
 		Group:     []node.NodeGroup{node.GroupOutput},
 		Inputs:    []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain, DisplayName: "Input"}},
@@ -251,6 +345,10 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		return loadTrigger(pack, definition)
 	}
 
+	if header := pack.RequestDefaults.IdempotencyHeader; header != "" && !headerName.MatchString(header) {
+		return node.Definition{}, nil, fmt.Errorf("node pack %q: requestDefaults.idempotencyHeader %q is not a header name", pack.Type, header)
+	}
+
 	description := &routing.Node{
 		Type: pack.Type, Version: pack.Version,
 		Defaults: pack.RequestDefaults,
@@ -271,16 +369,22 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		if strings.TrimSpace(resource.Name) == "" {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q has a resource with no name", pack.Type)
 		}
-		resourceOptions = append(resourceOptions, property.PropertyOption{Label: resource.Name, Value: resource.Name})
+		resourceOptions = append(resourceOptions, property.PropertyOption{Label: labelOr(resource.Label, resource.Name), Value: resource.Name})
 		routes := make(map[string]routing.Routing, len(resource.Operations))
 		for _, operation := range resource.Operations {
 			if _, duplicate := routes[operation.Name]; duplicate {
 				return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q declares operation %q twice",
 					pack.Type, resource.Name, operation.Name)
 			}
+			if operation.Wait != nil {
+				if err := checkWaitParameters(operation.Wait, pack.Parameters); err != nil {
+					return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q operation %q: %w",
+						pack.Type, resource.Name, operation.Name, err)
+				}
+			}
 			if operation.Native {
 				if operation.Method != "" || operation.URL != "" || len(operation.Sends) > 0 ||
-					operation.Output != nil || operation.Pagination != nil {
+					operation.Output != nil || operation.Pagination != nil || operation.Wait != nil {
 					return node.Definition{}, nil, fmt.Errorf("node pack %q resource %q operation %q is native and declares no request",
 						pack.Type, resource.Name, operation.Name)
 				}
@@ -290,6 +394,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 					Request: &routing.Request{Method: operation.Method, URL: operation.URL},
 					Sends:   operation.Sends,
 					Output:  operation.Output,
+					Wait:    operation.Wait,
 					Operations: func() *routing.Operations {
 						if operation.Pagination == nil {
 							return nil
@@ -303,7 +408,7 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 			// loses nothing but a repeated row.
 			if !seenOperation[operation.Name] {
 				seenOperation[operation.Name] = true
-				operationOptions = append(operationOptions, property.PropertyOption{Label: operation.Name, Value: operation.Name})
+				operationOptions = append(operationOptions, property.PropertyOption{Label: labelOr(operation.Label, operation.Name), Value: operation.Name})
 			}
 		}
 		description.Cascade.Routes[resource.Name] = routes
@@ -342,6 +447,9 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		if err != nil {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
 		}
+		if err := checkLoaderAddress(pack, parameter); err != nil {
+			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
+		}
 		// The registry refuses duplicate keys, and would say so about a
 		// definition rather than about the pack file that produced it.
 		if seenParameter[parameter.Key] {
@@ -351,12 +459,72 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		definition.Parameters = append(definition.Parameters, declared)
 	}
 
+	if declaresNative(pack) {
+		// The interpreter hands a native operation all of the node's input at
+		// once, so the runner must not split it. An operation that declares a
+		// `wait` is a request like any other and is asked item by item.
+		parameters, routes := definition.Parameters, description.Cascade.Routes
+		definition.WholeBatchFor = func(stored map[string]any) bool {
+			shown := property.WithDefaults(parameters, stored)
+			resource, _ := shown[ResourceKey].(string)
+			operation, _ := shown[OperationKey].(string)
+			return routes[resource][operation].Native
+		}
+	}
 	return definition, description, nil
+}
+
+var headerName = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
+
+// checkLoaderAddress refuses a picker whose address comes from a field the
+// pack's own credential type does not have, or keeps secret: it would load, and
+// then list nothing.
+func checkLoaderAddress(pack *Pack, parameter Parameter) error {
+	loaders := []*property.OptionsLoader{parameter.LoadOptions}
+	for _, mode := range parameter.Modes {
+		loaders = append(loaders, mode.LoadOptions)
+	}
+	for _, loader := range loaders {
+		if loader == nil || loader.BaseURLCredentialField == "" {
+			continue
+		}
+		for _, declared := range pack.CredentialTypes {
+			if declared.ID == loader.CredentialType && !slices.ContainsFunc(declared.Fields, func(field CredentialField) bool {
+				return field.Key == loader.BaseURLCredentialField && !field.Secret
+			}) {
+				return fmt.Errorf("baseUrlCredentialField %q is not a readable field of %s", loader.BaseURLCredentialField, declared.ID)
+			}
+		}
+	}
+	return nil
+}
+
+// labelOr is what a picker shows for a named choice.
+func labelOr(label, name string) string {
+	if label = strings.TrimSpace(label); label != "" {
+		return label
+	}
+	return name
+}
+
+// parameterRead matches a template reading one of the node's parameters.
+var parameterRead = regexp.MustCompile(`\$parameter\.([A-Za-z_][A-Za-z0-9_]*)`)
+
+// checkWaitParameters refuses a limit that reads a parameter the pack does not
+// declare: it would load, ask nothing, and fail every run at the wait.
+func checkWaitParameters(wait *routing.Wait, parameters []Parameter) error {
+	for _, read := range parameterRead.FindAllStringSubmatch(string(wait.Seconds), -1) {
+		if !slices.ContainsFunc(parameters, func(declared Parameter) bool { return declared.Key == read[1] }) {
+			return fmt.Errorf("wait.seconds reads $parameter.%s, which the pack does not declare", read[1])
+		}
+	}
+	return nil
 }
 
 // loadTrigger finishes a trigger pack's definition.
 //
-// A trigger has no input, one output per event, and its executor is the fan-out
+// A trigger has no input, one output per event (or, with no webhook, one output
+// and a picker of events), and its executor is the fan-out
 // rather than the routing interpreter. It carries no routing description at
 // all: a trigger makes no outbound request.
 func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *routing.Node, error) {
@@ -396,7 +564,18 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 		loadableCredentials[pack.CredentialType] = true
 	}
 	seen := map[string]bool{}
+	if trigger.picksEvents() {
+		seen[EventsParameterKey] = true
+		definition.Parameters = append(definition.Parameters, trigger.eventsProperty())
+		if definition.Subtitle == "" {
+			definition.Subtitle = "{{ $parameter." + EventsParameterKey + " }}"
+		}
+	}
 	for _, parameter := range pack.Parameters {
+		if trigger.picksEvents() && parameter.Key == EventsParameterKey {
+			return node.Definition{}, nil, fmt.Errorf(
+				"node pack %q declares parameter %q, which is made from the hostEvents catalogue", pack.Type, EventsParameterKey)
+		}
 		declared, err := parameter.definition(loadableCredentials)
 		if err != nil {
 			return node.Definition{}, nil, fmt.Errorf("node pack %q parameter %q: %w", pack.Type, parameter.Key, err)
@@ -417,7 +596,7 @@ func loadTrigger(pack *Pack, definition node.Definition) (node.Definition, *rout
 			pack.Type, triggerfilter.ParameterKey)
 	}
 	definition.Parameters = append(definition.Parameters, triggerfilter.Property())
-	if trigger.Webhook.PathParameter != "" && !seen[trigger.Webhook.PathParameter] {
+	if trigger.Webhook != nil && trigger.Webhook.PathParameter != "" && !seen[trigger.Webhook.PathParameter] {
 		return node.Definition{}, nil, fmt.Errorf(
 			"node pack %q binds its route to parameter %q, which it does not declare",
 			pack.Type, trigger.Webhook.PathParameter)
@@ -438,8 +617,14 @@ func (parameter Parameter) definition(allowedCredentials map[string]bool) (prope
 	if err := checkParameterLoader(parameter, allowedCredentials); err != nil {
 		return property.PropertyDefinition{}, err
 	}
+	groups, err := parameter.groups()
+	if err != nil {
+		return property.PropertyDefinition{}, err
+	}
 	declared := property.PropertyDefinition{
-		Key: parameter.Key, Label: parameter.Label, Description: parameter.Description,
+		Groups: groups,
+		Fields: parameter.Fields,
+		Key:    parameter.Key, Label: parameter.Label, Description: parameter.Description,
 		Kind: parameter.Kind, Required: parameter.Required, Default: parameter.Default,
 		Options: parameter.Options, TypeOptions: parameter.TypeOptions,
 		LoadOptions: parameter.LoadOptions, Modes: parameter.Modes,
@@ -557,7 +742,7 @@ func OperationsLoader(pack *Pack) loadoptions.InternalLoader {
 	for _, resource := range pack.Resources {
 		options := make([]loadoptions.Option, 0, len(resource.Operations))
 		for _, operation := range resource.Operations {
-			options = append(options, loadoptions.Option{Label: operation.Name, Value: operation.Name})
+			options = append(options, loadoptions.Option{Label: labelOr(operation.Label, operation.Name), Value: operation.Name})
 		}
 		byResource[resource.Name] = options
 	}
@@ -636,6 +821,33 @@ func RegisterValidated(definitions *node.Registry, routes *routing.Registry, exe
 	return definitions.RegisterFrom(node.SourcePack, definition)
 }
 
+// The most aliases a pack may carry, and the longest one. The catalogue is sent
+// to every editor that opens, and an alias is a search word, not a text.
+const (
+	maxAliases     = 30
+	maxAliasLength = 60
+)
+
+// codex is the picker's metadata a pack declares: its aliases, or nil when it
+// declares none, which leaves the catalogue's own aliases for the type in place.
+func (pack Pack) codex() (*node.NodeCodex, error) {
+	if len(pack.Aliases) == 0 {
+		return nil, nil
+	}
+	if len(pack.Aliases) > maxAliases {
+		return nil, fmt.Errorf("node pack %q declares %d aliases, more than %d", pack.Type, len(pack.Aliases), maxAliases)
+	}
+	aliases := make([]string, 0, len(pack.Aliases))
+	for index, alias := range pack.Aliases {
+		alias = strings.TrimSpace(alias)
+		if alias == "" || utf8.RuneCountInString(alias) > maxAliasLength {
+			return nil, fmt.Errorf("node pack %q: aliases[%d] must be 1 to %d characters", pack.Type, index, maxAliasLength)
+		}
+		aliases = append(aliases, alias)
+	}
+	return &node.NodeCodex{Aliases: aliases}, nil
+}
+
 // loadModule builds the definition of a WebAssembly pack.
 //
 // A module pack is a node like any other on the canvas — it has parameters,
@@ -698,9 +910,15 @@ func loadModule(pack *Pack, lookup credentialLookup) (node.Definition, *routing.
 		requirements = append(requirements, node.CredentialRequirement{Type: pack.CredentialType, Required: true})
 	}
 
+	codex, err := pack.codex()
+	if err != nil {
+		return node.Definition{}, nil, err
+	}
+
 	definition := node.Definition{
 		Type: pack.Type, Version: pack.Version,
 		DisplayName: pack.DisplayName, Description: pack.Description,
+		Codex:      codex,
 		Category:   pack.Category,
 		Group:      []node.NodeGroup{node.GroupTransform},
 		Inputs:     []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain, DisplayName: "Input"}},
@@ -713,6 +931,9 @@ func loadModule(pack *Pack, lookup credentialLookup) (node.Definition, *routing.
 		// The pack executor, and no other: a module pack cannot name its own
 		// executor any more than a declarative pack can.
 		ExecutorID: wasmpack.ExecutorID,
+		// A batch module is promised every item in one call, also when the
+		// node goes on after an error, which otherwise runs it item by item.
+		WholeBatch: module.mode() == "batch",
 	}
 	if pack.Icon != "" {
 		definition.Icon = &node.NodeIcon{Light: pack.Icon}

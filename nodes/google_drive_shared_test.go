@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/poller"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
@@ -347,5 +349,143 @@ func TestGoogleDriveTriggerComparesTimesAsTimes(t *testing.T) {
 	// Past that cursor the same change does not fire again.
 	if again, _ := fake.poll(t, map[string]any{"triggerOn": "specificFile", "event": "fileUpdated", "fileToWatch": "file-1"}, next); len(again) != 0 {
 		t.Fatalf("fired twice: %#v", again)
+	}
+}
+
+// An item from the step before often has an id of its own. The folder somebody
+// wrote down is the one to delete.
+func TestGoogleDriveActsOnTheFolderNamed(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"DELETE /drive/v3/files/folder-1":           ``,
+		"PATCH /drive/v3/files/folder-1":            `{"id":"folder-1","trashed":true}`,
+		"POST /drive/v3/files/folder-1/permissions": `{"id":"p"}`,
+	})
+	item := workflow.Item{JSON: map[string]any{"id": "customer-7"}}
+	for _, operation := range []string{"delete", "deleteFolder"} {
+		fake.run(t, map[string]any{"resource": "folder", "operation": operation, "folderId": "folder-1"}, item, nil)
+	}
+	for _, test := range []struct {
+		with map[string]any
+		want map[string]any
+	}{
+		{map[string]any{"type": "user", "emailAddress": "ayu@example.test", "role": "writer"},
+			map[string]any{"type": "user", "emailAddress": "ayu@example.test", "role": "writer"}},
+		// An address left from before the choice was the whole domain is not sent.
+		{map[string]any{"type": "domain", "emailAddress": "ayu@example.test", "domain": "example.test"},
+			map[string]any{"type": "domain", "domain": "example.test", "role": "reader"}},
+	} {
+		parameters := map[string]any{"resource": "folder", "operation": "share", "folderId": "folder-1"}
+		for key, value := range test.with {
+			parameters[key] = value
+		}
+		fake.run(t, parameters, item, nil)
+		if call := fake.lastCall(t); !reflect.DeepEqual(call.body, test.want) {
+			t.Errorf("shared with %#v, want %#v", call.body, test.want)
+		}
+	}
+}
+
+// Delete skips the trash, so what it hits is the field the form shows for the
+// chosen resource, or the incoming item. The other field is off the form and
+// may hold what it did for an earlier operation.
+func TestGoogleDriveDeletesAndSharesWhatTheFormNames(t *testing.T) {
+	withID := workflow.Item{JSON: map[string]any{"id": "ITEM"}}
+	without := workflow.Item{JSON: map[string]any{"name": "report"}}
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		item       workflow.Item
+		want       string
+	}{
+		"a file by its ID":                       {map[string]any{"resource": "file", "fileId": "FILE"}, withID, "FILE"},
+		"a file by its ID, an old folder":        {map[string]any{"resource": "file", "fileId": "FILE", "folderId": "OLD"}, withID, "FILE"},
+		"the item's file":                        {map[string]any{"resource": "file"}, withID, "ITEM"},
+		"the item's file, an old folder":         {map[string]any{"resource": "file", "folderId": "OLD"}, withID, "ITEM"},
+		"no resource stored, an old folder":      {map[string]any{"folderId": "OLD"}, withID, "ITEM"},
+		"as 0.1.0 did, nothing else is named":    {map[string]any{"resource": "file", "folderId": "FOLDER"}, without, "FOLDER"},
+		"a folder by its ID":                     {map[string]any{"resource": "folder", "folderId": "FOLDER"}, withID, "FOLDER"},
+		"a folder by its ID, an old file":        {map[string]any{"resource": "folder", "fileId": "OLD", "folderId": "FOLDER"}, withID, "FOLDER"},
+		"a folder in a locator, an old file":     {map[string]any{"resource": "Folder", "fileId": "OLD", "folderId": map[string]any{"__rl": true, "mode": "id", "value": "FOLDER"}}, without, "FOLDER"},
+		"the item's folder":                      {map[string]any{"resource": "folder"}, withID, "ITEM"},
+		"the item's folder, named in File ID":    {map[string]any{"resource": "folder", "fileId": "ITEM"}, withID, "ITEM"},
+		"a folder no field shown names":          {map[string]any{"resource": "folder", "fileId": "OLD"}, withID, ""},
+		"a folder no field shown names, no item": {map[string]any{"resource": "folder", "fileId": "OLD"}, without, ""},
+		"nothing named at all":                   {map[string]any{"resource": "folder"}, without, ""},
+		"nothing named at all, for a file":       {map[string]any{"resource": "file"}, without, ""},
+	} {
+		for _, operation := range []string{"delete", "share", "deleteFolder"} {
+			resource, _ := test.parameters["resource"].(string)
+			if operation == "deleteFolder" && !strings.EqualFold(resource, "folder") {
+				continue
+			}
+			t.Run(name+"/"+operation, func(t *testing.T) {
+				var touched []string
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					touched = append(touched, r.URL.Path)
+					_, _ = io.WriteString(w, `{"id":"x"}`)
+				}))
+				defer server.Close()
+				defer nodes.SetGoogleAPIRootsForTest(server.URL, "")()
+				parameters := map[string]any{"operation": operation, "type": "anyone"}
+				for key, value := range test.parameters {
+					parameters[key] = value
+				}
+				_, err := nodes.NewGoogleDriveExecutor(allowing(server)).Execute(context.Background(), workflow.IRNode{
+					ID: "drive", Name: "Drive", Type: nodes.GoogleDriveNodeType, TypeVersion: workflow.V(1),
+					Parameters: parameters, Credentials: map[string]string{nodes.GoogleDriveCredentialType: "cred"},
+				}, workflow.NodeInput{"main": {test.item}}, secretRequest(server, nodes.GoogleDriveCredentialType))
+				if test.want == "" {
+					if err == nil || len(touched) != 0 {
+						t.Fatalf("called %v, error %v, want a refusal and no call", touched, err)
+					}
+					return
+				}
+				want := "/files/" + test.want
+				if operation == "share" {
+					want += "/permissions"
+				}
+				if err != nil || !reflect.DeepEqual(touched, []string{want}) {
+					t.Fatalf("called %v, error %v, want %s alone", touched, err, want)
+				}
+			})
+		}
+	}
+}
+
+// A permission stored as one object wins over the fields, so the form has to
+// show it, and emptying it hands over to them.
+func TestGoogleDriveShowsAStoredPermission(t *testing.T) {
+	definition, found := aiRegistry(t).Get(nodes.GoogleDriveNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("no Google Drive node")
+	}
+	shown := func(parameters map[string]any) bool {
+		filled := property.WithDefaults(definition.Parameters, parameters)
+		for _, declared := range definition.Parameters {
+			if declared.Key == "permissions" {
+				return property.VisibleProperty(declared, filled, "1")
+			}
+		}
+		return false
+	}
+	stored := map[string]any{"type": "anyone", "role": "writer"}
+	if !shown(map[string]any{"resource": "file", "operation": "share", "permissions": stored}) {
+		t.Error("a stored permission is not on the form")
+	}
+	if shown(map[string]any{"resource": "file", "operation": "share"}) || shown(map[string]any{"resource": "file", "operation": "delete", "permissions": stored}) {
+		t.Error("the permission is on the form of a step that does not read it")
+	}
+
+	fake := newFakeDrive(t, map[string]string{"POST /drive/v3/files/f1/permissions": `{"id":"p"}`})
+	fields := map[string]any{"operation": "share", "fileId": "f1", "type": "user", "role": "reader", "emailAddress": "ayu@example.test"}
+	for _, test := range []struct{ permissions, want any }{
+		{stored, map[string]any{"type": "anyone", "role": "writer"}},
+		{map[string]any{}, map[string]any{"type": "user", "role": "reader", "emailAddress": "ayu@example.test"}},
+		{"", map[string]any{"type": "user", "role": "reader", "emailAddress": "ayu@example.test"}},
+	} {
+		fields["permissions"] = test.permissions
+		fake.run(t, fields, workflow.Item{JSON: map[string]any{}}, nil)
+		if call := fake.lastCall(t); !reflect.DeepEqual(any(call.body), test.want) {
+			t.Errorf("permissions %v shared with %v, want %v", test.permissions, call.body, test.want)
+		}
 	}
 }

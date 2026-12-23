@@ -44,6 +44,24 @@ Host is the interface to bind, e.g. "0.0.0.0" or "127.0.0.1".
 
 Port is the TCP port to listen on. Must be 1-65535.
 
+### server.published_on
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_SERVER_PUBLISHED_ON`
+- Required: no
+
+PublishedOn is the address and port this server is reached at when a
+container hides them, as "address:port". compose.yaml sets it to what it
+publishes; set it yourself only if you write your own.
+
+It names the links in the log. And on a new server it says whether only
+this computer can reach the port: the visitor who creates the owner
+account needs no code from the log if that address is a loopback one.
+
+Leave it empty when the container uses the host's network: nothing is
+published then, and the server sees its visitors itself.
+
 ### server.read_header_timeout
 
 - Type: `duration`
@@ -81,7 +99,8 @@ before it ends; a caller whose run has not answered by then gets 503.
 PublicURL is how this instance is reachable from the internet, without a
 trailing slash. A webhook lifecycle hook has to tell a remote service
 where to deliver, and the listen address is not that: an instance behind
-a proxy or a tunnel binds one address and is reached at another.
+a proxy or a tunnel binds one address and is reached at another. A value
+that is no absolute http or https URL stops the server from starting.
 
 Empty disables self-registration rather than guessing, because a bot
 registered against a wrong address receives nothing and reports success.
@@ -349,29 +368,37 @@ override.
 
 ### auth.enabled
 
-- Type: `bool`
-- Default: `false`
+- Type: `string`
+- Default: `'auto'`
 - Environment: `KILASFLOW_AUTH_ENABLED`
 - Required: no
 
-Enabled gates the whole surface. It defaults to false because turning
-authentication on for an existing installation locks its operator out of
-a server they were reaching a moment ago — the API keys and accounts that
-would let them back in do not exist yet. An operator opts in once they
-have bootstrapped a user, and the server says so loudly at boot until
-they do.
+Enabled says whether this server asks for a sign-in: auto, true or false.
+
+auto leaves it to the server. A new one asks its first visitor to create
+the owner account and requires a sign-in from then on. One that was
+already in use without accounts keeps working as it did, and invites its
+operator to create that account, which turns sign-in on.
+
+true always requires one, and false never does: with false, anyone who
+can reach the port owns the server.
 
 ### auth.signing_key_env
 
 - Type: `string`
 - Default: `'KILASFLOW_AUTH_SIGNING_KEY'`
 - Environment: `KILASFLOW_AUTH_SIGNING_KEY_ENV`
-- Required: yes, when auth.enabled is true — boot is refused without a key
+- Required: no
 
 SigningKeyEnv names the environment variable holding the session and
 stream-ticket signing key: exactly 32 bytes, encoded as base64, hex, or
 raw bytes (`openssl rand -base64 32`). Like the credential and embed keys,
 it never comes from the config file.
+
+You need no key of your own. Without one the server derives it from the
+credential encryption key, or, when there is none of those either, makes
+one up and keeps it in the database. Set it to be able to change it, which
+signs everybody out.
 
 It is deliberately a different variable from the embed key. One key
 signing both would mean a forged value of either kind could be presented
@@ -396,11 +423,12 @@ is no server-side revocation to cut it short.
 - Environment: `KILASFLOW_AUTH_COOKIE_INSECURE`
 - Required: no
 
-CookieInsecure drops the Secure attribute and the __Host- cookie prefix.
+CookieInsecure always drops the Secure attribute and the __Host- prefix
+from the session cookie.
 
-Only for an operator serving plain HTTP on a trusted network. It makes
-the session cookie readable by a network attacker and plantable by a
-sibling host, which is exactly what the prefix exists to prevent.
+You should not need it. A sign-in over HTTPS gets the protected cookie,
+and one over plain HTTP gets the unprotected one, because a browser keeps
+no other there. Setting this gives up the protection over HTTPS too.
 
 ### auth.bootstrap_tenant
 
@@ -416,10 +444,11 @@ BootstrapTenant is the tenant a fresh installation creates.
 - Type: `string`
 - Default: `''`
 - Environment: `KILASFLOW_AUTH_BOOTSTRAP_EMAIL`
-- Required: together with auth.enabled and a bootstrap password, on the first start only
+- Required: only for a server nobody opens in a browser, together with a bootstrap password
 
-BootstrapEmail is the address of the first account, created once and only
-on an installation that has none: a deployment that already has users is
+BootstrapEmail is the address of the first account, for a server nobody
+opens in a browser. It is created once and only on an installation that
+has none: a deployment that already has users is
 never handed another owner by an environment variable somebody forgot to
 remove.
 
@@ -428,12 +457,10 @@ remove.
 - Type: `string`
 - Default: `'KILASFLOW_BOOTSTRAP_PASSWORD'`
 - Environment: `KILASFLOW_AUTH_BOOTSTRAP_PASSWORD_ENV`
-- Required: together with auth.enabled and a bootstrap email, on the first start only
+- Required: only for a server nobody opens in a browser, together with a bootstrap email
 
 BootstrapPasswordEnv names the variable holding the first account's
-password. The password never comes from the file. Used once, with
-bootstrap_email and enabled: true on the same first start, or the lock
-closes before the key is cut.
+password. The password never comes from the file, and it is used once.
 
 ### auth.operator_key_env
 
@@ -686,8 +713,8 @@ balancer, because separate in-memory buckets each grant the full rate.
 - Environment: `KILASFLOW_RATELIMIT_RUN_PER_MINUTE`
 - Required: no
 
-RunPerMinute is how many manual runs one tenant may queue per minute,
-through POST /workflows/{id}/run. The number is also the burst: the
+RunPerMinute is how many runs one tenant may start through the API per
+minute: a run by hand, a draft run, a retry and a tool call. The number is also the burst: the
 bucket holds a full minute's allowance and refills at a sixtieth of it
 per second.
 
@@ -810,7 +837,7 @@ Execution bounds workflow runs.
 
 MaxConcurrent bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always runs on one connection.
+raises the pool with it; SQLite always writes on one connection.
 
 ### execution.default_timeout
 
@@ -879,11 +906,27 @@ waiting for a worker before a webhook delivery to it is refused with
 webhooks then stops at this depth instead of growing the shared queue
 without bound; the sender retries, and nothing already queued is lost.
 Only requests to the webhook URL (including forms, API endpoints and an
-MCP Server Trigger's tool list and tool calls) are refused: schedules,
-polls (Telegram's included), host events and runs started from the
-editor or the API still queue, since nothing would retry them. The count and the insert are separate
-statements, so concurrent deliveries can pass it by a few. Zero turns
-the bound off.
+MCP Server Trigger's tool list and tool calls) and workflows started in
+the background by another are refused, the latter by failing the node
+that starts them: schedules, polls (Telegram's included), host events and
+runs started from the editor or the API still queue, since nothing would
+retry them. The count and the insert are separate statements, so
+concurrent deliveries can pass it by a few. Zero turns the bound off.
+
+### execution.fast_concurrency
+
+- Type: `integer`
+- Default: `32`
+- Environment: `KILASFLOW_EXECUTION_FAST_CONCURRENCY`
+- Required: no
+
+FastConcurrency is how many requests to fast API endpoints (Execution
+set to Fast in the node's Options) this process runs at once, beside the
+MaxConcurrent runs of its workers. A request past it waits up to a
+second for a place, tenants taking turns and none holding more than three
+quarters of them, and is then refused with 503 and a Retry-After. Zero
+turns fast execution off: those endpoints are queued like any other. So
+they are in a process that serves the API without workers (--role=api).
 
 ### execution.default_timezone
 
@@ -963,7 +1006,7 @@ Notifications configures the signed deliveries a tenant receives when one
 of its runs fails or completes, or a workflow is activated or deactivated.
 
 A tenant chooses its endpoint and events in the notifications section of
-its settings (PATCH /api/v1/tenants/{id}/settings). The event is written to
+its settings (PATCH /api/v1/tenants/{id}). The event is written to
 a durable outbox in the same transaction as the change it reports, and a
 dispatcher in every worker process delivers it at least once, retrying with
 a capped exponential backoff and dead-lettering it after max_attempts. Each
@@ -1104,13 +1147,15 @@ keep open between runs, for each credential. The next node run with the
 same credential takes one instead of connecting again, which for a short
 query is most of its time.
 
-It does not limit how many are open at once: every node run has a
-connection to itself, as many as there are runs, and this is how many of
-them stay. Those count toward the database's own connection limit; when it
-has none left, idle ones are closed to make room. A PostgreSQL session is wiped between two runs (settings,
-roles, locks, temporary tables), so nothing one run set reaches the
-next. Workspaces never share a connection. Zero closes every connection
-after its run. MySQL connections are always closed.
+Runs take turns with them: with all of them in use, a run waits up to a
+tenth of a second for one to come back before it opens one more, which is
+closed again after it. So this is what a credential settles at, and not a
+limit on slow statements. Idle connections count toward the database's own
+connection limit; when it has none left, they are closed to make room. A
+PostgreSQL session is wiped between two runs (settings, roles, locks,
+temporary tables), so nothing one run set reaches the next. Workspaces
+never share a connection. Zero closes every connection after its run.
+MySQL connections are always closed.
 
 ### sql.pool_idle_time
 

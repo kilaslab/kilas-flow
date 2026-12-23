@@ -13,13 +13,13 @@ import type { ExecutionResourceDestinationMode } from './executionResourceDestin
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorId?: string;
   /** Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. */
   actorKeyId?: string;
-  /** Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. */
   actorKind?: ExecutionResourceActorKind;
-  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
   /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;
@@ -58,6 +58,8 @@ export interface ExecutionResource {
   triggerNodeId?: string;
   /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
   waitingChatMessage?: string;
+  /** What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens */
+  waitingQuestion?: string;
   workflowId: string;
   workflowVersionId: string;
 }

@@ -434,6 +434,47 @@ describe('host events', () => {
 	});
 });
 
+describe('event subscriptions', () => {
+	it('lists the types workflows listen for', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { types: ['contact.tagged', 'message.received'] } });
+
+		expect(await client(fetchImpl).listEventSubscriptions()).toEqual(['contact.tagged', 'message.received']);
+		expect(calls[0]!.init.method).toBe('GET');
+		expect(pathOf(calls[0]!)).toBe('/api/v1/events/subscriptions');
+	});
+});
+
+describe('tools', () => {
+	it('lists the published tools', async () => {
+		const tool = { name: 'check_status', description: 'Looks up a repair.', inputSchema: { type: 'object' }, workflowId: 'wf-1', workflowName: 'Status', nodeId: 'n' };
+		const { calls, fetchImpl } = recordingFetch({ body: { tools: [tool] } });
+
+		expect(await client(fetchImpl).listTools()).toEqual([tool]);
+		expect(calls[0]!.init.method).toBe('GET');
+		expect(pathOf(calls[0]!)).toBe('/api/v1/tools');
+	});
+
+	it('calls one with its input, context and key', async () => {
+		const { calls, fetchImpl } = recordingFetch({ body: { status: 'succeeded', executionId: 'exec-1', result: { ready: true } } });
+		const sdk = client(fetchImpl);
+
+		const answer = await sdk.callTool(
+			'check status',
+			{ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' } },
+			{ idempotencyKey: 'call-1' }
+		);
+
+		expect(calls[0]!.init.method).toBe('POST');
+		expect(pathOf(calls[0]!)).toBe('/api/v1/tools/check%20status/call');
+		expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ input: { receipt: 'SRV-1' }, context: { contact: 'c-1' } });
+		expect(new Headers(calls[0]!.init.headers).get('Idempotency-Key')).toBe('call-1');
+		expect(answer.result).toEqual({ ready: true });
+
+		await sdk.callTool('opening_hours');
+		expect(JSON.parse(String(calls[1]!.init.body))).toEqual({});
+	});
+});
+
 describe('host metadata', () => {
 	it('creates with metadata and replaces it without a revision body', async () => {
 		const { calls, fetchImpl } = recordingFetch({ body: {} });

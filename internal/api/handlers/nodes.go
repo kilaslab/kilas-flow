@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
+	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -282,9 +283,14 @@ func (handler *NodeTypes) LoadOptions(ctx context.Context, input *loadOptionsInp
 	if result.Options == nil {
 		result.Options = []loadoptions.Option{}
 	}
+	// So the browser does not refetch on every focus, except for a list of this
+	// server's own tables and workflows, which may have grown since.
+	cacheControl := "private, max-age=30"
+	if loader.Source == property.LoaderInternal && loader.CredentialType == "" {
+		cacheControl = "no-store"
+	}
 	return &loadOptionsOutput{
-		// So the browser does not refetch on every focus.
-		CacheControl: "private, max-age=30",
+		CacheControl: cacheControl,
 		Body:         LoadOptionsResource{Options: result.Options, Reason: result.Reason},
 	}, nil
 }
@@ -374,6 +380,12 @@ func (handler *NodeTypes) scopeFor(ctx context.Context, input *loadOptionsInput,
 		scope.WorkflowID = input.Body.WorkflowID
 		return scope, nil
 	}
+	// An empty WorkflowID reads as "unrestricted" to every loader, so a session
+	// bound to something else (a data table, a folder) must never carry one in.
+	// The route gate already refuses those sessions this endpoint.
+	if session.WorkflowID == "" {
+		return loadoptions.Scope{}, huma.Error403Forbidden("this embed session is not bound to a workflow and cannot load options")
+	}
 	// Refused rather than silently narrowed. A request naming another workflow
 	// is either a mistake or a probe, and answering it with this session's own
 	// list would tell the caller nothing about which one it got — which is the
@@ -384,6 +396,13 @@ func (handler *NodeTypes) scopeFor(ctx context.Context, input *loadOptionsInput,
 			session.WorkflowID, input.Body.WorkflowID))
 	}
 	scope.WorkflowID = session.WorkflowID
+	// What the session's document may reference is what its pickers may offer.
+	// Only for a session that may save one: a read-only session has nothing to
+	// pick, and what its host granted the document is not a directory for it.
+	if session.Allows(embed.ScopeWrite) {
+		confinement := session.Confinement
+		scope.Confinement = &confinement
+	}
 
 	// And the credential has to be one this session may read with. A schema
 	// read is performed on behalf of whoever holds the editor, so "this session

@@ -402,3 +402,101 @@ test('the builder lifecycle: conflict, versions, restore, publish, delete, pagin
 	await liveApi(baseURL, 'DELETE', `/workflows/${created.id}`, undefined, 204);
 	await liveApi(baseURL, 'GET', `/workflows/${created.id}`, undefined, 404);
 });
+
+// A workflow with a Tool Trigger is a tool of the host's own agent: listed
+// while it is active, called by name, answered by its Respond node.
+test('a workflow is published, called and withdrawn as a tool', async ({ server }) => {
+	const { baseURL } = server;
+	const tool = uniqueName('check_order').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 64);
+	const created = await liveApi<WorkflowResource>(
+		baseURL,
+		'POST',
+		'/workflows',
+		{
+			schemaVersion: 1,
+			name: 'Order status tool',
+			nodes: [
+				specNode('tool', 'Tool Trigger', 'kilasflow.toolTrigger', {
+					name: tool,
+					description: 'Looks an order up. Use it when the customer asks where it is.',
+					inputs: { values: [{ name: 'order', type: 'string', required: true, description: 'The order number' }] }
+				}),
+				specNode('respond', 'Respond', 'kilasflow.respondToWebhook', {
+					respondWith: 'json',
+					responseBodyJSON: {
+						mode: 'expression',
+						value: '{{ { reply: "Order " + $json.input.order + " for " + $json.context.contact.name + " is on its way" } }}'
+					}
+				})
+			],
+			connections: [specConn('c1', 'tool', 'respond')],
+			settings: {}
+		},
+		201
+	);
+	const listed = async () =>
+		(await liveApi<{ tools: Array<{ name: string; inputSchema: JsonObject }> }>(baseURL, 'GET', '/tools')).tools;
+	expect((await listed()).map((entry) => entry.name)).not.toContain(tool);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/activate`);
+	const published = (await listed()).find((entry) => entry.name === tool);
+	expect(published?.inputSchema).toEqual({
+		type: 'object',
+		properties: { order: { type: 'string', description: 'The order number' } },
+		required: ['order'],
+		additionalProperties: false
+	});
+
+	const call = { input: { order: 'A-7' }, context: { contact: { name: 'Ada' } } };
+	const answer = await liveApi<{ status: string; executionId: string; result: JsonObject }>(
+		baseURL,
+		'POST',
+		`/tools/${tool}/call`,
+		call
+	);
+	expect(answer).toMatchObject({ status: 'succeeded', result: { reply: 'Order A-7 for Ada is on its way' } });
+	const run = await liveApi<ExecutionRecord>(baseURL, 'GET', `/executions/${answer.executionId}`);
+	expect(run).toMatchObject({ trigger: 'tool', workflowId: created.id });
+
+	await liveApi(baseURL, 'POST', `/tools/${tool}/call`, { input: {} }, 422);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/deactivate`);
+	expect((await listed()).map((entry) => entry.name)).not.toContain(tool);
+	await liveApi(baseURL, 'POST', `/tools/${tool}/call`, call, 404);
+});
+
+// A host that raises many events asks which ones anyone listens for, and
+// publishes those.
+test('the event subscriptions follow the active workflows', async ({ server }) => {
+	const { baseURL } = server;
+	const type = uniqueName('booking.created');
+	const created = await liveApi<WorkflowResource>(
+		baseURL,
+		'POST',
+		'/workflows',
+		{
+			schemaVersion: 1,
+			name: 'On booking',
+			nodes: [specNode('event', 'Host Event', 'kilasflow.hostEvent', { events: [type] })],
+			connections: [],
+			settings: {}
+		},
+		201
+	);
+	const types = async () => (await liveApi<{ types: string[] }>(baseURL, 'GET', '/events/subscriptions')).types;
+	expect(await types()).not.toContain(type);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/activate`);
+	expect(await types()).toContain(type);
+	const published = await liveApi<{ matched: Array<{ workflowId: string }> }>(
+		baseURL,
+		'POST',
+		'/events',
+		{ type, payload: { seat: 4 } },
+		202
+	);
+	expect(published.matched.map((entry) => entry.workflowId)).toEqual([created.id]);
+
+	await liveApi(baseURL, 'POST', `/workflows/${created.id}/deactivate`);
+	expect(await types()).not.toContain(type);
+});

@@ -8,9 +8,10 @@
 // internal network is among the most valuable things a request forgery can
 // reach. Every connection this package opens goes through Dial, Dial resolves
 // the host itself, refuses every address the policy forbids, and connects to
-// a checked address rather than to the name. There is no pool and no
-// reconnect: a connection that fails is closed for good, and the next one is
-// a new Dial through the same checks.
+// a checked address rather than to the name. There is no reconnect: a
+// connection that fails is closed for good, and the next one is a new Dial
+// through the same checks. A Pool may keep one that works for the next node
+// run of the same tenant and login.
 //
 // The client is deliberately small: one command, one reply, RESP2 only. Each
 // command runs under a deadline and under the caller's context, and each
@@ -95,6 +96,15 @@ type Client struct {
 	// broken is set once the stream can no longer be trusted: a failed read
 	// or write, a cancelled command, a reply over the budget.
 	broken bool
+	// unfit is set by an answer about the server itself, such as a primary
+	// that became a replica: another connection may reach another server.
+	unfit bool
+
+	// pool is where Close puts the connection back, and key what it may be
+	// reused for. Both are unset for a connection Close ends.
+	pool   *Pool
+	key    poolKey
+	opened time.Time
 }
 
 // Dial checks the target, connects through the guard, and logs in.
@@ -134,7 +144,7 @@ func Dial(ctx context.Context, settings Settings) (*Client, error) {
 		client.maxReply = safehttp.DefaultPolicy().MaxResponseBytes
 	}
 	if err := client.login(ctx, settings); err != nil {
-		client.Close()
+		client.disconnect()
 		return nil, err
 	}
 	return client, nil
@@ -166,9 +176,44 @@ func (client *Client) login(ctx context.Context, settings Settings) error {
 	return nil
 }
 
-// Close releases the connection.
+// aboutTheServer reports an answer that says this server, or this login, is no
+// longer the one to use, and not that the command was wrong.
+func aboutTheServer(message string) bool {
+	for _, prefix := range []string{"READONLY", "LOADING", "MASTERDOWN", "NOAUTH", "WRONGPASS", "NOPERM", "CLUSTERDOWN"} {
+		if strings.HasPrefix(message, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Close ends the caller's use of the connection. One that came from a Pool and
+// still works goes back to it; any other is closed. The client must not be
+// used afterwards, whichever it was.
 func (client *Client) Close() {
 	if client == nil || client.connection == nil {
+		return
+	}
+	if pool := client.pool; pool != nil {
+		defer pool.sharing.Leave(client.key)
+	}
+	// Bytes still waiting are an answer nobody asked for, and the next run
+	// would take them for its own.
+	if client.pool != nil && !client.broken && !client.unfit && client.reader.Buffered() == 0 {
+		returned := *client
+		client.broken, client.connection, client.pool = true, nil, nil
+		if !returned.pool.give(&returned) {
+			returned.disconnect()
+		}
+		return
+	}
+	client.pool = nil
+	client.disconnect()
+}
+
+// disconnect closes the connection for good.
+func (client *Client) disconnect() {
+	if client.connection == nil {
 		return
 	}
 	client.broken = true
@@ -200,7 +245,7 @@ func (client *Client) Do(ctx context.Context, arguments ...string) (any, error) 
 	if !stop() {
 		// The context ended while the command ran. Whatever was read, the
 		// socket's deadline is now in the past and the caller is leaving.
-		client.Close()
+		client.disconnect()
 		if err == nil {
 			err = ctx.Err()
 		}
@@ -210,9 +255,10 @@ func (client *Client) Do(ctx context.Context, arguments ...string) (any, error) 
 	}
 	var answered *ServerError
 	if errors.As(err, &answered) && !client.broken {
+		client.unfit = client.unfit || aboutTheServer(answered.Message)
 		return nil, err
 	}
-	client.Close()
+	client.disconnect()
 	if contextErr := ctx.Err(); contextErr != nil {
 		return nil, contextErr
 	}

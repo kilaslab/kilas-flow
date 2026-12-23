@@ -162,6 +162,7 @@ func formNode() node.Definition {
 		Inputs:    mainInput(),
 		Outputs:   mainOutput(),
 		FormPage:  true,
+		Pauses:    true,
 		// One page for the whole node, however many items reach it: a person
 		// fills in a page once, and n8n's own node waits once.
 		WholeBatch: true,
@@ -222,7 +223,7 @@ func formNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Description: "The page's heading and its browser title."},
-					{Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, Description: "Shown under the title on a page."},
+					{Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Description: "Shown under the title on a page."},
 					{Key: "buttonLabel", Label: "Button Label", Kind: node.PropertyString, Default: "Submit"},
 					{Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true},
 				},

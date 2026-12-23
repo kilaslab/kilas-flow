@@ -1317,8 +1317,18 @@ func legacySwitchUnusedOutput() map[string]any {
 	}
 }
 
+// groupedRows are the rows of a list kept as it is, as an import writes it,
+// or under "values", as the editor does.
+func groupedRows(value any) []any {
+	if wrapper, wrapped := value.(map[string]any); wrapped {
+		value = wrapper["values"]
+	}
+	rows, _ := value.([]any)
+	return rows
+}
+
 func switchToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	rules, _ := node.Parameters["rules"].([]any)
+	rules := groupedRows(node.Parameters["rules"])
 	values := make([]any, 0, len(rules))
 	for _, entry := range rules {
 		rule, ok := entry.(map[string]any)
@@ -2429,8 +2439,9 @@ func formFieldsToN8N(raw any) []any {
 				entries := make([]any, 0, len(choices))
 				for _, choice := range choices {
 					// The node's own control stores `{option}` rows and an
-					// import stores strings; both go out as n8n's rows.
-					if typed, isRow := choice.(map[string]any); isRow {
+					// import stores the choice itself, text or an expression,
+					// which is a map too; both go out as n8n's rows.
+					if typed, isMap := choice.(map[string]any); isMap && !expression.IsExpression(choice) {
 						choice = typed["option"]
 					}
 					entries = append(entries, map[string]any{"option": toN8NValue(choice)})
@@ -2918,7 +2929,7 @@ func executeWorkflowToKilas(node Node) (map[string]any, []Unsupported) {
 	options, _ := node.Parameters["options"].(map[string]any)
 	// n8n spells "do not wait" as waitForSubWorkflow: false.
 	if wait, present := options["waitForSubWorkflow"]; present && wait == false {
-		parameters["mode"] = "fireAndForget"
+		parameters["mode"] = "background"
 	} else {
 		parameters["mode"] = "each"
 	}
@@ -2938,7 +2949,7 @@ func executeWorkflowToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if stringParameter(node.Parameters, "itemsPerCall") == "eachItem" {
 		parameters["mode"] = "each"
 	}
-	if stringParameter(node.Parameters, "mode") == "fireAndForget" {
+	if mode := stringParameter(node.Parameters, "mode"); mode == "background" || mode == "fireAndForget" {
 		parameters["options"] = map[string]any{"waitForSubWorkflow": false}
 	}
 	if fields, ok := node.Parameters["inputFields"].(map[string]any); ok && len(fields) > 0 {
@@ -3134,9 +3145,9 @@ func scheduleToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // this server cannot schedule is dropped and named rather than silently
 // mis-scheduled.
 //
-// Every default is n8n's own, transcribed from cronNodeOptions: a mode the
-// item leaves out is everyDay, an hour left out is 14, and an everyX without
-// a unit or value means every 2 hours. Applying them here is what makes the
+// Every default is n8n's own (scheduler.ReadTriggerTime holds them): a mode
+// the item leaves out is everyDay, an hour left out is 14, and an everyX
+// without a unit or value means every 2 hours. Applying them is what makes the
 // import match what n8n actually ran, because n8n omits a parameter held at
 // its default when it saves the workflow.
 func cronToKilas(node Node) (map[string]any, []Unsupported) {
@@ -3155,8 +3166,11 @@ func cronToKilas(node Node) (map[string]any, []Unsupported) {
 		if !ok {
 			continue
 		}
-		interval, note := cronInterval(fields)
-		if err := interval.Validate(); err != nil {
+		interval, note, err := cronInterval(fields)
+		if err == nil {
+			err = interval.Validate()
+		}
+		if err != nil {
 			issues = append(issues, Unsupported{
 				Field:  "triggerTimes",
 				Reason: fmt.Sprintf("trigger time %d is out of range and was dropped: %v", index+1, err),
@@ -3174,66 +3188,14 @@ func cronToKilas(node Node) (map[string]any, []Unsupported) {
 	return map[string]any{"rule": map[string]any{"interval": intervals}}, issues
 }
 
-// cronInterval decodes one Cron trigger time into a schedule interval,
-// applying n8n's own defaults, and reports how the two schedulers differ.
-func cronInterval(fields map[string]any) (scheduler.Interval, string) {
-	// The values may arrive as strings or numbers; the scheduler reads both,
-	// so they are passed through exactly as the file wrote them.
-	hour := fields["hour"]
-	minute := fields["minute"]
-	interval := scheduler.Interval{TriggerAtHour: schedulerWhole(hour), TriggerAtMinute: schedulerWhole(minute)}
-	switch mode := strings.TrimSpace(stringText(fields["mode"])); mode {
-	case "everyMinute":
-		interval.Field = scheduler.FieldMinutes
-		interval.MinutesInterval = 1
-	case "everyHour":
-		interval.Field = scheduler.FieldHours
-		interval.HoursInterval = 1
-	case "everyX":
-		unit := defaultString(stringText(fields["unit"]), "hours")
-		value := schedulerWhole(fields["value"])
-		// Absent means n8n's default of 2; a value the file does name is kept
-		// as written, so the scheduler's ranges can judge it below.
-		if fields["value"] == nil && value <= 0 {
-			value = 2
-		}
-		if unit == "minutes" {
-			interval.Field = scheduler.FieldMinutes
-			interval.MinutesInterval = value
-		} else {
-			interval.Field = scheduler.FieldHours
-			interval.HoursInterval = value
-		}
-	case "everyWeek":
-		interval.Field = scheduler.FieldWeeks
-		interval.WeeksInterval = 1
-		// n8n's editor stores the weekday as its option's string and defaults
-		// to Monday; the scheduler reads either spelling.
-		day := 1
-		if weekday := fields["weekday"]; weekday != nil {
-			day = schedulerWhole(weekday)
-		}
-		interval.TriggerAtDay = []int{day}
-	case "everyMonth":
-		interval.Field = scheduler.FieldMonths
-		interval.MonthsInterval = 1
-		interval.TriggerAtDayOfMonth = schedulerWhole(fields["dayOfMonth"])
-		if interval.TriggerAtDayOfMonth <= 0 {
-			interval.TriggerAtDayOfMonth = 1
-		}
-	case "custom":
-		interval.Field = scheduler.FieldCronExpression
-		interval.Expression = strings.TrimSpace(stringText(fields["cronExpression"]))
-		// n8n's cron expressions carry a seconds field; this server's parser
-		// accepts five- and six-field expressions alike, so it crosses as-is.
-	default:
-		// n8n's own default mode, including the one an item with no mode at
-		// all means: every day.
-		interval.Field = scheduler.FieldDays
-		interval.DaysInterval = 1
-		if interval.TriggerAtHour == 0 && hour == nil {
-			interval.TriggerAtHour = 14
-		}
+// cronInterval decodes one Cron trigger time into a schedule interval and
+// reports how the two schedulers differ. The reader, n8n's defaults included,
+// is the one a polling trigger's Poll Times go through: n8n keeps both in the
+// same shape.
+func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
+	interval, err := scheduler.ReadTriggerTime(fields)
+	if err != nil {
+		return interval, "", err
 	}
 
 	// Every non-custom cron n8n builds from these items starts at a randomly
@@ -3245,7 +3207,7 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string) {
 	if interval.Field != scheduler.FieldCronExpression {
 		note = "n8n offset this time by a randomly chosen second so instances do not fire together; the imported schedule fires exactly on the calendar instead"
 	}
-	return interval, note
+	return interval, note, nil
 }
 
 // intervalToKilas carries the legacy Interval node onto a Schedule rule.
@@ -3339,10 +3301,10 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 				parameters["operation"] = "subtractFromDate"
 			}
 		default:
-			issues = append(issues, Unsupported{Field: "action", Reason: fmt.Sprintf(
-				"the n8n Date & Time action %q has no equivalent; the node was imported as a format operation", action)})
-			parameters["operation"] = "formatDate"
-			parameters["date"] = fromN8NValue(node.Parameters["value"])
+			// Carried as written, which the node refuses to activate with.
+			issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "action", Reason: fmt.Sprintf(
+				"the n8n Date & Time action %q has no equivalent; choose the operation this node should run before activating", action)})
+			parameters["operation"] = action
 		}
 		if from := stringParameter(node.Parameters, "fromFormat"); from != "" {
 			issues = append(issues, Unsupported{Field: "fromFormat", Reason: fmt.Sprintf(
@@ -3361,9 +3323,9 @@ func dateTimeToKilas(node Node) (map[string]any, []Unsupported) {
 	case "getCurrentDate", "addToDate", "subtractFromDate", "formatDate", "roundDate", "extractDate", "getTimeBetweenDates":
 		parameters["operation"] = operation
 	default:
-		issues = append(issues, Unsupported{Field: "operation", Reason: fmt.Sprintf(
-			"the n8n Date & Time operation %q has no equivalent; the node was imported as \"get current date\"", operation)})
-		operation = "getCurrentDate"
+		// Carried as written, which the node refuses to activate with.
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: fmt.Sprintf(
+			"the n8n Date & Time operation %q has no equivalent; choose the operation this node should run before activating", operation)})
 		parameters["operation"] = operation
 	}
 	for _, key := range []string{"magnitude", "date", "startDate"} {
@@ -4206,9 +4168,10 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 			parameters["limit"] = limit
 		}
 	default:
-		issues = append(issues, Unsupported{Field: "operation", Reason: fmt.Sprintf(
-			"the n8n PostgreSQL operation %q has no equivalent; the node was imported as an execute query", operation)})
-		parameters["operation"] = "executeQuery"
+		// Carried as written, which the node refuses to activate with: any
+		// operation put in its place is one the author never chose.
+		issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "operation", Reason: fmt.Sprintf(
+			"the n8n database operation %q has no equivalent here; choose the operation this node should run before activating", operation)})
 	}
 
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
@@ -4871,9 +4834,38 @@ func packToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	converted := make(map[string]any, len(node.Parameters))
 	for key, value := range node.Parameters {
-		converted[key] = fromN8NValue(value)
+		converted[key] = nestedFixedText(fromN8NValue(value))
 	}
 	return converted, nil
+}
+
+// nestedFixedText takes the `=` off a string inside value that has no template
+// in it. In n8n such a string is an expression that says its own text, as in a
+// folder's `"value": "=1AbC"`; carried as it is, the `=` would be part of the id.
+// A nested template keeps its `=`: the nodes that take one read it there.
+func nestedFixedText(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		if mode, _ := typed["mode"].(string); mode == "expression" {
+			return value
+		}
+		out := make(map[string]any, len(typed))
+		for key, nested := range typed {
+			out[key] = nestedFixedText(nested)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for index, nested := range typed {
+			out[index] = nestedFixedText(nested)
+		}
+		return out
+	case string:
+		if after, found := strings.CutPrefix(typed, "="); found && !strings.Contains(after, "{{") {
+			return after
+		}
+	}
+	return value
 }
 
 // packToN8N carries them back out, restoring the `=` prefix.
@@ -5553,7 +5545,7 @@ func summarizeToKilas(node Node) (map[string]any, []Unsupported) {
 }
 
 func summarizeToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	columns, _ := node.Parameters["fieldsToSummarize"].([]any)
+	columns := groupedRows(node.Parameters["fieldsToSummarize"])
 	values := make([]any, 0, len(columns))
 	for _, entry := range columns {
 		row, _ := entry.(map[string]any)
@@ -5596,9 +5588,10 @@ func removeDuplicatesToKilas(node Node) (map[string]any, []Unsupported) {
 		return converted, issues
 	case "removeItemsSeenInPreviousExecutions", "clearDeduplicationHistory":
 	default:
-		return map[string]any{"operation": "removeDuplicateInputItems"}, append(issues, Unsupported{
+		// Carried as written, so unknownOperation refuses the node.
+		return converted, append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: fmt.Sprintf("operation %q is not one KilasFlow knows; it was imported as removing duplicates within one run", operation),
+			Reason: fmt.Sprintf("operation %q is not one KilasFlow knows", operation),
 		})
 	}
 
@@ -5926,6 +5919,12 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The template was dropped: the prompt is sent as written and the tools are described to the model directly.",
 		})
 	}
+	if force, present := options["forceToolCallOnFirstIteration"]; present && force != nil {
+		// The same option under the same name, in this agent's own Options.
+		if force != false {
+			parameters["options"] = map[string]any{"forceToolCallOnFirstIteration": fromN8NValue(force)}
+		}
+	}
 	// Batching is accepted into neither document: this server runs items in
 	// order, so a batch size n8n ran in parallel would silently become
 	// sequential. Reported as dropped rather than carried.
@@ -5937,10 +5936,9 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 		})
 	}
 
-	// Both of these are sub-node slots this server does not have. Reported
-	// rather than ignored: an agent that silently stops parsing its output, or
-	// silently loses its fallback model, still answers — it just answers
-	// differently from the workflow that was imported.
+	// Reported rather than ignored: an agent that silently stops parsing its
+	// output still answers — it just answers differently from the workflow
+	// that was imported.
 	if parser, _ := node.Parameters["hasOutputParser"].(bool); parser {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "hasOutputParser",
@@ -5948,14 +5946,17 @@ func agentToKilas(node Node) (map[string]any, []Unsupported) {
 				"The agent was imported without it and returns the model's text unparsed until the parser is wired back up.",
 		})
 	}
-	if fallback, _ := node.Parameters["needsFallback"].(bool); fallback {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "needsFallback",
-			Reason: "this agent had a fallback chat model for when the first one fails, and this server's agent takes exactly one model. " +
-				"Only the primary model was carried.",
-		})
-	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	return parameters, issues
+}
+
+// carryFallbackSwitch carries the switch that gives an agent or a chain its
+// Fallback Model input, which is the same setting under the same name on both
+// sides. Off is the default of both, and is not written.
+func carryFallbackSwitch(target, source map[string]any) {
+	if fallback, _ := source["needsFallback"].(bool); fallback {
+		target["needsFallback"] = true
+	}
 }
 
 // agentToN8N writes the agent back.
@@ -5979,14 +5980,27 @@ func agentToN8N(node workflow.Node) (map[string]any, []Lossy) {
 			options[key] = value
 		}
 	}
-	return map[string]any{
+	own, _ := node.Parameters["options"].(map[string]any)
+	for _, key := range sortedKeys(own) {
+		if key == "forceToolCallOnFirstIteration" {
+			options[key] = toN8NValue(own[key])
+			continue
+		}
+		lossy = append(lossy, Lossy{
+			Severity: SeverityLossy, Field: "options." + key,
+			Reason: fmt.Sprintf("this agent sets the option %q, which n8n's agent does not have; the exported agent runs without it.", key),
+		})
+	}
+	parameters := map[string]any{
 		// "define" rather than "auto": the prompt is written on this node, and
 		// telling n8n to take it from a connected chat trigger instead would
 		// discard the text being exported.
 		"promptType": "define",
 		"text":       toN8NValue(node.Parameters["prompt"]),
 		"options":    options,
-	}, lossy
+	}
+	carryFallbackSwitch(parameters, node.Parameters)
+	return parameters, lossy
 }
 
 // chainToKilas maps n8n's Basic LLM Chain onto this server's. The prompt
@@ -6034,13 +6048,7 @@ func chainToKilas(node Node) (map[string]any, []Unsupported) {
 				"The chain was imported without it and returns the model's text unparsed until the parser is wired back up.",
 		})
 	}
-	if fallback, _ := node.Parameters["needsFallback"].(bool); fallback {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "needsFallback",
-			Reason: "this chain had a fallback chat model for when the first one fails, and this server's chain takes exactly one model. " +
-				"Only the primary model was carried.",
-		})
-	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	return parameters, issues
 }
 
@@ -6057,6 +6065,7 @@ func chainToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	if messages := chainMessagesToN8N(node.Parameters["messages"]); messages != nil {
 		parameters["messages"] = messages
 	}
+	carryFallbackSwitch(parameters, node.Parameters)
 	// n8n's auto mode always reads chatInput; a renamed field cannot be
 	// expressed there.
 	if field := stringParameter(node.Parameters, "inputField"); field != "" && field != "chatInput" {
@@ -7486,38 +7495,40 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 	if resource == "" {
 		resource = "row"
 	}
-	if resource != "row" && resource != "table" {
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "resource",
-			Reason: fmt.Sprintf("this node read resource %q, which this server does not implement. "+
-				"It was imported as a row node: set the resource before activating.", resource),
-		})
-		resource = "row"
-	}
-
 	operation := stringParameter(node.Parameters, "operation")
 	mapped := ""
-	if resource == "row" {
+	switch resource {
+	case "row":
 		mapped = dataTableRowOperations[operation]
-	} else {
+	case "table":
 		mapped = dataTableTableOperations[operation]
+	default:
+		// Carried as written, so unknownOperation refuses the node: any
+		// resource or operation put in its place could write to a table.
+		return map[string]any{"resource": resource, "operation": operation}, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "resource",
+			Reason: fmt.Sprintf("this node read resource %q, which this server does not implement", resource),
+		})
 	}
 	switch {
-	case mapped == "":
-		fallback := "insert"
+	case operation == "":
+		mapped = "insert"
 		if tool {
 			// A tool falls back to its own default, the read: a blocked tool
 			// that is activated anyway must not be the one that writes.
-			resource, fallback = "row", "get"
+			resource, mapped = "row", "get"
 		} else if resource == "table" {
-			fallback = "create"
+			mapped = "create"
 		}
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "operation",
-			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement. "+
-				"It was imported as %q: set the operation before activating.", operation, fallback),
+			Reason: fmt.Sprintf("this node named no operation. It was imported as %q: set the operation before activating.", mapped),
 		})
-		mapped = fallback
+	case mapped == "":
+		return map[string]any{"resource": resource, "operation": operation}, append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "operation",
+			Reason: fmt.Sprintf("this node ran operation %q, which this server does not implement", operation),
+		})
 	case tool && !dataTableToolOperations[mapped]:
 		// This server's tool gets, inserts, updates, upserts and deletes rows.
 		// The row-exists branches fork, which a tool's one output cannot, and a
@@ -8214,27 +8225,80 @@ func dataTableToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // emailSendToKilas carries n8n's Send Email parameters across. Every key is
 // the same on both sides — v1's top-level ccEmail, bccEmail and attachments
-// and v2's options members are all spellings the target node reads — so the
-// one thing to report is n8n's attribution footer, which this server will
-// not append to anybody's mail.
+// and v2's options members are all spellings the target node reads — so for a
+// send the one thing to report is n8n's attribution footer, which this server
+// will not append to anybody's mail. A send and wait is Gmail's, under the same
+// keys, and does carry the footer: it is this server's own line there.
 func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
-	issues := make([]Unsupported, 0)
-	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
-		if value, present := options["appendAttribution"]; present && value != false {
-			issues = append(issues, Unsupported{
-				Severity: SeverityDropped, Field: "options.appendAttribution",
-				Reason: "this node appended n8n's own attribution footer to the mail it sent. " +
-					"This server sends the body as written and appends nothing.",
-			})
+	options, _ := node.Parameters["options"].(map[string]any)
+	if stringParameter(node.Parameters, "operation") == "sendAndWait" {
+		issues := sendAndWaitToKilas("Send Email", true, node, converted)
+		carried := map[string]any{}
+		for _, key := range sortedKeys(options) {
+			switch {
+			case options[key] == nil:
+			case gmailSendAndWaitOptions[key] || key == "allowUnauthorizedCerts":
+				carried[key] = deepFromN8NValue(options[key])
+			default:
+				issues = append(issues, Unsupported{
+					Severity: SeverityDropped, Field: "options." + key,
+					Reason: fmt.Sprintf("the n8n send-and-wait option %q has no equivalent in this server's Send Email node and was not carried", key),
+				})
+			}
 		}
+		converted["options"] = carried
+		return converted, issues
+	}
+	if len(options) > 0 {
+		converted["options"] = deepFromN8NValue(options)
+	}
+	issues := make([]Unsupported, 0)
+	if value, present := options["appendAttribution"]; present && value != false {
+		issues = append(issues, Unsupported{
+			Severity: SeverityDropped, Field: "options.appendAttribution",
+			Reason: "this node appended n8n's own attribution footer to the mail it sent. " +
+				"This server sends the body as written and appends nothing.",
+		})
 	}
 	return converted, issues
 }
 
+// refuseUnsupportedEmailSend refuses a Send Email node that works on something
+// other than mail, or whose operation is only known when it runs. An operation
+// the node does not have is unknownOperation's.
+func refuseUnsupportedEmailSend(node Node) string {
+	if resource, _ := chatSelector(node, "resource", "email"); resource != "email" {
+		return "this Send Email node's resource is not email, and KilasFlow's Send Email node sends mail and nothing else" + chatOpsRefusalTail
+	}
+	if _, expression := chatSelector(node, "operation", ""); expression {
+		return "this Send Email node picks its operation with an expression, and KilasFlow's Send Email node runs the one its author chose" + chatOpsRefusalTail
+	}
+	return ""
+}
+
 // emailSendToN8N writes them back; the keys round-trip as themselves.
 func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
-	return packToN8N(node)
+	parameters, issues := packToN8N(node)
+	for _, collection := range []string{"options", "approvalOptions"} {
+		if nested, present := parameters[collection]; present {
+			parameters[collection] = deepToN8NValue(nested)
+		}
+	}
+	if stringParameter(node.Parameters, "operation") != "sendAndWait" {
+		return parameters, issues
+	}
+	if _, present := parameters["formFields"]; present {
+		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}
+	}
+	if gmailMinimumExportVersion(node) > 0 {
+		issues = append(issues, Lossy{
+			Severity: SeverityLossy, Field: "formFields",
+			Reason: "n8n's Send Email node keys a custom form's answer by each field's label and ignores its custom name; " +
+				"read the answer by the labels in n8n",
+		})
+	}
+	return parameters, issues
 }
 
 // emailReadImapToKilas carries the IMAP trigger across. mailbox, action,
@@ -8326,8 +8390,17 @@ func rssFeedReadToN8N(node workflow.Node) (map[string]any, []Lossy) {
 
 // rssFeedReadTriggerToKilas carries the trigger across; feedUrl and pollTimes
 // cross as themselves, and the read node's ignoreSSL note applies here too.
+//
+// An export leaves out a value that is the default, and n8n's trigger starts
+// on n8n's own feed. The node here starts empty, so the address is written out.
 func rssFeedReadTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	converted, _ := packToKilas(node)
+	if converted == nil {
+		converted = map[string]any{}
+	}
+	if _, named := converted["feedUrl"]; !named {
+		converted["feedUrl"] = "https://blog.n8n.io/rss/"
+	}
 	issues := make([]Unsupported, 0)
 	if options, _ := node.Parameters["options"].(map[string]any); options != nil {
 		if value, _ := options["ignoreSSL"].(bool); value {

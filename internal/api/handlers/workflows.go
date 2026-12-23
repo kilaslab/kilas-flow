@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kilaslab/kilas-flow/internal/activation"
+	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -424,8 +425,8 @@ type AICall struct {
 	Source           string          `json:"source,omitempty" doc:"The name of the node that provides the tool."`
 	Item             int             `json:"item" doc:"The index of the input item the call was made for."`
 	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one."`
-	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made."`
-	Status           string          `json:"status" enum:"running,completed,failed"`
+	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair,summary" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made."`
+	Status           string          `json:"status" enum:"running,waiting,completed,failed"`
 	StartedAt        time.Time       `json:"startedAt"`
 	DurationMs       *int64          `json:"durationMs,omitempty" doc:"How long the call took. Absent while it runs."`
 	Messages         []AICallMessage `json:"messages,omitempty" doc:"The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one."`
@@ -501,10 +502,10 @@ type ExecutionResource struct {
 	StartedAt               time.Time         `json:"startedAt"`
 	FinishedAt              *time.Time        `json:"finishedAt,omitempty"`
 	CancellationRequestedAt *time.Time        `json:"cancellationRequestedAt,omitempty"`
-	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed" doc:"Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution."`
-	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution."`
+	ActorKind               string            `json:"actorKind,omitempty" enum:"user,key,embed,workflow" doc:"Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution."`
+	ActorLabel              string            `json:"actorLabel,omitempty" doc:"Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	ActorKeyID              string            `json:"actorKeyId,omitempty" doc:"Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution."`
-	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution."`
+	ActorID                 string            `json:"actorId,omitempty" doc:"Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution."`
 	// ResumeURL is the machine resume link for a waiting execution,
 	// ApprovalURL its human page when it waits on an approval, and ResumeAt
 	// when a timer wait continues on its own. All are present only while the
@@ -518,6 +519,7 @@ type ExecutionResource struct {
 	// answers it from the editor). A pointer, so an empty question is still
 	// a chat wait.
 	WaitingChatMessage *string                    `json:"waitingChatMessage,omitempty" doc:"The question a Respond to Chat node asked, for a run waiting on the chat's reply only"`
+	WaitingQuestion    string                     `json:"waitingQuestion,omitempty" doc:"What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens"`
 	NodeRuns           []ExecutionNodeRunResource `json:"nodeRuns"`
 	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
 }
@@ -569,7 +571,7 @@ func (handler *Workflows) Register(api huma.API) {
 	}, handler.ListVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "publish-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/publish",
-		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
+		Summary: "Publish one workflow revision", Description: "Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. " + activeWorkflowLimitDoc, Tags: []string{"Workflow lifecycle"},
 	}, handler.PublishVersion)
 	huma.Register(api, huma.Operation{
 		OperationID: "restore-workflow-version", Method: http.MethodPost, Path: "/workflows/{id}/versions/{versionId}/restore",
@@ -853,11 +855,33 @@ func (handler *Workflows) PublishVersion(ctx context.Context, input *publishVers
 	// references a node this tenant may not use is refused here, before it
 	// becomes the version production traffic runs.
 	tenant := handler.tenant(ctx)
-	stored, err := handler.workflows.PublishVersion(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, workflow.CatalogFor(handler.catalog, tenant.ID), input.reason())
+	// Through the lifecycle, so that a trigger only this revision has is
+	// registered with its service, as an activation registers it.
+	stored, err := handler.lifecycle().Publish(audited(ctx, input.SkillsUsed), tenant, input.ID, input.VersionID, input.reason())
+	if problem := triggerProblem(err); problem != nil {
+		return nil, problem
+	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
 	}
 	return &workflowOutput{Body: workflowResource(ctx, stored)}, nil
+}
+
+// triggerProblem answers an activation or a publish whose trigger could not
+// register, and nil for any other error.
+//
+// Half-registered is worse than inactive, because the user believes the
+// workflow is listening, so it was rolled back.
+func triggerProblem(err error) error {
+	var triggerErr *activation.TriggerError
+	if !errors.As(err, &triggerErr) {
+		return nil
+	}
+	if !triggerErr.RolledBack {
+		return huma.Error500InternalServerError(
+			"a trigger could not register and the workflow could not be rolled back", triggerErr.Err)
+	}
+	return huma.Error502BadGateway(triggerErr.Err.Error())
 }
 
 // RestoreVersion appends a new revision carrying an older snapshot's document.
@@ -1002,15 +1026,8 @@ func (handler *Workflows) Activate(ctx context.Context, input *workflowWriteInpu
 	// the workflow is active but the service has not been told is harmless:
 	// an unregistered webhook delivers nothing.
 	stored, notices, err := handler.lifecycle().Activate(audited(ctx, input.SkillsUsed), tenant, input.ID)
-	var triggerErr *activation.TriggerError
-	if errors.As(err, &triggerErr) {
-		// Half-registered is worse than inactive, because the user believes
-		// the workflow is listening, so it was rolled back.
-		if !triggerErr.RolledBack {
-			return nil, huma.Error500InternalServerError(
-				"a trigger could not register and the workflow could not be rolled back", triggerErr.Err)
-		}
-		return nil, huma.Error502BadGateway(triggerErr.Err.Error())
+	if problem := triggerProblem(err); problem != nil {
+		return nil, problem
 	}
 	if err != nil {
 		return nil, handler.problem(ctx, err)
@@ -1129,6 +1146,13 @@ func (handler *Workflows) RunDraft(ctx context.Context, input *runWorkflowDraftI
 	})
 }
 
+// testRunsOnly reports a caller whose every run is a test run: an embed
+// session its host minted with testRuns.
+func testRunsOnly(ctx context.Context) bool {
+	session, embedded := middleware.EmbedSessionFrom(ctx)
+	return embedded && session.TestRuns
+}
+
 // queueRun is the one body of a manual run, of a saved revision or of a draft.
 //
 // Every check is here, in one order, so the two operations cannot drift into
@@ -1141,6 +1165,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	if err := handler.available(true); err != nil {
 		return nil, err
 	}
+	run.Test = run.Test || testRunsOnly(ctx)
 	// The tenant's allowance is spent before anything else happens: a refused
 	// run reads no workflow and claims no idempotency key, so the retry the
 	// Retry-After names starts clean.
@@ -1176,6 +1201,15 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 	}
 	// queue is the side effect, and it wakes a worker exactly once: a replay
 	// returns the recorded outcome without running this.
+	respond := func(created execution.Record) idempotency.Response {
+		resource := executionRequestResource(created)
+		// The recorded form drops the input echo. It is the durable identity a
+		// replay needs, and keeping a copy of the caller's payload in a second
+		// table would outlive execution.retention.
+		replay := resource
+		replay.Input = nil
+		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}
+	}
 	queue := func(ctx context.Context) (idempotency.Response, error) {
 		tenant := handler.tenant(ctx)
 		// The catalogue is narrowed at the call site rather than into a local
@@ -1191,13 +1225,7 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		if handler.waker != nil {
 			handler.waker.Wake()
 		}
-		resource := executionRequestResource(created)
-		// The recorded form drops the input echo. It is the durable identity a
-		// replay needs, and keeping a copy of the caller's payload in a second
-		// table would outlive execution.retention.
-		replay := resource
-		replay.Input = nil
-		return idempotency.Response{Status: http.StatusAccepted, Body: resource, Record: replay}, nil
+		return respond(created), nil
 	}
 
 	if idempotencyKey == "" {
@@ -1220,14 +1248,19 @@ func (handler *Workflows) queueRun(ctx context.Context, idempotencyKey string, r
 		WorkflowVersionID string          `json:"workflowVersionId"`
 		DestinationNodeID string          `json:"destinationNodeId,omitempty"`
 		Exclusive         bool            `json:"exclusive,omitempty"`
+		Test              bool            `json:"test,omitempty"`
 	}{
 		Input: run.Input, TriggerNodeID: run.TriggerNodeID, WorkflowVersionID: run.VersionID,
-		DestinationNodeID: run.DestinationNodeID, Exclusive: run.Exclusive,
+		DestinationNodeID: run.DestinationNodeID, Exclusive: run.Exclusive, Test: run.Test,
 	}
 	result, err := handler.idempotency.Do(ctx, handler.tenant(ctx).ID, idempotencyKey, idempotency.Request{
 		Operation: "run-workflow",
 		Target:    run.WorkflowID,
 		Body:      fingerprint,
+		Outcome: func(made any) (idempotency.Response, bool) {
+			created, ok := made.(execution.Record)
+			return respond(created), ok
+		},
 	}, queue)
 	if err != nil {
 		if problem, ok := idempotencyProblem(ctx, err); ok {
@@ -1299,6 +1332,15 @@ func (handler *Workflows) problem(ctx context.Context, err error) error {
 			detail = endpointConflict.Method + " " + endpointConflict.Pattern + " would take requests another workflow already serves: change the path or method"
 		} else if endpointConflict.WorkflowID != "" && !confined {
 			detail = "workflow " + endpointConflict.WorkflowID + " already serves " + endpointConflict.Method + " " + endpointConflict.Pattern + ": change the path or method on one of them"
+		}
+		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
+	}
+	// And for a published tool: the host calls it by name alone.
+	var toolConflict *repository.ToolConflictError
+	if errors.As(err, &toolConflict) {
+		detail := "another workflow already publishes a tool named " + toolConflict.Name + ": rename one of them"
+		if toolConflict.WorkflowID != "" && !confined {
+			detail = "workflow " + toolConflict.WorkflowID + " already publishes a tool named " + toolConflict.Name + ": rename one of them"
 		}
 		return &huma.ErrorModel{Status: http.StatusConflict, Title: "Conflict", Detail: detail}
 	}
@@ -1458,7 +1500,7 @@ func executionResource(record execution.Record) ExecutionResource {
 			NodeID: nodeRun.NodeID, Attempt: nodeRun.Attempt, RunIndex: nodeRun.RunIndex, Sequence: nodeRun.Sequence,
 			Status: nodeRun.Status, Input: execution.Redact(nodeRun.Input),
 			Output: execution.Redact(nodeRun.Output), Error: execution.Redact(nodeRun.Error),
-			Response: execution.Redact(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
+			Response: execution.RedactResponse(nodeRun.Response), Console: execution.Redact(nodeRun.Console),
 			AILog:     aiCallLog(nodeRun.AILog),
 			StartedAt: nodeRun.StartedAt, FinishedAt: nodeRun.FinishedAt,
 		})

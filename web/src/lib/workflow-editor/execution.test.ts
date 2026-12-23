@@ -16,6 +16,8 @@ import {
 	parseConsole,
 	printsToConsole,
 	runCaption,
+	runStepCount,
+	runWarnings,
 	runState,
 	runStateIcon,
 	runStateLabel,
@@ -25,7 +27,10 @@ import {
 	statusToken,
 	statusTone,
 	triggerLabel,
-	waitingNotice
+	waitingNotice,
+	describeError,
+	formatDay,
+	runFailureLine
 } from './execution';
 
 function nodeRun(overrides: Partial<ExecutionNodeRunResource> & { nodeId: string }): ExecutionNodeRunResource {
@@ -318,6 +323,47 @@ describe('formatTimestamp', () => {
 	});
 });
 
+describe('formatDay', () => {
+	it('writes the day itself, whatever the reader\'s time zone', () => {
+		expect(formatDay('2001-05-12', 'en-US')).toBe('May 12, 2001');
+		expect(formatDay('2001-05-12', 'id')).toBe('12 Mei 2001');
+	});
+});
+
+describe('describeError', () => {
+	// The texts internal/routing/refusal_test.go holds the server to.
+	it.each([
+		['node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Send', 'This is a trial: nothing is sent.'],
+		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed']
+	])('leads with what the service said: %s', (message, node, sentence) => {
+		expect(describeError({ code: 'node.failed', message })).toEqual({ node, sentence });
+	});
+
+	it('reads the run\'s record as it reads the node\'s', () => {
+		const refused = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.';
+		expect(describeError({ code: 'execution.failed', message: `execute ${refused}` })).toEqual(describeError({ code: 'node.failed', message: refused }));
+		expect(describeError({ message: 'execute node "Stop": No stock left' })).toEqual({ node: 'Stop', sentence: 'No stock left' });
+		expect(describeError({ message: 'execute node "agent": node "AI Agent": timed out' })).toEqual({ node: 'AI Agent', sentence: 'timed out' });
+	});
+
+	it('gives the editor one line, and the status when nothing was recorded', () => {
+		expect(runFailureLine({ status: 'failed', error: { message: 'execute node "Stop": No stock left' } })).toBe('Stop: No stock left');
+		expect(runFailureLine({ status: 'cancelled', error: null })).toBe('Execution cancelled.');
+	});
+
+	it('keeps the status of a refusal the service did not explain', () => {
+		const error = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage)';
+		expect(describeError(error).sentence).toBe('POST /v1/messages returned 409 (resource conversation, operation sendMessage)');
+	});
+
+	it('leaves any other failure as it was written', () => {
+		expect(describeError({ message: 'dial tcp: connection refused' })).toEqual({ sentence: 'dial tcp: connection refused' });
+		expect(describeError({ message: 'node "Get": response is not JSON: EOF' })).toEqual({ node: 'Get', sentence: 'response is not JSON: EOF' });
+		expect(describeError({ code: 'execution.timeout' })).toEqual({ sentence: 'execution.timeout' });
+		expect(describeError(null).sentence).not.toBe('');
+	});
+});
+
 describe('triggerLabel', () => {
 	afterEach(() => setLocale('en'));
 
@@ -336,6 +382,16 @@ describe('triggerLabel', () => {
 // A timer wait used to read "Waiting for approval" with an approval page,
 // because the API linked one for every wait.
 describe('waitingNotice', () => {
+	it('shows the question first, with the page that answers it', () => {
+		expect(waitingNotice({ waitingQuestion: 'Refund 40?', resumeUrl: '/form-waiting/tok', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({
+			kind: 'question',
+			question: 'Refund 40?',
+			url: '/form-waiting/tok'
+		});
+		// An embed session is told the question and not the link that answers it.
+		expect(waitingNotice({ waitingQuestion: 'Refund 40?' })).toEqual({ kind: 'question', question: 'Refund 40?', url: undefined });
+	});
+
 	it('offers the approval page only to a run waiting on an approval', () => {
 		expect(waitingNotice({ approvalUrl: '/approve/tok', resumeUrl: '/resume/tok' })).toEqual({ kind: 'approval', approvalUrl: '/approve/tok' });
 	});
@@ -665,5 +721,57 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 		// An approval or webhook wait has no time to name.
 		expect(runCaption({ status: 'waiting' })).toBeNull();
 		expect(runCaption(null)).toBeNull();
+	});
+});
+
+describe('runWarnings', () => {
+	const nodes = [
+		{ id: 'save', type: 'kilasflow.datastore' },
+		{ id: 'code', type: 'kilasflow.jsCode' }
+	];
+	const printed = (...lines: [string, string][]) => ({ lines: lines.map(([level, text]) => ({ level, text })) });
+
+	it('lists what the server warned about, once a step', () => {
+		expect(
+			runWarnings(
+				[
+					{ nodeId: 'save', console: printed(['warn', 'Not saved: a']) },
+					{ nodeId: 'save', console: printed(['warn', 'Not saved: a'], ['warn', 'Not saved: b'], ['log', 'plain']) }
+				],
+				nodes
+			)
+		).toEqual([
+			{ nodeID: 'save', text: 'Not saved: a' },
+			{ nodeID: 'save', text: 'Not saved: b' }
+		]);
+	});
+
+	it('stops at twenty', () => {
+		const lines = Array.from({ length: 5000 }, (_, index): [string, string] => ['warn', `Not saved: field${index}`]);
+		expect(runWarnings([{ nodeId: 'save', console: printed(...lines) }], nodes)).toHaveLength(20);
+	});
+
+	it('leaves what a Code node printed to its Console tab', () => {
+		expect(runWarnings([{ nodeId: 'code', console: printed(['warn', 'mine']) }], nodes)).toEqual([]);
+		expect(runWarnings(null, null)).toEqual([]);
+	});
+});
+
+describe('runStepCount', () => {
+	const port = [{ name: 'main' }];
+	const definitions = [
+		{ type: 'step', inputs: port, outputs: port },
+		{ type: 'note', inputs: [], outputs: null }
+	];
+	const nodes = [{ id: 'a', type: 'step' }, { id: 'b', type: 'step' }, { id: 'c', type: 'step' }, { id: 'off', type: 'step', disabled: true }, { id: 'n', type: 'note' }];
+	const run = (nodeId: string, status = 'succeeded') => ({ nodeId, status });
+
+	it('counts the steps a run went through, not the notes or the ones switched off', () => {
+		expect(runStepCount([run('a'), run('a'), run('b'), run('c', 'skipped')], nodes, definitions)).toEqual({ ran: 2, total: 3 });
+	});
+
+	it('has nothing to add when every step ran, or when none is known to have', () => {
+		expect(runStepCount([run('a'), run('b'), run('c')], nodes, definitions)).toBeNull();
+		expect(runStepCount([], nodes, definitions)).toBeNull();
 	});
 });

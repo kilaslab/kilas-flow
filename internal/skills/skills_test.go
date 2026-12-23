@@ -58,6 +58,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/shippedcatalogue"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/skills"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -259,6 +260,7 @@ func operationIDs(t *testing.T) map[string]bool {
 	t.Helper()
 
 	server := httptest.NewServer(api.NewServer(api.Deps{
+		SignIn:  signin.Fixed(config.AuthOff),
 		Config:  config.Default(),
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:      gatePinger{},

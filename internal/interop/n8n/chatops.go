@@ -516,7 +516,13 @@ func refuseUnsupportedDiscord(node Node) string {
 	}
 	switch authentication {
 	case "webhook":
-		// A webhook connection has the one operation.
+		// A webhook connection has the one operation, whatever the bot's
+		// picker was left on. A send and wait is the exception: run as a send
+		// it would fail for want of a text, or send one left over in the node
+		// and go on without the answer.
+		if operation, _ := chatSelector(node, "operation", ""); operation == "sendAndWait" {
+			return "this Discord node sends a message and waits for the answer to it, which KilasFlow's Discord node does not: " + runs + chatOpsRefusalTail
+		}
 	case "botToken":
 		resource, resourceIsExpression := chatSelector(node, "resource", "channel")
 		operation, operationIsExpression := chatSelector(node, "operation", map[string]string{"message": "send"}[resource])

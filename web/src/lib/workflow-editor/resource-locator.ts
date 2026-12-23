@@ -98,3 +98,11 @@ export function locatorIsSet(value: unknown): boolean {
 	if (typeof inner === 'string') return inner.trim() !== '';
 	return inner !== undefined && inner !== null;
 }
+
+/** Whether a locator names nothing yet. An expression names something, though only a run knows what. */
+export function emptyLocator(property: PropertyDefinition, stored: unknown): boolean {
+	if (stored === undefined || stored === null || stored === '') return true;
+	if (isObject(stored) && stored[LOCATOR_SENTINEL] !== true) return false;
+	const { value } = readLocator(property, stored);
+	return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+}

@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -273,7 +274,7 @@ func batchSizeOption(provider providerEmbeddings) node.PropertyDefinition {
 func stripNewLinesOption() node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "stripNewLines", Label: "Strip New Lines", Kind: node.PropertyBoolean, Default: true,
-		Description: "Replace every line break with a space before the text is embedded, as n8n does.",
+		Description: "Replace every line break with a space before the text is embedded.",
 	}
 }
 
@@ -289,7 +290,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields: []node.PropertyDefinition{
 					batchSizeOption(provider),
 					stripNewLinesOption(),
@@ -326,7 +327,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields:      []node.PropertyDefinition{batchSizeOption(provider), stripNewLinesOption()},
 			},
 		}
@@ -338,7 +339,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "An option you do not add keeps n8n's default.",
+				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "endpointUrl", Label: "Custom Inference Endpoint", Kind: node.PropertyString,
@@ -677,6 +678,8 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 		next    atomic.Int64
 		once    sync.Once
 		failure error
+		// Raised again below, where the node's own guard recovers it.
+		panicked atomic.Pointer[panics.Carried]
 	)
 	fail := func(err error) {
 		once.Do(func() {
@@ -686,6 +689,12 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 	}
 	for range min(max(width, 1), count) {
 		workers.Go(func() {
+			defer func() {
+				if value := recover(); value != nil {
+					panicked.Store(panics.Carry(value))
+					cancel()
+				}
+			}()
 			for {
 				index := int(next.Add(1)) - 1
 				if index >= count {
@@ -705,6 +714,9 @@ func inParallel[T any](ctx context.Context, count, width int, job func(ctx conte
 		})
 	}
 	workers.Wait()
+	if carried := panicked.Load(); carried != nil {
+		panic(carried)
+	}
 	if failure != nil {
 		return nil, failure
 	}

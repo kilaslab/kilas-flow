@@ -1,14 +1,8 @@
 import type { Component } from 'svelte';
 
-import Ban from '@lucide/svelte/icons/ban';
 import Check from '@lucide/svelte/icons/check';
-import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import Clock from '@lucide/svelte/icons/clock';
-import History from '@lucide/svelte/icons/history';
 import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-import Minus from '@lucide/svelte/icons/minus';
-import PencilLine from '@lucide/svelte/icons/pencil-line';
-import Pin from '@lucide/svelte/icons/pin';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 
@@ -16,6 +10,9 @@ import * as m from '#lib/paraglide/messages.js';
 import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
 import { resolveDefinition } from './document';
 import { resolvedPorts } from './ports';
+import { formatTimestamp, statusLabel } from './run-words';
+
+export * from './run-words';
 
 /**
  * `skipped` names a node that did not run, as against one that ran and failed —
@@ -223,6 +220,57 @@ export function parseConsole(value: unknown): ConsoleDetail | null {
 	return lines.length > 0 || truncated ? { lines, truncated } : null;
 }
 
+/** The most warnings shown for a run: past these, one more line helps nobody. */
+const MOST_WARNINGS = 20;
+
+/** One thing a run wants looked at although it succeeded, and the step that said it. */
+export type RunWarning = { nodeID: string; text: string };
+
+/**
+ * What the steps of a run warned about, each once, in the order they ran.
+ *
+ * A step whose own code prints (Code, Coding Agent) has a Console tab, and
+ * what it calls a warning is its author's business; any other step warns only
+ * when the server found something the run's status does not say, such as fields
+ * a data table had no column for.
+ */
+export function runWarnings(
+	nodeRuns: readonly { nodeId: string; console?: unknown }[] | null | undefined,
+	nodes: readonly { id: string; type: string }[] | null | undefined
+): RunWarning[] {
+	const typeOf = new Map((nodes ?? []).map((node) => [node.id, node.type]));
+	const warnings: RunWarning[] = [];
+	const seen = new Set<string>();
+	for (const run of nodeRuns ?? []) {
+		if (!run.console || printsToConsole(typeOf.get(run.nodeId))) continue;
+		for (const line of parseConsole(run.console)?.lines ?? []) {
+			const key = `${run.nodeId}\u0000${line.text}`;
+			if (line.level !== 'warn' || seen.has(key)) continue;
+			seen.add(key);
+			warnings.push({ nodeID: run.nodeId, text: line.text });
+			if (warnings.length === MOST_WARNINGS) return warnings;
+		}
+	}
+	return warnings;
+}
+
+/**
+ * How many of the workflow's steps a finished run went through, or null when
+ * it went through all of them and there is nothing to add. A step that is
+ * switched off and a note on the canvas are not steps of the run.
+ */
+export function runStepCount(
+	nodeRuns: readonly { nodeId: string; status: string }[] | null | undefined,
+	nodes: readonly { id: string; type: string; disabled?: boolean }[] | null | undefined,
+	definitions: readonly { type: string; inputs?: readonly unknown[] | null; outputs?: readonly unknown[] | null }[]
+): { ran: number; total: number } | null {
+	const notes = new Set(definitions.filter((definition) => !definition.inputs?.length && !definition.outputs?.length).map((definition) => definition.type));
+	const steps = (nodes ?? []).filter((node) => !node.disabled && !notes.has(node.type));
+	const reached = new Set((nodeRuns ?? []).filter((run) => run.status !== 'skipped').map((run) => run.nodeId));
+	const ran = steps.filter((node) => reached.has(node.id)).length;
+	return ran > 0 && ran < steps.length ? { ran, total: steps.length } : null;
+}
+
 /** warn and error stand out from ordinary output; debug recedes. */
 export function consoleTone(level: string): string {
 	switch (level) {
@@ -290,26 +338,6 @@ export function edgeItemCounts(
 	return counts;
 }
 
-export function executionDurationMs(execution: { startedAt: string; finishedAt?: string }): number | null {
-	if (!execution.finishedAt) return null;
-	const started = Date.parse(execution.startedAt);
-	const finished = Date.parse(execution.finishedAt);
-	if (Number.isNaN(started) || Number.isNaN(finished)) return null;
-	return finished - started;
-}
-
-export function formatDuration(milliseconds: number | null | undefined): string {
-	if (milliseconds === null || milliseconds === undefined || Number.isNaN(milliseconds)) {
-		return m.executions_duration_unknown();
-	}
-	if (milliseconds < 1000) return m.executions_duration_milliseconds({ value: Math.round(milliseconds) });
-	if (milliseconds < 60_000) {
-		return m.executions_duration_seconds({ value: Math.round(milliseconds / 100) / 10 });
-	}
-	const minutes = Math.floor(milliseconds / 60_000);
-	const seconds = Math.round((milliseconds % 60_000) / 1000);
-	return m.executions_duration_minutes_seconds({ minutes, seconds });
-}
 
 /** A recorded value as indented JSON, for a payload or an error shown whole. */
 export function prettyJSON(value: unknown): string {
@@ -321,192 +349,73 @@ export function prettyJSON(value: unknown): string {
 	}
 }
 
-/** A wrapped error title: the message first, never a sideways-scrolling blob. */
-export function errorTitle(error: unknown): string {
+/**
+ * What the server writes before a node's own words: `node "Send": ` on the
+ * node's record, `execute node "Send": ` on the run's (engine nodeFailure).
+ */
+const NODE_PREFIX = /^(?:execute )?node "((?:[^"\\]|\\.)*)": (?=\S)/;
+
+/**
+ * What it writes before a service's own explanation of a refused call
+ * (internal/routing refusedCall): `POST /api/messages returned 409 (resource
+ * conversation, operation send): `. Only when an explanation follows; a refusal
+ * without one has nothing better to show than its status.
+ */
+const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
+
+/**
+ * A recorded failure as a reader needs it: `sentence` is what went wrong, in
+ * the words of whoever refused, and `node` is the node that failed, for a place
+ * that does not name it already. The request, its status and the error code are
+ * in the record, which RecordedError unfolds whole.
+ */
+export function describeError(error: unknown): { sentence: string; node?: string } {
+	let sentence = errorMessage(error);
+	let node: string | undefined;
+	// Runs recorded before the server stopped naming a node twice name it twice.
+	for (let named = NODE_PREFIX.exec(sentence); named; named = NODE_PREFIX.exec(sentence)) {
+		node = named[1].replace(/\\(["\\])/g, '$1');
+		sentence = sentence.slice(named[0].length);
+	}
+	return { sentence: sentence.replace(REFUSED_CALL_PREFIX, ''), ...(node ? { node } : {}) };
+}
+
+/** Why a finished run did not succeed, in the one line the editor has for it. */
+export function runFailureLine(execution: { status: string; error?: unknown }): string {
+	if (errorMessage(execution.error, '') === '') return m.workflows_execution_status({ status: statusLabel(execution.status).toLowerCase() });
+	const { node, sentence } = describeError(execution.error);
+	return node ? `${node}: ${sentence}` : sentence;
+}
+
+function errorMessage(error: unknown, fallback: string = m.executions_run_failed()): string {
 	if (typeof error === 'string') return error;
 	if (error !== null && typeof error === 'object') {
 		const record = error as Record<string, unknown>;
 		if (typeof record.message === 'string' && record.message) return record.message;
 		if (typeof record.code === 'string' && record.code) return record.code;
 	}
-	return m.executions_run_failed();
-}
-
-/** The rest of the error record, when it carries more than the title. */
-export function errorDetail(error: unknown): string | null {
-	if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
-	const record = error as Record<string, unknown>;
-	const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
-	if (extras.length === 0) return null;
-	return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+	return fallback;
 }
 
 /**
  * What a waiting execution offers its reader.
  *
+ * A run that asks somebody something (an agent's tool call that needs a yes, a
+ * message sent for approval) shows the question and the page that answers it.
+ *
  * Only an approval wait has a decision to record, so only it gets the approval
  * page; the API links one for no other mode. A timer wait says when it
  * resumes. Anything else waits on a call to its resume URL.
  */
-export type WaitingNotice = { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
+export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
 
-export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string }): WaitingNotice {
+export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string }): WaitingNotice {
+	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
 	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
 	return { kind: 'call' };
 }
 
-export function formatTimestamp(value: string | undefined, locale?: string): string {
-	if (!value) return m.executions_timestamp_unknown();
-	const date = new Date(value);
-	// Year 1 is robfig/cron's zero time, not a real run: an impossible cron
-	// used to have it stored as lastRunAt/nextRunAt and shown as "Jan 1,
-	// 07:07:12" (BUG-g7ffj1). It reads the same as no timestamp at all.
-	if (Number.isNaN(date.getTime()) || date.getUTCFullYear() <= 1) {
-		return m.executions_timestamp_unknown();
-	}
-	// `locale` is the embed's: a host that named its editor's language wants
-	// its dates in it too. Left out, the browser's own locale decides, which
-	// is what the dashboard has always done.
-	return date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-/**
- * The semantic register a status renders in (FEAT-r8ph93).
- *
- * The brand accent is reserved for the primary action, selection, focus and
- * links; a status — run state, workflow state, revision role — always speaks
- * in one of the four state hues or in neutral, whatever surface paints it.
- * `waiting` rides `info` because it is a run in flight that paused for input,
- * not a fault; `cancelled`/`cancelling` ride `warning` because a person
- * stopped them, which is news even when nothing failed.
- */
-export type StatusToken = 'success' | 'danger' | 'warning' | 'info' | 'neutral';
-
-/** The one status→token map every status-painting surface reads. */
-export function statusToken(status: string): StatusToken {
-	switch (status) {
-		case 'succeeded':
-		case 'published':
-		case 'active':
-			return 'success';
-		case 'failed':
-			return 'danger';
-		case 'running':
-		case 'queued':
-		case 'waiting':
-			return 'info';
-		case 'cancelled':
-		case 'cancelling':
-		case 'unpublished':
-			return 'warning';
-		default:
-			// skipped, pinned, reused, draft, paused, the server's trigger tokens and
-			// anything unknown: neutral, never the accent.
-			return 'neutral';
-	}
-}
-
-/** Utility classes per register, on the *-subtle tokens the contrast pairs hold. */
-const TONE_CLASSES: Record<StatusToken, string> = {
-	success: 'bg-(--kf-success-subtle) text-(--kf-success) border-(--kf-success)/30',
-	danger: 'bg-(--kf-danger-subtle) text-(--kf-danger) border-(--kf-danger)/30',
-	warning: 'bg-(--kf-warning-subtle) text-(--kf-warning) border-(--kf-warning)/30',
-	info: 'bg-(--kf-info-subtle) text-(--kf-info) border-(--kf-info)/30',
-	neutral: 'bg-muted text-muted-foreground border-border'
-};
-
-/**
- * Tailwind classes per status, so list rows and canvas badges agree.
- *
- * Every register paints its text on its own subtle tint, which is the pair
- * tokens.contrast.test.ts holds at ≥4.5:1 in both themes — the failed text no
- * longer needs the old foreground mix-in, and running/waiting no longer borrow
- * the accent.
- */
-export function statusTone(status: string): string {
-	return TONE_CLASSES[statusToken(status)];
-}
-
-/**
- * The glyph a status renders with, or null for one this map does not know
- * (the caller draws a dot). A status never travels on colour alone.
- */
-const STATUS_ICONS: Record<string, Component> = {
-	succeeded: Check,
-	published: Check,
-	active: Check,
-	failed: X,
-	running: LoaderCircle,
-	queued: Clock,
-	waiting: Clock,
-	cancelled: Ban,
-	cancelling: CircleDashed,
-	unpublished: Ban,
-	skipped: Minus,
-	pinned: Pin,
-	reused: History,
-	draft: PencilLine
-};
-
-export function statusIcon(status: string): Component | null {
-	return STATUS_ICONS[status] ?? null;
-}
-
-/**
- * The status labels the catalogs carry, including the client-only `skipped`.
- *
- * Declared rather than switched on, so every message keeps a reference the
- * tree-shaker can see, and a status with no entry (`manual`, `schedule` — the
- * server's trigger tokens) falls through to the capitalised token below.
- */
-const STATUS_LABELS: Partial<Record<string, () => string>> = {
-	queued: m.executions_status_queued,
-	running: m.executions_status_running,
-	cancelling: m.executions_status_cancelling,
-	waiting: m.executions_status_waiting,
-	succeeded: m.executions_status_succeeded,
-	failed: m.executions_status_failed,
-	cancelled: m.executions_status_cancelled,
-	skipped: m.executions_status_skipped,
-	pinned: m.executions_status_pinned,
-	reused: m.executions_status_reused
-};
-
-/** Human label for a status, including the client-only `skipped`. */
-export function statusLabel(status: string): string {
-	return STATUS_LABELS[status]?.() ?? status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-/**
- * The trigger tokens a run is recorded with, mirroring `execution.Trigger` in
- * internal/execution/records.go and the filter `parseExecutionTrigger`
- * accepts, in the order a filter offers them.
- */
-export const EXECUTION_TRIGGERS = ['manual', 'webhook', 'schedule', 'poll', 'hostEvent', 'subworkflow'] as const;
-
-export type ExecutionTrigger = (typeof EXECUTION_TRIGGERS)[number];
-
-const TRIGGER_LABELS: Record<ExecutionTrigger, () => string> = {
-	manual: m.executions_trigger_manual,
-	webhook: m.executions_trigger_webhook,
-	schedule: m.executions_trigger_schedule,
-	poll: m.executions_trigger_poll,
-	hostEvent: m.executions_trigger_host_event,
-	subworkflow: m.executions_trigger_subworkflow
-};
-
-/**
- * Human label for a run's trigger, in the reader's language.
- *
- * The dashboard still prints triggers through `statusLabel`'s capitalised
- * fallback; the embedded run list and trace use this, because a host that
- * asked for Indonesian must not get "HostEvent". A token this build does not
- * know (a trigger added server-side later) falls back the same way.
- */
-export function triggerLabel(trigger: string): string {
-	return (TRIGGER_LABELS as Partial<Record<string, () => string>>)[trigger]?.() ?? statusLabel(trigger);
-}
 
 /**
  * The run-state visual language (FEAT-4bvcrb): the handful of treatments a

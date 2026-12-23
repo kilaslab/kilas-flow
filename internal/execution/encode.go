@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -55,6 +57,8 @@ type ItemEncoder struct {
 	values []any
 	// nesting is how many objects and arrays are open in the item's data.
 	nesting int
+	// fresh are the objects whose text is still in the buffer.
+	fresh []uintptr
 }
 
 // writtenObject is an object with its text. Holding the object keeps its
@@ -62,7 +66,17 @@ type ItemEncoder struct {
 type writtenObject struct {
 	object map[string]any
 	text   []byte
+	// start and end are where the text stands in the buffer, while text is nil.
+	start, end int
 }
+
+// buffers are what texts are written into before they are cut to size. One
+// that grows as it is written is copied several times over on the way, and
+// keeps the room it did not need.
+var buffers = sync.Pool{New: func() any { return new([]byte) }}
+
+// largestBuffer bounds what one of them holds on to between uses.
+const largestBuffer = 4 << 20
 
 // objectShape is an object's keys in the order they are written. The items of
 // a list nearly always have the same ones, and collecting and sorting them
@@ -112,7 +126,38 @@ func (encoder *ItemEncoder) Outputs(outputs map[string]workflow.NodeOutput) (Red
 
 // keyed encodes an object whose values write encodes.
 func keyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, values Values, write func([]byte, Value) ([]byte, error)) (Redacted, error) {
-	text := []byte{'{'}
+	return encoder.buffered(func(text []byte) ([]byte, error) { return writeKeyed(encoder, text, values, write) })
+}
+
+// buffered hands out what write appends to an empty text.
+func (encoder *ItemEncoder) buffered(write func([]byte) ([]byte, error)) (Redacted, error) {
+	buffer := buffers.Get().(*[]byte)
+	defer buffers.Put(buffer)
+	panicked := true
+	defer func() {
+		if panicked {
+			// It stopped in the middle of an object, so nothing it remembers holds.
+			*encoder = ItemEncoder{}
+		}
+	}()
+	text, err := write((*buffer)[:0])
+	panicked = false
+	if err != nil {
+		// What was written before it failed is not kept.
+		for _, address := range encoder.fresh {
+			delete(encoder.written, address)
+		}
+		encoder.fresh = encoder.fresh[:0]
+		return Redacted{}, err
+	}
+	if cap(text) <= largestBuffer {
+		*buffer = text
+	}
+	return encoder.finish(bytes.Clone(text)), nil
+}
+
+func writeKeyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, text []byte, values Values, write func([]byte, Value) ([]byte, error)) ([]byte, error) {
+	text = append(text, '{')
 	for index, name := range slices.Sorted(maps.Keys(values)) {
 		if index > 0 {
 			text = append(text, ',')
@@ -125,19 +170,15 @@ func keyed[Values ~map[string]Value, Value any](encoder *ItemEncoder, values Val
 		}
 		var err error
 		if text, err = write(text, values[name]); err != nil {
-			return Redacted{}, err
+			return nil, err
 		}
 	}
-	return encoder.finish(append(text, '}')), nil
+	return append(text, '}'), nil
 }
 
 // Output encodes a node's output.
 func (encoder *ItemEncoder) Output(output workflow.NodeOutput) (Redacted, error) {
-	text, err := encoder.output(nil, output)
-	if err != nil {
-		return Redacted{}, err
-	}
-	return encoder.finish(text), nil
+	return encoder.buffered(func(text []byte) ([]byte, error) { return encoder.output(text, output) })
 }
 
 func (encoder *ItemEncoder) output(text []byte, output workflow.NodeOutput) ([]byte, error) {
@@ -160,6 +201,12 @@ func (encoder *ItemEncoder) output(text []byte, output workflow.NodeOutput) ([]b
 // finish hands out a text and decides what may be remembered from it: the
 // objects written so far point into it.
 func (encoder *ItemEncoder) finish(text []byte) Redacted {
+	for _, address := range encoder.fresh {
+		written := encoder.written[address]
+		written.text = text[written.start:written.end:written.end]
+		encoder.written[address] = written
+	}
+	encoder.fresh = encoder.fresh[:0]
 	encoder.held += len(text)
 	if encoder.held > encoderHeldBytes {
 		encoder.written, encoder.shapes, encoder.held = nil, nil, 0
@@ -179,6 +226,9 @@ func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, e
 		text = append(text, `{"json":`...)
 		address := reflect.ValueOf(item.JSON).Pointer()
 		if known, found := encoder.written[address]; found && address != 0 {
+			if known.text == nil {
+				known.text = text[known.start:known.end]
+			}
 			text = append(text, known.text...)
 		} else {
 			start := len(text)
@@ -190,8 +240,8 @@ func (encoder *ItemEncoder) items(text []byte, items []workflow.Item) ([]byte, e
 				if encoder.written == nil {
 					encoder.written = make(map[uintptr]writtenObject)
 				}
-				// The bytes stay as they are if text grows into a new array.
-				encoder.written[address] = writtenObject{item.JSON, text[start:len(text):len(text)]}
+				encoder.written[address] = writtenObject{object: item.JSON, start: start, end: len(text)}
+				encoder.fresh = append(encoder.fresh, address)
 				encoder.held += encoderObjectBytes
 			}
 		}

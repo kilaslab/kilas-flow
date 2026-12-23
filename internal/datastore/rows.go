@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"github.com/kilaslab/kilas-flow/internal/atcommit"
 )
 
 // This file is the row store (FEAT-nrfg6e): insert, get, list, update,
@@ -548,18 +550,42 @@ func (e *Engine) Insert(ctx context.Context, tenantID, dsID string, values map[s
 	// INSERT and that SELECT came back as the inserted row.
 	statement += " RETURNING " + quotedProjection(dialect, cols)
 	e.emit(statement)
-	sqlRows, err := e.db.WithContext(ctx).Raw(statement, args...).Rows()
-	if err != nil {
-		return nil, e.writeViolation(fmt.Errorf("datastore: insert row: %w", err), dsID, table, cols)
+	var row Row
+	insert := func(db *gorm.DB) error {
+		sqlRows, err := db.Raw(statement, args...).Rows()
+		if err != nil {
+			return fmt.Errorf("datastore: insert row: %w", err)
+		}
+		rows, err := scanRows(sqlRows, cols)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return errors.New("datastore: insert row: the statement returned no row")
+		}
+		row = rows[0]
+		return nil
 	}
-	rows, err := scanRows(sqlRows, cols)
+	db := e.db.WithContext(ctx)
+	if atcommit.Wanted(ctx) {
+		var recording error
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := insert(tx); err != nil {
+				return err
+			}
+			recording = atcommit.Run(ctx, tx, row)
+			return recording
+		})
+		if recording != nil {
+			return nil, recording
+		}
+	} else {
+		err = insert(db)
+	}
 	if err != nil {
 		return nil, e.writeViolation(err, dsID, table, cols)
 	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("datastore: insert row: the statement returned no row")
-	}
-	return rows[0], nil
+	return row, nil
 }
 
 // insertStatement builds the INSERT for one row of canonical values, in

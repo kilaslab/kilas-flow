@@ -107,6 +107,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.renameKeys@1',
 	'kilasflow.compareDatasets@1',
 	'kilasflow.crypto@1',
+	// Signs and verifies in the login of node-coverage.spec.ts.
+	'kilasflow.jwt@1',
 	'kilasflow.xml@1',
 	'kilasflow.markdown@1',
 	'kilasflow.compression@1',
@@ -169,6 +171,9 @@ export const EDITOR_VALIDATED = [
 	'kilasflow.vectorStoreTool@1',
 	'kilasflow.calculatorTool@1',
 	'kilasflow.thinkTool@1',
+	'kilasflow.humanReview@1',
+	'kilasflow.agentTool@1',
+	'kilasflow.modelSelector@1',
 	'kilasflow.wikipediaTool@1',
 	'kilasflow.serpApiTool@1',
 	'kilasflow.codeTool@1',
@@ -287,6 +292,10 @@ export const MATRIX_EXCLUDED: Record<string, string> = {
 	// internal/api/events_test.go.
 	'kilasflow.hostEvent@1':
 		'needs a host to publish the event; covered in internal/hostevents and internal/api/events_test.go',
+	// The tool trigger starts from the host's agent calling it by name through
+	// the tools API, with an input its own schema checks.
+	'kilasflow.toolTrigger@1':
+		'starts from a call to the tools API; covered in e2e/tests/live-backend-api.spec.ts, internal/webhook/answer_test.go and internal/api/tools_test.go',
 	// The MCP Server Trigger starts only from an MCP client's JSON-RPC request
 	// to its webhook route. Covered through the real webhook handler.
 	'kilasflow.mcpTrigger@1':

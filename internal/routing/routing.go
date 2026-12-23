@@ -85,6 +85,8 @@ type Routing struct {
 	Sends      []Send      `json:"sends,omitempty"`
 	Output     *Output     `json:"output,omitempty"`
 	Operations *Operations `json:"operations,omitempty"`
+	// Wait, when set, pauses the run once the request has succeeded.
+	Wait *Wait `json:"wait,omitempty"`
 	// Native marks an operation the interpreter does not run: the server's
 	// own Go does, installed with Executor.InstallNative for exactly this
 	// node type, resource and operation. Such a routing carries nothing
@@ -93,6 +95,65 @@ type Routing struct {
 	// one: with no handler installed the node fails by name rather than
 	// making some other request in its place.
 	Native bool `json:"native,omitempty"`
+}
+
+// Wait makes an operation one that asks and then waits: the request carries a
+// resume URL, the run pauses when the service has accepted it, and the JSON
+// object the service later posts to that URL is the node's output.
+//
+// It is for a service whose answer takes a person or a long job, so that an
+// author gets one node instead of a request, a Wait set to resume on a webhook,
+// and the knowledge that the URL has to travel in the first one.
+type Wait struct {
+	// ResumeURL is the request-body property the resume URL is sent in. Dots
+	// reach into nested objects.
+	ResumeURL string `json:"resumeUrl"`
+	// Seconds is how long to wait before the run fails, as a number or a
+	// template that makes one. Empty is the engine's default, one day; the
+	// longest is seven.
+	Seconds WaitSeconds `json:"seconds,omitempty"`
+}
+
+// WaitSeconds is a number of seconds, or a template that makes one. A manifest
+// writes the first as a JSON number or as text.
+type WaitSeconds string
+
+// UnmarshalJSON reads both spellings.
+func (seconds *WaitSeconds) UnmarshalJSON(raw []byte) error {
+	var number json.Number
+	if err := json.Unmarshal(raw, &number); err == nil && len(raw) > 0 && raw[0] != '"' {
+		*seconds = WaitSeconds(number.String())
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return fmt.Errorf("seconds is a number, or a template that makes one")
+	}
+	*seconds = WaitSeconds(text)
+	return nil
+}
+
+// validate refuses a wait that could never be answered. method is the
+// operation's own.
+func (wait *Wait) validate(method string) error {
+	if strings.TrimSpace(wait.ResumeURL) == "" {
+		return fmt.Errorf("wait needs resumeUrl, the body property the resume URL is sent in: " +
+			"without it the service has nowhere to answer")
+	}
+	for _, segment := range strings.Split(wait.ResumeURL, ".") {
+		if strings.TrimSpace(segment) == "" {
+			return fmt.Errorf("wait.resumeUrl %q has an empty name in its path", wait.ResumeURL)
+		}
+	}
+	if verb := strings.ToUpper(strings.TrimSpace(method)); verb == "" || verb == "GET" || verb == "HEAD" {
+		return fmt.Errorf("an operation that waits sends the resume URL in its body, which a GET or HEAD does not have")
+	}
+	if seconds := string(wait.Seconds); strings.TrimSpace(seconds) != "" && !strings.Contains(seconds, "{{") {
+		if _, err := waitLimit(seconds); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Request is the request shape, in the shared vocabulary `requestDefaults` and
@@ -113,6 +174,11 @@ type Request struct {
 	// slash written as `{{ $parameter.chatId }}` would silently change which
 	// endpoint is called; substituted here it can only ever be one segment.
 	Path map[string]any `json:"path,omitempty"`
+	// IdempotencyHeader names the header a writing request carries a key of its
+	// own in, for a service that answers a repeated key with the first outcome.
+	// The key names the step and not the attempt: a node retried after a lost
+	// answer sends the same one. Only `requestDefaults` may set it.
+	IdempotencyHeader string `json:"idempotencyHeader,omitempty"`
 }
 
 // Send places one property's value into the request.
@@ -334,8 +400,21 @@ func (send Send) validate() error {
 
 func (routing Routing) validate() error {
 	if routing.Native && (routing.Request != nil || routing.Send != nil || len(routing.Sends) > 0 ||
-		routing.Output != nil || routing.Operations != nil) {
-		return fmt.Errorf("a native operation is run by the server's own code and declares no request, sends, output or pagination")
+		routing.Output != nil || routing.Operations != nil || routing.Wait != nil) {
+		return fmt.Errorf("a native operation is run by the server's own code and declares no request, sends, output, pagination or wait")
+	}
+	if routing.Wait != nil {
+		method := ""
+		if routing.Request != nil {
+			method = routing.Request.Method
+		}
+		if err := routing.Wait.validate(method); err != nil {
+			return err
+		}
+		if routing.Output != nil || routing.Operations != nil {
+			return fmt.Errorf("an operation that waits declares no output or pagination: " +
+				"its output is the answer sent to the resume URL, not the response to the request")
+		}
 	}
 	if routing.Send != nil {
 		if err := routing.Send.validate(); err != nil {

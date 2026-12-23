@@ -8,6 +8,8 @@ was built and tested against.
 
 ## Unreleased
 
+## 0.2.0
+
 - **Additive**: `<KilasFlowDatastore>` mounts the embedded data table grid with
   `mountDatastore`, from a datastore session: typed props for every mount
   option, `onRowsChanged` and the other grid events as callbacks (the grid's
@@ -17,8 +19,6 @@ was built and tested against.
   Next.js App Router page, a React Server Component, can import and render
   the components. Callbacks, a `refreshSession` that is not a Server Action
   and a `ref` still need a client component around them.
-
-## 0.2.0
 
 - **Additive**: `<KilasFlowEditor>` mounts the embedded workflow editor with
   `mountWorkflowEditor` from `@kilaslab/flow-sdk/browser`, with a typed prop

@@ -23,8 +23,19 @@ func TestATransportFailureDoesNotCarryTheBotToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
+	// Kept open, and every connection dropped unanswered: a port given back is
+	// soon some other test's server.
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = connection.Close()
+		}
+	}()
 	closed := "http://" + listener.Addr().String()
-	_ = listener.Close()
 
 	set := install(t, localPolicy())
 	executor, _ := set.executors.Lookup(routing.ExecutorID)
@@ -32,7 +43,7 @@ func TestATransportFailureDoesNotCarryTheBotToken(t *testing.T) {
 		"resource": "message", "operation": "sendMessage", "chatId": "0", "text": "x",
 	}), workflow.NodeInput{}, engine.Request{Credentials: botCredential{baseURL: closed}})
 	if err == nil {
-		t.Fatal("a call to a closed port succeeded")
+		t.Fatal("a call that was never answered succeeded")
 	}
 	if strings.Contains(err.Error(), "123:ABC") || strings.Contains(err.Error(), "/bot") {
 		t.Fatalf("error = %q, want no bot token and no path in it", err)

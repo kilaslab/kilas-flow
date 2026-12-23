@@ -47,8 +47,10 @@ afterwards.
   workflow into a route such as `GET /v1/orders/:id`, with auth, validation,
   rate limits and an OpenAPI document generated for you.
 - **AI agents.** Agents and chains with tools, memory, structured output and
-  RAG, on OpenAI-compatible (OpenAI, OpenRouter, Ollama), Anthropic, Azure
-  OpenAI and Hugging Face models, with MCP as both a client and a server.
+  RAG. An agent can give work to other agents, wait for a person before a tool
+  runs, and use the model your rules choose for each item. They run on
+  OpenAI-compatible (OpenAI, OpenRouter, Ollama), Anthropic, Azure OpenAI and
+  Hugging Face models, with MCP as both a client and a server.
 - **A chat for any workflow.** Make a Chat Trigger public and it answers on a
   page KilasFlow hosts, or in a widget on your own site.
 - **One binary, nothing else to run.** The API, the workers and the editor are
@@ -93,6 +95,10 @@ can pull.
 - **Create REST API** turns a data table into CRUD routes in one click.
 - AI answers can stream to the caller as server-sent events, and an **API** page
   shows requests, errors and p50/p95 latency per route.
+- An endpoint can run its workflow in memory and save it after it has answered,
+  for routes where speed matters more than surviving a crash.
+- Sign-up and log-in without code: password hashing, a JWT node, and answers
+  that set cookies.
 
 **Embedding**
 - React, Vue and Svelte components for the editor, the run history and the data
@@ -101,16 +107,37 @@ can pull.
   metadata, with an allow-list of node types.
 - Per-tenant limits and usage metering (runs, node runs, LLM calls and tokens).
 - Two complete example apps, in Next.js and SvelteKit.
+- Node packs for your own product: triggers for the events your host publishes,
+  and workflows your product's AI agent can call as tools.
 
-**Nodes and n8n import**: 153 node types in a default install
+**AI agents**
+- An agent can hand work to other agents, run several tools at once, plan a long
+  task, and switch to a fallback model when the first one fails.
+- Human Review holds a tool until a person says yes, on a page, in the chat, on
+  Telegram or by mail.
+- Limits on tool calls, tokens and cost for each item, a summary of long
+  conversations, and rules that choose the model.
+
+**Nodes and n8n import**
+
+<!-- generated:node-types -->
+A default install has 160 node types.
+<!-- /generated:node-types -->
+
 - New apps include Notion, Microsoft Excel 365, Google Calendar, Docs, Tasks and
   Analytics, GitHub, Airtable, Supabase, Reddit, Hacker News, WordPress, YouTube
   and LinkedIn; Slack also signs in with OAuth2.
 - New AI nodes include Anthropic, Azure OpenAI and Hugging Face models; Pinecone,
   Qdrant and Supabase vector stores with Cohere reranking; Postgres and Redis chat
   memory; and the MCP Server Trigger.
-- Gmail and Telegram can send a message and wait for the person's answer, and a
-  loop can go back through an If, with no Loop Over Items node (at most 100 passes).
+- A Coding Agent node runs Claude Code or OpenCode on a folder, with memory,
+  tools and skills. It is off until you turn it on.
+- Code nodes can run on your own Node.js instead of the built-in engine.
+- Gmail, Telegram and any SMTP mailbox can send a message and wait for the
+  person's answer.
+- Mail, Google and RSS triggers look for new items on the days and hours you set.
+- A loop can go back through an If, with no Loop Over Items node (at most 100
+  passes).
 - The import dialog maps the sub-workflows a file calls, and the import report
   attaches missing credentials in place.
 
@@ -129,6 +156,12 @@ can pull.
 - The MCP server also speaks HTTP, behind a bearer token.
 
 **Operations**
+- Runs over many items take far less time and memory, runs of one tenant no
+  longer wait for each other in PostgreSQL, and an idle server asks its database
+  far less often.
+- Tested by upgrading a filled 0.1.0, by killing servers, workers and databases
+  while they work, and by hours of load. The lost and doubled work that found is
+  fixed.
 - Graceful shutdown: running work drains within `server.shutdown_timeout`.
 - Security hardening across expressions, outbound requests, webhooks, embed
   sessions and credentials; see the Security sections of the changelog.
@@ -162,8 +195,8 @@ curl -fsS http://localhost:8080/api/v1/ready
 # {...,"status":"ok","database":"ok",...}
 ```
 
-Open **<http://localhost:8080/app/workflows>** and create a workflow, or import
-one you exported from n8n. The API reference the server generates for itself
+Open **<http://localhost:8080>**, create the owner account, and make a workflow or
+import one you exported from n8n. The API reference the server generates for itself
 is at <http://localhost:8080/docs>.
 
 - For PostgreSQL instead of SQLite, add `-f compose.postgres.yaml`. Decide before
@@ -175,11 +208,10 @@ is at <http://localhost:8080/docs>.
   later releases. `v0.1.0` has none of what is new above, the API builder
   included, and a release refuses a database that a newer build has migrated.
 
-> [!WARNING]
-> Authentication is **off** by default: anyone who can reach the port owns the
-> installation. Keep it on localhost, or turn it on as the
-> [install guide](https://kilaslab.github.io/kilas-flow/start/install/#turning-authentication-on) shows
-> before you expose it.
+The settings you copied keep the port on this computer. To let others in, see
+[On a server](https://kilaslab.github.io/kilas-flow/start/install/#on-a-server).
+A server that ran without a sign-in before keeps doing so after an upgrade, until
+you [create its owner account](https://kilaslab.github.io/kilas-flow/operate/upgrades/#a-server-that-ran-without-a-sign-in).
 
 ### From source
 
@@ -188,7 +220,7 @@ You need Go 1.27, Node.js 24 and pnpm, or `devbox shell`, which pins them.
 ```bash
 make setup       # Go modules, Air, the editor's pnpm packages
 make build-all   # builds the editor and embeds it in bin/kilasflow
-./bin/kilasflow  # API and editor on http://localhost:8080
+./bin/kilasflow  # API and editor on http://localhost:8080; the first visit creates your account
 ```
 
 `make dev` runs the API with hot reload on `:8080` and the editor on `:5173`.
@@ -208,11 +240,14 @@ usually needs.
 Put an **API Endpoint** node at the start of a workflow, end it with **Respond
 to Webhook**, activate it, and the route answers. In the editor that is two
 nodes and a switch; through the API, against the quick-start instance, it is
-this (with `jq` installed):
+this (with `jq` installed, and a key from **Settings › API keys**):
 
 ```bash
+export KILASFLOW_TOKEN=kfa1_…   # the key you made
+AUTH="Authorization: Bearer $KILASFLOW_TOKEN"
+
 # 1. Save the workflow: GET /v1/hello/:name, answered by a Respond to Webhook node.
-WF=$(curl -fsS -X POST http://localhost:8080/api/v1/workflows \
+WF=$(curl -fsS -X POST http://localhost:8080/api/v1/workflows -H "$AUTH" \
   -H 'Content-Type: application/json' -d @- <<'EOF' | jq -r .id
 {
   "schemaVersion": 1,
@@ -239,16 +274,15 @@ EOF
 )
 
 # 2. Activate it. The route goes live under the workspace's own handle.
-curl -fsS -X POST "http://localhost:8080/api/v1/workflows/$WF/activate" > /dev/null
-BASE=$(curl -fsS http://localhost:8080/api/v1/endpoints | jq -r .baseUrl)  # /endpoints/<handle>
+curl -fsS -X POST -H "$AUTH" "http://localhost:8080/api/v1/workflows/$WF/activate" > /dev/null
+BASE=$(curl -fsS -H "$AUTH" http://localhost:8080/api/v1/endpoints | jq -r .baseUrl)  # /endpoints/<handle>
 
 # 3. Call it.
 curl "http://localhost:8080$BASE/v1/hello/Ada"
 # {"message":"Hello, Ada!"}
 ```
 
-With authentication on, add `-H "Authorization: Bearer $KILASFLOW_API_KEY"` to
-the `/api/v1` calls. From here, add a JSON Schema to validate requests, require
+The route itself is public until you say otherwise. From here, add a JSON Schema to validate requests, require
 an endpoint key, set a rate limit, stream an AI answer, or read the generated
 document at `GET /api/v1/endpoints/openapi.json`. The
 [API endpoints guide](https://kilaslab.github.io/kilas-flow/concepts/api-endpoints/)
@@ -281,7 +315,7 @@ covers theming, authentication and the JavaScript API.
 ## Embed it in your product
 
 Your backend mints a short-lived embed session with a tenant key, and the page
-mounts the editor with it. The server needs authentication on,
+mounts the editor with it. The server has to ask for a sign-in,
 `KILASFLOW_EMBED_SIGNING_KEY` set, and your page's origin in
 `KILASFLOW_EMBED_ALLOWED_ORIGINS`; the
 [embed quickstart](https://kilaslab.github.io/kilas-flow/guides/embed-quickstart/)
@@ -403,7 +437,8 @@ output is not a terminal, a command answers in JSON, and
 own. With the binary that `make build-all` leaves in `bin/`:
 
 ```bash
-export KILASFLOW_URL=http://localhost:8080   # and KILASFLOW_TOKEN when authentication is on
+export KILASFLOW_URL=http://localhost:8080
+export KILASFLOW_TOKEN=kfa1_…    # from Settings › API keys
 ./bin/kilasflow context          # the server, who you are and what is there
 ./bin/kilasflow workflow list
 ./bin/kilasflow skills install   # agent skills, into .agents/skills
@@ -418,7 +453,7 @@ HTTP with `--http <port>` and a bearer token in `KILASFLOW_MCP_TOKEN`. For a cli
     "kilasflow": {
       "command": "/path/to/kilasflow",
       "args": ["mcp", "serve"],
-      "env": { "KILASFLOW_URL": "http://localhost:8080" }
+      "env": { "KILASFLOW_URL": "http://localhost:8080", "KILASFLOW_TOKEN": "kfa1_…" }
     }
   }
 }
@@ -435,7 +470,7 @@ so teams can move work between the two.
 | | KilasFlow | n8n |
 | --- | --- | --- |
 | Licence | Apache-2.0 | Sustainable Use License |
-| Embedding in your product | Built in: signed iframe sessions, tenants, branding, React, Vue and Svelte components | Separate commercial Embed licence |
+| Embedding in your product | Built in: signed iframe sessions, tenants, branding, React, Vue and Svelte components | A separate commercial offer ([n8n OEM](https://n8n.io/oem/)); n8n's branding stays visible in the editor |
 | n8n workflows | Imports, runs and exports n8n workflow JSON | Native format |
 
 The [n8n migration guide](https://kilaslab.github.io/kilas-flow/guides/n8n-migration/)

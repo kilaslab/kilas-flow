@@ -6,10 +6,10 @@
 	"versions_actor_embedded_unnamed": "Editor tertanam",
 	"versions_time_unknown": "—",
 	"versions_time_just_now": "baru saja",
-	"versions_refusal_cannot_change": "Sesi ini tidak dapat mengubah alur kerja ini.",
+	"versions_refusal_cannot_change": "Sesi ini tidak dapat mengubah otomasi ini.",
 	"versions_refusal_already_draft": "Revisi ini sudah menjadi draf di kanvas.",
 	"versions_refusal_unsaved": "Simpan atau batalkan dulu perubahan Anda yang belum disimpan — memulihkan akan menggantikan isi kanvas.",
-	"versions_refusal_cannot_publish": "Sesi ini tidak dapat menerbitkan alur kerja ini.",
+	"versions_refusal_cannot_publish": "Sesi ini tidak dapat menerbitkan otomasi ini.",
 	"versions_refusal_already_published": "Revisi ini sudah menjadi versi yang melayani trafik.",
 	"versions_restore_confirmation": "{title} akan disimpan sebagai revisi baru di atas riwayat. Tidak ada yang dihapus — setiap revisi, termasuk yang ada di kanvas sekarang, tetap ada di daftar.",
 	"versions_publish_confirmation": "{title} akan menjadi versi yang dijalankan trafik produksi. Revisi di kanvas tidak diubah, dan perubahannya tercatat di riwayat penerbitan.",
@@ -23,7 +23,7 @@
 	"versions_action_restored": "dipulihkan",
 	"versions_history_title": "Riwayat versi",
 	"versions_serving": "{title} sedang melayani trafik.",
-	"versions_workflow_active": "Alur kerja ini aktif.",
+	"versions_workflow_active": "Otomasi ini aktif.",
 	"versions_nothing_serving": "Tidak ada yang melayani trafik — {title} adalah revisi terbit terakhir.",
 	"versions_nothing_published": "Belum ada yang diterbitkan.",
 	"versions_timeline_empty": "Belum ada yang diterbitkan, ditarik, atau dipulihkan.",
@@ -34,17 +34,22 @@
 	"versions_unsaved_edits": "Perubahan yang belum disimpan di kanvas",
 	"versions_matches_newest": "Sama dengan revisi tersimpan terbaru",
 	"versions_loading_history": "Memuat riwayat versi…",
-	"versions_empty": "Alur kerja ini belum memiliki revisi tersimpan.",
+	"versions_empty": "Otomasi ini belum memiliki revisi tersimpan.",
 	"versions_saved_revisions_aria": "Revisi tersimpan",
 	"versions_row_revision": "revisi {revision}",
 	"versions_load_older": "Muat revisi yang lebih lama",
-	"versions_compared_heading": "Dibandingkan dengan kanvas",
+	"versions_compared_heading": "Yang berubah sejak revisi ini",
 	"versions_loading_revision": "Memuat revisi ini…",
 	"versions_identical": "Identik dengan yang ada di kanvas.",
 	"versions_differences": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan",
 				"countPlural=other": "{count} perbedaan"
@@ -53,8 +58,13 @@
 	],
 	"versions_differences_cosmetic": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node.",
 				"countPlural=other": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node."
@@ -83,9 +93,11 @@
 	"versions_confirm_restore_title": "Pulihkan revisi ini?",
 	"versions_confirm_publish_title": "Terbitkan revisi ini?",
 	"versions_select_revision": "Pilih revisi dulu.",
-	"versions_unexpected_list_response": "Respons daftar versi alur kerja tidak terduga",
+	"versions_unexpected_list_response": "Respons daftar versi otomasi tidak terduga",
 	"versions_unexpected_events_response": "Respons peristiwa penerbitan tidak terduga",
-	"versions_unexpected_version_response": "Respons versi alur kerja tidak terduga",
-	"versions_unexpected_restore_response": "Respons pemulihan alur kerja tidak terduga",
-	"versions_unexpected_publish_response": "Respons penerbitan alur kerja tidak terduga"
+	"versions_unexpected_version_response": "Respons versi otomasi tidak terduga",
+	"versions_unexpected_restore_response": "Respons pemulihan otomasi tidak terduga",
+	"versions_unexpected_publish_response": "Respons penerbitan otomasi tidak terduga",
+	"versions_publish_trigger_failed": "Trigger di revisi ini tidak dapat mendaftar ke layanannya, jadi revisi ini tidak diterbitkan: {error}",
+	"versions_restored_toast": "Revisi dikembalikan ke kanvas"
 }

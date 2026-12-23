@@ -67,14 +67,15 @@ const groups = [
 	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'set-workflow-metadata', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
 	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'get-execution-binary', 'cancel-execution', 'retry-execution', 'reply-to-execution-chat', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
-	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
+	{ slug: 'auth', title: 'Authentication and keys', blurb: 'The first account, sessions, API keys, and stream tickets.', operations: ['get-setup', 'create-owner', 'login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
 	{ slug: 'overview', title: 'Overview', blurb: 'One tenant\u2019s counts in one request: workflows, schedules, credentials, and the last day of executions.', operations: ['get-overview'] },
 	{ slug: 'usage', title: 'Usage', blurb: 'Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas.', operations: ['get-usage'] },
 	{ slug: 'endpoints', title: 'Endpoints', blurb: 'The API Endpoints a tenant has published, the public URLs they answer at, and the keys their callers present.', operations: ['list-endpoints', 'get-endpoints-openapi', 'get-endpoint-stats', 'list-endpoint-requests', 'list-endpoint-keys', 'create-endpoint-key', 'delete-endpoint-key'] },
 	{ slug: 'variables', title: 'Variables', blurb: 'The tenant\u2019s key/value pairs every workflow reads as `$vars.KEY`.', operations: ['list-variables', 'create-variable', 'update-variable', 'delete-variable'] },
 	{ slug: 'notifications', title: 'Notifications', blurb: 'The signed outbound notifications a tenant receives, and their delivery log.', operations: ['list-notification-deliveries'] },
-	{ slug: 'host-events', title: 'Host events', blurb: 'The recommended host → workflow path: publish one event, every active workflow listening for it runs.', operations: ['publish-event'] },
+	{ slug: 'host-events', title: 'Host events', blurb: 'The recommended host → workflow path: publish one event, every active workflow listening for it runs.', operations: ['publish-event', 'list-event-subscriptions'] },
+	{ slug: 'tools', title: 'Tools', blurb: 'Workflows as tools of the host\'s own AI agent: list what active workflows publish with a Tool Trigger, and call one by name.', operations: ['list-tools', 'call-tool'] },
 	{ slug: 'nodes', title: 'Node types', blurb: 'The node catalogue, icons, load-options, load-schema, and the expression grammar.', operations: ['list-node-types', 'get-node-icon', 'load-node-property-options', 'load-node-property-schema', 'get-expression-grammar'] },
 	{ slug: 'datastores', title: 'Datastores', blurb: 'Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job.', operations: ['list-datastores', 'create-datastore', 'get-datastore', 'get-datastore-endpoint-workflow', 'rename-datastore', 'delete-datastore', 'add-datastore-column', 'rename-datastore-column', 'set-datastore-column-unique', 'delete-datastore-column', 'insert-datastore-row', 'get-datastore-row', 'list-datastore-rows', 'count-datastore-rows', 'update-datastore-rows', 'upsert-datastore-row', 'increment-datastore-rows', 'delete-datastore-rows', 'clear-datastore', 'import-datastore-rows', 'get-datastore-import', 'export-datastore-rows', 'upload-datastore-file', 'download-datastore-file', 'clear-datastore-file'] },
 	{ slug: 'tenants', title: 'Tenants and accounts', blurb: 'Operator surface: tenants, their users, and keys minted for another tenant.', operations: ['list-tenants', 'create-tenant', 'get-tenant', 'update-tenant', 'delete-tenant', 'list-tenant-users', 'create-tenant-user', 'disable-tenant-user', 'enable-tenant-user', 'set-tenant-user-password', 'create-tenant-api-key', 'get-tenant-usage'] },
@@ -101,9 +102,12 @@ const sseEvents = [
 	{ name: 'ai.model.started', schema: 'AIModelStartedEvent', terminal: false },
 	{ name: 'ai.model.delta', schema: 'AIModelDeltaEvent', terminal: false },
 	{ name: 'ai.model.completed', schema: 'AIModelCompletedEvent', terminal: false },
+	{ name: 'ai.model.failed', schema: 'AIModelFailedEvent', terminal: false },
 	{ name: 'ai.tool.started', schema: 'AIToolStartedEvent', terminal: false },
 	{ name: 'ai.tool.completed', schema: 'AIToolCompletedEvent', terminal: false },
 	{ name: 'ai.tool.failed', schema: 'AIToolFailedEvent', terminal: false },
+	{ name: 'ai.tool.waiting', schema: 'AIToolWaitingEvent', terminal: false },
+	{ name: 'ai.tool.progress', schema: 'AIToolProgressEvent', terminal: false },
 	{ name: 'ai.agent.completed', schema: 'AIAgentCompletedEvent', terminal: false },
 	{ name: 'ai.agent.failed', schema: 'AIAgentFailedEvent', terminal: false },
 	{ name: 'execution.event', schema: 'OtherEvent', terminal: false },
@@ -826,21 +830,21 @@ function renderGroupPage(group, version, operations, schemas, permits) {
 	return lines.join('\n');
 }
 
-// authSentence reads the document instead of asserting a fixed posture.
-//
-// This sentence used to say "no operation requires authentication" in every
-// generation, which was true only because the reference is generated from a
-// binary started with auth off — and it stayed true on the page after
-// auth.enabled became a supported deployment, so a reader concluded the API was
-// open by design. The document now carries a root-level `security` requirement
-// exactly when the instance enforces one (see openAPIConfig), so the page can
-// describe the image it was generated from and name the difference.
+// authSentence describes the document's own requirement. The document this page
+// is generated from comes from a server that asks for a sign-in, as every new
+// one does.
 function authSentence(document) {
-	const enforced = Array.isArray(document?.security) && document.security.length > 0;
-	if (enforced) {
-		return ('This reference was generated from an instance with authentication enabled: every operation below needs either a Bearer API key (`Authorization: Bearer <key>`) or a session cookie, except `GET /api/v1/health`, `GET /api/v1/ready`, `POST /api/v1/auth/login` and `POST /api/v1/auth/logout`, which are public. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).');
+	if (!Array.isArray(document?.security) || document.security.length === 0) {
+		throw new Error('the reference is generated from a server that asks for a sign-in, and this document requires none');
 	}
-	return ('This reference was generated from an instance with authentication disabled — `auth.enabled` defaults to `false` — so no operation below requires a credential **on that instance**. With `auth.enabled` set, every operation needs either a Bearer API key (`Authorization: Bearer <key>`) or a session cookie, except health, readiness, login and logout; the document the server serves then declares both schemes. See [Security posture](/operate/security/) for how to decide.');
+	const open = document.paths
+		? Object.entries(document.paths).flatMap(([path, item]) =>
+				Object.entries(item)
+					.filter(([, operation]) => Array.isArray(operation?.security) && operation.security.length === 0)
+					.map(([method]) => `\`${method.toUpperCase()} ${path}\``)
+			)
+		: [];
+	return (`Every operation needs either an API key (\`Authorization: Bearer <key>\`) or the session cookie of somebody signed in, except ${open.slice(0, -1).join(', ')} and ${open.at(-1)}. On a server that runs without a sign-in, because it did so before it was upgraded or because \`auth.enabled\` is \`false\`, no operation needs one, and the document it serves says so. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).`);
 }
 
 function renderOverview(version, title, openapi, total, document) {
@@ -985,9 +989,12 @@ function renderEvents(version, schemas) {
 		'ai.model.started': 'An AI node sent one request to its model. `data` names the model and the tool-loop iteration.',
 		'ai.model.delta': 'Streamed model output. `data.delta` is the next chunk of text, coalesced to about four updates per second.',
 		'ai.model.completed': 'One model request finished. `data.usage` carries token counts when the provider reports them.',
+		'ai.model.failed': 'One model request failed and the run goes on: the fallback model answers instead, or a summary was skipped. `data.error` says why. A failure that ends the run is `ai.agent.failed`.',
 		'ai.tool.started': 'An agent called a tool. `data.tool` names it and `data.detail` carries the redacted arguments.',
 		'ai.tool.completed': 'A tool call returned. `data.detail` carries the redacted result.',
 		'ai.tool.failed': 'A tool call failed. `data.error` says why; the agent sees the error and may retry.',
+		'ai.tool.waiting': 'A tool call waits for a person, and the run is parked until they answer. `ai.tool.completed` or `ai.tool.failed` ends the same call later.',
+		'ai.tool.progress': 'An agent that runs as a tool started or finished a call of its own, in `nested`.',
 		'ai.agent.completed': 'An agent produced its final answer.',
 		'ai.agent.failed': 'An agent run ended with an error.',
 		'execution.event': 'Any event type added after this client was built. The payload\'s `type` carries its real name; ignore what you do not recognise.',

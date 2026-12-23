@@ -5,20 +5,23 @@
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
 
 	import { message } from '#lib/api/http.js';
 	import {
 		createApiKey,
 		createGetMe,
+		createGetSetup,
 		listApiKeys,
 		logout,
 		revokeApiKey
 	} from '#lib/api/generated/auth/auth.js';
 	import { createGetHealth } from '#lib/api/generated/system/system.js';
-	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '#lib/api/generated/models/index.js';
+	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
+	import LocaleSwitcher from '#lib/components/dashboard/locale-switcher.svelte';
 	import VariablesSection from '#lib/components/dashboard/variables-section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -30,8 +33,9 @@
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { toast } from 'svelte-sonner';
 	import { copyToClipboard } from '#lib/clipboard.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { whenInline } from '#lib/dashboard/when.js';
 
 	/**
 	 * Settings: account, API keys and instance info (FEAT-x5km1z).
@@ -96,6 +100,19 @@
 		}
 	}));
 
+	// A server that runs without a sign-in only because it always did invites
+	// its operator to create the owner; one with sign-in switched off does not.
+	const setup = createGetSetup<SetupOutputBody>(() => ({
+		query: {
+			retry: false,
+			enabled: health.data?.authEnabled === false,
+			select: (response) => {
+				if (response.status !== 200) throw new Error(m.setup_error_unexpected_response());
+				return response.data;
+			}
+		}
+	}));
+
 	let createOpen = $state(false);
 	let label = $state('');
 	let creating = $state(false);
@@ -105,7 +122,7 @@
 	let copied = $state(false);
 	let revoking = $state<APIKeyResource | null>(null);
 	let revokingBusy = $state(false);
-	let pageError = $state<string | null>(null);
+	let revokeError = $state<string | null>(null);
 
 	const authOff = $derived(health.data?.authEnabled === false);
 
@@ -148,16 +165,17 @@
 	async function confirmRevoke() {
 		if (!revoking || revokingBusy) return;
 		revokingBusy = true;
-		pageError = null;
+		revokeError = null;
 		try {
-			const { id } = revoking;
+			const { id, label: name } = revoking;
 			await revokeApiKey(id);
 			const focusNext = rowFocus.leaving(rows.findIndex((row) => row.id === id));
 			await loadKeys();
 			focusNext(revoking !== null);
 			revoking = null;
+			toast.success(m.settings_revoked_toast({ name }));
 		} catch (error) {
-			pageError = message(error);
+			revokeError = message(error);
 		} finally {
 			revokingBusy = false;
 		}
@@ -196,17 +214,20 @@
 			<p class="text-xs text-muted-foreground">{m.settings_intro()}</p>
 		{/snippet}
 	</PageHeader>
-	{#if pageError}
-		<p role="alert" class="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{pageError}</p>
-	{/if}
 
-	<div class="mt-6 grid gap-6">
+	<div class="mt-4 grid grid-cols-[minmax(0,1fr)] gap-4">
 		<section aria-label={m.settings_account()} class="rounded-xl border border-border bg-card p-4">
 			<h2 class="text-sm font-semibold">{m.settings_account()}</h2>
 			{#if authOff}
 				<p class="mt-1 text-xs leading-5 text-muted-foreground">
 					{m.settings_account_auth_off()}
 				</p>
+				{#if setup.data?.state === 'open'}
+					<Button href="/setup" variant="outline" class="mt-3">
+						<UserRoundPlus aria-hidden="true" />
+						{m.setup_invite_action()}
+					</Button>
+				{/if}
 			{:else if identity.isPending}
 				<p class="mt-1 text-xs text-muted-foreground">{m.settings_account_loading()}</p>
 			{:else if identity.isError}
@@ -217,13 +238,19 @@
 						<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_email()}</dt><dd class="min-w-0 truncate">{identity.data.email}</dd></div>
 					{/if}
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_tenant()}</dt><dd class="min-w-0 truncate font-mono text-2xs">{identity.data.tenantId}</dd></div>
-					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.common_signed_in()}</dt><dd>{m.settings_signed_in_as({ kind: identity.data.kind })}</dd></div>
+					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.common_signed_in()}</dt><dd>{identity.data.kind === 'api_key' ? m.settings_signed_in_key() : m.settings_signed_in_password()}</dd></div>
 				</dl>
 				<Button variant="outline" class="mt-3" onclick={() => void signOut()}>
 					<LogOut aria-hidden="true" />
 					{m.common_sign_out()}
 				</Button>
 			{/if}
+		</section>
+
+		<section aria-label={m.common_language()} class="rounded-xl border border-border bg-card p-4">
+			<h2 class="text-sm font-semibold">{m.common_language()}</h2>
+			<p class="mt-1 mb-3 text-xs leading-5 text-muted-foreground">{m.settings_language_body()}</p>
+			<LocaleSwitcher plain />
 		</section>
 
 		<section aria-label={m.settings_api_keys()} class="rounded-xl border border-border bg-card p-4">
@@ -252,7 +279,7 @@
 							</Dialog.Description>
 						</Dialog.Header>
 						{#if minted}
-							<div class="grid gap-2">
+							<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 								<label for="minted-key" class="text-sm font-medium">{m.settings_copy_now()}</label>
 								<div class="flex items-center gap-2">
 									<code id="minted-key" class="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs select-all">{minted.token}</code>
@@ -313,15 +340,15 @@
 									<p class="truncate text-sm font-medium">{key.label}</p>
 									<p class="truncate text-xs text-muted-foreground" title={keyTitle(key)}>
 										<span class="font-mono">{key.prefix}</span>
-										{m.settings_key_created({ at: formatTimestamp(key.createdAt) })}
-										{#if key.lastUsedAt}{m.settings_key_last_used({ at: formatTimestamp(key.lastUsedAt) })}{/if}
+										{m.settings_key_created({ at: whenInline(key.createdAt) })}
+										{#if key.lastUsedAt}{m.settings_key_last_used({ at: whenInline(key.lastUsedAt) })}{/if}
 										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-2xs">{m.settings_key_revoked()}</span>{/if}
 									</p>
 								</div>
 								{#if !key.revokedAt}
 									<RowActions
 										label={m.common_actions_for({ name: key.label })}
-										actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => (revoking = key) }]}
+										actions={[{ label: m.settings_revoke(), destructive: true, onSelect: () => { revokeError = null; revoking = key; } }]}
 									/>
 								{/if}
 							</li>
@@ -343,7 +370,7 @@
 			<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
 				{#each instanceConfigLinks as link (link.key)}
 					<li>
-						<a class="inline-flex items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
+						<a class="inline-flex min-h-6 items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
 							{link.label()}
 							<ExternalLink aria-hidden="true" class="size-3.5" />
 							<span class="sr-only">{m.nav_help_opens_new_tab()}</span>
@@ -376,6 +403,7 @@
 					{m.settings_revoke_description()}
 				</Dialog.Description>
 			</Dialog.Header>
+			{#if revokeError}<p role="alert" class="text-sm text-destructive">{revokeError}</p>{/if}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (revoking = null)} disabled={revokingBusy}>{m.settings_cancel()}</Button>
 				<Button type="button" variant="destructive" onclick={() => void confirmRevoke()} disabled={revokingBusy}>

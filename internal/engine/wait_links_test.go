@@ -34,7 +34,7 @@ func TestWaitingLinksOfferAnApprovalPageOnlyToApprovalWaits(t *testing.T) {
 	}
 	service := waitTestServiceWithClock(t, store, catalog, executors, "worker-1", clock, timers)
 
-	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeForm, engine.WaitModeChat} {
+	for _, mode := range []string{engine.WaitModeInterval, engine.WaitModeUntil, engine.WaitModeApproval, engine.WaitModeWebhook, engine.WaitModeCallback, engine.WaitModeForm, engine.WaitModeChat} {
 		t.Run(mode, func(t *testing.T) {
 			hold.mode = mode
 			hold.expiresAt = clock.Now().Add(5 * time.Minute)
@@ -176,5 +176,20 @@ func TestCancellingAWaitingRunMarksItsWaitNodeCancelled(t *testing.T) {
 	last := reloaded.NodeRuns[len(reloaded.NodeRuns)-1]
 	if last.NodeID != "hold" || last.Status != execution.StatusCancelled {
 		t.Errorf("last node run = %s/%s, want hold/cancelled; runs=%s", last.NodeID, last.Status, describeRuns(reloaded))
+	}
+}
+
+// A run stopped on a hosted question says what it asks, whichever part of the
+// message holds it; a form page asks nothing of that kind.
+func TestPageQuestionReadsWhatThePersonIsAsked(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"sendAndWait":{"title":"Approval","message":"Refund 40?"}}`: "Refund 40?",
+		`{"sendAndWait":{"title":"Refund 40?"}}`:                      "Refund 40?",
+		`{"form":{"title":"Your order"}}`:                             "",
+		`not json`:                                                    "",
+	} {
+		if got := engine.PageQuestion(json.RawMessage(raw)); got != want {
+			t.Errorf("%s asks %q, want %q", raw, got, want)
+		}
 	}
 }

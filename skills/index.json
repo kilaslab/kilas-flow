@@ -27,25 +27,29 @@
       ],
       "nodes": [
         "kilasflow.agent",
+        "kilasflow.agentTool",
         "kilasflow.calculatorTool",
         "kilasflow.chainLlm",
         "kilasflow.chatModel",
         "kilasflow.chatTrigger",
         "kilasflow.documentLoader",
         "kilasflow.embeddings",
+        "kilasflow.humanReview",
         "kilasflow.lmChatAnthropic",
         "kilasflow.lmChatAzureOpenAi",
         "kilasflow.lmChatOpenAi",
         "kilasflow.lmChatOpenRouter",
         "kilasflow.lmOpenHuggingFaceInference",
         "kilasflow.memoryBuffer",
+        "kilasflow.modelSelector",
         "kilasflow.outputParser",
         "kilasflow.textSplitter",
         "kilasflow.vectorStore",
         "kilasflow.vectorStoreTool"
       ],
       "expressionRoots": [
-        "$json"
+        "$json",
+        "$tool"
       ],
       "notShipped": [],
       "references": [
@@ -561,7 +565,10 @@
       "path": "skills/kilasflow-triggers/SKILL.md",
       "commands": [
         "kilasflow api",
+        "kilasflow endpoint list",
+        "kilasflow endpoint requests",
         "kilasflow event publish",
+        "kilasflow event subscriptions",
         "kilasflow exec get",
         "kilasflow exec list",
         "kilasflow run",
@@ -570,6 +577,8 @@
         "kilasflow schedule list",
         "kilasflow schedule preview",
         "kilasflow schedule update",
+        "kilasflow tool call",
+        "kilasflow tool list",
         "kilasflow workflow activate",
         "kilasflow workflow deactivate",
         "kilasflow workflow get",
@@ -583,6 +592,9 @@
         "delete-schedule",
         "get-execution",
         "get-workflow",
+        "list-endpoint-requests",
+        "list-endpoints",
+        "list-event-subscriptions",
         "list-executions",
         "list-schedules",
         "list-workflow-publish-events",
@@ -593,6 +605,7 @@
         "update-schedule"
       ],
       "nodes": [
+        "kilasflow.apiEndpoint",
         "kilasflow.chatTrigger",
         "kilasflow.errorTrigger",
         "kilasflow.executeWorkflow",

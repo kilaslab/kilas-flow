@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -160,7 +161,7 @@ func webhookTrigger() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
-				Description: "A label for this endpoint. The public URL uses an opaque route minted on activation, so two workflows may share a label as long as they are in different tenants.",
+				Description: "A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label.",
 			},
 			{
 				Key: "deliveryIdHeader", Label: "Delivery ID Header", Kind: node.PropertyString,
@@ -180,7 +181,7 @@ func webhookTrigger() node.Definition {
 			},
 			{
 				Key: "multipleMethods", Label: "Allow Multiple HTTP Methods", Kind: node.PropertyBoolean, Default: false,
-				Description: "Answer several methods on one endpoint, which is how n8n's v2.1 webhook works.",
+				Description: "Answer several methods on one endpoint.",
 			},
 			{
 				Key: "httpMethods", Label: "HTTP methods", Kind: node.PropertyMultiOptions, Default: []any{http.MethodGet},
@@ -309,7 +310,7 @@ func respondToWebhookNode() node.Definition {
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
 			{
-				Key: "responseBody", Label: "Body", Kind: node.PropertyString,
+				Key: "responseBody", Label: "Body", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "JSON or text returned to the caller. Supports expressions.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "respondWith", Equals: RespondWithText},
@@ -368,7 +369,17 @@ func respondToWebhookNode() node.Definition {
 // in its own right rather than a Webhook with a page because the page is the
 // point: 9 of the 100 templates in the corpus start from a hosted form, and
 // every one of them imported as a blocking placeholder.
+//
+// Its settings are in the order the person making the form thinks of them:
+// what the page says and asks, what happens after, and last who may open it
+// and the endpoint underneath, which hardly anybody touches.
 func formTrigger() node.Definition {
+	fields := formFieldsProperty(nil)
+	// A form with no field cannot run, so a new one starts with the field most
+	// forms ask first.
+	fields.Initial = map[string]any{"values": []any{map[string]any{
+		"fieldLabel": "Name", "fieldType": FormFieldText, "requiredField": true,
+	}}}
 	return node.Definition{
 		Type:        FormTriggerNodeType,
 		Version:     workflow.V(1),
@@ -392,26 +403,13 @@ func formTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
-				Description: "A label for this endpoint. The public URL uses an opaque route minted on activation.",
-			},
-			{
-				Key: "formMethods", Label: "Methods", Kind: node.PropertyMultiOptions,
-				Default: []any{http.MethodGet, http.MethodPost},
-				Description: "A form is a GET that renders the page and a POST that submits it. Both are required; " +
-					"changing them breaks the form.",
-				Options: []node.PropertyOption{
-					{Label: "GET", Value: http.MethodGet}, {Label: "POST", Value: http.MethodPost},
-				},
-			},
-			{
 				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Required: true, Default: "Form",
 			},
 			{
-				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString,
+				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page.",
 			},
-			formFieldsProperty(nil),
+			fields,
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeImmediate,
 				Options: []node.PropertyOption{
@@ -425,19 +423,15 @@ func formTrigger() node.Definition {
 				Description: "Add a line naming KilasFlow under the form.",
 			},
 			{
-				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
-				Options: []node.PropertyOption{
-					{Label: "None", Value: WebhookAuthNone},
-					{Label: "Basic auth", Value: WebhookAuthBasic},
-					{Label: "Header auth", Value: WebhookAuthHeader},
-				},
-			},
-			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				// The thank-you text is there to be filled in from the start.
+				// Empty, the visitor reads the usual one in their own language.
+				Initial: map[string]any{"responseData": ""},
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "responseData", Label: "Response Data", Kind: node.PropertyString,
-						Description: "The thank-you text shown after a submission.",
+						Key: "responseData", Label: "Thank-You Text", Kind: node.PropertyString,
+						TypeOptions: &node.TypeOptions{Rows: 2},
+						Description: "What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
 					},
 					{
@@ -447,6 +441,27 @@ func formTrigger() node.Definition {
 						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to open and submit this form.",
 					},
+				},
+			},
+			{
+				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
+				Options: []node.PropertyOption{
+					{Label: "None", Value: WebhookAuthNone},
+					{Label: "Basic auth", Value: WebhookAuthBasic},
+					{Label: "Header auth", Value: WebhookAuthHeader},
+				},
+			},
+			{
+				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
+				Description: "A label of your own. It is not part of the form's address, which is at the top of this panel.",
+			},
+			{
+				Key: "formMethods", Label: "Methods", Kind: node.PropertyMultiOptions,
+				Default: []any{http.MethodGet, http.MethodPost},
+				Description: "A form is a GET that renders the page and a POST that submits it. Both are required; " +
+					"changing them breaks the form.",
+				Options: []node.PropertyOption{
+					{Label: "GET", Value: http.MethodGet}, {Label: "POST", Value: http.MethodPost},
 				},
 			},
 		},
@@ -549,7 +564,7 @@ func scheduleTrigger() node.Definition {
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
-					"Times are read in the workflow's timezone setting, which defaults to UTC.",
+					"Times are read in the workflow's timezone, or the server's default when it has none.",
 				Groups: []node.PropertyGroup{{
 					Key: "interval", Label: "Trigger Interval",
 					Fields: scheduleIntervalFields(),
@@ -559,6 +574,8 @@ func scheduleTrigger() node.Definition {
 				Key: "cron", Label: "Cron expression (legacy)", Kind: node.PropertyString,
 				Description: "Kept for workflows saved before Trigger Rules existed. It is used only when no " +
 					"rule is set; add a Custom (Cron) interval instead.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "cron", Operator: property.OperatorExists}}},
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -680,8 +697,7 @@ func validateRespondConfiguration(node workflow.Node) error {
 				source, ResponseDataSourceAutomatic, ResponseDataSourceSet)
 		}
 	case RespondWithJWT:
-		return fmt.Errorf("responding with a signed JWT needs a signing credential type this server does not " +
-			"have; build the token in a Code node and respond with text")
+		return fmt.Errorf("this node cannot answer with a signed JWT; sign the token in a JWT node and respond with text")
 	default:
 		return fmt.Errorf("respondWith %q is not supported", with)
 	}

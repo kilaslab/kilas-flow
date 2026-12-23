@@ -7,14 +7,36 @@ sidebar:
 
 Every workflow starts from a **trigger**. You or your backend start it by hand,
 an HTTP request comes in, a schedule comes due, your app publishes an event, or
-another workflow calls it. Whatever the trigger, the run goes into the same
-queue and is checked and recorded the same way.
+another workflow calls it. Whatever the trigger, the run is checked and recorded
+the same way.
 
 A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
 one an address with a long random part, which stays the same and answers only
 while the workflow is active. The address is open to the internet, and a Webhook
 node with no authentication set runs for anyone who has the address. [Set
 one](#authentication-on-the-way-in) whenever the sender can sign in.
+
+## Which trigger to use
+
+A workflow may hold several triggers; each one starts a run of its own. Every
+trigger but the Manual Trigger and the Error Trigger needs the workflow to be
+active.
+
+| Trigger | A run starts when |
+| --- | --- |
+| **Manual Trigger** | you press Execute, or your backend [runs the workflow by id](/guides/trigger-workflows/#run-a-workflow-by-id) |
+| **Webhook** | an HTTP request reaches its address |
+| **API Endpoint** | a request matches a method and path you chose, such as `GET /v1/users/:id`: see [API endpoints](/concepts/api-endpoints/) |
+| **Form** | somebody submits the [form](#form) it serves |
+| **When chat message received** | somebody writes in the chat: see [Chat Trigger](/concepts/chat-trigger/) |
+| **Tool Trigger** | your product's own AI agent [calls it by name](/guides/agent-tools/) |
+| **MCP Server Trigger** | an MCP client lists or calls the [tools attached to it](#mcp-server-trigger) |
+| **Host Event** | your backend [publishes an event](#host-events) it listens for |
+| **Schedule** | a [time comes due](#scheduling) |
+| **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service delivers an event: see [Triggers a service calls](#triggers-a-service-calls) |
+| **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
+| **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
 ## The route is opaque, per node, and permanent
 
@@ -82,6 +104,10 @@ is active: an unroutable workflow has no row. And the HTTP method is part of the
 lookup's `WHERE` clause, so a wrong method literally produces "no row found"
 rather than being detected and then deliberately disguised.
 
+One answer is not a miss: while the server cannot reach its database it cannot
+look a route up, so every address, bound or not, gets `503` with `Retry-After`.
+Nothing was accepted, and the sender should send the request again.
+
 ## Bounds
 
 | Bound | Default | Config key |
@@ -96,13 +122,20 @@ read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
 
-When the tenant already has as many runs waiting for a worker as
-`execution.max_queued_per_tenant` allows, a delivery is `429` with
+Where the server that receives a delivery also runs workers and has a place free,
+the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
+If the database cannot store its run, the sender gets `503` with `Retry-After: 1`
+and nothing has run, so sending it again is safe.
+
+When a delivery has to wait and the tenant already has as many runs waiting for a
+worker as `execution.max_queued_per_tenant` allows, it is `429` with
 `Retry-After: 30` and nothing is queued. The check comes before the delivery
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
 Trigger refuses a tool list or tool call the same way and still answers the
-handshake. Polling triggers, Telegram's included, are never refused.
+handshake. Polling triggers, Telegram's included, are never refused. Workflows
+started [in the background](/concepts/execution-model/) wait in the same queue
+and count toward the same bound.
 
 A caller held for the workflow's answer is not cut off when the server shuts
 down. Event streams and other requests are released at the signal, but a held
@@ -123,10 +156,15 @@ instance or to this one once it is back, runs it exactly once. Routing and
 authentication finish whatever the signal does, so a stop is never answered as a
 `404` for a route that exists or a `500`, and it is not logged as an error. A
 caller that hangs up before its delivery is accepted gets nothing, and nothing is
-kept for it. Once a delivery is accepted, its duplicate claim and its execution
-are written together, on a context neither the signal nor a hang-up can end: a
-claim never stands without the execution it points to, which would answer every
-retry in the window as a duplicate of a run that does not exist.
+kept for it. Accepting a delivery takes its duplicate claim first and stores its
+execution second, on a context neither the signal nor a hang-up can end. The
+claim is marked pending and names the execution that is to be; the mark goes in
+the same transaction that stores the execution. So if the server or the database
+dies in between, the sender's retry finds a pending claim and queues the
+delivery under the name it holds, which only one request can do. Without that,
+every retry in the window would be answered as a duplicate of a run that does
+not exist. (A chat message that brings files is the exception: its claim names
+no execution until there is one.) A published event's claim works the same way.
 
 The five-minute deduplication window is a constant rather than a setting because
 it has to outlast the *sender's* whole retry sequence, and those are known
@@ -154,9 +192,10 @@ longer than the sender's own timeout.
 
 **Last node** waits for the run and returns the last node's data as the body.
 "Last" means the highest-sequence node run that succeeded and produced items,
-with a skipped node and an empty node both passed over. The trigger's
-`responseData` parameter picks the shape: the default is the first item as a
-JSON object, `allEntries` is always a JSON array (including for one item), and
+with a skipped node and an empty node both passed over, though never as far back
+as the trigger, unless the trigger is all that ran: its data is the caller's own
+request. The trigger's `responseData` parameter picks the shape: the default is
+the first item as a JSON object, `allEntries` is always a JSON array (including for one item, and `[]` for none), and
 `noData` sends the configured status with an empty body. That is n8n's own "No
 Data", and deliberately not a `204`, because the option is about the body rather
 than about the status. Two answers come from the platform rather than the
@@ -288,6 +327,26 @@ It needs no script, so it gets none; it loads nothing but its inline stylesheet;
 and the one thing the sandbox grants is the form submission the page exists for,
 which arrives with `Origin: null` like any other post from a sandboxed page.
 
+What a person filling a form in meets:
+
+- **A required field left out** brings the form back (400) with the answers kept,
+  the field marked and its name linked at the top. A password is not repeated and
+  a file has to be chosen again. Nothing runs.
+- **The answer is a page.** With `responseMode: lastNode` a browser reads that the
+  form was submitted, or that the workflow behind it did not finish. A program that
+  posts the form without asking for `text/html` still reads the last node's data.
+- **The server's own words follow the browser's language**, English or Indonesian.
+  Titles, labels, options and messages are shown as the author wrote them, and the
+  default button ("Submit") counts as the server's.
+- **Sending twice** starts one run. Every copy of the page carries a one-time value,
+  so a second press of the button, or a reload of the thank-you page, is answered
+  with the same page as the first and starts nothing. It is remembered for 24
+  hours, by every server process on the database. Opening the form again, or
+  going back and changing an answer, is a new submission. So is every post from a
+  program that sends no such value.
+- **A form whose workflow is switched off** opens a page that says so (404). Every
+  other caller gets the same uniform 404 problem document as before.
+
 ## Multi-page forms
 
 A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
@@ -392,7 +451,14 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool.
+page. With several items, or with **On Error** set to continue, it still asks
+once. If the server stops between sending the mail and saving that it did, the
+question goes out a second time, and only the second mail's links work. A Send and Wait cannot run as an agent's tool; to have a person approve
+what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
+
+The **Send Email** node has the same operation over SMTP, for any mailbox. It
+sends from its From address with an `smtp` credential, takes several recipients,
+and the first of them to answer decides.
 
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one
@@ -442,6 +508,18 @@ The failure mode is closed. A webhook configured to authenticate but unable to,
 because its credential is missing or unreadable, refuses the request. Failing
 open would silently publish an unprotected endpoint.
 
+## Limiting who may call
+
+These are under the Webhook node's *Options*, except the first two.
+
+| Setting | What it does |
+| --- | --- |
+| **Allow Multiple HTTP Methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. A method that is not picked gets the uniform `404`. |
+| **Delivery ID Header** (`deliveryIdHeader`) | The header in which the sender names each delivery. The same value within five minutes is answered `{"duplicate": true, …}` and runs nothing. |
+| **Allowed Origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. `*` is the default. It is the browser that enforces it, so it does not stop a request from running. No `Access-Control-Allow-Credentials` is sent, so a page on another origin cannot use cookies. |
+| **IP Allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call; anybody else gets `403`. It checks the address the connection came from and does not trust `X-Forwarded-For`, so behind a reverse proxy enforce the list there. |
+| **Ignore Bots** (`ignoreBots`) | A request whose `User-Agent` names a crawler, a link preview or `curl` gets `200 {"filtered": true, …}` and runs nothing. |
+
 ## Requiring authentication on every trigger
 
 A deployment can refuse unauthenticated deliveries outright with
@@ -486,16 +564,24 @@ msg="inbound webhooks accept unauthenticated deliveries unless the trigger sets 
 
 ## Shapes: what the trigger emits
 
-A trigger decides the shape of the item it produces, and three exist. The default
-`envelope` carries `method`, `path`, `headers`, `query`, `body` and
-`contentType`. `n8nCore` matches what n8n's own webhook node emits: `body`,
-`headers`, `params` and `query`, plus `webhookUrl`, `executionMode` and, when
-the trigger verified a JWT, `jwtPayload`. An imported workflow's expressions
-then resolve against the field names they were written for. `params` there is
-always an empty object: n8n's path parameters come from a route pattern, and a
-KilasFlow route is one opaque segment with no pattern behind it. The key is
-present rather than absent so an expression reading it gets an empty object
-instead of failing. `bodyAsItem` makes the parsed body the item itself.
+A trigger decides the shape of the item it produces. The Webhook and API
+Endpoint nodes emit `n8nCore`, which matches what n8n's own webhook node emits,
+so an imported workflow's expressions resolve against the field names they were
+written for:
+
+| Field | What it holds |
+| --- | --- |
+| `body` | The decoded body, by its `Content-Type`: a JSON value, the fields of a form (a repeated field is a list), an XML document as an object, or text. A file in a multipart form is `{fileName, mimeType, fileSize, data}` with `data` in base64. |
+| `headers` | The request headers, with lower-case names. |
+| `query` | The query string. |
+| `params` | The path parameters. Name them in the node's *Path*, such as `orders/:id`, and call the address with the values after the route: `/webhook/<route>/42` gives `{"id": "42"}`. Only the end of the path has to be given, and a literal segment has to match. Without any it is an empty object. |
+| `webhookUrl`, `executionMode` | The address that was called, and `production`. |
+| `jwtPayload` | The claims of the JWT the trigger verified. Absent otherwise. |
+
+A [form](#form) makes the submitted fields the item itself (`formSubmission`). A
+pack trigger names its shape: `bodyAsItem` makes the parsed body the item, and
+`envelope`, the default, carries `method`, `path`, `headers`, `query`, `body` and
+`contentType`.
 
 The delivery is recorded exactly as it arrived, headers included, because the
 stored record *is* the input the run executes on: a workflow reading its own
@@ -506,6 +592,12 @@ that normalises header names and withholds credential keys, so a reader never
 sees them even though storage holds them. That is a storage-posture fact, not a
 detail: see [the security page](/operate/security/) for what it means for
 backups and dumps.
+
+The answer of a **Respond to Webhook** node works the same way: the caller gets a
+cookie or a token exactly as the workflow wrote it, and whoever reads the run sees
+`[redacted]`. An answer made of the **last node**'s data does not: it is read back
+from the run, so a field named `token` or `password` in it reaches the caller as
+`[redacted]`. Hand out a token with a Respond to Webhook node.
 
 One header is the exception. A trigger using **Header auth** has just compared
 the header its credential names against the shared secret, and that name is
@@ -545,7 +637,11 @@ n8n distinguishes a test webhook URL from a production one. KilasFlow does not:
 there is exactly one inbound surface, and a route is the same URL whether you are
 testing or not.
 
-The nearest equivalent is Telegram's delivery mode. A webhook needs a public
+To try a workflow without a sender, press Execute: for a workflow that starts at
+a webhook the editor asks for a sample request as JSON and runs the workflow as
+it is on the canvas with that as the trigger's item. Nothing has to be active.
+
+For Telegram there is also a delivery mode for a laptop. A webhook needs a public
 HTTPS address; polling calls `getUpdates` from this process instead, which is how
 you test on a laptop. It runs in one process only and is not for production.
 
@@ -562,6 +658,11 @@ Telegram returns that secret in `X-Telegram-Bot-Api-Secret-Token` on every
 delivery and the endpoint refuses anything that does not match, so a leaked URL
 is not enough to inject updates. Telegram accepts only HTTPS; activation says so
 by name rather than passing along the Bot API's own error.
+
+Publishing a revision from the version panel registers its triggers the same
+way, so going back to an older revision also brings back the deliveries that
+revision needs. When the service refuses, the revision is not published and the
+one that was running keeps running.
 
 To use it from a laptop, put a tunnel in front:
 
@@ -582,13 +683,102 @@ Either way the bot token is a `telegramApi` credential. Its Base URL field is
 normally empty; set it only if you run [Telegram's own local Bot API
 server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
 
+## Form
+
+The **Form** trigger (`kilasflow.formTrigger`) serves a page at its webhook
+address and starts the workflow when somebody submits it. Add a row for each
+field under *Form Fields*: text, email, number, date, dropdown, checkboxes, radio
+buttons, textarea, password, file, a hidden field, or Custom HTML, of which only
+the text is shown.
+
+The item is the submission, with each value under its field's label, plus
+`submittedAt` and `formMode`:
+
+```json
+{
+  "Name": "Ada",
+  "Age": "33",
+  "Tags": ["a", "b"],
+  "CV": { "fileName": "cv.txt", "mimeType": "text/plain", "fileSize": 5, "data": "aGVsbG8=" },
+  "submittedAt": "2026-12-23T04:49:07Z",
+  "formMode": "production"
+}
+```
+
+- Every value is text, a number field's too: `{{ Number($json.Age) + 1 }}`.
+  Checkboxes and a multiple-choice dropdown give a list when several are picked
+  and plain text when only one is: `{{ [$json.Tags ?? []].flat() }}` is a list
+  either way.
+- A file is inside the item, in base64, so it counts toward
+  `webhook.max_body_bytes` (1 MiB by default). It is not attached as a file;
+  Convert to File, *Operation* **Move Base64 String to File**, makes one of it
+  from the field `CV.data`.
+- *Authentication* is None, Basic auth or Header auth, and the page asks for it
+  as the submission does.
+
+Put [Form nodes](#multi-page-forms) after it for more pages and a last screen.
+Each page's output holds that page's fields only, so read an earlier page by its
+node: `{{ $('Form').item.json.Name }}`.
+
+## Triggers a service calls
+
+These have a webhook address of their own and check every delivery themselves.
+What differs is who tells the service the address:
+
+| Trigger | Who registers the address | How a delivery is checked |
+| --- | --- | --- |
+| **Telegram** | KilasFlow, on activation. One bot has one webhook, so a second active workflow with the same bot takes the first one's updates. | The secret token KilasFlow gave Telegram |
+| **WAHA** | KilasFlow, when *Register this URL with WAHA* is on; otherwise you enter it in WAHA | The signature over the body, when the node has a *Webhook HMAC secret* |
+| **Slack** | You: activate the workflow, then paste the address as the Request URL on your Slack app's Event Subscriptions page | The app's Signing Secret, in the `slackApi` credential |
+| **WhatsApp** | You: activate the workflow, then enter the address and your verify token in the Meta app's WhatsApp configuration | The app secret, in the `whatsAppTriggerApi` credential |
+
+Slack's and Meta's own check of a new address is answered for you and starts no
+run, so the workflow has to be active before you paste the address. A
+self-registered address needs `server.public_url`.
+
+## Triggers that look for something new
+
+The mail, Google and RSS triggers have no address. While the workflow is active
+the server asks the mailbox, file, calendar, sheet or feed for what is new, and
+starts **one run for each new item**. The runs show the trigger `poll`.
+
+*Poll Times* says when to look. With none it is every minute. Each row is one
+rule, and the server looks at every time that any of them names:
+
+| Mode | Looks |
+| --- | --- |
+| Every Minute, Every Hour | At that pace. *Every Hour* takes a minute. |
+| Every Day, Every Week, Every Month | At an hour and minute, on a weekday or a day of the month. |
+| Every X | So many minutes or hours after the last look. |
+| Custom | When a cron expression says, such as `0 9 * * 1-5` for weekdays at 09:00. |
+
+Hours are in the workflow's time zone, or in `execution.default_timezone` when it
+has none. A rule that can never run is refused when you activate the workflow.
+
+- **The first look** comes right after activation, whatever the rules say. It
+  only notes what is already there, and starts nothing.
+- **After a restart** the times stay as they were. A look that was missed while
+  the server was down happens once when it is back.
+- **A look that fails** is logged and tried again after 5 minutes, then 10, 20
+  and so on up to 4 hours, or at the next poll time if that is sooner. It goes on
+  from the same place, so nothing is skipped.
+- **Many new items** at once can take several looks, a minute apart.
+- **A Gmail Trigger without filters** starts for every new message in the mailbox,
+  the ones you send and your drafts included. Give it the label `INBOX` to hear
+  of incoming mail only.
+
+Running the workflow by hand does not look: it starts with the input you give
+it.
+
 ## MCP Server Trigger
 
 **MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
 it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
 Claude Desktop, an IDE or another agent can list and call them. It takes tool
-sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
-output.
+sub-nodes on its Tools input, the same ones an AI Agent takes except Human
+Review, because a client waits for its answer. It has no output. With an
+[AI Agent Tool](/guides/ai-agents/#let-one-agent-give-work-to-another) attached,
+the client gives a whole agent a task and gets its answer.
 
 Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
 webhook in every way that protects the server: it exists only while the
@@ -651,10 +841,25 @@ api+worker deployment answers from the answer recorded on the trigger's run.
 
 ## Scheduling
 
-The cron scheduler claims due rows transactionally, so a second instance will not
-double-fire the same schedule. It is nonetheless single-process: distributed
-scheduling is not designed. Schedules are managed through
-`/api/v1/schedules`.
+A **Schedule** trigger holds one or more rules: every so many seconds, minutes,
+hours, days, weeks or months, or a cron expression of five fields (six with
+seconds first). Activating the workflow turns each rule into a schedule, and
+deactivating it removes them. Your backend can also give a workflow a schedule
+through [`/api/v1/schedules`](/reference/api/schedules/).
+
+- **Time zone.** A rule is read in the workflow's `settings.timezone`, and in the
+  server's
+  [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
+  when the workflow names none.
+- **Resolution.** The server looks for due schedules every 15 seconds. A rule
+  finer than that fires once a look.
+- **After an outage** a schedule that came due while the server was down fires
+  once, and then goes on at its usual times.
+- **Several servers** on one database are safe: a due time is claimed in a
+  transaction, so one of them starts the run.
+
+The item says when: `timestamp` in the schedule's zone, `scheduledAt` in UTC, and
+parts such as `Hour` and `Day of week`.
 
 ## Host events
 
@@ -666,11 +871,17 @@ because one publish reaches every listening workflow, where a webhook route is
 per workflow and a manual run call ignores activation entirely. See [the
 embedding guide](/guides/embedding/) for the whole story.
 
-Two trigger shapes subscribe. The built-in **Host Event** trigger picks event
-types through its parameter, offered from the catalogues node packs declare;
-a trigger pack opts its own events in with the `hostEvents` block, and a
-published event routes to the same port a webhook delivery with that event
-name would reach. In both cases the trigger item is the event document,
+Three kinds of trigger subscribe:
+
+- The built-in **Host Event** trigger picks event types through its parameter,
+  offered from the catalogues node packs declare.
+- A trigger pack with no webhook is the same thing under the host's own name, with
+  a picker of its own catalogue.
+- A trigger pack with a webhook opts its events in with the `hostEvents` block, and
+  a published event routes to the same port a webhook delivery with that event name
+  would reach.
+
+In every case the trigger item is the event document,
 `{type, payload, occurredAt, eventId}`, so a workflow branches on
 `{{ $json.type }}` and reads `{{ $json.payload }}`. Deduplication is per
 `(eventId, workflow)`: within the delivery window a retried publish reaches each

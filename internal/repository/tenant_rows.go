@@ -118,6 +118,7 @@ func (purger *GORMTenantPurger) PurgeTriggers(ctx context.Context, tenant Tenant
 		{table: "schedules", model: &scheduleModel{}},
 		{table: "host_event_deliveries", model: &hostEventDeliveryModel{}},
 		{table: "host_event_subscriptions", model: &hostEventSubscriptionModel{}},
+		{table: "tool_bindings", model: &toolBindingModel{}},
 		// The tenant's rate limit buckets go with its intake: a deleted
 		// tenant holds no allowance to spend.
 		{table: "rate_limit_buckets", model: &ratelimit.BucketModel{}},
@@ -174,6 +175,7 @@ func (purger *GORMTenantPurger) PurgeDefinitions(ctx context.Context, tenant Ten
 		// during the purge meters itself as it ends. A host that bills a
 		// deleted customer reads its usage before deleting it.
 		{table: "usage_days", model: &usageDayModel{}},
+		{table: "usage_day_shares", model: &usageDayShareModel{}},
 		{table: "usage_model_days", model: &usageModelDayModel{}},
 	})
 }

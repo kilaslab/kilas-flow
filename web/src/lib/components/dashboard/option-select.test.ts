@@ -139,7 +139,7 @@ describe('the dashboard option select (FEAT-f3hx3a)', () => {
 	// mounted on the first open and kept, so the exit animation still plays.
 	it('mounts its list only once it has been opened', () => {
 		const source = readFileSync(new URL('./option-select.svelte', import.meta.url), 'utf8');
-		expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*if \(open\) mounted = true;\s*\}\}/);
+		expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*if \(open\) mounted = true;/);
 		expect(source).toMatch(/\{#if mounted\}\s*<Select\.Content class=\{cn\('nokey /);
 		expect(html(render(OptionSelect, { props: { value: 'failed', options: statuses } }).body)).not.toContain('Succeeded');
 	});
@@ -201,7 +201,7 @@ describe('a raised select list', () => {
 	it('is raised for every select the credential editor dialog opens', () => {
 		const editor = readFileSync(new URL('./credential-editor.svelte', import.meta.url), 'utf8');
 		expect(editor).toContain("const POPUP_ABOVE_DIALOG = 'z-[70]';");
-		expect(editor).toMatch(/<OptionSelect\s+id="credential-type"[^/]*contentClass=\{POPUP_ABOVE_DIALOG\}/);
+		expect(editor).toMatch(/<SearchSelect\s+id="credential-type"[^/]*contentClass=\{POPUP_ABOVE_DIALOG\}/);
 		expect(editor).toMatch(/<CredentialField[^/]*selectContentClass=\{POPUP_ABOVE_DIALOG\}/);
 		const field = readFileSync(new URL('./credential-field.svelte', import.meta.url), 'utf8');
 		expect(field).toMatch(/<OptionSelect[^/]*contentClass=\{selectContentClass\}/);
@@ -238,7 +238,7 @@ describe('dashboard routes use the styled controls', () => {
 		for (const path of shared) {
 			const source = readFileSync(new URL(path, import.meta.url), 'utf8');
 			expect(source, path).not.toMatch(/<select[\s>]/);
-			expect(source, path).toContain('<OptionSelect');
+			expect(source, path).toMatch(/<(Option|Search)Select/);
 		}
 	});
 

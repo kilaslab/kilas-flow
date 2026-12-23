@@ -250,6 +250,8 @@ test.describe('macro', () => {
 		await page.goto(`${kf.baseURL}/apis`);
 		await expect(page.getByText('/v1/stores/:storeId/orders').first()).toBeVisible();
 		await still(page, 'api-monitoring');
+		await page.setViewportSize({ width: 1200, height: 750 });
+		await still(page, 'api-monitoring-wide');
 	});
 
 	test('data table', async ({ page, kf }) => {
@@ -369,6 +371,10 @@ test('chat run, wide', async ({ page, kf }) => {
 	await rec.hold(2);
 	await rec.end();
 	await still(page, 'chat-run-done');
+	await page.setViewportSize({ width: 1200, height: 750 });
+	await page.getByTestId('workflow-canvas').focus();
+	await page.keyboard.press('1');
+	await still(page, 'chat-run-done-wide');
 });
 
 test('orders run, wide', async ({ page, kf }) => {

@@ -519,6 +519,12 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		env.t.Fatalf("seed host_event_deliveries(%s) error = %v", id, err)
 	}
 	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"tool_bindings (tenant_id, name, description, input_schema, workflow_id, workflow_version_id, node_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, "seed_tool", "Seeded.", []byte("{}"), stored.ID, stored.ID, "tool", time.Now(),
+	).Error; err != nil {
+		env.t.Fatalf("seed tool_bindings(%s) error = %v", id, err)
+	}
+	if err := env.db.Exec(
 		"INSERT INTO "+env.prefix+"rate_limit_buckets (tenant_id, bucket, tokens, updated_at) VALUES (?, ?, ?, ?)",
 		id, "seed", 10, time.Now(),
 	).Error; err != nil {
@@ -553,6 +559,12 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 		id, "2026-12-14", "manual", "succeeded", 1, 10, 2,
 	).Error; err != nil {
 		env.t.Fatalf("seed usage_days(%s) error = %v", id, err)
+	}
+	if err := env.db.Exec(
+		"INSERT INTO "+env.prefix+"usage_day_shares (tenant_id, day, \"trigger\", status, share, executions, duration_ms, node_runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		id, "2026-12-14", "manual", "succeeded", 3, 1, 10, 2,
+	).Error; err != nil {
+		env.t.Fatalf("seed usage_day_shares(%s) error = %v", id, err)
 	}
 	if err := env.db.Exec(
 		"INSERT INTO "+env.prefix+"usage_model_days (tenant_id, day, model, calls, prompt_tokens, completion_tokens, total_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)",

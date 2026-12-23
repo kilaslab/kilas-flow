@@ -91,7 +91,7 @@ export const AICallKind = {
 } as const;
 
 /**
- * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.
+ * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.
  */
 export type AICallPurpose = typeof AICallPurpose[keyof typeof AICallPurpose];
 
@@ -100,6 +100,7 @@ export const AICallPurpose = {
   step: 'step',
   answer: 'answer',
   repair: 'repair',
+  summary: 'summary',
 } as const;
 
 export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
@@ -107,6 +108,7 @@ export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 export const AICallStatus = {
   running: 'running',
+  waiting: 'waiting',
   completed: 'completed',
   failed: 'failed',
 } as const;
@@ -190,7 +192,7 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
-  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made. */
   purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;
@@ -232,6 +234,23 @@ export interface AIModelCompletedEvent {
 }
 
 export interface AIModelDeltaEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
+export interface AIModelFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
@@ -299,7 +318,41 @@ export interface AIToolFailedEvent {
   workflowId?: string;
 }
 
+export interface AIToolProgressEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
 export interface AIToolStartedEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
+export interface AIToolWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
@@ -555,6 +608,25 @@ export interface CSVImportReport {
   updated: number;
 }
 
+/**
+ * What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context.
+ */
+export type CallToolInputBodyContext = {[key: string]: unknown};
+
+/**
+ * What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input.
+ */
+export type CallToolInputBodyInput = {[key: string]: unknown};
+
+export interface CallToolInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** What the host knows about the call and the agent did not choose, such as the customer it is talking to. Not checked; the workflow reads it as $json.context. */
+  context?: CallToolInputBodyContext;
+  /** What the agent filled in, matching the tool's inputSchema. The workflow reads it as $json.input. */
+  input?: CallToolInputBodyInput;
+}
+
 export interface ChatReplyInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -754,6 +826,34 @@ export interface CreateDatastoreInputBody {
   name: string;
 }
 
+export interface CreateOwnerInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * The one-time code from the server's log, where GET /setup says it is required
+     * @maxLength 64
+     */
+  code?: string;
+  /**
+     * The address to sign in with. On a server that has accounts already it may be one of theirs, with its password
+     * @minLength 3
+     * @maxLength 255
+     * @pattern ^[^@\s]+@[^@\s]+$
+     */
+  email: string;
+  /**
+     * The owner's name, as the dashboard shows it
+     * @maxLength 255
+     */
+  name?: string;
+  /**
+     * At least 8 characters. Hashed with PBKDF2 before it reaches the database
+     * @minLength 8
+     * @maxLength 1024
+     */
+  password: string;
+}
+
 export interface CreateStreamTicketInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -950,6 +1050,8 @@ export const FieldKind = {
 export interface PropertyOption {
   label: string;
   value: string;
+  /** @nullable */
+  visibleWhen?: VisibilityCondition[] | null;
 }
 
 export interface Field {
@@ -1181,6 +1283,7 @@ export interface PropertyGroup {
 }
 
 export interface OptionsLoader {
+  baseUrlCredentialField?: string;
   baseUrlParameter?: string;
   credentialOptional?: boolean;
   credentialType?: string;
@@ -1196,6 +1299,7 @@ export interface OptionsLoader {
 }
 
 export interface ResourceMapperDeclaration {
+  matchesLoosely?: boolean;
   matchingColumnsRequired?: boolean;
   modelDefinable?: boolean;
   schema: OptionsLoader;
@@ -1255,6 +1359,7 @@ export interface PropertyDefinition {
   fields?: PropertyDefinition[] | null;
   /** @nullable */
   groups?: PropertyGroup[] | null;
+  initial?: unknown;
   key: string;
   kind: string;
   label: string;
@@ -1410,6 +1515,8 @@ export interface EmbedSessionBody {
      * @nullable
      */
   scopes: string[] | null;
+  /** Make every run this session queues, retries included, a test run: node pack requests carry X-KilasFlow-Execution-Test: true and the editor shows test mode on, with no way to turn it off. Workflow sessions only. Runs that triggers start are not affected. */
+  testRuns?: boolean;
   /** Session lifetime; capped by the server */
   ttlSeconds?: number;
   /** Workflow this session may open; exactly one of workflowId, datastoreId and workspace */
@@ -1428,6 +1535,7 @@ export interface EmbedSessionResource {
   origin: string;
   /** @nullable */
   scopes: string[] | null;
+  testRuns?: boolean;
   token: string;
   workspace?: EmbedWorkspace;
 }
@@ -1660,6 +1768,13 @@ export interface EvalExpressionResource {
   value: unknown;
 }
 
+export interface EventSubscriptionsResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** The event types with at least one listening workflow, each once, in alphabetical order. */
+  types: string[];
+}
+
 export interface ExecutionCancelledEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -1721,7 +1836,7 @@ export interface ExecutionFailedEvent {
 }
 
 /**
- * Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.
+ * Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.
  */
 export type ExecutionSummaryActorKind = typeof ExecutionSummaryActorKind[keyof typeof ExecutionSummaryActorKind];
 
@@ -1730,6 +1845,7 @@ export const ExecutionSummaryActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;
 
 /**
@@ -1738,13 +1854,13 @@ export const ExecutionSummaryActorKind = {
 export type ExecutionSummaryCustomData = {[key: string]: string};
 
 export interface ExecutionSummary {
-  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorId?: string;
   /** Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. */
   actorKeyId?: string;
-  /** Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. */
   actorKind?: ExecutionSummaryActorKind;
-  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
   /** Key/value pairs an Execution Data node saved on this run, such as a customer or order ID. Absent when none was saved. */
   customData?: ExecutionSummaryCustomData;
@@ -1828,7 +1944,7 @@ export interface ExecutionRequestResource {
 }
 
 /**
- * Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution.
+ * Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution.
  */
 export type ExecutionResourceActorKind = typeof ExecutionResourceActorKind[keyof typeof ExecutionResourceActorKind];
 
@@ -1837,6 +1953,7 @@ export const ExecutionResourceActorKind = {
   user: 'user',
   key: 'key',
   embed: 'embed',
+  workflow: 'workflow',
 } as const;
 
 /**
@@ -1858,13 +1975,13 @@ export const ExecutionResourceDestinationMode = {
 export interface ExecutionResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the host's identifier for an embed session's user, host-asserted and not verified; for a run started in the background, the execution that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorId?: string;
   /** Who queued this run, for a manual run or a retry: the identifier of the API key. Absent for trigger-started runs and runs queued before attribution. */
   actorKeyId?: string;
-  /** Who queued this run, for a manual run or a retry: user for a signed-in person, key for an API key, embed for an embed session. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run: for a manual run or a retry, user for a signed-in person, key for an API key, embed for an embed session; workflow for a run another workflow started in the background. Absent for other trigger-started runs and runs queued before attribution. */
   actorKind?: ExecutionResourceActorKind;
-  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known. Absent for trigger-started runs and runs queued before attribution. */
+  /** Who queued this run, for a manual run or a retry: the email address, API key name, or embed display name, where one is known; for a run started in the background, the name of the workflow that started it. Absent for other trigger-started runs and runs queued before attribution. */
   actorLabel?: string;
   /** The approval page, for a run waiting on an approval only. Absent for an embed session and a scoped API key */
   approvalUrl?: string;
@@ -1903,6 +2020,8 @@ export interface ExecutionResource {
   triggerNodeId?: string;
   /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
   waitingChatMessage?: string;
+  /** What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens */
+  waitingQuestion?: string;
   workflowId: string;
   workflowVersionId: string;
 }
@@ -1984,7 +2103,7 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled */
+  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
   status: string;
@@ -2727,6 +2846,29 @@ export interface SetWorkflowMetadataInputBody {
   metadata: SetWorkflowMetadataInputBodyMetadata;
 }
 
+/**
+ * new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up
+ */
+export type SetupOutputBodyState = typeof SetupOutputBodyState[keyof typeof SetupOutputBodyState];
+
+
+export const SetupOutputBodyState = {
+  new: 'new',
+  open: 'open',
+  done: 'done',
+} as const;
+
+export interface SetupOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether creating the owner takes the one-time code from the server's log. Not in the first hour of a new server that only this computer can reach */
+  codeRequired: boolean;
+  /** Whether the server knows that it runs in a container whose port is published, so its log is the container's */
+  container: boolean;
+  /** new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up */
+  state: SetupOutputBodyState;
+}
+
 export interface StreamTicketResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2783,6 +2925,66 @@ export interface TestPayloadBody {
   credentialId?: string;
   /** Field values to test. Send the redaction placeholder to use a stored secret. */
   fields: TestPayloadBodyFields;
+}
+
+/**
+ * succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet.
+ */
+export type ToolCallResourceStatus = typeof ToolCallResourceStatus[keyof typeof ToolCallResourceStatus];
+
+
+export const ToolCallResourceStatus = {
+  succeeded: 'succeeded',
+  failed: 'failed',
+  running: 'running',
+} as const;
+
+export interface ToolCallResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Set when the call failed. It is safe to show the agent and does not say what failed: the execution does. */
+  error?: string;
+  /** The run behind the call. */
+  executionId: string;
+  /** The workflow's answer: any JSON value, or text when a Respond to Webhook node answered with text. Absent when no Respond to Webhook node answered. */
+  result?: unknown;
+  /** succeeded with the result; failed when the workflow failed or was cancelled before it answered; running when it has not answered yet. */
+  status: ToolCallResourceStatus;
+}
+
+/**
+ * The JSON Schema of the call's input, always of type object.
+ */
+export type ToolResourceInputSchema = {[key: string]: unknown};
+
+/**
+ * The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none.
+ */
+export type ToolResourceMetadata = {[key: string]: string};
+
+export interface ToolResource {
+  /** What it does and when to use it, as the workflow's author wrote it. */
+  description: string;
+  /** The JSON Schema of the call's input, always of type object. */
+  inputSchema: ToolResourceInputSchema;
+  /** The workflow's host metadata, as set with the tenant key. Absent when the workflow carries none. */
+  metadata?: ToolResourceMetadata;
+  /** The name to call it by, unique in the workspace. Small letters, numbers and underscores, starting with a letter, at most 64. */
+  name: string;
+  /** The Tool Trigger that publishes it. */
+  nodeId: string;
+  workflowId: string;
+  workflowName: string;
+}
+
+export interface ToolListResource {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * The published tools, by name.
+     * @nullable
+     */
+  tools: ToolResource[] | null;
 }
 
 /**
@@ -3483,6 +3685,14 @@ export type StreamExecutionEvents200Item = {
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
+  data: AIModelFailedEvent;
+  /** The event name. */
+  event: 'ai.model.failed';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
   data: AIModelStartedEvent;
   /** The event name. */
   event: 'ai.model.started';
@@ -3507,9 +3717,25 @@ export type StreamExecutionEvents200Item = {
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
+  data: AIToolProgressEvent;
+  /** The event name. */
+  event: 'ai.tool.progress';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
   data: AIToolStartedEvent;
   /** The event name. */
   event: 'ai.tool.started';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolWaitingEvent;
+  /** The event name. */
+  event: 'ai.tool.waiting';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */
@@ -6954,6 +7180,57 @@ export const publishEvent = async (publishEventInputBody: NonReadonly<PublishEve
 
 
 
+export type listEventSubscriptionsResponse200 = {
+  data: EventSubscriptionsResource
+  status: 200
+}
+
+export type listEventSubscriptionsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listEventSubscriptionsResponseSuccess = (listEventSubscriptionsResponse200) & {
+  headers: Headers;
+};
+export type listEventSubscriptionsResponseError = (listEventSubscriptionsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listEventSubscriptionsResponse = (listEventSubscriptionsResponseSuccess | listEventSubscriptionsResponseError)
+
+export const getListEventSubscriptionsUrl = () => {
+
+
+
+
+  return `/api/v1/events/subscriptions`
+}
+
+/**
+ * Lists the event types at least one active workflow of the workspace listens for. A host that raises many events, or whose events carry its customers' data, can keep this list for a short while and publish only what is on it. A type that is not listed would match nothing. A trigger filter can still drop an event of a listed type.
+ * @summary List the event types workflows listen for
+ */
+export const listEventSubscriptions = async ( options?: RequestInit): Promise<listEventSubscriptionsResponse> => {
+
+  const res = await fetch(getListEventSubscriptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listEventSubscriptionsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listEventSubscriptionsResponse
+}
+
+
+
 export type listExecutionsResponse200 = {
   data: ExecutionListResource
   status: 200
@@ -8298,6 +8575,106 @@ export const updateSchedule = async (id: string,
 
 
 
+export type getSetupResponse200 = {
+  data: SetupOutputBody
+  status: 200
+}
+
+export type getSetupResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSetupResponseSuccess = (getSetupResponse200) & {
+  headers: Headers;
+};
+export type getSetupResponseError = (getSetupResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSetupResponse = (getSetupResponseSuccess | getSetupResponseError)
+
+export const getGetSetupUrl = () => {
+
+
+
+
+  return `/api/v1/setup`
+}
+
+/**
+ * Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.
+ * @summary Say whether this server still needs an owner
+ */
+export const getSetup = async ( options?: RequestInit): Promise<getSetupResponse> => {
+
+  const res = await fetch(getGetSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSetupResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSetupResponse
+}
+
+
+
+export type createOwnerResponse200 = {
+  data: PrincipalResource
+  status: 200
+}
+
+export type createOwnerResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type createOwnerResponseSuccess = (createOwnerResponse200) & {
+  headers: Headers;
+};
+export type createOwnerResponseError = (createOwnerResponseDefault) & {
+  headers: Headers;
+};
+
+export type createOwnerResponse = (createOwnerResponseSuccess | createOwnerResponseError)
+
+export const getCreateOwnerUrl = () => {
+
+
+
+
+  return `/api/v1/setup/owner`
+}
+
+/**
+ * Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.
+ * @summary Create the owner account
+ */
+export const createOwner = async (createOwnerInputBody: NonReadonly<CreateOwnerInputBody>, options?: RequestInit): Promise<createOwnerResponse> => {
+
+  const res = await fetch(getCreateOwnerUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', createOwnerInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createOwnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createOwnerResponse
+}
+
+
+
 export type createStreamTicketResponse201 = {
   data: StreamTicketResource
   status: 201
@@ -8964,6 +9341,105 @@ export const setTenantUserPassword = async (id: string,
 
   const data: setTenantUserPasswordResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as setTenantUserPasswordResponse
+}
+
+
+
+export type listToolsResponse200 = {
+  data: ToolListResource
+  status: 200
+}
+
+export type listToolsResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type listToolsResponseSuccess = (listToolsResponse200) & {
+  headers: Headers;
+};
+export type listToolsResponseError = (listToolsResponseDefault) & {
+  headers: Headers;
+};
+
+export type listToolsResponse = (listToolsResponseSuccess | listToolsResponseError)
+
+export const getListToolsUrl = () => {
+
+
+
+
+  return `/api/v1/tools`
+}
+
+/**
+ * Returns one entry for every Tool Trigger of an active workflow: the name to call, when to use it, and the JSON Schema of its input. The three are what a model API takes as a tool definition, so a host can offer them to its own agent as they are.
+ * @summary List the tools the workspace's workflows publish
+ */
+export const listTools = async ( options?: RequestInit): Promise<listToolsResponse> => {
+
+  const res = await fetch(getListToolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listToolsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listToolsResponse
+}
+
+
+
+export type callToolResponse200 = {
+  data: ToolCallResource
+  status: 200
+}
+
+export type callToolResponse202 = {
+  data: void
+  status: 202
+}
+
+export type callToolResponseSuccess = (callToolResponse200 | callToolResponse202) & {
+  headers: Headers;
+};
+;
+
+export type callToolResponse = (callToolResponseSuccess)
+
+export const getCallToolUrl = (name: string,) => {
+
+
+
+
+  return `/api/v1/tools/${name}/call`
+}
+
+/**
+ * Runs the active revision of the workflow that publishes the tool and waits for its answer. Body.input is what the agent filled in, checked against the tool's schema before anything runs; a mismatch is refused with 422 and one error per field, under body.input. Body.context is what the host itself knows about the call, such as who the agent is talking to: the workflow reads it apart from the input, so it can trust one and not the other. The answer is the body of the first Respond to Webhook node that ran; a workflow that ends without one succeeds with no result. A call that has no answer within webhook.response_timeout, or 25 seconds if that is longer, is answered 202 with status running, and its workflow goes on. Send Idempotency-Key to make a retry safe: the same key never runs the workflow twice, and sending it again waits for the first call's answer. A repeat whose run is no longer kept is answered 410. 1-255 printable ASCII characters. A retry carrying the same key and the same request is answered with the first request's outcome and repeats no side effect, marked with Idempotent-Replayed: true. The same key with a different request or resource is refused with 409. Keys are per tenant and are remembered for idempotency.retention. An empty header means no idempotency.
+ * @summary Call a tool
+ */
+export const callTool = async (name: string,
+    callToolInputBody?: NonReadonly<CallToolInputBody>, options?: RequestInit): Promise<callToolResponse> => {
+
+  const res = await fetch(getCallToolUrl(name),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', callToolInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callToolResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as callToolResponse
 }
 
 
@@ -10299,7 +10775,7 @@ export const getPublishWorkflowVersionUrl = (id: string,
 }
 
 /**
- * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
+ * Compiles the named revision and pins it as the version production traffic runs, which is how a bad save is rolled back. A trigger the revision has is registered with its service, as activating does; when one cannot be, the call answers 502 and the version that ran before keeps running. Activating a workflow that is not active yet is refused with 409 and `active_workflow_limit_reached` (with `limit` and `active` beside the code) when the tenant already has its limits.maxActiveWorkflows workflows active; republishing an active workflow is never refused for it.
  * @summary Publish one workflow revision
  */
 export const publishWorkflowVersion = async (id: string,

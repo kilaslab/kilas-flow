@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Definition } from '#lib/api/generated/models/index.js';
 
 import { catalogEntries, searchCatalog } from './catalog';
-import { buildPickerRows, firstPickerRows, movePickerCursor, PICKER_ROW_PX, rowsToFill, scrollTopToReveal } from './picker-rows';
+import { buildPickerRows, firstPickerRows, movePickerCursor, pickerGroupKey, PICKER_ROW_PX, rowsToFill, scrollTopToReveal } from './picker-rows';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -221,5 +221,20 @@ describe('scrolling the list to the highlight (FEAT-ys734v)', () => {
 	it('never asks for a negative scroll, and shows the top of a row the list is too short for', () => {
 		expect(reveal(10, -10)).toBe(0);
 		expect(scrollTopToReveal({ scrollTop: 100, height: 50 }, { top: 40, bottom: 80 }, PINNED)).toBe(112);
+	});
+});
+
+describe('steps and the parts of a step', () => {
+	const tool: Definition = { ...base, type: 'kilasflow.httpTool', displayName: 'HTTP Request Tool', category: 'AI', inputs: [], outputs: [{ name: 'tool', kind: 'ai_tool' }] };
+	const agent: Definition = { ...base, type: 'kilasflow.agent', displayName: 'AI Agent', category: 'AI' };
+
+	it('have a group each, with a key each, under the same category', () => {
+		const { groups } = buildPickerRows([agent, tool]);
+		expect(groups.map((group) => [group.category, group.parts ?? false, group.rows.length])).toEqual([['AI', false, 1], ['AI', true, 1]]);
+		expect(new Set(groups.map(pickerGroupKey)).size).toBe(2);
+	});
+
+	it('are not set apart where only parts fit', () => {
+		expect(buildPickerRows([tool]).groups.map((group) => group.parts)).toEqual([undefined]);
 	});
 });

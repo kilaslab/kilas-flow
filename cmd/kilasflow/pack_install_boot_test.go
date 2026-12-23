@@ -36,6 +36,7 @@ func (s *packServer) command(ctx context.Context, args ...string) *exec.Cmd {
 		"PATH=" + os.Getenv("PATH"), "HOME=" + s.dir, "TMPDIR=" + os.TempDir(),
 		"KILASFLOW_SERVER_HOST=127.0.0.1", fmt.Sprintf("KILASFLOW_SERVER_PORT=%d", s.port),
 		"KILASFLOW_DATABASE_DSN=" + filepath.Join(s.dir, "kilasflow.db"),
+		"KILASFLOW_AUTH_ENABLED=false",
 	}
 
 	return command

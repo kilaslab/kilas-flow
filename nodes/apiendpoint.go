@@ -121,7 +121,7 @@ func apiEndpointTrigger() node.Definition {
 					},
 					{
 						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
-						Description: "Headers added to every response from this endpoint.",
+						Description: "Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own.",
 					},
 					{
 						Key: "allowedOrigins", Label: "Allowed Origins (CORS)", Kind: node.PropertyString, Default: "*",
@@ -153,6 +153,24 @@ func apiEndpointTrigger() node.Definition {
 						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
 						Description: "How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. " +
 							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
+					},
+					{
+						Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionAutomatic,
+						Options: []node.PropertyOption{
+							{Label: "Automatic", Value: workflow.EndpointExecutionAutomatic},
+							{Label: "Durable: a crash runs the request again", Value: workflow.EndpointExecutionDurable},
+							{Label: "Fast: a crash loses the requests in flight", Value: workflow.EndpointExecutionFast},
+						},
+						Description: "Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: " +
+							"the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. " +
+							"Durable saves every run before it starts and after every step. " +
+							"Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, " +
+							"so do not choose it where that costs something, such as a payment. " +
+							"A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply.",
+						VisibleWhen: []node.VisibilityCondition{
+							{Key: "responseMode", Equals: ResponseModeNode},
+							{Key: "responseMode", Equals: ResponseModeLastNode},
+						},
 					},
 				},
 			},
@@ -224,6 +242,11 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		return fmt.Errorf("responseMode is not supported")
 	}
 	if options, ok := n.Parameters["options"].(map[string]any); ok {
+		switch options["execution"] {
+		case nil, "", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
+		default:
+			return fmt.Errorf("execution must be %s, %s or %s", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
+		}
 		if value, present := options["streamNodes"]; present && value != nil {
 			if _, ok := value.(string); !ok {
 				return fmt.Errorf("streamNodes must be text: node names separated by commas")

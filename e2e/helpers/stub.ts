@@ -138,10 +138,13 @@ window.__e2eEvents = [];
 var query = new URLSearchParams(location.search);
 var server = query.get('server');
 var workflowId = query.get('workflow');
+// 'datastore=<id>' frames that table's grid instead, whose session names it.
+var datastoreId = query.get('datastore');
 var token = query.get('token');
 var scopes = (query.get('scopes') || '').split(',').filter(Boolean);
 var locale = query.get('locale');
 var accent = query.get('accent');
+var testRuns = query.get('testRuns') === 'true';
 var branding = {};
 if (accent) branding.accent = accent;
 if (query.get('theme')) branding.theme = query.get('theme');
@@ -153,7 +156,7 @@ window.addEventListener('message', function (event) {
 	window.__e2eEvents.push({ origin: event.origin, type: data.type, executionId: data.executionId, status: data.status, workflowId: data.workflowId, code: data.code });
 	if (event.data && event.data.type === 'kilasflow:embed-ready') {
 		event.source.postMessage(
-			{ type: 'kilasflow:embed-session', token: token, workflowId: workflowId, scopes: scopes, branding: branding, locale: locale },
+			{ type: 'kilasflow:embed-session', token: token, workflowId: workflowId || undefined, datastoreId: datastoreId || undefined, scopes: scopes, branding: branding, locale: locale, testRuns: testRuns },
 			event.origin
 		);
 	}
@@ -165,7 +168,7 @@ var frameQuery = new URLSearchParams();
 if (query.get('execution')) frameQuery.set('execution', query.get('execution'));
 if (query.get('runStatus')) frameQuery.set('status', query.get('runStatus'));
 var frameSearch = frameQuery.toString();
-frame.src = server + '/embed/' + encodeURIComponent(workflowId) + surface + (frameSearch ? '?' + frameSearch : '');
+frame.src = server + '/embed/' + (datastoreId ? 'datastores/' + encodeURIComponent(datastoreId) : encodeURIComponent(workflowId)) + surface + (frameSearch ? '?' + frameSearch : '');
 </script>
 </body></html>
 `;

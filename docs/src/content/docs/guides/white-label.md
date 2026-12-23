@@ -25,6 +25,11 @@ There are eight: `name`, `logoUrl`, `accent`, `theme`, `fontFamily`, `radius`,
 `hideRun` and `hideSave`. The server validates every one at mint before
 the editor ever sees it.
 
+`name` and `logoUrl` are drawn in a bar across the top of the frame. Leave both
+out, and leave the deployment defaults below empty, and there is no bar: the
+frame starts with the editor, the run list or the table itself, which reads
+better inside a page that already carries your header.
+
 An operator can set deployment-wide defaults with `branding.name` and
 `branding.logo` (`KILASFLOW_BRANDING_NAME` / `KILASFLOW_BRANDING_LOGO`); a
 session's values win field by field, and an empty value cannot blank a
@@ -63,14 +68,15 @@ Stated plainly, because a host planning white-label work needs the list:
 
 ### `hideRun` and `hideSave`, exactly
 
-Both are presentation only, and each hides exactly one control in the embed
-header: `hideRun` the run control, `hideSave` the save control. Two things
-they are not:
+Both are presentation only. `hideRun` hides everything that starts a run
+(**Execute workflow** at the bottom of the canvas, Execute step and the Chat
+panel), and `hideSave` hides the toolbar's Save. Two things they are not:
 
 - They are not authority. The server enforces scopes regardless: a session
   without `workflow:run` cannot run a workflow whether or not the button is
-  visible, and a session with the scope runs it from a host-side command even
-  with the button hidden.
+  visible, and a session with the scope can still start a run through the API.
+  The SDK's `editor.run()` cannot: while `hideRun` is set it starts nothing and
+  answers with a null `executionId`. `editor.save()` works with `hideSave` set.
 - `hideRun` does not override the session. The editor itself hides the run
   control whenever the session lacks `workflow:run`, so the control is hidden
   when `hideRun || !canRun`. Hiding it for a session that may run is the
@@ -78,8 +84,10 @@ they are not:
 
 ## Localisation
 
-The editor's chrome (buttons, panels, errors) is localised, and the language
-is the host's choice at mount:
+The editor's chrome (buttons, panels, errors) is localised, and so are the
+descriptions and settings of the common built-in nodes. A node keeps its English
+name in every language, and the search also finds it by the translated one. A
+pack speaks the language it was written in. The language is the host's choice at mount:
 
 ```js
 import { mountWorkflowEditor } from '@kilaslab/flow-sdk/browser';
@@ -105,12 +113,12 @@ origin, so the host decides how its page reads.
 A locale is a build artefact, not a runtime upload. To add one:
 
 1. Add the tag to `locales` in `web/project.inlang/settings.json`.
-2. Create `web/messages/<tag>/` with a translation of every catalog file
-   `en/` carries (`common.json`, `nav.json`, `workflows.json`,
-   `executions.json`, `schedules.json`, `credentials.json`, `datastores.json`,
-   `settings.json`, `auth.json`, `home.json`, `editor.json`, `canvas.json`,
-   `properties.json`, `versions.json`, `embed.json`).
-3. Compile and rebuild: `pnpm i18n:compile` in `web/` regenerates
+2. Create `web/messages/<tag>/` with a translation of every file in
+   `web/messages/en/`.
+3. Optionally add `web/src/lib/i18n/node-copy/<tag>.json`, the words of the
+   built-in nodes by their English text, and name it in
+   `web/src/lib/i18n/node-copy.ts`. Without it the nodes stay in English.
+4. Compile and rebuild: `pnpm i18n:compile` in `web/` regenerates
    `src/lib/paraglide` from the catalogs, and a deployment serves the new
    language only after the SPA is rebuilt and the binary re-embedded (the
    editor the host frames is served by the kilasflow binary, not from

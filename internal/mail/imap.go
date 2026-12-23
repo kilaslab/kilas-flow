@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,6 +175,9 @@ func (client *IMAPClient) SearchUIDsAfter(watermark uint32) ([]uint32, error) {
 			uids = append(uids, uint32(value))
 		}
 	}
+	// The protocol leaves the order to the server, and a caller that takes the
+	// first few and moves its watermark past them would skip the rest.
+	slices.Sort(uids)
 	return uids, nil
 }
 

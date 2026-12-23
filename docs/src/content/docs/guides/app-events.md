@@ -7,6 +7,12 @@ Your product can start a customer's workflow when something happens in it: a
 message arrives, an order is paid, a contact changes. It does that by posting a
 signed HTTP request to an address KilasFlow gives the workflow.
 
+If your backend holds the customer's KilasFlow key, [publishing a host
+event](/guides/trigger-workflows/#publish-a-host-event) is simpler: one call
+starts every workflow that listens, with no address and no signature. Use the
+signed request on this page when the sender should not hold a key, or already
+sends signed webhooks.
+
 Two halves make this work:
 
 - **A trigger pack** declares which events exist and how a request is signed.
@@ -113,11 +119,12 @@ this event: a message id, an event sequence number, a UUID minted per send.
 
 ## The route
 
-A trigger's inbound address is `/webhook/{route}`. The route segment is
-minted opaquely when the workflow activates. Treat it as a capability, not a
-name: anyone who holds it can deliver, which is why the signature matters. Read
-the address from `GET /api/v1/workflows/{id}/webhooks`, which returns the full
-URL per trigger node. Deactivating the workflow unbinds the route. The
+A trigger's inbound address is `/webhook/{route}`. The route segment is random,
+minted once per trigger node, and stays the same when the workflow is switched off
+and on. Treat it as a capability, not a name: anyone who holds it can deliver,
+which is why the signature matters. Read it from
+`GET /api/v1/workflows/{id}/webhooks`, which returns one `url` per trigger node, a
+path on the KilasFlow server. Deactivating the workflow unbinds the route. The
 routing answers (unknown route, wrong method, filtered deliveries) are in
 [Webhooks](/reference/api/webhooks/).
 
@@ -143,9 +150,13 @@ removal and the secret-from-answer scheme in full.
 
 The page's claims, as a script you can run against any install with the WAHA
 pack (which ships in the binary). It creates a workflow on the trigger,
-activates it, and fires the four deliveries above:
+activates it, and fires the four deliveries above. With authentication on, add
+`-H "Authorization: Bearer $TENANT_KEY"` to steps 1 to 3:
 
 ```sh
+# 0. Every /api/v1 call takes a key: make one under Settings > API keys.
+curl() { command curl -H "Authorization: Bearer $KILASFLOW_TOKEN" "$@"; }
+
 # 1. Create a credential the trigger binds (activation refuses without one).
 curl -X POST "$BASE/api/v1/credentials" -H 'content-type: application/json' \
   -d '{"name":"verify","type":"wahaApi","fields":{"baseUrl":"https://waha.invalid","apiKey":"k"}}'
@@ -160,7 +171,7 @@ curl -X POST "$BASE/api/v1/workflows" -H 'content-type: application/json' \
 
 # 3. Activate and read the minted route.
 curl -X POST "$BASE/api/v1/workflows/<id>/activate"
-curl "$BASE/api/v1/workflows/<id>/webhooks"   # .url ends in /webhook/<route>
+curl "$BASE/api/v1/workflows/<id>/webhooks"   # .url is /webhook/<route>
 
 # 4. Sign and deliver.
 BODY='{"event":"message.any","session":"default","payload":{"from":"me"}}'

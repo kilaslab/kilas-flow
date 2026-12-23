@@ -31,6 +31,7 @@
 		restoreConfirmation,
 		restoreRefusal,
 		settingChangeSentence,
+		versionActionFailure,
 		versionAuthor,
 		versionRoles,
 		versionTitle
@@ -143,6 +144,9 @@
 
 	$effect(() => {
 		if (confirming && !wasConfirming) void tick().then(() => confirmReason?.focus());
+		// Answered or cancelled, the question is gone: focus goes back to the
+		// button that asked it.
+		if (!confirming && wasConfirming) void tick().then(() => askedFrom?.isConnected && askedFrom.focus());
 		wasConfirming = Boolean(confirming);
 	});
 
@@ -250,7 +254,11 @@
 		preview = null;
 	}
 
+	/** The button a confirmation was opened from. */
+	let askedFrom: HTMLElement | null = null;
+
 	function ask(action: Confirmation['action']) {
+		askedFrom = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		if (!selected) return;
 		reason = '';
 		actionError = null;
@@ -287,7 +295,7 @@
 			// they came back to check.
 			if (eventsRequested) await loadEvents();
 		} catch (error) {
-			actionError = message(error);
+			actionError = versionActionFailure(error);
 			// A publish is refused with the same structured compiler problem a save
 			// is, so the editor renders it in the same list rather than losing the
 			// node each issue points at.

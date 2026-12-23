@@ -44,6 +44,7 @@ const workflowInputsDependency = loadoptions.WorkflowInputsDependency
 const (
 	subworkflowWaitForCompletion = "each"
 	subworkflowFireAndForget     = "fireAndForget"
+	subworkflowDetached          = "background"
 )
 
 // executeWorkflowNode calls another workflow of the same tenant.
@@ -86,10 +87,11 @@ func executeWorkflowNode() node.Definition {
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: subworkflowWaitForCompletion,
 				Options: []node.PropertyOption{
 					{Label: "Wait for the sub-workflow to finish", Value: subworkflowWaitForCompletion},
-					{Label: "Run it and continue without its output", Value: subworkflowFireAndForget},
+					{Label: "Wait, and continue without its output", Value: subworkflowFireAndForget},
+					{Label: "Start it in the background and continue at once", Value: subworkflowDetached},
 				},
-				Description: "Both run the sub-workflow to completion. The difference is whether its items " +
-					"replace this node's output or the incoming items pass through unchanged.",
+				Description: "Waiting gives you its items and its failure. In the background it is a run of " +
+					"its own: the incoming items pass through at once, and a failure shows on that run only.",
 			},
 			{
 				Key: "itemsPerCall", Label: "Send", Kind: node.PropertyOptions, Default: "allItems",
@@ -101,8 +103,7 @@ func executeWorkflowNode() node.Definition {
 			{
 				Key: "inputFields", Label: "Input fields", Kind: node.PropertyKeyValue,
 				Description: "What to send the sub-workflow, evaluated in this workflow once per item — " +
-					"field name to value, expressions allowed. Empty sends the incoming items unchanged, " +
-					"which is what an n8n call that defines no fields sends too.",
+					"field name to value, expressions allowed. Empty sends the incoming items unchanged.",
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -218,7 +219,7 @@ func validateExecuteWorkflowConfiguration(n workflow.Node) error {
 		return fmt.Errorf("a sub-workflow call needs the workflow to run")
 	}
 	switch mode := textParameter(n.Parameters, "mode"); mode {
-	case "", subworkflowWaitForCompletion, subworkflowFireAndForget:
+	case "", subworkflowWaitForCompletion, subworkflowFireAndForget, subworkflowDetached:
 	default:
 		return fmt.Errorf("mode %q is not supported", mode)
 	}
@@ -259,7 +260,8 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	wait := textValue(parameters["mode"], subworkflowWaitForCompletion) != subworkflowFireAndForget
+	mode := textValue(parameters["mode"], subworkflowWaitForCompletion)
+	wait := mode != subworkflowFireAndForget && mode != subworkflowDetached
 
 	if textValue(parameters["itemsPerCall"], "allItems") != "eachItem" {
 		// The declared fields are evaluated once per incoming item, because
@@ -269,7 +271,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
-		produced, err := callSubworkflow(ctx, ir, request, parameters, sent, wait)
+		produced, err := callSubworkflow(ctx, ir, request, parameters, sent, mode, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +291,7 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 	var outcomes engine.ItemOutcomes
 	failed := false
 	for index, item := range items {
-		produced, err := callSubworkflowItem(ctx, ir, input, request, item, index, wait)
+		produced, err := callSubworkflowItem(ctx, ir, input, request, item, index, mode)
 		if err != nil && !request.TolerateItemFailures {
 			return nil, err
 		}
@@ -305,16 +307,16 @@ func executeExecuteWorkflow(ctx context.Context, ir workflow.IRNode, input workf
 
 // callSubworkflowItem runs the called workflow for one item, resolving the
 // node's parameters against it. Fire and forget passes the item through.
-func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, item workflow.Item, index int, wait bool) ([]workflow.Item, error) {
+func callSubworkflowItem(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request, item workflow.Item, index int, mode string) ([]workflow.Item, error) {
 	perItem, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), wait)
+	produced, err := callSubworkflow(ctx, ir, request, perItem, projectSubworkflowInput(perItem, []workflow.Item{item}), mode, index)
 	if err != nil {
 		return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 	}
-	if !wait {
+	if mode == subworkflowFireAndForget || mode == subworkflowDetached {
 		return []workflow.Item{item}, nil
 	}
 	return produced, nil
@@ -456,7 +458,7 @@ func SubworkflowCalls(document workflow.Document) []repository.SubworkflowCall {
 	return calls
 }
 
-func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, items []workflow.Item, wait bool) ([]workflow.Item, error) {
+func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Request, parameters map[string]any, items []workflow.Item, mode string, index int) ([]workflow.Item, error) {
 	// The locator's own value, never the object: the executor wants the
 	// workflow ID, and a mode is how the user found it rather than part of it.
 	locator, _ := property.ReadLocator(parameters["workflowId"])
@@ -465,7 +467,9 @@ func callSubworkflow(ctx context.Context, ir workflow.IRNode, request engine.Req
 		return nil, fmt.Errorf("node %q: a sub-workflow call needs the workflow to run", ir.Name)
 	}
 	result, err := request.Workflows.InvokeWorkflow(ctx, request.Execution, engine.WorkflowCall{
-		WorkflowID: target, Items: items, Wait: wait,
+		WorkflowID: target, Items: items, Detach: mode == subworkflowDetached,
+		Wait: mode != subworkflowFireAndForget && mode != subworkflowDetached,
+		Key:  fmt.Sprintf("%s/%d/%d", ir.ID, request.RunIndex, index),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
