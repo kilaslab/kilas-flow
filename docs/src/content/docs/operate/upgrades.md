@@ -280,6 +280,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
+- [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
+  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. `DateTime.fromISO()` and `.toDateTime()` read a day
+  without a time in the workflow's zone, no longer in UTC. The changelog has [every expression that
+  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write

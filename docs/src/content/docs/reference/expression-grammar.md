@@ -201,9 +201,12 @@ JavaScript Code node, `==` between two dates is always `false`.
 ```
 
 **Text is not a date.** Convert it first: `{{ $now > $json.due.toDateTime() }}`. `toDateTime()` and
-`fromISO()` read `2026-12-31`, or a date and time with an offset such as `2026-12-31T09:00:00+07:00`
-or `…Z`. For a time without an offset, use `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm')`. It reads the
-text in the workflow's time zone.
+`fromISO()` read ISO 8601, such as `2026-12-31` or `2026-12-31T09:00:00+07:00`. Without an offset, the
+text is read in the workflow's time zone. To use another zone, write `DateTime.fromISO(text, {zone:
+'Asia/Tokyo'})`, or `DateTime.fromFormat(text, pattern, {zone: …})` for text that is not ISO.
+
+`toDateTime(format)` takes the format of what it reads: `'ms'`, `'s'`, `'us'` or `'excel'` for a number,
+and the tokens below for text. `{{ $json.created.toDateTime('s') }}` reads Unix seconds.
 
 The clock follows the workflow's `settings.timezone`, or else
 [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone). A zone the
@@ -222,18 +225,21 @@ The tokens follow Luxon:
 | `E`/`c`, `EEE`/`ccc`, `EEEE`/`cccc` | the weekday as a number (Monday is 1), short name, full name |
 | `H`, `HH`, `h`, `hh` | the hour, 24-hour or 12-hour |
 | `m`, `mm`, `s`, `ss` | minutes and seconds |
-| `S`, `SSS` | tenths, milliseconds |
+| `S`, `SSS` | milliseconds, as a number or padded to three digits |
 | `a` | `AM` or `PM` |
-| `Z`, `ZZ`, `z` | the offset (`+07:00`, `+0700`) or the zone name |
-| `q` | the quarter |
-| `D`, `DD` | `9/19/2026` and `September 19, 2026` |
+| `Z`, `ZZ`, `ZZZ`, `z` | the offset (`+7`, `+07:00`, `+0700`) or the zone name |
+| `q`, `o`, `ooo` | the quarter, the day of the year, padded |
+| `W`, `WW`, `kkkk` | the ISO week, padded, and the year it belongs to |
+| `X`, `x` | Unix seconds, milliseconds |
+| `D`, `DD`, `DDD`, `DDDD` | `9/19/2026`, `Sep 19, 2026`, `September 19, 2026`, `Saturday, September 19, 2026` |
 | `t`, `tt` | `3:36 PM`, `3:36:41 PM` |
 | `T`, `TT` | `15:36`, `15:36:41` |
 
 Text inside `'…'` or `[…]` stays as it is. A token that is not in this table is printed as you wrote it.
 
-`DateTime.fromFormat(text, pattern)` reads only `y yy yyyy M MM MMM MMMM d dd H HH h hh m mm s ss SSS a Z
-ZZ`. It fails on any other, and names the pattern.
+`DateTime.fromFormat(text, pattern)` reads only `y yy yyyy M MM MMM MMMM d dd H HH h hh m mm s ss S SSS a
+Z ZZ ZZZ`. It fails on any other, and names the pattern. A larger unit that is not in the pattern is
+today's, so `HH:mm` is a time today.
 
 ## Missing values
 
