@@ -2689,10 +2689,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   it. 0.1.0 had this too.
 - **A webhook that answers from its last node no longer answers with a chat
   model's settings.** A model, embeddings node or tool runs even where the node
-  it serves is on a branch nobody took. When it ran last, its settings were the
-  answer: the provider's address, the model's name and the credential's id, though
-  not the key in it. The answer is now the last step that ran, for a webhook, an
-  API Endpoint, a form and a chat. 0.1.0 had this too.
+  it serves is on a branch nobody took, or fails and the workflow goes on. When
+  it was the last to succeed, its settings were the answer: the provider's
+  address, the model's name and the credential's id, though not the key in it.
+  The answer is now the last step that ran, for a webhook, an API Endpoint, a
+  form and a chat. 0.1.0 had this too.
 - **A workflow that answers what it receives no longer answers itself.** The
   Gmail Trigger started for the mail its own workflow sent and for drafts, so
   "reply to every new mail" replied to its own reply at the next poll, to the

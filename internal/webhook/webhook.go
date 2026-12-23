@@ -2124,12 +2124,8 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 		if ran && run.NodeID == triggerNodeID {
 			return nil
 		}
-		items, _ := nodeRunItems(record, run)
-		if configuresANode(items) {
-			continue
-		}
 		ran = true
-		if len(items) > 0 {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
@@ -2139,9 +2135,9 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 // configuresANode reports items that are the settings a sub-node (a chat model,
 // embeddings, a memory, a tool) hands the node it is attached to: one $ai
 // descriptor each and nothing else. A sub-node runs whether or not the node it
-// serves does, so on a branch nobody took it can be the last one that ran, and
-// its settings, a provider's address and a credential's id among them, are no
-// answer to a caller.
+// serves does or succeeds, so it can be the last one that ran, and its settings,
+// a provider's address and a credential's id among them, are no answer to a
+// caller.
 func configuresANode(items []workflow.Item) bool {
 	for _, item := range items {
 		if _, found := item.JSON["$ai"].(map[string]any); !found || len(item.JSON) != 1 {

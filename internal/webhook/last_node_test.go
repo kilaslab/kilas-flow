@@ -51,11 +51,23 @@ func TestTheLastNodeIsNeverTheModelOfABranchNobodyTook(t *testing.T) {
 			t.Errorf("answered %d %s, want the reply and nothing of the model's settings", answer.Code, body)
 		}
 	}
+	// The chain itself fails, and is told to go on: nothing but the model
+	// succeeded, and neither its settings nor the caller's own request is an
+	// answer.
+	failing := document("Fails", nodes.WebhookNodeType, map[string]any{"httpMethod": http.MethodPost, "path": "fails", "responseMode": "lastNode"})
+	failing.Nodes = append(failing.Nodes[:1:1], failing.Nodes[3:]...)
+	failing.Nodes[1].Settings = map[string]any{"onError": "continueRegularOutput"}
+	failing.Nodes[2].Parameters["baseUrl"] = "http://127.0.0.1:1/v1"
+	failing.Connections = []workflow.Connection{failing.Connections[3], {ID: "trigger-chain", Kind: workflow.ConnectionMain,
+		Source: workflow.Endpoint{NodeID: "trigger", Port: "main"}, Target: workflow.Endpoint{NodeID: "chain", Port: "main"}}}
 	onEachDatabase(t, func(t *testing.T, h harness) {
 		h, _ = fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 2})
 		for _, all := range []string{"firstEntryJson", "allEntries"} {
 			check(t, h.deliver(t, h.activate(t, document("Hook "+all, nodes.WebhookNodeType, map[string]any{
 				"httpMethod": http.MethodPost, "path": "hours-" + all, "responseMode": "lastNode", "responseData": all}))))
+		}
+		if answer := h.deliver(t, h.activate(t, failing)); answer.Code != http.StatusInternalServerError || !strings.Contains(answer.Body.String(), "No item to return was found") {
+			t.Errorf("answered %d %s, want it to say that there is no item", answer.Code, answer.Body)
 		}
 	})
 	t.Run("chat", func(t *testing.T) {
