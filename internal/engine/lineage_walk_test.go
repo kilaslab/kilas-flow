@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -234,6 +235,81 @@ func TestDollarItemWalksBackThroughALoop(t *testing.T) {
 	checkTallies(t, inside, map[string]string{
 		"Fan": "x0,x1,x3 refused 0", "Loop": "x0,x1,x3 refused 0", "IF": "x0,x1,x3 refused 0",
 	})
+}
+
+// A node that a loop leads back to has two edges into the same port, and each
+// of its runs reads one of them. Its items stand for the ones it was given all
+// the same, in each pass, whatever order the loop hands them back in, and on
+// its error output too.
+func TestDollarItemWalksBackThroughANodeALoopLeadsBackTo(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fails=%t", fails), func(t *testing.T) {
+			send := stepType("test.send", "Send")
+			send.WholeBatch = true
+			catalog := testCatalog(t, stepType("test.fanOut", "Fan"), send,
+				stepType("test.reverse", "Reverse"), stepType("test.probe", "Probe"))
+			ir := compileDoc(t, catalog, workflow.Document{
+				SchemaVersion: workflow.CurrentSchemaVersion,
+				ID:            "wf_walk_back_edge", Name: "Try again until it is through",
+				Nodes: []workflow.Node{
+					{ID: "manual", Name: "Manual", Type: "kilasflow.manual", TypeVersion: workflow.V(1)},
+					{ID: "fan", Name: "Fan", Type: "test.fanOut", TypeVersion: workflow.V(1)},
+					{ID: "send", Name: "Send", Type: "test.send", TypeVersion: workflow.V(1), Settings: map[string]any{"onError": "continueErrorOutput"}},
+					{ID: "if", Name: "IF", Type: "kilasflow.if", TypeVersion: workflow.V(1),
+						Parameters: map[string]any{"conditions": []any{map[string]any{"field": "try", "operator": "equals", "value": "3"}}}},
+					{ID: "reverse", Name: "Reverse", Type: "test.reverse", TypeVersion: workflow.V(1)},
+					{ID: "through", Name: "Through", Type: "test.probe", TypeVersion: workflow.V(1)},
+					{ID: "failed", Name: "Failed", Type: "test.probe", TypeVersion: workflow.V(1)},
+				},
+				Connections: []workflow.Connection{
+					mainEdge("c1", "manual", "main", "fan"),
+					mainEdge("c2", "fan", "main", "send"),
+					mainEdge("c3", "send", "main", "if"),
+					mainEdge("c4", "send", "error", "failed"),
+					mainEdge("c5", "if", "true", "through"),
+					mainEdge("c6", "if", "false", "reverse"),
+					mainEdge("c7", "reverse", "main", "send"),
+				},
+				Settings: map[string]any{},
+			})
+			reads := map[string]string{"Fan": "{{ $('Fan').item.json.u }}", "Send": "{{ $('Send').item.json.u }}"}
+			tallies := map[string]map[string]*pairingTally{"through": {}, "failed": {}}
+			tries := 0
+			executors := withExecutors(t, map[string]engine.ExecutorFunc{
+				"test.fanOut": fanOut("x0", "x1", "x2"),
+				"test.send": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+					if tries++; fails && tries == 3 {
+						return nil, errors.New("not taken")
+					}
+					var sent []workflow.Item
+					for _, item := range input["main"] {
+						sent = append(sent, workflow.Item{JSON: map[string]any{"u": item.JSON["u"], "try": fmt.Sprint(tries)}})
+					}
+					return workflow.NodeOutput{sent}, nil
+				},
+				"test.reverse": func(_ context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+					items := input["main"]
+					slices.Reverse(items)
+					return workflow.NodeOutput{items}, nil
+				},
+				"test.probe": func(ctx context.Context, node workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
+					own := func(_ string, item workflow.Item) string { return fmt.Sprint(item.JSON["u"]) }
+					return readsProbe(reads, own, tallies[node.ID])(ctx, node, input, request)
+				},
+			})
+			if _, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{Input: workflow.Item{JSON: map[string]any{}}}); err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			reached := "through"
+			if fails {
+				reached = "failed"
+			}
+			checkTallies(t, tallies[reached], map[string]string{"Fan": "x0,x1,x2 refused 0", "Send": "x0,x1,x2 refused 0"})
+			if tries != 3 {
+				t.Errorf("sent %d times, want 3", tries)
+			}
+		})
+	}
 }
 
 // TestDollarItemFollowsTheParentOnThePathFromTheNode covers an item Merge
