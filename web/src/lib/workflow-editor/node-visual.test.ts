@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset, tallTile } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -538,10 +538,35 @@ describe('placeholderDefinition', () => {
 
 describe('where ports sit on a tile', () => {
 	// The `+` of an unconnected output is 24px: closer than that, one lies over the next.
-	it('keeps two or three a + apart around the middle, and spreads the rest evenly', () => {
+	it('keeps two or three a + apart around the middle', () => {
 		expect([0, 1].map((index) => portOffset(index, 2))).toEqual(['calc(50% + -12px)', 'calc(50% + 12px)']);
 		expect([0, 1, 2].map((index) => portOffset(index, 3))).toEqual(['calc(50% + -24px)', 'calc(50% + 0px)', 'calc(50% + 24px)']);
 		expect(portOffset(0, 1)).toBe('50%');
-		expect(portOffset(3, 4)).toBe('80%');
+	});
+
+	const at = (offset: string) => Number(/calc\(50% \+ (-?[\d.]+)px\)/.exec(offset)![1]);
+
+	it('gives four and more a row each, on a tile that holds them all', () => {
+		for (const count of [4, 5, 8, 16, 64]) {
+			const tops = Array.from({ length: count }, (_, index) => at(portOffset(index, count)));
+			for (let index = 1; index < count; index += 1) expect(tops[index]! - tops[index - 1]!).toBeGreaterThanOrEqual(24);
+			const { height } = tallTile('step', 1, count)!;
+			// The first and the last port keep clear of the tile's round corners.
+			expect(height / 2 + tops[0]!).toBeGreaterThanOrEqual(12);
+			expect(height / 2 - tops[count - 1]!).toBeGreaterThanOrEqual(12);
+		}
+	});
+
+	it('leaves a tile with up to three ports a side as it is', () => {
+		expect(tallTile('step', 3, 3)).toBeNull();
+		expect(tallTile('trigger', 0, 1)).toBeNull();
+	});
+
+	it('grows for inputs too, and as much above its place as below', () => {
+		for (const [shape, usual] of [['step', 68], ['trigger', 68], ['hub', 56]] as const) {
+			const { height, above } = tallTile(shape, 6, 1)!;
+			expect(height).toBe(tallTile(shape, 1, 6)!.height);
+			expect(height - above - usual).toBe(above);
+		}
 	});
 });
