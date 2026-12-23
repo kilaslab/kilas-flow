@@ -41,6 +41,11 @@ type consumer struct {
 	credentials map[string]time.Time
 
 	stored atomic.Int64
+	// admitted says the queue had room when the subscription was opened, and
+	// that nothing was stored for it yet. Its first message is not made to wait
+	// again: in a workspace whose queue is always about full, one message could
+	// be handed out and given back until its broker drops it.
+	admitted atomic.Bool
 }
 
 func newConsumer(service *Service, row repository.ConsumerRow) *consumer {
@@ -210,6 +215,7 @@ func (held *consumer) subscribe(ctx context.Context, loaded **workflow.Version, 
 	if err := service.queue.wait(ctx, held.row.TenantID, 0); err != nil {
 		return err
 	}
+	held.admitted.Store(true)
 	return handler.Consume(ctx, Claim{
 		TriggerID: held.row.ID, TenantID: held.row.TenantID, WorkflowID: held.row.WorkflowID, VersionID: held.row.VersionID,
 		Node: node, Document: document, Request: service.options.Request(held.row.TenantID),
