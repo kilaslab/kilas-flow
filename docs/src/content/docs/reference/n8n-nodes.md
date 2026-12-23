@@ -891,9 +891,9 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 ### Information Extractor
 
-A schema given as a JSON example or a JSON schema does not arrive. The report names it
-only when it is an expression. Add the attributes by hand. The workflow can't be activated
-until you do.
+A JSON example or a JSON schema becomes a list of attributes when it is flat: texts,
+numbers and true or false. A list, an object, a whole number or a fixed set of
+choices in it is `blocking`. Add that attribute by hand.
 
 ### Text Classifier
 
@@ -914,6 +914,8 @@ You decide what kind of call a tool makes. The model only fills in values, throu
 - The Google Sheets tool can't clear a sheet, or create and delete sheets.
 - Send and Wait can't be a tool. Use [Human
   Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
+- An HTTP Request tool gives the model the whole answer. **Optimize Response** stays
+  behind, and the report says so.
 - Other apps have no tool here, Google Drive and GitHub among them. Put the node in a
   sub-workflow and give the agent a Workflow Tool.
 
@@ -926,8 +928,6 @@ Not in the report:
 - A Google Calendar tool that changes one occurrence refuses the ID of the whole series.
 - The model's value can't name a key in the JSON of an HTTP Request tool. Outside
   quotes, only a number, `true` or `false` is accepted.
-- An HTTP Request tool gives the model the whole answer. **Optimize Response** stays
-  behind.
 - A Slack tool that sends to a channel refuses a member, and the other way round. A search
   that you limited to channels refuses a query with `in:`.
 - In a Supabase tool's filter string, `$1` must be a whole value or stand inside double

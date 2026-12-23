@@ -182,8 +182,7 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 Three kinds stop working:
 
 - An expression in a field that takes only a fixed value here, such as a chat model's name
-  or a loop's batch size. Set a fixed value. The report names it, except for a time or an
-  interval in a Schedule Trigger and a category in a Text Classifier.
+  or a loop's batch size. The report names it. Set a fixed value.
 - An expression with a statement in it, such as an assignment, is refused. Move it to a
   Code node.
 - `$('Name').item` fails when KilasFlow can't tell which item belongs to which, for

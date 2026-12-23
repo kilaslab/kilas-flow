@@ -48,6 +48,9 @@
 	--site-focus: oklch(0.82 0.14 95);
 	--site-code: oklch(0.205 0.008 235);
 	--site-other: oklch(0.6 0.012 235);
+	/* A raised card: an outline, no shadow, on a dark page. */
+	--site-raised: oklch(0.205 0.008 235);
+	--site-raise: 0 0 0 1px oklch(0.31 0.01 235);
 
 	--sl-color-white: var(--site-ink);
 	--sl-color-gray-1: oklch(0.92 0.005 235);
@@ -94,6 +97,9 @@
 	--site-focus: oklch(0.5 0.11 75);
 	--site-code: oklch(0.982 0.002 235);
 	--site-other: oklch(0.62 0.012 235);
+	/* A raised card: a hairline ring and a crisp one pixel drop. */
+	--site-raised: #fff;
+	--site-raise: 0 0 0 1px oklch(0.2 0.01 235 / 9%), 0 1px 1px oklch(0.2 0.01 235 / 8%);
 
 	--sl-color-white: var(--site-ink);
 	--sl-color-gray-1: oklch(0.255 0.012 235);
@@ -235,9 +241,9 @@ body {
 }
 
 .starlight-aside {
-	border-inline-start-width: 3px;
-	border-radius: 0 0.375rem 0.375rem 0;
-	padding: 1rem 1.25rem;
+	border: 0;
+	border-radius: 0.625rem;
+	padding: 0.875rem 1.125rem;
 }
 
 /* On a phone the copy button is always there. With a title it sits beside the
@@ -252,6 +258,22 @@ body {
 	.expressive-code .copy button {
 		width: 2rem;
 		height: 2rem;
+	}
+}
+
+/* A press is felt. */
+.pagination-links a,
+.expressive-code .copy button {
+	transition: scale 150ms;
+}
+.pagination-links a:active,
+.expressive-code .copy button:active {
+	scale: 0.98;
+}
+@media (prefers-reduced-motion: reduce) {
+	.pagination-links a:active,
+	.expressive-code .copy button:active {
+		scale: none;
 	}
 }
 
@@ -281,15 +303,13 @@ body {
 	margin-block: 0.125rem 0.75rem;
 }
 .sidebar-content ul ul li {
-	margin-inline-start: 0.5rem;
-	border-inline-start: 1px solid var(--site-line);
+	margin-inline-start: 0;
+	border-inline-start: 0;
 	padding-inline-start: 0;
 }
 .sidebar-content li a {
-	margin-inline-start: -1px;
-	border-inline-start: 2px solid transparent;
-	border-radius: 0;
-	padding: 0.3rem 0.5rem 0.3rem 0.875rem;
+	border-radius: 0.375rem;
+	padding: 0.3rem 0.625rem;
 	color: var(--site-muted);
 	font-size: 0.9375rem;
 }
@@ -297,8 +317,7 @@ body {
 	color: var(--site-ink);
 }
 .sidebar-content li a:is([aria-current='page'], [aria-current='page']:hover, [aria-current='page']:focus) {
-	border-color: var(--site-turmeric);
-	background: none;
+	background: var(--site-soft);
 	color: var(--site-ink);
 	font-weight: 600;
 }
@@ -351,8 +370,13 @@ site-search button[data-open-modal] {
 }
 
 .pagination-links a {
-	border-radius: 0.5rem;
-	box-shadow: none;
+	border: 0;
+	border-radius: 0.625rem;
+	background: var(--site-raised);
+	box-shadow: var(--site-raise);
+}
+.pagination-links a:hover {
+	background: var(--site-soft);
 }
 
 /* The sidebar scrolls on its own, so it gets a thin bar and not a gutter. */

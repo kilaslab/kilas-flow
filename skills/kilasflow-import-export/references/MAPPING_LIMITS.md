@@ -159,8 +159,7 @@ batch size, so an expression there needs a fixed value instead
 
 The report names that last kind, and an expression the import had no field for,
 by `field` and with the expression itself: **blocking** where it decides what the
-node sends, writes or picks, **lossy** where it is an option. It stays silent on two:
-a time or an interval in a Schedule Trigger, and a category in a Text Classifier.
+node sends, writes or picks, **lossy** where it is an option.
 
 ## Limits worth planning around
 
