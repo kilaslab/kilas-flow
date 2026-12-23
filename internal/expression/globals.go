@@ -400,14 +400,14 @@ func registerNamespaces() {
 		return parseDate(text)
 	})
 	dateConstructor("fromMillis", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
-		millis, ok := toNumber(args[0])
+		millis, ok := toCount(args[0])
 		if !ok {
 			return dateValue{}, fmt.Errorf("DateTime.fromMillis() needs milliseconds")
 		}
 		return dateValue{at: time.UnixMilli(int64(millis)).UTC()}, nil
 	})
 	dateConstructor("fromSeconds", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
-		seconds, ok := toNumber(args[0])
+		seconds, ok := toCount(args[0])
 		if !ok {
 			return dateValue{}, fmt.Errorf("DateTime.fromSeconds() needs seconds")
 		}

@@ -4369,7 +4369,16 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 			// unbinds nothing; the translator notes the address.
 			continue
 		}
-		for _, local := range LocalCredentialTypes(credentialType, kilasType) {
+		// Where the node takes the same secret in a credential of another
+		// type, n8n's own type is one it refuses, even where a type of that
+		// name exists here for other nodes: a Gemini key on a chat model is a
+		// bearer token.
+		equivalents := LocalCredentialTypes(credentialType, kilasType)[1:]
+		candidates := equivalents
+		if len(candidates) == 0 {
+			candidates = []string{credentialType}
+		}
+		for _, local := range candidates {
 			if _, registered := credentials.Default().Get(local); registered && !slices.Contains(attachable, local) {
 				attachable = append(attachable, local)
 			}
@@ -4381,7 +4390,13 @@ func credentialIssue(name, id, kilasType string, node Node) (ImportIssue, bool) 
 		// n8n's credential type names are KilasFlow's, so the type to create
 		// is named outright — the dashboard lists types by display name, and
 		// "attach a credential" alone left the user guessing which.
-		if _, registered := credentials.Default().Get(credentialType); registered {
+		if len(equivalents) > 0 {
+			options := make([]string, 0, len(equivalents))
+			for _, local := range equivalents {
+				options = append(options, credentialToCreate(local))
+			}
+			advice = append(advice, "create "+strings.Join(options, " or ")+" and attach it")
+		} else if _, registered := credentials.Default().Get(credentialType); registered {
 			advice = append(advice, "create "+credentialToCreate(credentialType)+" and attach it")
 		} else {
 			advice = append(advice, fmt.Sprintf("KilasFlow has no %s credential type, so attach a local credential the node accepts", credentialType))

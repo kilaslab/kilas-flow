@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
+import { ApiError } from '#lib/api/http.js';
 import { setLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { ConnectionChange } from '#lib/workflow-editor/history-diff.js';
@@ -17,6 +18,7 @@ import {
 	restoreConfirmation,
 	restoreRefusal,
 	settingChangeSentence,
+	versionActionFailure,
 	versionAuthor,
 	versionRoles,
 	versionTitle
@@ -235,6 +237,19 @@ describe('publishConfirmation', () => {
 	});
 });
 
+describe('versionActionFailure', () => {
+	it('says that nothing was published when a trigger could not register', () => {
+		const failure = versionActionFailure(new ApiError(502, 'the bot token was rejected'));
+
+		expect(failure).toContain('it was not published');
+		expect(failure).toContain('the bot token was rejected');
+	});
+
+	it('leaves any other failure in the words the server chose', () => {
+		expect(versionActionFailure(new ApiError(404, 'Workflow not found'))).toBe('Workflow not found');
+	});
+});
+
 describe('publishEventSentence', () => {
 	it('distinguishes starting to serve, stopping, and being restored', () => {
 		expect(publishEventSentence({ action: 'published' }, 'Revision 4')).toBe('Revision 4 started serving traffic');
@@ -272,6 +287,7 @@ describe('the Indonesian catalog', () => {
 			'Revisi 4 akan disimpan sebagai revisi baru di atas riwayat. Tidak ada yang dihapus — setiap revisi, termasuk yang ada di kanvas sekarang, tetap ada di daftar.'
 		);
 		expect(publishConfirmation(summary({ revision: 4, label: 'Rilis stabil' }))).toContain('Rilis stabil akan menjadi versi yang dijalankan trafik produksi.');
+		expect(versionActionFailure(new ApiError(502, 'token ditolak'))).toContain('tidak diterbitkan — token ditolak');
 		expect(publishEventSentence({ action: 'published' }, 'Revisi 4')).toBe('Revisi 4 mulai melayani trafik');
 		expect(publishEventActionLabel({ action: 'unpublished' })).toBe('penerbitan dibatalkan');
 	});

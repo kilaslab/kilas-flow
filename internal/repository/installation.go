@@ -86,7 +86,9 @@ func (store *GORMAuthStore) readInstallation(ctx context.Context) (installationM
 	var model installationModel
 	if err := store.db.WithContext(ctx).Where("id = ?", installationID).Take(&model).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return installationModel{}, fmt.Errorf("the installations table has lost its row: %w", ErrNotFound)
+			return installationModel{}, fmt.Errorf("the installations table has lost the one row that says whether this server asks for a sign-in; "+
+				"restore it from a backup, or put back one that asks: INSERT INTO installations (id, sign_in, created_at, updated_at) "+
+				"VALUES (1, 'required', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), with database.table_prefix before the name if it is set: %w", ErrNotFound)
 		}
 		return installationModel{}, fmt.Errorf("read the installation: %w: %w", ErrUnavailable, err)
 	}
@@ -158,6 +160,17 @@ func (store *GORMAuthStore) RequireSignIn(ctx context.Context) error {
 		return fmt.Errorf("record that sign-in is required: %w", err)
 	}
 	return nil
+}
+
+// HasUsedKey says whether an API key has ever signed a request in. That is
+// written down only where a request had to authenticate, so it shows that this
+// server has asked for a sign-in.
+func (store *GORMAuthStore) HasUsedKey(ctx context.Context) (bool, error) {
+	var used int64
+	if err := store.db.WithContext(ctx).Model(&apiKeyModel{}).Where("last_used_at IS NOT NULL").Limit(1).Count(&used).Error; err != nil {
+		return false, fmt.Errorf("look for a used API key: %w", err)
+	}
+	return used > 0, nil
 }
 
 // requireSignIn moves the row to its last state. RowsAffected is 0 when it was

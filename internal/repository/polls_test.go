@@ -108,7 +108,7 @@ func TestActivatePreservesPollCursor(t *testing.T) {
 		if len(first) != 1 {
 			t.Fatalf("first claim = %#v", first)
 		}
-		if err := cursors.Complete(ctx, first[0].Cursor.ID, `{"historyId":"99"}`, now.Add(time.Minute), "worker-a"); err != nil {
+		if err := cursors.Complete(ctx, first[0], `{"historyId":"99"}`, now.Add(time.Minute), "worker-a"); err != nil {
 			t.Fatalf("Complete() error = %v", err)
 		}
 		if _, err := workflows.Activate(ctx, tenant, saved.ID, catalogue); err != nil {
@@ -242,11 +242,11 @@ func TestCompleteDoesNotRewindAfterLeaseStolen(t *testing.T) {
 		if len(stolen) != 1 || stolen[0].Cursor.ID != first[0].Cursor.ID {
 			t.Fatalf("stolen claim = %#v", stolen)
 		}
-		err = cursors.Complete(ctx, first[0].Cursor.ID, `{"rewound":true}`, now.Add(time.Hour), "worker-a")
+		err = cursors.Complete(ctx, first[0], `{"rewound":true}`, now.Add(time.Hour), "worker-a")
 		if !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("stale Complete() = %v, want not found", err)
 		}
-		if err := cursors.Complete(ctx, stolen[0].Cursor.ID, `{"advanced":true}`, now.Add(time.Hour), "worker-b"); err != nil {
+		if err := cursors.Complete(ctx, stolen[0], `{"advanced":true}`, now.Add(time.Hour), "worker-b"); err != nil {
 			t.Fatalf("owner Complete() error = %v", err)
 		}
 		again, err := cursors.ClaimDue(ctx, now.Add(2*time.Hour), "worker-c", time.Minute)
@@ -260,4 +260,78 @@ func TestCompleteDoesNotRewindAfterLeaseStolen(t *testing.T) {
 			t.Fatalf("cursor = %q, stale complete rewound the watermark", again[0].Cursor.Cursor)
 		}
 	})
+}
+
+// A poll that finishes while a publish is between its writes and its commit
+// ends with the new version's plan, whichever of the two gets to the row first.
+func TestAPollFinishingDuringAPublishIsReplanned(t *testing.T) {
+	everyMinute := map[string]any{"mode": "everyMinute"}
+	everyMonth := map[string]any{"mode": "everyMonth", "dayOfMonth": float64(time.Now().UTC().AddDate(0, 0, 14).Day())}
+	for name, afterTheRow := range map[string]bool{"before the publish reaches the row": false, "after it": true} {
+		t.Run(name, func(t *testing.T) {
+			eachDriver(t, func(t *testing.T, db *database.DB) {
+				ctx := context.Background()
+				tenant := repository.TenantScope{ID: "drv-poll-publish"}
+				catalogue := node.NewRegistry()
+				if err := nodes.RegisterAll(catalogue); err != nil {
+					t.Fatalf("RegisterAll() error = %v", err)
+				}
+				publish := func(store *repository.GORMWorkflowStore, rule map[string]any) error {
+					saved, err := store.SaveDraft(ctx, tenant, workflow.Document{
+						SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_poll_publish", Name: "Feed",
+						Nodes: []workflow.Node{{
+							ID: "rss", Name: "Feed", Type: nodes.RssFeedReadTriggerNodeType, TypeVersion: workflow.V(1),
+							Parameters: map[string]any{"feedUrl": "https://example.com/feed", "pollTimes": map[string]any{"item": []any{rule}}},
+						}},
+						Connections: []workflow.Connection{}, Settings: map[string]any{},
+					})
+					if err != nil {
+						return err
+					}
+					_, err = store.Activate(ctx, tenant, saved.ID, catalogue)
+					return err
+				}
+				if err := publish(repository.NewWorkflowStore(db.DB).WithPolls(nodes.ExtractPolls), everyMonth); err != nil {
+					t.Fatalf("publish error = %v", err)
+				}
+				cursors := repository.NewPollCursorStore(db.DB)
+				now := time.Now().UTC()
+				claimed, err := cursors.ClaimDue(ctx, now, "worker", time.Minute)
+				if err != nil || len(claimed) != 1 {
+					t.Fatalf("ClaimDue() = %#v, %v", claimed, err)
+				}
+
+				// The poll finishes while the publish stands still on one side
+				// of its write to the poll's row.
+				completed := make(chan error, 1)
+				finish := func() {
+					go func() { completed <- cursors.Complete(ctx, claimed[0], "read", now.AddDate(0, 0, 14), "worker") }()
+					time.Sleep(200 * time.Millisecond)
+				}
+				store := repository.NewWorkflowStore(db.DB).
+					WithPolls(func(document workflow.Document) []repository.PollTrigger {
+						if !afterTheRow {
+							finish()
+						}
+						return nodes.ExtractPolls(document)
+					}).
+					WithHostEvents(func(workflow.Document) []repository.HostEventTrigger {
+						if afterTheRow {
+							finish()
+						}
+						return nil
+					})
+				if err := publish(store, everyMinute); err != nil {
+					t.Fatalf("publish error = %v", err)
+				}
+				if err := <-completed; err != nil {
+					t.Fatalf("Complete() error = %v", err)
+				}
+				again, err := cursors.ClaimDue(ctx, time.Now().UTC().Add(2*time.Minute), "worker", time.Minute)
+				if err != nil || len(again) != 1 || again[0].Cursor.Cursor != "read" {
+					t.Fatalf("ClaimDue() = %#v, %v, want the poll due within the new version's minute with its cursor kept", again, err)
+				}
+			})
+		})
+	}
 }

@@ -1,6 +1,8 @@
+import { ApiError, message } from '#lib/api/http.js';
 import type { WorkflowPublishEventResource, WorkflowVersionSummaryResource } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { ConnectionChange, SettingChange } from './history-diff';
+import { localizeServerMessage } from './server-messages';
 
 /**
  * Reading a workflow's version history.
@@ -142,6 +144,18 @@ export function restoreConfirmation(summary: Pick<WorkflowVersionSummaryResource
 /** The sentence a publish is confirmed with, naming what starts serving traffic. */
 export function publishConfirmation(summary: Pick<WorkflowVersionSummaryResource, 'revision' | 'label'>): string {
 	return m.versions_publish_confirmation({ title: versionTitle(summary) });
+}
+
+/**
+ * What a restore or a publish that failed says.
+ *
+ * A 502 is a publish whose trigger the remote service refused. The server took
+ * the revision back, so the sentence says that nothing was published: the
+ * service's own words alone read as if the revision were live and broken.
+ */
+export function versionActionFailure(error: unknown): string {
+	const reason = localizeServerMessage(message(error));
+	return error instanceof ApiError && error.status === 502 ? m.versions_publish_trigger_failed({ error: reason }) : reason;
 }
 
 /** One line of the publish timeline, describing what happened to a revision. */

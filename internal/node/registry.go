@@ -75,6 +75,8 @@ type Definition struct {
 	SharedSettings []PropertyDefinition     `json:"sharedSettings"`
 	ExecutorID     string                   `json:"-"`
 	Validate       workflow.ConfigValidator `json:"-"`
+	// ValidateNew is workflow.NodeDefinition.ValidateNew.
+	ValidateNew workflow.ConfigValidator `json:"-"`
 
 	// --- Presentation ------------------------------------------------------
 	//
@@ -707,6 +709,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		AcceptsCredential:    definition.AcceptsCredential,
 		ExecutorID:           definition.ExecutorID,
 		Validate:             definition.Validate,
+		ValidateNew:          definition.ValidateNew,
 		WebhookPathParameter: webhookPathParameter(definition),
 		ParameterLabel: func(parameters map[string]any, typeVersion workflow.TypeVersion, path []any) string {
 			return propertypkg.ParameterLabel(definition.Parameters, parameters, typeVersion.String(), path)

@@ -26,6 +26,7 @@ type PollCursor struct {
 	NextPollAt *time.Time
 	LeaseUntil *time.Time
 	LeaseOwner string
+	// LastPollAt is when the last poll that succeeded ended.
 	LastPollAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -35,7 +36,12 @@ type PollCursor struct {
 type PollTrigger struct {
 	NodeID   string
 	NodeType string
+	// Interval is how soon the poller looks again when it cannot read the
+	// node's own poll times.
 	Interval time.Duration
+	// Reschedule answers when a trigger that has polled before polls next,
+	// given when it was planned to. Nil keeps the plan.
+	Reschedule func(planned, now time.Time) time.Time
 }
 
 // PollExtractor reads poll triggers from a document.
@@ -50,7 +56,8 @@ type DuePoll struct {
 // PollCursorStore is the persistence seam the poller uses.
 type PollCursorStore interface {
 	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error)
-	Complete(ctx context.Context, id, cursor string, next time.Time, workerID string) error
+	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
+	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error
 }
 
 type pollCursorModel struct {
@@ -147,25 +154,56 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 // Complete writes the new cursor, clears the lease, and schedules the next tick.
 // The UPDATE is gated on lease_owner so an expired worker cannot rewind a
 // watermark after another replica has claimed the row.
-func (store *GORMPollCursorStore) Complete(ctx context.Context, id, cursor string, next time.Time, workerID string) error {
+//
+// next comes from the poll times of the version that was claimed. If another
+// one was published while the poll ran, that time is not its, and the poll is
+// due at once instead: the next one reads the new poll times. The version is
+// read after the UPDATE because that is what waits for a publish in progress,
+// which holds the poll's row until it commits; one that has not got to the row
+// yet finds it as written here.
+func (store *GORMPollCursorStore) Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error {
+	return store.finish(ctx, due, next, workerID, map[string]any{"cursor": cursor, "last_poll_at": time.Now().UTC()})
+}
+
+// Postpone is Complete for a poll that failed. It leaves the cursor and
+// last_poll_at alone: a trigger whose cursor holds no moment goes on from the
+// last poll, and would skip what arrived before a failed one.
+func (store *GORMPollCursorStore) Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error {
+	return store.finish(ctx, due, next, workerID, map[string]any{})
+}
+
+func (store *GORMPollCursorStore) finish(ctx context.Context, due DuePoll, next time.Time, workerID string, updates map[string]any) error {
 	if strings.TrimSpace(workerID) == "" {
 		return fmt.Errorf("poll complete requires the claiming worker")
 	}
 	now := time.Now().UTC()
-	next = next.UTC()
-	result := store.db.WithContext(ctx).Model(&pollCursorModel{}).
-		Where("id = ? AND lease_owner = ?", id, workerID).
-		Updates(map[string]any{
-			"cursor": cursor, "next_poll_at": next, "last_poll_at": now,
-			"lease_until": nil, "lease_owner": "", "updated_at": now,
-		})
-	if result.Error != nil {
-		return fmt.Errorf("complete poll: %w", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("%w: poll cursor", ErrNotFound)
-	}
-	return nil
+	updates["next_poll_at"], updates["updated_at"] = next.UTC(), now
+	updates["lease_until"], updates["lease_owner"] = nil, ""
+	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&pollCursorModel{}).
+			Where("id = ? AND lease_owner = ?", due.Cursor.ID, workerID).
+			Updates(updates)
+		if result.Error != nil {
+			return fmt.Errorf("complete poll: %w", result.Error)
+		}
+		if result.RowsAffected == 0 {
+			return fmt.Errorf("%w: poll cursor", ErrNotFound)
+		}
+		var published int64
+		if err := tx.Model(&workflowModel{}).
+			Where("tenant_id = ? AND id = ? AND active_version_id <> ?", due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID).
+			Count(&published).Error; err != nil {
+			return fmt.Errorf("read the version a poll belongs to: %w", err)
+		}
+		if published == 0 {
+			return nil
+		}
+		if err := tx.Model(&pollCursorModel{}).Where("id = ?", due.Cursor.ID).
+			Update("next_poll_at", now).Error; err != nil {
+			return fmt.Errorf("replan poll: %w", err)
+		}
+		return nil
+	})
 }
 
 func pollFromModel(model pollCursorModel) PollCursor {
@@ -183,8 +221,10 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 	for _, trigger := range triggers {
 		wanted[trigger.NodeID] = trigger
 	}
+	// Locked, so that a poll finishing right now is either read here with the
+	// cursor and time it wrote, or waits and finds the new version.
 	var existing []pollCursorModel
-	if err := tx.Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Find(&existing).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("tenant_id = ? AND workflow_id = ?", tenantID, workflowID).Find(&existing).Error; err != nil {
 		return fmt.Errorf("list poll cursors: %w", err)
 	}
 	kept := make(map[string]struct{}, len(existing))
@@ -201,11 +241,19 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 		if interval <= 0 {
 			interval = time.Minute
 		}
-		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(map[string]any{
+		updates := map[string]any{
 			"node_type":   trigger.NodeType,
 			"interval_ns": int64(interval),
 			"updated_at":  now,
-		}).Error; err != nil {
+		}
+		// The published version may poll at other times, and the stored time
+		// comes from the old ones: a trigger moved from every month to every
+		// minute would not look again until next month. A trigger without a
+		// cursor still owes its baseline, which stays due as planned.
+		if trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
+			updates["next_poll_at"] = trigger.Reschedule(*row.NextPollAt, now)
+		}
+		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
 			return fmt.Errorf("update poll cursor for node %q: %w", row.NodeID, err)
 		}
 	}

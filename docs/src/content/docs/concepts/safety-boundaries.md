@@ -119,8 +119,8 @@ parent domain.
 | Request timeout | 30 s | `outbound.timeout` |
 
 A configured value of `0` means "keep the default", not "unbounded". An
-over-limit response body is truncated at the limit and reported as truncated,
-rather than read into memory.
+over-limit response body is never read into memory whole. The HTTP Request node
+fails with an error that names the limit; it passes no part of the answer on.
 
 Tenant-authored egress never goes through a proxy, even when `HTTP_PROXY` or
 `HTTPS_PROXY` is set in the process environment. A proxy would receive the
