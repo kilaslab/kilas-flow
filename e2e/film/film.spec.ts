@@ -213,7 +213,7 @@ test.describe('macro', () => {
 		const place = await createWorkflow(kf.baseURL, doc);
 		await v1('POST', `/workflows/${place.id}/activate`);
 		for (const [name, path, message] of [
-			['Track an order', '/orders/:orderId', '{{ JSON.stringify({ orderId: $('Track an order').item.json.params.orderId, status: "roasting" }) }}'],
+			['Track an order', '/orders/:orderId', '{{ JSON.stringify({ orderId: $("Track an order").item.json.params.orderId, status: "roasting" }) }}'],
 			['List beans', '/beans', '{{ JSON.stringify([{ name: "Toraja", bags: 18 }, { name: "Flores", bags: 42 }]) }}']
 		] as const) {
 			const created = await createWorkflow(kf.baseURL, {
