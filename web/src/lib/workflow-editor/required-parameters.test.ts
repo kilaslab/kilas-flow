@@ -235,6 +235,14 @@ describe('mergeRequiredIssues', () => {
 		expect(list).toHaveLength(1);
 	});
 
+	it('lists an empty field once when the node\'s validator refused it too', () => {
+		const doc = document([node({ method: 'GET' })]);
+		const invalid = { code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: url must be a non-empty string' };
+		const other = { code: 'config.invalid', nodeID: 'n1', message: 'node "Call API" configuration is invalid: method is not one of GET, POST' };
+		const { list } = mergeRequiredIssues([invalid, other, serverRequired('url')], requiredParameterIssues(doc, [http]), doc, [http]);
+		expect(list.map((issue) => issue.message)).toEqual([other.message, 'Call API: URL is required']);
+	});
+
 	it('does not list a field only the live check found, which the server has not been asked about', () => {
 		const doc = document([node({ method: 'GET' })]);
 		const { list, canvas } = mergeRequiredIssues([], requiredParameterIssues(doc, [http]), doc, [http]);

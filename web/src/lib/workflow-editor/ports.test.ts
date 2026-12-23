@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Connection, Definition, Document, Node } from '#lib/api/generated/models/index.js';
 
-import { canConnect, connectionFromCanvas, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
+import { canConnect, connectionFromCanvas, connectionToNode, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
 
 const manual: Definition = {
 	type: 'kilasflow.manual',
@@ -119,6 +119,19 @@ describe('canConnect port limits', () => {
 		{ id: 'm2', name: 'M2', type: 'test.model', typeVersion: 1, position: { x: 0, y: 80 } },
 		{ id: 'agent', name: 'Agent', type: 'test.agent', typeVersion: 1, position: { x: 200, y: 0 } }
 	];
+
+	it('wires a drop on a node’s body to the first port that can take it', () => {
+		const drop = (from: { nodeID: string; port: string; type: 'source' | 'target' }, nodeID: string, existing: Connection[] = []) => connectionToNode(from, nodeID, agentNodes, agentDefinitions, existing);
+		const wire = { source: 'm1', sourceHandle: 'model', target: 'agent', targetHandle: 'model' };
+		expect(drop({ nodeID: 'm1', port: 'model', type: 'source' }, 'agent')).toEqual(wire);
+		// Dragged the other way, from the slot to the node that fills it.
+		expect(drop({ nodeID: 'agent', port: 'model', type: 'target' }, 'm1')).toEqual(wire);
+		// The slot is full, the node takes nothing, or it is the node itself.
+		const full = [{ id: 'e', kind: 'ai_languageModel', source: { nodeId: 'm1', port: 'model' }, target: { nodeId: 'agent', port: 'model' } }];
+		expect(drop({ nodeID: 'm2', port: 'model', type: 'source' }, 'agent', full)).toBeNull();
+		expect(drop({ nodeID: 'agent', port: 'main', type: 'source' }, 'm1')).toBeNull();
+		expect(drop({ nodeID: 'agent', port: 'main', type: 'source' }, 'agent')).toBeNull();
+	});
 
 	it('accepts the first connection to a single-slot port', () => {
 		expect(

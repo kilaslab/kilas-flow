@@ -57,6 +57,8 @@ export type MarkdownRun = {
 	image?: boolean;
 	/** A list item line: the canvas prints its own marker. */
 	bullet?: boolean;
+	/** The number of an ordered item ("2."), which the canvas prints instead of a bullet. */
+	marker?: string;
 };
 
 /**
@@ -120,7 +122,10 @@ export function markdownRuns(content: unknown): MarkdownRun[] {
 			}
 			// The marker belongs to the line's own first run, never to a previous
 			// line's — an empty "- " line has none to tag.
-			if (bullet && runs.length > lineStart) runs[lineStart] = { ...runs[lineStart], bullet: true };
+			if (bullet && runs.length > lineStart) {
+				const number = /^\d+/.exec(line)?.[0];
+				runs[lineStart] = { ...runs[lineStart], bullet: true, ...(number ? { marker: `${number}.` } : {}) };
+			}
 		}
 		runs.push({ text: '\n' });
 	}

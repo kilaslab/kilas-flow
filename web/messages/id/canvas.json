@@ -105,5 +105,9 @@
 	"canvas_node_unpin_aria": "Lepas pin data {name}",
 	"canvas_node_edit_pinned_aria": "Edit data pin {name}",
 	"canvas_run_reused": "dari run terakhir",
-	"canvas_run_stale": "dari sebelum suntingan terakhir"
+	"canvas_edge_move_end": "Tarik ke langkah lain",
+	"canvas_menu_aria_wire": "Aksi sambungan",
+	"canvas_menu_aria_canvas": "Aksi kanvas",
+	"canvas_run_stale": "dari sebelum suntingan terakhir",
+	"canvas_note_text": "Isi catatan"
 }

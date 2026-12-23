@@ -517,23 +517,32 @@ export function portOffset(index: number, count: number): string {
 }
 
 /**
- * How many label rows the attachment ports under a hub need, or null when
- * there are too many to label at all.
- *
- * The labels sit in rows under the tile, one row per `index % rows`; two labels
- * in the same row are `rows` slots apart, so a row fits a label when
- * `rows * slot >= labelWidth`. Sized against the narrowest hub (144px) because a
- * wider hub only adds room. The common cases — a model, a model and a memory —
- * stay on one row; four attachments would otherwise print "Chat Mode|Tools"
- * with the two labels colliding. Past six rows the stack is taller than the
- * tile it describes, so the labels drop (the handles keep their aria labels
- * and tooltips) rather than turn the hub into a wall of text.
+ * The width one attachment slot gets under a hub: its label, on up to two
+ * lines ("Output / Parser"), clear of the ones beside it.
  */
-export function attachmentLabelRows(count: number, tileWidth = 144, labelWidth = 48): number | null {
-	if (count <= 1) return 1;
-	const slot = tileWidth / (count + 1);
-	const rows = Math.ceil(labelWidth / slot);
-	return rows > 6 ? null : rows;
+export const ATTACHMENT_SLOT = 48;
+/** The narrowest hub there is (`min-w-36`). */
+const HUB_MIN_WIDTH = 144;
+/** Past this many slots a hub would be wider than what it is attached to. */
+const LABELLED_SLOTS_MAX = 8;
+
+/** Whether the slots under a hub print their names, or are too many to. */
+export function labelsAttachments(count: number): boolean {
+	return count <= LABELLED_SLOTS_MAX;
+}
+
+/**
+ * How wide a hub is at least, so every slot's label has a slot's width to
+ * itself. The labels used to be cut ("Chat Mo…", "Output …") and stacked in
+ * rows to fit a tile that did not know how many it carried.
+ */
+export function hubMinWidth(count: number): number {
+	return labelsAttachments(count) ? Math.max(HUB_MIN_WIDTH, count * ATTACHMENT_SLOT) : HUB_MIN_WIDTH;
+}
+
+/** The middle of slot `index` of `count` equal slots along a hub's lower edge, as a percentage. */
+export function slotOffset(index: number, count: number): string {
+	return `${((index + 0.5) / count) * 100}%`;
 }
 
 /**
