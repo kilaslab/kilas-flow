@@ -2,6 +2,7 @@ package expression
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -51,4 +52,24 @@ func TestOneTreeServesEveryEvaluation(t *testing.T) {
 			})
 		}
 	})
+}
+
+// What is remembered of an expression does not keep the document it stood in.
+func TestARememberedExpressionLetsItsDocumentGo(t *testing.T) {
+	var memory runtime.MemStats
+	inUse := func() uint64 {
+		runtime.GC()
+		runtime.ReadMemStats(&memory)
+		return memory.HeapAlloc
+	}
+	before := inUse()
+	for index := range 32 {
+		document := strings.Repeat("x", 4<<20) + fmt.Sprintf(" $json.field%d ", index)
+		if _, err := parsed.get(document[4<<20:]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := inUse(); after > before+16<<20 {
+		t.Errorf("32 expressions keep %d MiB", (after-before)>>20)
+	}
 }
