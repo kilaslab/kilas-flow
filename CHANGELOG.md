@@ -49,6 +49,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   to milliseconds, and `$now` stays the same instant for all of a node's fields.
 - The Sort node, and Summarize's Min and Max, put date values in time order
   when they have different offsets or fractions of a second.
+- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
+  the workflow's time zone, else in `execution.default_timezone`, as the run
+  did. It always answered in UTC.
 
 ## [0.2.0] - 2026-12-23
 
