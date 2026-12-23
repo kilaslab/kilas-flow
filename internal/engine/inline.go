@@ -206,7 +206,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 			defer release()
 			service.inline.unstored.Add(-1)
 			cancel()
-			run.refuse(runCtx, version, err)
+			run.refuse(runCtx, err)
 			return nil, err
 		}
 	}
@@ -352,7 +352,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 	if errors.Is(runErr, ErrNotStored) && !run.hasAnswered() {
 		run.refused = true
 		close(run.done)
-		run.refuse(ctx, version, runErr)
+		run.refuse(ctx, runErr)
 		return
 	}
 	close(run.done)
@@ -360,14 +360,14 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 	run.follow(ctx, version, result, runErr, outcome)
 }
 
-// refuse ends a run that could not be stored. That can have failed in the
-// answer only: under its lease this ends the row there is, if any, and adds none.
-func (run *inlineRun) refuse(ctx context.Context, version fastVersion, cause error) {
-	service := run.service
-	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", run.record.WorkflowID, "error", cause)
-	finished := service.outcomeOf(run.record, version, Result{}, cause, false).finished
-	finished.Record.LeaseOwner = service.inline.leases.owner
-	service.inline.recorder.addThen(ctx, finished, false, nil)
+// refuse gives up on a run that could not be stored, which its caller is told.
+// The database can have failed in its answer only, so the row there may be is
+// taken back: left there it would run for nobody.
+func (run *inlineRun) refuse(ctx context.Context, cause error) {
+	service, record := run.service, run.record
+	service.log.Error("a run did not go on because it could not be stored", "execution", run.ID, "workflow", record.WorkflowID, "error", cause)
+	record.LeaseOwner = service.inline.leases.owner
+	service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Withdrawn: true}, false, nil)
 }
 
 // settleStored writes the outcome of a run that has a row, and only then acts
@@ -426,7 +426,7 @@ func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, resu
 // included, to fail at the same write.
 func (service *Service) failRefused(run repository.FinishedRun, cause error) {
 	record := run.Record
-	if record.LeaseOwner == "" {
+	if record.LeaseOwner == "" || run.Withdrawn {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), fastWriteTimeout)

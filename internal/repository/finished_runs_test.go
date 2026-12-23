@@ -106,6 +106,42 @@ func TestRecordFinishedStoresMetersAndAnnouncesOnce(t *testing.T) {
 	})
 }
 
+// A run whose sender was told that it was not taken leaves nothing, unless
+// another worker has it by now or it was never there.
+func TestRecordFinishedTakesBackAWithdrawnRun(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-withdrawn-runs"}
+		store := repository.NewExecutionStore(db.DB).WithOutbox(subscribeAll(tenant.ID, "https://host.example/hooks"))
+		source := queueOneNodeExecution(t, db, tenant, "wf_withdrawn")
+		var batch []repository.FinishedRun
+		for _, id := range []string{"exec_w1", "exec_w2", "exec_w3"} {
+			record := finished(id, tenant, source, execution.StatusSucceeded).Record
+			record.Status, record.FinishedAt, record.LeaseOwner = execution.StatusRunning, nil, "api/1"
+			if id != "exec_w3" {
+				if err := store.StoreRunning(ctx, []execution.Record{record}, time.Now().Add(time.Minute)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			batch = append(batch, repository.FinishedRun{Record: record, Withdrawn: true})
+		}
+		if err := db.Exec(`UPDATE executions SET lease_owner = 'worker/2' WHERE id = 'exec_w2'`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := store.RecordFinished(ctx, append(batch, finished("exec_w4", tenant, source, execution.StatusSucceeded))); err != nil {
+			t.Fatalf("RecordFinished() error = %v", err)
+		}
+		for id, want := range map[string]bool{"exec_w1": false, "exec_w2": true, "exec_w3": false, "exec_w4": true} {
+			if _, err := store.Get(ctx, tenant, id); (err == nil) != want {
+				t.Errorf("%s is there: %v (%v), want %v", id, err == nil, err, want)
+			}
+		}
+		if usage, rows := usageOfTenant(t, db, tenant), outboxRows(t, db, tenant.ID); usage.Executions != 1 || len(rows) != 1 {
+			t.Errorf("%d runs counted and %d announced, want the finished one alone", usage.Executions, len(rows))
+		}
+	})
+}
+
 // A batch is stored whole or not at all, so its writer can find the run that
 // does not fit and store the rest.
 func TestRecordFinishedStoresAllOrNothing(t *testing.T) {

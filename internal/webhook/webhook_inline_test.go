@@ -3,6 +3,7 @@ package webhook_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -63,27 +64,26 @@ func TestAWebhookIsStoredBeforeItIsAcknowledged(t *testing.T) {
 }
 
 func TestAWebhookThatCannotBeStoredIsNotAcknowledged(t *testing.T) {
-	for _, stores := range []bool{false, true} {
-		h, acts := fastHarness(t, newHarnessWith(t, func(deps *engine.ServiceDeps) {
-			deps.Executions = &failingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore),
-				storing: errors.New("no space left"), stores: stores, unreadable: true}
-		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
-		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook"}, acts.node("act")))
-		for range 2 { // the place of the first is free again
-			if response := h.deliver(t, active); response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
-				t.Errorf("answered %d %s, want the sender told to come back", response.Code, response.Body)
+	onEachDatabase(t, func(t *testing.T, on harness) {
+		for _, stores := range []bool{false, true} {
+			h, acts := fastHarness(t, newHarnessConfigured(t, on.db, on.tenant, func(deps *engine.ServiceDeps) {
+				deps.Executions = &failingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore),
+					storing: errors.New("no space left"), stores: stores, unreadable: true}
+			}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+			active := h.activate(t, webhookDocument(fmt.Sprint("Hook ", stores), map[string]any{"httpMethod": "POST", "path": fmt.Sprint("hook-", stores)}, acts.node("act")))
+			for range 2 { // the place of the first is free again
+				if response := h.deliver(t, active); response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") == "" {
+					t.Errorf("answered %d %s, want the sender told to come back", response.Code, response.Body)
+				}
+			}
+			// Its row may be there all the same. The sender was told no, so it
+			// is taken back.
+			eventually(t, "nothing is left of the deliveries", func() bool { return len(h.rows(t, active.ID)) == 0 })
+			if executions, _ := h.usage(t); executions != 0 || acts.calls.Load() != 0 {
+				t.Errorf("%d runs were counted and the node ran %d times", executions, acts.calls.Load())
 			}
 		}
-		settled()
-		for _, row := range h.rows(t, active.ID) {
-			if !stores || row.Status != "failed" || row.LeaseOwner != "" {
-				t.Errorf("a delivery that was not taken left %+v", row)
-			}
-		}
-		if acts.calls.Load() != 0 {
-			t.Errorf("the node ran %d times", acts.calls.Load())
-		}
-	}
+	})
 }
 
 // A webhook that answers from its run does so from this process as well.
