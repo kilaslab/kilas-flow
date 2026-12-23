@@ -33,11 +33,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Fixed
-
-- `$execution.test` is there in JavaScript code (Code, Code Tool, Sort by code),
-  as in an expression. It was undefined, so a script that checked it called real
-  services in a test run.
 ### Added
 
 - The Send Email node can ask a question by mail and wait for the answer
