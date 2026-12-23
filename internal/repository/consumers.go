@@ -1,0 +1,234 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// A trigger that consumes is a row of poll_cursors without a next poll. The
+// row is what one process of many leases to consume for it, and its ID is what
+// the messages it stored are remembered under (see QueuedClaim.Route).
+
+// ConsumerRow is one consuming trigger as its lease was taken or renewed.
+type ConsumerRow struct {
+	ID         string
+	TenantID   string
+	WorkflowID string
+	NodeID     string
+	NodeType   string
+	// VersionID is the workflow's active version.
+	VersionID string
+	// Place counts a workspace's consuming triggers, oldest first and from 1.
+	// It is what the limit per workspace is held against: whichever process
+	// asks gets the same answer, so no two of them can go over it together.
+	Place int
+	// Renewed says the lease runs from now. A row somebody is publishing over
+	// at this moment is passed over, and keeps the lease it had.
+	Renewed bool `gorm:"-"`
+}
+
+// ConsumerStore leases consuming triggers. Every lease is written and read by
+// one clock: PostgreSQL's own where several processes share the database, and
+// the machine's with SQLite, which only one process uses.
+type ConsumerStore interface {
+	// ClaimConsumers leases up to limit triggers of the given types that
+	// nobody holds and that have their place within perTenant. more says
+	// others were left.
+	ClaimConsumers(ctx context.Context, owner string, lease time.Duration, types []string, perTenant, limit int) (claimed []ConsumerRow, more bool, err error)
+	// RenewConsumers renews every lease owner has and returns the rows. One
+	// that is missing is owner's no longer: its workflow is inactive or gone,
+	// the node consumes no more, or another process has it.
+	RenewConsumers(ctx context.Context, owner string, lease time.Duration) ([]ConsumerRow, error)
+	// ReleaseConsumers gives leases back, for any process to take at once.
+	ReleaseConsumers(ctx context.Context, owner string, ids []string) error
+	// WaitingConsumers counts, per workspace that has more than perTenant
+	// consuming triggers, how many are over it.
+	WaitingConsumers(ctx context.Context, perTenant int) (map[string]int, error)
+	// CredentialsChangedAt tells when each of the credentials last changed.
+	// One that is missing was deleted.
+	CredentialsChangedAt(ctx context.Context, ids []string) (map[string]time.Time, error)
+}
+
+var _ ConsumerStore = (*GORMPollCursorStore)(nil)
+
+// consumerRows selects the consuming triggers of active workflows, each with
+// its place in its workspace.
+func consumerRows(tx *gorm.DB) *gorm.DB {
+	cursors, workflows := tx.NamingStrategy.TableName("poll_cursors"), tx.NamingStrategy.TableName("workflows")
+	return tx.Session(&gorm.Session{NewDB: true}).Table(cursors+" AS consumer").
+		Select("consumer.id, consumer.tenant_id, consumer.workflow_id, consumer.node_id, consumer.node_type, "+
+			"active.active_version_id AS version_id, "+
+			"ROW_NUMBER() OVER (PARTITION BY consumer.tenant_id ORDER BY consumer.created_at, consumer.id) AS place").
+		Joins("JOIN "+workflows+" AS active ON active.tenant_id = consumer.tenant_id AND active.id = consumer.workflow_id").
+		Where("consumer.next_poll_at IS NULL AND active.active = ? AND active.deleted_at IS NULL AND active.active_version_id IS NOT NULL", true)
+}
+
+// leaseTime is the time leases are written and judged by.
+func leaseTime(tx *gorm.DB) (time.Time, error) {
+	if tx.Name() != "postgres" {
+		return time.Now().UTC(), nil
+	}
+	var now time.Time
+	if err := tx.Raw("SELECT clock_timestamp()").Scan(&now).Error; err != nil {
+		return time.Time{}, fmt.Errorf("read the database's clock: %w", err)
+	}
+	return now.UTC(), nil
+}
+
+// ClaimConsumers implements ConsumerStore.
+func (store *GORMPollCursorStore) ClaimConsumers(ctx context.Context, owner string, lease time.Duration, types []string, perTenant, limit int) ([]ConsumerRow, bool, error) {
+	if strings.TrimSpace(owner) == "" || lease <= 0 {
+		return nil, false, errors.New("consumer leases need an owner and a length")
+	}
+	if len(types) == 0 {
+		return nil, false, nil
+	}
+	var claimed []ConsumerRow
+	more := false
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now, err := leaseTime(tx)
+		if err != nil {
+			return err
+		}
+		within := tx.Session(&gorm.Session{NewDB: true}).Table("(?) AS placed", consumerRows(tx)).
+			Select("id").Where("place <= ?", perTenant)
+		var ids []string
+		if err := tx.Model(&pollCursorModel{}).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			Where("next_poll_at IS NULL AND node_type IN ? AND (lease_until IS NULL OR lease_until < ?)", types, now).
+			Where("id IN (?)", within).
+			Order("created_at ASC, id ASC").Limit(limit+1).
+			Pluck("id", &ids).Error; err != nil {
+			return fmt.Errorf("find free consumers: %w", err)
+		}
+		if len(ids) > limit {
+			ids, more = ids[:limit], true
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		if err := leaseConsumers(tx, ids, owner, now, lease); err != nil {
+			return err
+		}
+		if err := tx.Table("(?) AS placed", consumerRows(tx)).Where("id IN ?", ids).
+			Order("place ASC, id ASC").Scan(&claimed).Error; err != nil {
+			return fmt.Errorf("read claimed consumers: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	for index := range claimed {
+		claimed[index].Renewed = true
+	}
+	return claimed, more, nil
+}
+
+func leaseConsumers(tx *gorm.DB, ids []string, owner string, now time.Time, lease time.Duration) error {
+	if err := tx.Model(&pollCursorModel{}).Where("id IN ?", ids).
+		Updates(map[string]any{"lease_owner": owner, "lease_until": now.Add(lease), "updated_at": now}).Error; err != nil {
+		return fmt.Errorf("lease consumers: %w", err)
+	}
+	return nil
+}
+
+// RenewConsumers implements ConsumerStore. Rows another transaction has locked
+// are passed over rather than waited for: a publish locks its workflow's rows
+// in an order of its own, and waiting for one while holding others could end
+// it as a deadlock.
+func (store *GORMPollCursorStore) RenewConsumers(ctx context.Context, owner string, lease time.Duration) ([]ConsumerRow, error) {
+	if strings.TrimSpace(owner) == "" || lease <= 0 {
+		return nil, errors.New("consumer leases need an owner and a length")
+	}
+	var rows []ConsumerRow
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var ids []string
+		if err := tx.Model(&pollCursorModel{}).
+			Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			Where("next_poll_at IS NULL AND lease_owner = ?", owner).
+			Pluck("id", &ids).Error; err != nil {
+			return fmt.Errorf("find own consumers: %w", err)
+		}
+		renewed := make(map[string]struct{}, len(ids))
+		if len(ids) > 0 {
+			now, err := leaseTime(tx)
+			if err != nil {
+				return err
+			}
+			if err := leaseConsumers(tx, ids, owner, now, lease); err != nil {
+				return err
+			}
+			for _, id := range ids {
+				renewed[id] = struct{}{}
+			}
+		}
+		owned := tx.Session(&gorm.Session{NewDB: true}).Model(&pollCursorModel{}).Select("id").
+			Where("next_poll_at IS NULL AND lease_owner = ?", owner)
+		if err := tx.Table("(?) AS placed", consumerRows(tx)).Where("id IN (?)", owned).
+			Order("tenant_id ASC, place ASC").Scan(&rows).Error; err != nil {
+			return fmt.Errorf("read own consumers: %w", err)
+		}
+		for index := range rows {
+			_, rows[index].Renewed = renewed[rows[index].ID]
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ReleaseConsumers implements ConsumerStore.
+func (store *GORMPollCursorStore) ReleaseConsumers(ctx context.Context, owner string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := store.db.WithContext(ctx).Model(&pollCursorModel{}).
+		Where("next_poll_at IS NULL AND lease_owner = ? AND id IN ?", owner, ids).
+		Updates(map[string]any{"lease_owner": "", "lease_until": nil, "updated_at": time.Now().UTC()}).Error; err != nil {
+		return fmt.Errorf("release consumers: %w", err)
+	}
+	return nil
+}
+
+// WaitingConsumers implements ConsumerStore.
+func (store *GORMPollCursorStore) WaitingConsumers(ctx context.Context, perTenant int) (map[string]int, error) {
+	var crowded []struct {
+		TenantID string
+		Waiting  int
+	}
+	tx := store.db.WithContext(ctx)
+	if err := tx.Table("(?) AS placed", consumerRows(tx)).Select("tenant_id, COUNT(*) AS waiting").
+		Where("place > ?", perTenant).Group("tenant_id").Scan(&crowded).Error; err != nil {
+		return nil, fmt.Errorf("count waiting consumers: %w", err)
+	}
+	waiting := make(map[string]int, len(crowded))
+	for _, tenant := range crowded {
+		waiting[tenant.TenantID] = tenant.Waiting
+	}
+	return waiting, nil
+}
+
+// CredentialsChangedAt implements ConsumerStore.
+func (store *GORMPollCursorStore) CredentialsChangedAt(ctx context.Context, ids []string) (map[string]time.Time, error) {
+	changed := make(map[string]time.Time, len(ids))
+	if len(ids) == 0 {
+		return changed, nil
+	}
+	var models []credentialModel
+	if err := store.db.WithContext(ctx).Select("id", "updated_at").Where("id IN ?", ids).Find(&models).Error; err != nil {
+		return nil, fmt.Errorf("read when credentials changed: %w", err)
+	}
+	for _, model := range models {
+		changed[model.ID] = model.UpdatedAt.UTC()
+	}
+	return changed, nil
+}

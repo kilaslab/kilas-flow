@@ -910,8 +910,33 @@ MCP Server Trigger's tool list and tool calls) and workflows started in
 the background by another are refused, the latter by failing the node
 that starts them: schedules, polls (Telegram's included), host events and
 runs started from the editor or the API still queue, since nothing would
-retry them. The count and the insert are separate statements, so
-concurrent deliveries can pass it by a few. Zero turns the bound off.
+retry them. A trigger that consumes from a message broker waits instead,
+and its messages with the broker. The count and the insert are separate
+statements, so concurrent deliveries can pass it by a few. Zero turns the
+bound off.
+
+### execution.max_consumers_per_tenant
+
+- Type: `integer`
+- Default: `50`
+- Environment: `KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT`
+- Required: no
+
+MaxConsumersPerTenant bounds how many triggers of one tenant's active
+workflows may hold a connection to a message broker open, in the whole
+deployment. The oldest ones have the places; a newer one waits until one
+of them is deactivated, and the log names the tenant.
+
+### execution.max_consumers
+
+- Type: `integer`
+- Default: `1000`
+- Environment: `KILASFLOW_EXECUTION_MAX_CONSUMERS`
+- Required: no
+
+MaxConsumers bounds the same connections of one process, over all
+tenants. Triggers past it wait for a place, or for another process that
+runs the scheduler to take them.
 
 ### execution.fast_concurrency
 

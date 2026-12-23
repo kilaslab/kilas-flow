@@ -36,6 +36,10 @@ type PollCursor struct {
 type PollTrigger struct {
 	NodeID   string
 	NodeType string
+	// Consumes says the trigger holds a subscription open instead of polling:
+	// its row is claimed by ConsumerStore and has no next poll. Interval and
+	// Reschedule are not read then.
+	Consumes bool
 	// Interval is how soon the poller looks again when it cannot read the
 	// node's own poll times.
 	Interval time.Duration
@@ -246,11 +250,20 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 			"interval_ns": int64(interval),
 			"updated_at":  now,
 		}
+		if consumed := row.NextPollAt == nil; consumed != trigger.Consumes {
+			// The node was replaced by one of the other kind under the same ID.
+			// What the row knew belongs to the old one, and so does a lease on
+			// it: clearing its owner is what ends that one's work, and what
+			// stops a poll still running from planning a next one.
+			updates["cursor"], updates["last_poll_at"] = "", nil
+			updates["lease_owner"], updates["lease_until"] = "", nil
+			updates["next_poll_at"] = firstPoll(trigger, now)
+		}
 		// The published version may poll at other times, and the stored time
 		// comes from the old ones: a trigger moved from every month to every
 		// minute would not look again until next month. A trigger without a
 		// cursor still owes its baseline, which stays due as planned.
-		if trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
+		if !trigger.Consumes && trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
 			updates["next_poll_at"] = trigger.Reschedule(*row.NextPollAt, now)
 		}
 		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
@@ -269,17 +282,26 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 		if err != nil {
 			return err
 		}
-		next := now
 		row := pollCursorModel{
 			ID: id, TenantID: tenantID, WorkflowID: workflowID, NodeID: trigger.NodeID,
 			NodeType: trigger.NodeType, IntervalNs: int64(interval), Cursor: "",
-			NextPollAt: &next, CreatedAt: now, UpdatedAt: now,
+			NextPollAt: firstPoll(trigger, now), CreatedAt: now, UpdatedAt: now,
 		}
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("create poll cursor for node %q: %w", trigger.NodeID, err)
 		}
 	}
 	return nil
+}
+
+// firstPoll is when a trigger published now polls first: at once, or never
+// when it consumes. No poller claims a row without a next poll, nor does one of
+// a version from before there were consumers.
+func firstPoll(trigger PollTrigger, now time.Time) *time.Time {
+	if trigger.Consumes {
+		return nil
+	}
+	return &now
 }
 
 func removePolls(tx *gorm.DB, tenantID, workflowID string) error {

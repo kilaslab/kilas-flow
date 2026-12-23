@@ -753,10 +753,23 @@ type Execution struct {
 	// the background by another are refused, the latter by failing the node
 	// that starts them: schedules, polls (Telegram's included), host events and
 	// runs started from the editor or the API still queue, since nothing would
-	// retry them. The count and the insert are separate statements, so
-	// concurrent deliveries can pass it by a few. Zero turns the bound off.
+	// retry them. A trigger that consumes from a message broker waits instead,
+	// and its messages with the broker. The count and the insert are separate
+	// statements, so concurrent deliveries can pass it by a few. Zero turns the
+	// bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// MaxConsumersPerTenant bounds how many triggers of one tenant's active
+	// workflows may hold a connection to a message broker open, in the whole
+	// deployment. The oldest ones have the places; a newer one waits until one
+	// of them is deactivated, and the log names the tenant.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT. Default: 50.
+	MaxConsumersPerTenant int `koanf:"max_consumers_per_tenant"`
+	// MaxConsumers bounds the same connections of one process, over all
+	// tenants. Triggers past it wait for a place, or for another process that
+	// runs the scheduler to take them.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
+	MaxConsumers int `koanf:"max_consumers"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
 	// MaxConcurrent runs of its workers. A request past it waits up to a
@@ -1647,6 +1660,9 @@ func Default() Config {
 			// Deep enough for any burst a sender's retries would also absorb,
 			// shallow enough that a flood drains in well under a minute.
 			MaxQueuedPerTenant: 10000,
+			// Kept equal to consumer.DefaultPerTenant and DefaultPerProcess.
+			MaxConsumersPerTenant: 50,
+			MaxConsumers:          1000,
 			// Kept equal to engine.DefaultFastConcurrency. A fast run spends
 			// its time waiting for a database, so more than there are cores.
 			FastConcurrency: 32,
@@ -2251,6 +2267,10 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
+	}
+
+	if c.Execution.MaxConsumersPerTenant < 1 || c.Execution.MaxConsumers < 1 {
+		return fmt.Errorf("execution.max_consumers_per_tenant and execution.max_consumers must be at least 1; to offer no trigger that consumes from a message broker, name its node type in nodes.deny")
 	}
 
 	// A zero or negative datastore bound refuses every write it gates, which

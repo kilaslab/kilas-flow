@@ -937,6 +937,9 @@ func (store *GORMWorkflowStore) Delete(ctx context.Context, tenant TenantScope, 
 		if err := removeHostEventSubscriptions(tx, tenant.ID, workflowID); err != nil {
 			return err
 		}
+		if err := removePolls(tx, tenant.ID, workflowID); err != nil {
+			return err
+		}
 		return removeToolBindings(tx, tenant.ID, workflowID)
 	})
 }
