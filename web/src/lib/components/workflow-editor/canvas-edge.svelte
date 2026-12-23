@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BaseEdge, EdgeLabel, type EdgeProps } from '@xyflow/svelte';
+	import { BaseEdge, EdgeLabel, EdgeReconnectAnchor, type EdgeProps } from '@xyflow/svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
@@ -59,6 +59,19 @@
 	// leaving is delayed long enough for the trip — otherwise the buttons
 	// vanish as the pointer arrives.
 	let hovered = $state(false);
+	/** One of the wire's ends is being dragged to another port. */
+	let moving = $state(false);
+	// A step's wire can be taken by either end. The grips sit on the wire a
+	// little off the ports, which keep starting a new wire of their own.
+	const GRIP_OFFSET = 18;
+	const grips = $derived(
+		type === 'default'
+			? []
+			: ([
+					{ end: 'source', x: sourceX + GRIP_OFFSET, y: sourceY },
+					{ end: 'target', x: targetX - GRIP_OFFSET, y: targetY }
+				] as const)
+	);
 	// Selecting everything selects the wires too: their actions on every one of
 	// them at once hid the graph and offered nothing anyone was after.
 	const showActions = $derived(editable && (hovered || (selected && (actions?.isSelectedAlone(id) ?? false))));
@@ -75,13 +88,20 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <g onmouseenter={enter} onmouseleave={leave} role="presentation">
-	<BaseEdge {id} path={geometry[0]} {markerEnd} {style} {interactionWidth} class={run?.running ? 'kf-edge-running' : undefined} />
+	<BaseEdge {id} path={geometry[0]} {markerEnd} style={moving ? `${style ?? ''}; opacity: 0.3` : style} {interactionWidth} class={run?.running ? 'kf-edge-running' : undefined} />
 	{#if run?.items !== undefined && !showActions}
 		<!-- The count gives way to the actions while the wire is hovered: both
 		     sit on its midpoint. The edge's accessible name carries the count. -->
 		<EdgeLabel x={geometry[1]} y={geometry[2]} data-edge-items={id} data-run-stale={stale ? 'true' : undefined} title={stale ? m.canvas_run_stale() : undefined} onmouseenter={enter} onmouseleave={leave}>{m.common_item_count({ count: run.items })}</EdgeLabel>
 	{/if}
-	{#if showActions}
+	{#if showActions || moving}
+		{#each grips as grip (grip.end)}
+			<EdgeReconnectAnchor type={grip.end} position={{ x: grip.x, y: grip.y }} size={16} bind:reconnecting={moving} class="kf-edge-grip" onmouseenter={enter} onmouseleave={leave} data-edge-grip={grip.end} title={m.canvas_edge_move_end()}>
+				<span aria-hidden="true" class="block size-2 rounded-full border border-(--kf-selection) bg-(--kf-canvas)"></span>
+			</EdgeReconnectAnchor>
+		{/each}
+	{/if}
+	{#if showActions && !moving}
 		<EdgeLabel x={geometry[1]} y={geometry[2]} class="nodrag nopan" onmouseenter={enter} onmouseleave={leave}>
 			<div class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
 				<button

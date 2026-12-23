@@ -127,6 +127,33 @@ export function connectionFromCanvas(
 }
 
 /**
+ * The connection a wire dropped on a node's body makes: to the first port of
+ * the other side that can take it. A tile is a far easier thing to hit than
+ * the 12px port on its edge, and dropping on it can only mean that node. Null
+ * when no port fits.
+ */
+export function connectionToNode(
+	from: { nodeID: string; port: string; type: 'source' | 'target' },
+	nodeID: string,
+	nodes: Node[],
+	definitions: Definition[],
+	existing: Connection[]
+): CanvasConnection | null {
+	const node = nodes.find((candidate) => candidate.id === nodeID);
+	const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+	if (!node || !definition) return null;
+	const ports = resolvedPorts(node, definition);
+	for (const port of from.type === 'source' ? ports.inputs : ports.outputs) {
+		const connection =
+			from.type === 'source'
+				? { source: from.nodeID, sourceHandle: from.port, target: nodeID, targetHandle: port.name }
+				: { source: nodeID, sourceHandle: port.name, target: from.nodeID, targetHandle: from.port };
+		if (canConnect(connection, nodes, definitions, existing)) return connection;
+	}
+	return null;
+}
+
+/**
  * The connection a node picked from the picker gets, when the picker was opened
  * from a port of an existing node.
  *
