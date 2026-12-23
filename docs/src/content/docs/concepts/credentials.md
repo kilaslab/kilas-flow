@@ -329,8 +329,13 @@ An empty list means the service's own address, where the type has one:
 | `anthropicApi`, `cohereApi`, `telegramApi`, `wahaApi`, `wordpressApi`, `wooCommerceApi`, `githubApi`, `qdrantApi`, `supabaseApi` | the host of the address you typed, or the service's own |
 | `zendeskApi`, `aws` | the hosts of its **Subdomain** or **Region** |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` | **any host** |
-| `postgres`, `mysql`, `redis`, `rabbitmq`, `kafka`, `smtp`, `imap` | the servers named in the credential |
+| `postgres`, `mysql`, `redis`, `rabbitmq`, `smtp`, `imap` | the server named in the credential |
+| `kafka` | **every broker the cluster names**, not only the ones in the credential |
 | any other service | that service's fixed hosts, listed in [Credential types](/reference/credential-types/) |
+
+A Kafka cluster tells its clients which brokers to connect to, and each of them gets the
+login. Fill in **Allowed hosts** with your brokers' names, such as `*.kafka.example.com`.
+Every broker still has to pass the server's rules for private networks.
 
 Add the host yourself for an Azure OpenAI custom endpoint, a dedicated Hugging Face
 Inference Endpoint, another **Host** for `googlePalmApi`, or a gateway that only a node's
