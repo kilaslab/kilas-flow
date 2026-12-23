@@ -16,9 +16,9 @@
 	"overview_failures_none": "Tidak ada eksekusi yang gagal dalam {hours} jam terakhir.",
 	"overview_failures_view_all": "Lihat semua eksekusi yang gagal",
 	"overview_failure_started": "Dimulai {at}",
-	"overview_failure_deleted_workflow": "Alur kerja terhapus {id}",
+	"overview_failure_deleted_workflow": "Otomasi terhapus {id}",
 	"overview_empty_title": "Belum ada yang bisa diringkas",
-	"overview_empty_body": "Buat alur kerja atau mulai dari contoh. Eksekusi dan kegagalannya akan dihitung di sini.",
-	"overview_empty_action": "Buka alur kerja",
+	"overview_empty_body": "Buat otomasi atau mulai dari contoh. Eksekusi dan kegagalannya akan dihitung di sini.",
+	"overview_empty_action": "Buka otomasi",
 	"overview_error": "Respons ringkasan tidak terduga"
 }

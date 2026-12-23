@@ -52,8 +52,8 @@ turned test mode on, because people also use Execute to do real work once.
   `POST /api/v1/workflows/{id}/run-draft`.
 - **Embedded editor:** mint the session with `testRuns: true` and every run it
   queues is a test run: Execute, Execute step, Chat and a retry of a real run.
-  The flask button shows test mode on and cannot be turned off. The server holds
-  the session to it, so a changed frame cannot get around it. Runs that triggers
+  The toolbar says "Test run" and has no switch for it. The server holds the
+  session to it, so a changed frame cannot get around it. Runs that triggers
   start are not affected: an active workflow does its real work.
 - **Host SDK:** `runWorkflow(id, input, { test: true })` or
   `runWorkflowDraft(id, document, { test: true })`.

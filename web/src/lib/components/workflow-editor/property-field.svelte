@@ -100,6 +100,7 @@ import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressio
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
+import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let {
@@ -393,7 +394,20 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// fetched — and discarded — when the mode changes, not only when the
 	// property does.
 	const activeLoader = $derived(locatorMode?.loadOptions ?? property.loadOptions);
-	const selectableOptions = $derived(activeLoader ? loadState.options : (property.options ?? []));
+	const declaredOptions = $derived(offeredOptions(property.options ?? [], shownWith ?? siblings));
+	const selectableOptions = $derived(activeLoader ? loadState.options : declaredOptions);
+	/** The choices last offered, to tell the resource being changed from the panel opening. */
+	let offered: { owner: string; key: string } | null = null;
+
+	$effect(() => {
+		const owner = ownerKey;
+		const key = declaredOptions.map((option) => option.value).join('\n');
+		const moved = offered !== null && offered.owner === owner && offered.key !== key;
+		offered = { owner, key };
+		if (!moved || property.kind !== 'options' || untrack(() => activeLoader)) return;
+		const next = untrack(() => choiceAfterMove(value, declaredOptions));
+		if (next !== undefined) untrack(() => onChange(next));
+	});
 
 	/**
 	 * What a loader's answer depends on: the parameters it declared, and the
@@ -788,7 +802,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		// A stored value the list does not hold is a choice of its own, shown
 		// first, so a saved node, a pending loader or a failed one never reads
 		// as the first option and a silent change.
-		...(stringValue !== '' && !selectableOptions.some((option) => option.value === stringValue) ? [{ value: stringValue, label: stringValue }] : []),
+		// With nothing stored, that choice says there is one to make.
+		...(!selectableOptions.some((option) => option.value === stringValue)
+			? [{ value: stringValue, label: stringValue === '' ? m.properties_choose() : (property.options?.find((option) => option.value === stringValue)?.label ?? stringValue) }]
+			: []),
 		...selectableOptions.map((option) => ({ value: option.value, label: option.label }))
 	]);
 	const addChoices = $derived<OptionSelectOption[]>([

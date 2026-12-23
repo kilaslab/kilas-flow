@@ -68,6 +68,8 @@
 		rowInputKind,
 		sortable,
 		typedCell,
+		columnTitle,
+		shortCellText,
 		uniqueAllowed,
 		displayType,
 		gridColumns,
@@ -184,6 +186,13 @@
 	// The header's inline rename has one field, and its refusal is tied to it.
 	let renameError = $state<string | null>(null);
 	const headers = $derived<GridColumn[]>(gridColumns(detail?.columns ?? []));
+	// A table whose columns this reader cannot change is read, not built: its
+	// headers are titles, and what only the builder needs (types, the count of
+	// columns, a whole identifier) stays out of the cells.
+	const reading = $derived(!canManageColumns);
+	const emptyText = $derived(reading ? '—' : m.datastores_null());
+	const titleOf = (column: { name: string }) => (reading ? columnTitle(column) : column.name);
+	const textOf = (value: unknown, column: GridColumn) => (reading ? shortCellText(value, column) : cellText(value, column));
 	const userColumns = $derived<DatastoreColumnResource[]>(
 		(detail?.columns ?? []).filter((column) => !isSystemColumn(column.name))
 	);
@@ -395,8 +404,9 @@
 		// A json cell edits as its JSON (never "[object Object]"); every other
 		// cell edits as stored, so a datetime keeps its ISO instant rather than
 		// the localized, yearless text the grid shows, which would not parse back.
+		// A yes or no edits as the word it shows; coerceValue reads either.
 		cellDraft =
-			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : String(current);
+			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : typeof current === 'boolean' ? textOf(current, column) : String(current);
 		cellError = null;
 	}
 
@@ -416,12 +426,10 @@
 		}
 		const declaration = userColumns.find((candidate) => candidate.name === column.name);
 		let next: unknown = cellDraft;
-		if (declaration && declaration.type === 'boolean') {
-			next = cellDraft.trim().toLowerCase() === 'true';
-		} else if (declaration) {
+		if (declaration) {
 			if (cellDraft.trim() === '') next = null;
 			else {
-				const coerced = coerceValue(declaration.type, declaration.name, cellDraft, declaration.options ?? []);
+				const coerced = coerceValue(declaration.type, titleOf(declaration), cellDraft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
 					return;
@@ -526,7 +534,7 @@
 				values[column.name] = boolDraft[column.name] ?? false;
 				continue;
 			}
-		const coerced = coerceValue(column.type, column.name, draft[column.name] ?? '', column.options ?? []);
+		const coerced = coerceValue(column.type, titleOf(column), draft[column.name] ?? '', column.options ?? []);
 		// An empty string means "leave it Null" rather than "store a
 		// wrongly-typed zero": the grid shows Null for missing cells.
 		if ((draft[column.name] ?? '').trim() === '') continue;
@@ -810,9 +818,11 @@
 	<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
 		<PageHeader title={detail.name}>
 			{#snippet description()}
-				<p class="text-xs text-muted-foreground">
-					{m.datastores_columns_summary({ count: userColumns.length })}
-				</p>
+				{#if !reading}
+					<p class="text-xs text-muted-foreground">
+						{m.datastores_columns_summary({ count: userColumns.length })}
+					</p>
+				{/if}
 			{/snippet}
 		</PageHeader>
 		<div class="flex flex-wrap gap-2">
@@ -880,7 +890,7 @@
 				class="max-w-64 text-xs"
 				oninput={(event) => (search = event.currentTarget.value)}
 			/>
-			<GridFilterBar columns={headers} active={appliedConditions.length} onApply={applyFilter} />
+			<GridFilterBar columns={headers} {titleOf} active={appliedConditions.length} onApply={applyFilter} />
 			<p class="text-xs tabular-nums text-muted-foreground" role="status">
 				{total === null
 					? m.datastores_rows_on_page({ count: rows.items.length })
@@ -926,16 +936,16 @@
 												type="button"
 												class="rounded font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-1"
 												aria-label={sortColumn === column.name && sortDirection === 'asc'
-													? m.datastores_sort_by_descending({ column: column.name })
-													: m.datastores_sort_by_ascending({ column: column.name })}
-												title={m.datastores_sort_by({ column: column.name })}
+													? m.datastores_sort_by_descending({ column: titleOf(column) })
+													: m.datastores_sort_by_ascending({ column: titleOf(column) })}
+												title={m.datastores_sort_by({ column: titleOf(column) })}
 												onclick={() => toggleSort(column.name)}
 											>
-												{column.name}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
+												{titleOf(column)}{sortColumn === column.name ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ''}
 											</button>
 										{:else}
 											<!-- The engine sorts neither a file nor a json column, and a refused sort fails the whole query. -->
-											<span class="font-medium">{column.name}</span>
+											<span class="font-medium">{titleOf(column)}</span>
 										{/if}
 										{#if renaming === column.name}
 											<Input
@@ -957,7 +967,7 @@
 												}}
 											/>
 										{:else}
-											{#if !column.system}
+											{#if !column.system && !reading}
 												<span class="font-normal text-muted-foreground">· {displayType(column.type)}</span>
 												{#each columnBadges(column) as badge (badge)}
 													<span class="rounded border border-border px-1 text-2xs font-normal text-muted-foreground" title={badge === 'required' ? m.datastores_required_title() : m.datastores_unique_title()}>{badge === 'required' ? m.datastores_required_badge() : m.datastores_unique_badge()}</span>
@@ -1033,7 +1043,7 @@
 										{#if editing}
 											<Input
 												value={cellDraft}
-												aria-label={m.datastores_edit_cell_aria({ column: column.name, row: rowID })}
+												aria-label={m.datastores_edit_cell_aria({ column: titleOf(column), row: rowID })}
 												class="h-6 text-xs"
 												disabled={savingCell}
 												oninput={(event) => (cellDraft = event.currentTarget.value)}
@@ -1058,7 +1068,7 @@
 														<span class="shrink-0 text-muted-foreground">{formatFileSize(file.size)}</span>
 													</button>
 												{:else if empty}
-													<span class="text-muted-foreground">{m.datastores_null()}</span>
+													<span class="text-muted-foreground">{emptyText}</span>
 												{:else}
 													<span class="truncate" title={cellText(row[column.name], column)}>{cellText(row[column.name], column)}</span>
 												{/if}
@@ -1075,19 +1085,19 @@
 											</span>
 										{:else if isNullCell(row, column)}
 											{#if canWriteRows}
-												<button type="button" title={column.system ? m.datastores_cell_readonly_title() : m.datastores_cell_empty_title()} aria-label={cellButtonLabel({ column: column.name, system: column.system, rowID, text: cellText(row[column.name], column), empty: isNullCell(row, column) })} class="text-muted-foreground {column.system ? '' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
-													<span>{m.datastores_null()}</span>
+												<button type="button" title={column.system ? m.datastores_cell_readonly_title() : m.datastores_cell_empty_title()} aria-label={cellButtonLabel({ column: titleOf(column), system: column.system, rowID, text: textOf(row[column.name], column), empty: isNullCell(row, column) })} class="text-muted-foreground {column.system ? '' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
+													<span>{emptyText}</span>
 												</button>
 											{:else}
-												<span class="text-muted-foreground">{m.datastores_null()}</span>
+												<span class="text-muted-foreground">{emptyText}</span>
 											{/if}
 										{:else}
 											{#if canWriteRows}
-												<button type="button" title={column.system ? cellHover(row[column.name], column) : m.datastores_cell_value_title({ value: cellHover(row[column.name], column) })} aria-label={cellButtonLabel({ column: column.name, system: column.system, rowID, text: cellText(row[column.name], column), empty: isNullCell(row, column) })} class="max-w-full truncate {column.system ? 'cursor-default' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
-													{cellText(row[column.name], column)}
+												<button type="button" title={column.system ? cellHover(row[column.name], column) : m.datastores_cell_value_title({ value: cellHover(row[column.name], column) })} aria-label={cellButtonLabel({ column: titleOf(column), system: column.system, rowID, text: textOf(row[column.name], column), empty: isNullCell(row, column) })} class="max-w-full truncate {column.system ? 'cursor-default' : 'hover:underline'}" onclick={() => startCellEdit(rowID, column, row[column.name])} disabled={locked}>
+													{textOf(row[column.name], column)}
 												</button>
 											{:else}
-												<span title={cellHover(row[column.name], column)}>{cellText(row[column.name], column)}</span>
+												<span title={cellHover(row[column.name], column)}>{textOf(row[column.name], column)}</span>
 											{/if}
 										{/if}
 									</Table.Cell>
@@ -1124,13 +1134,13 @@
 				{@const kind = rowInputKind(column.type)}
 				<div class="grid gap-2">
 					<label for={kind === 'boolean' ? undefined : `row-field-${column.name}`} class="text-sm font-medium">
-						{column.name}{column.required ? ' *' : ''}
-						<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>
+						{titleOf(column)}{column.required ? ' *' : ''}
+						{#if !reading}<span class="ml-1 font-normal text-muted-foreground">· {displayType(column.type)}</span>{/if}
 					</label>
 					{#if kind === 'boolean'}
 						<div class="flex items-center gap-2">
 							<SyncedCheckbox
-								label={column.name}
+								label={titleOf(column)}
 								checked={boolDraft[column.name] ?? false}
 								onToggle={(next) => (boolDraft = { ...boolDraft, [column.name]: next })}
 							/>

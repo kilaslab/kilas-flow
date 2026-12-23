@@ -112,7 +112,7 @@ func vectorStoreQdrantNode() node.Definition {
 			},
 			useRerankerProperty("Limit"),
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
-			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString},
+			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{

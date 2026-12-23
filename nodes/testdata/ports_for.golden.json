@@ -990,6 +990,29 @@
       ]
     },
     {
+      "name": "offered mode ",
+      "nodeType": "kilasflow.vectorStore",
+      "parameters": {
+        "mode": ""
+      },
+      "inputs": [
+        {
+          "name": "embedding",
+          "kind": "ai_embedding"
+        },
+        {
+          "name": "document",
+          "kind": "ai_document"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
       "name": "no parameters",
       "nodeType": "kilasflow.vectorStorePGVector",
       "parameters": null,
@@ -4973,25 +4996,6 @@
       ]
     },
     {
-      "name": "offered operation generate",
-      "nodeType": "kilasflow.openAi",
-      "parameters": {
-        "operation": "generate"
-      },
-      "inputs": [
-        {
-          "name": "main",
-          "kind": "main"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "main",
-          "kind": "main"
-        }
-      ]
-    },
-    {
       "name": "offered operation transcribe",
       "nodeType": "kilasflow.openAi",
       "parameters": {
@@ -5015,6 +5019,25 @@
       "nodeType": "kilasflow.openAi",
       "parameters": {
         "operation": "translate"
+      },
+      "inputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "main",
+          "kind": "main"
+        }
+      ]
+    },
+    {
+      "name": "offered operation generate",
+      "nodeType": "kilasflow.openAi",
+      "parameters": {
+        "operation": "generate"
       },
       "inputs": [
         {

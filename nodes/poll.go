@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -29,54 +30,84 @@ func PollHandlers(policy safehttp.Policy) map[string]poller.Handler {
 // triggers into the leased cursor rows an activation stores.
 func ExtractPolls(document workflow.Document) []repository.PollTrigger {
 	triggers := make([]repository.PollTrigger, 0, 1)
-	for _, node := range document.Nodes {
-		if node.Disabled {
+	for _, step := range document.Nodes {
+		if step.Disabled {
 			continue
 		}
-		switch node.Type {
+		switch step.Type {
 		case GmailTriggerNodeType, GoogleDriveTriggerNodeType, GoogleSheetsTriggerNodeType,
 			GoogleCalendarTriggerNodeType, EmailReadImapNodeType, RssFeedReadTriggerNodeType:
 		default:
 			continue
 		}
 		triggers = append(triggers, repository.PollTrigger{
-			NodeID: node.ID, NodeType: node.Type, Interval: PollInterval(node.Parameters),
+			NodeID: step.ID, NodeType: step.Type, Interval: PollInterval(step.Parameters),
 		})
 	}
 	return triggers
 }
 
-// PollInterval reads n8n's pollTimes collection. Missing or unrecognised
-// values default to one minute so a trigger still ticks.
+// pollTimesProperty is when a polling trigger looks: n8n's pollTimes, whose
+// rows are here the three ways PollInterval tells apart.
+func pollTimesProperty() node.PropertyDefinition {
+	every := []node.VisibilityCondition{{Key: "mode", Equals: "everyX"}}
+	return node.PropertyDefinition{
+		Key: "pollTimes", Label: "Check for New Items", Kind: node.PropertyFixedCollection,
+		Description: "How often to look. With several, the most frequent one counts.",
+		TypeOptions: &node.TypeOptions{MultipleValues: true},
+		Default:     map[string]any{"item": []any{map[string]any{"mode": "everyMinute"}}},
+		Groups: []node.PropertyGroup{{Key: "item", Label: "Interval", Fields: []node.PropertyDefinition{
+			{
+				Key: "mode", Label: "How Often", Kind: node.PropertyOptions, Default: "everyMinute",
+				Options: []node.PropertyOption{
+					{Label: "Every minute", Value: "everyMinute"},
+					{Label: "Every hour", Value: "everyHour"},
+					{Label: "At an interval", Value: "everyX"},
+				},
+			},
+			{Key: "value", Label: "Every", Kind: node.PropertyNumber, Default: float64(5), VisibleWhen: every},
+			{
+				Key: "unit", Label: "Unit", Kind: node.PropertyOptions, Default: "minutes",
+				Options:     []node.PropertyOption{{Label: "Minutes", Value: "minutes"}, {Label: "Hours", Value: "hours"}},
+				VisibleWhen: every,
+			},
+		}}},
+	}
+}
+
+// PollInterval reads n8n's pollTimes collection: the most frequent of its
+// rows. Missing or unrecognised values default to one minute so a trigger
+// still ticks.
 func PollInterval(parameters map[string]any) time.Duration {
 	raw, _ := parameters["pollTimes"].(map[string]any)
 	items, _ := raw["item"].([]any)
-	if len(items) == 0 {
+	interval := time.Duration(0)
+	for _, item := range items {
+		row, _ := item.(map[string]any)
+		if every := pollRowInterval(row); interval == 0 || every < interval {
+			interval = every
+		}
+	}
+	if interval == 0 {
 		return time.Minute
 	}
-	first, _ := items[0].(map[string]any)
-	switch strings.ToLower(strings.TrimSpace(textValue(first["mode"], ""))) {
+	return interval
+}
+
+func pollRowInterval(row map[string]any) time.Duration {
+	switch strings.ToLower(strings.TrimSpace(textValue(row["mode"], ""))) {
 	case "everyhour":
 		return time.Hour
 	case "everyx", "everyxminutes":
-		value := int(numberValue(first["value"]))
-		if value <= 0 {
-			value = 1
-		}
-		unit := strings.ToLower(strings.TrimSpace(textValue(first["unit"], "minutes")))
-		switch unit {
+		value := max(int(numberValue(row["value"])), 1)
+		switch strings.ToLower(strings.TrimSpace(textValue(row["unit"], "minutes"))) {
 		case "hours", "hour":
 			return time.Duration(value) * time.Hour
 		case "seconds", "second":
-			if value < 15 {
-				value = 15
-			}
-			return time.Duration(value) * time.Second
+			return time.Duration(max(value, 15)) * time.Second
 		default:
 			return time.Duration(value) * time.Minute
 		}
-	case "everyweekday", "everyday", "everymonth", "cron":
-		return time.Minute
 	default:
 		return time.Minute
 	}
