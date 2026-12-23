@@ -390,7 +390,7 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		// was told to be fast, and may be lost with it.
 		"order": chain("Order", endpointNode("/orders", "POST", ""), callStub("first", stub, "order-first", fromHook, 200),
 			callStub("last", stub, "order-last", fromHook, 0), set("answer", object{"key": expr("$('hook').first().json.body.key")})),
-		"fast":  chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.fastRows, object{"key": expr("$json.body.key")})),
+		"fast":  chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.fastRows, object{"key": expr(runAndKey("$json.body.key"))})),
 		"clock": chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
 	} {
 		if err := saveWorkflow(ctx, tenant, name, body, name != "manual"); err != nil {
@@ -487,7 +487,7 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 				ledger.refusals[name+" no answer"]++
 			case err != nil:
 				ledger.refusals[fmt.Sprintf("%s %d", name, reply.Status)]++
-			case text(reply.JSON(), "key") != key:
+			case !strings.HasSuffix("~"+text(reply.JSON(), "key"), "~"+key):
 				ledger.mixedUp = append(ledger.mixedUp, fmt.Sprintf("%s was answered %s", key, reply.text()))
 			default:
 				ledger.accepted[name] = append(ledger.accepted[name], key)
@@ -661,14 +661,14 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		err = fmt.Errorf("%d were not: %s", len(ledger.mixedUp), strings.Join(ledger.mixedUp[:min(5, len(ledger.mixedUp))], ", "))
 	}
 	report.check("every endpoint request is answered with its own answer", err)
-	report.check("a fast endpoint wrote what it answered, and nothing twice", ledger.checkFast(ctx))
+	report.check("a fast endpoint wrote what it answered, and nothing twice by itself", ledger.checkFast(ctx, tables))
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
 }
 
 // written counts the rows of a data table by the key in them.
-func (ledger *ledger) written(ctx context.Context, datastore, prefix string) (map[string]int, error) {
+func (ledger *ledger) written(ctx context.Context, datastore, contains string) (map[string]int, error) {
 	reply, err := ledger.bench.tenant.Client.send(ctx, http.MethodGet, "/api/v1/datastores/"+datastore+"/rows/export", nil)
 	if err != nil {
 		return nil, err
@@ -679,7 +679,7 @@ func (ledger *ledger) written(ctx context.Context, datastore, prefix string) (ma
 	written := map[string]int{}
 	for line := range strings.Lines(string(reply.Body)) {
 		for _, cell := range strings.Split(strings.TrimSpace(line), ",") {
-			if strings.HasPrefix(cell, prefix) {
+			if strings.Contains(cell, contains) {
 				written[cell]++
 			}
 		}
@@ -689,21 +689,31 @@ func (ledger *ledger) written(ctx context.Context, datastore, prefix string) (ma
 
 // checkFast holds the fast endpoint to what it does promise: an answer means
 // the write is there, and no request writes twice, because nothing runs it
-// again.
-func (ledger *ledger) checkFast(ctx context.Context) error {
-	written, err := ledger.written(ctx, ledger.bench.fastRows, "fast-")
+// again. An API process with workers beside it queues the request instead, and
+// then a run that was taken over may repeat its write, as any does.
+func (ledger *ledger) checkFast(ctx context.Context, tables Tables) error {
+	rows, err := ledger.written(ctx, ledger.bench.fastRows, "~fast-")
 	if err != nil {
 		return err
 	}
 	var wrong []string
+	written, runs := map[string]int{}, map[string]int{}
+	for cell, count := range rows {
+		execution, key, _ := strings.Cut(cell, "~")
+		written[key] += count
+		runs[key]++
+		if taken := tables["executions"][execution]["reclaim_count"]; count > 1 && (taken == "" || taken == "0") {
+			wrong = append(wrong, fmt.Sprintf("%s was written %d times by a run nobody took over", key, count))
+		}
+	}
 	for _, key := range ledger.accepted["fast"] {
 		if written[key] == 0 {
 			wrong = append(wrong, key+" was answered and is not there")
 		}
 	}
-	for key, count := range written {
+	for key, count := range runs {
 		if count > 1 {
-			wrong = append(wrong, fmt.Sprintf("%s was written %d times", key, count))
+			wrong = append(wrong, fmt.Sprintf("%s started %d runs", key, count))
 		}
 	}
 	if len(ledger.accepted["fast"]) == 0 {

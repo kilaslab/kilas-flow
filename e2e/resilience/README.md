@@ -58,7 +58,7 @@ started one run, and a step may have happened twice only in a run whose worker
 died and another one took over, which is the documented promise. API endpoints
 are called without a retry: an answer has to be the caller's own and true, what
 an endpoint began in another system it has to finish, and one that was told to
-be fast may lose a request with its server but never write one twice.
+be fast may lose a request with its server but never run one twice.
 
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
