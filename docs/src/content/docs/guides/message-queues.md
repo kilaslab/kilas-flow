@@ -1,10 +1,11 @@
 ---
 title: Message queues
-description: Start a workflow for each message in a RabbitMQ queue.
+description: Start a workflow for each message in a RabbitMQ queue or a Kafka topic.
 ---
 
-A workflow can start for each message in a [RabbitMQ](#rabbitmq) queue. The trigger keeps a connection open
-while the workflow is active, so a run starts as soon as a message arrives.
+A workflow can start for each message in a [RabbitMQ](#rabbitmq) queue or a [Kafka](#kafka) topic. The
+trigger keeps a connection open while the workflow is active, so a run starts as soon as a message arrives.
+A run by hand does not read messages. It starts with the input you give it.
 
 ## RabbitMQ
 
@@ -33,7 +34,7 @@ Each message starts one run with this item, and the next node reads the order as
 | **Messages Ahead** | How many messages RabbitMQ sends before the first is stored: 1 to 100, 10 by default. It does not limit [how many runs go at once](/operate/tenants/#tenant-settings). |
 
 Content that is not UTF-8 text comes as base64, with `contentIsBase64: true`. The trigger reads classic and
-quorum queues, not streams. A run by hand does not read the queue. It starts with the input you give it.
+quorum queues, not streams.
 
 :::caution[A quorum queue can delete a message]
 RabbitMQ 4 deletes a message that was given back more than 20 times. The trigger gives back a message it
@@ -41,6 +42,69 @@ can't store, for instance one that is too large. Give the queue a [dead-letter
 exchange](https://www.rabbitmq.com/docs/dlx) to keep such messages. In a classic queue the message stays
 first, and the ones behind it wait.
 :::
+
+## Kafka
+
+1. Add a **Kafka** credential with one or more brokers as `host:port`, separated by commas. SSL is on by
+   default. If the cluster asks for a login, turn on **Authentication** and choose SCRAM or Plain. Press
+   **Test**.
+2. Add a **Kafka Trigger** with the name of the topic and a **Group ID** that nothing else uses. The topic
+   has to exist.
+3. Under *Options*, turn on **JSON Parse Message** if the messages are JSON.
+4. Activate the workflow. It reads the topic within about five seconds.
+
+KilasFlow has to reach every address in the cluster's `advertised.listeners`, not only the ones in the
+credential. An address such as `kafka:9092` often works only inside the cluster's network.
+
+:::caution[Plain needs SSL]
+With Plain and without SSL, anyone on the network can read the password. SCRAM never sends it.
+:::
+
+Each message starts one run with this item, and the next node reads the order as
+`{{ $json.message.order }}`:
+
+```json
+{
+  "message": { "order": 42 },
+  "topic": "orders",
+  "key": "customer-7",
+  "partition": 2,
+  "offset": 1841,
+  "timestamp": "2026-12-24T07:08:09.120Z"
+}
+```
+
+| Option | What it does |
+| --- | --- |
+| **Read From Beginning** | A new group starts at the oldest message. Off by default, which starts it at the next one. |
+| **JSON Parse Message** | `message` is the parsed JSON. With the option off, and for a message that is not JSON, it is text. |
+| **Only Message** | The item is the message alone. A message that is not a JSON object goes under `message`. |
+| **Return Headers** | Adds `headers`. A header sent more than once is a list. |
+
+A message without a value has `message: null`. Bytes that are not UTF-8 text come as base64, with
+`messageIsBase64: true` or `keyIsBase64: true`, and `headersInBase64` names such headers. Schema registries
+and topic patterns are not supported.
+
+### The consumer group
+
+- **Members of a group share the messages.** If two workflows must both get every message, give each its own
+  Group ID.
+- **A group that another program used** goes on where that program stopped. Stop the program first.
+- **A workflow you switch off** goes on where it was when you activate it again. Kafka forgets the place of
+  an unused group after seven days by default. With *Read From Beginning* off, the messages in between are
+  then skipped.
+
+### Skip a message
+
+The trigger stops at a message it can't read, and the topic's other partitions wait too. This is a message
+over the size limit, a batch that needs too much memory, or a compressed message from before Kafka 0.11. The
+server log names the partition and, in most cases, the offset to go on from. Deactivate the workflow, move
+the group there, and activate the workflow again:
+
+```sh
+kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workflow \
+  --topic orders:2 --reset-offsets --to-offset 1842 --execute
+```
 
 ## When a message counts as read
 
@@ -51,10 +115,11 @@ workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend).
 A message can arrive **more than once**, for instance after a lost connection. For 24 hours KilasFlow
 recognises a repeat and does not run it again. Two cases are not covered:
 
-- **Messages without a message ID** run again. Let the publisher set a different ID on each.
+- **RabbitMQ messages without a message ID** run again. Let the publisher set a different ID on each.
 - **Deactivating the workflow** forgets what was seen.
 
-Runs are queued in the order of the messages. They run side by side, so a later one can finish first.
+Runs are queued in the order of the queue, or of the partition. They run side by side, so a later one can
+finish first.
 
 ## When it does not start
 
@@ -64,13 +129,14 @@ and the node.
 | Problem | What the trigger does |
 | --- | --- |
 | The broker is away, or the connection is lost | Tries again after a second, then less and less often, down to once a minute |
-| A refused login, a missing queue, an untrusted certificate, a forbidden host | Tries again after a minute, then down to every half hour. It tries a changed credential or workflow at once. |
-| A message over [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes), 1 MiB by default | Leaves it with the broker, and the ones behind it wait. Take it out or raise the limit. |
+| A refused login, a missing queue or topic, an untrusted certificate, a forbidden host | Tries again after a minute, then down to every half hour. It tries a changed credential or workflow at once. |
+| A message over [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes), 1 MiB by default | Leaves it with the broker, and the ones behind it wait. Raise the limit, take it out of the queue, or [skip it](#skip-a-message) in Kafka. |
 | The workspace's [queue of runs](/operate/configuration-reference/#executionmax_queued_per_tenant) is full | Waits, and leaves the messages with the broker |
 
-- **After you create a missing queue**, deactivate and activate the workflow to connect at once.
+- **After you create a missing queue or topic**, deactivate and activate the workflow to connect at once.
 - **A broker on a private network** needs
-  [`outbound.allowed_private_endpoints`](/concepts/safety-boundaries/#which-setting-to-use).
+  [`outbound.allowed_private_endpoints`](/concepts/safety-boundaries/#which-setting-to-use). For Kafka, list
+  every advertised address.
 
 ## Several servers and limits
 
@@ -83,6 +149,5 @@ it, another one takes over within about five seconds. If it dies, that takes abo
 | Active triggers in one process | 1,000 | `execution.max_consumers` |
 | Messages in memory, not stored yet | 256 MiB in one process, a quarter of it for one workspace | fixed |
 
-The newest triggers past a limit wait for a free place, and the log says so. To take the node away from
-tenants, use [`nodes.deny`](/operate/configuration-reference/#nodesdeny). That also stops triggers that are
-already active.
+Triggers past a limit wait for a free place, and the log says so. To take these nodes away from tenants, use
+[`nodes.deny`](/operate/configuration-reference/#nodesdeny). That also stops triggers that are already active.
