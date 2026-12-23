@@ -278,9 +278,12 @@ document, and CI fails when the table and the code disagree. In outline:
 - **A datastore session** may read and write the rows of its own datastore under
   `datastore:read` and `datastore:write`, and nothing else. See
   [Datastore sessions](/guides/embed-sessions/#datastore-sessions).
-- **No session** may list workflows, create, import, duplicate or delete one,
-  manage credentials, schedules or variables, mint a session or a key, call the
-  operator surface, or answer an approval.
+- **A workspace session** may list, read, create and duplicate the workflows of one
+  folder, and nothing else. See [Workspace
+  sessions](/guides/embed-sessions/#workspace-sessions).
+- **No session** may import or delete a workflow, manage credentials, schedules or
+  variables, call the workspace's tools, mint a session or a key, call the operator
+  surface, or answer an approval.
 - **Anything else** is refused.
 
 Executions, and datastores by id, are the places the middleware does not settle
@@ -342,6 +345,9 @@ revision uses, plus whatever the host declared in the mint body's `allow` set,
 and nothing else. The host's ids are checked against its tenant at mint, and
 `"tenant"` opens a whole kind only for a tenant-wide key; see [the embedding
 guide](/guides/embedding/#what-the-editor-may-reference-confinement-and-allow).
+The error workflow a document names is held to the same confinement. Two nodes are
+refused whatever the grant: the KilasFlow node, which reaches every workflow of the
+workspace, and the Coding Agent.
 
 That check on credential **ids** is not enough on its own. A guest holding
 `workflow:write` may edit where a request goes (an HTTP node's URL, a chat model
@@ -398,24 +404,29 @@ and embed sessions supply real tenant identifiers.
 id, a name, timestamps and the tenant's settings, and `users` and `api_keys`
 reference it with an `ON DELETE RESTRICT` foreign key so an identity cannot
 outlive its tenant. The settings are changed live by the operator with
-`PATCH /api/v1/tenants/{id}`; today they hold four sections: `rateLimit`, a
+`PATCH /api/v1/tenants/{id}`. They hold five sections: `rateLimit`, a
 tenant's own per-minute allowances; `nodes`, the built-in node types the
-tenant may or may not use; `notifications`, where its signed events go; and
-`limits`, its plan quotas. See
+tenant may or may not use; `notifications`, where its signed events go;
+`limits`, its plan quotas; and `endpoints`, whether it publishes its API
+reference. See
 [Tenant settings](/operate/tenants/#tenant-settings).
 
-**Quotas cover active workflows and concurrent executions, nothing else yet.**
+**Quotas cover workflows, runs, data tables and agent memory.**
 `limits.maxActiveWorkflows` refuses an activation past it with
 `active_workflow_limit_reached`, and `limits.maxConcurrentExecutions` keeps a
 tenant's runs past it queued, so one tenant at its quota cannot occupy the
 shared worker pool (`execution.max_concurrent` per process) and starve the
 rest. Both are enforced in the database transaction that would exceed them, so
-they hold across every worker process. There is no per-tenant quota on
-datastores or their rows (`datastore.*` limits are deployment-wide), and no
-per-tenant metrics; webhook, run and event throughput is the separate
-`rateLimit` section. Below its quota a tenant's runs are still claimed oldest
-first across all tenants: the quota bounds a tenant's share, it does not
-divide the pool evenly between tenants.
+they hold across every worker process. `limits.maxDatastores` and
+`limits.maxRowsPerDatastore` replace the deployment's `datastore.*` bounds for one
+tenant. Webhook, run and event throughput is the separate `rateLimit` section.
+
+**Workers are shared out by tenant.** A free worker takes the oldest queued run of
+the tenant with the fewest runs in progress, so one tenant's burst does not hold
+every worker while others wait. A quota still helps when a few long runs would fill
+the pool. [Metrics](/operate/metrics/#the-tenant-label) can show each tenant's queue
+and its runs in progress, and each finished run is
+[metered](/reference/api/usage/) for its tenant.
 
 **A tenant's stored agent conversations are bounded.** Simple Memory keeps
 conversations in the shared database, keyed by session ids that arrive from
