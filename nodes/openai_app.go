@@ -666,7 +666,7 @@ func (executor *AppModelExecutor) Execute(ctx context.Context, ir workflow.IRNod
 		}
 		switch resource + "/" + operation {
 		case appResourceText + "/" + appOperationMessage:
-			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, tools, item)
+			produced, err := executor.message(ctx, ir, request, calls, bound, parameters, bindToolsToItem(tools, item, index), item)
 			if err != nil {
 				return nil, err
 			}
@@ -851,7 +851,7 @@ func (executor *AppModelExecutor) message(ctx context.Context, ir workflow.IRNod
 		messages = append(messages, ai.Message{Role: role, Content: row.Content})
 	}
 	if len(tools) > 0 {
-		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, bindToolsToItem(tools, item), jsonOutput)
+		return executor.messageWithTools(ctx, ir, request, calls, bound, parameters, messages, tools, jsonOutput)
 	}
 	modelRequest := ai.ModelRequest{
 		Model: bound.name, Messages: messages,

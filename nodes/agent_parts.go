@@ -104,7 +104,7 @@ func (executor *AgentExecutor) agentRequest(ir workflow.IRNode, parts *agentPart
 		ModelName:        model.name,
 		SystemPrompt:     systemPrompt,
 		Input:            textValue(parameters["prompt"], ""),
-		Tools:            bindToolsToItem(parts.tools, item),
+		Tools:            bindToolsToItem(parts.tools, item, index),
 		MaxIterations:    int(numberValue(parameters["maxIterations"])),
 		MaxTokens:        model.maxTokens,
 		MaxRetries:       model.maxRetries,

@@ -212,15 +212,16 @@ func TestASelectorWorksWhereverAModelDoes(t *testing.T) {
 	})
 	t.Run("agent tool", func(t *testing.T) {
 		t.Parallel()
-		boss := openaitest.New(t, openaitest.Calls(delegate("librarian", "Sales")), openaitest.Text("Done."))
-		helpers := openaitest.New(t, openaitest.Text("12"))
-		graph := bossGraph(boss, nil).customers("paid").specialist("agent", "librarian", helpers, nil)
+		boss := openaitest.New(t, openaitest.Calls(delegate("librarian", "Sales")), openaitest.Text("Done."), openaitest.Calls(delegate("librarian", "Sales")), openaitest.Text("Done."))
+		helpers := openaitest.New(t, openaitest.Text("12"), openaitest.Text("12"))
+		graph := bossGraph(boss, nil).customers("paid", "trial").specialist("agent", "librarian", helpers, nil)
 		// Its own model gives way to a selector.
 		graph.document.Nodes = graph.document.Nodes[:len(graph.document.Nodes)-1]
 		graph.document.Connections = graph.document.Connections[:len(graph.document.Connections)-1]
-		run := graph.selector("librarian", "model", selectorParameters(whenPlanIs("1", "free"), whenPlanIs("2", "paid")), helpers, "small", "large").run(t)
+		run := graph.selector("librarian", "model", selectorParameters(whenPlanIs("2", "paid"),
+			map[string]any{"modelIndex": map[string]any{"mode": "expression", "value": "{{ $itemIndex }}"}}), helpers, "small", "large").run(t)
 		run.output(t)
-		if asked := modelsAsked(helpers); !slices.Equal(asked, []string{"large"}) {
+		if asked := modelsAsked(helpers); !slices.Equal(asked, []string{"large", "small"}) {
 			t.Errorf("asked %v", asked)
 		}
 	})

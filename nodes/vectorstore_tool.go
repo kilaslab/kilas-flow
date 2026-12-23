@@ -212,9 +212,10 @@ type vectorStoreAnswerTool struct {
 	retriever                    ai.Tool
 	model                        resolvedModel
 	request                      engine.Request
-	// item is the agent's input item (bindToolsToItem), which a Model
-	// Selector's rules read.
-	item workflow.Item
+	// item is the agent's input item and itemIndex its place
+	// (bindToolsToItem), which a Model Selector's rules read.
+	item      workflow.Item
+	itemIndex int
 }
 
 func (tool *vectorStoreAnswerTool) Definition() ai.ToolDefinition {
@@ -259,7 +260,7 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 	if item.JSON == nil {
 		item.JSON = map[string]any{}
 	}
-	model, err := tool.model.forItem(expressionContext(item, workflow.NodeInput{"main": {item}}, tool.request, 0))
+	model, err := tool.model.forItem(expressionContext(item, workflow.NodeInput{"main": {item}}, tool.request, tool.itemIndex))
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
 	}
