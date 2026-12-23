@@ -2,7 +2,8 @@ import type { FrameLocator, Page } from '@playwright/test';
 
 import { addColumn, apiJson, createDatastore, insertRow } from '../fixtures/datastore';
 import { createWorkflow } from '../helpers/seed';
-import { EMBED_HOST, expect, test, type KfTheme } from './fixtures';
+import type { StubServer } from '../helpers/stub';
+import { expect, test, type KfTheme } from './fixtures';
 import { pinResponses } from './pin';
 
 // What a host's customer sees, in the second language: the editor around a
@@ -30,22 +31,14 @@ const RESTOCK = {
 	settings: {}
 };
 
-/** Frames `subject` in a host page that answers the handshake, in Indonesian. */
-async function openEmbed(page: Page, baseURL: string, theme: KfTheme, mint: Record<string, unknown>): Promise<FrameLocator> {
+/** Frames a workflow's editor or a table's grid in the host page, in Indonesian. */
+async function openEmbed(page: Page, baseURL: string, host: StubServer, theme: KfTheme, subject: { workflow: string } | { datastore: string }): Promise<FrameLocator> {
 	await pinResponses(page);
-	const session = await apiJson(baseURL, 'POST', '/embed-sessions', { ...mint, origin: EMBED_HOST }, 201);
-	const answer = { ...mint, type: 'kilasflow:embed-session', token: session.token, scopes: session.scopes, locale: 'id', branding: { theme } };
-	await page.route(`${EMBED_HOST}/`, (route) =>
-		route.fulfill({
-			contentType: 'text/html',
-			body: `<!doctype html><body style="margin:0"><iframe id="frame" style="display:block;width:100vw;height:100vh;border:0"></iframe><script>
-addEventListener('message', (event) => { if (event.data?.type === 'kilasflow:embed-ready') event.source.postMessage(${JSON.stringify(answer)}, event.origin); });
-document.getElementById('frame').src = ${JSON.stringify(new URL(session.embedUrl, baseURL).href)};
-</script>`
-		})
-	);
-	await page.goto(`${EMBED_HOST}/`);
-	const frame = page.frameLocator('#frame');
+	const mint = 'workflow' in subject ? { workflowId: subject.workflow, scopes: ['workflow:read', 'workflow:write', 'workflow:run'], testRuns: true } : { datastoreId: subject.datastore, scopes: ['datastore:read', 'datastore:write'] };
+	const session = await apiJson(baseURL, 'POST', '/embed-sessions', { ...mint, origin: host.origin }, 201);
+	const query = new URLSearchParams({ server: baseURL, ...subject, token: session.token, scopes: mint.scopes.join(','), locale: 'id', theme, testRuns: String('testRuns' in mint) });
+	await page.goto(host.url(`/host?${query}`));
+	const frame = page.frameLocator('#e2e-frame');
 	await expect(frame.locator('html')).toHaveAttribute('lang', 'id');
 	return frame;
 }
@@ -58,9 +51,9 @@ async function settle(page: Page): Promise<void> {
 	await page.mouse.move(0, 0);
 }
 
-test('an embedded editor after a failed trial, and a node opened in it', async ({ page, server, kfTheme }) => {
+test('an embedded editor after a failed trial, and a node opened in it', async ({ page, server, host, kfTheme }) => {
 	const workflow = await createWorkflow(server.baseURL, RESTOCK);
-	const frame = await openEmbed(page, server.baseURL, kfTheme, { workflowId: workflow.id, scopes: ['workflow:read', 'workflow:write', 'workflow:run'], testRuns: true });
+	const frame = await openEmbed(page, server.baseURL, host, kfTheme, { workflow: workflow.id });
 	const canvas = frame.getByTestId('workflow-canvas');
 	await expect(canvas.locator('.svelte-flow__node')).toHaveCount(5);
 	await expect(frame.getByRole('button', { name: /^Jalankan/ })).toHaveCount(1);
@@ -76,12 +69,12 @@ test('an embedded editor after a failed trial, and a node opened in it', async (
 	await expect(page).toHaveScreenshot('embed-node-id.png');
 });
 
-test('an embedded data table reads as a table', async ({ page, server, kfTheme }) => {
+test('an embedded data table reads as a table', async ({ page, server, host, kfTheme }) => {
 	const store = await createDatastore(server.baseURL, 'Pelanggan');
 	for (const [name, type] of [['nama_lengkap', 'string'], ['tanggal_lahir', 'dateOnly'], ['poin', 'number'], ['aktif', 'boolean'], ['referensi', 'string']] as const) await addColumn(server.baseURL, store.id, name, type);
 	await insertRow(server.baseURL, store.id, { nama_lengkap: 'Budi Santoso', tanggal_lahir: '1994-05-12', poin: 120, aktif: true, referensi: '0a69f999-8fac-4e9c-a221-aab012345678' });
 	await insertRow(server.baseURL, store.id, { nama_lengkap: 'Sari Dewi', poin: 45, aktif: false });
-	const frame = await openEmbed(page, server.baseURL, kfTheme, { datastoreId: store.id, scopes: ['datastore:read', 'datastore:write'] });
+	const frame = await openEmbed(page, server.baseURL, host, kfTheme, { datastore: store.id });
 	await expect(frame.getByRole('columnheader').filter({ hasText: 'Tanggal lahir' })).toBeVisible();
 	await expect(frame.getByText('12 Mei 1994')).toBeVisible();
 	await settle(page);
