@@ -34,6 +34,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/tenantsettings"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -135,6 +136,12 @@ type Deps struct {
 	// for the same reason: an instance that cannot verify a session must not
 	// mint one.
 	AuthIssuer *auth.Issuer
+	// SignIn says whether this server asks for a sign-in. Nil takes
+	// Config.Auth.Enabled at its word, with auto read as true.
+	SignIn *signin.Gate
+	// Owners creates the account that owns the server. Nil leaves the setup
+	// operations saying that there is nothing to set up.
+	Owners handlers.OwnerStore
 	// TriggerCoordinator registers a workflow's webhook triggers with the
 	// remote services they depend on, around activation. Nil leaves a workflow
 	// activating and routing normally without telling any service where to
@@ -236,6 +243,9 @@ type Server struct {
 // NewServer builds the router and the underlying http.Server.
 func NewServer(deps Deps) *Server {
 	installProblemRedaction()
+	if deps.SignIn == nil {
+		deps.SignIn = signin.Fixed(deps.Config.Auth.Enabled)
+	}
 	router := chi.NewMux()
 
 	router.Use(middleware.RequestID)
@@ -261,12 +271,12 @@ func NewServer(deps Deps) *Server {
 	// webhook surface and the SPA's own static assets, and neither can present
 	// a credential.
 	router.Use(middleware.Authenticate(middleware.AuthOptions{
-		Enabled:    deps.Config.Auth.Enabled,
-		Keys:       deps.AuthStore,
-		Sessions:   deps.AuthIssuer,
-		Users:      deps.AuthStore,
-		CookieName: auth.CookieName(!deps.Config.Auth.CookieInsecure),
-		APIPrefix:  APIPrefix,
+		SignIn:    deps.SignIn,
+		Keys:      deps.AuthStore,
+		Sessions:  deps.AuthIssuer,
+		Users:     deps.AuthStore,
+		Cookies:   sessionCookies(deps.Config),
+		APIPrefix: APIPrefix,
 	}))
 	// Mounted for every request, but inert unless a request carries an embed
 	// token: the internal dashboard is unaffected, and an embedded editor is
@@ -290,7 +300,14 @@ func NewServer(deps Deps) *Server {
 	// unauthenticated request pass through untouched.
 	router.Use(middleware.ScopeAuth())
 
-	api := humachi.New(router, openAPIConfig(deps))
+	documentsSignIn := deps.SignIn.On(context.Background())
+	if !documentsSignIn {
+		// The document says whether operations need a credential, and is written
+		// once. A server that begins to ask for a sign-in while it runs has to
+		// say so in it too, so the change is made on the way out.
+		router.Use(requireSignInInDocument(deps.SignIn))
+	}
+	api := humachi.New(router, openAPIConfig(deps, documentsSignIn))
 
 	registerRoutes(router, api, deps)
 
@@ -314,7 +331,7 @@ func NewServer(deps Deps) *Server {
 }
 
 // openAPIConfig describes the generated document and the docs UI.
-func openAPIConfig(deps Deps) huma.Config {
+func openAPIConfig(deps Deps, signInRequired bool) huma.Config {
 	cfg := huma.DefaultConfig("KilasFlow API", deps.Version)
 
 	cfg.Info.Description = "Embeddable workflow automation engine. " +
@@ -349,7 +366,8 @@ func openAPIConfig(deps Deps) huma.Config {
 			In:   "cookie",
 			Name: auth.CookieName(!deps.Config.Auth.CookieInsecure),
 			Description: "Browser session cookie issued by POST /api/v1/auth/login. " +
-				"Anything that can hold a cookie can use it.",
+				"Anything that can hold a cookie can use it. A sign-in over plain HTTP " +
+				"gets it as " + auth.InsecureSessionCookieName + ".",
 		},
 	}
 
@@ -358,14 +376,23 @@ func openAPIConfig(deps Deps) huma.Config {
 	// inherited by every operation, which is the right default: an operation
 	// added later is described as authenticated without anyone remembering to say
 	// so. The handful that are public are marked off explicitly below.
-	if deps.Config.Auth.Enabled {
-		cfg.Security = []map[string][]string{
-			{apiKeyScheme: {}},
-			{sessionScheme: {}},
-		}
+	if signInRequired {
+		cfg.Security = signInRequirement()
 	}
 
 	return cfg
+}
+
+func signInRequirement() []map[string][]string {
+	return []map[string][]string{
+		{apiKeyScheme: {}},
+		{sessionScheme: {}},
+	}
+}
+
+// sessionCookies is how this server names and reads its session cookies.
+func sessionCookies(cfg config.Config) auth.SessionCookies {
+	return auth.SessionCookies{Insecure: cfg.Auth.CookieInsecure, PublicURL: cfg.Server.PublicURL}
 }
 
 // Names of the security schemes in the generated document.
@@ -387,6 +414,8 @@ var publicOperationPaths = map[string]bool{
 	"/ready":       true,
 	"/auth/login":  true,
 	"/auth/logout": true,
+	"/setup":       true,
+	"/setup/owner": true,
 }
 
 // markPublicOperations takes the document-level credential requirement off the
@@ -510,17 +539,34 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 const EditorPath = "/app/workflows"
 
 // EditorURL is the address the boot log names for the editor, so a first run
-// prints something to open (FEAT-p01rcw). It is server.public_url when one is
-// set, otherwise the listen address, with a wildcard host shown as localhost:
-// http://0.0.0.0:8080 is not a page anyone can open.
-func EditorURL(server config.Server) string {
+// prints something to open (FEAT-p01rcw).
+func EditorURL(server config.Server) string { return BaseURL(server) + EditorPath }
+
+// SetupURL is the link that opens the page to create the owner with the code
+// already filled in. The code is in the fragment, which a browser keeps to
+// itself: it reaches no request log, no proxy and no Referer.
+func SetupURL(server config.Server, code string) string {
+	return BaseURL(server) + SetupPath + "#" + code
+}
+
+// SetupPath is the page that creates the owner account.
+const SetupPath = "/setup"
+
+// BaseURL is where a person reaches this server: server.public_url when one is
+// set, then the address a container's port is published on, then the listen
+// address. A wildcard host is shown as localhost: http://0.0.0.0:8080 is not a
+// page anyone can open.
+func BaseURL(server config.Server) string {
 	if base := strings.TrimRight(strings.TrimSpace(server.PublicURL), "/"); base != "" {
-		return base + EditorPath
+		return base
 	}
-	host := server.Host
+	host, port := server.Host, strconv.Itoa(server.Port)
+	if publishedHost, publishedPort, err := net.SplitHostPort(server.PublishedOn); err == nil {
+		host, port = publishedHost, publishedPort
+	}
 	switch host {
 	case "", "0.0.0.0", "::", "[::]":
 		host = "localhost"
 	}
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(server.Port)) + EditorPath
+	return "http://" + net.JoinHostPort(host, port)
 }

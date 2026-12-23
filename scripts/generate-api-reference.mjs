@@ -67,7 +67,7 @@ const groups = [
 	{ slug: 'workflows', title: 'Workflows', blurb: 'Create, read, update, run, activate, and version workflows.', operations: ['create-workflow', 'validate-workflow-document', 'list-workflows', 'get-workflow', 'list-workflow-webhooks', 'get-workflow-contract', 'update-workflow', 'set-workflow-metadata', 'delete-workflow', 'run-workflow', 'run-workflow-draft', 'duplicate-workflow', 'activate-workflow', 'deactivate-workflow', 'list-workflow-versions', 'get-workflow-version', 'publish-workflow-version', 'restore-workflow-version', 'list-workflow-publish-events', 'workflow-diagnostics'] },
 	{ slug: 'executions', title: 'Executions', blurb: 'List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced.', operations: ['list-executions', 'get-execution', 'get-execution-document', 'get-execution-binary', 'cancel-execution', 'retry-execution', 'reply-to-execution-chat', 'delete-execution', 'eval-expression', 'stream-execution-events'] },
 	{ slug: 'credentials', title: 'Credentials', blurb: 'Credential types and stored credentials. Reads never return values.', operations: ['list-credential-types', 'test-credential-payload', 'list-credentials', 'create-credential', 'get-credential', 'update-credential', 'delete-credential', 'test-credential', 'start-credential-oauth'] },
-	{ slug: 'auth', title: 'Authentication and keys', blurb: 'Sessions, API keys, and stream tickets.', operations: ['login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
+	{ slug: 'auth', title: 'Authentication and keys', blurb: 'The first account, sessions, API keys, and stream tickets.', operations: ['get-setup', 'create-owner', 'login', 'logout', 'get-me', 'list-api-keys', 'create-api-key', 'revoke-api-key', 'create-stream-ticket'] },
 	{ slug: 'schedules', title: 'Schedules', blurb: 'Cron-style triggers owned by a workflow.', intro: ['Which time zone a cron is read in depends on how the schedule came to exist. A cron you send to these operations is read in UTC unless the expression starts with a `TZ=Area/City ` prefix, for example `TZ=Asia/Jakarta 0 9 * * *` (`CRON_TZ=` also works), and the expression may carry a leading seconds field. The resource does not report a zone. A schedule that activating a workflow registers from its Schedule Trigger node is different: it is read in the workflow\u2019s `timezone` setting, falling back to the instance\u2019s `execution.default_timezone`, and to UTC only when neither is set. Imported n8n workflows keep their zone this way.'], operations: ['list-schedules', 'create-schedule', 'update-schedule', 'delete-schedule', 'preview-schedule', 'list-schedule-timezones'] },
 	{ slug: 'overview', title: 'Overview', blurb: 'One tenant\u2019s counts in one request: workflows, schedules, credentials, and the last day of executions.', operations: ['get-overview'] },
 	{ slug: 'usage', title: 'Usage', blurb: 'Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas.', operations: ['get-usage'] },
@@ -830,21 +830,21 @@ function renderGroupPage(group, version, operations, schemas, permits) {
 	return lines.join('\n');
 }
 
-// authSentence reads the document instead of asserting a fixed posture.
-//
-// This sentence used to say "no operation requires authentication" in every
-// generation, which was true only because the reference is generated from a
-// binary started with auth off — and it stayed true on the page after
-// auth.enabled became a supported deployment, so a reader concluded the API was
-// open by design. The document now carries a root-level `security` requirement
-// exactly when the instance enforces one (see openAPIConfig), so the page can
-// describe the image it was generated from and name the difference.
+// authSentence describes the document's own requirement. The document this page
+// is generated from comes from a server that asks for a sign-in, as every new
+// one does.
 function authSentence(document) {
-	const enforced = Array.isArray(document?.security) && document.security.length > 0;
-	if (enforced) {
-		return ('This reference was generated from an instance with authentication enabled: every operation below needs either a Bearer API key (`Authorization: Bearer <key>`) or a session cookie, except `GET /api/v1/health`, `GET /api/v1/ready`, `POST /api/v1/auth/login` and `POST /api/v1/auth/logout`, which are public. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).');
+	if (!Array.isArray(document?.security) || document.security.length === 0) {
+		throw new Error('the reference is generated from a server that asks for a sign-in, and this document requires none');
 	}
-	return ('This reference was generated from an instance with authentication disabled — `auth.enabled` defaults to `false` — so no operation below requires a credential **on that instance**. With `auth.enabled` set, every operation needs either a Bearer API key (`Authorization: Bearer <key>`) or a session cookie, except health, readiness, login and logout; the document the server serves then declares both schemes. See [Security posture](/operate/security/) for how to decide.');
+	const open = document.paths
+		? Object.entries(document.paths).flatMap(([path, item]) =>
+				Object.entries(item)
+					.filter(([, operation]) => Array.isArray(operation?.security) && operation.security.length === 0)
+					.map(([method]) => `\`${method.toUpperCase()} ${path}\``)
+			)
+		: [];
+	return (`Every operation needs either an API key (\`Authorization: Bearer <key>\`) or the session cookie of somebody signed in, except ${open.slice(0, -1).join(', ')} and ${open.at(-1)}. On a server that runs without a sign-in, because it did so before it was upgraded or because \`auth.enabled\` is \`false\`, no operation needs one, and the document it serves says so. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).`);
 }
 
 function renderOverview(version, title, openapi, total, document) {

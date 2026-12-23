@@ -122,26 +122,26 @@ func TestOAuthSigningKeyIsDerivedNotTheMasterKey(t *testing.T) {
 	cfg := config.Default()
 	cfg.Security.EncryptionKeyEnv = "KILASFLOW_TEST_MAIN_MASTER_KEY"
 
-	cipher, oauthKey, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
+	keys, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
 	if err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
-	if cipher == nil {
+	if keys.cipher == nil {
 		t.Fatal("loadCredentialKeys() returned no cipher")
 	}
-	if bytes.Equal(oauthKey, master) {
+	if bytes.Equal(keys.oauthState, master) {
 		t.Fatal("the OAuth signing key is the credential master key")
 	}
 	want, err := hkdf.Key(sha256.New, master, nil, "kilasflow/oauth-state/v1", credentials.KeySize)
 	if err != nil {
 		t.Fatalf("hkdf.Key() error = %v", err)
 	}
-	if !bytes.Equal(oauthKey, want) {
+	if !bytes.Equal(keys.oauthState, want) {
 		t.Fatal("the OAuth signing key is not HKDF-SHA256(master, \"kilasflow/oauth-state/v1\")")
 	}
 
 	t.Setenv("KILASFLOW_TEST_MAIN_MASTER_KEY", "")
-	if _, _, err := loadCredentialKeys(context.Background(), cfg, quietLogger()); !errors.Is(err, credentials.ErrNoKey) {
+	if _, err := loadCredentialKeys(context.Background(), cfg, quietLogger()); !errors.Is(err, credentials.ErrNoKey) {
 		t.Fatalf("loadCredentialKeys() with no key error = %v, want ErrNoKey", err)
 	}
 }
@@ -161,7 +161,7 @@ func TestBootWarnsOnceAboutARawStringKey(t *testing.T) {
 
 	t.Setenv("KILASFLOW_TEST_MAIN_MASTER_KEY", raw)
 	var out bytes.Buffer
-	if _, _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
+	if _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
 	logged := out.String()
@@ -175,7 +175,7 @@ func TestBootWarnsOnceAboutARawStringKey(t *testing.T) {
 
 	t.Setenv("KILASFLOW_TEST_MAIN_MASTER_KEY", base64.StdEncoding.EncodeToString([]byte(raw)))
 	out.Reset()
-	if _, _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
+	if _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
 	if strings.Contains(out.String(), "raw key bytes") {

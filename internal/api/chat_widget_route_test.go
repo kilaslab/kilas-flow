@@ -17,7 +17,7 @@ import (
 // with a MIME error.
 func TestChatWidgetIsServedPublicly(t *testing.T) {
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 	cfg.Embed.AllowedOrigins = []string{"https://host.example"}
 	h := newTestServer(t, api.Deps{DB: stubPinger{}, Config: cfg})
 

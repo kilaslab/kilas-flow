@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createAuthMode, safeNext } from './auth-mode';
+import { createAuthMode, safeNext, takeSetupCode } from './auth-mode';
 
 const principal = { tenantId: 'acme', kind: 'session', email: 'ops@example.com' };
 
@@ -61,5 +61,25 @@ describe('safeNext', () => {
 		expect(safeNext('')).toBe('/app/workflows');
 		expect(safeNext('//evil.example')).toBe('/app/workflows');
 		expect(safeNext('https://evil.example')).toBe('/app/workflows');
+		for (const next of ['/\\evil.example/login', '/\t/evil.example', '/\n/evil.example', '\\\\evil.example', '/.//evil.example']) {
+			expect(new URL(safeNext(next), 'https://flows.example.com').origin).toBe('https://flows.example.com');
+		}
+	});
+});
+
+describe('takeSetupCode', () => {
+	const at = (hash: string) => ({ hash, pathname: '/setup', search: '?next=%2Fapp' }) as Location;
+
+	it('reads the code and takes it out of the address', () => {
+		const replaceState = vi.fn();
+		const history = { state: { kept: true }, replaceState } as unknown as History;
+		expect(takeSetupCode(at('#ABCD-EFGH-JKLM-NPQR'), history)).toBe('ABCD-EFGH-JKLM-NPQR');
+		expect(replaceState).toHaveBeenCalledWith({ kept: true }, '', '/setup?next=%2Fapp');
+	});
+
+	it('leaves an address without a code alone', () => {
+		const replaceState = vi.fn();
+		expect(takeSetupCode(at(''), { replaceState } as unknown as History)).toBe('');
+		expect(replaceState).not.toHaveBeenCalled();
 	});
 });

@@ -562,6 +562,7 @@ export async function startPostgresServer(
 			...(options.stubEndpoint
 				? { KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS: options.stubEndpoint }
 				: {}),
+			KILASFLOW_AUTH_ENABLED: 'false',
 			KILASFLOW_EMBED_SIGNING_KEY: randomBytes(32).toString('base64'),
 			KILASFLOW_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
 			...(options.allowedOrigin ? { KILASFLOW_EMBED_ALLOWED_ORIGINS: options.allowedOrigin } : {})

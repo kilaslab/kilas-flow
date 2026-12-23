@@ -59,11 +59,11 @@ body:
   - type: dropdown
     id: auth
     attributes:
-      label: Is authentication on?
-      description: Whether KILASFLOW_AUTH_ENABLED is set. It is off by default, and it changes what a report means.
+      label: Does the server ask for a sign-in?
+      description: It does once it has an owner account, unless KILASFLOW_AUTH_ENABLED is false. It changes what a report means.
       options:
-        - "Off (the default)"
-        - "On"
+        - "Yes"
+        - "No"
         - "Not sure"
     validations:
       required: true

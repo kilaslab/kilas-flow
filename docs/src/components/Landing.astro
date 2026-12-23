@@ -43,8 +43,7 @@ const inside = [
 ];
 
 const gaps = [
-	['There is no single sign-on.', 'Your team signs in to the dashboard with an email and a password.'],
-	['Sign-in is off until you turn it on.', 'A fresh install trusts everyone who can reach it, so set it up before you put it on a server.', '/start/install/#turning-authentication-on', 'Turn it on'],
+	['There is no single sign-on.', 'Your team signs in to the dashboard with an email and a password. The first visitor to a new server creates the owner’s.', '/operate/security/', 'Who can use the server'],
 	['Customers share one database.', 'Every row carries its customer and every query asks for one customer’s rows. There is no separate database for each.', '/concepts/tenancy-and-embedding/', 'How tenants work'],
 	['A run cut off by a crash starts over.', 'It begins again from its first step, so a step that charges a card can do it twice. Waiting is different: a paused run continues where it stopped.', '/concepts/execution-model/', 'How runs work'],
 	['Python code from n8n does not run.', 'It is imported and kept, so you can rewrite the step in JavaScript.'],
@@ -79,7 +78,7 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 				You need Git, Docker and <code>openssl</code>. One container holds the API, the workers and the editor, and keeps its data in SQLite.
 			</p>
 			<p>
-				When it is up, open <code>localhost:8080</code> and{' '}
+				When it is up, open <code>localhost:8080</code>, create your account and{' '}
 				<a href={to('/start/first-workflow/')}>build your first workflow</a>.
 			</p>
 		</div>
@@ -87,8 +86,8 @@ const href = (path) => (path.startsWith('http') ? path : to(path));
 			<Code code={install} lang="sh" title="Terminal" />
 			<p class="note">
 				This builds the latest code from <code>main</code>. For a published version, see{' '}
-				<a href={to('/start/install/#running-a-release')}>Running a release</a>. Sign-in is off in a fresh install:{' '}
-				<a href={to('/start/install/#turning-authentication-on')}>turn it on</a> before others can reach the server.
+				<a href={to('/start/install/#running-a-release')}>Running a release</a>. Only your computer can reach the server until you{' '}
+				<a href={to('/start/install/#on-a-server')}>open it to others</a>.
 			</p>
 		</div>
 	</section>
