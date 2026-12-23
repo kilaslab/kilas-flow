@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: What the AI Agent node can do beyond answering with tools. Tools at the same time, agents that call other agents, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
+description: What the AI Agent node can do beyond answering with tools. Tools at the same time, agents that call other agents, a model chosen by rules, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
 ---
 
 The **AI Agent** node gives a model a task and a set of tools, and lets it work
@@ -21,6 +21,26 @@ of that item. The output says `usedFallbackModel: true`, and the run's logs show
 the failed call beside the one that answered.
 
 The **Basic LLM Chain** has the same switch.
+
+## Choose the model for each item
+
+The **Model Selector** node sits between several chat models and the node that
+asks one. Connect a model to each of its inputs and its own **Model** output to
+the agent, then add rules, each naming a model and the conditions for it.
+
+- Rules are read from the top, and the first one that matches decides.
+- A rule with no conditions always matches. Put one last for everything the
+  others leave over. An item that matches no rule fails, before any model is
+  asked.
+- `$json` in a rule is the item the agent is working on, so
+  `{{ $json.chatInput.length }}` above 500 can go to a stronger model than a
+  short question.
+- Every connected model needs a working credential, also one that no item has
+  chosen yet: a mistake shows on the first run.
+
+It works wherever a chat model does: on the chains, the classifier and the other
+AI nodes, on the **Fallback Model** input, and for an AI Agent Tool, where
+`$json` is the calling agent's item. The run's logs name the model that answered.
 
 ## Options
 
@@ -139,7 +159,8 @@ public address (`server.public_url`), or the links would lead nowhere.
 
 ## Coming from n8n
 
-n8n's AI Agent Tool imports as AI Agent Tool and goes back the same way.
+n8n's AI Agent Tool imports as AI Agent Tool and goes back the same way. So does
+its Model Selector.
 
 n8n's nodes that ask a person before a tool runs import as Human Review. The
 ones for Telegram, Gmail and the chat keep asking there and go back the same

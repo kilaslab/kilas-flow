@@ -596,6 +596,12 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item) []ai.Tool {
 			bound[index] = &copied
 			continue
 		}
+		if answering, isAnswering := tool.(*vectorStoreAnswerTool); isAnswering {
+			copied := *answering
+			copied.item = item
+			bound[index] = &copied
+			continue
+		}
 		bound[index] = tool
 	}
 	return bound

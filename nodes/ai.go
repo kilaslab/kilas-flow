@@ -1272,6 +1272,9 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
+	// choose is set on a Model Selector, which is no model itself: it picks
+	// the one that answers an item (forItem).
+	choose func(scope expression.Context) (resolvedModel, error)
 	// fallback answers when this model fails. Only the nodes with a Fallback
 	// Model input set it.
 	fallback *resolvedModel
@@ -1282,6 +1285,9 @@ type resolvedModel struct {
 // and bind the deployment's outbound policy to the credential's own domain
 // scope.
 func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request) (resolvedModel, error) {
+	if textValue(descriptor["kind"], "") == modelSelectorKind {
+		return backend.resolveSelector(ctx, nodeName, descriptor, request)
+	}
 	credentialID, _ := descriptor["credentialId"].(string)
 	// No credential is the local-endpoint case: the request goes out with no
 	// Authorization header rather than with a fake token.
@@ -1488,7 +1494,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if err != nil {
 			return nil, err
 		}
-		agentRequest.Stream = parts.model.stream || boolValue(parameters["enableStreaming"])
+		agentRequest.Stream = agentRequest.Stream || boolValue(parameters["enableStreaming"])
 		if paused != nil && index == paused.Item {
 			agentRequest.Resume = paused.resume
 		}
@@ -1819,9 +1825,14 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	calls := ai.NewCallRecorder(request.Scrub)
 	for index, item := range items {
 		calls.BeginItem(index)
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		parameters, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		messages, err := chainMessagesForItem(ir.Name, parameters, item, request)
 		if err != nil {
@@ -1834,12 +1845,12 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			// a small local model it usually fails outright.
 			messages = withFormatInstructions(messages, ai.FormatInstructions(parserSchema))
 		}
-		modelRequest := model.settings()
+		modelRequest := answering.settings()
 		modelRequest.Messages = messages
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(ctx, ir, request, calls, model, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}

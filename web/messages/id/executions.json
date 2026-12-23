@@ -41,7 +41,7 @@
   "executions_waiting_approval_body": "Proses ini ditangguhkan dan tidak memegang worker. Buka halaman persetujuan untuk mencatat keputusan, atau hentikan di bawah.",
   "executions_open_approval_page": "Buka halaman persetujuan",
   "executions_waiting_question": "Menunggu keputusan",
-  "executions_waiting_question_body": "Run berhenti sampai ada yang menjawab. Halamannya hanya bisa dijawab sekali.",
+  "executions_waiting_question_body": "Otomasinya berhenti sampai ada yang menjawab. Halamannya hanya bisa dijawab sekali.",
   "executions_open_review_page": "Tinjau",
   "executions_waiting_resumes": "Menunggu — lanjut sendiri",
   "executions_waiting_resumes_body": "Ini penantian webhook, bukan persetujuan: proses lanjut saat ada panggilan ke URL lanjutannya. Tidak ada keputusan yang perlu dicatat.",

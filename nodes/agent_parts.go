@@ -94,9 +94,13 @@ func (executor *AgentExecutor) agentRequest(ir workflow.IRNode, parts *agentPart
 	if systemPrompt == "" {
 		systemPrompt = textValue(parameters["systemPrompt"], "")
 	}
-	model := parts.model
+	model, err := parts.model.forItem(expressionContext(item, input, request, index))
+	if err != nil {
+		return ai.AgentRequest{}, err
+	}
 	agentRequest := ai.AgentRequest{
 		Model:            model.model,
+		Stream:           model.stream,
 		ModelName:        model.name,
 		SystemPrompt:     systemPrompt,
 		Input:            textValue(parameters["prompt"], ""),
