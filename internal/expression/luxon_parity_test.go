@@ -211,3 +211,83 @@ func quoted(text string) string {
 	encoded, _ := json.Marshal(text)
 	return string(encoded)
 }
+
+// Whatever a date is made from, it is on the workflow's clock, or on the one the
+// options name. Only setZone keeps the offset a text came with.
+func TestADateIsOnTheWorkflowsClock(t *testing.T) {
+	t.Parallel()
+
+	var sources []string
+	for _, made := range []string{
+		"DateTime.fromISO('2026-12-23T02:30:00Z')", "DateTime.fromISO('2026-07-04T23:30:00-05:00')", "DateTime.fromISO('2026-12-23')", "DateTime.fromISO('2026-12-23T09:30')",
+		"DateTime.fromISO('2026-12-23T02:30:00Z', {zone: 'Asia/Tokyo'})", "DateTime.fromISO('2026-12-23T02:30:00Z', {zone: 'utc'})", "DateTime.fromISO('2026-12-23T02:30:00Z', {zone: 'default'})",
+		"DateTime.fromISO('2026-12-23T09:30:00+05:30', {setZone: true})", "DateTime.fromISO('2026-12-23T09:30:00Z', {setZone: true})", "DateTime.fromISO('2026-12-23T09:30', {setZone: true})",
+		"DateTime.fromISO('2026-12-23T09:30', {setZone: true, zone: 'Asia/Tokyo'})", "DateTime.fromISO('2026-12-23T09:30:00+05:30', {setZone: true, zone: 'Asia/Tokyo'})", "DateTime.fromISO('2026-12-23T02:30:00Z', {setZone: false})",
+		"DateTime.fromMillis(1766457000123)", "DateTime.fromMillis(1783200600000)", "DateTime.fromMillis(1766457000123, {zone: 'America/New_York'})", "DateTime.fromMillis(0)",
+		"DateTime.fromSeconds(1766457000)", "DateTime.fromSeconds(1766457000.5)", "DateTime.fromSeconds(1766457000, {zone: 'utc'})",
+		"DateTime.fromFormat('2026-12-23 09:30 +07:00', 'yyyy-MM-dd HH:mm ZZ')", "DateTime.fromFormat('2026-12-23 09:30 +07:00', 'yyyy-MM-dd HH:mm ZZ', {setZone: true})", "DateTime.fromFormat('2026-12-23 09:30 -0330', 'yyyy-MM-dd HH:mm ZZZ', {zone: 'Asia/Tokyo'})",
+		"DateTime.fromFormat('2026-12-23 09:30', 'yyyy-MM-dd HH:mm', {zone: 'Asia/Tokyo'})", "DateTime.fromFormat('2026-12-23 09:30', 'yyyy-MM-dd HH:mm')",
+		// The days clocks change: New York, Berlin and Sydney, twice each.
+		"DateTime.fromISO('2026-03-08T06:59:59Z')", "DateTime.fromISO('2026-03-08T07:00:00Z')", "DateTime.fromISO('2026-11-01T05:30:00Z')", "DateTime.fromISO('2026-11-01T06:30:00Z')",
+		"DateTime.fromISO('2026-03-29T01:00:00Z')", "DateTime.fromISO('2026-10-25T00:30:00Z')", "DateTime.fromISO('2026-10-25T01:30:00Z')", "DateTime.fromISO('2026-04-04T16:30:00Z')", "DateTime.fromISO('2026-10-03T16:30:00Z')",
+	} {
+		for _, read := range []string{
+			".toISO()", ".toFormat('yyyy-MM-dd HH:mm:ss.SSS ZZ')", ".zoneName", ".offset", ".hour", ".weekday", ".toISODate()", ".toMillis()", ".startOf('day').toISO()", ".endOf('month').toISO()",
+			".plus({days: 1}).toISO()", ".plus({hours: 24}).toISO()", ".setZone('Asia/Jakarta').toISO()", ".setZone('Asia/Jakarta').hour", ".toUTC().toISO()",
+		} {
+			sources = append(sources, made+read)
+		}
+	}
+	sameAsLuxon(t, sources)
+}
+
+// What makes no date keeps its zone: $now, $today and a zone somebody set are
+// as they were, and so is text with an offset under toDateTime, which n8n leaves
+// in it.
+func TestWhatAlreadyHasAZoneKeepsIt(t *testing.T) {
+	t.Parallel()
+
+	ctx := dateContext()
+	for template, want := range map[string]any{
+		"{{ $now.toISO() }}":                                                    "2026-09-05T21:30:00.250+07:00",
+		"{{ $today.toISO() }}":                                                  "2026-09-05T00:00:00.000+07:00",
+		"{{ DateTime.now().toISO() }}":                                          "2026-09-05T21:30:00.250+07:00",
+		"{{ DateTime.utc().toISO() }}":                                          "2026-09-05T14:30:00.250+00:00",
+		"{{ $now.setZone('America/New_York').toISO() }}":                        "2026-09-05T10:30:00.250-04:00",
+		"{{ $now.setZone('America/New_York').toDateTime().toISO() }}":           "2026-09-05T10:30:00.250-04:00",
+		"{{ $json.at.toDateTime().toISO() }}":                                   "2026-09-05T14:30:00.250+00:00",
+		"{{ $json.due.toDateTime().toISO() }}":                                  "2026-09-04T17:00:00.000+00:00",
+		"{{ '2026-12-23T09:30:00+01:00'.toDateTime().hour }}":                   float64(9),
+		"{{ (1766457000000).toDateTime().toISO() }}":                            "2025-12-23T09:30:00.000+07:00",
+		"{{ (1766457000).toDateTime('s').hour }}":                               float64(9),
+		"{{ DateTime.fromJSDate($json.at).toISO() }}":                           "2026-09-05T21:30:00.250+07:00",
+		"{{ DateTime.fromMillis(1766457000000).toFormat('HH:mm') }}":            "09:30",
+		"{{ DateTime.fromISO($json.due).toFormat('dd LLL yyyy HH:mm') }}":       "05 Sep 2026 00:00",
+		"{{ DateTime.fromISO($json.due).toISODate() }}":                         "2026-09-05",
+		"{{ DateTime.fromISO($json.due) }}":                                     time.Date(2026, 9, 5, 0, 0, 0, 0, mustZone(t, "Asia/Jakarta")),
+		"{{ DateTime.fromMillis(1766457000000).toMillis() === 1766457000000 }}": true,
+		// "Never" in many an API. Jakarta's year 10000 could not be saved as JSON.
+		"{{ DateTime.fromISO('9999-12-31T23:59:59Z').toISO() }}": "9999-12-31T23:59:59.000+00:00",
+		"{{ (253402300799000).toDateTime().toISO() }}":           "9999-12-31T23:59:59.000+00:00",
+	} {
+		got := evaluateOne(t, template, ctx)
+		if at, ok := want.(time.Time); ok {
+			if read, isTime := got.(time.Time); !isTime || !read.Equal(at) || read.Format(time.RFC3339) != at.Format(time.RFC3339) {
+				t.Errorf("Evaluate(%s) = %v, want %v", template, got, at)
+			}
+			continue
+		}
+		if got != want {
+			t.Errorf("Evaluate(%s) = %#v, want %#v", template, got, want)
+		}
+	}
+}
+
+func mustZone(t *testing.T, name string) *time.Location {
+	t.Helper()
+	zone, err := time.LoadLocation(name)
+	if err != nil {
+		t.Fatalf("LoadLocation(%s) error = %v", name, err)
+	}
+	return zone
+}

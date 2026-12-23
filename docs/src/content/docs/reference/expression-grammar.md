@@ -380,8 +380,13 @@ Text is not a date, not even ISO text. Convert it first:
 `toDateTime()` read ISO 8601: a day (`2026-12-31`), or a date and time with an
 offset (`2026-12-31T09:00:00+07:00` or `…Z`) or without one
 (`2026-12-31T09:00`). A day, or a time without an offset, is read in the
-workflow's zone, so it is 09:00 there. `fromISO(text, {zone: 'Asia/Tokyo'})`
-and `fromFormat(text, pattern, {zone: …})` read it in another zone.
+workflow's zone, so it is 09:00 there.
+
+A date from `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat` or
+`fromJSDate` is in the workflow's zone, whatever offset the text had, so
+`DateTime.fromMillis($json.ts).hour` is the hour there. `{zone: 'Asia/Tokyo'}`
+as the last argument makes and reads it in another zone, and `{setZone: true}`
+keeps the offset of the text. `toDateTime()` on text always keeps it.
 
 `toDateTime(format)` takes the format of its receiver: `'ms'`, `'s'`, `'us'` or
 `'excel'` for a number, and the tokens below for text.
@@ -390,7 +395,7 @@ and `fromFormat(text, pattern, {zone: …})` read it in another zone.
 ```
 {{ $now.year }}
 {{ $today.plus({days: 14}).toISODate() }}
-{{ DateTime.fromMillis($json.ts).setZone('Asia/Jakarta').toFormat('d. MMM. y') }}
+{{ DateTime.fromMillis($json.ts).toFormat('d. MMM. y') }}
 ```
 
 #### Format tokens

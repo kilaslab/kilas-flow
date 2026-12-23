@@ -643,7 +643,11 @@ changelog section that has the full entry.
 - [ ] **Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`**, and for
   `DateTime.fromISO()` and `.toDateTime()` on a day without a time. They now give
   what Luxon gives: `ZZ` is `+07:00` and `ZZZ` is `+0700`, and `2026-12-23` is
-  midnight in the workflow's zone, no longer in UTC. The changelog has
+  midnight in the workflow's zone, no longer in UTC. Outside UTC, look at
+  `DateTime.fromMillis()`, `fromSeconds()` and `fromISO()` too, where an hour or a
+  day is taken from the date, or where it goes into a column without an offset
+  (`timestamp` in PostgreSQL): it is now the workflow's hour, so an offset somebody
+  added by hand (`.plus({hours: 7})`) has to go. The changelog has
   [every expression that answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
 
 **CLI and MCP**

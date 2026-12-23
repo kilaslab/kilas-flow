@@ -105,7 +105,8 @@ example `{{ $today.plus({days: 14}).toISODate() }}` and
 `mm`, `SSS`, `ZZ`, `q`, …), never a Go reference-time layout, and text inside
 `'…'` or `[…]` is literal. ISO text without an offset, in `DateTime.fromISO` and
 `.toDateTime()`, is read in the workflow's zone, and `.toDateTime('s')` reads Unix
-seconds. `DateTime.fromFormat(text, pattern)` reads back a
+seconds. What `DateTime.fromISO`, `fromMillis` and `fromSeconds` make is in that
+zone too, unless `{setZone: true}` keeps the text's own offset. `DateTime.fromFormat(text, pattern)` reads back a
 smaller subset and fails naming the pattern rather than returning a plausible
 date, and a lone `{{ $now }}` is the `time.Time` the Set, DateTime and IF nodes
 accept (docs: reference/expression-grammar).

@@ -33,6 +33,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Changed
+
+- **A date an expression makes is in the workflow's time zone**, as in n8n and
+  in the Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
+  `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and
+  `fromFormat()` in the offset of their text, so an hour or a day taken from one
+  was off in every workflow outside UTC. For a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `DateTime.fromMillis(1766457000000).toFormat('HH:mm')` | `02:30` | `09:30` |
+  | `DateTime.fromSeconds(1766530800).toISODate()` | `2025-12-23` | `2025-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISODate()` | `2026-12-23` | `2026-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISO()` | `2026-12-23T18:00:00.000+00:00` | `2026-12-24T01:00:00.000+07:00` |
+
+  The moment is the same, so comparisons, `diff()`, `toMillis()` and `setZone()`
+  answer as before. In a workflow in UTC, the default, only a text with another
+  offset differs: `DateTime.fromISO('2026-12-23T09:30:00+07:00').hour` was 9 and
+  is 2. To keep the offset of a text, write `DateTime.fromISO(text, {setZone:
+  true})`; for UTC, `{zone: 'utc'}` or `.toUTC()`. A column that stores no offset,
+  such as `timestamp` in PostgreSQL or a Data Table's date without a time, now
+  gets the workflow's time. `.toDateTime()` on a text with an offset, `$now`,
+  `$today`, the Date & Time node and the Code node are as they were.
+
 ### Fixed
 
 - **Dates in expressions are written and read as Luxon does it**, which is what
