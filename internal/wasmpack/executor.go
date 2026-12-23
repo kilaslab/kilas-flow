@@ -1,8 +1,10 @@
 package wasmpack
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -88,10 +90,10 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 
 // runOnce invokes the module once and maps its answer onto the declared ports.
 //
-// itemIndex is the item whose expressions are resolved; -1 means the batch
-// call, whose parameters resolve against the first item (there is no single
-// item a batch belongs to, and resolving against none would leave every
-// `$json` parameter empty).
+// itemIndex is the item's place in the node's input, for the expressions that
+// read it; -1 means the batch call. Parameters resolve against the first of
+// items: in item mode it is the only one, and a batch belongs to no single item
+// but resolving against none would leave every `$json` parameter empty.
 func (executor *Executor) runOnce(ctx context.Context, spec Spec, definition node.Definition, ir workflow.IRNode, items []workflow.Item, input workflow.NodeInput, request engine.Request, itemIndex int) ([][]workflow.Item, error) {
 	resolutionIndex := itemIndex
 	if resolutionIndex < 0 {
@@ -99,7 +101,7 @@ func (executor *Executor) runOnce(ctx context.Context, spec Spec, definition nod
 	}
 	resolutionItem := workflow.Item{JSON: map[string]any{}}
 	if len(items) > 0 {
-		resolutionItem = items[resolutionIndex]
+		resolutionItem = items[0]
 	}
 	parameters, err := expression.Resolve(ir.Parameters, request.ExpressionContext(resolutionItem, input, resolutionIndex))
 	if err != nil {
@@ -159,24 +161,19 @@ func (executor *Executor) runOnce(ctx context.Context, spec Spec, definition nod
 
 // decodePorts reads the module's answer into the node's output ports.
 //
-// Two shapes are accepted, and both come from the SDK rather than from a
-// convention invented here: one list of items (what MainCall and Handle write)
-// lands on the first port, and a list per port (what MainPorts writes) lands on
-// the ports the manifest declared, in order. A document naming more ports than
-// the manifest declared is refused: a pack that writes to a port the operator
-// never approved is not a pack this deployment runs.
+// The answer is the document pkg/sdk writes and documents: `{"items": [...]}`
+// (Main and MainCall) lands on the first port, and `{"outputs": [[...], ...]}`
+// (MainPorts) on the ports the manifest declared, in order. A document naming
+// more ports than the manifest declared is refused: a pack that writes to a
+// port the operator never approved is not a pack this deployment runs.
 func decodePorts(spec Spec, definition node.Definition, stdout []byte, nodeName string) ([][]workflow.Item, error) {
-	trimmed := strings.TrimSpace(string(stdout))
-	if trimmed == "" {
+	trimmed := bytes.TrimSpace(stdout)
+	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("node %q: the pack wrote nothing to standard output", nodeName)
 	}
-	var ports [][]sdk.Item
-	if err := json.Unmarshal([]byte(trimmed), &ports); err != nil {
-		var single []sdk.Item
-		if err := json.Unmarshal([]byte(trimmed), &single); err != nil {
-			return nil, fmt.Errorf("node %q: the pack's output is neither a list of items nor a list per port: %v", nodeName, err)
-		}
-		ports = [][]sdk.Item{single}
+	ports, err := decodeAnswer(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", nodeName, err)
 	}
 	if len(ports) > len(spec.Outputs) {
 		return nil, fmt.Errorf("node %q: the pack wrote to %d ports but its manifest declares %d (%s)",
@@ -205,6 +202,50 @@ func decodePorts(spec Spec, definition node.Definition, stdout []byte, nodeName 
 		outputs[index] = converted
 	}
 	return outputs, nil
+}
+
+// decodeAnswer reads the document a module wrote into one item list per port.
+//
+// The same lists without the object around them are accepted too: 0.1.0 read
+// nothing else, so a module written without the SDK, against the server
+// rather than the documentation, writes them.
+func decodeAnswer(answer []byte) ([][]sdk.Item, error) {
+	if answer[0] != '{' {
+		var ports [][]sdk.Item
+		if err := json.Unmarshal(answer, &ports); err == nil {
+			return ports, nil
+		}
+		var single []sdk.Item
+		if err := json.Unmarshal(answer, &single); err != nil {
+			return nil, fmt.Errorf("the pack's output is neither a list of items nor a list per port: %w", err)
+		}
+		return [][]sdk.Item{single}, nil
+	}
+
+	// Pointers, because a list that is empty is an answer and a document that
+	// names none is a pack that answered something else.
+	var document struct {
+		Items   *[]sdk.Item   `json:"items"`
+		Outputs *[][]sdk.Item `json:"outputs"`
+		Error   string        `json:"error"`
+	}
+	if err := json.Unmarshal(answer, &document); err != nil {
+		return nil, fmt.Errorf("the pack's output could not be read: %w", err)
+	}
+	switch {
+	case document.Error != "":
+		// The SDK exits non-zero after an error, which the sandbox has reported
+		// by now. A module that wrote one and exited cleanly failed as well.
+		return nil, errors.New(document.Error)
+	case document.Items != nil && document.Outputs != nil:
+		return nil, errors.New(`the pack's output has both "items" and "outputs": one list of items or a list per port, not both`)
+	case document.Outputs != nil:
+		return *document.Outputs, nil
+	case document.Items != nil:
+		return [][]sdk.Item{*document.Items}, nil
+	default:
+		return nil, errors.New(`the pack's output has neither "items" nor "outputs"`)
+	}
 }
 
 // wholeVersion reports the version as an int when it is whole.

@@ -82,27 +82,86 @@ func TestTheExecutorRefusesAnEmptyAnswer(t *testing.T) {
 	}
 }
 
-// A module that writes one list of items lands them on the first port, which is
-// the shape the SDK's MainCall writes.
-func TestTheExecutorMapsOneListOntoTheFirstPort(t *testing.T) {
-	module := wasmtest.MinimalModule(`[{"json":{"n":1}},{"json":{"n":2}}]`)
-	spec := specOf(t, module, nil)
+// answer runs a module that writes stdout, on a node with the ports "main" and
+// "rest", over the given items.
+func answer(t *testing.T, stdout string, items ...workflow.Item) (workflow.NodeOutput, error) {
+	t.Helper()
+	spec := specOf(t, wasmtest.MinimalModule(stdout), func(spec *wasmpack.Spec) { spec.Outputs = []string{"main", "rest"} })
 	definition := node.Definition{
 		Type: "pack.module", Version: workflow.V(1),
-		Inputs:  []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
-		Outputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		Inputs: []workflow.Port{{Name: "main", Kind: workflow.ConnectionMain}},
+		Outputs: []workflow.Port{
+			{Name: "main", Kind: workflow.ConnectionMain}, {Name: "rest", Kind: workflow.ConnectionMain},
+		},
 	}
-	executor := executorFor(t, spec, definition)
-	output, err := executor.Execute(context.Background(), workflow.IRNode{
+	return executorFor(t, spec, definition).Execute(context.Background(), workflow.IRNode{
 		Name: "module", Type: "pack.module", TypeVersion: workflow.V(1),
-	}, workflow.NodeInput{"main": {{JSON: map[string]any{}}}}, engineRequest(nil))
+	}, workflow.NodeInput{"main": items}, engineRequest(nil))
+}
+
+// The document the SDK writes and the bare lists the executor read before it
+// both land on the declared ports. That the SDK does write this document is
+// proven in internal/nodepack, by modules built from it.
+func TestTheExecutorMapsTheAnswerOntoThePorts(t *testing.T) {
+	for _, test := range []struct {
+		name, stdout string
+		// counts is how many items each port gets.
+		counts [2]int
+	}{
+		{"items", `{"items":[{"json":{"n":1}},{"json":{"n":2}}]}` + "\n", [2]int{2, 0}},
+		{"no items", `{"items":[]}`, [2]int{}},
+		{"outputs", `{"outputs":[[{"json":{"n":1}}],[{"json":{"n":2}},{"json":{"n":3}}]]}`, [2]int{1, 2}},
+		{"fewer outputs than ports", `{"outputs":[[{"json":{"n":1}}]]}`, [2]int{1, 0}},
+		{"empty outputs", `{"outputs":[[],[]]}`, [2]int{}},
+		{"no outputs", `{"outputs":[]}`, [2]int{}},
+		{"a bare list", `[{"json":{"n":1}},{"json":{"n":2}}]`, [2]int{2, 0}},
+		{"a bare list per port", `[[{"json":{"n":1}}],[{"json":{"n":2}},{"json":{"n":3}}]]`, [2]int{1, 2}},
+		{"an empty bare list", `[]`, [2]int{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			output, err := answer(t, test.stdout, workflow.Item{JSON: map[string]any{}})
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if len(output) != 2 || len(output[0]) != test.counts[0] || len(output[1]) != test.counts[1] {
+				t.Fatalf("output = %+v, want %v items on the ports", output, test.counts)
+			}
+			for number, item := range append(output[0], output[1]...) {
+				if item.JSON["n"] != float64(number+1) {
+					t.Errorf("item %d = %+v, want the module's own JSON in order", number, item.JSON)
+				}
+			}
+		})
+	}
+}
+
+// An answer that is neither fails the node and says what is wrong with it.
+func TestTheExecutorRefusesAnAnswerItCannotRead(t *testing.T) {
+	for _, test := range []struct{ name, stdout, want string }{
+		{"an error from a module that exited cleanly", `{"error":"no such order"}`, `node "module": no such order`},
+		{"another document", `{"item":{"json":{}}}`, `neither "items" nor "outputs"`},
+		{"both", `{"items":[],"outputs":[[]]}`, `both "items" and "outputs"`},
+		{"items that are not a list", `{"items":{"json":{}}}`, "could not be read"},
+		{"not JSON", `done`, "neither a list of items nor a list per port"},
+		{"more outputs than ports", `{"outputs":[[],[],[]]}`, "wrote to 3 ports but its manifest declares 2 (main, rest)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := answer(t, test.stdout, workflow.Item{JSON: map[string]any{}})
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Execute() error = %v, want it to say %q", err, test.want)
+			}
+		})
+	}
+}
+
+// In item mode the module is called for every item, not only the first.
+func TestTheExecutorCallsTheModuleForEveryItem(t *testing.T) {
+	item := workflow.Item{JSON: map[string]any{}}
+	output, err := answer(t, `[{"json":{"n":1}}]`, item, item, item)
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	if len(output) != 1 || len(output[0]) != 2 {
-		t.Fatalf("output = %+v, want two items on the first port", output)
-	}
-	if output[0][0].JSON["n"] != float64(1) {
-		t.Errorf("first item = %+v, want the module's own JSON", output[0][0].JSON)
+	if len(output[0]) != 3 {
+		t.Fatalf("output = %+v, want one item for each of the three", output)
 	}
 }
