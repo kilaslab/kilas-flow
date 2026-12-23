@@ -82,6 +82,9 @@ customer's own database, writes the order and its line, all in one Database
 Transaction: whatever was killed in the middle, the three agree, and an order
 that was answered as saved is there.
 
+A file sent to an endpoint is read from storage by the run, also by the process
+that begins the run again after a kill. It has to be that request's file.
+
 **Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
 writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the

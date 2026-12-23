@@ -302,6 +302,7 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 			set("answer", object{"email": expr("$('hook').first().json.body.email")}))},
 		{"once", chain("Once", endpointNode("/once", "POST", ""), callStub("done", stub, "once", "$('hook').item.json.body.key", 0),
 			set("answer", object{"key": expr("$execution.id + '~' + $('hook').first().json.body.key")}))},
+		{"upload", upload("$json.text", set("mark", object{"seen": true}))},
 		{"chat", agentChat(stub)},
 	}
 	for _, entry := range documents {
@@ -484,6 +485,14 @@ func soakKinds(load *soakLoad) []kind {
 				load.accepted.Store("once/"+key, true)
 			}
 			return errors.Join(differs, err)
+		}},
+		{"upload", 0.3, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
+			content := strings.Repeat(fmt.Sprintf("%s-%d ", tenant.ID, sequence), 5000)
+			reply, err := deliverFile(ctx, tenant.Tenant, content)
+			if err == nil && strings.TrimSpace(text(reply.JSON(), "key")) != strings.TrimSpace(content) {
+				err = fmt.Errorf("a file of %d bytes was answered with %d", len(content), len(text(reply.JSON(), "key")))
+			}
+			return err
 		}},
 		{"chat", 0.3, func(ctx context.Context, tenant *soakTenant, sequence int64) error {
 			// Five messages to a conversation, then the next one.

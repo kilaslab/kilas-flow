@@ -512,7 +512,7 @@ var endpoints = map[string]time.Duration{
 	"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
 	"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
 	"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
-	"sale": 250 * time.Millisecond,
+	"sale": 250 * time.Millisecond, "upload": 500 * time.Millisecond,
 }
 
 // asked are the endpoints this scenario has.
@@ -621,6 +621,9 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 		"bugEndpoint": chain("Bug behind an endpoint", endpointNode("/bug", "POST", ""), node("bug", "kilasflow.noOp", object{}), set("answer", object{"key": expr(fromHook)})),
 		"review":      reviewedAgent(stub, deduplicated("review"), fromHook),
 		"clock":       chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
+		// A file whose text is the key. The run reads it from storage, also
+		// when another process begins it again.
+		"upload": upload(runAndKey("$json.text"), callStub("last", stub, "upload-last", runAndKey("$json.text"), 200)),
 		// An endpoint whose caller sends an Idempotency-Key, and sends the
 		// request again with it until it is answered.
 		"once": chain("Once", endpointNode("/once", "POST", ""), callStub("first", stub, "once-first", fromHook, 300),
@@ -646,6 +649,20 @@ func (bench *bench) shopConfig() *pgx.ConnConfig {
 		panic(err)
 	}
 	return config
+}
+
+// upload is an endpoint that takes a file, reads it and answers with its text.
+func upload(answer string, work object) object {
+	return chain("Upload", endpointNode("/upload", "POST", ""), node("read", "kilasflow.extractFromFile", object{"operation": "text", "destinationKey": "text"}),
+		work, set("answer", object{"key": expr(strings.ReplaceAll(answer, "$json", "$('read').first().json"))}))
+}
+
+func deliverFile(ctx context.Context, tenant *Tenant, content string) (answer, error) {
+	reply, err := newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, tenant.Webhooks["upload"], []byte(content), "Content-Type", "application/octet-stream")
+	if err == nil && reply.Status/100 != 2 {
+		err = fmt.Errorf("deliver a file: %d %s", reply.Status, reply.text())
+	}
+	return reply, err
 }
 
 // stock is what the shop has before the first sale.
@@ -876,7 +893,13 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 			attempt, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 			defer stop()
 			began := time.Now()
-			reply, err := deliver(attempt, ledger.bench.tenant, name, object{"key": key})
+			var reply answer
+			var err error
+			if name == "upload" {
+				reply, err = deliverFile(attempt, ledger.bench.tenant, key)
+			} else {
+				reply, err = deliver(attempt, ledger.bench.tenant, name, object{"key": key})
+			}
 			ledger.mu.Lock()
 			defer ledger.mu.Unlock()
 			switch {
@@ -1054,7 +1077,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last", "tolerant": "tolerant", "catching": "catching", "once": "once-last", "upload": "upload-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -1131,7 +1154,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last", "once-first", "once-last", "upload-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {
@@ -1167,6 +1190,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("a fast endpoint too, but for the records a kill took along", ledger.checkEndpoint(ctx, tables, "fast"))
 	report.check("one that goes on when a step fails too", errors.Join(ledger.checkEndpoint(ctx, tables, "tolerant"), ledger.checkEndpoint(ctx, tables, "catching"), ledger.checkSent()))
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
+	report.check("one that is sent a file read that file and no other", ledger.checkEndpoint(ctx, tables, "upload"))
 	if ledger.bench.shop != "" {
 		report.check("a transaction in the customer's database is there whole or not at all, and as answered", ledger.checkShop(ctx, tables))
 	}
