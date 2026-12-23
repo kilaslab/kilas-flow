@@ -1,0 +1,123 @@
+
+Running 1 test using 1 worker
+
+[1/1] [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back
+[2/1] (retries) [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back (retry #1)
+[3/1] (retries) [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back (retry #2)
+  1) [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back 
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 75
+    Received:   297
+
+      93 | 	await expect(undo).toBeDisabled();
+      94 | 	// A row or a column at the edge may come into view; the workflow doesn't.
+    > 95 | 	expect(await drawn()).toBeLessThan(STEPS / 4);
+         | 	                      ^
+      96 | 	await page.keyboard.press('ControlOrMeta+Shift+z');
+      97 | 	await expect.poll(() => place(page, id)).toBe(after);
+      98 | 	await expect(save).toBeEnabled();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/large-canvas.spec.ts:95:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/attachments/kilasflow-server-log-7aaf9df61b2e5af42ccd94c2c27b9e5e0eb6d3c9.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 75
+    Received:   297
+
+      93 | 	await expect(undo).toBeDisabled();
+      94 | 	// A row or a column at the edge may come into view; the workflow doesn't.
+    > 95 | 	expect(await drawn()).toBeLessThan(STEPS / 4);
+         | 	                      ^
+      96 | 	await page.keyboard.press('ControlOrMeta+Shift+z');
+      97 | 	await expect.poll(() => place(page, id)).toBe(after);
+      98 | 	await expect(save).toBeEnabled();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/large-canvas.spec.ts:95:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/attachments/kilasflow-server-log-cf7d096dc5bbdd36fb892ad7075a9db26d2d6eb2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 75
+    Received:   297
+
+      93 | 	await expect(undo).toBeDisabled();
+      94 | 	// A row or a column at the edge may come into view; the workflow doesn't.
+    > 95 | 	expect(await drawn()).toBeLessThan(STEPS / 4);
+         | 	                      ^
+      96 | 	await page.keyboard.press('ControlOrMeta+Shift+z');
+      97 | 	await expect.poll(() => place(page, id)).toBe(after);
+      98 | 	await expect(save).toBeEnabled();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/large-canvas.spec.ts:95:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/attachments/kilasflow-server-log-9f4d776ceac25391d152045e34f0555714345736.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/large-canvas-300-moved-ste-5c3a4-nd-Tidy-up-is-one-step-back-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/large-canvas.spec.ts:52:1 › 300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back 

@@ -8,21 +8,21 @@
   },
   "whole undo one": {
    "frame": 17,
-   "worst": 33,
+   "worst": 17,
    "task": 0,
-   "all": "33 17 17 17 17"
+   "all": "17 17 17 17 17"
   },
   "whole redo one": {
    "frame": 17,
-   "worst": 33,
+   "worst": 17,
    "task": 0,
-   "all": "33 17 17 17 17"
+   "all": "17 17 17 17 17"
   },
   "whole select all": {
    "frame": 83,
    "worst": 100,
    "task": 50,
-   "all": "100 83 83 83 83"
+   "all": "100 83 67 83 83"
   },
   "whole drop all": {
    "frame": 67,
@@ -31,34 +31,34 @@
    "all": "67 67 67 67 67"
   },
   "whole undo all": {
-   "frame": 83,
-   "worst": 83,
-   "task": 80,
-   "all": "83 83 83 83 67"
+   "frame": 100,
+   "worst": 100,
+   "task": 82,
+   "all": "100 100 100 83 83"
   },
   "whole redo all": {
-   "frame": 83,
+   "frame": 100,
    "worst": 100,
-   "task": 83,
-   "all": "100 83 100 83 83"
+   "task": 77,
+   "all": "100 83 100 100 83"
   },
   "whole tidy": {
-   "frame": 50,
-   "worst": 67,
-   "task": 53,
-   "all": "67 50 67 50 50"
-  },
-  "whole undo tidy": {
-   "frame": 250,
-   "worst": 267,
-   "task": 233,
-   "all": "267 250 250 217 250"
-  },
-  "whole redo tidy": {
-   "frame": 50,
+   "frame": 33,
    "worst": 50,
    "task": 0,
-   "all": "50 33 33 50 50"
+   "all": "50 50 33 33 33"
+  },
+  "whole undo tidy": {
+   "frame": 233,
+   "worst": 233,
+   "task": 209,
+   "all": "233 217 200 233 233"
+  },
+  "whole redo tidy": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "33 33 33 33 33"
   }
  },
  "notes": {
