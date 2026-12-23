@@ -37,6 +37,9 @@ const (
 type places struct {
 	bounded    bool
 	most, free uint64
+	// machine says that it is the machine that has so few left, and no limit
+	// somebody set.
+	machine bool
 }
 
 // reserve is what is kept for the server, and for the supervisors of beside
@@ -57,6 +60,7 @@ func (around *places) limit(most, now uint64) {
 	}
 	if !around.bounded || free < around.free {
 		around.free = free
+		around.machine = false
 	}
 	around.bounded = true
 }
@@ -164,6 +168,11 @@ func (around places) ceiling(counted uint64, threads, beside int, customer, apar
 		kept += third
 	}
 	if around.free < kept+noRoom {
+		if !customer && around.machine {
+			// What a machine can take is an estimate, and it is the owner's: a
+			// command may still start a few beside all that runs there.
+			return counted + min(uint64(threads), fewestThreads), nil
+		}
 		return 0, errNoPlaces
 	}
 	limit = min(limit, counted+around.free-kept)
@@ -205,8 +214,8 @@ func countedAndFree() (uint64, places, error) {
 // Processes take the machine's memory: a small one 0.7 MB on Linux 7.0 with four
 // processors, which no limit of a program sees. The kernel's own number (threads-max)
 // follows the memory, about seven for each MB. So programs start where all on the
-// machine stay below a sixteenth of that and a thousand, a third of the memory at most,
-// and below half of the numbers there are for them.
+// machine stay below a sixteenth of that and a thousand, a third of the memory of a larger
+// one, and below half of the numbers there are for them.
 func placesAround(root fs.FS) places {
 	var around places
 	number := func(folder, name string) (uint64, bool) {
@@ -230,6 +239,7 @@ func placesAround(root fs.FS) places {
 			_, all, _ := strings.Cut(fields[3], "/")
 			if now, err := strconv.ParseUint(all, 10, 64); err == nil {
 				around.limit(machine, now)
+				around.machine = true
 			}
 		}
 	}

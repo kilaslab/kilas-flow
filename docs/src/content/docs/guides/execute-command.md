@@ -229,7 +229,8 @@ What is left open, and yours to weigh:
   again. The server keeps places for itself. Linux counts these for each user, also
   outside the container, so run KilasFlow as a user that nothing else on the machine
   has, another KilasFlow container included. Give the container a `pids_limit`, as
-  `compose.commands.yaml` does. Every customer's command can count on about 300
+  `compose.commands.yaml` does; without one, commands stay within about a third of
+  what the machine's memory can hold. Every customer's command can count on about 300
   threads with 4096, and on about 65 with 1024; less is too small for customers.
   FFmpeg starts a few for every core it sees, so on a machine with many cores raise
   the limit, or give FFmpeg `-threads 4`.
