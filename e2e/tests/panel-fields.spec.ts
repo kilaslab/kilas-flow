@@ -101,6 +101,31 @@ test('JSON is kept as it is typed, finished or not', async ({ page, server }) =>
 	await node(page, 'token').click();
 	await expect(claims).toHaveValue('{"sub": 7, "scope": ');
 	await expect(panel.getByRole('alert')).toHaveText('This is not valid JSON yet.');
+
+	// A text on its own is JSON too, and stays as it was typed.
+	await claims.fill('"hello"');
+	await panel.getByRole('textbox', { name: 'Node name' }).focus();
+	await expect(claims).toHaveValue('"hello"');
+	await expect(claims).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(panel.getByRole('alert')).toHaveCount(0);
+});
+
+test('the panel says that there are unsaved changes, and saves them', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { schemaVersion: 1, name: 'Hint', nodes: [at('manual', 'Manual Trigger', 'kilasflow.manual', 0), at('render', 'Render', 'kilasflow.markdown', 180, { mode: 'markdownToHtml', markdown: 'x' })], connections: [], settings: {} });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await node(page, 'render').click();
+	const panel = page.getByRole('region', { name: 'Render properties' });
+	const hint = page.getByTestId('panel-save-hint');
+	await expect(panel).toBeVisible();
+	await expect(hint).toHaveCount(0);
+	await panel.getByLabel('Markdown', { exact: true }).fill('# Hi');
+	await expect(hint).toContainText('Unsaved changes');
+	await hint.getByRole('button', { name: 'Save workflow' }).click();
+	await expect(hint).toHaveCount(0);
+	expect((await stored(server.baseURL, workflow.id, 'render')).parameters.markdown).toBe('# Hi');
+	// The button went with the hint: focus is on the panel, not nowhere.
+	expect(await page.evaluate(() => document.activeElement?.contains(document.querySelector('[aria-label="Render properties"]')))).toBe(true);
+	expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
 test('a condition fits the panel, and a new row is ready to type in', async ({ page, server }) => {

@@ -34,6 +34,7 @@
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { runFailureLine } from '#lib/workflow-editor/execution.js';
+	import { createRunStop } from '#lib/workflow-editor/run-stop.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -207,9 +208,6 @@
 	/** The draft the last save carried, kept for the overwrite answer. */
 	let pendingSave = $state<WorkflowDocumentInput | null>(null);
 	let pollingRun = 0;
-	/** The run the editor follows now, and whether a stop was asked for before the server had named it. */
-	let followedRun: string | null = null;
-	let stopWanted = false;
 
 	/**
 	 * What the canvas currently shows, kept deliberately outside `$state`.
@@ -541,18 +539,14 @@
 	}
 
 	/** Stops the run being followed. One that ended meanwhile (409) needs no stopping. */
-	async function stopRun(): Promise<void> {
-		if (!followedRun) {
-			stopWanted = true;
-			return;
-		}
+	const runStop = createRunStop(async (executionID) => {
 		try {
-			const response = await cancelExecution(followedRun);
+			const response = await cancelExecution(executionID);
 			if (response.status !== 202) throw new Error(m.workflows_unexpected_execution());
 		} catch (error) {
 			if (!hasStatus(error, 409)) throw error;
 		}
-	}
+	});
 
 	async function run(selection?: RunSelection): Promise<ExecutionResource | undefined> {
 		if (!currentWorkflow) return;
@@ -562,8 +556,7 @@
 		runMessage = null;
 		// Keep prior lastExecutionId until the new run is queued so the link stays useful mid-flight.
 		const token = ++pollingRun;
-		followedRun = null;
-		stopWanted = false;
+		runStop.begin();
 		try {
 			// Naming the trigger is what keeps Execute from firing every trigger of
 			// a multi-trigger workflow: the editor sends one only when the user
@@ -584,8 +577,7 @@
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
 			if (token === pollingRun) {
-				followedRun = queued.data.id;
-				if (stopWanted) void stopRun().catch(() => undefined);
+				runStop.named(queued.data.id);
 			}
 			runMessage = m.workflows_run_queued();
 			// A run the chat resumes is followed from its pause on: what it sent
@@ -621,7 +613,7 @@
 		} finally {
 			if (token === pollingRun) {
 				running = false;
-				followedRun = null;
+				runStop.ended();
 			}
 		}
 	}
@@ -738,7 +730,7 @@
 				onSave={save}
 				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
-				onStop={stopRun}
+				onStop={runStop.stop}
 				onActivate={activate}
 				onDeactivate={deactivate}
 				onDismissNotice={(key) => (notices = dismissNotice(notices, key))}

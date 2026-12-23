@@ -35,3 +35,19 @@ test('the active switch turns a workflow on in the list and off in the editor', 
 	await expect(editorSwitch).toHaveAttribute('aria-checked', 'false');
 	await expect(page.locator('[data-workflow-editor] header')).toContainText('Inactive');
 });
+
+test('two switches pressed one after the other both take', async ({ page, server }) => {
+	const stamp = Date.now();
+	for (const name of ['E2E First of two', 'E2E Second of two']) await createWorkflow(server.baseURL, webhookWorkflow(name, `${name.replace(/\W+/g, '-').toLowerCase()}-${stamp}`));
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.route('**/activate', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		await route.continue();
+	});
+	const first = page.getByRole('switch', { name: 'Active: E2E First of two' });
+	const second = page.getByRole('switch', { name: 'Active: E2E Second of two' });
+	await first.click();
+	await second.click();
+	await expect(first).toHaveAttribute('aria-checked', 'true');
+	await expect(second).toHaveAttribute('aria-checked', 'true');
+});

@@ -79,6 +79,8 @@ export const RUN_STATE_PAIRS: ContrastPair[] = [
 export const PAGE_PAIRS: ContrastPair[] = [
 	...STATUSES.map((s) => text(`--kf-${s}`, `--kf-${s}-subtle`, '--kf-bg')),
 	text('--kf-fg-muted', '--kf-canvas'),
+	// The Delete button of a confirmation: danger on its own wash, in a dialog.
+	text('--kf-danger', '--kf-danger-subtle', '--kf-overlay'),
 	// FEAT-f3hx3a criterion 4: a skeleton row reads as a placeholder on the
 	// page, at least 1.3:1, in both themes.
 	{ fg: '--kf-skeleton', bg: '--kf-bg', min: 1.3, kind: 'state' }

@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { apiJson } from '../fixtures/datastore';
 import { expect, test } from '../fixtures';
-import { createWorkflow } from '../helpers/seed';
+import { createWorkflow, listExecutionIds } from '../helpers/seed';
 
 // What the pointer can do on the canvas: a wire dropped on a node connects to
 // it, an end of a wire moves to another node, and a right click opens the
@@ -139,4 +139,105 @@ test('what is pasted lands in view', async ({ page, server }) => {
 		expect(box.left).toBeGreaterThanOrEqual(view.x);
 		expect(box.right).toBeLessThanOrEqual(view.x + view.width);
 	}
+});
+
+test('a wire dropped beside a tile’s own output connects to it all the same', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, DOCUMENT);
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(edges(page)).toHaveCount(2);
+	const own = await centre(node$(page, 'third').locator('.svelte-flow__handle-right'));
+	await drag(page, await centre(node$(page, 'second').locator('.svelte-flow__handle-right')), { x: own.x - 12, y: own.y });
+	await expect(edges(page)).toHaveCount(3);
+	expect(await saved(page, server.baseURL, workflow.id)).toEqual(['start>first', 'first>second', 'second>third']);
+});
+
+test('the wires of a Switch stay on their own rules, and one undo takes the edit back', async ({ page, server }) => {
+	const rule = (name: string) => ({ outputKey: name, conditions: { combinator: 'and', conditions: [{ leftValue: name, operator: { type: 'string', operation: 'equals' }, rightValue: name }] } });
+	const out = (id: string, port: string, to: string) => ({ id, kind: 'main', source: { nodeId: 'route', port }, target: { nodeId: to, port: 'main' } });
+	const workflow = await createWorkflow(server.baseURL, {
+		...DOCUMENT,
+		name: 'Three grades',
+		nodes: [
+			node('start', 'Manual Trigger', 0, 0, 'manual'),
+			{ ...node('route', 'By grade', 240, 0, 'switch'), parameters: { rules: { values: [rule('gold'), rule('silver'), rule('bronze')] }, fallbackOutput: 'extra' } },
+			node('a', 'Gold', 560, -240), node('b', 'Silver', 560, -80), node('c', 'Bronze', 560, 80), node('d', 'The rest', 560, 240)
+		],
+		connections: [{ ...DOCUMENT.connections[0], target: { nodeId: 'route', port: 'main' } }, out('w0', '0', 'a'), out('w1', '1', 'b'), out('w2', '2', 'c'), out('w3', '3', 'd')]
+	});
+	const routes = async () => {
+		const { latestVersion } = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
+		return latestVersion.document.connections.filter((wire: any) => wire.source.nodeId === 'route').map((wire: any) => `${wire.source.port}>${wire.target.nodeId}`);
+	};
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(edges(page)).toHaveCount(5);
+	await node$(page, 'route').locator('.kf-node-tile').click();
+	const panel = page.getByRole('region', { name: 'By grade properties' });
+
+	await panel.getByRole('button', { name: 'Remove Rule 1', exact: true }).click();
+	await expect(edges(page)).toHaveCount(4);
+	await expect(page.getByTestId('canvas-notes')).toContainText('Gold');
+	await saved(page, server.baseURL, workflow.id);
+	expect(await routes()).toEqual(['0>b', '1>c', '2>d']);
+
+	await panel.getByRole('button', { name: 'Add Rule', exact: true }).click();
+	await saved(page, server.baseURL, workflow.id);
+	expect(await routes()).toEqual(['0>b', '1>c', '3>d']);
+
+	await page.getByTestId('undo-toolbar').click();
+	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
+	await page.getByTestId('undo-toolbar').click();
+	await expect(edges(page)).toHaveCount(5);
+	await saved(page, server.baseURL, workflow.id);
+	expect(await routes()).toEqual(['0>a', '1>b', '2>c', '3>d']);
+});
+
+test('Ctrl+S while a note is written saves the note, and what is typed counts as a change', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, nodes: [...DOCUMENT.nodes, { ...node('note', 'Note', 0, 200, 'stickyNote'), parameters: { content: 'Old', width: 240, height: 120 } }] });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await node$(page, 'note').getByTestId('sticky-note').dblclick();
+	const field = page.getByTestId('sticky-note-field');
+	await expect(field).toBeFocused();
+	await page.keyboard.type(' and new');
+	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+	await expect(field).toHaveValue('Old and new');
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+	await expect(field).toHaveCount(0);
+	await expect(node$(page, 'note')).toBeFocused();
+	const { latestVersion } = await apiJson(server.baseURL, 'GET', `/workflows/${workflow.id}`);
+	expect(latestVersion.document.nodes.find((entry: any) => entry.id === 'note').parameters.content).toBe('Old and new');
+});
+
+test('a double click on Execute starts one run and leaves it running, and a stop that fails says so', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, name: 'Slow', nodes: DOCUMENT.nodes.slice(0, 3).map((entry) => (entry.id === 'first' ? { ...node('first', 'First', 280, 0, 'wait'), parameters: { resume: 'timeInterval', amount: 120, unit: 'seconds' } } : entry)) });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	const button = page.getByTestId('canvas-execute');
+	await button.dblclick();
+	await expect(button).toHaveText('Stop run');
+	await expect.poll(async () => (await listExecutionIds(server.baseURL, workflow.id)).length).toBe(1);
+	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+	await page.waitForTimeout(700);
+	expect((await apiJson(server.baseURL, 'GET', `/executions/${id}`)).status).not.toMatch(/cancel/);
+	await button.click();
+	await expect(button).toHaveText('Execute workflow');
+	// A press that was on its way to Stop starts nothing.
+	await button.click();
+	await page.waitForTimeout(600);
+	expect(await listExecutionIds(server.baseURL, workflow.id)).toHaveLength(1);
+
+	// Stopped before the server has named the run, and the cancel fails.
+	await page.route('**/api/v1/workflows/*/run*', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 900));
+		await route.continue();
+	});
+	await page.route('**/api/v1/executions/*/cancel', (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, title: 'Internal Server Error', detail: 'no luck' }) }));
+	await button.click();
+	await expect(button).toHaveText('Stop run');
+	await button.click();
+	await expect(button).toHaveText('Stopping…');
+	await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'no luck' })).toBeVisible();
+	await expect(button).toHaveText('Stop run');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await button.click();
+	await expect(button).toHaveText('Execute workflow');
 });

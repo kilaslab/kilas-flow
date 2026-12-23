@@ -41,3 +41,30 @@ test('a click while the server restarts keeps the navigation and opens the page 
 		await second.close();
 	}
 });
+
+test('a file that keeps failing on a healthy server is tried once more, not for ever', async ({ page }) => {
+	const server = await startServer();
+	try {
+		await page.goto(`${server.baseURL}/overview`);
+		await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+		let loads = 0;
+		page.on('request', (request) => {
+			if (request.isNavigationRequest()) loads += 1;
+		});
+		// The page's own file, which is the first the app asks for now, and nothing else.
+		let broken = '';
+		await page.route('**/_app/immutable/nodes/*.js', (route) => {
+			broken ||= route.request().url();
+			return route.request().url() === broken ? route.abort() : route.continue();
+		});
+		await page.getByRole('navigation').first().getByRole('link', { name: 'Schedules' }).click();
+		await expect(page.getByRole('heading', { name: 'This page could not be opened' })).toBeVisible({ timeout: 20_000 });
+		await page.waitForTimeout(5_000);
+		expect(loads).toBeLessThanOrEqual(1);
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await page.getByRole('button', { name: 'Try again' }).click();
+		await expect(page.getByRole('heading', { name: 'Schedules', exact: true })).toBeVisible();
+	} finally {
+		await server.close();
+	}
+});

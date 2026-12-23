@@ -303,6 +303,12 @@ export function withShortcut(label: string, action: CanvasShortcut, mac: boolean
 	return keys ? `${label} (${formatKeys(keys, mac)})` : label;
 }
 
+/** An action's keys as this platform writes them, for a place that shows them beside the label. */
+export function shortcutKeys(action: CanvasShortcut, mac: boolean): string {
+	const keys = keysFor(action);
+	return keys ? formatKeys(keys, mac) : '';
+}
+
 /**
  * An action's keys in the form `aria-keyshortcuts` takes: modifiers spelled
  * out (`Meta` on a Mac and `Control` elsewhere for Mod), `+` between the keys

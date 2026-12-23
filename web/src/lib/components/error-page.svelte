@@ -4,7 +4,7 @@
 
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { serverAnswers, whenServerIsBack } from '#lib/page-error.js';
+	import { mayReloadAlone, serverAnswers, whenServerIsBack } from '#lib/page-error.js';
 
 	/**
 	 * What is shown in place of a page that could not be opened: an address
@@ -12,7 +12,8 @@
 	 * because it is restarting, or anything else.
 	 *
 	 * While the server is away it watches for it and opens the page that was
-	 * asked for as soon as it is back, so nobody has to keep pressing Reload.
+	 * asked for as soon as it is back, so nobody has to keep pressing Reload. A
+	 * server that was never away gets one such try, then the button is left.
 	 */
 	let {
 		status,
@@ -26,16 +27,22 @@
 		reload?: () => void;
 	} = $props();
 
+	/** The server answers and the page still does not load: watching it any longer promises nothing. */
+	let answering = $state(false);
 	const missing = $derived(status === 404);
-	const heading = $derived(missing ? m.common_error_missing_title() : unreachable ? m.common_error_unreachable_title() : m.common_error_failed_title());
-	const body = $derived(missing ? m.common_error_missing_body() : unreachable ? m.common_error_unreachable_body() : m.common_error_failed_body());
+	const away = $derived(unreachable && !answering);
+	const heading = $derived(missing ? m.common_error_missing_title() : away ? m.common_error_unreachable_title() : m.common_error_failed_title());
+	const body = $derived(missing ? m.common_error_missing_body() : away ? m.common_error_unreachable_body() : m.common_error_failed_body());
 
 	let checking = $state(false);
 	let stillAway = $state(false);
 
 	$effect(() => {
 		if (!unreachable) return;
-		return whenServerIsBack(() => reload());
+		return whenServerIsBack((wasAway) => {
+			if (wasAway || mayReloadAlone(location.href)) reload();
+			else answering = true;
+		});
 	});
 
 	async function tryAgain() {
@@ -69,7 +76,7 @@
 			{/if}
 			<!-- After a fault of the app's own the way out is a fresh start; with
 			     the server away a reload would only end on the browser's page. -->
-			<Button href="/app/workflows" variant={missing ? 'default' : 'outline'} data-sveltekit-reload={missing || unreachable ? undefined : ''}>
+			<Button href="/app/workflows" variant={missing ? 'default' : 'outline'} data-sveltekit-reload={missing || away ? undefined : ''}>
 				<ArrowLeft aria-hidden="true" />
 				{m.common_error_back()}
 			</Button>

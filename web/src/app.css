@@ -342,7 +342,7 @@
 	--kf-warning: oklch(0.76 0.13 60); /* jingga: moved off amber so it never shares turmeric's hue */
 	--kf-warning-fill: oklch(0.72 0.14 60); /* badges only, never a button, always with a triangle */
 	--kf-warning-fill-fg: oklch(0.2 0.04 60);
-	--kf-danger: oklch(0.7 0.18 25);
+	--kf-danger: oklch(0.72 0.18 25);
 	--kf-danger-fill: oklch(0.575 0.2 25);
 	--kf-danger-fill-fg: oklch(0.99 0 0);
 	--kf-info: oklch(0.78 0.1 245);

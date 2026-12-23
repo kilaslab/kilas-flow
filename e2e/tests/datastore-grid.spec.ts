@@ -174,3 +174,62 @@ test('a column is renamed and deleted from its menu, rows are added and deleted,
 	await expect(page.getByText('2 of 2 rows')).toBeVisible();
 	await expect(page.getByLabel('Search rows')).toBeFocused();
 });
+
+test('a value refused after the reader went on names its own cell and is kept there', async ({ page, server }) => {
+	const store = await createDatastore(server.baseURL, uniqueName('E2E Emails'));
+	await apiJson(server.baseURL, 'POST', `/datastores/${store.id}/columns`, { name: 'email', type: 'string', unique: true });
+	await addColumn(server.baseURL, store.id, 'city', 'string');
+	await insertRow(server.baseURL, store.id, { email: 'a@example.com', city: 'Malang' });
+	await insertRow(server.baseURL, store.id, { email: 'b@example.com', city: 'Kediri' });
+	await page.goto(`${server.baseURL}/datastores/${store.id}`);
+	await page.route('**/rows**', async (route) => {
+		if (route.request().method() !== 'GET') await new Promise((resolve) => setTimeout(resolve, 500));
+		await route.continue();
+	});
+
+	await cell(page, 'email', 2).click();
+	await page.keyboard.type('a@example.com');
+	await cell(page, 'city', 1).click();
+	const refused = page.getByTestId('datastore-cell-refused');
+	await expect(refused).toContainText('email in row 2 was not saved');
+	const city = page.getByRole('textbox', { name: 'Edit city in row 1' });
+	await expect(city).toBeFocused();
+	await expect(city).not.toHaveAttribute('aria-invalid', 'true');
+	await page.keyboard.press('Escape');
+
+	// What was typed is still there to be put right.
+	await cell(page, 'email', 2).click();
+	const email = page.getByRole('textbox', { name: 'Edit email in row 2' });
+	await expect(email).toHaveValue('a@example.com');
+	await expect(email).toHaveAttribute('aria-invalid', 'true');
+	await expect(refused).toHaveCount(0);
+	await email.fill('c@example.com');
+	await email.press('Enter');
+	await expect(cell(page, 'email', 2)).toHaveText('c@example.com');
+	await expect(refused).toHaveCount(0);
+});
+
+test('a save that answers after another table was opened paints nothing there', async ({ page, server }) => {
+	const first = await people(server.baseURL, 1);
+	const second = await people(server.baseURL, 1);
+	await page.goto(`${server.baseURL}/datastores/${second}`);
+	await expect(cell(page, 'name', 1)).toHaveText('Person 1');
+	await page.goto(`${server.baseURL}/datastores/${first}`);
+	await cell(page, 'name', 1).click();
+	const answered = page.waitForResponse((response) => response.url().includes(`/datastores/${first}/rows`) && response.request().method() !== 'GET');
+	await page.route('**/rows**', async (route) => {
+		if (route.request().method() !== 'GET') await new Promise((resolve) => setTimeout(resolve, 1500));
+		await route.continue();
+	});
+	await page.keyboard.type('Only in the first');
+	await page.keyboard.press('Enter');
+	await page.evaluate((path) => {
+		const link = Object.assign(document.createElement('a'), { href: path, textContent: 'go' });
+		document.body.append(link);
+		link.click();
+	}, `/datastores/${second}`);
+	await expect(cell(page, 'name', 1)).toHaveText('Person 1');
+	await answered;
+	await page.waitForTimeout(300);
+	await expect(cell(page, 'name', 1)).toHaveText('Person 1');
+});

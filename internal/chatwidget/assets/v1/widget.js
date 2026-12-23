@@ -36,6 +36,7 @@ const ANNOUNCE_DELAY_MS = 100;
 /** The longest server explanation shown under an error; the rest is cut. */
 const MAX_DETAIL_LENGTH = 300;
 export class ChatWidget {
+    ownsPage;
     handle;
     options;
     doc;
@@ -62,7 +63,9 @@ export class ChatWidget {
     sent = [];
     /** The index into `sent` the input currently shows, while recalling. */
     recall = null;
-    constructor(options, host) {
+    /** `ownsPage`: the chat is the page, as on the hosted one, so its title is the page's heading. */
+    constructor(options, host, ownsPage = false) {
+        this.ownsPage = ownsPage;
         this.options = resolveOptions(options);
         if (host) {
             this.host = host;
@@ -181,6 +184,7 @@ export class ChatWidget {
         // element's `title` option is spelled that way — from showing as a
         // tooltip over the whole chat.
         const root = el(doc, 'div', { class: 'kf-root', attrs: { 'data-mode': options.mode, 'data-theme': options.theme, title: '' } });
+        const title = this.ownsPage ? 'h1' : 'h2';
         const subtitle = t.subtitle ? el(doc, 'p', { class: 'kf-subtitle', text: t.subtitle }) : null;
         const newButton = iconButton(doc, 'compose', t.newConversation, 'kf-new');
         newButton.addEventListener('click', () => {
@@ -191,7 +195,7 @@ export class ChatWidget {
         closeButton?.addEventListener('click', () => this.close());
         const header = el(doc, 'header', { class: 'kf-header', attrs: { part: 'header' } }, [
             avatar(doc),
-            el(doc, 'div', { class: 'kf-heading' }, [el(doc, 'h2', { class: 'kf-title', text: t.title, attrs: { id: 'kf-title' } }), subtitle]),
+            el(doc, 'div', { class: 'kf-heading' }, [el(doc, title, { class: 'kf-title', text: t.title, attrs: { id: 'kf-title' } }), subtitle]),
             el(doc, 'div', { class: 'kf-header-actions' }, [newButton, closeButton])
         ]);
         let welcome = null;
@@ -203,7 +207,7 @@ export class ChatWidget {
             // the welcome view shows, and the view still needs one.
             welcome = el(doc, 'div', { class: 'kf-welcome', attrs: { part: 'welcome' } }, [
                 avatar(doc),
-                el(doc, 'h2', { class: 'kf-welcome-title', text: t.title }),
+                el(doc, title, { class: 'kf-welcome-title', text: t.title }),
                 t.subtitle ? el(doc, 'p', { class: 'kf-welcome-subtitle', text: t.subtitle }) : null,
                 startButton
             ]);

@@ -83,8 +83,21 @@ async function readNodes(manifest) {
 	return nodes;
 }
 
+/**
+ * The files the start file needs at once. SvelteKit sets the app's version and
+ * base in it and imports its client after that: a client that is evaluated
+ * with it reads neither, takes every build for an old one and reloads each
+ * error page for ever.
+ */
+export function filesOfStart(manifest) {
+	return closure(manifest, Object.keys(manifest).filter((key) => /^entry\/start$/.test(manifest[key].name ?? '')));
+}
+
 async function main() {
 	const manifest = JSON.parse(await readFile('.svelte-kit/output/client/.vite/manifest.json', 'utf8'));
+	for (const file of filesOfStart(manifest)) {
+		if ((await readFile(`build/${file}`, 'utf8')).includes('/version.json')) throw new Error(`preload-routes: ${file} holds SvelteKit's client and is loaded before the version is set; see the "boot" group in vite.config.ts.`);
+	}
 	const nodes = await readNodes(manifest);
 	const list = `${ROUTES}/(dashboard)/app/workflows/+page.svelte`;
 	if (!nodes.has(list)) throw new Error(`preload-routes: ${list} is not in the build; SvelteKit's output has changed, and so must this script.`);

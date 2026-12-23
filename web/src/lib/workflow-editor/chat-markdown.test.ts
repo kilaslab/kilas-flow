@@ -132,6 +132,20 @@ describe('parseChatMarkdown', () => {
 		]);
 	});
 
+	// A head of N columns over N lines of a single `|` was N² cells: 24 KB froze the tab.
+	it('keeps a table to a size that can be drawn, and the rest as text', () => {
+		const table = (columns: number, rows: number) => [`|${'a|'.repeat(columns)}`, `|${'-|'.repeat(columns)}`, ...Array.from({ length: rows }, () => '|')].join('\n');
+		const cells = (blocks: ReturnType<typeof parseChatMarkdown>) => blocks.reduce((sum, block) => sum + (block.kind === 'table' ? block.head.length * (block.rows.length + 1) : 0), 0);
+
+		expect(cells(parseChatMarkdown(table(50, 99)))).toBe(5000);
+		expect(parseChatMarkdown(table(51, 3)).some((block) => block.kind === 'table')).toBe(false);
+		const long = parseChatMarkdown(`| n |\n| - |\n${Array.from({ length: 6000 }, (_, index) => `| ${index} |`).join('\n')}`);
+		expect(long.map((block) => block.kind)).toEqual(['table', 'paragraph']);
+		expect(JSON.stringify(long[1])).toContain('5999');
+		// Many small tables count together.
+		expect(cells(parseChatMarkdown(Array.from({ length: 60 }, () => table(50, 99)).join('\n\n')))).toBeLessThanOrEqual(5000);
+	});
+
 	it('shows a table from its first whole row on while it streams in', () => {
 		const whole = '| Item | Qty |\n|---|---:|\n| Kopi | 2 |';
 		for (const cut of [14, 15, 16, 20, 24, whole.length]) {

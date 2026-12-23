@@ -3,6 +3,7 @@
 
 	import type { WorkflowDiagnosticsResource } from '#lib/api/generated/models/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import type { CredentialAttachHost } from '#lib/workflow-editor/credential-attach.js';
 	import { settleFocusOnNode } from '#lib/workflow-editor/canvas-focus.js';
@@ -54,7 +55,7 @@
 	}
 
 	const issues = $derived(report?.issues ?? []);
-	const importedAt = $derived(report?.importedAt ? new Date(report.importedAt).toLocaleString() : null);
+	const importedAt = $derived(report?.importedAt ? new Date(report.importedAt).toLocaleString(dateLocale()) : null);
 </script>
 
 <Sheet.Root bind:open>

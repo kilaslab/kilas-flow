@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+
 	import { Handle, NodeResizer, NodeToolbar, Position, useNodeConnections, type NodeProps } from '@xyflow/svelte';
 	import Braces from '@lucide/svelte/icons/braces';
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -132,8 +134,9 @@
 	const palette = $derived(stickyPalette(node.parameters?.color));
 	// A note is written where it is read: a double click turns its text into
 	// a field, and leaving the field (or Escape, or Ctrl/Cmd+Enter) keeps what
-	// was typed as one undoable edit. An expression has no text to type over,
-	// so it opens in the panel as before.
+	// was typed as one undoable edit. The editor knows of it meanwhile, so that
+	// closing the tab asks first. An expression has no text to type over, so it
+	// opens in the panel.
 	let writing = $state(false);
 	let noteText = $state('');
 	const plainNote = $derived(typeof (node.parameters?.content ?? '') === 'string');
@@ -150,11 +153,21 @@
 		writing = false;
 		actions?.writeNote(node.id, noteText);
 	}
+	// A note that is panned out of sight goes off the canvas with its field.
+	onDestroy(stopWriting);
 	function onNoteKeydown(event: KeyboardEvent) {
+		// Save is the editor's, from here too: it keeps the note and lets go of it.
+		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+			leaveNote(event);
+			return;
+		}
 		// The canvas's own keys (Delete, D, Escape) are letters in here.
 		event.stopPropagation();
 		if (event.key !== 'Escape' && !(event.key === 'Enter' && (event.metaKey || event.ctrlKey))) return;
 		event.preventDefault();
+		leaveNote(event);
+	}
+	function leaveNote(event: KeyboardEvent) {
 		const tile = (event.currentTarget as HTMLElement).closest<HTMLElement>('.svelte-flow__node');
 		stopWriting();
 		tile?.focus({ preventScroll: true });
@@ -238,6 +251,7 @@
 				aria-label={m.canvas_note_text()}
 				data-testid="sticky-note-field"
 				bind:value={noteText}
+				oninput={() => actions?.typeNote(node.id, noteText)}
 				use:focusAtEnd
 				onkeydown={onNoteKeydown}
 				onblur={stopWriting}
