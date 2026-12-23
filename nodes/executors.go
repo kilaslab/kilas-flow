@@ -150,6 +150,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		SupabaseExecutorID:               NewSupabaseExecutor(httpPolicy),
 		FacebookGraphAPIExecutorID:       NewFacebookGraphAPIExecutor(httpPolicy),
 		RssFeedReadTriggerExecutorID:     RSSFeedTriggerExecutor{},
+		KafkaTriggerExecutorID:           KafkaTriggerExecutor{},
 		RabbitMQTriggerExecutorID:        RabbitMQTriggerExecutor{},
 		MCPClientToolExecutorID:          NewMCPClientToolExecutor(httpPolicy),
 		CodeExecutorID:                   codeExecutorOf(codeCompiler, settings),

@@ -18,6 +18,7 @@
   "calendar-clock": "CalendarClock",
   "calendar-days": "CalendarDays",
   "chart-column": "ChartColumn",
+  "chart-network": "ChartNetwork",
   "chart-scatter": "ChartScatter",
   "circle-help": "CircleHelp",
   "clock": "Clock",

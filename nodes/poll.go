@@ -32,6 +32,7 @@ func PollHandlers(policy safehttp.Policy) map[string]poller.Handler {
 // ExtractPolls, which a test holds together as it does the polling ones.
 func ConsumerHandlers(policy safehttp.Policy) map[string]consumer.Handler {
 	return map[string]consumer.Handler{
+		KafkaTriggerNodeType:    NewKafkaConsumer(policy),
 		RabbitMQTriggerNodeType: NewRabbitMQConsumer(policy),
 	}
 }
@@ -55,7 +56,7 @@ func ExtractPollsIn(instanceZone string) repository.PollExtractor {
 			switch node.Type {
 			case GmailTriggerNodeType, GoogleDriveTriggerNodeType, GoogleSheetsTriggerNodeType,
 				GoogleCalendarTriggerNodeType, EmailReadImapNodeType, RssFeedReadTriggerNodeType:
-			case RabbitMQTriggerNodeType:
+			case KafkaTriggerNodeType, RabbitMQTriggerNodeType:
 				triggers = append(triggers, repository.PollTrigger{NodeID: node.ID, NodeType: node.Type, Consumes: true})
 				continue
 			default:

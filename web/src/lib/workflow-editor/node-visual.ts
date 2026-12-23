@@ -18,6 +18,7 @@ import Calculator from '@lucide/svelte/icons/calculator';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import ChartColumn from '@lucide/svelte/icons/chart-column';
+import ChartNetwork from '@lucide/svelte/icons/chart-network';
 import ChartScatter from '@lucide/svelte/icons/chart-scatter';
 import CircleHelp from '@lucide/svelte/icons/circle-help';
 import ClipboardList from '@lucide/svelte/icons/clipboard-list';
@@ -311,6 +312,7 @@ const GLYPHS: Record<string, Component> = {
 	'calendar-clock': CalendarClock,
 	'calendar-days': CalendarDays,
 	'chart-column': ChartColumn,
+	'chart-network': ChartNetwork,
 	'chart-scatter': ChartScatter,
 	calculator: Calculator,
 	clock: Clock,

@@ -1,0 +1,274 @@
+package nodes
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/twmb/franz-go/pkg/kfake"
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
+
+	"github.com/kilaslab/kilas-flow/internal/consumer"
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/workflow"
+)
+
+func kafkaTestNode(parameters map[string]any) workflow.Node {
+	return workflow.Node{ID: "kafka", Name: "Kafka Trigger", Type: KafkaTriggerNodeType, TypeVersion: workflow.V(1),
+		Parameters: parameters, Credentials: map[string]string{KafkaCredentialType: "cred"}}
+}
+
+func TestTheKafkaTriggerRefusesWhatItCannotConsume(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       string
+	}{
+		"complete":           {map[string]any{"topic": "orders.v1_new-2", "groupId": "kilas flow/1"}, ""},
+		"no topic":           {map[string]any{"groupId": "g"}, "topic is required"},
+		"no group":           {map[string]any{"topic": "orders"}, "groupId is required"},
+		"a pattern":          {map[string]any{"topic": "orders.*", "groupId": "g"}, "not a name Kafka accepts"},
+		"two topics":         {map[string]any{"topic": "orders,refunds", "groupId": "g"}, "not a name Kafka accepts"},
+		"a dot":              {map[string]any{"topic": ".", "groupId": "g"}, "not a name Kafka accepts"},
+		"a long topic":       {map[string]any{"topic": strings.Repeat("a", 250), "groupId": "g"}, "not a name Kafka accepts"},
+		"a long group":       {map[string]any{"topic": "orders", "groupId": strings.Repeat("a", 256)}, "groupId is longer"},
+		"a topic to compute": {map[string]any{"topic": map[string]any{"mode": "expression", "value": "{{ $vars.topic }}"}, "groupId": "g"}, "topic cannot be an expression"},
+		"an option to compute": {map[string]any{"topic": "orders", "groupId": "g",
+			"options": map[string]any{"fromBeginning": map[string]any{"mode": "expression", "value": "{{ true }}"}}}, "options.fromBeginning cannot be an expression"},
+	} {
+		err := validateKafkaTrigger(kafkaTestNode(test.parameters))
+		if (test.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
+	}
+}
+
+// What a run starts with, as it is stored.
+func TestAKafkaMessageBecomesAnItem(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 24, 7, 8, 9, 120e6, time.UTC)
+	record := func(key, value []byte, headers ...kgo.RecordHeader) *kgo.Record {
+		return &kgo.Record{Topic: "orders", Partition: 2, Offset: 41, Timestamp: at, Key: key, Value: value, Headers: headers}
+	}
+	const place = `"offset":41,"partition":2,"timestamp":"2026-12-24T07:08:09.120Z","topic":"orders"`
+	for name, test := range map[string]struct {
+		trigger kafkaTrigger
+		record  *kgo.Record
+		want    string
+	}{
+		"text": {kafkaTrigger{}, record([]byte("k"), []byte("héllo")),
+			`{"key":"k","message":"héllo",` + place + `}`},
+		"JSON stays text unless asked for": {kafkaTrigger{}, record(nil, []byte(`{"a":1}`)),
+			`{"key":null,"message":"{\"a\":1}",` + place + `}`},
+		"JSON, with its numbers as written": {kafkaTrigger{parseMessage: true}, record(nil, []byte(` {"id":12345678901234567890,"p":1.10} `)),
+			`{"key":null,"message":{"id":12345678901234567890,"p":1.10},` + place + `}`},
+		"not JSON although asked for": {kafkaTrigger{parseMessage: true}, record(nil, []byte(`{"a":`)),
+			`{"key":null,"message":"{\"a\":",` + place + `}`},
+		"a tombstone": {kafkaTrigger{parseMessage: true}, record([]byte("k"), nil),
+			`{"key":"k","message":null,` + place + `}`},
+		"an empty text is no tombstone": {kafkaTrigger{parseMessage: true}, record([]byte{}, []byte{}),
+			`{"key":"","message":"",` + place + `}`},
+		"bytes": {kafkaTrigger{parseMessage: true}, record([]byte{0xff, 0}, []byte{0x89, 'P', 'N', 'G'}),
+			`{"key":"/wA=","keyIsBase64":true,"message":"iVBORw==","messageIsBase64":true,` + place + `}`},
+		"headers": {kafkaTrigger{returnHeaders: true}, record(nil, []byte("m"), kgo.RecordHeader{Key: "source", Value: []byte("shop")},
+			kgo.RecordHeader{Key: "tag", Value: []byte("a")}, kgo.RecordHeader{Key: "tag", Value: []byte{0xfe}}, kgo.RecordHeader{Key: "none"}),
+			`{"headers":{"none":null,"source":"shop","tag":["a","/g=="]},"headersInBase64":["tag"],"key":null,"message":"m",` + place + `}`},
+		"headers are left out unless asked for": {kafkaTrigger{}, record(nil, []byte("m"), kgo.RecordHeader{Key: "source", Value: []byte("shop")}),
+			`{"key":null,"message":"m",` + place + `}`},
+		"only the message": {kafkaTrigger{parseMessage: true, onlyMessage: true, returnHeaders: true}, record([]byte("k"), []byte(`{"id":7,"to":{"x":1}}`)),
+			`{"id":7,"to":{"x":1}}`},
+		"only a message that is no object": {kafkaTrigger{parseMessage: true, onlyMessage: true}, record([]byte("k"), []byte(`[1,2]`)),
+			`{"message":[1,2]}`},
+		"only a tombstone": {kafkaTrigger{parseMessage: true, onlyMessage: true}, record([]byte("k"), nil), `{"message":null}`},
+		"only text":        {kafkaTrigger{onlyMessage: true}, record([]byte("k"), []byte(`{"id":7}`)), `{"message":"{\"id\":7}"}`},
+		"only bytes":       {kafkaTrigger{onlyMessage: true}, record([]byte("k"), []byte{0xff}), `{"message":"/w==","messageIsBase64":true}`},
+		"no time": {kafkaTrigger{}, &kgo.Record{Topic: "t", Timestamp: time.UnixMilli(-1), Value: []byte("m")},
+			`{"key":null,"message":"m","offset":0,"partition":0,"timestamp":null,"topic":"t"}`},
+		"a time out of range": {kafkaTrigger{}, &kgo.Record{Topic: "t", Timestamp: time.UnixMilli(1 << 60), Value: []byte("m")},
+			`{"key":null,"message":"m","offset":0,"partition":0,"timestamp":null,"topic":"t"}`},
+	} {
+		message := test.trigger.message(test.record)
+		got, err := json.Marshal(message.JSON)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var one, other any
+		_ = json.Unmarshal(got, &one)
+		_ = json.Unmarshal([]byte(test.want), &other)
+		if !reflect.DeepEqual(one, other) || strings.Contains(test.want, "12345678901234567890") && !strings.Contains(string(got), "12345678901234567890") {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, test.want)
+		}
+		if !message.Repeat || message.Key == "" {
+			t.Errorf("%s: a record has to be compared with the stored ones", name)
+		}
+	}
+}
+
+func TestAKafkaRecordKeepsItsKeyAndSharesItWithNoOther(t *testing.T) {
+	t.Parallel()
+	base := kgo.Record{Topic: "orders", Partition: 1, Offset: 5, Timestamp: time.UnixMilli(1000), Key: []byte("k"), Value: []byte("v")}
+	again := base
+	again.Headers, again.LeaderEpoch = []kgo.RecordHeader{{Key: "h"}}, 9
+	if kafkaKey(&base) != kafkaKey(&again) {
+		t.Error("the same record has two keys")
+	}
+	seen := map[string]string{kafkaKey(&base): "the record"}
+	for name, change := range map[string]func(*kgo.Record){
+		"topic":               func(record *kgo.Record) { record.Topic = "refunds" },
+		"partition":           func(record *kgo.Record) { record.Partition = 2 },
+		"offset":              func(record *kgo.Record) { record.Offset = 6 },
+		"timestamp":           func(record *kgo.Record) { record.Timestamp = time.UnixMilli(1001) },
+		"key":                 func(record *kgo.Record) { record.Key = []byte("kv") },
+		"value":               func(record *kgo.Record) { record.Value = []byte("w") },
+		"a split elsewhere":   func(record *kgo.Record) { record.Key, record.Value = []byte("kv"), nil },
+		"an empty value":      func(record *kgo.Record) { record.Value = []byte{} },
+		"no value":            func(record *kgo.Record) { record.Value = nil },
+		"no key and no value": func(record *kgo.Record) { record.Key, record.Value = nil, nil },
+	} {
+		changed := base
+		change(&changed)
+		if other, taken := seen[kafkaKey(&changed)]; taken {
+			t.Errorf("another %s has the key of %s", name, other)
+		}
+		seen[kafkaKey(&changed)] = name
+	}
+}
+
+// kafkaCredentials is a resolver with one credential.
+type kafkaCredentials struct{ credential engine.Credential }
+
+func (one kafkaCredentials) ResolveCredential(context.Context, string) (engine.Credential, error) {
+	return one.credential, nil
+}
+
+// A topic that is deleted and created again takes the group's offsets with it.
+// What was sent to it before the trigger was back came while the trigger was
+// active, so it is not passed over, though Read From Beginning is off.
+func TestAKafkaTopicCreatedAgainIsReadFromItsBeginning(t *testing.T) {
+	t.Parallel()
+	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.SeedTopics(1, "orders"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cluster.Close)
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = cluster.ListenAddrs()
+	handler := NewKafkaConsumer(policy)
+
+	send := func(text string) {
+		t.Helper()
+		writer, err := kgo.NewClient(kgo.SeedBrokers(cluster.ListenAddrs()...), kgo.DefaultProduceTopic("orders"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer writer.Close()
+		if err := writer.ProduceSync(context.Background(), kgo.StringRecord(text)).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse := errors.New("not now")
+	attempt := func(until string, answer error, connected func()) (got []string, result error) {
+		ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		result = handler.Consume(ctx, consumer.Claim{
+			TriggerID: "row", TenantID: "acme", Node: kafkaTestNode(map[string]any{"topic": "orders", "groupId": "g"}),
+			Request: engine.Request{
+				Execution:   engine.ExecutionContext{TenantID: "acme"},
+				Credentials: kafkaCredentials{engine.Credential{ID: "cred", Type: KafkaCredentialType, Fields: map[string]string{"brokers": cluster.ListenAddrs()[0], "ssl": "false"}}},
+			},
+			Connected: sync.OnceFunc(connected),
+		}, func(_ context.Context, message consumer.Message) error {
+			got = append(got, message.JSON["message"].(string))
+			if got[len(got)-1] != until {
+				return nil
+			}
+			if answer == nil {
+				stop()
+			}
+			return answer
+		})
+		return got, result
+	}
+
+	send("before")
+	got, err := attempt("first", refuse, func() { send("first") })
+	if !errors.Is(err, refuse) || !reflect.DeepEqual(got, []string{"first"}) {
+		t.Fatalf("Consume = %v, %v", got, err)
+	}
+	admin, err := kgo.NewClient(kgo.SeedBrokers(cluster.ListenAddrs()...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	deletion := kmsg.NewPtrDeleteTopicsRequest()
+	topic := kmsg.NewDeleteTopicsRequestTopic()
+	topic.Topic = kmsg.StringPtr("orders")
+	deletion.Topics, deletion.TopicNames = append(deletion.Topics, topic), []string{"orders"}
+	if _, err := deletion.RequestWith(context.Background(), admin); err != nil {
+		t.Fatal(err)
+	}
+	// The in-memory cluster keeps the offsets of a deleted topic; Kafka does not.
+	forget := kmsg.NewPtrDeleteGroupsRequest()
+	forget.Groups = []string{"g"}
+	if _, err := forget.RequestWith(context.Background(), admin); err != nil {
+		t.Fatal(err)
+	}
+	creation := kmsg.NewPtrCreateTopicsRequest()
+	created := kmsg.NewCreateTopicsRequestTopic()
+	created.Topic, created.NumPartitions, created.ReplicationFactor = "orders", 1, 1
+	creation.Topics = append(creation.Topics, created)
+	if _, err := creation.RequestWith(context.Background(), admin); err != nil {
+		t.Fatal(err)
+	}
+	send("second")
+	send("third")
+	got, err = attempt("third", nil, func() {})
+	if err != nil || !reflect.DeepEqual(got, []string{"second", "third"}) {
+		t.Fatalf("Consume after the topic was created again = %v, %v", got, err)
+	}
+	// Stopped in order, it is forgotten: a trigger that is switched on again
+	// later begins like a new one.
+	if len(handler.stood) != 0 {
+		t.Errorf("the handler still remembers %v", handler.stood)
+	}
+}
+
+func TestTheKafkaTriggerNeedsACredentialOfItsOwnType(t *testing.T) {
+	t.Parallel()
+	handler := NewKafkaConsumer(safehttp.DefaultPolicy())
+	parameters := map[string]any{"topic": "orders", "groupId": "g"}
+	scoped := engine.Credential{ID: "cred", Type: KafkaCredentialType, AllowedDomains: []string{"kafka.example"},
+		Fields: map[string]string{"brokers": "elsewhere.example:9092"}}
+	other := engine.Credential{ID: "cred", Type: "redis", Name: "cache"}
+	bare := kafkaTestNode(parameters)
+	bare.Credentials = nil
+	for name, test := range map[string]struct {
+		node    workflow.Node
+		request engine.Request
+		want    string
+	}{
+		"no resolver":              {kafkaTestNode(parameters), engine.Request{}, "not available"},
+		"none attached":            {bare, engine.Request{Credentials: kafkaCredentials{scoped}}, "credential holding the brokers is required"},
+		"another type":             {kafkaTestNode(parameters), engine.Request{Credentials: kafkaCredentials{other}}, "redis credential"},
+		"brokers out of its scope": {kafkaTestNode(parameters), engine.Request{Credentials: kafkaCredentials{scoped}}, "not allowed to reach"},
+	} {
+		test.request.Execution.TenantID = "acme"
+		err := handler.Consume(context.Background(), consumer.Claim{Node: test.node, Request: test.request, Connected: func() {}},
+			func(context.Context, consumer.Message) error { return nil })
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", name, err, test.want)
+		}
+	}
+	if _, found := credentials.Lookup(KafkaCredentialType); !found {
+		t.Error("the node names a credential type nobody can create")
+	}
+}

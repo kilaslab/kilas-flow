@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **162 distinct node types** across **171 type-and-version pairs**: 158 types (165 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **163 distinct node types** across **172 type-and-version pairs**: 159 types (166 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -28,6 +28,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [Google Drive Trigger](#kilasflowgoogledrivetrigger) | Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive. | `kilasflow.googleDriveTrigger` |
 | [Google Sheets Trigger](#kilasflowgooglesheetstrigger) | Starts a workflow when a row is added or changed in a Google Sheets tab. | `kilasflow.googleSheetsTrigger` |
 | [Host Event](#kilasflowhostevent) | Starts a workflow when the app KilasFlow is built into sends an event you choose. | `kilasflow.hostEvent` |
+| [Kafka Trigger](#kilasflowkafkatrigger) | Starts a workflow for each message of a Kafka topic, as a member of a consumer group. | `kilasflow.kafkaTrigger` |
 | [Manual Trigger](#kilasflowmanual) | Starts the workflow when you run it by hand. | `kilasflow.manual` |
 | [MCP Server Trigger](#kilasflowmcptrigger) | Publishes the tools connected to it as an MCP server, for MCP clients to list and call. | `kilasflow.mcpTrigger` |
 | [RabbitMQ Trigger](#kilasflowrabbitmqtrigger) | Starts a workflow for each message in a RabbitMQ queue. | `kilasflow.rabbitmqTrigger` |
@@ -3049,6 +3050,33 @@ Parameters:
 | `issuer` | string | no | — | Accept only a token whose iss claim is this. Left out, any is accepted. |
 | `audience` | string | no | — | Accept only a token whose aud claim names this. Left out, any is accepted. |
 | `dataPropertyName` | string | no | — | The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field. |
+
+## kilasflow.kafkaTrigger
+
+Starts a workflow for each message of a Kafka topic, as a member of a consumer group.
+
+| | |
+| --- | --- |
+| Display name | Kafka Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `kafka` (required) |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.kafkaTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `topic` | string | yes | — | The topic to consume. Its name as it is: an expression is not read here. |
+| `groupId` | string | yes | — | The consumer group whose offsets say what was consumed. Give each workflow its own: members of one group share the topic's partitions, so each of them sees only some of the messages. |
+| `options` | collection | no | — |  |
+| `options.fromBeginning` | boolean | no | `false` | Where a group that has no offsets yet starts: at the oldest message the topic still has, or, when off, at the next one. A group that has offsets goes on from them either way. |
+| `options.jsonParseMessage` | boolean | no | `false` | Read the message as JSON. One that is not JSON stays text. |
+| `options.onlyMessage` | boolean | no | `false` | Start with the message alone, without its topic, key and place. One that is not a JSON object is put under message. |
+| `options.returnHeaders` | boolean | no | `false` | Add the message's headers. |
 
 ## kilasflow.kilasflow
 
