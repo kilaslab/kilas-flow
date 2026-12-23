@@ -6,6 +6,7 @@
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 	import * as m from '#lib/paraglide/messages.js';
+	import { fitPadding } from '#lib/workflow-editor/canvas-chrome.js';
 	import { canvasDuration } from '#lib/workflow-editor/motion.js';
 	import { ariaKeyShortcuts, isMacPlatform, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 
@@ -67,7 +68,7 @@
 			aria-label={m.canvas_fit_view()}
 			aria-keyshortcuts={ariaKeyShortcuts('fit-view', mac)}
 			data-testid="fit-view"
-			onclick={() => void flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() })}
+			onclick={() => void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() })}
 		>
 			<Maximize aria-hidden="true" class="size-3.5" />
 		</ControlButton>
