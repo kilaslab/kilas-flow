@@ -60,6 +60,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
 - An expression holds at most 128 KiB of text and nests at most 1,000 levels deep.
   A longer or deeper one is refused where the workflow is checked.
+- The HTTP Request node fails when a response is larger than
+  `outbound.max_response_bytes` (8 MiB by default), and the error names the
+  setting. It passed on the first part, marked only by a `truncated` field, and a
+  JSON list that was cut arrived as text.
+- A new HMAC Signature credential created over the API, the CLI or MCP takes the
+  form's defaults for the fields it leaves out, the timestamp header included, and
+  refuses an algorithm it does not know. Without the header the signature covers
+  the body alone and a captured request could be sent again. Send
+  `"timestampHeader": ""` for a caller that signs the body alone. Credentials that
+  exist stay as they are.
 
 ### Fixed
 
@@ -145,6 +155,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   only attached to a vector store no longer has to be fed items. A store built
   in the editor was refused with "requires an incoming main connection"; an
   imported one worked.
+- A field that is only a date, such as `{{ $now }}`, is written without quotation
+  marks: in Edit Fields (Set) as a string, in a message, a query parameter, a CSV
+  or an Excel file.
+- Importing an n8n Gemini or Mistral chat model, Gemini embeddings or the Google
+  Gemini node names the credential the node here takes. It named one that the node
+  refuses.
 
 ## [0.2.0] - 2026-12-23
 
