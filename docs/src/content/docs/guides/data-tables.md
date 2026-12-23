@@ -308,8 +308,9 @@ does. An *Order By* is reported too: the exporter does not write it.
 ## Constraints
 
 A column's type and constraints are set when the column is created, with the
-table or later through *Add column*. They do not change afterwards, like the
-type; to change one, add a new column and move the values across.
+table or later through *Add column*. Its menu, beside its name, renames it, makes
+it unique or allows repeated values again, and deletes it. The rest does not
+change afterwards: add a new column and move the values across.
 
 ### Required
 

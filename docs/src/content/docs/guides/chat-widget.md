@@ -317,8 +317,9 @@ answer, the text of a streamed error) is written for you, not for visitors,
 and can name the workflow's internals, so the visitor sees it only when you
 set `showErrorDetails`; a 5xx explanation is never shown. Your `onEvent`
 handler receives it as `error.detail` either way. Replies are rendered as a safe subset of markdown,
-built as DOM nodes: markup in a reply shows as text, and only `http`, `https`
-and `mailto` links are made clickable.
+tables included, built as DOM nodes: HTML in a reply shows as text, and only
+`http`, `https` and `mailto` links are made clickable, also when a reply holds the
+bare address.
 
 Keyboard: Enter sends, Shift+Enter starts a new line, Up in an empty box
 brings back what you sent before, and Escape closes the window.

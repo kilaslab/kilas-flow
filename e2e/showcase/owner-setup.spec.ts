@@ -64,6 +64,9 @@ test('72 the first visit to a new server', async ({ browser }) => {
 		await page.getByRole('button', { name: 'Create account', exact: true }).click();
 		await expect(page).toHaveURL(/\/app\/workflows$/);
 		await shoot(page, '77-owner-signed-in');
+		// Off the app first: without the cookie its own way to the sign-in page
+		// could cut the navigation below.
+		await page.goto('about:blank');
 		await context.clearCookies();
 		await page.goto(server.baseURL);
 		await expect(page).toHaveURL(/\/login/);
