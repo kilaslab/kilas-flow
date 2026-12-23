@@ -32,7 +32,7 @@ jobs:
       - name: Build what is measured against
         if: ${{ true }}
         run: |
-          [ "$(cat e2e/sweep/MODE)" = profile ] && exit 0
+          [ "$(cat e2e/sweep/MODE)" = compare ] || exit 0
           base="$(cat e2e/sweep/BASE)"
           git fetch --depth 1 origin "$base"
           git worktree add /tmp/base "$base"

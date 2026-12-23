@@ -4,7 +4,10 @@ import { canvas, chain, expect, open, test, tile, write } from './canvas-lib';
 
 const LABEL = process.env.SWEEP_LABEL ?? 'after';
 const PROFILE = process.env.SWEEP_MODE === 'profile';
-const ROUNDS = PROFILE ? 1 : 7;
+const QUICK = process.env.SWEEP_MODE === 'quick';
+const ROUNDS = PROFILE ? 1 : QUICK ? 2 : 7;
+const log: string[] = [];
+const places = (page: Page) => page.evaluate(() => { const l = Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const m = new DOMMatrix(getComputedStyle(n).transform); return `${n.dataset.id}:${Math.round(m.e)},${Math.round(m.f)}${n.classList.contains('selected') ? '*' : ''}`; }); return `${l.length} tiles, n0..n2 ${l.filter((x) => /^n[0-2]:/.test(x)).join(' ')}, selected ${l.filter((x) => x.endsWith('*')).length}, undo ${!(document.querySelector('[data-testid="undo-toolbar"]') as HTMLButtonElement).disabled} redo ${!(document.querySelector('[data-testid="redo-toolbar"]') as HTMLButtonElement).disabled} ${(document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform}`; });
 type Sample = { frame: number; task: number };
 const samples: Record<string, Sample[]> = {};
 const notes: Record<string, unknown> = {};
@@ -68,6 +71,7 @@ async function op(page: Page, browser: Browser, key: string, act: () => Promise<
 		return;
 	}
 	(samples[key] ??= []).push(await measure(page, act));
+	if (QUICK) { log.push(`${key}: ${JSON.stringify(samples[key].at(-1))} ${await places(page)}`); if ((samples[key].length) === 1) await page.screenshot({ path: `sweep/output/quick/${key}.jpg`, quality: 60, type: 'jpeg' }); }
 }
 
 for (const view of ['whole', 'close'] as const) {
@@ -79,6 +83,7 @@ for (const view of ['whole', 'close'] as const) {
 			for (let i = 0; i < 5; i += 1) { await page.getByTestId('workflow-canvas').locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); }
 		} else { await page.keyboard.press('1'); await page.waitForTimeout(600); }
 		notes[`${view} tiles`] = await page.locator('.svelte-flow__node').count();
+		page.on('pageerror', (e) => { if (log.length < 80) log.push(`ERROR ${String(e.stack).slice(0, 700)}`); });
 		const undo = () => page.keyboard.press('Control+z');
 		const redo = () => page.keyboard.press('Control+Shift+z');
 		const id = await page.evaluate(() => { const c = document.querySelector('[data-testid="workflow-canvas"]')!.getBoundingClientRect(); const cx = c.x + c.width / 2 - 80, cy = c.y + c.height / 2; return Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const b = n.getBoundingClientRect(); return { id: n.dataset.id!, d: Math.hypot(b.x - cx, b.y - cy) }; }).sort((a, b) => a.d - b.d)[0].id; });
@@ -110,7 +115,8 @@ for (const view of ['whole', 'close'] as const) {
 			if (view === 'whole') { await page.keyboard.press('1'); await page.waitForTimeout(500); }
 			else { await page.evaluate(() => undefined); await page.keyboard.press('1'); await page.waitForTimeout(400); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
 		}
-		notes[`${view} errors`] = errors;
+		notes[`${view} errors`] = [...new Set(errors)].map((e) => `${errors.filter((x) => x === e).length}x ${e}`);
+		if (QUICK) write(`quick-${view}`, log);
 		const median = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 		const table = Object.fromEntries(Object.entries(samples).filter(([k]) => k.startsWith(view)).map(([k, l]) => [k, { frame: median(l.map((s) => s.frame)), worst: Math.max(...l.map((s) => s.frame)), task: median(l.map((s) => s.task)), all: l.map((s) => s.frame).join(' ') }]));
 		write(`${LABEL}-${view}`, { table, notes });
