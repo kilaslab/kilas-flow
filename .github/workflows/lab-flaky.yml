@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: login, spec: accessibility, grep: 'owner setup and the sign-in', times: 40}
-          - {n: login2, spec: accessibility, grep: 'owner setup and the sign-in', times: 40}
+          - {n: login, spec: accessibility, grep: 'owner setup and the sign-in', times: 80}
+          - {n: login2, spec: accessibility, grep: 'owner setup and the sign-in', times: 80}
           - {n: save-fixed, spec: editor-first-hour, grep: 'built, run and saved|Execute pressed', times: 40}
           - {n: save-main, spec: editor-first-hour, grep: 'Execute pressed', times: 3}
     steps:
@@ -28,6 +28,8 @@ jobs:
           fetch-depth: 0
       - if: matrix.n == 'save-main'
         run: git checkout origin/main -- web
+      - if: matrix.n == 'login2'
+        run: git checkout origin/main -- e2e/tests/accessibility.spec.ts
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
