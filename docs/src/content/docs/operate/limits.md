@@ -139,9 +139,7 @@ waiting, its next delivery answers `429` with `Retry-After: 30` and nothing
 is queued. An MCP Server Trigger answers its tool list and tool calls the
 same way, as does a tool call over the API (`POST /api/v1/tools/{name}/call`),
 and an Execute Sub-workflow node that starts a workflow in the background fails. Schedules, polls (Telegram's included) and other runs started from the
-editor or the API are never refused by it, since nothing would retry them. A
-trigger that reads a [message queue](/guides/message-queues/) waits for room and
-leaves its messages with the broker. One tenant offered 600/s for 20 s beside another at
+editor or the API are never refused by it, since nothing would retry them. One tenant offered 600/s for 20 s beside another at
 5/s, with 10 workers (`results/queue-bound*.json`):
 
 | | Bound 1,000 | Default bound 10,000 |

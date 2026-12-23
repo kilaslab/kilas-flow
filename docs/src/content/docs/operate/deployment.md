@@ -131,9 +131,7 @@ load balancer.
 A split deployment is one `api` process beside N `worker` processes. The
 scheduler stays single by role, since workers never run it. Several `api`/`both`
 processes stay safe anyway: the due claim advances `next_run_at` inside the same
-transaction that reads it, so one due time still queues exactly one execution.
-The triggers that read a [message queue](/guides/message-queues/#several-servers-and-limits)
-run where the scheduler does, each on one of these processes at a time. A
+transaction that reads it, so one due time still queues exactly one execution. A
 split role on the SQLite driver is refused at startup: SQLite holds one writer,
 no `LISTEN`/`NOTIFY` and one file, so two processes on it are a corruption story
 rather than a scaling story.

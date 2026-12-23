@@ -197,8 +197,8 @@ The update moves them when any of these changes:
 - a URL that names the service (the field the type's default scope is read from,
   `defaultDomainsFrom`, or a field called `url` or `baseUrl`) now points at
   another **origin** (scheme, host or port);
-- `host`, `hostname` or `port`, for a type that has a host field (PostgreSQL,
-  MySQL, SMTP, IMAP, Redis, RabbitMQ), now names another server;
+- `host` or `port`, for a type that has a host field (PostgreSQL, MySQL, SMTP,
+  IMAP, Redis), now names another server;
 - the type's own test URL, built from the fields before and after the edit,
   points at another origin. This catches a field that is only part of the host,
   such as Azure OpenAI's **Resource name**, and ignores one that is only in the
@@ -641,7 +641,7 @@ every tenant can open every file the server can.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-65 credential types ship.
+64 credential types ship.
 <!-- /generated:credential-types -->
 
 They are all declared in one place. The count covers the built-in types only:
@@ -664,7 +664,6 @@ those are not in this table.
 | `smtp` | sending email from a workflow over SMTP: host, port, SSL/TLS or STARTTLS, and a login when the relay wants one |
 | `imap` | the IMAP Email Trigger's mailbox login: host, port, SSL/TLS, user and password; its test is the login itself |
 | `redis` | Redis connections from a workflow: host, port, database number, an optional user and password, and TLS; its test is a login and a `PING`, and the host goes through the same outbound guard as a database host |
-| `rabbitmq` | the [RabbitMQ Trigger](/guides/message-queues/)'s connection: host, port, user, password, virtual host, and TLS with a CA of your own if you need one; its test is the login, through the same outbound guard |
 | `telegramApi` | Telegram Bot API |
 | `wahaApi` | WAHA |
 | `slackApi` | Slack: a bot token for the Slack node, and the app's signing secret, which the Slack Trigger checks every request against. A user token (`xoxp-`) works too, and message search needs one |

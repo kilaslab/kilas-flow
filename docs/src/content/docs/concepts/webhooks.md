@@ -35,7 +35,6 @@ active.
 | **Schedule** | a [time comes due](#scheduling) |
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service delivers an event: see [Triggers a service calls](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
-| **RabbitMQ** trigger | a message arrives in a queue: see [Message queues](/guides/message-queues/) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
@@ -118,9 +117,7 @@ Nothing was accepted, and the sender should send the request again.
 | Duplicate-delivery window | 5 minutes | not configurable |
 | Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
-A message that a trigger takes from a [message queue](/guides/message-queues/) has
-the same bound as a request body. An oversized body is `413`, not a truncated
-read. So is any other failure to
+An oversized body is `413`, not a truncated read. So is any other failure to
 read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
@@ -136,9 +133,7 @@ worker as `execution.max_queued_per_tenant` allows, it is `429` with
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
 Trigger refuses a tool list or tool call the same way and still answers the
-handshake. Polling triggers, Telegram's included, are never refused. A trigger
-that reads a [message queue](/guides/message-queues/) waits, and its messages with
-the broker. Workflows
+handshake. Polling triggers, Telegram's included, are never refused. Workflows
 started [in the background](/concepts/execution-model/) wait in the same queue
 and count toward the same bound.
 
