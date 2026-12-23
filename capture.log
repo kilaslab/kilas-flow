@@ -6,8 +6,8 @@ cd e2e && pnpm test:showcase
 
 Running 45 tests using 2 workers
 
-[1/45] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
-[2/45] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
+[1/45] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
+[2/45] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
 [3/45] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
 [4/45] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
 [5/45] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
@@ -24,9 +24,9 @@ Running 45 tests using 2 workers
 [16/45] showcase/model-selector.spec.ts:29:2 › 83 a selector that chooses the model, dark
 [17/45] showcase/owner-setup.spec.ts:26:1 › 71 the first visit to a server without sign-in
 [18/45] showcase/owner-setup.spec.ts:32:1 › 72 the first visit to a new server
-[19/45] showcase/owner-setup.spec.ts:78:1 › 79 a server that ran without a sign-in, after the upgrade
-[20/45] showcase/shop-backend.spec.ts:166:1 › 50 a backend made of workflows
-[21/45] showcase/shop-backend.spec.ts:225:1 › 55 a request that failed, found, explained and run again
+[19/45] showcase/owner-setup.spec.ts:81:1 › 79 a server that ran without a sign-in, after the upgrade
+[20/45] showcase/shop-backend.spec.ts:164:1 › 50 a backend made of workflows
+[21/45] showcase/shop-backend.spec.ts:223:1 › 55 a request that failed, found, explained and run again
 [22/45] showcase/tour.spec.ts:117:1 › 01 workflows list
 [23/45] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
 [24/45] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
@@ -51,4 +51,4 @@ Running 45 tests using 2 workers
 [43/45] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [44/45] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [45/45] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  45 passed (2.0m)
+  45 passed (1.8m)
