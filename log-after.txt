@@ -3,4 +3,4 @@ Running 2 tests using 1 worker
 
 [1/2] sweep/speed.spec.ts:74:2 › speed whole
 [2/2] sweep/speed.spec.ts:74:2 › speed close
-  2 passed (1.4m)
+  2 passed (3.8m)
