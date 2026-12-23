@@ -215,6 +215,104 @@ func TestAStoreWaitsForEveryLoaderItHas(t *testing.T) {
 	}
 }
 
+// A store with two loaders is not left out when one of them can't run any more:
+// it sits further down the arm an IF did not take, or behind a trigger that is
+// switched off, or is switched off itself.
+func TestAStoreDoesNotWaitForALoaderThatCannotRun(t *testing.T) {
+	loaders := []workflow.Node{
+		ragNode("loader-a", nodes.DocumentLoaderNodeType, nil), ragNode("loader-b", nodes.DocumentLoaderNodeType, nil),
+		ragNode("store", nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "late"}), ragNode("after", nodes.NoOpNodeType, nil),
+	}
+	fed := []workflow.Connection{ragLoads("loader-a", "store"), ragLoads("loader-b", "store"), ragMain("store", "main", "after")}
+	off := func(node workflow.Node) workflow.Node { node.Disabled = true; return node }
+	for name, shape := range map[string]struct {
+		nodes       []workflow.Node
+		connections []workflow.Connection
+	}{
+		"down the arm not taken": {
+			[]workflow.Node{ragNode("if", "kilasflow.if", map[string]any{"conditions": map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+				"leftValue": map[string]any{"mode": "expression", "value": "{{ $json.text }}"}, "rightValue": "from the trigger", "operator": map[string]any{"type": "string", "operation": "equals"}}}}}),
+				ragNode("step", nodes.NoOpNodeType, nil), ragNode("step-2", nodes.NoOpNodeType, nil)},
+			[]workflow.Connection{ragMain("trigger", "main", "if"), ragMain("if", "true", "loader-a"), ragMain("if", "false", "step"),
+				ragMain("step", "main", "step-2"), ragMain("step-2", "main", "loader-b")},
+		},
+		"behind a trigger that is off": {
+			[]workflow.Node{off(ragNode("chat", nodes.ChatTriggerNodeType, nil))},
+			[]workflow.Connection{ragMain("trigger", "main", "loader-a"), ragMain("chat", "main", "loader-b")},
+		},
+		"behind another trigger that is on": {
+			[]workflow.Node{ragNode("chat", nodes.ChatTriggerNodeType, nil)},
+			[]workflow.Connection{ragMain("trigger", "main", "loader-a"), ragMain("chat", "main", "loader-b")},
+		},
+	} {
+		for _, trigger := range []string{"trigger", ""} {
+			if trigger == "" && name == "behind another trigger that is on" {
+				continue // a manual run starts both
+			}
+			t.Run(name+"/"+trigger, func(t *testing.T) {
+				store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+				provider := newRAGProvider(t)
+				document := ragDocument("wf_late", provider.server.URL, append(slices.Clone(loaders), shape.nodes...), append(slices.Clone(fed), shape.connections...)...)
+				ran := ranNodes(startedBy(t, store, provider, trigger, document))
+				if texts := storedTexts(t, store, "late"); !slices.Equal(texts, []string{"from the trigger"}) || !slices.Contains(ran, "after") || slices.Contains(ran, "loader-b") {
+					t.Errorf("stored = %q after %v, want what loader-a read, and the run to go on", texts, ran)
+				}
+			})
+		}
+	}
+}
+
+// Another trigger's loader on the same store is not part of this trigger's
+// loop, so the store still runs for every batch.
+func TestAnotherTriggersLoaderDoesNotEndALoop(t *testing.T) {
+	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+	provider := newRAGProvider(t)
+	document := ragDocument("wf_rag_loop_two", provider.server.URL, []workflow.Node{
+		ragItems("one", "two", "three"), ragNode("loop", nodes.LoopNodeType, map[string]any{"batchSize": float64(1)}),
+		ragNode("loader", nodes.DocumentLoaderNodeType, nil), ragNode("store", nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "loop"}),
+		ragNode("after", nodes.NoOpNodeType, nil), ragNode("chat", nodes.ChatTriggerNodeType, nil), ragNode("other", nodes.DocumentLoaderNodeType, nil),
+	}, ragMain("trigger", "main", "items"), ragMain("items", "main", "loop"), ragMain("loop", "loop", "loader"), ragLoads("loader", "store"),
+		ragMain("store", "main", "loop"), ragMain("loop", "done", "after"), ragMain("chat", "main", "other"), ragLoads("other", "store"))
+	ran := ranNodes(startedBy(t, store, provider, "trigger", document))
+	if texts := storedTexts(t, store, "loop"); !slices.Equal(texts, []string{"one", "three", "two"}) || !slices.Contains(ran, "after") || slices.Contains(ran, "other") {
+		t.Errorf("stored = %q after %v, want all three, the loop finished and the other loader idle", texts, ran)
+	}
+}
+
+// A loader that is switched off hands over nothing, so the store stays idle
+// instead of taking the raw items.
+func TestASwitchedOffLoaderStoresNothing(t *testing.T) {
+	for _, trigger := range []string{"trigger", ""} {
+		store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+		provider := newRAGProvider(t)
+		document := ragIngestDocument(provider.server.URL, "off", false)
+		for index := range document.Nodes {
+			document.Nodes[index].Disabled = document.Nodes[index].ID == "loader"
+		}
+		if ran := ranNodes(startedBy(t, store, provider, trigger, document)); slices.Contains(ran, "store") {
+			t.Errorf("trigger %q: nodes that ran = %v, want the store idle", trigger, ran)
+		}
+	}
+}
+
+// An Embeddings node that is a step of its own and also attached to a store has
+// nothing for the store, so its run leaves the store alone.
+func TestAnEmbeddingsStepDoesNotStartTheStoreItIsAttachedTo(t *testing.T) {
+	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
+	provider := newRAGProvider(t)
+	document := ragIngestDocument(provider.server.URL, "step", false)
+	for index := range document.Nodes {
+		if document.Nodes[index].ID == "embeddings" {
+			delete(document.Nodes[index].Parameters, "mode")
+		}
+	}
+	document.Nodes = append(document.Nodes, ragNode("chat", nodes.ChatTriggerNodeType, nil), ragNode("after", nodes.NoOpNodeType, nil))
+	document.Connections = append(document.Connections, ragMain("chat", "main", "embeddings"), ragMain("embeddings", "main", "after"))
+	if ran := ranNodes(startedBy(t, store, provider, "chat", document)); !slices.Equal(ran, []string{"chat", "embeddings", "after"}) {
+		t.Errorf("nodes that ran = %v, want the chat, the embeddings and the step after them", ran)
+	}
+}
+
 // An Embeddings node dragged from the palette has both of its shapes: a step
 // with items through it, and the attachment a store reads. Attached, it is
 // configuration, so it never starts the store.

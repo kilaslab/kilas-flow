@@ -30,6 +30,10 @@ The nodes, in the order you connect them:
 Each run adds to the collection. Turn on **Clear Store** to replace what is
 there: the old documents go only once the new ones have been embedded.
 
+In a loop the store runs once for each batch. **Clear Store** then clears it
+each time, so only the last batch stays: leave it off there. Connect one loader
+to a store in a loop, because with two only the first batch is stored.
+
 Fill and search a collection with the same embeddings model. Vectors from two
 models cannot be compared, and a collection refuses a vector of another size.
 

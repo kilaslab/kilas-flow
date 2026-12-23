@@ -829,14 +829,13 @@ type preparedGraph struct {
 // each batch of them, and not at all when none do. A model, a memory, a tool or
 // an embeddings node is configuration, and its edge never delivers.
 func (graph preparedGraph) delivers(edge workflow.IREdge) bool {
-	return edge.Kind == workflow.ConnectionMain ||
-		edge.Kind == workflow.ConnectionDocument && itemInputPorts(graph.nodes[edge.Target.NodeID]) == 0
+	return edge.Kind == workflow.ConnectionMain || edge.Hands(graph.nodes[edge.Target.NodeID].Definition)
 }
 
 // collects reports a node that several document edges deliver to, such as a
-// store with two loaders. Like a Merge it waits for all of them: started once
-// per loader, a store that clears itself first would drop what the other one
-// stored.
+// store with two loaders. It waits for all of them, because started once per
+// loader a store that clears itself first would drop what the other one stored.
+// A loader that can no longer run does not hold it up; see late.
 func (graph preparedGraph) collects(nodeID string) bool {
 	sources := 0
 	for _, edge := range graph.incoming[nodeID] {
@@ -1145,15 +1144,51 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		ready = append(ready, nodeID)
 	}
 	if len(ready) == 0 {
+		ready = state.late(graph)
+	}
+	if len(ready) == 0 {
 		return pendingInvocation{}, false, nil
 	}
 	sort.Strings(ready)
 	nodeID := ready[0]
-	input, err := nodeInput(graph.incoming[nodeID], state.completed, state.runs)
+	input, err := nodeInput(completedEdges(graph.incoming[nodeID], state.completed), state.completed, state.runs)
 	if err != nil {
 		return pendingInvocation{}, false, fmt.Errorf("build node %q input: %w", nodeID, err)
 	}
 	return pendingInvocation{nodeID: nodeID, input: input}, true, nil
+}
+
+// late is the nodes still waiting for one of several loaders when nothing else
+// in the run can go on. A loader that has not run by then never will: it sits on
+// the arm an IF did not take, or behind a node that is switched off. What the
+// others read is handed over without it, rather than left out of the store by a
+// run that reads succeeded.
+func (state *runState) late(graph preparedGraph) []string {
+	var waiting []string
+	for nodeID, node := range graph.nodes {
+		if _, done := state.completed[nodeID]; done || node.Disabled || !graph.collects(nodeID) {
+			continue
+		}
+		if state.configReady(graph, nodeID) && delivered(graph, nodeID, state.completed) {
+			waiting = append(waiting, nodeID)
+		}
+	}
+	return waiting
+}
+
+// completedEdges is the edges whose source has run or been skipped. For every
+// node but one that is late, that is all of them.
+func completedEdges(edges []workflow.IREdge, completed map[string]workflow.NodeOutput) []workflow.IREdge {
+	if dependenciesComplete(edges, completed) {
+		return edges
+	}
+	ended := make([]workflow.IREdge, 0, len(edges))
+	for _, edge := range edges {
+		if _, done := completed[edge.Source.NodeID]; done {
+			ended = append(ended, edge)
+		}
+	}
+	return ended
 }
 
 // delivered reports whether anything reached a node's item inputs.
@@ -2238,7 +2273,9 @@ func passThrough(node workflow.IRNode, input workflow.NodeInput) workflow.NodeOu
 	for index := range output {
 		output[index] = []workflow.Item{}
 	}
-	if len(output) == 0 {
+	// Items passed through are not documents. A data loader is switched off to
+	// stop what it reads being stored, so it hands over nothing.
+	if len(output) == 0 || node.Definition.Outputs[0].Kind == workflow.ConnectionDocument {
 		return output
 	}
 	// The first declared item input is the one n8n forwards. A disabled node

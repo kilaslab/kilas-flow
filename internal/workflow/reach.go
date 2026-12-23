@@ -29,29 +29,45 @@ func reachFromRoots(nodes []IRNode, edges []IREdge) ([]string, map[string]struct
 			roots = append(roots, node.ID)
 		}
 	}
-	return roots, reachFrom(nodes, edges, roots...)
+	return roots, reachFrom(nodes, edges, false, roots...)
 }
 
-// ReachFrom is every node a run that starts at the named nodes gets to, by the
-// rules Compile measured the graph with. The runner asks it what one trigger's
-// run is made of, so a node the compiler counts as reached is a node that runs.
-func (ir IR) ReachFrom(starts ...string) map[string]struct{} {
-	return reachFrom(ir.Nodes, ir.Edges, starts...)
+// ReachFrom is every node a run that starts at the named node runs, by the walk
+// Compile measures the graph with. The runner asks it what one trigger's run is
+// made of.
+//
+// It is stricter than Compile about attachments in one way: only documents
+// start a node. A store is entered from the data loader that hands it something,
+// never from an embeddings node that is also a step, and it does not pull in the
+// loader of another trigger, which nothing in this run feeds.
+func (ir IR) ReachFrom(start string) map[string]struct{} {
+	return reachFrom(ir.Nodes, ir.Edges, true, start)
+}
+
+// Hands reports an edge that hands documents to a node with no item input,
+// which only the arrival of documents can start.
+func (edge IREdge) Hands(target NodeDefinition) bool {
+	return edge.Kind == ConnectionDocument && !producesItems(target.Inputs)
 }
 
 // reachFrom is the walk itself: forward from the starts, then backwards over
-// attachment edges.
-func reachFrom(nodes []IRNode, edges []IREdge, starts ...string) map[string]struct{} {
-	takesItems := make(map[string]bool, len(nodes))
+// attachment edges. running asks for what a run executes, see ReachFrom, and
+// not for what the graph connects.
+func reachFrom(nodes []IRNode, edges []IREdge, running bool, starts ...string) map[string]struct{} {
+	definitions := make(map[string]NodeDefinition, len(nodes))
 	for _, node := range nodes {
-		takesItems[node.ID] = producesItems(node.Definition.Inputs)
+		definitions[node.ID] = node.Definition
 	}
 	adjacent := make(map[string][]string, len(nodes))
 	attachedTo := make(map[string][]string, len(nodes))
 	for _, edge := range edges {
 		if edge.Kind != ConnectionMain {
-			attachedTo[edge.Target.NodeID] = append(attachedTo[edge.Target.NodeID], edge.Source.NodeID)
-			if takesItems[edge.Target.NodeID] {
+			target := definitions[edge.Target.NodeID]
+			hands := edge.Hands(target)
+			if !running || !hands {
+				attachedTo[edge.Target.NodeID] = append(attachedTo[edge.Target.NodeID], edge.Source.NodeID)
+			}
+			if producesItems(target.Inputs) || running && !hands {
 				continue
 			}
 		}
