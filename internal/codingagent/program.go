@@ -102,4 +102,4 @@ func readEnd(stream io.Reader, limit int64) (string, bool) {
 func RemoveTree(root string) error { return removeTree(root) }
 
 // errNoPlaces is why a program did not start that may start a moment later.
-var errNoPlaces = errors.New("too many processes run beside KilasFlow for one more command; try again when some have ended, or raise the limit of its container or service (pids_limit, TasksMax)")
+var errNoPlaces = errors.New("too many processes run beside KilasFlow for one more command; try again when some have ended, or raise the limit of its container or service (pids_limit, TasksMax) or the memory of the machine")

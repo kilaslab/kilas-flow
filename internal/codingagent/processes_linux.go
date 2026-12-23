@@ -37,9 +37,9 @@ const (
 type places struct {
 	bounded    bool
 	most, free uint64
-	// machine says that it is the machine that has so few left, and no limit
-	// somebody set.
-	machine bool
+	// set is what the limits that somebody set leave, without the estimate of what
+	// the machine can take. None is math.MaxUint64.
+	set uint64
 }
 
 // reserve is what is kept for the server, and for the supervisors of beside
@@ -53,16 +53,20 @@ func (around places) third(beside int) uint64 {
 	return (around.most - around.reserve(beside)) / 3
 }
 
-func (around *places) limit(most, now uint64) {
+// estimate takes in what the machine can take.
+func (around *places) estimate(most, now uint64) {
 	free := most - min(now, most)
-	if !around.bounded || most < around.most {
-		around.most = most
+	if !around.bounded {
+		*around = places{bounded: true, most: most, free: free, set: math.MaxUint64}
+		return
 	}
-	if !around.bounded || free < around.free {
-		around.free = free
-		around.machine = false
-	}
-	around.bounded = true
+	around.most, around.free = min(around.most, most), min(around.free, free)
+}
+
+// limit takes in a limit that somebody set.
+func (around *places) limit(most, now uint64) {
+	around.estimate(most, now)
+	around.set = min(around.set, most-min(now, most))
 }
 
 // share is how many threads each of the customers' programs may have, of which
@@ -77,7 +81,7 @@ func share(processes, beside int, around places) (each, most int, err error) {
 	theirs := around.third(beside)
 	part := min(threads, theirs/uint64(max(beside, 1)))
 	if part < noRoom {
-		return 0, 0, fmt.Errorf("the container or service KilasFlow runs in may have %d processes and threads, too few for %d commands of other workspaces at once; raise that limit (pids_limit, TasksMax), or lower commands.max_concurrent", around.most, beside)
+		return 0, 0, fmt.Errorf("KilasFlow may have %d processes and threads here, too few for %d commands of other workspaces at once; raise the limit of its container or service (pids_limit, TasksMax) or the memory of the machine, or lower commands.max_concurrent", around.most, beside)
 	}
 	return int(part), int(min(threads, 2*theirs)), nil
 }
@@ -168,10 +172,10 @@ func (around places) ceiling(counted uint64, threads, beside int, customer, apar
 		kept += third
 	}
 	if around.free < kept+noRoom {
-		if !customer && around.machine {
+		if !customer && around.set >= kept+noRoom {
 			// What a machine can take is an estimate, and it is the owner's: a
 			// command may still start a few beside all that runs there.
-			return counted + min(uint64(threads), fewestThreads), nil
+			return counted + min(uint64(threads), fewestThreads, around.set-kept), nil
 		}
 		return 0, errNoPlaces
 	}
@@ -238,8 +242,7 @@ func placesAround(root fs.FS) places {
 		if fields := strings.Fields(string(load)); len(fields) > 3 {
 			_, all, _ := strings.Cut(fields[3], "/")
 			if now, err := strconv.ParseUint(all, 10, 64); err == nil {
-				around.limit(machine, now)
-				around.machine = true
+				around.estimate(machine, now)
 			}
 		}
 	}

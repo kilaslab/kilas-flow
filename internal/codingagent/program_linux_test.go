@@ -3,6 +3,7 @@ package codingagent
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"strconv"
@@ -90,23 +91,23 @@ func TestTheLimitAroundTheServerIsFound(t *testing.T) {
 		"no control groups": {fstest.MapFS{}, places{}},
 		"no limit":          {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n")}, places{}},
 		"a container": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"),
-			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000}},
+			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000, set: 1000}},
 		"a service, in a slice with less": {fstest.MapFS{"proc/self/cgroup": file("0::/system.slice/kilasflow.service\n"),
 			"sys/fs/cgroup/system.slice/kilasflow.service/pids.max": file("4915\n"), "sys/fs/cgroup/system.slice/kilasflow.service/pids.current": file("15\n"),
-			"sys/fs/cgroup/system.slice/pids.max": file("400\n"), "sys/fs/cgroup/system.slice/pids.current": file("100\n")}, places{bounded: true, most: 400, free: 300}},
+			"sys/fs/cgroup/system.slice/pids.max": file("400\n"), "sys/fs/cgroup/system.slice/pids.current": file("100\n")}, places{bounded: true, most: 400, free: 300, set: 300}},
 		"an older machine, told the path outside": {fstest.MapFS{"proc/self/cgroup": file("9:name=systemd:/docker/1\n8:pids:/docker/1\n"),
-			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, places{bounded: true, most: 100, free: 0}},
+			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, places{bounded: true, most: 100, free: 0, set: 0}},
 		"a path that leads out of what a container sees": {fstest.MapFS{"proc/self/cgroup": file("0::/../../kilasflow.service\n"),
-			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000}},
+			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000, set: 1000}},
 		"a machine without a limit": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n"),
 			"proc/sys/kernel/threads-max": file("128532\n"), "proc/sys/kernel/pid_max": file("4194304\n"),
-			"proc/loadavg": file("0.00 0.10 12.77 1/133 3725\n")}, places{bounded: true, most: 9057, free: 8924, machine: true}},
+			"proc/loadavg": file("0.00 0.10 12.77 1/133 3725\n")}, places{bounded: true, most: 9057, free: 8924, set: math.MaxUint64}},
 		"a container on a busy machine": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"),
 			"sys/fs/cgroup/pids.max": file("4096\n"), "sys/fs/cgroup/pids.current": file("96\n"),
 			"proc/sys/kernel/threads-max": file("128532\n"), "proc/sys/kernel/pid_max": file("32768\n"),
-			"proc/loadavg": file("0.00 0.10 12.77 1/7057 3725\n")}, places{bounded: true, most: 4096, free: 2000, machine: true}},
+			"proc/loadavg": file("0.00 0.10 12.77 1/7057 3725\n")}, places{bounded: true, most: 4096, free: 2000, set: 4000}},
 		"two controllers mounted as one": {fstest.MapFS{"proc/self/cgroup": file("3:misc,pids:/kf\n"),
-			"sys/fs/cgroup/misc,pids/kf/pids.max": file("1024\n"), "sys/fs/cgroup/misc,pids/kf/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000}},
+			"sys/fs/cgroup/misc,pids/kf/pids.max": file("1024\n"), "sys/fs/cgroup/misc,pids/kf/pids.current": file("24\n")}, places{bounded: true, most: 1024, free: 1000, set: 1000}},
 	} {
 		if got := placesAround(c.machine); got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
@@ -170,9 +171,14 @@ func TestTheCeilingKeepsWhatOthersNeed(t *testing.T) {
 			t.Errorf("%s: %d, %v; want %d, %v", name, got, err, c.want, c.refused)
 		}
 	}
-	busy := places{bounded: true, most: 9000, free: 100, machine: true}
-	if got, err := busy.ceiling(700, 1024, 4, false, true); got != 700+fewestThreads || err != nil {
-		t.Errorf("the owner on a busy machine: %d, %v", got, err)
+	// 7500 places for the machine by its memory, nearly taken by others.
+	busy := places{bounded: true, most: 1492, free: 100, set: math.MaxUint64}
+	for left, more := range map[uint64]uint64{math.MaxUint64: fewestThreads, 1000: fewestThreads, 700: 700 - 224 - 422, 300: 0} {
+		busy.set = left
+		got, err := busy.ceiling(700, 1024, 4, false, true)
+		if more == 0 && !errors.Is(err, errNoPlaces) || more > 0 && got != 700+more {
+			t.Errorf("the owner on a busy machine, with %d in its container: %d, %v", left, got, err)
+		}
 	}
 	if _, err := busy.ceiling(700, 1024, 4, true, true); !errors.Is(err, errNoPlaces) {
 		t.Errorf("a customer on a busy machine: %v", err)
