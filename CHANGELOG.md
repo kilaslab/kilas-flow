@@ -2016,6 +2016,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **Workflows with much data take half the memory on PostgreSQL.** Finished runs
+  are saved together, and large ones all went out in one statement. It holds 2 MB
+  at a time now, which also lets a quarter more such runs through.
 - **On SQLite, reading no longer waits for writing.** Lists, pages and data table
   reads use connections of their own, in place of the one that every write queues
   for. With 32 callers reading and writing a data table at once, the list of runs
