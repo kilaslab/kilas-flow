@@ -23,7 +23,7 @@ function fan(count: number, pitch: number) {
 const MERGE = flow(
 	'Merge with six',
 	[node('start', 'Manual Trigger', 'manual', 0, 300), ...Array.from({ length: 6 }, (_, i) => node(`s${i}`, NAMES[i], 'noOp', 200, i * 120)), node('merge', 'Collect', 'merge', 440, 300, { mode: 'append', numberInputs: 6 }), node('end', 'Done', 'noOp', 620, 300)],
-	[...Array.from({ length: 6 }, (_, i) => wire('start', 'main', `s${i}`)), ...Array.from({ length: 6 }, (_, i) => wire(`s${i}`, 'main', 'merge', i === 0 ? 'main' : `input${i + 1}`)), wire('merge', 'main', 'end')]
+	[...Array.from({ length: 6 }, (_, i) => wire('start', 'main', `s${i}`)), ...Array.from({ length: 6 }, (_, i) => wire(`s${i}`, 'main', 'merge', `input${i + 1}`)), wire('merge', 'main', 'end')]
 );
 /** Rows of steps as a dense import has them: another tile right under the Switch. */
 const DENSE = flow(
