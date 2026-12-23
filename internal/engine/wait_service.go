@@ -29,6 +29,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -201,9 +202,7 @@ func (service *Service) sweepLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := service.SweepWaits(ctx); err != nil {
-				service.log.Error("sweeping expired waits", "error", err)
-			}
+			service.sweepWaits(ctx)
 		}
 	}
 }
@@ -337,8 +336,17 @@ func (service *Service) settleDueWaits() {
 		ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 	}
-	if _, err := service.SweepWaits(ctx); err != nil {
-		service.log.Error("settling a due wait", "error", err)
+	service.sweepWaits(ctx)
+}
+
+// sweepWaits is SweepWaits on a goroutine of the service's own, where nobody
+// hears of its error or recovers its panic.
+func (service *Service) sweepWaits(ctx context.Context) {
+	if err := panics.Catch(service.log, "settling due waits", func() error {
+		_, err := service.SweepWaits(ctx)
+		return err
+	}); err != nil {
+		service.log.Error("settling due waits", "error", err)
 	}
 }
 
@@ -561,6 +569,7 @@ func (service *Service) newRequest(record execution.Record, document workflow.Do
 		Credentials: &tenantCredentials{store: service.credentials, tenant: repository.TenantScope{ID: record.TenantID}},
 		// Node runs are timed on the service's clock, the one a test moves.
 		Now: service.clock,
+		Log: service.log,
 		Events: func(event NodeEvent) {
 			trace.emit(service, events.Event{
 				TenantID: record.TenantID, ExecutionID: record.ID, WorkflowID: record.WorkflowID,

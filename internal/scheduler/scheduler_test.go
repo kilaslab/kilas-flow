@@ -748,3 +748,64 @@ func TestZonesListsOnlyZonesTheSchedulerAccepts(t *testing.T) {
 		}
 	}
 }
+
+// panickingSchedules panics when it is asked what is due.
+type panickingSchedules struct {
+	repository.ScheduleRepository
+	asked chan struct{}
+}
+
+func (schedules panickingSchedules) ClaimDue(context.Context, time.Time, func(string, time.Time) (time.Time, error)) ([]repository.DueSchedule, error) {
+	schedules.asked <- struct{}{}
+	panic("a bug")
+}
+
+// A panic in a tick ends that tick, and the next one comes.
+func TestAPanicInATickDoesNotStopTheScheduler(t *testing.T) {
+	schedules := panickingSchedules{asked: make(chan struct{})}
+	service, err := scheduler.New(scheduler.Options{
+		Schedules: schedules, Interval: time.Millisecond, Logger: slog.New(slog.DiscardHandler),
+		Queue: func(context.Context, string, string, string, string, json.RawMessage) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.Start(ctx)
+	for range 2 {
+		select {
+		case <-schedules.asked:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the scheduler stopped")
+		}
+	}
+}
+
+// A schedule whose run panics as it is queued does not take the others due at
+// the same moment with it.
+func TestAPanicWhileQueueingLosesThatScheduleAlone(t *testing.T) {
+	setup := newScheduleFixture(t)
+	start := time.Date(2026, 9, 5, 10, 0, 0, 0, time.UTC)
+	for range 2 {
+		if _, err := setup.schedules.Create(context.Background(), setup.tenant, repository.Schedule{WorkflowID: setup.workflow.ID, Cron: "0 * * * *", Active: true, NextRunAt: &start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := 0
+	service, err := scheduler.New(scheduler.Options{
+		Schedules: setup.schedules, Clock: &fixedClock{now: start}, Logger: slog.New(slog.DiscardHandler),
+		Queue: func(context.Context, string, string, string, string, json.RawMessage) error {
+			if calls++; calls == 1 {
+				panic("a bug")
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued, err := service.Tick(context.Background()); err != nil || queued != 1 || calls != 2 {
+		t.Errorf("Tick() = (%d, %v) after %d calls, want the second one queued", queued, err, calls)
+	}
+}
