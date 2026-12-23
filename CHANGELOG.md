@@ -33,6 +33,32 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Fixed
+
+- **Dates in expressions are written and read as Luxon does it**, which is what
+  the patterns in imported workflows expect. Some gave a wrong value without an
+  error. These answer differently now, here for a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `toFormat('Z')` | `+07:00` | `+7` |
+  | `toFormat('ZZ')` | `+0700` | `+07:00` |
+  | `toFormat('ZZZ')` | `ZZZ` | `+0700` |
+  | `toFormat('S')` at 250 ms | `2` | `250` |
+  | `toFormat('DD')` | `December 23, 2026` | `Dec 23, 2026` |
+  | `DateTime.fromISO('2026-12-23')`, `'2026-12-23'.toDateTime()` | midnight UTC | midnight in the workflow's zone |
+  | `DateTime.fromISO('2026-12-23T09:30')` | an error | 09:30 in the workflow's zone |
+  | `DateTime.fromISO(text, {zone: …})`, `DateTime.fromFormat(text, pattern, {zone: …})` | the zone was ignored | text without an offset is read in it |
+  | `(1766457000).toDateTime('s')`, and `'us'`, `'excel'` or a pattern | the format was ignored | read in that format |
+  | `DateTime.fromFormat('09:30', 'HH:mm')` | 09:30 in the year 0 | 09:30 today |
+  | `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm:ss.SSS')`, or with `+7` for `Z` | an error | read |
+  | `'2026-12-23T09:30+24:00'.toDateTime()` | a date that failed the run when it was saved | an error in the expression |
+
+  `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
+  the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
+  New tokens: `DDD`, `DDDD`, `W`, `WW`, `kkkk`, `o`, `ooo`, `X` and `x`. A workflow that wrote an offset for an API with `ZZ` and wanted
+  `+0700` needs `ZZZ`. The Date & Time node and the Code node are as they were.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
