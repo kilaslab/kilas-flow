@@ -1949,23 +1949,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
-- **The Indonesian editor speaks one language.** The names, descriptions and
-  settings of 28 common built-in nodes, the settings every node has and the
-  true/false branches are translated, where only the editor around them was. A
-  node is still found by its English name. A workflow is now called "otomasi",
-  and words that read stiffly in Indonesian (input, output, error, browser) are
-  the ones people use. English is unchanged.
-- **A failed step says what went wrong first.** The run view and the editor show
-  the sentence the service answered with; the method, path, status and error code
-  are folded under "Technical detail".
-- **An embedded editor has one Execute button**, the one on the canvas. The
-  toolbar's second one is gone there, and a session minted with `testRuns` shows
-  a "Test run" label in place of a switch that could not be switched. The
-  dashboard's editor keeps both.
-- **The embedded data table reads like a table, not a schema.** Columns have
-  titles ("Full name", "Created") without their types, dates and yes or no follow
-  the reader's language, and a UUID is cut to eight characters with the whole
-  value on hover.
 - **The PostgreSQL node costs your database less.** A Select, or an Execute Query
   that can only read, is sent as one READ ONLY transaction in one round trip, and
   its connection needs no clean-up afterwards. After any other statement the
@@ -2446,13 +2429,26 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shared by worker processes. Set `ai.memory_store: memory` for the old
   in-process behaviour. The chat panel's memory notice no longer says a
   restart forgets the conversation.
+- **The Indonesian editor speaks one language.** The names, descriptions and
+  settings of 28 common built-in nodes, the settings every node has and the
+  true/false branches are translated, where only the editor around them was. A
+  node is still found by its English name. A workflow is now called "otomasi",
+  and words that read stiffly in Indonesian (input, output, error, browser) are
+  the ones people use. English is unchanged.
+- **A failed step says what went wrong first.** The run view and the editor show
+  the sentence the service answered with; the method, path, status and error code
+  are folded under "Technical detail".
+- **An embedded editor has one Execute button**, the one on the canvas. The
+  toolbar's second one is gone there, and a session minted with `testRuns` shows
+  a "Test run" label in place of a switch that could not be switched. The
+  dashboard's editor keeps both.
+- **The embedded data table reads like a table, not a schema.** Columns have
+  titles ("Full name", "Created") without their types, dates and yes or no follow
+  the reader's language, and a UUID is cut to eight characters with the whole
+  value on hover.
 
 ### Fixed
 
-- Editing a boolean cell of a data table stored false for anything but the word
-  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
-- An embedded editor no longer links a run to the dashboard's page of it, which
-  its frame cannot open.
 - **An endpoint or webhook that ends on a data table answers with its rows.**
   With *Respond* on *When the last node finishes*, a workflow whose last node read
   or wrote a data table answered with the node before it, which was usually the
@@ -2974,6 +2970,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   of `error`, fails it too, with the provider's message. A run cancelled
   mid-stream is reported as cancelled, not as a cut-off stream. A
   `finish_reason` of `length` is still a short answer, as it is unstreamed.
+- Editing a boolean cell of a data table stored false for anything but the word
+  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
+- An embedded editor no longer links a run to the dashboard's page of it, which
+  its frame cannot open.
 
 ### Security
 
