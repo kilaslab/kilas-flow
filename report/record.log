@@ -5,8 +5,8 @@
 
 Running 91 tests using 2 workers
 
-[1/91] [dark-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
-[2/91] [dark-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
+[1/91] [dark-1440] › visual/embed.spec.ts:76:1 › an embedded editor after a failed trial, and a node opened in it
+[2/91] [dark-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
 [dark-1440] › visual/embed.spec.ts:94:1 › an embedded data table reads as a table
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/dark-1440/embed.spec.ts/embed-datastore-id.png, writing actual.
 
@@ -283,10 +283,10 @@ DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":[
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/execution-failed.png, writing actual.
 
-[58/91] [light-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 [light-1440] › visual/surfaces.spec.ts:520:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[58/91] [light-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/credentials-dialog.png, writing actual.
 
 [59/91] [light-1440] › visual/surfaces.spec.ts:538:2 › product surfaces › data tables list
@@ -310,9 +310,9 @@ A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/_
 [light-1440] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-[62/91] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1440/surfaces.spec.ts/settings.png, writing actual.
 
+[62/91] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [63/91] [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -492,4 +492,4 @@ DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","
 
 A snapshot doesn't exist at /home/runner/work/kilas-flow/kilas-flow/e2e/visual/__screenshots__/linux/light-1280/surfaces.spec.ts/settings.png, writing actual.
 
-  91 passed (1.5m)
+  91 passed (2.0m)
