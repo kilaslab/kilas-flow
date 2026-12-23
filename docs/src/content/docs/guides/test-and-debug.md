@@ -19,7 +19,8 @@ not have to be active.
 
 **Execute step** on a node runs it and what it needs, and nothing after it. **Execute
 previous nodes**, in the right-click menu, stops just before it. Both use the outputs of
-your last run where nothing changed. **Stop run** ends a run.
+your last run where nothing changed, so press **Execute** once first, also after you
+reload the editor. **Stop run** ends a run.
 
 These are real runs: a node that sends a message sends it. The **Test run** button with
 the flask only marks your runs as tests. [Test runs](/guides/test-runs/) says how your

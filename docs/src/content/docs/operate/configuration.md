@@ -68,6 +68,7 @@ These come from the environment and never from the file. Make each one with
 | --- | --- |
 | `KILASFLOW_ENCRYPTION_KEY` | The server starts with a warning, and credentials cannot be saved or read. |
 | `KILASFLOW_EMBED_SIGNING_KEY` | The server starts with a warning, and the editor cannot be embedded. Embedding also needs an entry in `embed.allowed_origins`. |
+| `KILASFLOW_NOTIFICATIONS_SIGNING_KEY` | No [notifications](/operate/notifications/) are sent. |
 | `KILASFLOW_AUTH_SIGNING_KEY` | Nothing is missing. The server derives the key for dashboard sessions itself. A malformed value stops it from starting. |
 
 :::caution[Never replace the encryption key in one step]

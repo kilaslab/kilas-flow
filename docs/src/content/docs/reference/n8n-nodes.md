@@ -9,8 +9,8 @@ The tables name every n8n type that imports. Any other type becomes a
 
 The import report names most settings that changed or were left out, and each credential
 to attach. The notes below hold what you have to plan for. *Not in the report* marks a
-difference that the report leaves out. Four more of those can touch any workflow, and
-they are [in the guide](/guides/n8n-migration/#3-read-the-report).
+difference that the report leaves out. The ones that can touch any workflow are [in the
+guide](/guides/n8n-migration/#3-read-the-report).
 
 A number after a type is the n8n version that imports. *Import only* means that an
 export writes another n8n type. Your own server has the live list in
@@ -47,9 +47,15 @@ export writes another n8n type. Your own server has the live list in
 
 ### Webhook and Form Trigger
 
-Not in the report: one request may hold 1 MiB, uploads included. The operator changes
-this with
-[`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes).
+Not in the report:
+
+- One request may hold 1 MiB, uploads included. The operator changes this with
+  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes).
+- A Webhook that answers with the last node's file answers with its JSON. Use a [Respond
+  to Webhook](#respond-to-webhook) with **Binary file**.
+- The Form Trigger's options stay behind, such as the button's label and what the visitor
+  sees after submitting. Write **Thank-You Text** again, or end with a Form page.
+
 Forms have [more differences](#form).
 
 ### Chat Trigger
@@ -78,9 +84,11 @@ Forms have [more differences](#form).
 
 ### Slack Trigger
 
+Not in the report:
+
 - Paste the webhook address into the Slack app's Event Subscriptions page. Put the app's
   Signing Secret in the `slackApi` credential, or the trigger refuses every request.
-- Not in the report: what the Slack app itself posts does not start the workflow. In n8n
+- What the Slack app itself posts does not start the workflow. In n8n
   it does. Turn on **Include the App's Own Messages** to have it back.
 
 ### WhatsApp Trigger
@@ -276,6 +284,11 @@ placeholder, and the reason names it.
 Signing works with RSA or elliptic-curve PEM keys over SHA1, SHA256, SHA384 or SHA512.
 Another algorithm makes the node a placeholder.
 
+### Compression
+
+Not in the report: an archive holds at most 1,000 files and 128 MiB unpacked, and each
+file at most 64 MiB.
+
 ### XML
 
 Not in the report: elements are written in alphabetical order.
@@ -285,8 +298,12 @@ Not in the report: elements are written in alphabetical order.
 - The shear and transparent operations, composite operators other than Over, and WebP
   output become placeholders.
 - Text is drawn in one typeface, Go Regular. It has Latin, Greek and Cyrillic letters.
-- Not in the report: a file over 32 MiB, or a picture over 40 million pixels, is
-  refused.
+
+Not in the report:
+
+- A file over 32 MiB, or a picture over 40 million pixels, is refused.
+- An animated GIF keeps its first frame only.
+- A WebP picture needs another output format in the options, or the node fails.
 
 ### Read/Write Files from Disk
 
@@ -294,7 +311,7 @@ Not in the report: elements are written in alphabetical order.
   [`files.root`](/operate/configuration-reference/#filesroot).
 - Every path is inside the workspace's own folder. `/data/report.csv` means
   `<files.root>/<tenant id>/data/report.csv`, so put the files there. A path that leads
-  out of the folder is refused.
+  out of the folder, or starts with a drive letter, is refused.
 - `fileSize` is a number of bytes. n8n gives text such as `1.2 kB`.
 - A selector with `{a,b}` is `blocking`. Use one selector for each pattern.
 - Not in the report: one read returns at most 1,000 files and 256 MiB for each item. One
@@ -403,16 +420,25 @@ split the read.
 | Google Drive, and the KilasFlow node | 1,000 |
 | GitHub, Google Tasks, Notion, Outlook, Reddit | 10,000 |
 | Google Calendar | 50,000 |
-| Airtable, Excel, Supabase, Slack's history, replies and members | 100,000 |
+| Airtable, Excel, Supabase, WordPress, Slack's history, replies and members | 100,000 |
 
 ### HTTP Request
 
 - Sign in with a Basic, Header, Bearer, Query, Custom or OAuth2 credential, or with a
   service's own type that KilasFlow has. Digest and OAuth1 are `blocking`.
-- Pagination and batching are dropped, so the node sends one request. Build a loop for
-  the other pages.
+- Pagination and batching are dropped. The node sends one request for each item, without
+  pauses. Build a loop to read more pages or to slow it down.
 - Certificates are always checked. A server with a private or self-signed one fails.
-- Not in the report: an object inside the JSON for the query fails the item. Lists work.
+
+Not in the report:
+
+- Versions 1 and 2 arrive as a GET with nothing but the URL. Set the method, query,
+  headers and body again.
+- A request ends after 30 seconds, also when the node's timeout is longer. An answer over
+  8 MiB fails the node. The operator raises
+  [`outbound.timeout`](/operate/configuration-reference/#outboundtimeout) and
+  [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes).
+- An object inside the JSON for the query fails the item. Lists work.
 
 ### PostgreSQL and MySQL
 
@@ -421,8 +447,12 @@ split the read.
 
 Not in the report:
 
-- A version 1 node that inserts arrives without its columns. Set the values to send
-  before you activate.
+- **Check every insert, update and upsert before you activate.** In a PostgreSQL node from
+  version 2.2, an expression in a column arrives as plain text. The node then writes that
+  text to the table. Set the column to an expression again.
+- MySQL nodes of every version, and PostgreSQL nodes below 2.2, arrive without the columns
+  they write. Map the columns again.
+- A version 1 node can't be activated, whatever it does. Replace it with a new one.
 - A `DATE` column gives text such as `2026-12-23T00:00:00Z`. PostgreSQL nodes in n8n
   below 2.7 give a JavaScript date.
 - Two options stay on the form and do nothing. `delayClosingIdleConnection` is the
@@ -450,6 +480,8 @@ Not in the report:
 
 - Each item is a request of its own, with parameters read for that item. n8n inserts all
   items in one request.
+- An Update or Delete with two conditions on one column applies both. n8n uses the last.
+- An Update or Delete refuses a filter string on a related table, such as `items.id=eq.5`.
 - A number too long for JavaScript, such as a large `bigint` ID, comes out as text.
 - A parameter in a filter string stands only for a value, as in `name=eq.$1`. In another
   place, such as `id=$1`, it is refused.
@@ -484,14 +516,14 @@ Not in the report:
 It works in Gmail, Send Email and Telegram as [described
 here](/concepts/webhooks/#send-and-wait).
 
-- The server needs its public address
-  ([`server.public_url`](/operate/configuration-reference/#serverpublic_url)), or
-  nothing is sent.
 - Custom CSS is dropped. A custom form is `blocking` in Telegram, and so is **Approve
   Within Chat**. Anyone in the chat can press the buttons that replace it.
 
 Not in the report:
 
+- The server needs its public address
+  ([`server.public_url`](/operate/configuration-reference/#serverpublic_url)), or
+  nothing is sent.
 - The button in the message opens a page with a second button. Only that one records the
   answer, so a mail scanner can't answer.
 - Without a limit the run fails after 7 days. n8n waits forever. With a limit the run
@@ -523,8 +555,8 @@ Not in the report: **After Task** on an update moves the task. In n8n it has no 
 - An update of a video needs its category. Without one the node is `blocking`.
 - Not in the report: an update sends only what you set, and the other settings of the
   video stay. n8n's update can reset them.
-- An HTTP Request that reads captions or comments with this credential needs
-  `youtube.force-ssl` added to the scope.
+- Not in the report: an HTTP Request that reads captions or comments with this credential
+  needs `youtube.force-ssl` added to the scope.
 
 ### Outlook and Excel
 
@@ -581,6 +613,8 @@ Not in the report:
 - The links in `paging.next` and `paging.previous` have no `access_token`. Add it, or
   use the cursors.
 - A file is at most 25 MiB.
+- Query Parameters JSON that an expression turns into something other than an object fails
+  the item. n8n sends the request without it.
 
 ### WordPress
 
@@ -588,7 +622,8 @@ Not in the report:
 
 Not in the report:
 
-- The site's URL must start with `https://`, except on the same machine.
+- The site's URL must start with `https://`, except on the same machine. Its certificate is
+  always checked, whatever the credential said in n8n.
 - A create, update or delete fails if the site redirects it. Put the final address in
   the credential.
 
@@ -604,6 +639,7 @@ credential form, then press **Connect**.
 
 Not in the report:
 
+- A GitHub Enterprise server needs an `https://` address.
 - A file in a commit is at most 25 MiB.
 - Listing the files of an empty repository gives no items. In n8n it fails.
 
@@ -745,8 +781,8 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 
 ### Chat memory
 
-- **Simple Memory** starts empty. Conversations are then kept in KilasFlow's database,
-  so they survive a restart. Above 100,000 messages in a workspace
+- **Simple Memory** (not in the report) starts empty. Conversations are then kept in
+  KilasFlow's database, so they survive a restart. Above 100,000 messages in a workspace
   ([`ai.max_memory_messages_per_tenant`](/operate/configuration-reference/#aimax_memory_messages_per_tenant))
   the oldest conversations are forgotten.
 - **Postgres and Redis Chat Memory** continue the conversations that n8n started, if you
@@ -827,8 +863,13 @@ Not in the report:
 ### Question and Answer Chain
 
 It works with the Vector Store Retriever. n8n's other retrievers (Contextual
-Compression, MultiQuery, Workflow) become placeholders. Not in the report: `{{` and `}}`
-in a System Prompt Template are sent as they are. n8n turns them into single braces.
+Compression, MultiQuery, Workflow) become placeholders.
+
+Not in the report, about a System Prompt Template:
+
+- `{{` and `}}` are sent as they are. n8n turns them into single braces.
+- `{context}` is filled only where it stands in the template itself, not in text that an
+  expression returns.
 
 ### Token Splitter
 
@@ -840,7 +881,8 @@ text in a script without spaces between words gives larger chunks.
 A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 `blocking`. These are not in the report:
 
-- A Word or EPUB file fails the node. Extract its text first.
+- A Word or EPUB file fails the node. Extract its text first. An item without text fails
+  it too.
 - An item that splits into more than 100 chunks fails. Raise **Max Chunks**, up to
   1,000.
 - With JSON input, the fields are read in the order of their names, not in the item's
@@ -890,6 +932,12 @@ Not in the report:
 - A Google Calendar tool that changes one occurrence refuses the ID of the whole series.
 - The model's value can't name a key in the JSON of an HTTP Request tool. Outside
   quotes, only a number, `true` or `false` is accepted.
+- An HTTP Request tool gives the model the whole answer. **Optimize Response** stays
+  behind.
+- A Slack tool that sends to a channel refuses a member, and the other way round. A search
+  that you limited to channels refuses a query with `in:`.
+- In a Supabase tool's filter string, `$1` must be a whole value or stand inside double
+  quotes. An update or delete refuses a pattern of wildcards only.
 
 ### Community MCP client
 

@@ -19,7 +19,7 @@ curl -X POST "https://flows.example.com/webhook/<route>" \
 # {"message":"Workflow was started"}
 ```
 
-The next node reads the address as `{{ $json.body.email }}`.
+The next node reads the email as `{{ $json.body.email }}`.
 
 :::caution[The address is public]
 A Webhook node with *Authentication* set to None runs for anyone who has its
@@ -46,7 +46,7 @@ except the Manual Trigger and the Error Trigger need the workflow to be active.
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service [delivers an event](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
-| **When Executed by Another Workflow** | an [Execute Workflow](/concepts/execution-model/#sub-workflows) node calls it |
+| **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
 ## The address
 
@@ -149,8 +149,8 @@ leaves nothing under Executions.
 }
 ```
 
-A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or publish the workflow again
-after you change a filter.
+A filter that cannot be evaluated refuses the event too, and `reason` says why. Activate or
+publish the workflow again after you change a filter.
 
 ## Authentication on the way in
 

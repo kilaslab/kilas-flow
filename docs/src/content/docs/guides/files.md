@@ -63,7 +63,7 @@ with **Convert to File**:
 | Node | What it makes |
 | --- | --- |
 | **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. |
-| **HTML** | A page in the field `html`, or a table in the field `table`. *Convert to Text File* makes a file of it. |
+| **HTML** | A page in the field `html`, or a table in the field `table`. **Convert to File**, *Convert to Text File*, makes a file of it. |
 | **Compression** | One ZIP of several fields, named with commas. It also unpacks a ZIP into `file_0`, `file_1` and so on. |
 | **Edit Image** | A picture resized, cropped or with text on it, or a blank one. |
 | **[Execute Command](/guides/execute-command/)** | What a program on your own server makes, such as FFmpeg, on files on its disk. |

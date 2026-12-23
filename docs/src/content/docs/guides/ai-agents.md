@@ -44,7 +44,7 @@ These are off until you add them under **Options**.
 - **Limits count for each item.** An agent that gets five items may spend a limit five
   times.
 - **A run can go over a limit by one step**, because a step's tokens are known only
-  afterwards. The output then has `stoppedBy`, `tokens` or `cost`. Tokens that a tool
+  afterwards. `stoppedBy` in the output is then `tokens` or `cost`. Tokens that a tool
   spends on a model count too.
 - **A provider that reports no tokens** can't be held to either limit. With a price set,
   the output has `cost`.

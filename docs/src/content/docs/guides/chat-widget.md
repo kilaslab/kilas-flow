@@ -62,8 +62,8 @@ document.querySelector('#contact')?.addEventListener('click', () => chat.open())
 `chat` has `open()`, `close()`, `toggle()`, `newSession()`, `send(text)` and `destroy()`.
 `send` resolves when the reply has ended, and does nothing while another reply is coming.
 With the element, use `element.chat` for these, and `element.options` for options without an
-attribute. A changed option starts the chat again. If you changed the options object itself,
-assign it once more.
+attribute. A changed option starts the chat again, except `authToken` and `onEvent`. If you
+changed the options object itself, assign it once more.
 
 ## Options
 
@@ -71,17 +71,19 @@ assign it once more.
 | --- | --- | --- | --- |
 | `webhookUrl` | `webhook-url` | required | The chat's address. |
 | `mode` | `mode` | `window` | `fullscreen` fills the parent element, which needs a height. |
+| `target` | | `document.body` | The parent element for `createChat`, or its selector. |
 | `i18n` | `title`, `subtitle`, `placeholder` | English | Every text: `title`, `subtitle`, `inputPlaceholder`, `getStarted` and the rest. `indonesianI18n` is a full set in Indonesian. |
 | `showWelcomeScreen` | `show-welcome-screen` | off | A start screen with a button. |
 | `initialMessages` | | none | Messages shown at the start. |
 | `loadPreviousSession` | `load-previous-session` | off | Continues the visitor's [earlier conversation](#earlier-conversations). |
 | `streaming` | `streaming` | off | Shows a [reply as it is written](#replies-as-they-are-written). |
 | `theme` | `theme` | `auto` | `light`, `dark`, or the visitor's own. |
-| `allowFileUploads` | | off | An attach button. |
+| `allowFileUploads` | | off | An attach button. Switch on **Allow file uploads** in the trigger too, or files are refused. |
 | `allowedFilesMimeTypes` | | any | The types it takes, such as `image/*, .pdf`. |
 | `maxFileSizeBytes` | | none | The largest file. |
 | `metadata` | | none | Sent with every message. |
-| `authToken`, `headers` | | none | See [Who may chat](#who-may-chat). |
+| `authToken` | | none | See [Who may chat](#who-may-chat). |
+| `headers` | | none | Sent with every request. |
 | `credentials` | | `omit` | The cookie mode of `fetch`. |
 | `storage` | | `local` | Where the session id is kept: `local`, `session` or `memory`. |
 | `chatSessionKey`, `chatInputKey` | | `sessionId`, `chatInput` | The names of these fields in the message. |
@@ -123,7 +125,7 @@ The trigger's **Authentication** decides:
 | --- | --- | --- |
 | **None** | Anyone with the address. | Anyone with the address. |
 | **Basic auth** | The browser asks for the name and password. | Do not use it. The password would be in your page. |
-| **KilasFlow user auth** | People who sign in to this KilasFlow. | Your own users, with a token from your backend. |
+| **KilasFlow user auth** | People signed in to the chat's own workspace. | Your own users, with a token from your backend. |
 
 For the last one, your backend mints an [embed session](/guides/embed-sessions/) for the
 chat's workflow, with the scope `workflow:run` and your page's origin. The widget asks for the
@@ -180,7 +182,9 @@ Respond to Chat nodes**, and `streaming` in the widget. If only the trigger is s
 sees the whole reply at its end. Only AI Agent nodes stream their text.
 
 With [Respond to Chat](/concepts/chat-trigger/#respond-to-chat), the workflow can also ask the
-visitor a question and wait. Without `loadPreviousSession`, a reload loses that question.
+visitor a question and wait. Without `loadPreviousSession`, a reload loses that question. So
+does a new token, unless you mint every token of one visitor with the same
+[`actor`](/guides/embed-sessions/#name-the-user).
 
 Replies can have Markdown, with tables and links. HTML shows as text. If a reply fails, the
 visitor sees a short message and a Retry button.

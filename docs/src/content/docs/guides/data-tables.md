@@ -46,7 +46,7 @@ The **Data table** node does one operation on one table, once for each incoming 
 | **Get** | Reads the rows that match, or any row without conditions. At most 50 for each incoming item (**Limit Per Input Row**), unless **Return All** is on. **Order By** sorts by up to five columns. | One item per row. |
 | **Update** | Changes the matching rows. | The changed rows. |
 | **Upsert** | Changes the matching rows, or adds one when none matches. | The changed or new rows. |
-| **Increment** | Adds an amount to a number column. A negative amount subtracts, and an empty cell counts as zero. | The rows with their new value. |
+| **Increment** | Adds an amount to a `number` or `integer` column. A negative amount subtracts, and an empty cell counts as zero. | The rows with their new value. |
 | **Delete** | Deletes the matching rows. | The deleted rows. |
 | **If Exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
 | **If Not Exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
@@ -60,6 +60,8 @@ tables.
   Turn on **Always Output Data** in the node's settings to run them anyway.
 - For a counter or a stock level, use Increment. Get followed by Update loses changes
   when [two runs write at once](/concepts/datastore-concurrency/).
+- Two runs that Upsert at once can both add the row, unless the condition is on `id` or
+  on one unique column.
 
 An AI agent uses a **Data table Tool**. You choose the table and the one operation it
 may do, and the model fills in the rest.
@@ -142,8 +144,8 @@ its bytes, and an empty cell is `null`:
 | `GET` | Downloads the file, always as an attachment. `X-File-SHA256` has its digest. | `datastore:read` |
 | `DELETE` | Empties the cell and deletes the file. | `datastore:write` |
 
-- An insert, update or import cannot set a file cell. It is refused with `422`. The Data
-  table node and the agent tool can read the metadata and nothing more.
+- An insert or update that sets a file cell is refused with `422`, and an import lists
+  the row as refused. The Data table node and the agent tool can only read the metadata.
 - One file is at most 10 MiB (`datastore.max_file_bytes`), and never more than
   `binary.max_bytes`. A larger one gets `413`.
 - The type is read from the bytes, not from what the client says. To limit it, give the
@@ -180,7 +182,7 @@ its bytes, and an empty cell is `null`:
 ```
 
 A filter nests at most 4 levels deep and holds at most 100 conditions. A group with no
-conditions is refused.
+conditions is refused, and so is a write without any condition.
 
 | Where | How to give it |
 | --- | --- |
@@ -238,8 +240,8 @@ added. Every row needs an id, and each id may come once in a file.
 
 In a CSV:
 
-- An empty cell is `null`. In a `string` column it is empty text, and in a required
-  column it takes the default.
+- An empty cell is `null`. In a `string` column it is empty text. In a required column
+  it takes the default, or the row is refused when there is none.
 - A day is written `2026-12-31`, a reference is a row id, and a `json` cell is JSON
   text, such as `{"a":1}` or `"text"` with its quotes.
 - A `file` cell must be empty. Upload the file to its row afterwards. This also goes for

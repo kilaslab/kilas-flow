@@ -63,7 +63,7 @@ one of these codes:
 | `port.required` | An input that needs a connection has none. |
 | `config.required` | A field that must be filled in is empty. |
 | `config.invalid` | A field has a value the node does not take. |
-| `workflow.invalid_topology` | The workflow is empty, a connection has no node at its end, or a [loop](#loops) has no way out. |
+| `workflow.invalid_topology` | The workflow is empty, a node is not connected to a trigger, a connection has no node at its end, or a [loop](#loops) has no way out. A switched-off node may stand alone. |
 
 What an item lacks shows only during the run, which then fails at that node: `item 1 carries
 no text to embed`.
@@ -118,7 +118,7 @@ When a node continues, one failing item does not stop the others, and the run en
 `succeeded`. `error` has a `message` and the `node`. For a Code node it is text with the
 message and the line.
 
-Some nodes work on all items in one call, such as Aggregate, Sort, Execute Workflow and Code
+Some nodes work on all items in one call, such as Aggregate, Sort, Execute Sub-workflow and Code
 in **Run Once for All Items** mode. There a failure is one for the whole call. A Code node in
 that mode is not tried again when its own code failed.
 
@@ -184,7 +184,7 @@ time a timer or your limit ends. `waitingQuestion` and `waitingChatMessage` have
 
 ## Sub-workflows
 
-An **Execute Workflow** node runs another workflow of your workspace. That workflow must be
+An **Execute Sub-workflow** node runs another workflow of your workspace. That workflow must be
 active, and its published version runs. *Mode* says what the caller does meanwhile:
 
 | Mode | What the caller does |

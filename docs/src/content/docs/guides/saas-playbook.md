@@ -184,7 +184,8 @@ Saving never changes the version that is live. There are two ways to change it:
   This also switches the workflow on. `activateWorkflow(workflowId)` does the same with the
   latest saved revision, and `deactivateWorkflow(workflowId)` switches it off.
 - **The editor's own switch.** Add `workflow:publish` and `workflow:activate` to the
-  session. The editor sends your page `workflow-published` when something goes live.
+  session. The editor sends your page `workflow-published` when
+  the user publishes, but nothing for the on/off switch.
 
 To show in your list that a live workflow has newer edits, read it with `getWorkflow` and
 compare `activeVersion.id` with `latestVersion.id`. A workflow with a node that this tenant
@@ -264,8 +265,8 @@ curl -X DELETE "$BASE/api/v1/tenants/acme" -H "$OP"
 ```
 
 Send it again to check. `tenantRemoved: false` with every count at zero means that nothing is
-left. If a count is above zero, send it once more. Then delete the key from your own store. [Deleting a tenant](/operate/tenant-deletion/)
-says what stays.
+left. If a count is above zero, send it once more. Then delete the key from your own store.
+[Deleting a tenant](/operate/tenant-deletion/) says what stays.
 
 ## 11. Watch it in production
 

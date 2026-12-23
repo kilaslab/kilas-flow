@@ -43,8 +43,9 @@ it](/reference/cli/#configuration-and-token-handling).
 Add `--scope datastore:read` or `datastore:write` for data tables, or `--workflow <id>`
 to limit the key to one workflow.
 
-Skip this step on a server that asks nobody to sign in. The commands look for it at
-`http://127.0.0.1:8080`, or at `KILASFLOW_URL`.
+Skip this step on a server that asks nobody to sign in. It takes every call, so no scope
+holds the agent back. The commands look for it at `http://127.0.0.1:8080`, or at
+`KILASFLOW_URL`.
 
 ### 3. Install the skills
 
@@ -60,7 +61,7 @@ with a terminal can start now.
 
 ### 4. Connect the MCP server
 
-This is for clients that work with tools. Put it in `.mcp.json` in the project for
+This is for clients that work with tools. Put this in `.mcp.json` in the project for
 Claude Code, or in `.cursor/mcp.json` for Cursor. Other clients need the same command
 and arguments in their own format.
 

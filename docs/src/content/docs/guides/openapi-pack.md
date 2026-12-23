@@ -109,7 +109,7 @@ None.
 
 - has no tag or no `operationId`
 - is deprecated, and you set `skipDeprecated`
-- takes a body that is not `application/json`, or whose properties have no names
+- takes a body that is not `application/json`, or that names no properties
 - takes a body with `oneOf` or `anyOf`
 
 **Degraded or merged** operations are in the pack, but differ from the document:

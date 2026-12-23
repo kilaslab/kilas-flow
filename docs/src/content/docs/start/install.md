@@ -124,18 +124,18 @@ Read [Security](/operate/security/) before you let others in.
 ## Running a release
 
 Check out a tag from the [tags page](https://github.com/kilaslab/kilas-flow/tags), and
-name the same version in `.env`:
+name the same version in `.env`.
+
+:::caution[Not on data from `main`]
+A release cannot open a database that a newer build has used. If you have run `main`,
+start with empty data. `docker compose down -v` deletes what is there.
+:::
 
 ```sh
 git checkout v0.1.0     # or a newer tag from the tags page
 printf 'KILASFLOW_IMAGE=ghcr.io/kilaslab/kilasflow:v0.1.0\n' >> .env
 docker compose up -d
 ```
-
-:::caution[Not on data from `main`]
-A release cannot open a database that a newer build has used. If you have run `main`,
-start with empty data. `docker compose down -v` deletes what is there.
-:::
 
 Name the full version. `latest` and `v0.1` move to later releases, so a restart could
 upgrade you by surprise. The
@@ -144,15 +144,15 @@ each release has.
 
 ## PostgreSQL instead of SQLite
 
-SQLite is enough for one server. To use PostgreSQL, add one more Compose file:
+SQLite is enough for one server. To use PostgreSQL, set your own
+`KILASFLOW_POSTGRES_PASSWORD` in `.env`. Then add one more Compose file:
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
 
-Set your own `KILASFLOW_POSTGRES_PASSWORD` in `.env` first. From then on, name all three
-files in every `docker compose` command on this page. Without `compose.postgres.yaml`
-you start an empty SQLite install.
+From then on, name all three files in every `docker compose` command on this page.
+Without `compose.postgres.yaml` you start an empty SQLite install.
 
 Choose before you build anything you want to keep, because data does not move between the
 two.

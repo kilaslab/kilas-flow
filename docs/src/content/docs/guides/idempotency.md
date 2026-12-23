@@ -105,8 +105,8 @@ with the id of a run that is already deleted.
   reaches only the workflows that the first one missed.
 - **A run, a tool call or an insert never repeats that way.** One that takes longer than
   two minutes can lose its key to a retry. It is then undone and answers `409`.
-- **An event reaches a workflow once in five minutes,** even if you set a shorter
-  retention.
+- **An event with the same `eventId` reaches a workflow once in five minutes,** even if you
+  set a shorter retention.
 - **Steps of a run can repeat.** The key protects the request. If a worker dies, the
   [run starts again](/concepts/execution-model/) from its first step.
 - **Webhooks don't read this header.** They use the sender's [delivery

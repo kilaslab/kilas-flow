@@ -50,7 +50,8 @@ The database is the file `/app/data/kilasflow.db`.
 docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
 
-This builds your checkout and starts a PostgreSQL container beside it. The database's
+This builds your checkout and starts a PostgreSQL container beside it. To run a
+[release](/start/install/#running-a-release), leave out `compose.build.yaml` and `--build`. The database's
 name, user and password come from `KILASFLOW_POSTGRES_DB`, `KILASFLOW_POSTGRES_USER` and
 `KILASFLOW_POSTGRES_PASSWORD`, which are all `kilasflow` until you set them.
 
@@ -60,6 +61,9 @@ To use a PostgreSQL server you already have, set these on the container instead:
 KILASFLOW_DATABASE_DRIVER=postgres
 KILASFLOW_DATABASE_DSN='postgres://kilasflow:change-me@db.internal:5432/kilasflow?sslmode=require'
 ```
+
+[Vector search](/guides/vector-search/) needs [an extension](/start/install/#postgresql-requirements) in
+that database.
 
 KilasFlow creates its tables when it starts, and exits if it cannot reach the database.
 Changing from SQLite to PostgreSQL does not move your data: the new database starts

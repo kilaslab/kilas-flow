@@ -13,7 +13,7 @@ The other ways fit smaller jobs:
 | You want | Use | Can it miss a run? |
 | --- | --- | --- |
 | Every failed or finished run, pushed to you | [Tenant notifications](/operate/notifications/) | Only if all 8 tries fail |
-| Every failed or finished run, when you ask | [The list of runs](#poll-the-execution-list) | No |
+| Every failed or finished run, when you ask | [The list of runs](#poll-the-execution-list) | Only runs that the workflow [does not keep](/concepts/execution-model/#which-runs-are-kept) |
 | Your own message when one workflow fails | [An error workflow](#an-error-workflow-that-calls-your-backend) | Yes, it is tried once |
 | A call when one workflow succeeds | [A last HTTP Request node](#a-final-http-request-node) | Yes, if the run never gets there |
 | Live progress of one run | [The event stream](#the-event-stream-of-a-run) | Yes |
@@ -141,7 +141,7 @@ from failing because your backend answered with an error, turn on the parameter
 
 ## Poll the execution list
 
-`GET /api/v1/executions` has every run, and you can filter it:
+`GET /api/v1/executions` has every stored run, and you can filter it:
 
 ```sh
 curl "$KILASFLOW_URL/api/v1/executions?status=failed&limit=100" \
@@ -195,7 +195,10 @@ Call it on a timer, add each id to `seen`, and store `seen` so that a restart do
 alert twice. With the SDK, `client.iterateExecutions({ status: ['failed'], startedAfter })`
 does the paging.
 
-If you set `execution.retention`, old runs are deleted, so poll more often than that.
+If you set `execution.retention`, old runs are deleted, so poll more often than that. A
+workflow's own settings can also [drop its
+runs](/concepts/execution-model/#which-runs-are-kept) five minutes after they end. Tenant
+notifications still report those.
 
 ## The event stream of a run
 

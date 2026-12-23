@@ -187,15 +187,17 @@ level=WARN msg="JavaScript workers are only partly confined" active="undumpable,
 ```
 
 Docker's default seccomp profile refuses the namespaces, as in the second line. Code that
-escaped the engine could then change the server's resource limits and connect to local Unix
-sockets, and on kernels before 6.12 signal the server. To close that, do one of these:
+escaped the engine could then change the server's resource limits and, on kernels before 6.12,
+signal the server. To close that, do one of these:
 
 - **Set a worker user**: `code.javascript_worker_uid` and `code.javascript_worker_gid`, not the
   server's own. It needs `CAP_SETUID` and `CAP_SETGID`, and a `kilasflow` binary that user can
   run. The server refuses to start when it can't use that user.
 - **Allow user namespaces**, with a seccomp profile that permits `clone` with `CLONE_NEWUSER`.
 
-Without Landlock (before Linux 5.13) only the worker user keeps the server's files closed.
+Only a worker user also closes two other gaps: Unix sockets on the disk, such as a local
+database's, if that user has no permission for them, and the server's files where the kernel
+has no Landlock (before Linux 5.13).
 
 ### Workers of the Node.js engine
 
@@ -221,8 +223,9 @@ needs Linux 6.2, and never holds the model's API key, unless it uses your own su
 
 [Execute Command](/guides/execute-command/) runs a program on the server. In the server's own
 workspace that is a shell with the server user's rights, so whoever has an account there has the
-server. It runs nothing until the server has an owner. A customer's workspace gets it only when
-you [grant it](/guides/execute-command/#give-it-to-a-customers-workspace). Commands there reach
+server. It runs nothing until the server has an owner, and stays off on a server that [ever ran
+without a sign-in](/guides/execute-command/#a-server-that-ran-without-a-sign-in) until you turn it
+on. A customer's workspace gets it only when you [grant it](/guides/execute-command/#give-it-to-a-customers-workspace). Commands there reach
 the tenant's folder and no network, and need Linux 6.12.
 
 Embed sessions and scoped API keys can use neither.
@@ -250,8 +253,8 @@ If a node crashes, it fails with "the node stopped because of a bug in KilasFlow
 other runs go on. **On Error** applies, and **Retry on Fail** does not, because the node may
 already have sent something. The details are in the server's log, under `panicked`.
 
-Running out of memory ends the whole server. Its runs start again, three times at most, and then
-fail with `execution.crashed`. Give the process a memory limit and let your orchestrator restart it.
+Running out of memory ends the whole server. Its runs start again. After the third start that ends
+the same way, a run fails with `execution.crashed`. Give the process a memory limit and let your orchestrator restart it.
 
 ## What is *not* defended
 
@@ -265,7 +268,7 @@ fail with `execution.crashed`. Give the process a memory limit and let your orch
 - **Request rates on most of the API.** Runs, webhook deliveries and events have a limit for each
   tenant, by default 120, 600 and 600 a minute
   ([`ratelimit`](/operate/configuration-reference/#ratelimitrun_per_minute)). So has the sign-in,
-  with ten attempts a minute for each account and address. A tenant with 10,000 runs waiting gets
+  with ten attempts a minute for each account and for each address. A tenant with 10,000 runs waiting gets
   `429` for further deliveries
   ([`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)).
   Reads and edits have none.

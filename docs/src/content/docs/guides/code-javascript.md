@@ -4,8 +4,8 @@ description: Write JavaScript in a workflow step. What the code can use, where i
 ---
 
 The **Code (JavaScript)** node (`kilasflow.jsCode`) runs JavaScript that you write. Use
-it when no other node reshapes the data the way you need. Code from n8n's Code node runs
-in it as it was written.
+it when no other node reshapes the data the way you need. Most code from n8n's Code node
+runs unchanged.
 
 This code groups orders by customer. It reads every item and returns one for each
 customer:
@@ -57,7 +57,7 @@ number, set [`pairedItem`](/concepts/items-and-lineage/#in-a-code-node) on each.
 | `$vars`, `$env` | The workspace's [variables](/reference/expression-grammar/#variables), and the [environment variables](/concepts/expressions/#environment-variables) the operator allows. |
 | `$now`, `$today`, `DateTime`, `Duration`, `Interval` | Luxon, in the workflow's time zone. |
 | `console.log`, `info`, `warn`, `error`, `debug` | Printed text is in the **Console** tab of the node in the run, also when the code fails. |
-| `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, timers | As in Node.js. Timers end with the run. |
+| `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, timers | As in Node.js, but `crypto.subtle` is refused. Timers end with the run. |
 | `require()` | `lodash` (4.18), `luxon` (3.7), `crypto`, `util`, `buffer` and `url`. `crypto` has hashes, HMAC, random values, `timingSafeEqual`, PBKDF2, scrypt, and AES in CBC, CTR and GCM. |
 
 ## Helpers and static data
@@ -139,8 +139,9 @@ If the node's **On Error** setting lets it continue:
 - *Run once for each item* gives an error item for each item that failed, and the others
   pass through. On the error output, that item keeps its own fields.
 
-`{{ $json.error }}` is then the message and the line, such as `out of stock [line 3]`.
-For other nodes, `error` is an object with `message` and `node`.
+**Retry on Fail** does not run the code again then. `{{ $json.error }}` is the message
+and the line, such as `out of stock [line 3]`. For other nodes, `error` is an object with
+`message` and `node`.
 
 ## Differences from n8n
 

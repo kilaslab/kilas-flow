@@ -63,18 +63,25 @@ report, so it can succeed with work left to do. An HTTP Request without its cred
 activates, and so does a Data table node that still names n8n's table.
 
 The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks them as
-*not in the report*, so look up the nodes you use there. These four can touch any
-workflow:
+*not in the report*, so look up the nodes you use there. These can touch any workflow:
 
-- **A wait ends.** A Wait for a webhook or a form fails the run after 24 hours if you set
-  no limit. No wait lasts longer than 7 days.
+- **An expression can get lost** in a field that holds a number, a choice or the name of a
+  field. The node then uses its default, or the text `={{ … }}` itself. This happens to
+  the amount in Date & Time, the maximum in Limit and the batch size in Loop Over Items.
+  It also happens to the field names in Aggregate, Sort and Split Out, and to the model of
+  an OpenAI Chat Model. Set such expressions again.
+- **A run ends after two minutes** if its workflow has no **Execution timeout** of its own.
+  Waiting does not count. n8n sets no limit by default.
+- **A wait ends.** A Form page, and a Wait for a webhook or a form, fail the run after 24
+  hours. A limit set on the Wait in n8n does not arrive, so set it again. No wait lasts
+  longer than 7 days, and a workflow that another one waits for can't wait.
 - **An uploaded file is in the JSON.** A Webhook or Form Trigger gives
   `{fileName, mimeType, fileSize, data}` with the file in base64, where n8n uses binary
   data. [Convert to File](/guides/files/#a-file-from-a-form) turns it into a file.
 - **Date & Time, and a Wait until a date, use UTC** unless **Timezone** is set on the
   node. The workflow's own time zone does not count there.
 - **A vector store's Get Many** gives one item with a list of matches. n8n gives an item
-  for each match.
+  for each match, and so does Pinecone here.
 
 ### 4. Attach credentials
 
@@ -91,7 +98,7 @@ until you say which KilasFlow workflow it means.
 
 Import the called workflows first. When you then import the caller, the dialog lists each
 n8n ID under **Called workflows**. Pick the workflow that replaces it. You can also pick
-it later, in the node.
+it later, in the node. Activate the called workflows too, or the call fails.
 
 A sub-workflow that was written into the node as JSON, or read from a file or a URL,
 stays blocked. Save it as a workflow of its own and pick that.
@@ -176,19 +183,23 @@ trigger. The same goes for a workflow in which the trigger leads nowhere. Both a
 | No timeout (`-1`) | The server's own limit applies. |
 | Caller policy and other settings | Not carried. |
 | Static data | Not carried. The workflow starts with none. |
-| Pinned files | Only the JSON of a pinned item comes along. |
+| Pinned files | Only the JSON of a pinned item comes along. This is not in the report. |
 | Tags | At most 20, of 24 characters each. |
 | Retries | At most 8 tries, and 300,000 ms between them. Higher values are lowered without an entry in the report. |
 
 ### Expressions
 
-`{{ … }}` works as in n8n, and the import translates the `=` that marks an expression. Two
-kinds stop working:
+`{{ … }}` works as in n8n, and the import translates the `=` that marks an expression,
+except in [some fields](#3-read-the-report). Two kinds stop working:
 
 - An expression with a statement in it, such as an assignment, is refused. Move it to a
   Code node.
 - `$('Name').item` fails when KilasFlow can't tell which item belongs to which, for
   example after a node that merged unrelated items.
+
+The values behind `$vars` and `$env` stay in n8n, and the report doesn't say so. Create the
+[variables](/reference/expression-grammar/#variables) again. `$env` reads only what the
+operator [allows](/concepts/expressions/#environment-variables).
 
 ## Import over the API
 

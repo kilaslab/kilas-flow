@@ -23,8 +23,8 @@ that turns text into vectors.
 Each run adds to the collection. Turn on **Clear Store** to replace what is there, once
 the new documents are ready.
 
-Use the same embeddings model to fill and to search. A collection refuses vectors of
-another size.
+Use the same embeddings model to fill and to search, because vectors of two models can't
+be compared. A collection refuses only vectors of another size.
 
 ## Search it
 
@@ -92,8 +92,9 @@ A document belongs to one tenant and one collection. The *Delete Documents* oper
 takes the ids that an insert or a search gave you.
 
 On SQLite, a search reads every vector in the collection. On a laptop that took about
-0.1 s over 10,000 chunks of 1,536 values, and about 0.4 s over 50,000. The rest of the
-server waits for the same database connection meanwhile. It ranks by cosine distance.
+0.1 s over 10,000 chunks of 1,536 values, and about 0.4 s over 50,000. It shares the one
+connection the server writes with, so many searches slow down the runs. It ranks by
+cosine distance.
 
 On PostgreSQL, an index does the work, and you can also choose Euclidean or
 inner-product distance. Without the `vector` extension the server starts and logs a

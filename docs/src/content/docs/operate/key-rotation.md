@@ -10,7 +10,8 @@ other services gave to your triggers.
 
 :::caution[Never replace the key in one step]
 A server that has only the new key cannot open anything that the old one encrypted. Nobody can
-recover a credential whose key is gone. Keep the old key until step 5 is done.
+recover a credential whose key is gone. Keep the old key until step 5 is done, and for as long as
+you keep backups from before the rotation: they open with nothing else.
 :::
 
 ## With one process

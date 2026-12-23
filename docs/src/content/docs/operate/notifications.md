@@ -113,5 +113,5 @@ If `lastError` says `the egress policy refused the endpoint`, the server may not
 that address.
 
 Events are deleted after `notifications.retention`, also those that never arrived. The
-default is a week, and you can set one hour to 90 days. A new `url` applies to new events only. Those already waiting still go to
-the old one.
+default is a week, and you can set one hour to 90 days. A new `url` applies to new events
+only. Those already waiting still go to the old one.

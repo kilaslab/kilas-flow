@@ -193,7 +193,7 @@ export const TENANTS: Record<TenantSlug, Tenant> = {
 ## Events from your product
 
 **Place a test order** publishes `order.created`. Every active automation of that customer that
-listens for it runs, and the first one writes the order into the `orders` table. With the
+listens for it runs, and the starter one writes the order into the `orders` table. With the
 idempotency key, a repeated request starts nothing twice:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->

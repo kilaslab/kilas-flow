@@ -42,6 +42,8 @@ Don't edit these by hand. CI fails when one no longer matches the code:
 | Counts and tables between `<!-- generated:... -->` markers | `make generate-docs-facts` |
 | [Settings](/operate/configuration-reference/) | `make generate-config-reference` |
 | [SDK](/reference/sdk/) | `make generate-sdk-reference` |
+| [All nodes](/reference/node-catalogue/) and [credential types](/reference/credential-types/) | `make generate-node-catalogue` |
+| [HTTP API](/reference/api/) | `make generate-api-reference` |
 
 Never type a count of nodes, credential types or API operations. Use a marker, or leave the number
 out.

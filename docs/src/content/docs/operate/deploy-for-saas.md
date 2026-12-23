@@ -40,6 +40,16 @@ apart](/concepts/tenancy-and-embedding/).
 CI does not test this setup. It tests SQLite and the PostgreSQL stack in Compose.
 :::
 
+For [vector search](/guides/vector-search/), a database administrator installs pgvector in the same
+schema before the first start:
+
+```sql
+CREATE EXTENSION vector SCHEMA kilasflow;
+```
+
+If the database already has the extension in another schema, KilasFlow cannot find it and does not
+start. Use a separate database then.
+
 A database of its own, with the same kind of role, is cleaner still. Backups, restores
 and upgrades then never touch your app's data.
 
@@ -132,7 +142,7 @@ the others:
 | `execution.max_queued_per_tenant` | 10,000 | Deliveries and tool calls get `429` until the queue shrinks |
 | `ai.max_memory_messages_per_tenant` | 100,000 | The customer's oldest agent conversations are deleted |
 
-The first three count for each tenant. With several `api` or `both` processes, set
+All of them count for each tenant. With several `api` or `both` processes, set
 `ratelimit.store: database`, or each process allows the full rate.
 
 Workers take the oldest run of the customer with the fewest runs in progress, so one

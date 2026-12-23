@@ -41,7 +41,7 @@ The [expression grammar](/reference/expression-grammar/) lists every name and fu
 
 ## Read an earlier node
 
-`$('Webhook').item.json.id` finds the item that the current one came from, through IF,
+`$('Webhook').item.json.body.id` finds the item that the current one came from, through IF,
 Set, Sort, Merge and loops. If there is no single such item, the expression fails and
 says why. [Items between steps](/concepts/items-and-lineage/) has the cases. Use
 `.first()`, `.last()` or `.all()` to choose for yourself.

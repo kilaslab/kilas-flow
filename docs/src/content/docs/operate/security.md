@@ -146,7 +146,9 @@ from the environment. Set all three:
 | --- | --- |
 | `secrets.manager_addr` | Vault's address, such as `https://vault.internal:8200` |
 | `secrets.manager_token_env` | The name of the variable that holds the Vault token |
-| `secrets.master_key` | The path of the key, such as `prod/master-key` |
+| `secrets.master_key` | The path of the key below Vault's `secret/` mount, such as `prod/master-key` |
+
+The secret at that path holds the key in a field named `value`.
 
 If Vault is on a private address, add it to `outbound.allowed_private_endpoints`. The server
 refuses to start when it cannot reach Vault.

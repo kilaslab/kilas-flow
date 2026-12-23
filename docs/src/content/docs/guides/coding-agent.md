@@ -18,8 +18,8 @@ write workflows, preferably on a machine or in a container set aside for it.
 
 ## Switch it on
 
-Agents run in one of two places. You install each agent from its maker, under its
-maker's terms.
+Agents run in one of two places. KilasFlow ships neither agent. You or the container's
+build install it from its maker, under its maker's terms.
 
 ### In a container
 
@@ -36,7 +36,8 @@ published port, no database, no encryption key and no Docker socket. To add your
 project's tools, build an image `FROM kilasflow-agent-runner:local` and install them
 under `/usr`.
 
-To run it on another machine, start the binary there with the same token:
+To run it on another machine, [install the agents](#on-this-machine) there. Then start
+the KilasFlow binary with the same token and `codingagent` settings of its own:
 
 ```sh
 KILASFLOW_CODINGAGENT_RUNNER_TOKEN=… KILASFLOW_CODINGAGENT_RUNNER_LISTEN=0.0.0.0:8090 kilasflow agent-runner
@@ -135,6 +136,7 @@ what the agent did, live and afterwards.
   last permission.
 - **Git push, private repositories and Windows** are not supported. Let the agent leave
   its work in the folder, and push it with a step of your own.
+- **No real model has been tested yet.** Both programs were tested with a scripted one.
 
 ### Examples
 

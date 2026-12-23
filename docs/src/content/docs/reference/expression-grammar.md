@@ -76,7 +76,7 @@ branch of `? :` that is not taken.
   output that leads to this node, or the first output when none does.
 - **`run`** can only be the node's latest, by its number or as `-1`. An earlier run is an error, and so
   is an output the node does not have.
-- **`$node["Name"]`** can repeat the wrong row when a node in between changed the items. Prefer
+- **`$node["Name"]`** can give the wrong item when a node in between lost the link between items. Prefer
   `$('Name').item`.
 
 `$('Name')` and `$items('Name')` fail when the node has no output in this run:

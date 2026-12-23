@@ -29,7 +29,7 @@ needs the order number again. After the HTTP Request, `$json` is the customer.
 `$('Webhook').item` is the order this customer belongs to:
 
 ```
-{{ $('Webhook').item.json.orderId }}
+{{ $('Webhook').item.json.body.orderId }}
 ```
 
 This works for several items at once, because KilasFlow records which item each one was

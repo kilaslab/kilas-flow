@@ -4,8 +4,8 @@ description: How much one machine could run before it fell behind, and which set
 ---
 
 On a virtual machine with four cores, KilasFlow ran about 200 small workflows a second
-together with its database. At 100 a second, a run waited 4 to 5 ms for a worker. Past that
-point nothing failed: the queue grew, and it emptied when the load stopped.
+together with its database. At 100 a second, the median run waited 4 to 5 ms for a worker. Past
+200 nothing failed: the queue grew, and it emptied when the load stopped.
 
 These figures come from one small machine and are no promise. [Measure your
 own](#measure-your-own).
@@ -118,7 +118,7 @@ make load-test                          # full suite, about half an hour
 make load-test LOAD_TEST_SUITE=smoke    # harness check
 ```
 
-Each scenario starts one `both` process on an empty database. Deliveries go out at random
+Each scenario starts one process with every [role](/operate/deployment/#roles) on an empty database. Deliveries go out at random
 moments around the set rate, whether or not the server keeps up. The waits are read from the
 database afterwards. A run that never started counts as infinitely late.
 [`e2e/loadtest/README.md`](https://github.com/kilaslab/kilas-flow/blob/main/e2e/loadtest/README.md)

@@ -87,7 +87,7 @@ events and runs. KilasFlow does not check who the user is. It records what you s
 A user who can edit a workflow could otherwise pick any credential of the customer and send
 it to a server of their own. So a session has a list of the credentials, data tables and
 sub-workflows that its workflow may use. The editor's pickers show only these, and
-KilasFlow checks the workflow on each save, publish, restore, run and retry.
+KilasFlow checks the workflow on each save, publish, activation, restore, run and retry.
 
 The list is made when you mint, from what the workflow uses at that moment. That is the
 revision that is or was last live, or the latest draft if the workflow was never live. Its
@@ -144,8 +144,9 @@ list can stay allowed in the next one.
 These are refused whatever you allow, even in a workflow you made yourself:
 
 - The KilasFlow node, which reaches every workflow of the customer, and the [Coding
-  Agent](/guides/coding-agent/). To offer what the KilasFlow node does, put it in a
-  workflow of your own and allow that as a sub-workflow.
+  Agent](/guides/coding-agent/) and [Execute Command](/guides/execute-command/), which start
+  programs on the server. To offer what the KilasFlow node does, put it in a workflow of
+  your own and allow that as a sub-workflow.
 - An expression that picks the data table or the sub-workflow.
 - The Data table node's operations that make, list, rename, clear or delete tables.
 
@@ -199,7 +200,8 @@ const workflows = await fetch(`${baseUrl}/api/v1/workflows`, {
 | `POST /workflows` | `workflow:write` |
 | `POST /workflows/{id}/duplicate` | `workflow:write` |
 
-Everything else answers `403`. A workflow outside the folder answers `404`.
+Everything else answers `403`, and a mint with any other scope answers `422`. A workflow
+outside the folder answers `404`.
 
 - **It has no editor.** `embedUrl` is empty. To open a workflow, mint a session with its
   `workflowId`.
@@ -213,8 +215,8 @@ Everything else answers `403`. A workflow outside the folder answers `404`.
 ## Lifetime and refresh
 
 A session lasts 15 minutes. Ask for another time with `ttlSeconds`, up to 30 minutes. A
-longer one is cut to 30 without an error, so read `expiresAt` in the answer. The operator changes the
-default with `embed.session_ttl`, between 1 second and 30 minutes.
+longer one is cut to 30 without an error, so read `expiresAt` in the answer. The operator
+changes the default with `embed.session_ttl`, between 1 second and 30 minutes.
 
 You cannot extend a session. Mint a new one, and check again that the user may open the
 workflow. The [SDK](/guides/embedding/#mount-the-editor) tells your page 60

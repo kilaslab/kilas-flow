@@ -197,7 +197,8 @@ and names the pack and the capability.
 
 Now find **Fetch (example)** under Developer in the node picker. Set **URL** and attach an
 **HTTP Header Auth** credential, for example `Authorization` with `Bearer …`. Set the
-credential's allowed domains to your API, because an empty list lets it go to any host.
+credential's allowed domains to your API. An empty list lets it go to any host the server
+may call.
 
 ## 5. Test the logic with `SetHost`
 

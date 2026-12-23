@@ -41,8 +41,8 @@ https://<your instance>/endpoints/<handle>/<version>/<path>
 
 - **A fixed segment wins over a parameter.** With both `/v1/users/me` and
   `/v1/users/:id`, a call to `/v1/users/me` reaches the first. Case matters.
-- **A `GET` endpoint also answers `HEAD`**, and runs its workflow for it. So a `GET` should change
-  nothing.
+- **A `GET` endpoint also answers `HEAD`**, and runs its workflow for it. So a `GET`
+  should change nothing.
 - **A path with no endpoint** is a `404`. So is one with an empty segment, `.`, `..` or an
   encoded `/`.
 - **A path with another method** is a `405`, with the right ones in `Allow`.
@@ -127,7 +127,7 @@ a `504` and goes on. Each request is listed under Executions with the trigger `w
 ### Work after the answer
 
 Put mail, reports and slow calls in a workflow of their own. Call it with an **Execute
-Workflow** node whose *Mode* is [**Start it in the background and continue at
+Sub-workflow** node whose *Mode* is [**Start it in the background and continue at
 once**](/concepts/execution-model/#sub-workflows). Nodes after the Respond to Webhook node
 also run after the answer, as part of the same run.
 
@@ -156,10 +156,10 @@ Most endpoints keep **Automatic**.
 
 For Automatic, nodes that shape data only read, such as Edit Fields, IF and Merge. So do a
 Redis or data table node that reads, and a Code node that calls no helper. PostgreSQL only
-reads with a plain `SELECT` from tables. A view counts as a change, and so
-does a function of your own, unless it is marked `STABLE` or `IMMUTABLE`. Every other node
-counts as a change, also an HTTP Request with `GET`. If the database cannot save the run at
-that point, the caller gets a `503` with `Retry-After`, and nothing was changed.
+reads with a plain `SELECT` from tables. A view counts as a change, and so does a function
+of your own, unless it is marked `STABLE` or `IMMUTABLE`. Every other node counts as a
+change, also an HTTP Request with `GET`. If the database cannot save the run at that point,
+the caller gets a `503` with `Retry-After`, and nothing was changed.
 
 A server runs [`execution.fast_concurrency`](/operate/configuration-reference/#executionfast_concurrency)
 Fast requests at once, 32 by default. One tenant takes at most three quarters of them.
@@ -168,8 +168,9 @@ Automatic runs share
 with the workers.
 
 Some requests go through the queue whatever you choose: streams, Fast endpoints that
-answer immediately, and all requests to a server process without workers. So do Automatic requests with an HMAC signature, in a
-workflow that may wait, or of a tenant with a limit on concurrent runs.
+answer immediately, and all requests to a server process without workers. So do Automatic
+requests with an HMAC signature, in a workflow that may wait, or of a tenant with a limit
+on concurrent runs.
 
 ### Streaming AI output
 
@@ -392,13 +393,14 @@ version to go back to it. To offer a new version beside the old one, serve it as
 
 The dashboard's **API** page shows each route over the last hour, day or seven days: its
 requests, `4xx` and `5xx` answers, the median and 95th percentile time, and the last call.
-Below are the newest requests, each with its status, key, version and run. A refused
-request, such as a `401`, has no run.
+Below are the newest requests, each with its status, time, key and run. A refused request,
+such as a `401`, has no run.
 
 Over the API these are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests`. The second filters by `method`, `pattern` and
-`outcome=success|clientError|serverError`, and pages with `before`. The SDK has
-`getEndpointStats()` and `listEndpointRequests()`.
+`outcome=success|clientError|serverError`, and pages with `before`. It also names the
+workflow version that answered. The SDK has `getEndpointStats()` and
+`listEndpointRequests()`.
 
 - The log keeps no body, header, query or path value. It names the route, `/v1/users/:id`.
 - Requests that match no route are not logged. Status `499` means the caller left before the

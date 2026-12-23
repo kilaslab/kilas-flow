@@ -57,7 +57,7 @@ be activated without its credential.
 
 An [embed session](/guides/embed-sessions/) must be used from the origin it was made
 for. It needs the `workflow:run` scope, for this workflow or a folder that holds it.
-The widget sends it as `Authorization: Bearer …` or `X-KilasFlow-Embed`.
+Send its token as `Authorization: Bearer …` or `X-KilasFlow-Embed`.
 
 With [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
 on, the server refuses a chat set to None.
@@ -135,8 +135,8 @@ AI Agent. End other workflows with an Edit Fields node that sets `output`. The a
 `{}` if the last node put out nothing. The **Chat** panel is less strict, so test the
 public address too.
 
-A step after the agent that checks its answer works only in this mode. With
-**Streaming** the visitor has already read the text.
+With **Streaming** the visitor reads the agent's text before a later step can check it.
+Choose another mode if a step has to check or change the answer first.
 
 In every mode a run that fails says only `Error in workflow`: with a `500`, or in a
 stream as an `error`. If the visitor closes the page, the run goes on.
@@ -196,7 +196,7 @@ The text is `$json.chatInput` in the node's output, added to the items the node 
 - **A session is remembered** for 25 hours after its last message, and as long as its
   question is open.
 - **A reply is text.** A message with files is refused with `415` while the run waits.
-- **With a sign-in**, only the same account can answer. With an embed session it is the
+- **With KilasFlow user auth**, only the same account can answer. With an embed session it is the
   same `actor`. Give each visitor a stable `actor` when you [create the
   session](/reference/api/embed/), or their next message after the token changes starts a
   new conversation.

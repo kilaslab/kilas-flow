@@ -248,11 +248,11 @@ can use these templates:
 | `{{ .Parameter.<key> }}` | A parameter as text |
 | `{{ .ParameterJSON.<key> }}` | Any parameter as JSON. Use it for a list or an object. |
 | `{{ .Captured.<key> }}` | A value kept from the answer to `set` |
-| `{{ .<field> }}` | A field of the credential that is not secret |
+| `{{ .<field> }}` | A field of the credential, also a secret one |
 
-Anything else is refused. Parameters and captured values are escaped as one part of the
-path, a query value or text in a JSON string. In a JSON body outside quotes, use
-`ParameterJSON`:
+Check the spelling, because a name the server does not know is sent as it stands.
+Parameters and captured values are escaped as one part of the path, a query value or text
+in a JSON string. In a JSON body outside quotes, use `ParameterJSON`:
 
 ```text
 "events": {{ .ParameterJSON.subscribedEvents }}
@@ -310,7 +310,7 @@ Your service may answer `set` with an id or a signing secret. `capture` keeps th
 | Key | Meaning |
 |---|---|
 | `catalogue` | The events the editor offers, each with `type`, `title`, `schema` (of the payload) and `sample` (a whole event). |
-| `label`, `description` | The name and text of the picker. |
+| `label`, `description` | The name and text of the picker. Only without `webhook`. |
 
 **Without `webhook`,** the trigger has a required `events` picker made from the catalogue,
 and one output. `events`, `catchAll`, `eventPath`, `shape`, `hmac`, `lifecycle`, `media`

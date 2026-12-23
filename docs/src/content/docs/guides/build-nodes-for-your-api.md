@@ -20,6 +20,9 @@ Any pack can be [limited to some of your customers](/guides/tenant-scoped-nodes/
 
 ## The smallest pack that runs
 
+`nodepackgen` makes and checks packs. Build it from the repository with
+`go build ./cmd/nodepackgen`, or run the one in the Docker image, `/app/nodepackgen`.
+
 ```sh
 $ nodepackgen scaffold -dir ./packs/acme \
     -type pack.acme -display-name Acme \
@@ -138,8 +141,8 @@ checksum doesn't match, the server does not start and says why.
 ### Upgrading a pack
 
 - **Change `version`** if saved workflows would break, and install the new version
-  beside the old one, in a directory of its own. Each workflow stays on its version until somebody
-  changes it.
+  beside the old one, in a directory of its own. Each workflow stays on its version until
+  somebody changes it.
 - **Run `nodepackgen pack` again** after every edit, because the checksum covers
   `pack.json`.
 

@@ -80,7 +80,7 @@ unsaved edits stay. Call `editor.unmount()` when the page is done with the edito
 | `workflowId` | The workflow to open. The session's own by default. |
 | `title`, `className` | Set on the iframe. |
 | `handshakeTimeoutMs` | How long the editor may take to answer before `onError` is called. 15 seconds. The iframe stays until you unmount it. |
-| `commandTimeoutMs` | How long a [command](#events-and-commands) may take. 15 seconds, and no limit for `run`. |
+| `commandTimeoutMs` | How long a [command](#events-and-commands) may take. 15 seconds, and no limit for `run` unless you set one. |
 
 If your page has a Content-Security-Policy, add KilasFlow's address to `frame-src`.
 
@@ -195,7 +195,7 @@ const editor = ref<KilasFlowEditorExposed | null>(null);
 | --- | --- |
 | `ready { protocol }` | The editor has loaded. |
 | `workflow-saved { revision }` | A save or a restore stored a revision. |
-| `workflow-published { versionId, revision }` | A revision went live. |
+| `workflow-published { versionId, revision }` | The user published a revision. The on/off switch does not send this. |
 | `execution-started { executionId }` | A run was queued. |
 | `execution-finished { executionId, status }` | A run ended. A chat run that waits for an answer has not ended. |
 | `dirty-changed { dirty }` | The canvas gained or lost unsaved edits. Use it to warn a user who leaves. |
@@ -215,9 +215,10 @@ Your page can also send commands. Each returns a promise:
 A refused command answers `{ ok: false, code, message }`, with a code such as `forbidden`,
 `conflict` or `unknown-node`. A command without a reply in time rejects.
 
-If you write your own client, these are the messages. The frame posts
-`kilasflow:embed-ready`, and you answer `kilasflow:embed-session` with `token` and
-`expiresAt`. A later `kilasflow:embed-session` renews the session. A command is
+If you write your own client, open the session's `embedUrl` in an iframe. The frame posts
+`kilasflow:embed-ready`, and you answer `kilasflow:embed-session` with the session's `token`,
+`scopes`, `expiresAt` and `branding`, and for a data table its `datastoreId`. A later
+`kilasflow:embed-session` renews the session. A command is
 `kilasflow:command` with a `requestId`, answered by `kilasflow:command-result`. Post only to
 KilasFlow's exact origin, never `'*'`, and check `event.origin` and `event.source` on every
 message you receive.
