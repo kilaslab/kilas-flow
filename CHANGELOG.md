@@ -93,6 +93,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A webhook whose nodes put nothing out no longer answers with its own request.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
+- Gmail's Search and Filters both apply; Filters were ignored beside a Search.
+- Gmail dates without an offset use the workflow's time zone, no longer UTC.
+- An HTTP Request's Raw body wins over Body fields, also when it is empty.
+- Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
+- Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
 - `--skills-used` is accepted only by verbs that write to the server.
 - `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
