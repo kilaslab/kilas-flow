@@ -475,6 +475,9 @@ type Request struct {
 	// make it forget; see Request.Effects. Nil for a run that is stored
 	// already, which is every one but an inline run.
 	BeforeEffects func(context.Context) error
+	// OpenTransaction takes the transaction the node being executed has
+	// started. The runner sets it for a node that is one, and ends it.
+	OpenTransaction func(Transaction)
 	// ReportsFailure says that the run starts an error workflow if it fails.
 	ReportsFailure bool
 	// Workflows runs another workflow of the same tenant.
@@ -818,6 +821,9 @@ type preparedGraph struct {
 	// (workflow.LoopBodies): the polls and repeats whose counts its batches
 	// start afresh.
 	bodies map[string]map[string]bool
+	// steps maps each transaction to the nodes that run in it
+	// (workflow.TransactionSteps).
+	steps map[string]map[string]bool
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -909,7 +915,7 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir)}, nil
+	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -917,6 +923,7 @@ func (runner *Runner) Run(ctx context.Context, ir workflow.IR, request Request) 
 	if runner == nil || runner.executors == nil {
 		return Result{}, fmt.Errorf("engine executor registry is required")
 	}
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return Result{}, err
@@ -948,6 +955,8 @@ type pendingInvocation struct {
 	// recorded when the delivery happens rather than at the end of the run, so
 	// a node inside a loop keeps one pruned row per iteration.
 	skipped bool
+	// within is the transaction this delivery is part of, empty for none.
+	within string
 }
 
 // runState is the live scheduling state of one pass: what has run, what the run
@@ -971,6 +980,8 @@ type runState struct {
 	// resumed is handed to the next execution of a node, which is the one a
 	// resume runs again (Checkpoint.Reenter), and to no other.
 	resumed *resumedInvocation
+	// transaction is the node of the transaction that is open, empty for none.
+	transaction string
 }
 
 // resumedInvocation is one execution a resume continues.
@@ -1083,8 +1094,14 @@ func annotation(node workflow.IRNode) bool {
 // can run at all — and it only ever picks a node that has never run, so a
 // branch the stack is holding is never overtaken.
 func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error) {
+	steps := graph.steps[state.transaction]
 	for index := len(state.pending) - 1; index >= 0; index-- {
 		candidate := state.pending[index]
+		// An open transaction runs to its end first: what is left of it, and
+		// the model or the tool one of its steps still needs.
+		if state.transaction != "" && candidate.within != state.transaction && !steps[candidate.nodeID] {
+			continue
+		}
 		if !state.configReady(graph, candidate.nodeID) {
 			continue
 		}
@@ -1101,6 +1118,11 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 	ready := make([]string, 0, len(graph.nodes))
 	for nodeID := range graph.nodes {
 		if _, done := state.completed[nodeID]; done {
+			continue
+		}
+		// A step runs in its transaction or not at all: what one that failed
+		// left undone is not caught up with after it.
+		if (state.transaction != "" || stepOfAny(graph.steps, nodeID)) && !steps[nodeID] {
 			continue
 		}
 		if graph.nodes[nodeID].Disabled || annotation(graph.nodes[nodeID]) {
@@ -1329,7 +1351,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		if edge.Kind != workflow.ConnectionMain {
 			continue
 		}
-		if dispatched && edge.Source.Port == donePortName {
+		if dispatched && (edge.Source.Port == donePortName || (node.Definition.Transaction && edge.Source.Port == errorPortName)) {
 			continue
 		}
 		target := graph.nodes[edge.Target.NodeID]
@@ -1359,7 +1381,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 		empty := len(items) == 0
 		entry, found := byTarget[edge.Target.NodeID]
 		if !found {
-			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty}
+			entry = &pendingInvocation{nodeID: edge.Target.NodeID, input: workflow.NodeInput{}, skipped: empty, within: state.transaction}
 			byTarget[edge.Target.NodeID] = entry
 			ordered = append(ordered, entry)
 		}
@@ -1507,6 +1529,7 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if checkpoint.TriggerNodeID != request.TriggerNodeID {
 		return failedResume(checkpoint, fmt.Errorf("wait checkpoint is for a different trigger"))
 	}
+	request.Partial = request.Partial.withoutSteps(workflow.TransactionSteps(ir))
 	graph, err := prepareGraph(ir, request.TriggerNodeID, request.Partial)
 	if err != nil {
 		return failedResume(checkpoint, err)
@@ -1860,6 +1883,9 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if settingBool(node.Settings, "executeOnce") {
 		// Execute Once means the node sees the first item, not the batch.
 		input = firstItemOnly(input)
+	}
+	if node.Definition.Transaction {
+		return nil, runner.runTransaction(ctx, graph, request, state, node, input, policy, started)
 	}
 	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
 }
@@ -2752,6 +2778,7 @@ func cloneRequest(request Request) Request {
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
 		BeforeEffects: request.BeforeEffects, ReportsFailure: request.ReportsFailure,
+		OpenTransaction: request.OpenTransaction,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
 		Partial:  request.Partial,
 		Workflow: request.Workflow,
@@ -3837,6 +3864,7 @@ func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Par
 	}
 	needed = make(map[string]struct{}, len(active))
 	replayed = make(map[string]struct{})
+	transactions := workflow.TransactionSteps(ir)
 	pending := []string{destination}
 	if partial.Exclusive {
 		// Only what delivers items to the destination: its model and its tools
@@ -3860,11 +3888,18 @@ func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Par
 		needed[current] = struct{}{}
 		node := nodes[current]
 		_, reused := partial.reused(current)
-		if !node.Disabled && (node.Pinned != nil || reused) {
+		// A pinned step of a transaction does not start the run: the steps
+		// after it would run without the transaction.
+		if !node.Disabled && (node.Pinned != nil || reused) && !stepOfAny(transactions, current) {
 			replayed[current] = struct{}{}
 			continue
 		}
 		for _, edge := range sources[current] {
+			// A run that stops at a step does not go on to the end of the
+			// transaction, which would save it.
+			if steps := transactions[current]; steps[destination] && steps[edge.Source.NodeID] {
+				continue
+			}
 			pending = append(pending, edge.Source.NodeID)
 		}
 	}
