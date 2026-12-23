@@ -331,4 +331,14 @@ func TestAReadIsBoundedByTheStatementTimeout(t *testing.T) {
 	next := live.open(t)
 	defer next.Close()
 	one(t, next, "SELECT 1 AS one")
+	// The server is told as well: it would work on it for an hour.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		running := one(t, next, "SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 1000) b%' AND pid <> pg_backend_pid()")
+		if running == int64(0) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%v such queries still run", running)
+		}
+	}
 }
