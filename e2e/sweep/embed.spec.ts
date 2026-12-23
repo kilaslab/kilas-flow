@@ -32,7 +32,7 @@ f.src=${JSON.stringify(options.server + options.path)};
 const events = (page: Page) => page.evaluate(() => (window as any).__events.map((e: any) => `${e?.type} ${e?.code ?? ''}`));
 
 const flow = (name: string) =>
-	doc(name, [node('m', 'Manual Trigger', 'kilasflow.manual', 0), node('s', 'Prepare order', 'kilasflow.set', 240, { assignments: { total: '12000' } }), node('i', 'Is it big?', 'kilasflow.if', 480, { conditions: { combinator: 'and', conditions: [{ leftValue: '1', operator: { type: 'string', operation: 'equals' }, rightValue: '1' }] } })], [link('1', 'm', 's'), link('2', 's', 'i')]);
+	doc(name, [node('m', 'Manual Trigger', 'kilasflow.manual', 0), node('s', 'Prepare order', 'kilasflow.set', 240, { assignments: { total: '12000' } }), node('i', 'Is it big?', 'kilasflow.if', 480, { conditions: [{ field: 'total', operator: 'equals', value: '12000' }] })], [link('1', 'm', 's'), link('2', 's', 'i')]);
 
 async function mint(base: string, body: Record<string, unknown>) {
 	return api(base, 'POST', '/embed-sessions', body);
