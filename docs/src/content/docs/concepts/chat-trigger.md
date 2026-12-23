@@ -345,5 +345,5 @@ n8n's chat works here. Four things differ:
 - A Respond to Chat node waits for text only, not for an approval or a form.
 - It waits 24 hours without a limit and seven days at most.
 
-The [import report](/guides/n8n-migration/) names anything else that
+The [import report](/guides/n8n-migration/#3-read-the-report) names anything else that
 changed in your chat.

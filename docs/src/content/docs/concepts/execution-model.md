@@ -274,7 +274,7 @@ A condition no label could have, such as a key with a space, is a `422`. The SDK
 `GET /api/v1/executions/{id}/events` sends what happens in a run as server-sent events, and
 closes when the run ends. A client that reconnects sends `Last-Event-ID` and goes on from
 there. [Events](/reference/api/events/) lists the names, and [Get the
-results](/guides/get-notified/) has a client.
+results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
 Events can be missed, so read the run itself for its result. Ignore names you do not know. No
 server sends `node.output` or `workflow.saved` yet, so do not wait for them.

@@ -5,12 +5,12 @@ description: Every n8n node that KilasFlow imports, what it becomes, and where i
 
 Look up the nodes of a workflow before you [import it from n8n](/guides/n8n-migration/).
 The tables name every n8n type that imports. Any other type becomes a
-[placeholder](/guides/n8n-migration/).
+[placeholder](/guides/n8n-migration/#replace-a-placeholder).
 
 The import report names most settings that changed or were left out, and each credential
 to attach. The notes below hold what you have to plan for. *Not in the report* marks a
 difference that the report leaves out. The ones that can touch any workflow are [in the
-guide](/guides/n8n-migration/).
+guide](/guides/n8n-migration/#3-read-the-report).
 
 A number after a type is the n8n version that imports. *Import only* means that an
 export writes another n8n type. Your own server has the live list in
