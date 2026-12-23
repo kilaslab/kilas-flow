@@ -54,7 +54,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
-- A webhook whose last node put out nothing no longer answers with its own request.
+- A webhook whose nodes put nothing out no longer answers with its own request.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -2429,9 +2429,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **An endpoint or webhook that ends on a data table answers with its rows.**
   With *Respond* on *When the last node finishes*, a workflow whose last node read
   or wrote a data table answered with the node before it, which was usually the
-  caller's own request, headers included. So did one whose last node found or kept
-  nothing. The first now answers with the rows; the second with `[]` for *All
-  entries* and otherwise with `500 {"message":"No item to return was found"}`, as
+  caller's own request, headers included. It now answers with the rows, and so does
+  a chat, whose visitor used to get an empty answer. A workflow in which nothing
+  after the trigger put out an item echoed the request too; it now answers `[]` for
+  *All entries* and otherwise `500 {"message":"No item to return was found"}`, as
   the documentation said it would.
 - **A run no longer gives up on a token refresh just before it could do it
   itself.** With several servers, a run that found another one renewing the same

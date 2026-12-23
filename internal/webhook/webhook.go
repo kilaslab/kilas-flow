@@ -2041,9 +2041,7 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 			return nil
 		}
 		ran = true
-		// A run whose items are not in the record is not passed over: the
-		// node did produce something, and an earlier node's items are not it.
-		if items, stored := nodeRunItems(record, run); len(items) > 0 || !stored {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 {
 			return items
 		}
 	}
@@ -2062,12 +2060,11 @@ func nodeRunItems(record execution.Record, run execution.NodeRun) (items []workf
 	}
 	var ports [][]workflow.Item
 	if datastore.IsTraceSummary(run.Output) {
-		var outputs map[string][][]workflow.Item
+		var outputs map[string]json.RawMessage
 		if err := json.Unmarshal(record.Output, &outputs); err != nil {
 			return nil, false
 		}
-		var ended bool
-		if ports, ended = outputs[run.NodeID]; !ended {
+		if err := json.Unmarshal(outputs[run.NodeID], &ports); err != nil {
 			return nil, false
 		}
 	} else if err := json.Unmarshal(run.Output, &ports); err != nil {

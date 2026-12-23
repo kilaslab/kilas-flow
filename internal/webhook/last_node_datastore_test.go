@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,8 +19,17 @@ import (
 // with the node before it: its caller's own request, proxy headers and all.
 // The same went for a read that found no row.
 func TestAnEndpointThatEndsOnADataTableAnswersWithItsRows(t *testing.T) {
+	keepNothing := workflow.Node{
+		ID: "filter", Name: "Filter", Type: nodes.FilterNodeType, TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"conditions": []any{map[string]any{"field": "absent", "operator": "equals", "value": "yes"}}},
+	}
+	sayReady := workflow.Node{
+		ID: "say", Name: "Say", Type: "kilasflow.set", TypeVersion: workflow.V(1),
+		Parameters: map[string]any{"assignments": map[string]any{"status": "ready"}, "include": "none"},
+	}
 	const nothing = `{"message":"No item to return was found"}`
 	for name, test := range map[string]struct {
+		before     []workflow.Node
 		operation  string
 		parameters map[string]any
 		after      []workflow.Node
@@ -51,14 +61,15 @@ func TestAnEndpointThatEndsOnADataTableAnswersWithItsRows(t *testing.T) {
 			status: http.StatusInternalServerError, body: nothing,
 		},
 		// The rows of a node in the middle are not kept, and the request is
-		// still not the answer.
+		// still not the answer. What a node before it said is, as ever.
 		"a filter that keeps none of the rows": {
-			operation: nodes.DatastoreOperationGet,
-			after: []workflow.Node{{
-				ID: "filter", Name: "Filter", Type: nodes.FilterNodeType, TypeVersion: workflow.V(1),
-				Parameters: map[string]any{"conditions": []any{map[string]any{"field": "absent", "operator": "equals", "value": "yes"}}},
-			}},
+			operation: nodes.DatastoreOperationGet, after: []workflow.Node{keepNothing},
 			status: http.StatusInternalServerError, body: nothing,
+		},
+		"a filter that keeps none of the rows after a node that said something": {
+			before:    []workflow.Node{sayReady},
+			operation: nodes.DatastoreOperationGet, after: []workflow.Node{keepNothing},
+			status: http.StatusOK, body: `{"status":"ready"}`,
 		},
 	} {
 		for _, execution := range []string{"durable", "fast"} {
@@ -89,9 +100,9 @@ func TestAnEndpointThatEndsOnADataTableAnswersWithItsRows(t *testing.T) {
 				if execution != "fast" {
 					delete(trigger, "execution")
 				}
-				h.activate(t, endpointDocument("Notes", trigger, append([]workflow.Node{{
+				h.activate(t, endpointDocument("Notes", trigger, slices.Concat(test.before, []workflow.Node{{
 					ID: "table", Name: "Table", Type: nodes.DatastoreNodeType, TypeVersion: workflow.V(1), Parameters: parameters,
-				}}, test.after...)...))
+				}}, test.after)...))
 
 				router, base := h.endpointServer(t)
 				answer := call(router, base+"/v1/notes")
