@@ -590,6 +590,50 @@
         ],
         "type": "object"
       },
+      "AIToolProgressEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
       "AIToolStartedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -11965,6 +12009,39 @@
                           "event"
                         ],
                         "title": "Event ai.tool.failed",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AIToolProgressEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.progress",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.progress",
                         "type": "object"
                       },
                       {

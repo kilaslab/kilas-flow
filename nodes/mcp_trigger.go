@@ -260,13 +260,11 @@ func (call mcpToolCall) call(ctx context.Context, tools []ai.Tool, asked webhook
 			return webhook.MCPAnswer{Result: &result}
 		}
 
-		text, err := tool.Invoke(ctx, encoded)
+		text, err := ai.FinishToolCall(ctx, call.calls, started, tool, encoded, call.emit)
 		if err != nil {
-			call.emit(ai.Event{Kind: ai.EventToolFailed, Tool: definition.Name, Error: err.Error(), Call: call.calls.FinishTool(started, "", err.Error())})
 			result := mcpToolFailure(call.request.Execution.ID)
 			return webhook.MCPAnswer{Result: &result}
 		}
-		call.emit(ai.Event{Kind: ai.EventToolCompleted, Tool: definition.Name, Detail: aiTextDetail(text), Call: call.calls.FinishTool(started, text, "")})
 		result := mcp.Text(text, false)
 		return webhook.MCPAnswer{Result: &result}
 	}
@@ -278,15 +276,6 @@ func (call mcpToolCall) call(ctx context.Context, tools []ai.Tool, asked webhook
 func (call mcpToolCall) emit(event ai.Event) {
 	event.At = time.Now().UTC()
 	call.request.Events.Emit(engine.NodeEvent{NodeID: call.ir.ID, Name: string(event.Kind), Detail: eventDetail(event)})
-}
-
-// aiTextDetail is a tool's text answer as an event's JSON detail.
-func aiTextDetail(text string) json.RawMessage {
-	encoded, err := json.Marshal(text)
-	if err != nil {
-		return nil
-	}
-	return encoded
 }
 
 // mcpToolOf publishes a tool's definition as MCP lists one. A tool that takes

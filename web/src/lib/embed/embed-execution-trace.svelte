@@ -152,12 +152,16 @@
 						<h1 class="text-base font-semibold tracking-tight">{m.embed_execution_heading()}</h1>
 						<StatusBadge {status} />
 					</div>
-					<p class="mt-1 font-mono text-xs text-muted-foreground" data-testid="embed-execution-id">{execution.data.id}</p>
 					{#if version.data?.document.name || execution.data.draft}
 						<p class="mt-1 text-xs text-muted-foreground">
 							{version.data?.document.name ?? ''}{#if execution.data.draft}{version.data?.document.name ? ' · ' : ''}{m.executions_draft_run()}{/if}
 						</p>
 					{/if}
+					<!-- What a host's support asks for, and nobody else reads. -->
+					<details class="mt-1 text-xs text-muted-foreground">
+						<summary class="cursor-pointer underline-offset-4 hover:underline">{m.executions_technical_detail()}</summary>
+						<p class="mt-1 font-mono break-all" data-testid="embed-execution-id">{execution.data.id}</p>
+					</details>
 				</div>
 				<dl class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
 					<div>

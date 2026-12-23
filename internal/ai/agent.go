@@ -21,7 +21,9 @@ func invokeTool(ctx context.Context, calls *CallRecorder, started *CallEntry, it
 // ended, or that it waits.
 func finishTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, call ToolCall, sink EventSink, work func(context.Context) (string, error)) (string, Usage, error) {
 	ctx, spent := withToolUsage(ctx)
-	ctx, scope := withCallScope(ctx, calls, started)
+	ctx, scope := withCallScope(ctx, calls, started, func(made []CallEntry) {
+		sink.Emit(Event{Kind: EventToolProgress, Iteration: iteration, Tool: call.Name, Nested: made})
+	})
 	output, err := work(ctx)
 	var pause *PauseError
 	if errors.As(err, &pause) {
@@ -59,6 +61,13 @@ func InvokeTool(ctx context.Context, calls *CallRecorder, iteration int, tool To
 	started := calls.StartTool("", iteration, call.Name, arguments)
 	sink.Emit(Event{Kind: EventToolStarted, Iteration: iteration, Tool: call.Name, Detail: arguments, Call: started})
 	output, _, err := invokeTool(ctx, calls, started, iteration, tool, call, sink)
+	return output, err
+}
+
+// FinishToolCall is InvokeTool for a caller that has announced the start itself,
+// because it checks something between the two.
+func FinishToolCall(ctx context.Context, calls *CallRecorder, started *CallEntry, tool Tool, arguments json.RawMessage, sink EventSink) (string, error) {
+	output, _, err := invokeTool(ctx, calls, started, 0, tool, ToolCall{Name: tool.Definition().Name, Arguments: arguments}, sink)
 	return output, err
 }
 

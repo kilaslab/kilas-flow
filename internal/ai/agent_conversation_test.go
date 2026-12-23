@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
-	"github.com/kilaslab/kilas-flow/internal/ai/maf"
 )
 
 func TestARunOpensWithItsOwnConversationAsWritten(t *testing.T) {
@@ -71,9 +70,6 @@ func TestAConversationRunRefusesMemoryAndTheFrameworkRuntime(t *testing.T) {
 	request.Memory = nil
 	if err := request.Validate(); err != nil {
 		t.Fatalf("Validate() = %v, want a conversation with no input accepted", err)
-	}
-	if _, err := (maf.Runtime{}).Run(context.Background(), request, nil); err == nil || !strings.Contains(err.Error(), "one input turn") {
-		t.Fatalf("maf Run() = %v, want the conversation refused rather than flattened", err)
 	}
 }
 

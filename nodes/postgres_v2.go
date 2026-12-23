@@ -399,9 +399,12 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	defer connection.Close()
 
 	// A run that was not stored yet may go on without that only while nothing
-	// is written. The server is held to it as well: it refuses a write that a
-	// view or an operator hides, and the run is stored before that is done.
+	// is written. The server is asked as well: what a view hides is not run
+	// before the run is stored.
 	run := runStatement
+	// notStored is why the run could not be stored. It ends the node whatever
+	// the mode, and is said as it is: the caller is told to come back.
+	var notStored error
 	if request.BeforeEffects != nil {
 		reads := executor.driver == sqlnode.DriverPostgres && mode != BatchingTransaction
 		for _, entry := range statements {
@@ -413,12 +416,12 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 			}
 		} else {
 			run = func(ctx context.Context, connection *sqlnode.Connection, statement sqlnode.Statement, limits sqlnode.Limits) (sqlnode.Result, error) {
-				result, err := connection.QueryReadOnly(ctx, statement.SQL, statement.Parameters, limits)
-				if !errors.Is(err, sqlnode.ErrWouldWrite) {
+				result, err := connection.QueryTables(ctx, statement.SQL, statement.Parameters, limits)
+				if !errors.Is(err, sqlnode.ErrMayAct) {
 					return result, err
 				}
-				if err := request.Effects(ctx); err != nil {
-					return sqlnode.Result{}, err
+				if notStored = request.Effects(ctx); notStored != nil {
+					return sqlnode.Result{}, notStored
 				}
 				return runStatement(ctx, connection, statement, limits)
 			}
@@ -468,6 +471,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				continue
 			}
 			result, err := run(ctx, connection, entry.statement, limits)
+			if notStored != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, notStored)
+			}
 			if err != nil {
 				out = append(out, failed(index, err))
 				continue
@@ -478,6 +484,9 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	default:
 		for index, entry := range statements {
 			result, err := run(ctx, connection, entry.statement, limits)
+			if notStored != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, notStored)
+			}
 			if err != nil {
 				// No rollback, and none promised: this mode has no transaction,
 				// so the statements that already ran have already committed.

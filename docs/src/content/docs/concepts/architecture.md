@@ -24,7 +24,8 @@ KilasFlow is a single Go binary that does three things at once.
 It serves an HTTP API under `/api/v1`, built with [huma](https://huma.rocks) so
 that the OpenAPI document is generated from the same Go types that serve the
 requests. It runs a pool of worker goroutines that claim queued executions from
-the database and run them. And it serves the editor: a SvelteKit application
+the database and run them, and starts the run of a webhook or an API endpoint at
+once when it has a place free. And it serves the editor: a SvelteKit application
 compiled to static files and embedded with `//go:embed all:dist` in
 `internal/web`, so the API and the user interface arrive on the same origin from
 the same process.
@@ -232,11 +233,12 @@ docs/                   this documentation site
 e2e/                    Playwright suites against a real binary
 ```
 
-`internal/ai/maf/` is the one package allowed to import Microsoft Agent Framework
-for Go, so the churn of a preview-stage dependency stays in a single place. It
-holds a spike `ai.AgentRuntime` over that framework, and nothing wires it in yet.
-The runtime that actually serves the AI nodes is `ai.LoopRuntime`, a
-deterministic tool loop behind the same interface.
+The AI nodes run on `ai.LoopRuntime`, a deterministic tool loop behind the
+`ai.AgentRuntime` interface. Microsoft Agent Framework for Go and CloudWeGo's
+Eino were both tried behind that interface and left out: neither did something
+the loop lacks, and each brought its own dependencies and its own way of keeping
+a conversation. A framework that earns its place goes in a package of its own and
+nowhere else.
 
 ## Where to go next
 

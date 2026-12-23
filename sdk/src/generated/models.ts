@@ -318,6 +318,23 @@ export interface AIToolFailedEvent {
   workflowId?: string;
 }
 
+export interface AIToolProgressEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
 export interface AIToolStartedEvent {
   at: string;
   /** Redacted, type-specific detail */
@@ -3640,6 +3657,14 @@ export type StreamExecutionEvents200Item = {
   data: AIToolFailedEvent;
   /** The event name. */
   event: 'ai.tool.failed';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolProgressEvent;
+  /** The event name. */
+  event: 'ai.tool.progress';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */
