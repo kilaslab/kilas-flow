@@ -56,6 +56,8 @@ export type CanvasActions = {
 	isSelectedAlone: (edgeID: string) => boolean;
 	/** Writes back what was typed on a sticky note. */
 	writeNote: (nodeID: string, content: string) => void;
+	/** Says what a note being written holds so far; `writeNote` ends it. */
+	typeNote: (nodeID: string, content: string) => void;
 	/** Writes back the size a sticky note was dragged to. */
 	resize: (nodeID: string, width: number, height: number) => void;
 };

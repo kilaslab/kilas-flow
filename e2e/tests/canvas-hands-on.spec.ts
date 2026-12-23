@@ -179,7 +179,7 @@ test('the wires of a Switch stay on their own rules, and one undo takes the edit
 	await saved(page, server.baseURL, workflow.id);
 	expect(await routes()).toEqual(['0>b', '1>c', '2>d']);
 
-	await panel.getByRole('button', { name: /^Add/ }).first().click();
+	await panel.getByRole('button', { name: 'Add Rule', exact: true }).click();
 	await saved(page, server.baseURL, workflow.id);
 	expect(await routes()).toEqual(['0>b', '1>c', '3>d']);
 
@@ -209,7 +209,7 @@ test('Ctrl+S while a note is written saves the note, and what is typed counts as
 });
 
 test('a double click on Execute starts one run and leaves it running, and a stop that fails says so', async ({ page, server }) => {
-	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, name: 'Slow', nodes: DOCUMENT.nodes.map((entry) => (entry.id === 'first' ? { ...node('first', 'First', 280, 0, 'wait'), parameters: { resume: 'timeInterval', amount: 120, unit: 'seconds' } } : entry)) });
+	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, name: 'Slow', nodes: DOCUMENT.nodes.slice(0, 3).map((entry) => (entry.id === 'first' ? { ...node('first', 'First', 280, 0, 'wait'), parameters: { resume: 'timeInterval', amount: 120, unit: 'seconds' } } : entry)) });
 	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 	const button = page.getByTestId('canvas-execute');
 	await button.dblclick();

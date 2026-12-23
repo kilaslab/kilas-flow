@@ -478,7 +478,6 @@
 				<!-- The title is where n8n renames from, and the name is what
 				     expressions address: an imported node whose name cannot be
 				     changed is a node nothing can safely reference. -->
-				<h2 class="contents">
 				<label class="sr-only" for={`node-name-${node.id}`}>{m.properties_node_name()}</label>
 				<input
 					id={`node-name-${node.id}`}
@@ -493,7 +492,6 @@
 					}}
 					onchange={(event) => onRename?.(event.currentTarget.value)}
 				/>
-				</h2>
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
 			{/if}

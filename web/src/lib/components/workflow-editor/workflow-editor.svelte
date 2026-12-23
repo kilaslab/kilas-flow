@@ -657,7 +657,9 @@
 	const expressionProblems = $derived(expressionIssues(displayed, definitions));
 	const canvasIssues = $derived([...expressionProblems, ...mergedIssues.canvas]);
 
-	const dirty = $derived(!workflowDocumentEquals(document, draft));
+	/** The text of a sticky note being written, which is in the draft once the note is left. */
+	let noteTyped = $state(false);
+	const dirty = $derived(noteTyped || !workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
 	const saveFilled = $derived(dirty && !saving);
 	/** A stop was asked for and the run has not ended yet. */
@@ -890,9 +892,13 @@
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
 		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
+		typeNote: (nodeID, content) => {
+			noteTyped = !locked && (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content !== content;
+		},
 		writeNote: (nodeID, content) => {
+			noteTyped = false;
 			if (locked || (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content === content) return;
-			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content), { key: `${nodeID}:note` });
+			replaceDraft(updateNodeProperty(draft, nodeID, 'parameters', 'content', content));
 		},
 		resize: (nodeID, width, height) => {
 			if (locked) return;
@@ -2865,12 +2871,14 @@
 		     properties dialog, whose height is only capped, a percentage has
 		     nothing to resolve against, so it gets a fixed cap instead. -->
 		<section data-testid="node-last-run" aria-label={m.editor_last_run_aria({ name: selectedNode.name })} class="flex min-h-0 shrink-0 flex-col border-t border-border {compact ? 'max-h-48' : 'max-h-[55%]'}">
+			<h2 class="contents">
 			<button type="button" class="flex h-7 w-full shrink-0 items-center gap-2 px-2 text-left text-xs font-medium hover:bg-muted" aria-expanded={lastRunOpen} onclick={() => (lastRunOpen = !lastRunOpen)}>
 				{#if lastRunOpen}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 				<span>{m.editor_last_run()}</span>
 				<!-- On its own ground: over the hovered row its words fell to 4:1. -->
 				<span class="inline-flex rounded-full bg-card"><StatusBadge status={selectedLastRun.status} /></span>
 			</button>
+			</h2>
 			{#if lastRunOpen}
 				<div class="min-h-0 space-y-3 overflow-y-auto px-2 pb-2">
 					{#if selectedLastRuns.length > 1}
@@ -2916,7 +2924,7 @@
 			{@render header(workflowTitle)}
 			<span aria-hidden="true" class="mx-1 hidden h-4 w-px shrink-0 bg-border sm:block"></span>
 		{/if}
-		<div class="{header ? 'order-last flex w-full items-center gap-1 overflow-x-auto py-1 sm:order-none sm:contents' : 'flex min-w-0 items-center gap-1 overflow-x-auto py-1 sm:contents'}" data-testid="toolbar-tools">
+		<div class="{header ? 'order-last flex w-full items-center gap-1 overflow-x-auto py-1 sm:order-none sm:contents sm:overflow-visible' : 'flex min-w-0 items-center gap-1 overflow-x-auto py-1 sm:contents sm:overflow-visible'}" data-testid="toolbar-tools">
 		{#if !locked}
 			<button type="button" data-testid="toolbar-add-step" class="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-border px-2 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" title={withShortcut(m.editor_add_step(), 'add-step', macKeys)} aria-label={m.editor_add_step()} aria-keyshortcuts={ariaKeyShortcuts('add-step', macKeys)} onclick={openPickerForSelection}>
 				<Plus aria-hidden="true" class="size-3.5" /><span class="hidden sm:inline">{m.editor_add_step()}</span>
