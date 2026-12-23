@@ -17,17 +17,17 @@ async function measure(page: Page, act: () => Promise<unknown>): Promise<Sample>
 	await page.evaluate(() => {
 		const w = window as any;
 		w.__perf = { long: [], shift: [], event: [] };
-		w.__f = []; w.__on = true;
+		w.__gaps = []; w.__watching = true;
 		let last = performance.now();
-		const tick = (now: number) => { w.__f.push(now - last); last = now; if (w.__on) requestAnimationFrame(tick); };
+		const tick = (now: number) => { w.__gaps.push(now - last); last = now; if (w.__watching) requestAnimationFrame(tick); };
 		requestAnimationFrame(tick);
 	});
 	await page.waitForTimeout(80);
 	await act();
 	await page.waitForTimeout(900);
 	return page.evaluate(() => {
-		const w = window as any; w.__on = false;
-		return { frame: Math.round(Math.max(...w.__f.slice(1))), task: Math.max(0, ...w.__perf.long.map((l: any) => l.ms)) };
+		const w = window as any; w.__watching = false;
+		return { frame: Math.round(Math.max(...w.__gaps.slice(1))), task: Math.max(0, ...w.__perf.long.map((l: any) => l.ms)) };
 	});
 }
 
