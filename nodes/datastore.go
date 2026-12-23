@@ -74,7 +74,7 @@ func datastoreNode() node.Definition {
 		Type:        DatastoreNodeType,
 		Version:     DatastoreVersion,
 		DisplayName: "Data table",
-		Description: "Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.",
+		Description: "Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column or on a unique column is one statement (never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.",
 		Category:    "Datastore",
 		Group:       []node.NodeGroup{node.GroupInput},
 		Icon:        &node.NodeIcon{Light: "builtin:table"},

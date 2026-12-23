@@ -53,7 +53,7 @@ above the destination is fed its output from that run, and recorded as
 `reused`, when nothing that could change the output has changed. That means the
 node, the connections into it and every node above it are the same in both
 documents, and it ran once and succeeded. A trigger is reused when the new run
-names no input, or the same input. Anything else executes. Three kinds of
+starts from it and names no input, or the same input. Anything else executes. Three kinds of
 output are never reused, because the stored trace is not what the node
 emitted: datastore rows, values the trace redacted, and binary attachments.
 
@@ -193,11 +193,10 @@ the row becomes eligible again once the renewals stop and the lease expires, and
 another worker picks it up. Nothing has to notice the crash; the absence of a
 renewed lease is the signal.
 
-Recovery has one consequence worth stating plainly. The trace is written in one
-transaction once the graph has completed, and a suspension writes the segment
-its run produced before it parked. So a worker that died mid-run leaves either
-nothing or a segment belonging to an attempt that will not continue. `ClaimNext`
-deletes the abandoned trace when it reclaims an expired lease, because the
+Recovery has one consequence worth stating plainly. Each step's row is written
+beside the run as the step finishes, so a worker that died mid-run leaves the
+rows of an attempt that will not continue, short of the latest ones. `ClaimNext`
+deletes that abandoned trace when it reclaims an expired lease, because the
 recovered attempt restarts its sequence numbering from zero and its rows would
 otherwise match the abandoned ones' keys and be read as duplicates of rows
 describing work the new attempt never did. **A recovered execution re-runs from
@@ -211,8 +210,9 @@ rather than given to a third worker, so a run that kills its own worker ends as
 one failed execution instead of a loop.
 
 Workers poll: `RunOnce` claims and completes at most one execution, and an idle
-worker waits on either a wake signal, which the API sends after queueing, or a
-100 millisecond timer, whichever comes first.
+worker waits for a wake signal. Queueing a run in the same process sends one at
+once. A timer sends one as well, up to four times in 100 milliseconds for the
+whole pool, which is how a run that another process queued is found.
 
 ## Inside one run
 
@@ -306,29 +306,50 @@ not. The count is kept across a suspension.
 
 ### Failure, retries and tolerance
 
-Every node carries three retry settings: `retryOnFail`, `maxTries` and
-`waitBetweenTries`. The compiler has already rejected out-of-range values, so
-the runner clamps rather than errors. Turning `retryOnFail` on with no
-`maxTries` gives three attempts, and with no `waitBetweenTries` a non-zero
-default delay applies. That default is deliberate: without it every attempt
-fires inside a millisecond, and one failing request becomes a burst against an
-upstream that is already struggling.
+The **Settings** tab of a node says what happens when it fails. In a document
+the same settings are keys of the node's `settings`:
 
-A fourth setting, `continueOnFail`, makes a node tolerate its own failure. It
-then emits one
-error item per input item, so downstream item counts and
-[paired-item lineage](/concepts/items-and-lineage/) survive the failure, and a
-single error item when it had no input to pair against. The input is
-deliberately *not* passed through unchanged: a downstream node has to be able to
-tell a tolerated failure from a success, and identical items would make that
-impossible.
+| In the editor | Key | What it does |
+| --- | --- | --- |
+| Retry on Fail | `retryOnFail` | Tries the node again. Off by default. |
+| Maximum Attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
+| Wait Between Attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
+| Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
+| On Error | `onError` | What to do when the last attempt failed, below. |
+| Always Output Data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+
+A value out of range is refused when the workflow is validated. The pause
+between attempts is not zero by default on purpose: without one, every attempt
+fires inside a millisecond, and one failing request becomes a burst against an
+upstream that is already struggling. Each failed attempt is a row of its own in
+the run.
+
+**On Error** has three choices:
+
+- **Stop Workflow** (`stopWorkflow`), the default, ends the run as failed.
+- **Continue (regular output)** (`continueRegularOutput`) goes on through the
+  node's usual output. A failed item leaves as an error item: `error` and
+  nothing else. n8n's older `continueOnFail: true` means the same.
+- **Continue (using error output)** (`continueErrorOutput`) gives the node an
+  extra output, **Error** (port `error`). A failed item leaves there with its own
+  fields and `error` beside them, and the items that succeeded go on through the
+  usual output.
+
+Both ways of continuing give one error item per failed input item, so downstream
+item counts and [paired-item lineage](/concepts/items-and-lineage/) survive the
+failure, and a single error item when the node had no input to pair against. The
+run ends as `succeeded`, and the node's row as `failed`. A regular output
+deliberately does *not* pass the input through unchanged: a downstream node has
+to be able to tell a tolerated failure from a success, and identical items would
+make that impossible.
 
 To get there, a tolerant node runs one item at a time, so one failing item does
 not discard the others. A node whose answer depends on the whole batch is never
 split this way. Aggregate, Summarize, Limit, Remove Duplicates, Sort, Respond to
-Webhook, the Code nodes and Execute Workflow each run as one call and give the
-same output with `continueOnFail` as without it. A failure there belongs to the
-whole call. The per-item modes (the Code nodes' **Run Once for Each Item**,
+Webhook, the Code nodes, Execute Workflow and their like run as one call and give
+the same output whether they continue or not. A failure there belongs to the
+whole call. A Wait and a *Send and Wait for Response* pause once for all their
+items. The per-item modes (the Code nodes' **Run Once for Each Item**,
 Execute Workflow's **Each Item**) still continue past a failed item.
 
 A node whose code failed while running its whole batch as one call (the Code
@@ -342,7 +363,21 @@ node's, which is n8n's text: the message and the line.
 An untolerated failure ends the execution. The record's status becomes `failed`
 with a structured error carrying a code: `execution.failed`, or
 `execution.timeout` if a node reported hitting the deadline, or
-`execution.cancelled` if the context was cancelled.
+`execution.cancelled` if the context was cancelled. If the workflow names an
+error workflow, that starts next: see [An error workflow that calls your
+backend](/guides/get-notified/#an-error-workflow-that-calls-your-backend).
+
+### Running a finished run again
+
+`POST /api/v1/executions/{id}/retry`, or **Retry** on the run's page, starts a
+new run from a finished one's input. It runs the revision that ran then; send
+`{"useCurrentRevision": true}`, or pick **Retry with current workflow**, to run
+the latest one. The new run starts from the first step under the original's
+trigger kind (`manual` for a sub-workflow run, which has no caller this time),
+and names the run it repeats in `retryOf`. A run that is queued, running or
+waiting is refused with `409`. **Debug in editor**, on the same page, opens the
+workflow with that run's outputs pinned instead, so you can work on the step
+that failed without calling anything before it again.
 
 ### Timeouts and concurrency
 
@@ -378,6 +413,13 @@ wait that serves a form. **The Wait node sends nothing**: the workflow has to
 reference the link (an HTTP node, a Set node, a Webhook node's URL field) for
 anyone to receive it. A waiting execution answers `GET /api/v1/executions/{id}`
 with both links, and with neither once it is no longer `waiting`.
+
+Other nodes park a run the same way: a [Form
+Page](/concepts/webhooks/#multi-page-forms), [Respond to
+Chat](/concepts/chat-trigger/#when-nobody-answers) when it waits for a reply,
+*Send and Wait for Response* on Gmail, Send Email and Telegram, and [Human
+Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs), which holds an AI
+Agent's tool call until somebody allows it.
 
 A suspension ends one of three ways.
 
@@ -429,10 +471,12 @@ the node runs the suspension already persisted. Cancelling a waiting execution
 completes it as `cancelled` at once, because there is no worker left to observe a
 cancellation request.
 
-Two things a suspension is not. It is **not available inside a sub-workflow**:
-a child runs inline in its caller, so suspending it would snapshot the parent at
+Two things a suspension is not. It is **not available inside a sub-workflow its
+caller waits for**: such a child runs inline in its caller, so suspending it would snapshot the parent at
 the calling node and re-execute the child's completed nodes on resume, and the
-engine refuses it with that explanation rather than doing it. And it is **not
+engine refuses it with that explanation rather than doing it. A sub-workflow
+[started in the background](#sub-workflows) is a run of its own and may wait. And
+it is **not
 what happens when a worker dies**: that path has no checkpoint and re-runs from
 the beginning, as the lease section above says.
 
@@ -445,7 +489,7 @@ of which are run data.
 ## What gets recorded
 
 An execution row carries its status, its trigger kind (`manual`, `webhook`,
-`schedule` or `subworkflow`), the trigger node it started from, the parent
+`schedule`, `poll`, `hostEvent`, `tool` or `subworkflow`), the trigger node it started from, the parent
 execution if it was a sub-workflow call, its input, its output and its error.
 Every node invocation gets its own `node_runs` row with that node's full input
 and output.
@@ -666,8 +710,9 @@ so the specification can name each one. No code path emits them. Do not build a
 client that waits for them.
 
 A node event is published only after that node's run is durable, so a subscriber
-can never observe a state the record does not already carry. There are two
-exceptions: `node.started`, which only says that a node is running, and nested
+can never observe a state the record does not already carry. A workflow with
+`saveExecutionProgress: false` gives that up: its rows follow when the run ends.
+There are two more exceptions: `node.started`, which only says that a node is running, and nested
 progress from inside a long-running node, which is published as it happens
 and therefore carries no state a consumer may treat as authoritative. The AI
 agent node uses this to report its model turns and tool calls, which arrive on
@@ -741,7 +786,7 @@ so it is not logged and its provider reports no tokens to meter.
 
 A run queued with `test: true` is a test run: every request a node pack makes
 for it carries `X-KilasFlow-Execution-Test: true`, and `$execution.test` reads
-true. The mark is stored with the run, so a retry of it, a sub-workflow run it
+true in an expression. The mark is stored with the run, so a retry of it, a sub-workflow run it
 calls, the error workflow it starts and its own resume after a wait are test
 runs too. What a test run may do is the host API's decision, not the engine's;
 see [Test runs and the dry-run contract](/guides/test-runs/).
@@ -750,7 +795,8 @@ see [Test runs and the dry-run contract](/guides/test-runs/).
 
 An Execute Workflow node runs another workflow of the same tenant, resolved
 inside the calling execution's tenant scope, so an ID from another tenant does
-not exist.
+not exist. The called workflow must be active: its active revision is the one
+that runs.
 
 The node's *Mode* says what the caller does meanwhile:
 
@@ -784,8 +830,9 @@ is a runaway too, and every level of it holds the caller's goroutine.
 that cannot resolve is a leak, so the node fails at composition time with the
 limit named rather than parking an execution nobody will resume. A wait that
 resumes on a call and is never called fails by name (`wait.expired`) at its own
-deadline, which is 24 hours when the node names none. And a wait inside a called
-sub-workflow is refused outright, because a child runs inline in its caller. The
+deadline, which is 24 hours when the node names none. And a wait inside a
+sub-workflow whose caller waits for it is refused outright, because that child
+runs inline in its caller. The
 mechanism these are the edges of is in [Suspending to storage, and
 resuming](#suspending-to-storage-and-resuming).
 
@@ -803,10 +850,13 @@ instead. See the lease section above.
 
 `POST /workflows/{id}/run`, `POST /workflows/{id}/run-draft`, `GET /executions`,
 `GET /executions/{id}`, `GET /executions/{id}/document`,
-`POST /executions/{id}/cancel`, `GET /executions/{id}/events`. A waiting
+`GET /executions/{id}/binary/{binaryId}`, `GET /executions/{id}/events`,
+`POST /executions/{id}/cancel`, `POST /executions/{id}/retry`,
+`POST /executions/{id}/chat-reply`, `DELETE /executions/{id}`. A waiting
 execution's `GET` also carries its `resumeUrl`, plus `approvalUrl` when it waits
-on an approval and `resumeAt` when it waits on a timer or on a chat question
-with a limit. The `/resume/{token}` and `/approve/{token}` paths live beside
+on an approval, `resumeAt` when it waits on a timer or on a chat question
+with a limit, `waitingChatMessage` when a chat question is open, and
+`waitingQuestion` when somebody has to decide or reply. The `/resume/{token}` and `/approve/{token}` paths live beside
 `/webhook` rather than under the API prefix, and are the same links the run can
 compose for itself as `$execution.resumeUrl` and `$execution.approvalUrl`. An
 embed session and a [scoped key](/operate/tenants/#scoped-api-keys), which may

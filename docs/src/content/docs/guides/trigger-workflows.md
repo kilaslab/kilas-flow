@@ -1,9 +1,9 @@
 ---
 title: Start a workflow
-description: Four ways for your backend to start a workflow, and how to retry without starting it twice.
+description: The ways your backend can start a workflow, and how to retry without starting it twice.
 ---
 
-Your backend can start a workflow in four ways. They differ in who picks the
+Your backend can start a workflow in several ways. They differ in who picks the
 workflow, which saved version runs, and which key the call needs.
 
 | You want | Use | Runs | Credential |
@@ -11,17 +11,21 @@ workflow, which saved version runs, and which key the call needs.
 | Every workflow that listens for a domain event to start | [`POST /api/v1/events`](#publish-a-host-event) | each workflow's **active** revision | the tenant API key |
 | Your own AI agent to run a workflow and use its answer | [`POST /api/v1/tools/{name}/call`](/guides/agent-tools/) | the **active** revision | the tenant API key, or a scoped key with `workflow:run` |
 | One workflow, called at an address you were given | [`POST /webhook/{route}`](#call-a-webhook) | the active revision | whatever the trigger node checks, or nothing |
+| One workflow, called like any HTTP API, at a method and path you chose | [`/endpoints/{handle}/v1/…`](/concepts/api-endpoints/) | the active revision | an endpoint key, a signature, a token, or nothing |
 | One workflow, by id, with input you choose | [`POST /api/v1/workflows/{id}/run`](#run-a-workflow-by-id) | the **latest saved** revision, active or not | the tenant API key, or a scoped key with `workflow:run` |
 
 Start with host events. You publish once and every workflow that listens starts.
 A retry is safe, and the version that runs is the one you put live. Use a
 webhook when the sender is not your backend, or when you want an answer from the
-workflow in the same call. Keep the run API for tests and one-off jobs, because
+workflow in the same call, and an API endpoint when the caller also needs a
+readable address, checked input or a key of its own. Keep the run API for tests and one-off jobs, because
 it ignores whether a workflow is active.
 
-All of them put the run in a queue. A [tool call](/guides/agent-tools/) waits for
-the workflow's answer, a webhook [can](#what-the-caller-gets-back), and the others
-answer before the work is done. To learn how a run ended, see [Get the
+A [tool call](/guides/agent-tools/) and an API endpoint wait for the workflow's
+answer, a webhook [can](#what-the-caller-gets-back), and the others answer before
+the work is done. A workflow can also start by itself, on a schedule or when an
+app has something new: [Which trigger to use](/concepts/webhooks/#which-trigger-to-use)
+lists every trigger. To learn how a run ended, see [Get the
 results](/guides/get-notified/).
 
 ## Publish a host event
@@ -48,8 +52,10 @@ The answer is `202` and names what happened:
 ```
 
 `matched` has one entry for each workflow that queued an execution. `filtered`
-lists workflows that were considered and did not run, each with a `reason`
-(`duplicate` for an event already delivered to that workflow). An event that no
+lists workflows that were considered and did not run, each with a `reason`:
+`duplicate` for an event already delivered to that workflow (with that run's
+`executionId`), `filter` for one the trigger's own conditions refused (with a
+`detail`), and `inactive` for a workflow switched off at that moment. An event that no
 workflow listens for is accepted and matches nothing, so a publish never fails
 because nobody is subscribed. An entry of either list also carries the
 workflow's `metadata` when the host set any, so the host can act on its own
@@ -88,6 +94,10 @@ host's own product pack is the usual place to declare them, with a schema and a
 sample for each ([the pack guide](/guides/node-authoring/)). The server routes
 on the exact string in `events`, so a workflow saved through the API can name a
 type no pack declares.
+
+To start only for some of these events, set **Only run when** (`triggerFilter`) on
+the trigger, for example on `{{ $json.payload.channel }}`: an event that does not
+match queues nothing ([trigger filters](/concepts/webhooks/#trigger-filters)).
 
 The trigger's item is the event document, `{type, payload, occurredAt,
 eventId}`. A workflow branches on `{{ $json.type }}` and reads
@@ -147,8 +157,9 @@ curl "$KILASFLOW_URL/api/v1/workflows/$WORKFLOW_ID/webhooks" \
 `url` is relative. Put your KilasFlow base URL in front of it. The route is
 opaque and per trigger node, and anyone who holds it can deliver, so protect it
 with the trigger's own check. The Webhook node supports basic auth, a fixed
-header and a JWT, each against a stored credential. A delivery that fails the
-check answers `401` and never becomes an execution. The embedding guide shows
+header and a JWT, each against a stored credential. For an HMAC signature or a
+key per caller, use an [API endpoint](/concepts/api-endpoints/). A delivery that
+fails the check answers `401` and never becomes an execution. The embedding guide shows
 how to attach a header credential to the trigger from your backend
 ([store a credential, attach it to the trigger](/guides/embedding/#2-store-a-credential-attach-it-to-the-trigger)).
 A deployment can refuse unauthenticated triggers outright with
@@ -258,9 +269,11 @@ curl -X POST "$KILASFLOW_URL/api/v1/workflows/$WORKFLOW_ID/run" \
 ```
 
 The answer is `202` with the new execution, including its `id`. `input` must be
-a JSON object. It becomes the trigger's item. The body also takes
-`workflowVersionId` to pin a revision and `triggerNodeId` to start from one
-trigger when the workflow has several. Without `triggerNodeId` it starts from
+a JSON object, and becomes the trigger's item; a list or a plain value is still
+answered `202`, and the run then fails. The body also takes
+`workflowVersionId` to pin a revision, `triggerNodeId` to start from one
+trigger when the workflow has several, and `"test": true` to mark a [test
+run](/guides/test-runs/). Without `triggerNodeId` it starts from
 every trigger.
 
 ```ts

@@ -121,7 +121,7 @@ func apiEndpointTrigger() node.Definition {
 					},
 					{
 						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
-						Description: "Headers added to every response from this endpoint.",
+						Description: "Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own.",
 					},
 					{
 						Key: "allowedOrigins", Label: "Allowed Origins (CORS)", Kind: node.PropertyString, Default: "*",

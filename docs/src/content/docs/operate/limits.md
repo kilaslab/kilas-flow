@@ -137,8 +137,8 @@ tenant had all 141 accepted. The allowance is per tenant and behaves as
 growing the shared queue without bound: once that tenant has that many runs
 waiting, its next delivery answers `429` with `Retry-After: 30` and nothing
 is queued. An MCP Server Trigger answers its tool list and tool calls the
-same way, and an Execute Sub-workflow node that starts a workflow in the
-background fails. Schedules, polls (Telegram's included) and runs started from the
+same way, as does a tool call over the API (`POST /api/v1/tools/{name}/call`),
+and an Execute Sub-workflow node that starts a workflow in the background fails. Schedules, polls (Telegram's included) and other runs started from the
 editor or the API are never refused by it, since nothing would retry them. One tenant offered 600/s for 20 s beside another at
 5/s, with 10 workers (`results/queue-bound*.json`):
 

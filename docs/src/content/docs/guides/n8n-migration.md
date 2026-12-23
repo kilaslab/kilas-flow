@@ -8,8 +8,8 @@ workflow. Most common nodes come across. Some come across with a difference, and
 some don't come across at all.
 
 With each import you get a **report** that lists what changed or was left out.
-Working through that list is the real job. Items marked **blocking** must be fixed
-before the workflow can be activated.
+Working through that list is the real job. Fix the items marked **blocking**
+before you activate the workflow.
 
 - **A node KilasFlow doesn't have** becomes a placeholder. It keeps the original
   node whole, so nothing is lost, but the workflow can't run until you replace
@@ -140,8 +140,17 @@ Sort by severity and start at the top:
 … | jq '.unsupported | group_by(.severity) | map({severity: .[0].severity, count: length})'
 ```
 
-If there are no `blocking` entries, the workflow will activate. If there are,
-each one names the node to open.
+Each `blocking` entry names the node to open. Work through all of them, and don't
+take a successful activation as proof that you did. Activation checks the
+workflow as it now stands and never reads the report, so it can't see an entry
+about something the import left out, or an ID that only fails when the node
+runs. A Rename Keys node whose regular expressions were not carried, a Data
+table node that still names n8n's table and an HTTP Request node with no
+credential all activate.
+
+A mapped node set to a resource or operation that KilasFlow doesn't have is
+always blocking, and the workflow can't be activated until you replace it. It
+never imports as another operation.
 
 ### 4. Recreate credentials
 
@@ -155,14 +164,14 @@ So the reference is dropped and the node arrives visibly unbound, but not
 silently. The diagnostic names the credential **type** and the **name** the
 workflow was authored against, so you know what to create:
 
-> this node used `wahaApi` "WAHA account", `postgres` "Production DB" in n8n.
+> this node used postgres "Production DB", wahaApi "WAHA account" in n8n.
 > Credential identifiers belong to the instance they came from, so the node was
 > imported unbound: create a KilasFlow "PostgreSQL" credential (type postgres)
 > and attach it; create a KilasFlow "WAHA" credential (type wahaApi) and attach
 > it before activating.
 
 A type n8n has and KilasFlow does not is named as such ("KilasFlow has no
-`anthropicApi` credential type"), so you know to pick another way in rather
+`groqApi` credential type"), so you know to pick another way in rather
 than look for it in the type list.
 
 Create the equivalent credential in KilasFlow and attach it to the node. In
@@ -233,12 +242,12 @@ and no collisions. See [Embedding and multi-tenancy](/guides/embedding/).
 
 ### 6. Activate and verify
 
-Activation compiles the workflow. If a `blocking` diagnostic is still
-outstanding, compilation fails and names the node. For an unsupported placeholder
-it reports:
+Activation compiles the workflow. A placeholder, a setting its node refuses or a
+missing required credential fails the compilation, which names the node. For an
+unsupported placeholder it reports:
 
-> this node was imported from `n8n-nodes-base.editImage`, which KilasFlow
-> does not support. Replace it before activating or running this workflow
+> this node was imported from n8n-nodes-base.twitter, which KilasFlow does not
+> support. Replace it before activating or running this workflow
 
 Once it activates, run it once by hand before pointing live traffic at it. The
 diagnostics tell you what crossed and what did not. What they cannot tell you is
@@ -251,9 +260,15 @@ that workflow was imported here as well.
 
 The advertised subset is a hand-written list rather than a pattern match,
 because an interoperability claim is only meaningful if the exact set is
-written down and testable. It is not one to one: two n8n type strings map onto each WAHA node, for reasons given below, the n8n Code node
-maps onto one of two KilasFlow nodes depending on its language, and the Item
-Lists node maps per operation onto the native node that does that work.
+written down and testable. It is not one to one: two n8n type strings map onto
+each WAHA node, for reasons given below, several chat model nodes become one
+OpenAI-compatible model, the n8n Code node maps onto one of two KilasFlow nodes
+depending on its language, and the Item Lists node maps per operation onto the
+native node that does that work.
+
+The tables below name every n8n type that imports. Where a row or its section
+names versions, those are the ones read as described; a type with no version
+beside it imports from whichever version it was saved at.
 
 :::note[Get the list from your own instance rather than from this page]
 Every export response carries the live list in its `supportedMappings` field,
@@ -289,6 +304,12 @@ curl -s -H "Authorization: Bearer $KILASFLOW_API_KEY" \
 | `n8n-nodes-waha.wahaTrigger` | `pack.wahaTrigger` |
 | `n8n-nodes-base.formTrigger` | `kilasflow.formTrigger` |
 | `@n8n/n8n-nodes-base.formTrigger` (import only) | `kilasflow.formTrigger` |
+| `n8n-nodes-base.errorTrigger` | `kilasflow.errorTrigger` |
+| `n8n-nodes-base.emailReadImap` | `kilasflow.emailReadImap` |
+| `n8n-nodes-base.rssFeedReadTrigger` (1) | `kilasflow.rssFeedReadTrigger` |
+| `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
+| `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+| `n8n-nodes-base.googleSheetsTrigger` (1) | `kilasflow.googleSheetsTrigger` |
 
 An MCP Server Trigger keeps its path, its authentication (none, bearer or
 header) and its attached tools, and exports back at n8n version 2. Its credential
@@ -410,6 +431,26 @@ each non-custom time by a randomly chosen second, where the imported schedule
 fires exactly on the calendar. Both import only: the trigger exports back as
 a Schedule Trigger.
 
+A polling trigger keeps its Poll Times, every mode and every rule of them, and
+goes back with them. See [when a trigger
+looks](/concepts/webhooks/#triggers-that-look-for-something-new).
+
+The other triggers in the table carry their settings under n8n's names. What
+differs:
+
+- **Error Trigger** starts the workflow that another one names as its
+  [error workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend).
+  Import the error workflow too, and set the ID it got here on the workflows
+  that name it.
+- **Email Trigger (IMAP)** emits each mail once, tracked by its UID. Attachments
+  are not stored: the *resolved* format becomes *simple* (headers, text and
+  HTML), and Download Attachments is dropped. Custom search rules
+  (`customEmailConfig`) are dropped too, so filter after the trigger.
+- **RSS Feed Trigger** always checks the feed server's certificate, so
+  `ignoreSSL` is dropped.
+- **Google Sheets Trigger** keeps no earlier copy of a row. A trigger that asked
+  for the old version of an updated row, or for both, emits the new one only.
+
 ### Core and flow control
 
 | n8n node type | KilasFlow node type |
@@ -426,6 +467,7 @@ a Schedule Trigger.
 | `n8n-nodes-base.form` | `kilasflow.form` |
 | `n8n-nodes-base.dateTime` | `kilasflow.dateTime` |
 | `n8n-nodes-base.executeWorkflow` | `kilasflow.executeWorkflow` |
+| `n8n-nodes-base.stopAndError` | `kilasflow.stopAndError` |
 | `n8n-nodes-base.stickyNote` | `kilasflow.stickyNote` |
 | `n8n-nodes-base.executionData` | `kilasflow.executionData` |
 | `n8n-nodes-base.n8n` | `kilasflow.kilasflow` |
@@ -436,6 +478,22 @@ renumbered in their original order, with one `lossy` note naming them: an
 empty input adds nothing to an append, and KilasFlow requires every declared
 input to be connected. In any other mode an input's number matters (the branch
 to keep, a join's sides), so an unconnected input there is still reported.
+SQL Query and version 1's Pass-through and Wait modes are **blocking**. A join
+that matches two differently named fields matches on the first name in both
+inputs, with a `lossy` note: rename one of the fields before the Merge.
+
+A Switch in Expression mode arrives with no rules and has to be rebuilt with
+them; the workflow doesn't activate until it is.
+
+An Execute Workflow node arrives **blocking** until its workflow is
+[mapped or picked](#2-import). Its input fields carry, and so does the choice to
+run once for each item. With *Wait For Sub-Workflow Completion* off it imports as
+*Start it in the background and continue at once* (see
+[Sub-workflows](/concepts/execution-model/#sub-workflows)).
+
+A Stop and Error node carries its message. One that throws an error **object**
+imports **blocking** on its message and without the object: write a message, or
+put the JSON in Error Object.
 
 Split In Batches (Loop Over Items) imports onto the loop node at every
 version. Version 3 already has the loop's two outputs, `done` and `loop`.
@@ -530,9 +588,9 @@ What the node will not do, and why:
 
 ### Respond to Webhook
 
-Every `respondWith` mode imports except `jwt`, which is blocking: this server
-has no signing credential for it, so build the token in a Code node and respond
-with text. **Binary File** (`respondWith: binary`) answers the caller with a
+Every `respondWith` mode imports except `jwt`, which is blocking: sign the token
+with a [JWT node](/guides/sign-up-and-log-in/#log-in) before this one and
+respond with text. **Binary File** (`respondWith: binary`) answers the caller with a
 file from the first item. `responseDataSource: automatic`, n8n's default, sends
 the item's only file, or the one under `data` when it carries several, and
 fails the run rather than guess when none of them is `data`; `set` sends the
@@ -632,6 +690,7 @@ would sort items onto the wrong output.
 | n8n node type | KilasFlow node type |
 | --- | --- |
 | `n8n-nodes-base.convertToFile` | `kilasflow.convertToFile` |
+| `n8n-nodes-base.extractFromFile` | `kilasflow.extractFromFile` |
 | `n8n-nodes-base.crypto` | `kilasflow.crypto` |
 | `n8n-nodes-base.xml` | `kilasflow.xml` |
 | `n8n-nodes-base.markdown` | `kilasflow.markdown` |
@@ -873,6 +932,7 @@ to a folder and again off unless the operator turns it on.
 | `n8n-nodes-base.respondToWebhook` | `kilasflow.respondToWebhook` |
 | `n8n-nodes-base.postgres` | `kilasflow.postgres` |
 | `n8n-nodes-base.mySql` | `kilasflow.mysql` |
+| `n8n-nodes-base.dataTable` | `kilasflow.datastore` |
 | `n8n-nodes-base.redis` | `kilasflow.redis` |
 | `n8n-nodes-base.openWeatherMap` | `kilasflow.openWeatherMap` |
 | `n8n-nodes-base.hackerNews` | `kilasflow.hackerNews` |
@@ -892,6 +952,11 @@ to a folder and again off unless the operator turns it on.
 | `n8n-nodes-base.supabase` | `kilasflow.supabase` |
 | `@devlikeapro/n8n-nodes-waha.WAHA` | `pack.waha` |
 | `n8n-nodes-waha.WAHA` | `pack.waha` |
+| `@aldinokemal2104/n8n-nodes-gowa.gowa` | `kilasflow.httpRequest` |
+| `n8n-nodes-gowa.gowa` | `kilasflow.httpRequest` |
+| `n8n-nodes-base.emailSend` (1, 2, 2.1) | `kilasflow.emailSend` |
+| `n8n-nodes-base.rssFeedRead` (1 to 1.2) | `kilasflow.rssFeedRead` |
+| `n8n-nodes-base.linkedIn` (1) | `kilasflow.linkedIn` |
 | `n8n-nodes-base.facebookGraphApi` | `kilasflow.facebookGraphApi` |
 | `n8n-nodes-base.googleCalendar` | `kilasflow.googleCalendar` |
 | `n8n-nodes-base.googleDocs` | `kilasflow.googleDocs` |
@@ -899,9 +964,34 @@ to a folder and again off unless the operator turns it on.
 | `n8n-nodes-base.googleTasks` | `kilasflow.googleTasks` |
 | `n8n-nodes-base.youTube` | `kilasflow.youTube` |
 | `n8n-nodes-base.gmail` | `kilasflow.gmail` (messages, threads, drafts, labels) |
-| `n8n-nodes-base.gmailTrigger` | `kilasflow.gmailTrigger` |
 | `n8n-nodes-base.googleDrive` | `kilasflow.googleDrive` (files, folders, shared drives) |
-| `n8n-nodes-base.googleDriveTrigger` | `kilasflow.googleDriveTrigger` |
+
+**Data table** carries its resource, operation, columns, conditions and limit.
+The table does not come with it: n8n's reference names a table on the n8n
+instance, and the import creates none. Such a node is **blocking** on
+`dataTableId`. Create the [data table](/guides/data-tables/) and pick it in the
+node. The Options collection is dropped. An agent's `dataTableTool` reads,
+inserts, updates, upserts and deletes rows; one that manages tables or branches
+on whether a row exists is **blocking** and arrives as a read.
+
+**Send Email** carries its addresses, body, attachments and options, and asks for
+an `smtp` credential. The attribution line is not added.
+
+Its Send and Wait for Response imports as [the same operation
+here](/concepts/webhooks/#send-and-wait), with the response type, buttons,
+custom form and wait limit, and goes back the same way. `responseFormCustomCss`
+is dropped, because the page is KilasFlow's own. A custom form answers with each
+field under its label.
+
+**RSS Read** carries its URL and options, except `ignoreSSL`: certificates are
+always checked.
+
+**GOWA** (the go-whatsapp-web-multidevice community package) imports as an HTTP
+Request to GOWA's REST API. It covers sending text, a link, presence and chat
+presence, the app's status, info, login, logout and reconnect, and listing
+devices. Any other operation, media included, imports as a placeholder. Point the
+URL, `http://127.0.0.1:3000` after the import, at your GOWA server and attach a
+credential. It exports as an HTTP Request node.
 
 Google Calendar and Google Docs import with their parameters as n8n wrote them.
 Calendar events are created, read, listed (with `timeMin`, `timeMax`, a search
@@ -926,8 +1016,10 @@ Get Many with no window exports with explicit empty bounds and First
 Occurrence, said in the export report. An all-day event's End is the day after
 its last day, as in n8n. The trigger reports a new recurring series once (only
 Event Started and Event Ended read each occurrence), reads an all-day event in
-the calendar's own time zone, and starts a new baseline if Google no longer
-keeps changes as far back as its last check. Google Docs' Create answers `id`
+the calendar's own time zone. If it looks so rarely that Google no longer has the
+changes since its last look, it reads the calendar itself, up to 50,000 events,
+and reports what was created or updated since then, and the cancelled events that
+Google still returns. Google Docs' Create answers `id`
 and `name` as n8n's does, and a simplified Update answers the first action's
 reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
@@ -1025,10 +1117,8 @@ threads with this credential needs `youtube.force-ssl` added to its scope.
 - **A content owner on a video update exports with a note,** since n8n's node
   does not offer one.
 - **An HTTP Request node with the predefined `youTubeOAuth2Api` credential**
-  imports as other HTTP Request nodes with an n8n credential do: the node asks
-  for a credential to be attached, and this server's HTTP Request node does not
-  take a Google OAuth2 credential yet. Use the YouTube node, or an HTTP
-  Request with a bearer token.
+  imports as other HTTP Request nodes with an n8n credential do: attach a
+  `youTubeOAuth2Api` credential and it signs the request.
 
 **Gmail carries every resource of n8n's version 2.** Messages
 get, list, send, send and wait, reply, add and remove labels, mark read or unread and delete;
@@ -2057,17 +2147,39 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.agent` | `kilasflow.agent` |
 | `@n8n/n8n-nodes-langchain.agentTool` | `kilasflow.agentTool` |
 | `@n8n/n8n-nodes-langchain.modelSelector` | `kilasflow.modelSelector` |
+| `@n8n/n8n-nodes-langchain.chainLlm` | `kilasflow.chainLlm` |
+| `@n8n/n8n-nodes-langchain.chainSummarization` (1, 2, 2.1) | `kilasflow.chainSummarization` |
+| `@n8n/n8n-nodes-langchain.informationExtractor` (1 to 1.2) | `kilasflow.informationExtractor` |
+| `@n8n/n8n-nodes-langchain.textClassifier` (1, 1.1) | `kilasflow.textClassifier` |
+| `@n8n/n8n-nodes-langchain.sentimentAnalysis` (1, 1.1) | `kilasflow.sentimentAnalysis` |
+| `@n8n/n8n-nodes-langchain.openAi` (1 to 1.8, 2 to 2.3) | `kilasflow.openAi` |
+| `@n8n/n8n-nodes-langchain.googleGemini` (1 to 1.2) | `kilasflow.googleGemini` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenAi` | `kilasflow.lmChatOpenAi` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | `kilasflow.lmChatOpenRouter` |
 | `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |
 | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` | `kilasflow.lmChatAzureOpenAi` |
 | `@n8n/n8n-nodes-langchain.lmOpenHuggingFaceInference` | `kilasflow.lmOpenHuggingFaceInference` (chat completions) |
+| `@n8n/n8n-nodes-langchain.lmChatGoogleGemini` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmChatMistralCloud` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmChatGroq` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmChatDeepSeek` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmChatXAiGrok` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmChatOllama` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.lmOllama` | `kilasflow.chatModel` |
+| `@n8n/n8n-nodes-langchain.outputParserStructured` | `kilasflow.outputParser` |
+| `@n8n/n8n-nodes-langchain.outputParserItemList` | `kilasflow.outputParser` (import only) |
+| `@n8n/n8n-nodes-langchain.outputParserAutofixing` | merged into the `kilasflow.outputParser` it wraps (import only) |
 | `@n8n/n8n-nodes-langchain.memoryBufferWindow` | `kilasflow.memoryBuffer` |
 | `@n8n/n8n-nodes-langchain.memoryPostgresChat` | `kilasflow.memoryPostgresChat` |
 | `@n8n/n8n-nodes-langchain.memoryRedisChat` | `kilasflow.memoryRedisChat` |
 | `@n8n/n8n-nodes-langchain.memoryManager` | `kilasflow.memoryManager` |
 | `@n8n/n8n-nodes-langchain.toolHttpRequest` | `kilasflow.httpTool` |
 | `n8n-nodes-base.httpRequestTool` | `kilasflow.httpTool` |
+| `@n8n/n8n-nodes-langchain.toolWorkflow` | `kilasflow.workflowTool` |
+| `@n8n/n8n-nodes-langchain.toolCalculator` | `kilasflow.calculatorTool` |
+| `@n8n/n8n-nodes-langchain.toolThink` | `kilasflow.thinkTool` |
+| `@n8n/n8n-nodes-langchain.toolWikipedia` | `kilasflow.wikipediaTool` |
+| `@n8n/n8n-nodes-langchain.toolSerpApi` | `kilasflow.serpApiTool` |
 | `n8n-nodes-base.gmailTool` | `kilasflow.gmailTool` |
 | `n8n-nodes-base.postgresTool` | `kilasflow.postgresTool` |
 | `n8n-nodes-base.googleSheetsTool` | `kilasflow.googleSheetsTool` |
@@ -2078,6 +2190,8 @@ to the project's host.
 | `n8n-nodes-base.dateTimeTool` | `kilasflow.dateTimeTool` |
 | `n8n-nodes-base.slackTool` | `kilasflow.slackTool` |
 | `n8n-nodes-base.supabaseTool` | `kilasflow.supabaseTool` |
+| `n8n-nodes-base.dataTableTool` | `kilasflow.datastoreTool` |
+| `n8n-nodes-base.rssFeedReadTool` | `kilasflow.rssFeedReadTool` |
 | `n8n-nodes-base.telegramTool` | `pack.telegramTool` |
 | `@n8n/n8n-nodes-langchain.mcpClientTool` | `kilasflow.mcpClientTool` |
 | `n8n-nodes-mcp.mcpClientTool` (community package) | `kilasflow.mcpClientTool` (import only; see below) |
@@ -2086,7 +2200,8 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.vectorStoreSupabase` | `kilasflow.vectorStoreSupabase` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreQdrant` | `kilasflow.vectorStoreQdrant` (modes insert, load, retrieve, retrieve-as-tool) |
 | `@n8n/n8n-nodes-langchain.vectorStoreInMemory` | `kilasflow.vectorStore` (modes insert, load, retrieve, retrieve-as-tool) |
-| `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.embeddingsOpenAi` | `kilasflow.embeddings` |
+| `@n8n/n8n-nodes-langchain.embeddingsOllama` | `kilasflow.embeddings` (import only) |
 | `@n8n/n8n-nodes-langchain.documentDefaultDataLoader` | `kilasflow.documentLoader` |
 | `@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter` | `kilasflow.textSplitter` |
 | `@n8n/n8n-nodes-langchain.textSplitterCharacterTextSplitter` | `kilasflow.characterTextSplitter` |
@@ -2104,18 +2219,24 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
+**Agents** from before n8n had one agent only: the Conversational and OpenAI
+Functions agents import as the AI Agent, with a `lossy` note, because the wording
+of the answers and when a tool is called may differ. The SQL, ReAct and Plan and
+Execute agents work in another way and import as placeholders.
+
 An agent's or a chain's **fallback model** crosses both ways, and so does the
 agent's option that forces a tool call on the first step. A fallback model that
 is still connected but switched off is left out, as n8n does not use it either.
 Batching is dropped: items run one after another.
 
 n8n's nodes that ask a person before an agent's tool runs (their type ends in
-`HitlTool`) import as **Human Review**, with the tools still behind them:
+`HitlTool`) import as **Human Review** (`kilasflow.humanReview`), with
+the tools still behind them:
 
 | n8n | Human Review asks |
 | --- | --- |
-| `telegramHitlTool`, `gmailHitlTool`, `chatHitlTool` | In the same place. They export as the same n8n node. |
-| `slackHitlTool`, `discordHitlTool`, `microsoftTeamsHitlTool`, `microsoftOutlookHitlTool`, `googleChatHitlTool`, `whatsAppHitlTool`, `emailSendHitlTool` | On the run's review page, and nobody is notified. Reported. To send the question yourself, set **Ask** to *Through another workflow*. |
+| `n8n-nodes-base.telegramHitlTool`, `n8n-nodes-base.gmailHitlTool`, `@n8n/n8n-nodes-langchain.chatHitlTool` | In the same place. They export as the same n8n node. |
+| `n8n-nodes-base.slackHitlTool`, `n8n-nodes-base.discordHitlTool`, `n8n-nodes-base.microsoftTeamsHitlTool`, `n8n-nodes-base.microsoftOutlookHitlTool`, `n8n-nodes-base.googleChatHitlTool`, `n8n-nodes-base.whatsAppHitlTool`, `n8n-nodes-base.emailSendHitlTool` | On the run's review page, and nobody is notified. Reported. To send the question yourself, set **Ask** to *Through another workflow*. |
 
 - There is always a Reject button, also where n8n offered only Approve.
 - n8n waits without a limit unless one is set. Here a question stays open for 7
@@ -2172,10 +2293,7 @@ imports that way: it takes only its embeddings and hands itself to a Vector Stor
 Tool over `ai_vectorStore`. A store with no table name reads n8n's default table,
 `n8n_vectors`. The Vector Store Tool answers the agent's question with its own
 chat model from the documents it retrieves; at n8n version 1 its tool name is the
-`name` parameter, and from 1.1 it is the node's name. The editor canvas does not
-yet draw the ports a store's mode gives it: a retrieve store is drawn with a main
-input and output rather than its embedding input and vector-store output. The
-imported edges are there and run all the same.
+`name` parameter, and from 1.1 it is the node's name.
 
 **Question and Answer Chain with a Vector Store Retriever.** n8n's
 retrieval-QA templates wire a store in retrieve mode into a Vector Store
@@ -2539,6 +2657,17 @@ are fields of the `azureOpenAiApi` credential, as in n8n. Only API-key sign-in
 is implemented: a node that signed in with Microsoft Entra ID imports with a
 blocking issue saying to attach an API-key credential.
 
+The Gemini, Mistral Cloud, Groq, DeepSeek, xAI Grok and Ollama chat models import
+onto the OpenAI-compatible Chat Model (`kilasflow.chatModel`), with the base URL
+set to the provider's OpenAI-compatible API. Attach an `httpBearerAuth`
+credential holding the provider's API key: it is the only type the node takes.
+Ollama needs none, and arrives at `http://localhost:11434/v1`. A node that names
+no model gets n8n's default written out, with a note to check it. Temperature,
+Top P, the two penalties, the token limit, timeout and retries carry; any other
+option, `topK` for one, is dropped.
+The model goes back to n8n as its provider's node while its base URL is
+unchanged.
+
 The Hugging Face Inference Model imports onto a native node of the same name
 with the `huggingFaceApi` credential (the one Embeddings Hugging Face Inference
 uses) and n8n's `model` and options. n8n sent its prompt to Hugging Face's
@@ -2557,7 +2686,11 @@ credential's Allowed domains first, since anyone can run one.
 
 n8n's OpenAI node (`@n8n/n8n-nodes-langchain.openAi`) imports for the
 operations KilasFlow's OpenAI node runs: messaging a model, reading or drawing
-an image, and transcribing, translating or speaking audio. Its **Assistant** and
+an image, and transcribing, translating or speaking audio. Messaging a model
+imports from the operation `message`, the default up to version 1.8. From version
+2 the default is `response`, which calls OpenAI's Responses API and imports as a
+placeholder: add an OpenAI node, or a Basic LLM Chain or AI Agent with an OpenAI
+Chat Model, and copy the prompt over. Its **Assistant** and
 **Thread** resources call OpenAI's Assistants API, which OpenAI shut down on
 August 26, 2026, so they fail in n8n too; the import blocks them and says to
 rebuild the step as an AI Agent with an OpenAI Chat Model, the assistant's
@@ -2590,6 +2723,34 @@ on a model that takes no function definitions (a `gpt-3.5-turbo-instruct`,
 `dall-e-3` or `tts-1`, for instance), so a node on such a model with no
 `hideTools` of its own holds its tools back the same way. That tool, which n8n never ran, imports switched
 off.
+
+n8n's **Google Gemini** node (`@n8n/n8n-nodes-langchain.googleGemini`) imports for
+messaging a model. Its image, audio, video, document and file resources, and a
+message with a built-in tool such as Google Search on, import as placeholders.
+Attach a `googleGeminiApi` credential: it is the only type the node takes.
+
+**The extractor and the classifier.** An Information Extractor carries its text
+and its attribute list. A `date` attribute becomes a string and an optional
+attribute becomes required, each with a `lossy` note. One that took its schema
+from a JSON example or a JSON schema arrives with no attributes and nothing in
+the report, and activation then asks for one: add the attributes by hand. A Text
+Classifier carries its categories and its Other branch. With *Allow Multiple
+Classes To Be True* on it imports as a placeholder, because each item leaves on
+one output here.
+
+**Output parsers.** A Structured Output Parser carries its JSON example or its
+schema, and Auto-Fix becomes two retries; a prompt of its own for the retry is
+dropped. An Auto-fixing Output Parser disappears into the parser it wraps, which
+does its own repairs with the chain's model, so its separate model is left out. An
+Item List Output Parser asks the model for a JSON list: its separator and its
+number of items do not carry.
+
+**Tools with little to carry.** The Calculator, Think, Wikipedia (the English
+edition) and SerpAPI tools keep their description and take their name from the
+node. SerpAPI asks for a `serpApi` credential. A Call n8n Workflow Tool keeps its
+name, description and mapped inputs, and is **blocking** until its workflow is
+[mapped or picked](#2-import); inputs from version 1's Fields list are dropped, so
+declare them again.
 
 **A node's agent-tool form imports as the same node's tool.** n8n offers a node
 to an agent as its own type with `Tool` appended, at the node's own versions,
@@ -2886,7 +3047,8 @@ report cannot name a loop that run would accept, or miss one that run would
 refuse. The compiler reports only one loop, and only once nothing else in the
 workflow is wrong. The import reports one entry for each separate loop, beside
 whatever else it found. To fix one, remove the edge that closes it, rebuild
-the loop around Loop Over Items, or put a Wait on it.
+the loop around Loop Over Items, put a Wait on it, or send it back through an If
+whose other output leaves the loop.
 
 ### Nodes no trigger reaches
 
@@ -2905,7 +3067,8 @@ A switched-off node never runs, so the blocking issues about its own setup (a
 credential to attach, a node type with no equivalent) are reported as `lossy`
 instead, and the workflow can be activated. To use such a node, connect it to
 the flow and switch it on: its issues apply again from then on. A node n8n had
-already switched off keeps that flag and gets no note. The import changes
+already switched off keeps that flag and gets no note; one with no equivalent
+here is reported as `lossy` and doesn't stop the activation. The import changes
 nothing when no trigger reaches any node besides itself, for example a
 sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
 alone beside the chain meant to follow it. There the unconnected part is the
@@ -2949,14 +3112,15 @@ keeps its own.
 ### Node-level elements
 
 Per node, on a **mapped** node only (an unsupported node keeps all of this in
-its capsule), the following are reported as **dropped**:
+its capsule), one element is reported as **dropped**:
 
-- `notes`, the node's note.
 - `webhookId`, n8n's per-node webhook identity, which is meaningless in another
-  installation; KilasFlow assigns its own binding on activation.
+  installation; KilasFlow assigns its own binding on activation. On a public
+  chat it is `lossy` instead, because the chat's address changes with it.
 
 Everything else n8n writes on a node crosses, and is honoured rather than merely
-stored: `disabled` lands on the imported node and goes back out on export,
+stored: `notes` and `notesInFlow` keep the node's note, `disabled` lands on the
+imported node and goes back out on export,
 `onError` carries the mode verbatim (with the legacy `continueOnFail` boolean
 kept beside it), an edge leaving n8n's error slot resolves to the node's own
 `error` port, `alwaysOutputData` emits the empty item n8n emits when the node
@@ -2990,8 +3154,8 @@ and moved on".
 
 | Severity | Meaning | What to do |
 | --- | --- | --- |
-| `blocking` | The workflow cannot run as imported. | Fix it. The workflow will not activate until you do. This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a loop that neither closes onto Loop Over Items nor passes through a Wait (or has a Merge on it), or a parameter the mapped node genuinely cannot express. |
-| `lossy` | The element was carried, but differently. | Read it and decide. The workflow will activate. Whether the difference matters is a judgement only you can make: a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
+| `blocking` | The workflow cannot run as imported. | Fix it before you activate. Activation refuses most of these, [but not all](#3-read-the-diagnostics). This is an unsupported node type, a Python Code node or JavaScript that uses something the runtime refuses, a credential that must be re-bound, an unavailable `typeVersion`, a [loop KilasFlow does not run](#loops-that-do-not-go-through-loop-over-items), or a parameter the mapped node genuinely cannot express. |
+| `lossy` | The element was carried, but differently. | Read it and decide. Whether the difference matters is a judgement only you can make: a query replacement split into three bound values is fine if the values had no commas in them and wrong if they did. |
 | `dropped` | The element was not carried at all. | Decide whether you need it. Nothing about it survived, and calling it lossy would imply a setting was applied in some reduced form when it was ignored entirely. A dropped `webhookId` means this installation minted its own binding for the node. |
 
 Each issue names the node (`nodeName`, `nodeId`), the original n8n `type` and
@@ -3208,23 +3372,22 @@ the export falls back to the pin, because n8n's type lookup is an exact match
 with no resolve-down and a version it does not have makes it refuse to open the
 file.
 
-Three things export does **not** carry, and it is worth knowing before you treat
+Two things export does **not** carry, and it is worth knowing before you treat
 a round trip as lossless:
 
 - **Credential references.** They are KilasFlow identifiers and mean nothing in
   an n8n instance, so they are reported as lost rather than emitted as broken
   references. Reattach credentials in n8n.
-- **The per-node error-handling settings** on a mapped node. `continueOnFail`,
-  `retryOnFail`, `maxTries` and `waitBetweenTries` are carried *in* on import
-  and honoured by the runner, but the exporter writes a node's type, version,
-  position and parameters only. An unsupported placeholder, by contrast, returns
-  all of them from its capsule.
 - **Workflow settings this server invented.** The exported `settings` carry the
   execution order, the timezone, the workflow's own `executionTimeout`, its
   `errorWorkflow` and the four execution-saving settings, all n8n's own; any
   other key is left out, because n8n would ignore it.
 
-Tags do go back. They are written in document order as `{"name": "…"}` objects
+A node's note, its error handling (`onError`, `continueOnFail`, `retryOnFail`,
+`maxTries`, `waitBetweenTries`, `alwaysOutputData`, `executeOnce`), its
+switched-off flag and the workflow's pinned data do go back.
+
+So do tags. They are written in document order as `{"name": "…"}` objects
 with no `id`: ids belong to one n8n instance, and when n8n imports a file it
 matches each tag to an existing one by name and creates the ones it does not
 have. The key is left out when the workflow has no tags.
@@ -3261,9 +3424,7 @@ That corpus is the importer's test set, not a sample of what people import. It
 includes n8n's own test scaffolding and workflows chosen to exercise specific
 nodes. Do not read the share below as the share of public templates that import
 and run as they are: workflows people publish lean harder on nodes KilasFlow
-does not implement. A separate
-[scoreboard over the 500 most-viewed public templates](https://github.com/kilaslab/kilas-flow/blob/main/internal/interop/n8n/templates/COVERAGE.md)
-measures those: how many import with nothing left to do but attach credentials.
+does not implement; the [template scoreboard](#public-templates) measures those.
 
 | Tier | Count | Share |
 | --- | ---: | ---: |
@@ -3295,7 +3456,25 @@ by a wide margin are all mapped: No Op, Set, Sticky Note, HTTP Request, If,
 Manual Trigger, WAHA and Postgres, together well over three hundred instances.
 The ninth is `n8n-nodes-testing.testData`, which is the test scaffolding above.
 
-### Two cautions about this number
+### Public templates
+
+A second scoreboard imports the 500 most-viewed templates on n8n.io, as ranked
+on 15 December 2026, and counts the ones with nothing left to replace:
+
+| Tier | Templates | Share |
+| --- | ---: | ---: |
+| imported | 499 | 99.8% |
+| ready (only credentials to attach) | 365 | 73.0% |
+| of which clean (nothing to attach either) | 71 | 14.2% |
+
+The one file that is refused is not valid n8n JSON. The other 134 each hold a
+node or a setting to replace by hand, most often a sub-workflow call to map, an
+OpenAI step that calls the Assistants API, or an X node. Ready is about the
+import: nobody ran these templates against the real services.
+[COVERAGE.md](https://github.com/kilaslab/kilas-flow/blob/main/internal/interop/n8n/templates/COVERAGE.md)
+lists the node types that block the most.
+
+### Two cautions about the regression corpus
 
 **It is a floor, not a ceiling, and it has a date on it.** The baseline was
 last regenerated on 27 November 2026 and the importer has changed since. Take 38%
@@ -3337,12 +3516,16 @@ enforces that on every run rather than trusting anyone to remember it.
   [the Code (JavaScript) page](/guides/code-javascript/#differences-from-n8n).
 - **The node subset is a list**, not every n8n node:
   `internal/interop/n8n/n8n.go` is the list of record, and the tables above
-  name the ones you are most likely to meet. Anything outside it imports as a
+  name every type on it. Anything outside it imports as a
   placeholder that blocks activation. If your workflows lean on integrations
   that are not in those tables, import them and read your diagnostics rather than
   guessing: each one will import, open, and not run
   until you replace that node. In most cases an HTTP Request node against the same
   API does it, since that is what the missing node would have been doing.
+- **Two losses are not in the report yet.** An Information Extractor whose schema
+  comes from a JSON example arrives without a schema: add the attributes again. A
+  Postgres or MySQL node at version 1 that inserts arrives without its columns:
+  set the values to send before you activate.
 - **n8n's caller policy and the other global settings have no equivalent.**
   `settings` is read for the timezone, the workflow's own `executionTimeout` and
   `errorWorkflow` and the four execution-saving settings, all of them carried and
@@ -3355,4 +3538,4 @@ enforces that on every run rather than trusting anyone to remember it.
 For what exists more broadly and what does not, start with
 [what KilasFlow is](/start/what-kilasflow-is/). For the node types available to
 replace an unsupported one with, see the
-[node pack format](/reference/node-packs/).
+[node catalogue](/reference/node-catalogue/).

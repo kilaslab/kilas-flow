@@ -36,6 +36,10 @@ and SvelteKit puts all of its JavaScript and CSS in an `_app` directory. A plain
 `dist` pattern would compile cleanly and produce a binary that serves
 `index.html` with no assets behind it.
 
+On PostgreSQL the same binary can also run split, some processes with `--role api`
+and some with `--role worker`; see [Deployment](/operate/deployment/). The default
+is `both`.
+
 There is no separate frontend to deploy, no reverse proxy to configure between
 the two halves, and no CORS to reason about in the default deployment. The cost
 is that a frontend change requires a rebuild of the binary, which is why the
@@ -140,13 +144,14 @@ This is a licensing decision as much as a technical one. Reimplementing the
 interchange format is what lets KilasFlow read and write n8n workflow JSON under
 Apache-2.0 without containing any n8n code. You will notice one consequence
 everywhere in these pages: the format's conventions are kept exactly, because a
-document has to survive a round trip through this server unchanged. The thirteen
-connection channel names are spelled as n8n spells them, `typeVersion` stays a
-JSON number, and a resource locator keeps its `__rl` sentinel.
+document has to survive a round trip through this server unchanged. Thirteen
+connection channel names are spelled as n8n spells them (a fourteenth, `ai_skill`,
+is KilasFlow's own), `typeVersion` stays a JSON number, and a resource locator
+keeps its `__rl` sentinel.
 
 ## The API reference page is self-hosted
 
-`/docs` is rendered by `internal/api/docs.go` rather than by Huma's built-in
+`/docs` is rendered by `internal/docspage` rather than by Huma's built-in
 endpoint, because every built-in renderer loads its JavaScript from unpkg. The
 Scalar bundle is copied out of `node_modules` into the frontend build by
 `web/scripts/vendor-docs.mjs` (on install and before every build), and a strict
@@ -180,6 +185,7 @@ cmd/nodepackgen/        generates a node pack from an OpenAPI document
 internal/
   api/                  HTTP transport, routes, generated OpenAPI, docs page
   api/handlers/         the operations under /api/v1
+  docspage/             renders the API reference pages from one OpenAPI document
   api/middleware/       request identity, access logging, panic recovery
   config/               layered configuration
   database/             GORM setup for SQLite and PostgreSQL
@@ -199,33 +205,58 @@ internal/
 
   credentials/          stores and resolves the secrets workflows reference
   auth/                 sessions, API keys and the principal a request carries
-  datastore/            the workflow-facing data store: columns, rows, filters
+  datastore/            the workflow-facing data store: columns, rows, filters, files
+  activation/           the one path that switches a workflow on and off
   webhook/              maps an inbound request to its workflow and trigger node
+  endpoints/            serves API endpoints; endpointcrud, endpointdocs, endpointlog,
+                        apiroute and apischema belong to it
+  chatfiles/            the files a public chat message brings
+  chatwidget/           serves the browser chat widget
   scheduler/            runs cron-triggered workflows
+  poller/               runs the triggers that ask a service for news (Gmail, Drive, RSS)
+  hostevents/           starts workflows on the events a host publishes
+  triggerfilter/        decides whether a trigger's item starts a run
+  tools/                runs a workflow as a tool of the host's own agent
+  outbound/             delivers signed events to a tenant's address
   embed/                issues and validates iframe editor sessions
+  tenantsettings/       the per-tenant settings; tenantlimits holds the plan quotas
+  tenantpurge/          deletes a tenant and everything it owns
+  ratelimit/            the per-tenant allowance for runs, deliveries and events
+  idempotency/          makes a retried request run once
+  metrics/              the series a scraper reads
   safehttp/             outbound clients that refuse to reach internal infrastructure
 
   routing/              interprets declarative node metadata as an HTTP request
-  nodepack/             the on-disk format of a generated node pack
+  nodepack/             the on-disk format of a node pack, and the loader
+  packinstall/          installs, removes and lists packs in a server's packs directory
   wasmpack/             community node packs compiled to WebAssembly
   sidecarnode/          programmatic community nodes run in the JavaScript sidecar
   loadoptions/          resolves a property's selectable values at edit time
   sqlbuild/             turns a described operation into a bound SQL statement
+  sqlguard/             decides whether a text is one SQL statement the server will send
   sqlnode/              connects workflows to databases the user configures
+  redisclient/, mail/   the Redis, SMTP and IMAP clients, under the outbound policy
+  awssigv4/, jwtkey/    signing AWS requests, and reading a JWT credential's key
   runcode/              compiles and executes user-supplied Go for the Code node
   jsrun/                runs Code-node JavaScript on an embedded engine, with n8n's globals
   jsworker/             the worker processes that JavaScript runs in, apart from the server
   ai/                   agent contracts and the built-in tool loop
+  codingagent/          runs Claude Code or OpenCode for the Coding Agent node
   interop/n8n/          converts between n8n workflow JSON and our document
   cli/                  the agent CLI verbs the binary serves besides `serve`
   mcp/                  the Model Context Protocol adapter over those verbs
+  skills/               reads the agent skills bundle at skills/
   guardrails/           checks for invariants no single package owns
 
 nodes/                  the built-in node definitions and executors
+pkg/sdk/                the Go module authors of WebAssembly node packs build against
 packs/                  declarative node packs — WAHA (generated), Telegram (hand-written); GOWA is an importer mapping with no pack yet
 sidecar/                the JavaScript sidecar process for community nodes
 third_party/            vendored upstream specs the packs are generated from, and the Code node's JS libraries
 sdk/                    @kilaslab/flow-sdk, the TypeScript host SDK
+sdk-react/, sdk-vue/, sdk-svelte/   the embedding components for each framework
+sdk-chat/               @kilaslab/flow-chat, the chat widget's source
+examples/               two example host apps
 skills/                 the agent skills bundle embedded in the binary
 schemas/                the published workflow JSON Schema
 web/                    SvelteKit SPA (the editor)
