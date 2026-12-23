@@ -145,6 +145,8 @@ jobs:
       matrix:
         include:
           - { name: SQLite, args: '' }
+          # One process: only there does a fast endpoint run beside the queue.
+          - { name: PostgreSQL, args: '-driver postgres' }
           - { name: 'PostgreSQL, API and workers', args: '-driver postgres -split' }
     services:
       postgres:
