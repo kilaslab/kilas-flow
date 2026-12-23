@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, boxAround, boxReaching, viewportRevealing } from './canvas-chrome';
+import { boxAround, boxReaching, fitPadding, MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, toolbarShift, viewportClearOfMinimap, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -166,5 +166,56 @@ describe('boxReaching', () => {
 
 	it('is the node alone where both do not fit', () => {
 		expect(boxReaching(node, { right: 56, below: 44 }, { zoom: 1, area: { width: 120, height: 600 } })).toEqual(node);
+	});
+});
+
+describe('viewportClearOfMinimap', () => {
+	const area = { width: 1200, height: 800 };
+
+	it('moves a step out from under the minimap and leaves any other where it is', () => {
+		const under = { x: 1080, y: 700, width: 68, height: 68 };
+		const next = viewportClearOfMinimap(under, { x: 0, y: 0, zoom: 1 }, area)!;
+		expect(viewportClearOfMinimap(under, next, area)).toBeNull();
+		expect(viewportClearOfMinimap({ ...under, x: 500 }, { x: 0, y: 0, zoom: 1 }, area)).toBeNull();
+		expect(viewportClearOfMinimap({ ...under, y: 300 }, { x: 0, y: 0, zoom: 1 }, area)).toBeNull();
+	});
+});
+
+describe('toolbarShift', () => {
+	const area = { width: 360, height: 680 };
+	const toolbar = { width: 143, height: 26 };
+	const placed = (tile: { x: number; y: number; width: number; height: number }, zoom = 0.575) => {
+		const { x, y } = toolbarShift(tile, toolbar, zoom, area);
+		const left = tile.x + (tile.width - toolbar.width) / 2 + x;
+		const top = tile.y - 8 - toolbar.height + y;
+		return { left, top, right: left + toolbar.width, bottom: top + toolbar.height };
+	};
+
+	it('keeps all of the toolbar of the first and the last step on a phone', () => {
+		expect(placed({ x: 23, y: 320, width: 39, height: 39 }).left).toBe(8);
+		expect(placed({ x: 298, y: 320, width: 39, height: 39 }).right).toBe(352);
+	});
+
+	it('leaves it centred over a step in the middle', () => {
+		expect(toolbarShift({ x: 160, y: 320, width: 39, height: 39 }, toolbar, 0.575, area)).toEqual({ x: 0, y: 0 });
+	});
+
+	it('goes under the name of a step at the top edge', () => {
+		const tile = { x: 160, y: 6, width: 39, height: 39 };
+		expect(placed(tile).top).toBeGreaterThan(tile.y + tile.height);
+		// In a canvas with no room there either, it stays.
+		expect(toolbarShift(tile, toolbar, 0.575, { width: 360, height: 60 }).y).toBe(0);
+	});
+
+	it('leaves with a step that is panned off the canvas', () => {
+		expect(placed({ x: -30, y: 320, width: 39, height: 39 }).left).toBeLessThan(0);
+		expect(toolbarShift({ x: 0, y: 0, width: 39, height: 39 }, { width: 0, height: 0 }, 1, area)).toEqual({ x: 0, y: 0 });
+	});
+});
+
+describe('fitPadding', () => {
+	it('leaves a phone room for the + of the last step', () => {
+		expect(fitPadding(false)).toBe(0.15);
+		expect(fitPadding(true)).toMatchObject({ right: '48px' });
 	});
 });

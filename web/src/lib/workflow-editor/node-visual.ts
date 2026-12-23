@@ -521,15 +521,46 @@ export function glyphClass(shape: NodeShape): string {
 
 /** The side of the `+` an unconnected output carries, which is also the least a target may be (WCAG 2.5.8). */
 const PORT_PITCH = 24;
+/** One row of a tile with many outputs: the port, its name and its `+`, clear of the rows beside it. */
+const PORT_ROW = 28;
+/** What is left of a tall tile above its first port and below its last one. */
+const PORT_INSET = 14;
+/** The most ports a side of an ordinary tile holds. With more, the tile grows. */
+const PORTS_ON_A_TILE = 3;
+/** The height each silhouette is cut to in TILE. */
+const TILE_HEIGHT: Record<NodeShape, number> = { trigger: 68, step: 68, hub: 56, attachment: 48 };
+
+/** Whether a side carries more ports than an ordinary tile has room for: then each port gets a row of its own. */
+export function portsInRows(count: number): boolean {
+	return count > PORTS_ON_A_TILE;
+}
 
 /**
- * Where a port sits along one edge of a tile: spread evenly, and two or three
- * of them a `+` apart around the middle. Spread evenly over a 68px tile those
- * are 23px and 17px apart, and the `+` of one output lay over the next one's.
+ * Where a port sits along one edge of a tile: a `+` apart around the middle,
+ * or a row apart on a tile that has rows. Spread evenly over a 68px tile, two of
+ * them are 23px apart and eight of them 8px, and names and `+` buttons lay over
+ * each other.
  */
 export function portOffset(index: number, count: number): string {
-	if (count === 2 || count === 3) return `calc(50% + ${(index - (count - 1) / 2) * PORT_PITCH}px)`;
-	return `${((index + 1) / (count + 1)) * 100}%`;
+	if (count === 1) return '50%';
+	return `calc(50% + ${(index - (count - 1) / 2) * (portsInRows(count) ? PORT_ROW : PORT_PITCH)}px)`;
+}
+
+/**
+ * How tall a tile is with this many main ports on its sides, and how far it
+ * reaches above the place its node is saved at; null where the ordinary tile
+ * does.
+ *
+ * It grows by as much above as below, so its middle stays where it was. The wire
+ * into it stays straight, and in a workflow made before, or imported, the steps
+ * above and below it give up half the room each instead of the lower one all of
+ * it.
+ */
+export function tallTile(shape: NodeShape, inputs: number, outputs: number): { height: number; above: number } | null {
+	const count = Math.max(inputs, outputs);
+	if (!portsInRows(count)) return null;
+	const height = (count - 1) * PORT_ROW + 2 * PORT_INSET;
+	return { height, above: (height - TILE_HEIGHT[shape]) / 2 };
 }
 
 /**

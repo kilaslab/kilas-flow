@@ -57,6 +57,8 @@ export type AutoLayoutOptions = {
 	marginY?: number;
 	/** Measured canvas size per node id, so a 240px hub is not laid out as 72px. */
 	sizes?: Record<string, { width: number; height: number } | undefined>;
+	/** How far a tile reaches above the position its node is saved at (node-visual.ts, tallTile). */
+	above?: Record<string, number | undefined>;
 	/**
 	 * Extra horizontal room per node id, beyond its measured width. A node with
 	 * named outputs carries its true/false or branch labels to the right of the
@@ -272,7 +274,7 @@ export function tidyDocument(document: Document, options: AutoLayoutOptions = {}
 				attachment: connection.kind !== 'main'
 			})),
 			options
-		).map((entry) => [entry.id, entry.position])
+		).map((entry) => [entry.id, { x: entry.position.x, y: entry.position.y + (options.above?.[entry.id] ?? 0) }])
 	);
 
 	const sizeOf = (id: string, index: number) => ({
