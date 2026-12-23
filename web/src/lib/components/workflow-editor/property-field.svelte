@@ -233,6 +233,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	};
 	// A code editor's surface is a contenteditable, which a <label for> cannot
 	// name; it carries the label as its own aria-label instead.
+	// Read through a derived: the prop is `node.id` of a node that is a new
+	// object after every edit, and an effect reading it directly runs again on
+	// each keystroke, which threw away the JSON being typed.
+	const ownerID = $derived(ownerKey);
 	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor ? `property-${fieldID}` : null);
 
 	/** The one group of a repeatable fixedCollection, when the property is one. */
@@ -361,7 +365,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// open for one node must not greet the next, nor outlive its expression.
 	let confirmOwner = '';
 	$effect(() => {
-		const owner = ownerKey;
+		const owner = ownerID;
 		const isExpressionNow = mapperIsExpression;
 		if (!isExpressionNow || owner !== confirmOwner) confirmingFieldInputs = false;
 		confirmOwner = owner;
@@ -409,7 +413,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 
 	$effect(() => {
 		const key = loaderKey;
-		const owner = ownerKey;
+		const owner = ownerID;
 		const loader = untrack(() => activeLoader);
 		if (!loader || !loadOptions) return;
 		const mode = untrack(() => (property.kind === 'resourceLocator' ? locator.mode : undefined));
@@ -531,7 +535,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	const jsonShown = $derived(jsonDraft ?? jsonText(value));
 	const jsonInvalid = $derived(property.kind === 'json' && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
 	$effect(() => {
-		void ownerKey;
+		void ownerID;
 		jsonDraft = null;
 	});
 
@@ -1035,7 +1039,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		</div>
 		{#if property.kind === 'boolean' && !expressionMode}
 			<!-- An on/off setting is one line: its name, and its switch. -->
-			<Switch id={`property-${fieldID}`} checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
+			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
 		{:else if expressionCapable}
 			<!-- At rest a fixed field shows no switch: every field is fixed until
 			     it is not. It comes with the pointer or the keyboard, and stays
@@ -1051,9 +1055,11 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{#if expressionMode}
 		<ExpressionText
 			id={`property-${fieldID}`}
+			label={labelTarget ? undefined : property.label}
 			listLabel={property.label}
 			value={template}
 			expression
+			combobox
 			rows={Math.max(2, typeOptions.rows ?? 2)}
 			class="rounded-md border-(--kf-selection) bg-(--kf-selection-row) px-2 font-mono text-xs"
 			describedBy={`property-${fieldID}-hint`}
