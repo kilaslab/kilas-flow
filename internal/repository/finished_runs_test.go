@@ -141,6 +141,51 @@ func TestStoreRunningLeavesOutWhatIsNotActive(t *testing.T) {
 	})
 }
 
+// The answer to a write can be lost after the write was done. Sent again, it
+// changes nothing and still says how the run ended; a run that another worker
+// ended meanwhile is not taken for it.
+func TestAnOutcomeSentAgainIsStillKnown(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-settled-twice"}
+		store := repository.NewExecutionStore(db.DB).WithOutbox(subscribeAll(tenant.ID, "https://host.example/hooks"))
+		source := queueOneNodeExecution(t, db, tenant, "wf_twice")
+		activate(t, db, source)
+		var batch []repository.FinishedRun
+		told := make([]execution.Status, 3)
+		for index := range told {
+			run := finished(fmt.Sprintf("exec_t%d", index), tenant, source, execution.StatusSucceeded)
+			at := run.Record.FinishedAt.Add(1234 * time.Nanosecond)
+			run.Record.FinishedAt, run.Record.LeaseOwner, run.Settled = &at, "api/1", &told[index]
+			started := run.Record
+			started.Status, started.FinishedAt = execution.StatusRunning, nil
+			if _, err := store.StoreRunning(ctx, []execution.Record{started}, time.Now().Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			batch = append(batch, run)
+		}
+		// Somebody cancels the second as it ends, and another worker has the third.
+		if err := db.Exec(`UPDATE executions SET status = 'cancelling' WHERE id = 'exec_t1'`).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(`UPDATE executions SET status = 'failed', lease_owner = '', finished_at = ? WHERE id = 'exec_t2'`, time.Now().UTC()).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, attempt := range []string{"the first time", "sent again"} {
+			clear(told)
+			if err := store.RecordFinished(ctx, batch); err != nil {
+				t.Fatalf("%s: RecordFinished() error = %v", attempt, err)
+			}
+			if told[0] != execution.StatusSucceeded || told[1] != execution.StatusCancelled || told[2] != "" {
+				t.Errorf("%s: the runs ended as %q, want succeeded, cancelled and not known", attempt, told)
+			}
+			if usage, rows := usageOfTenant(t, db, tenant), outboxRows(t, db, tenant.ID); usage.Executions != 2 || len(rows) != 1 {
+				t.Errorf("%s: %d runs counted and %d announced, want 2 and the one that succeeded", attempt, usage.Executions, len(rows))
+			}
+		}
+	})
+}
+
 // A run whose sender was told that it was not taken leaves nothing, unless
 // another worker has it by now or it was never there.
 func TestRecordFinishedTakesBackAWithdrawnRun(t *testing.T) {
