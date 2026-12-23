@@ -1,0 +1,22 @@
+{
+ "phone-dark-en/20-invite": {
+  "axe": [],
+  "audit": {
+   "small": [
+    "input[Select all workflows on this page] 14x14",
+    "input[Select Daily stock report] 14x14",
+    "button[Active: Daily stock report] 32x18"
+   ]
+  },
+  "lang": "en",
+  "title": "Workflows · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-dark-en/21-setup-upgraded": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Create the owner account · KilasFlow",
+  "focus": "BODY"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "phone-light-id/20-invite": {
+  "axe": [],
+  "audit": {
+   "small": [
+    "input[Pilih semua otomasi di halaman ini] 14x14",
+    "input[Pilih Daily stock report] 14x14",
+    "button[Aktif: Daily stock report] 32x18"
+   ]
+  },
+  "lang": "id",
+  "title": "Otomasi · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-light-id/21-setup-upgraded": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "BODY"
+ }
+}

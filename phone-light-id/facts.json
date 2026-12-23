@@ -1,0 +1,98 @@
+{
+ "phone-light-id/1-setup": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-light-id/tabs": [
+  "input[Nama (opsional)] outline @41,276",
+  "input[Email] outline @41,348",
+  "input[Kata sandi] outline @41,420",
+  "input[Kode setup] outline @41,520",
+  "button[Buat akun] outline @41,656",
+  "BODY",
+  "input[Nama (opsional)] outline @41,276"
+ ],
+ "phone-light-id/2-setup-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "setup-email"
+ },
+ "phone-light-id/3-setup-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "setup-email"
+ },
+ "phone-light-id/4-setup-wrong-code": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "setup-code"
+ },
+ "phone-light-id/5-in": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Otomasi · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-light-id/6-settings": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Pengaturan · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-light-id/7-login": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-email"
+ },
+ "phone-light-id/login-url": "http://127.0.0.1:24683/login?next=%2Fexecutions",
+ "phone-light-id/8-login-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-email"
+ },
+ "phone-light-id/9-login-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-password"
+ },
+ "phone-light-id/after-login": "http://127.0.0.1:24683/executions",
+ "phone-light-id/created": 201,
+ "phone-light-id/editor-signed-out": "http://127.0.0.1:24683/app/workflows/wf_01a2a221-0586-79d5-9976-6cc45ffee3a3",
+ "phone-light-id/10-editor-signed-out": {
+  "axe": [],
+  "audit": {
+   "small": [
+    "button[Ubah nama otomasi: Daily stock report] 128x16",
+    "button[Otomasi aktif] 24x14"
+   ]
+  },
+  "lang": "id",
+  "title": "Daily stock report · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-light-id/errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

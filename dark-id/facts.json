@@ -1,0 +1,88 @@
+{
+ "dark-id/1-setup": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "BODY"
+ },
+ "dark-id/tabs": [
+  "input[Nama (opsional)] outline @537,386",
+  "input[Email] outline @537,458",
+  "input[Kata sandi] outline @537,530",
+  "button[Buat akun] outline @537,602",
+  "BODY",
+  "input[Nama (opsional)] outline @537,386",
+  "input[Email] outline @537,458"
+ ],
+ "dark-id/2-setup-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "setup-email"
+ },
+ "dark-id/3-setup-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Buat akun pemilik · KilasFlow",
+  "focus": "setup-email"
+ },
+ "dark-id/5-in": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Otomasi · KilasFlow",
+  "focus": "BODY"
+ },
+ "dark-id/6-settings": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Pengaturan · KilasFlow",
+  "focus": "BODY"
+ },
+ "dark-id/7-login": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-email"
+ },
+ "dark-id/login-url": "http://127.0.0.1:26564/login?next=%2Fexecutions",
+ "dark-id/8-login-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-email"
+ },
+ "dark-id/9-login-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "id",
+  "title": "Masuk · KilasFlow",
+  "focus": "login-password"
+ },
+ "dark-id/after-login": "http://127.0.0.1:26564/executions",
+ "dark-id/created": 201,
+ "dark-id/editor-signed-out": "http://127.0.0.1:26564/app/workflows/wf_01a2a21f-6ce9-77aa-99bc-626b919af6d5",
+ "dark-id/10-editor-signed-out": {
+  "axe": [],
+  "audit": {
+   "small": [
+    "button[Ubah nama otomasi: Daily stock report] 276x16",
+    "button[Otomasi aktif] 24x14"
+   ]
+  },
+  "lang": "id",
+  "title": "Daily stock report · KilasFlow",
+  "focus": "BODY"
+ },
+ "dark-id/errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

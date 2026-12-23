@@ -1,0 +1,100 @@
+{
+ "phone-dark-en/1-setup": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Create the owner account · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-dark-en/tabs": [
+  "input[Name (optional)] outline @41,225",
+  "input[Email] outline @41,297",
+  "input[Password] outline @41,369",
+  "input[Setup code] outline @41,469",
+  "button[Create account] outline @41,605",
+  "BODY",
+  "input[Name (optional)] outline @41,225"
+ ],
+ "phone-dark-en/2-setup-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Create the owner account · KilasFlow",
+  "focus": "setup-email"
+ },
+ "phone-dark-en/3-setup-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Create the owner account · KilasFlow",
+  "focus": "setup-email"
+ },
+ "phone-dark-en/4-setup-wrong-code": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Create the owner account · KilasFlow",
+  "focus": "setup-code"
+ },
+ "phone-dark-en/5-in": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Workflows · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-dark-en/6-settings": {
+  "axe": [
+   "serious target-size: li:nth-child(1) > .text-\\(--kf-accent-text\\).underline.underline-offset-2: Target has insufficient size (80px by 16px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20.8px inste || li:nth-child(3) > .text-\\(--kf-accent-text\\).underline.underline-offset-2: Target has insufficient size (60px by 16px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20.8px inste"
+  ],
+  "audit": {},
+  "lang": "en",
+  "title": "Settings · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-dark-en/7-login": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Sign in · KilasFlow",
+  "focus": "login-email"
+ },
+ "phone-dark-en/login-url": "http://127.0.0.1:28333/login?next=%2Fexecutions",
+ "phone-dark-en/8-login-empty": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Sign in · KilasFlow",
+  "focus": "login-email"
+ },
+ "phone-dark-en/9-login-wrong": {
+  "axe": [],
+  "audit": {},
+  "lang": "en",
+  "title": "Sign in · KilasFlow",
+  "focus": "login-password"
+ },
+ "phone-dark-en/after-login": "http://127.0.0.1:28333/executions",
+ "phone-dark-en/created": 201,
+ "phone-dark-en/editor-signed-out": "http://127.0.0.1:28333/app/workflows/wf_01a2a220-7d97-700e-ab47-dfe5fb82e2ad",
+ "phone-dark-en/10-editor-signed-out": {
+  "axe": [],
+  "audit": {
+   "small": [
+    "button[Rename workflow: Daily stock report] 128x16",
+    "button[Workflow active] 24x14"
+   ]
+  },
+  "lang": "en",
+  "title": "Daily stock report · KilasFlow",
+  "focus": "BODY"
+ },
+ "phone-dark-en/errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

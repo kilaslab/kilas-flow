@@ -1,0 +1,734 @@
+
+Running 19 tests using 2 workers, shard 2 of 3
+
+[1/19] [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[2/19] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[3/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone (retry #1)
+[4/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it (retry #1)
+[5/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone (retry #2)
+[6/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it (retry #2)
+  1) [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Choose a trigger' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Choose a trigger' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Choose a trigger' })
+
+
+      69 | 	// The first step is a trigger, as it is with the mouse.
+      70 | 	await page.keyboard.press('Tab');
+    > 71 | 	await expect(page.getByRole('heading', { name: 'Choose a trigger' })).toBeVisible();
+         | 	                                                                      ^
+      72 | 	await page.keyboard.press('Escape');
+      73 | 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
+      74 | 	await page.keyboard.press('Tab');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:71:72
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/attachments/kilasflow-server-log-ab0b1f8c156f290fb59bcc4bf6ba41352208eb4c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Choose a trigger' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Choose a trigger' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Choose a trigger' })
+
+
+      69 | 	// The first step is a trigger, as it is with the mouse.
+      70 | 	await page.keyboard.press('Tab');
+    > 71 | 	await expect(page.getByRole('heading', { name: 'Choose a trigger' })).toBeVisible();
+         | 	                                                                      ^
+      72 | 	await page.keyboard.press('Escape');
+      73 | 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
+      74 | 	await page.keyboard.press('Tab');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:71:72
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/attachments/kilasflow-server-log-d45aac6e4a7ba206101c9515e8a0cd81197f710a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Choose a trigger' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Choose a trigger' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Choose a trigger' })
+
+
+      69 | 	// The first step is a trigger, as it is with the mouse.
+      70 | 	await page.keyboard.press('Tab');
+    > 71 | 	await expect(page.getByRole('heading', { name: 'Choose a trigger' })).toBeVisible();
+         | 	                                                                      ^
+      72 | 	await page.keyboard.press('Escape');
+      73 | 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
+      74 | 	await page.keyboard.press('Tab');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:71:72
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/attachments/kilasflow-server-log-934b5ba2047f463c88d1b7a23c450560fb3a8139.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-small--98f14-ved-with-the-keyboard-alone-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[7/19] [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+  2) [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByTestId('sample-input-dialog').getByLabel('Full name')
+    Expected: "Budi"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sample-input-dialog').getByLabel('Full name') with timeout 15000ms
+      - waiting for getByTestId('sample-input-dialog').getByLabel('Full name')
+
+
+      156 | 	await expect(page.getByTestId('editor-active-switch')).toBeChecked();
+      157 | 	await page.getByTestId('canvas-execute').click();
+    > 158 | 	await expect(name).toHaveValue('Budi');
+          | 	                   ^
+      159 | 	await expect(dialog.getByRole('link', { name: /Open the form/ })).toHaveAttribute('href', /\/webhook\//);
+      160 | });
+      161 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:158:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/attachments/kilasflow-server-log-a2147dd83b376857ed04e7d8ff2b244508c2bbec.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByTestId('sample-input-dialog').getByLabel('Full name')
+    Expected: "Budi"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sample-input-dialog').getByLabel('Full name') with timeout 15000ms
+      - waiting for getByTestId('sample-input-dialog').getByLabel('Full name')
+
+
+      156 | 	await expect(page.getByTestId('editor-active-switch')).toBeChecked();
+      157 | 	await page.getByTestId('canvas-execute').click();
+    > 158 | 	await expect(name).toHaveValue('Budi');
+          | 	                   ^
+      159 | 	await expect(dialog.getByRole('link', { name: /Open the form/ })).toHaveAttribute('href', /\/webhook\//);
+      160 | });
+      161 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:158:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/attachments/kilasflow-server-log-e92a5399014172e438896d1eae982d0650f02c2d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByTestId('sample-input-dialog').getByLabel('Full name')
+    Expected: "Budi"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sample-input-dialog').getByLabel('Full name') with timeout 15000ms
+      - waiting for getByTestId('sample-input-dialog').getByLabel('Full name')
+
+
+      156 | 	await expect(page.getByTestId('editor-active-switch')).toBeChecked();
+      157 | 	await page.getByTestId('canvas-execute').click();
+    > 158 | 	await expect(name).toHaveValue('Budi');
+          | 	                   ^
+      159 | 	await expect(dialog.getByRole('link', { name: /Open the form/ })).toHaveAttribute('href', /\/webhook\//);
+      160 | });
+      161 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:158:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/attachments/kilasflow-server-log-d4c49a597c80d2dc2e21fff6dcf0b989ceb9b389.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-form-i-5bcc9-s-JSON-for-whoever-wants-it-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[8/19] [chromium] › tests/editor-first-hour.spec.ts:181:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[9/19] [chromium] › tests/editor-first-hour.spec.ts:205:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[10/19] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[11/19] [chromium] › tests/first-workflow.spec.ts:45:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[12/19] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[13/19] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[14/19] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
+[15/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus (retry #1)
+[16/19] (retries) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus (retry #2)
+  3) [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/attachments/kilasflow-server-log-cba0662fe937dbbea70cc94fa5b9ce06755cd003.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/attachments/kilasflow-server-log-dbedb550da6909df6d38bb330fdc409726ed3466.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  locator('[data-run-step="wait"]')
+    Expected: "true"
+    Received: ""
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveAttribute" locator('[data-run-step="wait"]') with timeout 15000ms
+      - waiting for locator('[data-run-step="wait"]')
+        34 × locator resolved to <button type="button" title="Execute step" data-run-step="wait" aria-label="Execute step Pause" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40">…</button>
+           - unexpected value "null"
+
+
+      168 | 	const runStep = page.locator('[data-run-step="wait"]');
+      169 | 	await runStep.click();
+    > 170 | 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
+          | 	                      ^
+      171 | 	await expect(runStep).toBeFocused();
+      172 | 	await expect(page.getByTestId('canvas-notes')).toContainText('Run succeeded');
+      173 | 	await expect(runStep).toBeFocused();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-first-hour.spec.ts:170:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/attachments/kilasflow-server-log-a801898eec2a99850f4be655aeb2e8d35a5fb7cb.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-first-hour-a-run-op-1920f-its-toolbar-keeps-the-focus-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[17/19] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
+[18/19] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
+[19/19] (retries) [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page (retry #1)
+[20/19] (retries) [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page (retry #2)
+  4) [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /\/executions\//
+    Received string:  "http://127.0.0.1:21422/app/workflows/wf_01a2a222-c3df-7239-8624-918e9911b2b0"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 15000ms
+        33 × locator resolved to <html lang="en" class="h-full">…</html>
+           - unexpected value "http://127.0.0.1:21422/app/workflows/wf_01a2a222-c3df-7239-8624-918e9911b2b0"
+
+
+      127 |
+      128 | 	await page.getByRole('link', { name: 'View execution' }).click();
+    > 129 | 	await expect(page).toHaveURL(/\/executions\//);
+          | 	                   ^
+      130 | 	await expect(warnings).toContainText('phone');
+      131 | });
+      132 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:129:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/attachments/kilasflow-server-log-0459e5495a924f0aa58ec09d171f037f73087a29.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/error-context.md
+
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /\/executions\//
+    Received string:  "http://127.0.0.1:28113/app/workflows/wf_01a2a223-07fc-7550-8005-35ed00abbd04"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 15000ms
+        33 × locator resolved to <html lang="en" class="h-full">…</html>
+           - unexpected value "http://127.0.0.1:28113/app/workflows/wf_01a2a223-07fc-7550-8005-35ed00abbd04"
+
+
+      127 |
+      128 | 	await page.getByRole('link', { name: 'View execution' }).click();
+    > 129 | 	await expect(page).toHaveURL(/\/executions\//);
+          | 	                   ^
+      130 | 	await expect(warnings).toContainText('phone');
+      131 | });
+      132 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:129:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/attachments/kilasflow-server-log-157cd99347353d78d95a55264499347d2c45ac78.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/error-context.md
+
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /\/executions\//
+    Received string:  "http://127.0.0.1:28919/app/workflows/wf_01a2a223-4c7d-7739-862d-b0b4de3d9b3e"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 15000ms
+        33 × locator resolved to <html lang="en" class="h-full">…</html>
+           - unexpected value "http://127.0.0.1:28919/app/workflows/wf_01a2a223-4c7d-7739-862d-b0b4de3d9b3e"
+
+
+      127 |
+      128 | 	await page.getByRole('link', { name: 'View execution' }).click();
+    > 129 | 	await expect(page).toHaveURL(/\/executions\//);
+          | 	                   ^
+      130 | 	await expect(warnings).toContainText('phone');
+      131 | });
+      132 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:129:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/attachments/kilasflow-server-log-cf03798c08545c47426f4e2c7cb2e58894db3de4.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #5: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/error-context.md
+
+    attachment #7: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-a-run-that-di-c45f8--editor-and-on-its-own-page-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[21/19] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[22/19] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[23/19] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[24/19] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[25/19] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[26/19] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[27/19] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[28/19] (retries) [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step (retry #1)
+[29/19] (retries) [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step (retry #2)
+  5) [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByTestId('tidy-up-toolbar')
+
+
+      61 |
+      62 | 	// An edit alone changes nothing that is live, and is announced as unsaved.
+    > 63 | 	await page.getByTestId('tidy-up-toolbar').click();
+         | 	                                          ^
+      64 | 	await expect(header).toContainText('Unsaved changes');
+      65 | 	await expect(note).toHaveCount(0);
+      66 | 	await page.getByTestId('toolbar-save').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:63:44
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/attachments/kilasflow-server-log-52928589472720449bdcdc0e411dccb8e91f8775.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByTestId('tidy-up-toolbar')
+
+
+      61 |
+      62 | 	// An edit alone changes nothing that is live, and is announced as unsaved.
+    > 63 | 	await page.getByTestId('tidy-up-toolbar').click();
+         | 	                                          ^
+      64 | 	await expect(header).toContainText('Unsaved changes');
+      65 | 	await expect(note).toHaveCount(0);
+      66 | 	await page.getByTestId('toolbar-save').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:63:44
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/attachments/kilasflow-server-log-10aca0338d3ca861adee3ba59c49e7ae90b85a6c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByTestId('tidy-up-toolbar')
+
+
+      61 |
+      62 | 	// An edit alone changes nothing that is live, and is announced as unsaved.
+    > 63 | 	await page.getByTestId('tidy-up-toolbar').click();
+         | 	                                          ^
+      64 | 	await expect(header).toContainText('Unsaved changes');
+      65 | 	await expect(note).toHaveCount(0);
+      66 | 	await page.getByTestId('toolbar-save').click();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/live-version.spec.ts:63:44
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/attachments/kilasflow-server-log-5e4ba85d6a3eceead8146c1345de29bb798c28e3.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/live-version-the-editor-sa-a94c2--puts-them-live-in-one-step-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  5 failed
+    [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone 
+    [chromium] › tests/editor-first-hour.spec.ts:117:1 › a form is tried by answering its questions, and as JSON for whoever wants it 
+    [chromium] › tests/editor-first-hour.spec.ts:162:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus 
+    [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step 
+    [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page 
+  14 passed (7.4m)

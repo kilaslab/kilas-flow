@@ -1,0 +1,22 @@
+
+Running 18 tests using 2 workers, shard 3 of 3
+
+[1/18] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[2/18] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[3/18] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[4/18] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[5/18] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[6/18] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[7/18] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[8/18] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[9/18] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[10/18] [chromium] › tests/owner-setup.spec.ts:42:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
+[11/18] [chromium] › tests/owner-setup.spec.ts:76:1 › a server that was used without a sign-in keeps working and invites its owner
+[12/18] [chromium] › tests/owner-setup.spec.ts:122:1 › a server with sign-in switched off invites nobody
+[13/18] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[14/18] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[15/18] [chromium] › tests/panel-fields.spec.ts:113:1 › the panel says that there are unsaved changes, and saves them
+[16/18] [chromium] › tests/panel-fields.spec.ts:131:1 › a condition fits the panel, and a new row is ready to type in
+[17/18] [chromium] › tests/panel-fields.spec.ts:172:1 › HTTP Request asks once how it signs in
+[18/18] [chromium] › tests/panel-fields.spec.ts:203:1 › an operation follows its resource
+  18 passed (31.6s)
