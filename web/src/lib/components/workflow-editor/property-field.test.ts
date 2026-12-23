@@ -585,7 +585,7 @@ describe('a boolean property', () => {
 
 	it('is one line: its name with the switch beside it, and no word for the state', () => {
 		const markup = html(FLAG, true);
-		const row = markup.slice(markup.indexOf('<div class="flex items-baseline'), markup.indexOf('</button>'));
+		const row = markup.slice(markup.indexOf('<div class="flex justify-between'), markup.indexOf('</button>'));
 		expect(row).toContain('Send headers');
 		expect(row).toContain('role="switch"');
 		expect(markup.replace(/<[^>]*>/g, ' ').trim()).toBe('Send headers');
