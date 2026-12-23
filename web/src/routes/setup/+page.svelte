@@ -71,6 +71,7 @@
 		event.preventDefault();
 		errors.reset();
 		if (!email.trim()) errors.set('email', m.setup_email_required());
+		else if (!/^[^@\s]+@[^@\s]+$/.test(email.trim())) errors.set('email', m.setup_email_invalid());
 		if ([...password].length < MIN_PASSWORD) errors.set('password', m.setup_password_short());
 		if (setup?.codeRequired && !code.trim()) errors.set('code', m.setup_code_required());
 		if (errors.blocked) {
@@ -141,6 +142,7 @@
 					<Input
 						id="setup-name"
 						autocomplete="name"
+						autofocus
 						maxlength={255}
 						bind:value={name}
 						placeholder={m.setup_name_placeholder()}
@@ -173,11 +175,11 @@
 						autocomplete="new-password"
 						bind:value={password}
 						aria-invalid={errors.of('password') ? 'true' : undefined}
-						aria-describedby={describedBy(errors.of('password') && 'setup-password-error', 'setup-password-hint')}
+						aria-describedby={describedBy(errors.of('password') ? 'setup-password-error' : 'setup-password-hint')}
 						oninput={() => errors.clear('password')}
 					/>
 					<FieldError id="setup-password-error" text={errors.of('password')} />
-					<p id="setup-password-hint" class="text-xs leading-5 text-muted-foreground">{m.setup_password_hint()}</p>
+					{#if !errors.of('password')}<p id="setup-password-hint" class="text-xs leading-5 text-muted-foreground">{m.setup_password_hint()}</p>{/if}
 				</div>
 				{#if setup.codeRequired}
 					<div class="grid gap-2">

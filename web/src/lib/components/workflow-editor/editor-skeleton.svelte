@@ -7,7 +7,7 @@
 	 * The workflow editor before its workflow and node catalogue arrive.
 	 *
 	 * It is the editor's own frame with the controls left out: the 40 px
-	 * toolbar row (`h-10`, the same border, surface and padding as
+	 * toolbar row (`h-10`, two rows of tools on a phone, the same border, surface and padding as
 	 * workflow-editor.svelte's header) and the canvas filling the rest, with
 	 * the Execute button's pill where the canvas floats it. Nothing is
 	 * selected when the editor opens, so there is no inspector column to hold
@@ -21,7 +21,7 @@
 
 <div data-testid="editor-skeleton" aria-busy="true" class="relative flex h-full min-h-0 flex-1 flex-col bg-background">
 	<p role="status" class="sr-only">{m.workflows_editor_loading()}</p>
-	<div aria-hidden="true" class="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b border-border bg-card px-2">
+	<div aria-hidden="true" class="flex h-10 shrink-0 items-center gap-1 overflow-hidden border-b border-border bg-card px-2 max-sm:h-19">
 		<!-- The breadcrumb: back link, title, divider. -->
 		<span class="kf-skeleton size-6 shrink-0 rounded-md"></span>
 		<span class="kf-skeleton ml-1 h-4 w-32 shrink-0 rounded-sm"></span>

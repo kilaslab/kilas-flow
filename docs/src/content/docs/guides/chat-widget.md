@@ -56,7 +56,9 @@ in the trigger's properties becomes one widget option:
 | Options › **Allow file uploads**, **Allowed file types** | `allowFileUploads`, `allowedFilesMimeTypes` | An attach button and the types it offers, shown only on a server with binary storage, where files can be kept. |
 | Options › **Custom CSS** | `customCss` | Styles added to the page. |
 
-The page's theme follows the visitor's system (`theme: 'auto'`). Settings that
+The page's theme follows the visitor's system (`theme: 'auto'`), and its own
+words their browser's language: English or Indonesian. What you wrote in the
+options above stays as you wrote it. Settings that
 cannot be read, or a page without a usable webhook URL, show a visible "This
 chat is unavailable" notice rather than an empty page.
 
@@ -144,7 +146,7 @@ assign that same object again: that always remounts.
 | --- | --- | --- | --- |
 | `webhookUrl` | `webhook-url` | required | The trigger's URL, absolute or root-relative. |
 | `mode` | `mode` | `window` | `window` or `fullscreen`. |
-| `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | `title`, `subtitle`, `placeholder` | English | Every other visible or announced string is in `i18n` too. |
+| `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | `title`, `subtitle`, `placeholder` | English | Every other visible or announced string is in `i18n` too. Pass `indonesianI18n` for Indonesian. |
 | `showWelcomeScreen` | `show-welcome-screen` | off | A start screen with a button before the conversation. |
 | `loadPreviousSession` | `load-previous-session` | off | Show a returning visitor's earlier messages: turn it on when the trigger's **Show earlier messages** is not **Off**. |
 | `streaming` | `streaming` | off | Show the reply as the workflow streams it: turn it on when the trigger's **Response mode** is **Streaming** or **Using Respond to Chat nodes**. |

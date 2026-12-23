@@ -640,7 +640,11 @@ func (run youTubeRun) video(item workflow.Item) ([]map[string]any, error) {
 		youTubeContentOwner(options, query)
 		return run.done("videos.delete", http.MethodDelete, "/videos", query)
 	default: // rate
-		rating := strings.TrimSpace(textValue(run.ir.Parameters["rating"], ""))
+		rating := youTubeDefaultRating
+		if stored, present := run.ir.Parameters["rating"]; present {
+			// An expression that found nothing is not a like.
+			rating = strings.TrimSpace(textValue(stored, ""))
+		}
 		switch rating {
 		case "like", "dislike", "none":
 		case "":

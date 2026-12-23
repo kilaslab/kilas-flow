@@ -100,8 +100,7 @@ func rssFeedReadTriggerNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "feedUrl", Label: "Feed URL", Kind: node.PropertyString, Required: true,
-				Default:     "https://blog.n8n.io/rss/",
-				Description: "The feed to poll. Supports expressions.",
+				Description: "The feed to watch, such as https://example.com/feed.xml.",
 			},
 			pollTimesProperty(),
 		},

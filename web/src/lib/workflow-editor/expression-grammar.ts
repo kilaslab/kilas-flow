@@ -144,6 +144,26 @@ export function unterminatedExpression(text: string): boolean {
 	}
 }
 
+/**
+ * Whether an extra `}}` stands outside every expression of a template that has
+ * one: `{{ $json.tier }} }}` runs, and compares with "gold }}". Braces that
+ * close a JSON text around the expressions are its own.
+ */
+export function strayClosingBraces(text: string): boolean {
+	let outside = '';
+	let from = 0;
+	for (;;) {
+		const open = text.indexOf('{{', from);
+		if (open < 0) break;
+		const close = closingBraces(text, open + 2);
+		if (close < 0) return false;
+		outside += `${text.slice(from, open)} `;
+		from = close + 2;
+	}
+	outside += text.slice(from);
+	return from > 0 && outside.includes('}}') && outside.split('}').length > outside.split('{').length + 1;
+}
+
 /** The text of each `{{ }}` part, ended where the evaluator ends it. */
 export function expressionBodies(text: string): string[] {
 	const bodies: string[] = [];

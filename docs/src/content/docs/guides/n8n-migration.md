@@ -2274,7 +2274,9 @@ the tenant's least recently written conversations are forgotten first.
 Postgres Chat Memory and Redis Chat Memory import with their parameters as
 they are, and the conversations do move, because both sides read and write the
 same LangChain history. Postgres Chat Memory uses the `postgres` credential and
-the table n8n uses, `n8n_chat_histories` unless the node names another: `id`
+the table n8n uses, `n8n_chat_histories` unless the node names another (a node
+you add in the editor names `kilasflow_chat_histories`; give it n8n's table to
+go on with conversations n8n kept): `id`
 serial, `session_id` varchar(255), `message` jsonb, one row per message, created
 the first time the node is used if it does not exist. Redis Chat Memory uses the
 `redis` credential and keeps a list under the session id itself, newest message

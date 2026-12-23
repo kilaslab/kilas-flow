@@ -530,7 +530,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "qdrantApi", DisplayName: "Qdrant",
-			Description: "A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Description: "A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key.",
 			Properties: []property.PropertyDefinition{
 				{
 					// Optional: a local Qdrant runs without a key, and Qdrant
@@ -557,7 +557,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "githubApi", DisplayName: "GitHub",
-			Description: "A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.",
+			Description: "A GitHub personal access token, for the GitHub node and for an HTTP Request that signs in as GitHub.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "server", Label: "GitHub server", Kind: property.KindString, Default: "https://api.github.com",
@@ -565,7 +565,7 @@ func RegisterAll(registry *Registry) error {
 				},
 				{
 					Key: "user", Label: "User", Kind: property.KindString,
-					Description: "Your GitHub username. Kept for n8n compatibility; the token alone signs requests.",
+					Description: "Your GitHub username. Optional: the token alone signs requests.",
 				},
 				{
 					Key: "accessToken", Label: "Access token", Kind: property.KindString, Required: true,
@@ -772,7 +772,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "serpApi", DisplayName: "SerpAPI",
-			Description: "A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.",
+			Description: "A SerpAPI key, for the SerpAPI tool's Google searches.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "apiKey", Label: "API key", Kind: property.KindString, Required: true,
@@ -868,7 +868,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "smtp", DisplayName: "SMTP",
-			Description: "Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
+			Description: "Sends email through an SMTP server.",
 			Properties: []property.PropertyDefinition{
 				{Key: "user", Label: "User", Kind: property.KindString},
 				{
@@ -898,7 +898,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "imap", DisplayName: "IMAP",
-			Description: "Reads a mailbox over IMAP. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
+			Description: "Reads a mailbox over IMAP.",
 			Properties: []property.PropertyDefinition{
 				{Key: "user", Label: "User", Kind: property.KindString, Required: true},
 				{
@@ -922,7 +922,7 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "redis", DisplayName: "Redis",
-			Description: "Connects to a Redis server you own. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.",
+			Description: "Connects to a Redis server you own.",
 			Properties: []property.PropertyDefinition{
 				{
 					Key: "password", Label: "Password", Kind: property.KindString,
@@ -1242,9 +1242,9 @@ func RegisterAll(registry *Registry) error {
 		},
 		{
 			ID: "sqlite", DisplayName: "SQLite file",
-			Description: "Opens a SQLite file in this tenant's own directory on the server. The file is created on first use if it does not exist.",
+			Description: "Opens a SQLite file in this workspace's own directory on the server. The file is created on first use if it does not exist.",
 			Properties: []property.PropertyDefinition{
-				{Key: "path", Label: "File path", Kind: property.KindString, Required: true, Description: "Path relative to this tenant's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused."},
+				{Key: "path", Label: "File path", Kind: property.KindString, Required: true, Description: "Path inside this workspace's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused."},
 			},
 			NeverSentOverHTTP: true,
 		},

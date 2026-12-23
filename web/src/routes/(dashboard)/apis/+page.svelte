@@ -20,7 +20,7 @@
 	import EndpointKeys from '#lib/endpoints/endpoint-keys.svelte';
 	import { errorShare, formatDuration, mergeRoutes, routeKey, statusFamily, type RouteRow } from '#lib/endpoints/monitor.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { exactly, when } from '#lib/dashboard/when.js';
 
 	/**
 	 * The API page: each route the workspace's endpoints serve, how often it
@@ -108,6 +108,14 @@
 		}
 	}
 
+	// A filter leaves fewer requests, and what is under them would jump up to
+	// where the pointer is. The list keeps the height it has reached instead.
+	let requestsHeight = $state(0);
+	let requestsFloor = $state(0);
+	$effect(() => {
+		if (requestsHeight > requestsFloor) requestsFloor = requestsHeight;
+	});
+
 	$effect(() => {
 		// Read the filters so the effect runs again when one changes.
 		void outcome;
@@ -165,11 +173,11 @@
 			{#snippet emptyAction()}
 				<Button class="mt-3" href="/app/workflows">{m.endpoints_empty_action()}</Button>
 			{/snippet}
-			<div class="grid gap-6">
+			<div class="grid grid-cols-[minmax(0,1fr)] gap-6">
 				<section aria-labelledby="api-routes">
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<h2 id="api-routes" class="text-sm font-semibold">{m.endpoints_routes_heading()}</h2>
-						<div role="group" aria-label={m.endpoints_window_label()} class="flex gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-window">
+						<div role="group" aria-label={m.endpoints_window_label()} class="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-window">
 							{#each WINDOWS as option (option.value)}
 								<button type="button" class={segment} aria-pressed={period === option.value} onclick={() => (period = option.value)}>
 									{option.label()}
@@ -219,7 +227,7 @@
 												<span class="block text-(length:--kf-text-2xs) text-muted-foreground">{m.endpoints_errors_detail({ client: row.stats.clientErrors, server: row.stats.serverErrors })}</span>
 											</Table.Cell>
 											<Table.Cell class="text-right whitespace-nowrap tabular-nums">{formatDuration(row.stats.p50Ms)} / {formatDuration(row.stats.p95Ms)}</Table.Cell>
-											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground tabular-nums">{formatTimestamp(row.stats.lastAt)}</Table.Cell>
+											<Table.Cell class="whitespace-nowrap text-xs text-muted-foreground tabular-nums" title={exactly(row.stats.lastAt)}>{when(row.stats.lastAt)}</Table.Cell>
 										{:else}
 											<Table.Cell colspan={4} class="text-xs text-muted-foreground">{m.endpoints_not_called()}</Table.Cell>
 										{/if}
@@ -234,14 +242,17 @@
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div class="min-w-0">
 							<h2 id="api-requests" class="text-sm font-semibold">{m.endpoints_requests_heading()}</h2>
-							{#if route}
+							{#if !route}
+								<!-- The line is always there, so picking a route moves nothing. -->
+								<p class="text-xs text-muted-foreground">{m.endpoints_requests_showing_all()}</p>
+							{:else}
 								<p class="text-xs text-muted-foreground">
 									{m.endpoints_requests_for({ route: `${route.method} ${route.pattern}` })} ·
 									<button type="button" class="text-(--kf-accent-text) underline underline-offset-2" onclick={() => (route = null)}>{m.endpoints_requests_all_routes()}</button>
 								</p>
 							{/if}
 						</div>
-						<div role="group" aria-label={m.endpoints_outcome_label()} class="flex gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-outcome">
+						<div role="group" aria-label={m.endpoints_outcome_label()} class="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1" data-testid="api-outcome">
 							{#each OUTCOMES as option (option.value)}
 								<button type="button" class={segment} aria-pressed={outcome === option.value} onclick={() => (outcome = option.value)}>
 									{option.label()}
@@ -249,6 +260,7 @@
 							{/each}
 						</div>
 					</div>
+					<div bind:clientHeight={requestsHeight} style:min-height={requestsFloor ? `${requestsFloor}px` : undefined}>
 					{#if requestsFailed}
 						<p class="mt-2 text-xs text-destructive" role="alert">
 							{m.endpoints_error()}
@@ -257,12 +269,17 @@
 					{:else if requests.length === 0 && !loadingRequests}
 						<p class="mt-2 text-xs text-muted-foreground">{m.endpoints_requests_none()}</p>
 					{/if}
+					{#if requests.length === 0 && loadingRequests}
+						<!-- Holds the place of the first requests, so what is under them stays put. -->
+						<div class="mt-2 h-(--kf-row-h-2line) kf-skeleton rounded-lg" aria-hidden="true"></div>
+					{/if}
 					{#if requests.length > 0}
-						<ul class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" data-testid="api-requests">
+						<ul aria-busy={loadingRequests} class="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border" data-testid="api-requests">
 							{#each requests as request (request.id)}
 								<li class="flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
 									<StatusBadge status={statusFamily(request.status)} label={String(request.status)} />
-									<span class="min-w-0 flex-1 truncate font-mono" title={`${request.method} ${request.pattern}`}>
+									<!-- On a phone the path has the first line to itself. -->
+									<span class="order-first min-w-0 basis-full truncate font-mono sm:order-none sm:flex-1" title={`${request.method} ${request.pattern}`}>
 										<span class="font-semibold">{request.method}</span>
 										{request.pattern}
 									</span>
@@ -270,7 +287,7 @@
 									{#if request.keyPrefix}
 										<span class="font-mono text-muted-foreground">{m.endpoints_request_key({ prefix: request.keyPrefix })}</span>
 									{/if}
-									<span class="text-muted-foreground">{formatTimestamp(request.at)}</span>
+									<span class="tabular-nums text-muted-foreground" title={exactly(request.at)}>{when(request.at)}</span>
 									{#if request.executionId}
 										<a class="text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${request.executionId}`}>{m.endpoints_request_run()}</a>
 									{:else}
@@ -285,6 +302,7 @@
 							{loadingRequests ? m.endpoints_loading_more() : m.endpoints_load_more()}
 						</Button>
 					{/if}
+					</div>
 				</section>
 			</div>
 		</ListStates>

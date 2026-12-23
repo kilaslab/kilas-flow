@@ -287,7 +287,7 @@ describe('the Indonesian catalog', () => {
 			'Revisi 4 akan disimpan sebagai revisi baru di atas riwayat. Tidak ada yang dihapus — setiap revisi, termasuk yang ada di kanvas sekarang, tetap ada di daftar.'
 		);
 		expect(publishConfirmation(summary({ revision: 4, label: 'Rilis stabil' }))).toContain('Rilis stabil akan menjadi versi yang dijalankan trafik produksi.');
-		expect(versionActionFailure(new ApiError(502, 'token ditolak'))).toContain('tidak diterbitkan — token ditolak');
+		expect(versionActionFailure(new ApiError(502, 'token ditolak'))).toContain('tidak diterbitkan: token ditolak');
 		expect(publishEventSentence({ action: 'published' }, 'Revisi 4')).toBe('Revisi 4 mulai melayani trafik');
 		expect(publishEventActionLabel({ action: 'unpublished' })).toBe('penerbitan dibatalkan');
 	});

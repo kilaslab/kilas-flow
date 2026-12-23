@@ -420,7 +420,7 @@
       "operations": [
         "sendAndWait"
       ],
-      "description": "The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text.",
+      "description": "The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text.",
       "required": true,
       "typeOptions": {
         "rows": 4
@@ -452,14 +452,56 @@
     {
       "key": "approvalOptions",
       "label": "Approval Options",
-      "kind": "collection",
+      "kind": "fixedCollection",
       "resources": [
         "message"
       ],
       "operations": [
         "sendAndWait"
       ],
-      "description": "For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel."
+      "description": "The buttons under an approval. Without this there is one, Approve.",
+      "groups": [
+        {
+          "key": "values",
+          "label": "Buttons",
+          "fields": [
+            {
+              "key": "approvalType",
+              "label": "Buttons",
+              "kind": "options",
+              "default": "single",
+              "options": [
+                {
+                  "label": "Approve only",
+                  "value": "single"
+                },
+                {
+                  "label": "Approve and decline",
+                  "value": "double"
+                }
+              ]
+            },
+            {
+              "key": "approveLabel",
+              "label": "Approve Label",
+              "kind": "string",
+              "default": "✅ Approve"
+            },
+            {
+              "key": "disapproveLabel",
+              "label": "Decline Label",
+              "kind": "string",
+              "default": "❌ Decline",
+              "visibleWhen": [
+                {
+                  "key": "approvalType",
+                  "equals": "double"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "key": "options",
@@ -470,8 +512,7 @@
       ],
       "operations": [
         "sendAndWait"
-      ],
-      "description": "limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel."
+      ]
     },
     {
       "key": "chatApproval",
@@ -483,17 +524,19 @@
       "operations": [
         "sendAndWait"
       ],
-      "description": "n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press.",
+      "description": "Kept from an imported workflow. Approving inside the chat is not supported here, and the step does not run while this is on. Off, it approves through link buttons, which anyone in the chat can press.",
       "default": false
     }
   ],
   "resources": [
     {
       "name": "message",
+      "label": "Message",
       "description": "Message",
       "operations": [
         {
           "name": "sendMessage",
+          "label": "Send Message",
           "description": "Send a text message to a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendMessage",
@@ -532,6 +575,7 @@
         },
         {
           "name": "sendPhoto",
+          "label": "Send Photo",
           "description": "Send a photo. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendPhoto",
@@ -580,6 +624,7 @@
         },
         {
           "name": "sendDocument",
+          "label": "Send Document",
           "description": "Send a document. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendDocument",
@@ -628,6 +673,7 @@
         },
         {
           "name": "sendAnimation",
+          "label": "Send Animation",
           "description": "Send a animation. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendAnimation",
@@ -676,6 +722,7 @@
         },
         {
           "name": "sendAudio",
+          "label": "Send Audio",
           "description": "Send a audio. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendAudio",
@@ -724,6 +771,7 @@
         },
         {
           "name": "sendVideo",
+          "label": "Send Video",
           "description": "Send a video. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendVideo",
@@ -772,6 +820,7 @@
         },
         {
           "name": "sendSticker",
+          "label": "Send Sticker",
           "description": "Send a sticker. Either upload the item's attachment or give a file_id or URL.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendSticker",
@@ -820,6 +869,7 @@
         },
         {
           "name": "sendMediaGroup",
+          "label": "Send Media Group",
           "description": "Send a group of photos or videos as an album.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendMediaGroup",
@@ -853,6 +903,7 @@
         },
         {
           "name": "sendLocation",
+          "label": "Send Location",
           "description": "Send a point on the map.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendLocation",
@@ -886,6 +937,7 @@
         },
         {
           "name": "sendChatAction",
+          "label": "Send Chat Action",
           "description": "Show a status such as typing. A bot that thinks in silence reads as broken.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/sendChatAction",
@@ -904,6 +956,7 @@
         },
         {
           "name": "editMessageText",
+          "label": "Edit Message Text",
           "description": "Replace the text of a message the bot sent.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/editMessageText",
@@ -942,6 +995,7 @@
         },
         {
           "name": "deleteMessage",
+          "label": "Delete Message",
           "description": "Delete a message.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/deleteMessage",
@@ -960,6 +1014,7 @@
         },
         {
           "name": "pinChatMessage",
+          "label": "Pin Message",
           "description": "Pin a message in a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/pinChatMessage",
@@ -983,6 +1038,7 @@
         },
         {
           "name": "unpinChatMessage",
+          "label": "Unpin Message",
           "description": "Unpin a message in a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/unpinChatMessage",
@@ -1001,6 +1057,7 @@
         },
         {
           "name": "sendAndWait",
+          "label": "Send and Wait for Response",
           "description": "Send a message with buttons that open this run's response page, and wait for the answer. Run by the server's own code: it suspends the run, which no request can.",
           "native": true
         }
@@ -1008,10 +1065,12 @@
     },
     {
       "name": "chat",
+      "label": "Chat",
       "description": "Chat",
       "operations": [
         {
           "name": "get",
+          "label": "Get",
           "description": "Read a chat's details.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/getChat",
@@ -1025,6 +1084,7 @@
         },
         {
           "name": "administrators",
+          "label": "Get Administrators",
           "description": "List a chat's administrators.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/getChatAdministrators",
@@ -1048,6 +1108,7 @@
         },
         {
           "name": "member",
+          "label": "Get Member",
           "description": "Read one member of a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/getChatMember",
@@ -1066,6 +1127,7 @@
         },
         {
           "name": "leave",
+          "label": "Leave",
           "description": "Leave a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/leaveChat",
@@ -1079,6 +1141,7 @@
         },
         {
           "name": "setTitle",
+          "label": "Set Title",
           "description": "Rename a chat.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/setChatTitle",
@@ -1097,6 +1160,7 @@
         },
         {
           "name": "setDescription",
+          "label": "Set Description",
           "description": "Set a chat's description.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/setChatDescription",
@@ -1117,10 +1181,12 @@
     },
     {
       "name": "callback",
+      "label": "Callback",
       "description": "Callback",
       "operations": [
         {
           "name": "answerQuery",
+          "label": "Answer Query",
           "description": "Answer a callback query from an inline keyboard.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/answerCallbackQuery",
@@ -1139,6 +1205,7 @@
         },
         {
           "name": "answerInlineQuery",
+          "label": "Answer Inline Query",
           "description": "Answer an inline query.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/answerInlineQuery",
@@ -1159,10 +1226,12 @@
     },
     {
       "name": "file",
+      "label": "File",
       "description": "File",
       "operations": [
         {
           "name": "get",
+          "label": "Get",
           "description": "Resolve a file and download it into the binary store.",
           "method": "POST",
           "url": "/bot{credential.accessToken}/getFile",

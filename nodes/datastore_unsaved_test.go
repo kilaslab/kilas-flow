@@ -57,7 +57,7 @@ func TestAutomaticMappingSaysWhichFieldsItDidNotSave(t *testing.T) {
 	t.Parallel()
 	rows, warnings, _, err := insertAuto(t, nodes.DatastoreOperationInsert, nil,
 		map[string]any{"title": "Ada", "phone": "0812"},
-		map[string]any{"title": "Grace", "phone": "0813", "Score": 3.0},
+		map[string]any{"title": "Grace", "phone": "0813", "Points": 3.0},
 		map[string]any{"title": "Lin"})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
@@ -65,8 +65,8 @@ func TestAutomaticMappingSaysWhichFieldsItDidNotSave(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("rows = %d, want 3", len(rows))
 	}
-	if len(warnings) != 1 || warnings[0].Level != "warn" || !strings.HasSuffix(warnings[0].Text, ": Score, phone") {
-		t.Fatalf("warnings = %+v, want one naming Score and phone", warnings)
+	if len(warnings) != 1 || warnings[0].Level != "warn" || !strings.HasSuffix(warnings[0].Text, ": Points, phone") {
+		t.Fatalf("warnings = %+v, want one naming Points and phone", warnings)
 	}
 }
 

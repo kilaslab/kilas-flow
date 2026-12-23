@@ -13,6 +13,7 @@
 	"setup_optional": "optional",
 	"setup_email_placeholder": "you@example.com",
 	"setup_email_required": "Enter the email address you will sign in with.",
+	"setup_email_invalid": "Enter a full email address, such as you@example.com.",
 	"setup_password_hint": "At least 8 characters.",
 	"setup_password_short": "Use at least 8 characters.",
 	"setup_code": "Setup code",

@@ -655,7 +655,7 @@ test('a loop body counts its runs and its wires sum the iterations', async ({ pa
 	await expect(canvas(page).locator('[data-run-stale="true"]')).toHaveCount(0);
 });
 
-test('a run refused by validation names each blocking node in the toast and the list, badges it, and opens it', async ({ page, server }) => {
+test('a run refused by validation names each blocking node once, badges it, and opens it', async ({ page, server }) => {
 	await openDocument(page, server.baseURL, {
 		schemaVersion: 1,
 		name: 'Run states: refused',
@@ -668,29 +668,30 @@ test('a run refused by validation names each blocking node in the toast and the 
 	});
 	await execute(page);
 
-	// The toast: the node by its name with the reason, never the bare refusal.
-	const toast = page.getByTestId('run-issues-toast');
-	await expect(toast).toBeVisible();
-	const toastIssue = toast.getByRole('button', { name: /Call CRM/ }).first();
-	await expect(toastIssue).toBeVisible();
-	await expect(toast).not.toContainText('"call"');
-	// The list under the toolbar says the same and stays.
-	const listed = page.getByRole('list', { name: 'Workflow validation issues' }).getByRole('button', { name: /Call CRM/ }).first();
-	await expect(listed).toBeVisible();
+	// One line per fault, in one place: the node by its name with the reason,
+	// never the bare refusal.
+	const problems = page.getByTestId('canvas-problems');
+	await expect(problems).toContainText('This workflow can’t run yet. Fix these first:');
+	const list = page.getByRole('list', { name: 'Workflow validation issues' });
+	await expect(list.getByRole('listitem')).toHaveText(['Call CRM: URL is required']);
+	await expect(page.getByText('URL is required')).toHaveCount(1);
+	const listed = list.getByRole('button', { name: /Call CRM/ });
 	// The reasons are the answer: the bare refusal is not repeated under them.
 	await expect(page.getByText('workflow validation failed')).toHaveCount(0);
 	// The offending node is badged, and no node pretends to have run.
 	await expect(node(page, 'call').locator('[data-invalid="true"]')).toHaveCount(1);
 	await expect(canvas(page).locator('[data-run-state]')).toHaveCount(0);
 
-	// Either one opens the node.
-	await toastIssue.click();
-	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toBeVisible();
-	await expect(toast).toHaveCount(0);
-	await canvas(page).locator('.svelte-flow__pane').click({ position: { x: 20, y: 20 } });
-	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toHaveCount(0);
+	// The line opens the node, and leaves the keyboard in its panel.
 	await listed.click();
-	await expect(page.getByRole('region', { name: 'Call CRM properties' })).toBeVisible();
+	const panel = page.getByRole('region', { name: 'Call CRM properties' });
+	await expect(panel).toBeVisible();
+	await expect(page.getByTestId('node-inspector')).toBeFocused();
+	// Closed with its cross it stays away, until the run is asked for again.
+	await problems.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(problems).toHaveCount(0);
+	await execute(page);
+	await expect(problems).toBeVisible();
 });
 
 test('a run on a 200-node canvas redraws only the nodes its events are about', async ({ page, server }) => {

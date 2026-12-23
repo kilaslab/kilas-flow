@@ -88,6 +88,40 @@ export default defineConfig({
 		})
 	],
 
+	// Small modules that many pages share used to become a file each: the
+	// workflow list asked for 85 of them, and a browser on HTTP/1.1 fetches six
+	// at a time, so on a slow phone connection the round trips cost more than
+	// the bytes. These groups are the files nearly every page needs; what only
+	// a few pages share stays with them (minShareCount counts the pages). A
+	// group also takes what its modules import, so the more specific groups
+	// come first.
+	environments: {
+		client: {
+			build: {
+				rolldownOptions: {
+					output: {
+						codeSplitting: {
+							groups: [
+								// What starts the app, on its own: SvelteKit hands over the base and
+								// the version here and only then loads the rest, which reads both as
+								// it is evaluated. In one file with it the version was undefined, so
+								// every error page took itself for an old build and reloaded for ever.
+								{ name: 'boot', priority: 10, test: /@sveltejs[\\/]kit[\\/]src[\\/]runtime[\\/]client[\\/]payload\.js|vite[\\/]preload-helper/ },
+								{ name: 'core', priority: 5, minShareCount: 2, test: /node_modules[\\/](svelte|@sveltejs[\\/]kit|devalue|esm-env|clsx|@tanstack|svelte-sonner)[\\/]|[\\/]lib[\\/](paraglide[\\/](runtime|registry)|i18n[\\/]locale|workflow-editor[\\/]workflow-input)/ },
+								{ name: 'words', priority: 4, minShareCount: 4, test: /node_modules[\\/]@lucide[\\/]|virtual:paraglide|[\\/]workflow-editor[\\/]run-words/ },
+								{ name: 'styles', priority: 4, minShareCount: 6, test: /node_modules[\\/](tailwind-merge|tailwind-variants)[\\/]|[\\/]components[\\/]ui[\\/]button[\\/]/ },
+								{ name: 'overlay', priority: 3, minShareCount: 6, test: /node_modules[\\/](svelte-toolbelt|runed|tabbable|@floating-ui)[\\/]|[\\/]bits-ui[\\/]dist[\\/](internal|bits[\\/](utilities|dialog|menu|dropdown-menu))[\\/]|[\\/]components[\\/]ui[\\/](dialog|sheet|dropdown-menu)[\\/]/ },
+								{ name: 'document', priority: 2, minShareCount: 6, test: /[\\/]lib[\\/](workflow-editor[\\/](document|node-visual|ports|brand-marks)|i18n[\\/]node-copy)/ },
+								{ name: 'ui', priority: 1, minShareCount: 6, test: /[\\/]components[\\/]ui[\\/]select[\\/]/ },
+								{ name: 'app', priority: 0, minShareCount: 6 }
+							]
+						}
+					}
+				}
+			}
+		}
+	},
+
 	server: {
 		port,
 		strictPort: true,

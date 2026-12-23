@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { defaultI18n, indonesianI18n } from '../src/i18n.js';
 import { mountHostedChat, parseHostedConfig } from '../src/hosted-page.js';
 import { jsonResponse } from './helpers.js';
 
@@ -75,6 +76,35 @@ describe('parseHostedConfig', () => {
 		});
 	});
 
+	it('puts its own words in the language the browser asks for and leaves the author\'s', () => {
+		// What internal/webhook/chat.go writes for an author who set only a subtitle.
+		const config = JSON.stringify({
+			webhookUrl: '/webhook/a',
+			i18n: { title: 'Chat', subtitle: 'Ask about your order', inputPlaceholder: 'Write a message…', getStarted: 'Start chatting' }
+		});
+		const read = (languages: string[]) => {
+			const result = parseHostedConfig(config, languages);
+			return result.ok ? result.options.i18n : {};
+		};
+		expect(read(['id-ID', 'en'])).toEqual({ ...indonesianI18n, subtitle: 'Ask about your order' });
+		for (const languages of [['en-GB', 'id'], ['fr'], []]) {
+			expect(read(languages)).toEqual({
+				title: 'Chat',
+				subtitle: 'Ask about your order',
+				inputPlaceholder: 'Write a message…',
+				getStarted: 'Start chatting'
+			});
+		}
+	});
+
+	it('translates every string there is, with its placeholders', () => {
+		expect(Object.keys(indonesianI18n).sort()).toEqual(Object.keys(defaultI18n).sort());
+		for (const key of Object.keys(defaultI18n) as (keyof typeof defaultI18n)[]) {
+			const placeholders = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+			expect(placeholders(indonesianI18n[key]), key).toEqual(placeholders(defaultI18n[key]));
+		}
+	});
+
 	it('falls back to defaults for fields of the wrong type', () => {
 		const result = parseHostedConfig(
 			JSON.stringify({
@@ -121,6 +151,8 @@ describe('mountHostedChat', () => {
 		const root = chatRoot(container)!;
 		expect(root.querySelector<HTMLElement>('.kf-root')!.dataset.mode).toBe('fullscreen');
 		expect(root.querySelector('.kf-title')!.textContent).toBe('Toko');
+		// The chat is the page here, so its title is the page's heading.
+		expect(root.querySelector('.kf-title')!.tagName).toBe('H1');
 		// The container is given the viewport, whatever the page's CSS says.
 		expect(document.head.querySelector('style')!.textContent).toContain('#kilasflow-chat');
 
@@ -165,5 +197,12 @@ describe('mountHostedChat', () => {
 		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		expect(() => mountHostedChat(document)).not.toThrow();
 		expect(error).toHaveBeenCalledOnce();
+	});
+
+	it('says which language the page is in', () => {
+		const container = page('{"webhookUrl":"/webhook/a"}');
+		mountHostedChat(document, ['id']);
+		expect(document.documentElement.lang).toBe('id');
+		expect(chatRoot(container)?.querySelector('textarea')?.placeholder).toBe(indonesianI18n.inputPlaceholder);
 	});
 });

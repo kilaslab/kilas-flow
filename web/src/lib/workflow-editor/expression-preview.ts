@@ -162,3 +162,17 @@ export function runEvaluator(executionId: string, nodeId: string, run: number): 
 		}
 	};
 }
+
+/**
+ * The fields a step will put out before it ever ran, for the steps that say so
+ * in their settings: a form's answers arrive under its labels.
+ */
+export function declaredFieldPaths(node: { type: string; parameters?: unknown } | undefined): string[] {
+	if (node?.type !== 'kilasflow.formTrigger' && node?.type !== 'kilasflow.form') return [];
+	const fields = (node.parameters as { formFields?: { values?: unknown } } | undefined)?.formFields?.values;
+	if (!Array.isArray(fields)) return [];
+	return fields.flatMap((field: unknown) => {
+		const { fieldLabel, fieldType } = (field ?? {}) as { fieldLabel?: unknown; fieldType?: unknown };
+		return typeof fieldLabel === 'string' && fieldLabel.trim() !== '' && fieldType !== 'html' ? [fieldLabel.trim()] : [];
+	});
+}

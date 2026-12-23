@@ -8,6 +8,7 @@
 import type { OptionsLoader } from './optionsLoader';
 
 export interface ResourceMapperDeclaration {
+  matchesLoosely?: boolean;
   matchingColumnsRequired?: boolean;
   modelDefinable?: boolean;
   schema: OptionsLoader;

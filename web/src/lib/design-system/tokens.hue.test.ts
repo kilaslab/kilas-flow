@@ -39,6 +39,7 @@ const NEUTRAL_TOKENS = [
 	'--kf-border-subtle',
 	'--kf-border',
 	'--kf-border-strong',
+	'--kf-border-field',
 	'--kf-fg',
 	'--kf-fg-muted',
 	'--kf-fg-subtle',

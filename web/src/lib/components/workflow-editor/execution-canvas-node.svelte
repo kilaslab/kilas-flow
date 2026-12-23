@@ -6,10 +6,11 @@
 	import { runCaption, runState } from '#lib/workflow-editor/execution.js';
 	import {
 		TILE,
-		attachmentLabelRows,
 		attachmentPorts,
 		friendlyOriginalType,
 		glyphClass,
+		hubMinWidth,
+		labelsAttachments,
 		mainPorts,
 		nodeChromeBorder,
 		nodeChromeShadow,
@@ -18,7 +19,8 @@
 		nodeSubtitle,
 		nodeVisual,
 		placeholderDefinition,
-		portOffset
+		portOffset,
+		slotOffset
 	} from '#lib/workflow-editor/node-visual.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
@@ -76,7 +78,7 @@
 	const attachmentInputs = $derived(attachmentPorts(ports.inputs));
 	const attachmentOutputs = $derived(attachmentPorts(ports.outputs));
 	const showOutputLabels = $derived(mainOutputs.length > 1);
-	const attachmentRows = $derived(attachmentLabelRows(attachmentInputs.length));
+	const slotLabels = $derived(labelsAttachments(attachmentInputs.length));
 
 	const chrome = $derived({ selected: Boolean(selected) });
 	const border = $derived(nodeChromeBorder(chrome));
@@ -92,7 +94,7 @@
 	data-disabled={node.disabled ? 'true' : undefined}
 	data-pinned={data.pinned ? 'true' : undefined}
 >
-	<div class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}" style={`border-color: ${border}; box-shadow: ${shadow}`}>
+	<div class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}" style={`border-color: ${border}; box-shadow: ${shadow}`} style:min-width={visual.shape === 'hub' ? `${hubMinWidth(attachmentInputs.length)}px` : undefined}>
 		<span
 			class={nodeIconBadgeClass(visual.shape)}
 			style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
@@ -108,7 +110,7 @@
 
 	<div class="pointer-events-none absolute left-1/2 top-full w-32 -translate-x-1/2 pt-1 text-center">
 		{#if visual.shape !== 'hub'}
-			<p class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached}>{node.name}</p>
+			<p class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" class:text-muted-foreground={!reached} title={node.name}>{node.name}</p>
 		{/if}
 		{#if subtitle}
 			<p class="truncate pt-0 font-sans text-2xs leading-tight text-muted-foreground">{subtitle}</p>
@@ -137,18 +139,17 @@
 	{/each}
 
 	{#each attachmentInputs as port, index (port.name)}
-		{@const left = portOffset(index, attachmentInputs.length)}
+		{@const left = slotOffset(index, attachmentInputs.length)}
 		<Handle type="target" id={port.name} position={Position.Bottom} isConnectable={false} style={`left: ${left}`} aria-label={m.executions_attachment_input_aria({ name: node.name, port: port.name })}>
 			<span class="kf-port kf-port-attachment"></span>
 		</Handle>
-		<!-- Rows, as in the editor: on one line the labels of three or more ports
-		     printed over each other. -->
-		{#if attachmentRows !== null}
+		<!-- One slot each, as in the editor. -->
+		{#if slotLabels}
 			<span
-				class="pointer-events-none absolute -translate-x-1/2 max-w-12 truncate font-sans text-2xs leading-tight text-muted-foreground"
-				style={`left: ${left}; top: calc(100% + ${0.125 + (index % attachmentRows) * 1.25}rem)`}
+				class="pointer-events-none absolute line-clamp-2 w-12 -translate-x-1/2 text-center font-sans text-2xs leading-tight text-muted-foreground"
+				style={`left: ${left}; top: calc(100% + 0.5rem)`}
 				title={portLabel(port)}
-				data-attachment-label={port.name}>{portLabel(port)}</span
+				data-attachment-label={port.name}><span class="rounded-sm bg-(--kf-canvas) box-decoration-clone">{portLabel(port)}</span></span
 			>
 		{/if}
 	{/each}

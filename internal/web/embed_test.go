@@ -502,3 +502,30 @@ func TestHandlerHardensEveryResponse(t *testing.T) {
 		})
 	}
 }
+
+// An asset is hashed and compressed once in a process: every visit asks for
+// the same files.
+func TestHandlerCompressesAnAssetOnce(t *testing.T) {
+	cache := &assetCache{sub: spaTree()}
+	name := "_app/immutable/entry/start.abc.js"
+	first, err := cache.load(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := cache.load(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != again {
+		t.Error("the second request loaded the asset again")
+	}
+	if _, err := cache.load("_app/no-such.js"); err == nil {
+		t.Error("a missing asset was served")
+	}
+	cache.files.Range(func(key, _ any) bool {
+		if key != name {
+			t.Errorf("%v is kept, and only what the binary holds may be", key)
+		}
+		return true
+	})
+}

@@ -28,12 +28,12 @@ test('a missing credential is made from the node and attached on save', async ({
 	// until something is saved: the picker goes on showing "None".
 	await pickOption(page, picker, 'New HTTP Header Auth credential…');
 	const dialog = page.getByRole('dialog');
-	// The form's Type is a styled select (FEAT-f3hx3a): a combobox button,
-	// held on the type the node asked for, its value on data-value.
+	// The form's Type is a list to search in, held on the type the node asked
+	// for, its value on data-value.
 	const type = dialog.getByRole('combobox', { name: 'Type', exact: true });
 	await expect(type).toBeDisabled();
 	await expect(type).toHaveAttribute('data-value', 'httpHeaderAuth');
-	await expect(type).toHaveText('HTTP Header Auth');
+	await expect(type).toHaveValue('HTTP Header Auth');
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toBeHidden();
 	await expectSelectValue(picker, '');
@@ -102,5 +102,5 @@ test('the embedded editor offers no new credential', async ({ page, server, stub
 	await page.keyboard.press('Escape');
 	await expect(frame.locator('[data-slot="select-content"]')).toBeHidden();
 	await expect(panel.getByTestId('credential-create-here')).toHaveCount(0);
-	await expect(panel).toContainText('add one under Credentials');
+	await expect(panel).toContainText('Add a credential for HTTP Header Auth under Credentials');
 });

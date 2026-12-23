@@ -308,11 +308,11 @@ button:disabled { cursor: not-allowed; }
 /* Markdown inside a reply. */
 .kf-bubble > :first-child { margin-top: 0; }
 .kf-bubble > :last-child { margin-bottom: 0; }
-.kf-bubble p, .kf-bubble ul, .kf-bubble ol, .kf-bubble pre, .kf-bubble blockquote { margin: 0 0 0.6em; }
-.kf-bubble h3, .kf-bubble h4, .kf-bubble h5 { margin: 0.8em 0 0.35em; line-height: 1.3; font-weight: 650; }
-.kf-bubble h3 { font-size: 1.15em; }
-.kf-bubble h4 { font-size: 1.05em; }
-.kf-bubble h5 { font-size: 1em; }
+.kf-bubble p, .kf-bubble ul, .kf-bubble ol, .kf-bubble pre, .kf-bubble blockquote, .kf-table { margin: 0 0 0.6em; }
+.kf-bubble [data-level] { margin: 0.8em 0 0.35em; line-height: 1.3; font-weight: 650; }
+.kf-bubble [data-level='1'] { font-size: 1.15em; }
+.kf-bubble [data-level='2'] { font-size: 1.05em; }
+.kf-bubble [data-level='3'] { font-size: 1em; }
 .kf-bubble ul, .kf-bubble ol { padding-inline-start: 1.35em; }
 .kf-bubble li + li { margin-top: 0.2em; }
 .kf-bubble blockquote { padding-inline-start: 0.8em; border-inline-start: 3px solid var(--_border); color: var(--_text-muted); }
@@ -328,6 +328,15 @@ button:disabled { cursor: not-allowed; }
 	background: var(--_code-background);
 	overflow-x: auto; white-space: pre;
 }
+.kf-table { overflow-x: auto; max-width: 100%; }
+.kf-table table { border-collapse: collapse; font-size: 0.9375em; line-height: 1.4; }
+/* Words stay whole; a cell with a long text wraps, and the box scrolls. */
+.kf-table th, .kf-table td { padding: 5px 14px 5px 0; min-width: 4em; max-width: 18em; text-align: start; vertical-align: top; overflow-wrap: break-word; border-bottom: 1px solid var(--_border); }
+.kf-table th { font-weight: 650; white-space: nowrap; }
+.kf-table th:last-child, .kf-table td:last-child { padding-right: 0; }
+.kf-table tbody tr:last-child td { border-bottom: 0; }
+.kf-bubble hr { border: 0; border-top: 1px solid var(--_border); margin: 0.9em 0; }
+.kf-bubble s { opacity: 0.75; }
 .kf-bubble pre code { padding: 0; background: none; font-size: 0.8125em; line-height: 1.55; }
 
 .kf-sent-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }

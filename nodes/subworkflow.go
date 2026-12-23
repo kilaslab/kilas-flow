@@ -103,8 +103,7 @@ func executeWorkflowNode() node.Definition {
 			{
 				Key: "inputFields", Label: "Input fields", Kind: node.PropertyKeyValue,
 				Description: "What to send the sub-workflow, evaluated in this workflow once per item — " +
-					"field name to value, expressions allowed. Empty sends the incoming items unchanged, " +
-					"which is what an n8n call that defines no fields sends too.",
+					"field name to value, expressions allowed. Empty sends the incoming items unchanged.",
 			},
 		},
 		SharedSettings: sharedSettings(),

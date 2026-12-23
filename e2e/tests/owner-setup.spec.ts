@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { deliver, mintWebhookWorkflows } from '../fixtures/live-backend';
 import { usedWithoutSignIn } from '../helpers/owner';
+import { manualWorkflowDocument } from '../helpers/seed';
 import { startServer, type E2EServer } from '../helpers/server';
 
 // Who owns a server: a new one asks its first visitor to create the owner
@@ -73,6 +74,42 @@ test('a new server asks its first visitor for the owner account, and everybody a
 	}
 });
 
+test('a session that ends while a workflow is being edited keeps the edits', async ({ page, context }) => {
+	const server = await startServer({ signIn: 'auto' });
+	try {
+		await page.goto(server.baseURL);
+		await fillAccount(page);
+		await create(page).click();
+		await expect(page).toHaveURL(/\/app\/workflows$/);
+		const made = await page.request.post(`${server.baseURL}/api/v1/workflows`, { data: manualWorkflowDocument('Daily stock report') });
+		expect(made.status()).toBe(201);
+		const { id } = (await made.json()) as { id: string };
+		await page.goto(`${server.baseURL}/app/workflows/${id}`);
+		const node = page.getByTestId('workflow-canvas').locator('.svelte-flow__node').first();
+		await node.click();
+		await page.keyboard.press('ArrowRight');
+		const header = page.locator('[data-workflow-editor] header');
+		await expect(header).toContainText('Unsaved changes');
+
+		await context.clearCookies();
+		await page.getByTestId('toolbar-save').click();
+		const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'You were signed out' });
+		const opened = context.waitForEvent('page');
+		await notice.getByRole('button', { name: 'Sign in' }).click();
+		const signIn = await opened;
+		await fillAccount(signIn);
+		await signIn.getByRole('button', { name: 'Sign in', exact: true }).click();
+		await expect(signIn).toHaveURL(/\/app\/workflows$/);
+		await signIn.close();
+
+		await expect(header).toContainText('Unsaved changes');
+		await page.getByTestId('toolbar-save').click();
+		await expect(header).toContainText('All changes saved');
+	} finally {
+		await server.close();
+	}
+});
+
 test('a server that was used without a sign-in keeps working and invites its owner', async ({ page }) => {
 	const before = await startServer();
 	const [hook] = await mintWebhookWorkflows(before.baseURL, 1, 'E2E Kept Workflow');
@@ -94,7 +131,7 @@ test('a server that was used without a sign-in keeps working and invites its own
 		await expect(page.getByText("Enter the setup code from the server's log.")).toBeVisible();
 		await page.getByLabel('Setup code').fill('AAAA-AAAA-AAAA-AAAA');
 		await create(page).click();
-		await expect(page.getByText("that is not this server's setup code")).toBeVisible();
+		await expect(page.getByText("That is not this server's setup code")).toBeVisible();
 
 		const link = await setupLink(server);
 		const code = link.split('#')[1];

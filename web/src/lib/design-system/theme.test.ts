@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { EMBED_THEME_STORAGE_KEY } from '../embed/brand-root';
+
 // Standalone: the closest existing test is theme-color.ts's, which reads the
 // attribute this module writes but has no storage, media query or hold to
 // stub, and brand-root.test.ts tests against a fake root passed in, where this
@@ -154,18 +156,20 @@ describe('the first-paint script in app.html', () => {
 	const html = readFileSync(fileURLToPath(new URL('../../app.html', import.meta.url)), 'utf8');
 	const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
 
-	function firstPaint(stored: string | null, prefersLight: boolean, blocked = false): string | undefined {
+	function firstPaint(stored: string | null, prefersLight: boolean, blocked = false, pathname = '/overview', embedTheme: string | null = null): string | undefined {
 		let applied: string | undefined;
-		const run = new Function('localStorage', 'matchMedia', 'document', script);
+		const run = new Function('localStorage', 'matchMedia', 'document', 'location', script);
 		run(
 			{
 				getItem: (key: string) => {
 					if (blocked) throw new Error('blocked');
+					if (key === EMBED_THEME_STORAGE_KEY) return embedTheme;
 					return key === 'kilasflow.theme' ? stored : null;
 				}
 			},
 			(query: string) => ({ matches: query === '(prefers-color-scheme: light)' && prefersLight }),
-			{ documentElement: { setAttribute: (name: string, value: string) => (applied = `${name}=${value}`) } }
+			{ documentElement: { setAttribute: (name: string, value: string) => (applied = `${name}=${value}`) } },
+			{ pathname }
 		);
 		return applied;
 	}
@@ -187,6 +191,13 @@ describe('the first-paint script in app.html', () => {
 			}
 		}
 		vi.unstubAllGlobals();
+	});
+
+	it('opens an embedded frame in the theme its host named last, and only a frame', () => {
+		expect(firstPaint('dark', false, false, '/embed/wf_1', 'light')).toBe('data-theme=light');
+		expect(firstPaint(null, false, false, '/embed/datastores/ds_1', 'light')).toBe('data-theme=light');
+		expect(firstPaint('dark', false, false, '/embed/wf_1', null)).toBe('data-theme=dark');
+		expect(firstPaint('dark', false, false, '/overview', 'light')).toBe('data-theme=dark');
 	});
 
 	it('leaves the page alone for an unset, unknown or unreadable choice', () => {

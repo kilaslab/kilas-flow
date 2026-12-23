@@ -221,7 +221,7 @@ func editImageOperationFields() []node.PropertyDefinition {
 			Description: "Pixels from the top edge: where the crop starts, where the second picture goes, or the baseline of the first line of text. Empty is 50 for Text and 0 otherwise."},
 		{Key: "rotate", Label: "Rotate", Kind: node.PropertyNumber, Default: float64(0), VisibleWhen: when(EditImageRotate),
 			Description: "Degrees to turn the picture clockwise. A negative number turns it the other way."},
-		{Key: "text", Label: "Text", Kind: node.PropertyString, VisibleWhen: when(EditImageText),
+		{Key: "text", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, VisibleWhen: when(EditImageText),
 			Description: "The text to write. It is drawn in the Go Regular typeface, which covers Latin, Greek and Cyrillic."},
 		{Key: "fontSize", Label: "Font Size", Kind: node.PropertyNumber, Default: float64(18), VisibleWhen: when(EditImageText),
 			Description: "The text's size in pixels."},

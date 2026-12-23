@@ -86,13 +86,17 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 		{Key: "location", Label: "Location", Kind: node.PropertyString},
 		{Key: "allday", Label: "All Day", Kind: node.PropertyOptions, Default: "no",
 			Options:     []node.PropertyOption{{Label: "Yes", Value: "yes"}, {Label: "No", Value: "no"}},
-			Description: "An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event."},
+			Description: "An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event."},
 		{Key: "attendees", Label: "Attendees", Kind: node.PropertyString,
 			TypeOptions: &node.TypeOptions{MultipleValues: true},
 			Description: "Email addresses of the people to invite; one per entry, or several separated by commas."},
 		{Key: "color", Label: "Color ID", Kind: node.PropertyString, Description: "One of Google Calendar's event colour IDs, 1 to 11."},
-		{Key: "conferenceDataUi", Label: "Conference Data", Kind: node.PropertyJSON,
-			Description: "`{\"conferenceDataValues\": {\"conferenceSolution\": \"hangoutsMeet\"}}` adds a Google Meet link to the event."},
+		{Key: "conferenceDataUi", Label: "Video Call", Kind: node.PropertyFixedCollection,
+			Description: "Adds a link to a video call to the event.",
+			Groups: []node.PropertyGroup{{Key: "conferenceDataValues", Label: "Video call", Fields: []node.PropertyDefinition{
+				{Key: "conferenceSolution", Label: "Service", Kind: node.PropertyOptions, Default: "hangoutsMeet",
+					Options: []node.PropertyOption{{Label: "Google Meet", Value: "hangoutsMeet"}}},
+			}}}},
 		{Key: "guestsCanInviteOthers", Label: "Guests Can Invite Others", Kind: node.PropertyBoolean, Default: true},
 		{Key: "guestsCanModify", Label: "Guests Can Modify", Kind: node.PropertyBoolean, Default: false},
 		{Key: "guestsCanSeeOtherGuests", Label: "Guests Can See Other Guests", Kind: node.PropertyBoolean, Default: true},
@@ -128,8 +132,13 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 		fields = append(fields,
 			node.PropertyDefinition{Key: "start", Label: "Start", Kind: node.PropertyDateTime},
 			node.PropertyDefinition{Key: "end", Label: "End", Kind: node.PropertyDateTime},
-			node.PropertyDefinition{Key: "attendeesUi", Label: "Attendees (add or replace)", Kind: node.PropertyJSON,
-				Description: "`{\"values\": {\"mode\": \"add\", \"attendees\": [\"ada@example.com\"]}}`: add to the invited people, or replace them with mode replace."},
+			node.PropertyDefinition{Key: "attendeesUi", Label: "Attendees (add or replace)", Kind: node.PropertyFixedCollection,
+				Groups: []node.PropertyGroup{{Key: "values", Label: "Attendees", Fields: []node.PropertyDefinition{
+					{Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: "add",
+						Options: []node.PropertyOption{{Label: "Add to the people invited", Value: "add"}, {Label: "Replace the people invited", Value: "replace"}}},
+					{Key: "attendees", Label: "Attendees", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{MultipleValues: true},
+						Description: "Email addresses; one per entry, or several separated by commas."},
+				}}}},
 		)
 	} else {
 		fields = append(fields, node.PropertyDefinition{Key: "id", Label: "ID", Kind: node.PropertyString,
@@ -159,15 +168,14 @@ func googleCalendarNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "create",
-				Options: []node.PropertyOption{
+				Options: offeredBy(operationLists(googleCalendarOperations), []node.PropertyOption{
 					{Label: "Create", Value: "create"},
 					{Label: "Delete", Value: "delete"},
 					{Label: "Get", Value: "get"},
 					{Label: "Get Many", Value: "getAll"},
 					{Label: "Update", Value: "update"},
 					{Label: "Availability", Value: "availability"},
-				},
-				Description: "Availability belongs to the Calendar resource; the others to Event.",
+				}),
 			},
 			calendarLocator("calendar"),
 			{
@@ -189,8 +197,13 @@ func googleCalendarNode() node.Definition {
 				VisibleWhen: calendarShownFor("create", "update"),
 			},
 			{
-				Key: "remindersUi", Label: "Reminders", Kind: node.PropertyJSON,
-				Description: "`{\"remindersValues\": [{\"method\": \"popup\", \"minutes\": 15}]}`, used when Use Default Reminders is off.",
+				Key: "remindersUi", Label: "Reminders", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add reminder"},
+				Groups: []node.PropertyGroup{{Key: "remindersValues", Label: "Reminder", Fields: []node.PropertyDefinition{
+					{Key: "method", Label: "Method", Kind: node.PropertyOptions, Default: "popup",
+						Options: []node.PropertyOption{{Label: "Notification", Value: "popup"}, {Label: "Email", Value: "email"}}},
+					{Key: "minutes", Label: "Minutes Before", Kind: node.PropertyNumber, Default: float64(10)},
+				}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "useDefaultReminders", Equals: false}},
 			},
 			{

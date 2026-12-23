@@ -3,7 +3,7 @@
 // document. This covers what a form then does with it, in a new module.
 import { describe, expect, it } from 'vitest';
 
-import { ApiError } from '#lib/api/http.js';
+import { ApiError, ServerUnreachableError } from '#lib/api/http.js';
 
 import { cronFieldCount } from './cron-fields';
 import { describedBy, FormErrors } from './form-errors.svelte';
@@ -67,8 +67,8 @@ describe('FormErrors', () => {
 		expect(errors.form).toBe('this row changed since it was read');
 		expect(errors.blocked).toBe(false);
 
-		errors.fail(new TypeError('Failed to fetch'));
-		expect(errors.form).toBe('Failed to fetch');
+		errors.fail(new ServerUnreachableError(new TypeError('Failed to fetch')));
+		expect(errors.form).toBe('The server could not be reached. Check your connection and try again.');
 	});
 
 	// The stale alert of the audit: it stayed after the field had been fixed.

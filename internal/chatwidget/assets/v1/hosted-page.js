@@ -14,13 +14,33 @@
  * requests only to its own origin, so nothing here loads anything: the styles
  * are `<style>` elements and the icons are inline SVG.
  */
-import { defaultI18n } from './i18n.js';
+import { defaultI18n, stringsFor } from './i18n.js';
 import { isPlainObject, isValidWebhookUrl, oneOf } from './options.js';
 import { ChatWidget } from './widget.js';
 export const HOSTED_CONTAINER_ID = 'kilasflow-chat';
 export const HOSTED_CONFIG_ID = 'kilasflow-chat-config';
-/** Reads the configuration document's text into widget options. */
-export function parseHostedConfig(text) {
+/**
+ * What the server writes for a text its author never set (`ChatDefault…` in
+ * internal/webhook/chat.go). Those are the page's own words, so they follow
+ * the visitor's language; anything else is the author's and stays as written.
+ */
+const UNSET = {
+    title: 'Chat',
+    subtitle: 'Ask anything and the answer appears here.',
+    inputPlaceholder: 'Write a message…',
+    getStarted: 'Start chatting'
+};
+/** The languages the visitor's browser asks for, most wanted first. */
+function visitorLanguages() {
+    if (typeof navigator === 'undefined')
+        return [];
+    return navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
+}
+/**
+ * Reads the configuration document's text into widget options, with the
+ * page's own words in the first of `languages` the widget knows.
+ */
+export function parseHostedConfig(text, languages = []) {
     if (text === null || text === undefined || text.trim() === '') {
         return { ok: false, reason: 'The page has no chat configuration.' };
     }
@@ -42,7 +62,7 @@ export function parseHostedConfig(text) {
         // The page and the trigger share an origin, so its session cookie or
         // basic-auth credentials are the ones the trigger checks.
         credentials: oneOf(value.credentials, ['omit', 'same-origin', 'include'], 'same-origin'),
-        i18n: hostedI18n(value.i18n)
+        i18n: hostedI18n(value.i18n, languages)
     };
     if (typeof value.showWelcomeScreen === 'boolean')
         options.showWelcomeScreen = value.showWelcomeScreen;
@@ -63,15 +83,20 @@ export function parseHostedConfig(text) {
         options.theme = oneOf(value.theme, ['light', 'dark', 'auto'], 'auto');
     return { ok: true, options };
 }
-/** The string-valued, known keys of the configuration's `i18n` object. */
-function hostedI18n(value) {
+/** The string-valued, known keys of the configuration's `i18n` object, over the visitor's language. */
+function hostedI18n(value, languages) {
+    const { language, strings } = stringsFor(languages);
+    // English is the widget's own default, so there is nothing to add for it.
+    const i18n = language === 'en' ? {} : { ...strings };
     if (!isPlainObject(value))
-        return {};
-    const i18n = {};
+        return i18n;
     for (const key of Object.keys(defaultI18n)) {
         const entry = value[key];
-        if (typeof entry === 'string')
-            i18n[key] = entry;
+        if (typeof entry !== 'string')
+            continue;
+        if (language !== 'en' && entry === UNSET[key])
+            continue;
+        i18n[key] = entry;
     }
     return i18n;
 }
@@ -79,20 +104,21 @@ function hostedI18n(value) {
  * Mounts the chat described by the page's configuration, or a visible error
  * when there is none to mount. Never throws.
  */
-export function mountHostedChat(doc = document) {
+export function mountHostedChat(doc = document, languages = visitorLanguages()) {
     const container = doc.getElementById(HOSTED_CONTAINER_ID);
     if (!container) {
         console.error(`[kilasflow-chat] the hosted page has no #${HOSTED_CONTAINER_ID} element.`);
         return;
     }
     fillViewport(doc);
-    const config = parseHostedConfig(doc.getElementById(HOSTED_CONFIG_ID)?.textContent);
+    doc.documentElement.lang = stringsFor(languages).language;
+    const config = parseHostedConfig(doc.getElementById(HOSTED_CONFIG_ID)?.textContent, languages);
     if (!config.ok) {
         showError(doc, container, config.reason);
         return;
     }
     try {
-        new ChatWidget({ ...config.options, target: container });
+        new ChatWidget({ ...config.options, target: container }, undefined, true);
     }
     catch (error) {
         console.error('[kilasflow-chat] the chat could not be mounted:', error);

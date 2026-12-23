@@ -27,6 +27,7 @@
 		canRunStep,
 		onRunStep,
 		parameters,
+		foot,
 		runPicker,
 		trigger = false
 	}: {
@@ -38,6 +39,8 @@
 		canRunStep: boolean;
 		onRunStep: () => void;
 		parameters: Snippet;
+		/** Under the parameters, for what the editor has to say about them. */
+		foot?: Snippet;
 		/** Shown above Output when the node ran more than once. */
 		runPicker?: Snippet;
 		/** A trigger has no input: its column is left out. */
@@ -121,6 +124,7 @@
 							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
 						</p>
 					{/if}
+					{@render foot?.()}
 				</section>
 
 				<section aria-label={m.executions_output()} class="flex min-h-0 flex-col gap-2 bg-muted/40 p-3" data-node-view-column="out">
