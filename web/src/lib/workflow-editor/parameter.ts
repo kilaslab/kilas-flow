@@ -29,13 +29,42 @@ export function expressionTemplate(value: unknown): string {
 /** Converts a fixed value into an expression, keeping what the user typed. */
 export function asExpression(value: unknown): ExpressionValue {
 	if (isExpression(value)) return value;
-	if (value === undefined || value === null) return { mode: 'expression', value: '' };
-	return { mode: 'expression', value: typeof value === 'string' ? value : String(value) };
+	return { mode: 'expression', value: fixedText(value) };
+}
+
+/** A fixed value as text. A list or an object is its JSON, never "[object Object]". */
+function fixedText(value: unknown): string {
+	if (value === undefined || value === null) return '';
+	if (typeof value === 'object') return JSON.stringify(value, null, 2);
+	return String(value);
+}
+
+/** The kinds whose fixed value is a list or an object, not text. */
+const STRUCTURED_KINDS = new Set(['json', 'keyValue', 'assignmentCollection', 'conditions', 'multiOptions', 'fixedCollection', 'collection', 'resourceMapper']);
+
+/**
+ * A field's value once its Fixed | Expression switch is flipped.
+ *
+ * Text goes over as it is. A list or an object goes over as its JSON and is
+ * read back from it, so that flipping the switch twice changes nothing; a
+ * structured field whose text is no longer JSON has nothing to go back to and
+ * is left empty. A number comes back as a number.
+ */
+export function flipMode(kind: string, value: unknown): unknown {
+	if (!isExpression(value)) return asExpression(value);
+	const text = value.value;
+	if (kind === 'number') return text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
+	if (!STRUCTURED_KINDS.has(kind)) return text;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return kind === 'json' ? text : undefined;
+	}
 }
 
 /** Converts an expression back to a fixed value, keeping the template text. */
 export function asFixed(value: unknown): string {
-	return isExpression(value) ? value.value : typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+	return isExpression(value) ? value.value : fixedText(value);
 }
 
 /**

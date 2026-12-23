@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline, parameterMode } from './parameter';
+import { asExpression, asFixed, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
 
 
 describe('parameter mode', () => {
@@ -106,5 +106,26 @@ describe('typing into a fixed field', () => {
 		// After switching back to Fixed, editing the text must not flip it again.
 		expect(expressionFromTyping('{{ literal }}', '{{ literal }}!')).toBeNull();
 		expect(expressionFromTyping('{{', '{{{')).toBeNull();
+	});
+});
+
+describe('flipMode', () => {
+	it.each([
+		['keyValue', { Accept: 'application/json', 'X-Id': { mode: 'expression', value: '{{ $json.id }}' } }],
+		['json', { a: [1, 2] }],
+		['conditions', { combinator: 'and', conditions: [{ leftValue: 'a' }] }],
+		['assignmentCollection', { assignments: [{ id: 'a', name: 'x', type: 'string', value: 'y' }] }],
+		['number', 12],
+		['string', 'plain text']
+	])('gives a %s back as it was after a trip to Expression', (kind, value) => {
+		const expression = flipMode(kind, value) as { value: string };
+		expect(isExpression(expression)).toBe(true);
+		expect(expression.value).not.toContain('[object Object]');
+		expect(flipMode(kind, expression)).toEqual(value);
+	});
+
+	it('leaves a list empty, not full of text, when its expression is no JSON', () => {
+		expect(flipMode('keyValue', { mode: 'expression', value: '{{ $json.headers }}' })).toBeUndefined();
+		expect(flipMode('string', { mode: 'expression', value: '{{ $json.name }}' })).toBe('{{ $json.name }}');
 	});
 });
