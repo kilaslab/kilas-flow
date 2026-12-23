@@ -124,6 +124,12 @@ never a `404` or a `500`. Once accepted, the duplicate claim and the execution
 are written together whatever the signal or a hang-up does, so a claim never
 points at a run that does not exist.
 
+With `respondWith: eventStream` the node answers with server-sent events and the
+connection stays open after the run: every `kilasflow.sendEvent` to the same
+`channel` of the workspace reaches it, for up to an hour, then the browser connects
+again. The answer is always a 200, or a `429` or `503` with `Retry-After` when the
+server has no place for another stream.
+
 ## 5. Authentication on the way in
 
 The `authentication` parameter takes `none`, `basicAuth`, `headerAuth` or

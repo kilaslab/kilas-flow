@@ -23,6 +23,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -88,6 +89,10 @@ type Handler struct {
 	runner      Runner
 	credentials repository.CredentialRepository
 	events      *events.Broker
+	// streams holds the connections a Respond to Webhook node answered with
+	// an event stream. Nil answers such a response with a 503.
+	streams     *eventstream.Hub
+	streamTimes eventStreamTimes
 	limits      Limits
 	logger      *slog.Logger
 	// requireAuth is the deployment switch that refuses a delivery to any
@@ -250,6 +255,7 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	return &Handler{
 		bindings: bindings, runner: runner, credentials: creds,
 		events: broker, limits: limits, logger: slog.Default(),
+		streamTimes: defaultEventStreamTimes,
 	}
 }
 
@@ -363,12 +369,20 @@ func (handler *Handler) ServeEndpoint(w http.ResponseWriter, r *http.Request, bi
 		trace := &endpointTrace{}
 		*r = *r.WithContext(context.WithValue(r.Context(), endpointTraceContext{}, trace))
 		w = status
+		recorded, panicked := false, false
+		trace.record = func() {
+			if !recorded {
+				recorded = true
+				handler.recordEndpointRequest(r, binding, status, trace, started, panicked)
+			}
+		}
 		defer func() {
-			if recovered := recover(); recovered != nil {
-				handler.recordEndpointRequest(r, binding, status, trace, started, true)
+			recovered := recover()
+			panicked = recovered != nil
+			trace.record()
+			if panicked {
 				panic(recovered)
 			}
-			handler.recordEndpointRequest(r, binding, status, trace, started, false)
 		}()
 	}
 	w = &sandboxedWriter{ResponseWriter: w}
@@ -1676,7 +1690,9 @@ func (handler *Handler) awaitResponse(w http.ResponseWriter, r *http.Request, bi
 	handler.awaitRun(w, r, binding, record, runWait{
 		nodeAnswers: true,
 		timeout:     handler.limits.ResponseTimeout,
-		settle:      handler.respondFromExecution,
+		settle: func(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
+			handler.respondFromExecution(w, r, binding, record)
+		},
 	})
 }
 
@@ -1702,7 +1718,6 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 		// Subscribing replays the events already retained for this execution,
 		// so a response published before this line is not missed.
 		subscription = handler.events.Subscribe(binding.TenantID, record.ID, 0)
-		defer subscription.Close()
 	}
 
 	ctx := r.Context()
@@ -1714,7 +1729,15 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 	var answer *nodeResponse
 	deadline := time.Now().Add(wait.timeout)
 	ticker := time.NewTicker(pollInterval)
-	defer ticker.Stop()
+	// waited ends the wait. It is called before the answer is written, because
+	// an event stream is written for as long as its caller listens.
+	waited := func() {
+		ticker.Stop()
+		if subscription != nil {
+			subscription.Close()
+		}
+	}
+	defer waited()
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	polls := pollBackoff{}
 	// due is whether the stored status is to be read. It stays set until a
@@ -1739,8 +1762,9 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				if !found {
 					continue
 				}
-				response = handler.withFile(response, binding.TenantID, record.ID)
+				response = handler.bound(r, response, binding.TenantID, record.ID)
 				if ctx.Err() == nil {
+					waited()
 					writeResponse(w, response)
 					return
 				}
@@ -1785,6 +1809,7 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 			}
 		}
 		if answer != nil {
+			waited()
 			writeResponse(w, *answer)
 			return
 		}
@@ -1818,12 +1843,13 @@ func (handler *Handler) awaitRun(w http.ResponseWriter, r *http.Request, binding
 				// run this 503 exists to avoid. A Respond node that answered
 				// before the interruption did answer, and still wins.
 				if response, found := findResponse(finished.NodeRuns); found && wait.nodeAnswers {
-					writeResponse(w, handler.withFile(response, binding.TenantID, finished.ID))
+					writeResponse(w, handler.bound(r, response, binding.TenantID, finished.ID))
 				} else {
 					problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				}
 				return
 			}
+			waited()
 			wait.settle(w, binding, finished)
 			return
 		}
@@ -2002,8 +2028,8 @@ func writePage(w http.ResponseWriter, status int, page []byte) {
 // because the cross-process relay carries identifiers rather than data. Reading
 // the answer back off the node's own run is what makes a split api+worker
 // deployment reply with the node's body instead of an empty 200 (BUG-cq4yk3).
-func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	if handler.answerFromNode(w, binding, record) {
+func (handler *Handler) respondFromExecution(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) {
+	if handler.answerFromNode(w, r, binding, record) {
 		return
 	}
 	if responseMode(binding) == modeResponseNode {
@@ -2020,9 +2046,9 @@ func (handler *Handler) respondFromExecution(w http.ResponseWriter, binding repo
 // run, or with the generic failure when the run did not succeed, and reports
 // whether it answered. A run that succeeded without a Respond node is left to
 // the caller.
-func (handler *Handler) answerFromNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) bool {
+func (handler *Handler) answerFromNode(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, record execution.Record) bool {
 	if response, found := findResponse(record.NodeRuns); found {
-		writeResponse(w, handler.withFile(response, binding.TenantID, record.ID))
+		writeResponse(w, handler.bound(r, response, binding.TenantID, record.ID))
 		return true
 	}
 	if record.Status != execution.StatusSucceeded {
@@ -2180,6 +2206,21 @@ type nodeResponse struct {
 	// stream cut off after the headers went out.
 	logger      *slog.Logger
 	executionID string
+	// channel is what the caller listens to when the answer is an event
+	// stream, whose first event is body unless that is empty. listen keeps the
+	// connection open and sends; bound ties it to the caller's request.
+	channel string
+	listen  func(w http.ResponseWriter, response nodeResponse)
+}
+
+// bound ties a response to the request it answers and to the run that made it.
+func (handler *Handler) bound(r *http.Request, response nodeResponse, tenantID, executionID string) nodeResponse {
+	if response.channel != "" {
+		response.listen = func(w http.ResponseWriter, response nodeResponse) {
+			handler.serveEventStream(w, r, tenantID, response)
+		}
+	}
+	return handler.withFile(response, tenantID, executionID)
 }
 
 // withFile binds a file response to the execution whose store holds it.
@@ -2224,6 +2265,7 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 		response.headers[name] = value
 	}
 	response.body, _ = decoded["body"].(string)
+	response.channel, _ = decoded["channel"].(string)
 	if file, ok := decoded["binary"].(map[string]any); ok {
 		if id, _ := file["id"].(string); id != "" {
 			reference := workflow.BinaryRef{ID: id}
@@ -2236,6 +2278,14 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 }
 
 func writeResponse(w http.ResponseWriter, response nodeResponse) {
+	if response.channel != "" {
+		if response.listen == nil {
+			problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)
+			return
+		}
+		response.listen(w, response)
+		return
+	}
 	if response.file != nil {
 		writeFileResponse(w, response)
 		return
@@ -2424,6 +2474,11 @@ func Extract(catalog Catalog, normalizePath func(string) string) repository.Webh
 				if names := workflow.EndpointStreamNodes(node.Parameters); len(names) > 0 {
 					parameters[streamNodesParameter] = streamNodeIDs(document, names)
 				}
+			}
+			if endpoint != nil && answersWithEventStream(catalog, document) {
+				// For the endpoint's published description alone: the answer
+				// itself says what it is.
+				parameters[EventStreamParameter] = true
 			}
 			if declaration.StreamNodes != nil {
 				// The trigger decides from the document which nodes may

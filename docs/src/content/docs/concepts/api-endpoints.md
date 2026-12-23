@@ -267,6 +267,12 @@ queue, and so does *Immediately* with Fast. An automatic endpoint that answers
 delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
 goes through the queue.
 
+### Live updates
+
+A Respond to Webhook node set to **Event stream** keeps the caller connected, and
+other workflows send to it with **Send Event**: an order's status, a notification,
+progress. [Live updates](/guides/live-updates/) has a complete example.
+
 ### Streaming AI output
 
 **Streaming AI output as it is generated** answers with a server-sent event

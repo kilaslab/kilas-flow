@@ -351,7 +351,9 @@ and nothing else. The host's ids are checked against its tenant at mint, and
 guide](/guides/embedding/#what-the-editor-may-reference-confinement-and-allow).
 The error workflow a document names is held to the same confinement. Two nodes are
 refused whatever the grant: the KilasFlow node, which reaches every workflow of the
-workspace, and the Coding Agent.
+workspace, and the Coding Agent. [Event streams](/guides/live-updates/), Send Event
+and a Respond to Webhook node that opens one, need `"tenant"` for workflows, because
+their channels belong to the whole workspace.
 
 That check on credential **ids** is not enough on its own. A guest holding
 `workflow:write` may edit where a request goes (an HTTP node's URL, a chat model

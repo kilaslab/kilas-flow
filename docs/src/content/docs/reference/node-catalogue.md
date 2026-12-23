@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **161 distinct node types** across **170 type-and-version pairs**: 157 types (164 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **162 distinct node types** across **171 type-and-version pairs**: 158 types (165 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -62,6 +62,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [Respond to Chat](#kilasflowrespondtochat) | Sends a message into the chat that started the workflow, and can wait for the reply. | `kilasflow.respondToChat` |
 | [Respond to Webhook](#kilasflowrespondtowebhook) | Sends the response back to whoever called the Webhook trigger. | `kilasflow.respondToWebhook` |
 | [RSS Read](#kilasflowrssfeedread) | Reads the entries of an RSS or Atom feed into items. | `kilasflow.rssFeedRead` |
+| [Send Event](#kilasflowsendevent) | Sends an event to everyone who is listening to a channel, such as a page that shows an order's status. | `kilasflow.sendEvent` |
 | [Set](#kilasflowset) | Adds or replaces fields on every incoming item. | `kilasflow.set` |
 | [Stop and Error](#kilasflowstopanderror) | Stops the workflow and fails it with the message you give. | `kilasflow.stopAndError` |
 
@@ -4230,7 +4231,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `respondWith` | options | yes | `firstIncomingItem` |  Options: `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`, `binary`. |
+| `respondWith` | options | yes | `firstIncomingItem` |  Options: `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`, `binary`, `eventStream`. |
+| `channel` | string | no | — | What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id. |
+| `firstEvent` | string | no | — | Text or JSON sent as soon as the connection is open. Empty sends nothing. |
 | `responseCode` | number | yes | `200` |  |
 | `responseBody` | string | no | — | JSON or text returned to the caller. Supports expressions. |
 | `responseBodyJSON` | json | no | — | The JSON returned to the caller. Supports expressions. |
@@ -4352,6 +4355,31 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
 | `cron` | string | no | — | Kept for workflows saved before Trigger Rules existed. It is used only when no rule is set; add a Custom (Cron) interval instead. |
+
+## kilasflow.sendEvent
+
+Sends an event to everyone who is listening to a channel, such as a page that shows an order's status.
+
+| | |
+| --- | --- |
+| Display name | Send Event |
+| Category | Core (output) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| Source | builtin |
+| Imports from n8n | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `channel` | string | yes | — | Reaches the callers that a Respond to Webhook node, set to Event stream, answered with the same channel. |
+| `eventName` | string | no | `message` | What the page listens for. An event called message arrives at EventSource's onmessage. |
+| `send` | options | yes | `item` | One event is sent for each item, with at most 64 KB of data. Nothing is stored: whoever is not connected at that moment does not get it. Options: `item`, `json`, `text`. |
+| `json` | json | no | `{}` |  |
+| `text` | string | no | — |  |
 
 ## kilasflow.sentimentAnalysis
 

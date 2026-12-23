@@ -56,3 +56,9 @@ const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant
 
 // WithoutDeliveryHeaderForTest is the chat's binding with no deliveryIdHeader.
 var WithoutDeliveryHeaderForTest = withoutDeliveryHeader
+
+// WithEventStreamTimesForTest shortens what an event stream waits for.
+func (handler *Handler) WithEventStreamTimesForTest(lifetime, keepAlive, write time.Duration) *Handler {
+	handler.streamTimes.lifetime, handler.streamTimes.keepAlive, handler.streamTimes.write = lifetime, keepAlive, write
+	return handler
+}

@@ -42,6 +42,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/hostevents"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
@@ -791,6 +792,8 @@ func run(args []string) error {
 	schedules := repository.NewScheduleStore(db.DB)
 	variables := repository.NewVariableStore(db.DB)
 	eventBroker := events.NewBroker(events.BrokerOptions{})
+	// What Send Event nodes publish, and the connections that listen.
+	eventStreams := eventstream.NewHub()
 	// Binary payloads live on a filesystem root, never in the database. An
 	// unset root leaves the store nil, and a node that needs one then fails
 	// with a message saying so rather than silently dropping an attachment.
@@ -914,7 +917,8 @@ func run(args []string) error {
 		Dedupe:     repository.NewDedupeStore(db.DB),
 		// What Execution Data nodes save about their runs, beside the
 		// executions themselves so it is read, filtered and deleted with them.
-		CustomData: executions,
+		CustomData:   executions,
+		EventStreams: eventStreams,
 		// The KilasFlow node's workflows: listed and read from the store, and
 		// switched on and off through the API's own activation path.
 		WorkflowManager: activation.New(workflows, nodeRegistry, triggerCoordinator),
@@ -996,7 +1000,7 @@ func run(args []string) error {
 	// webhook delivery does.
 	hostEventService := hostevents.NewService(workflows, workflows, runtime, 0)
 	toolService := tools.NewService(workflows, runtime, webhook.NewAnswers(runtime, eventBroker), cfg.Webhook.ResponseTimeout)
-	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log)
+	webhookHandler := startWebhookHandler(role, cfg, workflows, runtime, credentialsRepo, eventBroker, webhookTriggers, metricsObserver(metricsRegistry), rateLimiter, log).WithEventStreams(eventStreams)
 	// The keys a tenant's API endpoints accept. With the database store their
 	// per-key buckets share it, so every process draws one key's allowance
 	// from one bucket. In memory they stay apart from the tenant-wide buckets,
@@ -1132,6 +1136,11 @@ func run(args []string) error {
 		go func() {
 			_ = runtime.WatchRemoteEvents(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
 				log.Error("execution event listener dropped; live fan-out pauses until it reconnects", "error", err)
+			})
+		}()
+		go func() {
+			_ = runtime.WatchEventStreams(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
+				log.Error("event stream listener dropped; open streams end and reconnect once it is back", "error", err)
 			})
 		}()
 	}

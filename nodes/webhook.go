@@ -121,6 +121,9 @@ const (
 	RespondWithRedirect          = "redirect"
 	RespondWithBinary            = "binary"
 	RespondWithJWT               = "jwt"
+	// RespondWithEventStream keeps the caller connected to a channel that Send
+	// Event nodes publish to. KilasFlow's own; n8n has no such choice.
+	RespondWithEventStream = "eventStream"
 )
 
 // Where a binary response finds its file, using n8n's names: the item's only
@@ -306,7 +309,19 @@ func respondToWebhookNode() node.Definition {
 					{Label: "No data", Value: RespondWithNoData},
 					{Label: "Redirect", Value: RespondWithRedirect},
 					{Label: "Binary file", Value: RespondWithBinary},
+					{Label: "Event stream", Value: RespondWithEventStream},
 				},
+			},
+			{
+				Key: "channel", Label: "Channel", Kind: node.PropertyString,
+				Description: "What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. " +
+					"Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
+			},
+			{
+				Key: "firstEvent", Label: "First event", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+				Description: "Text or JSON sent as soon as the connection is open. Empty sends nothing.",
+				VisibleWhen: []node.VisibilityCondition{{Key: "respondWith", Equals: RespondWithEventStream}},
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
 			{
@@ -685,6 +700,13 @@ func validateRespondConfiguration(node workflow.Node) error {
 		if statementText(node.Parameters, "redirectURL") == "" {
 			return fmt.Errorf("a redirect response needs a URL to redirect to")
 		}
+	case RespondWithEventStream:
+		if err := validateChannel(node.Parameters["channel"]); err != nil {
+			return err
+		}
+		if code := int(numberValue(node.Parameters["responseCode"])); !expression.IsExpression(node.Parameters["responseCode"]) && code != 0 && code != http.StatusOK {
+			return errEventStreamStatus
+		}
 	case RespondWithBinary:
 		switch source := textParameter(node.Parameters, "responseDataSource"); source {
 		case "", ResponseDataSourceAutomatic:
@@ -883,9 +905,17 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 			headers[key] = textValue(value, "")
 		}
 
-		var body string
+		var body, channel string
 		var file *workflow.BinaryRef
-		if with == RespondWithBinary {
+		if with == RespondWithEventStream {
+			// The first event is the answer's body, so that whoever reads the
+			// answer without staying connected still gets it.
+			if index == 0 {
+				if channel, body, err = respondStream(parameters, code); err != nil {
+					return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+				}
+			}
+		} else if with == RespondWithBinary {
 			// Only the first item answers, so only its file is looked for: a
 			// later item without one must not fail a response it takes no
 			// part in.
@@ -927,6 +957,9 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				// the node's trace row and relayed as an event, and the HTTP
 				// boundary streams the contents from the binary store itself.
 				response["binary"] = file
+			}
+			if channel != "" {
+				response["channel"] = channel
 			}
 			detail, err := json.Marshal(response)
 			if err != nil {

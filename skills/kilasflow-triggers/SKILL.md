@@ -51,6 +51,7 @@ kilasflow_nodes:
   - kilasflow.executeWorkflowTrigger
   - kilasflow.executeWorkflow
   - kilasflow.respondToWebhook
+  - kilasflow.sendEvent
   - kilasflow.errorTrigger
 kilasflow_expression_roots: []
 kilasflow_not_shipped: []
@@ -92,6 +93,7 @@ kilasflow_not_shipped: []
 - A called workflow must be **active**: a sub-workflow execution is created already claimed and pinned to the called workflow's active revision, so a call to one that is deactivated fails the calling node. Activation refuses that document up front with a **422** (`config.invalid`, the same status as a compile refusal), not a 500: the sentence names the calling node and the child by name and id — `node "Run billing" (call) calls workflow "Billing" (wf_…), which is not active: activate that workflow first, then activate this one` — and `errors[0].value.nodeId` is the node to fix; the same text is `error.message` in the CLI envelope (exit 2) and in the MCP tool result. A target that does not exist is reported differently ("does not exist in this workspace"), because the two need different fixes. A child run is its own execution row with `parentExecutionId`.
 - A failure can be wired rather than watched: `settings.errorWorkflow` names another workflow's ID, and the engine starts it from `kilasflow.errorTrigger` with the error, after the failed run is terminal and never on a cancellation.
 - Answer the caller from inside the run with `kilasflow.respondToWebhook`: the node publishes its status, headers and body as an event, so the caller is answered at that moment while the rest of the graph keeps going.
+- Push live updates to a web page with the same node and `respondWith: eventStream`: it keeps the caller connected to `channel`, and `kilasflow.sendEvent` in any workflow sends to that channel. Build the channel's name from what the workflow has verified, never from the request alone. Nothing is stored, so the page loads the current state each time its `EventSource` opens.
 
 ## Decision tree
 

@@ -61,6 +61,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.executionData":    {"save custom execution data", "custom data", "execution metadata", "tag execution", "label run", "annotate"},
 	"kilasflow.kilasflow":        {"n8n", "n8n api", "workflows", "executions", "list workflows", "activate workflow", "deactivate workflow", "delete execution", "manage workflows", "workspace"},
 	"kilasflow.respondToWebhook": {"response", "reply", "return", "http response"},
+	"kilasflow.sendEvent":        {"sse", "server-sent events", "event stream", "live updates", "push", "real time", "notify browser", "publish", "broadcast"},
 	"kilasflow.respondToChat":    {"chat reply", "send message", "ask and wait", "respond to chat"},
 	"kilasflow.httpRequest":      {"api", "rest", "curl", "fetch", "url", "get", "post", "call", "call api", "webhook out", "request"},
 	"kilasflow.code":             {"go", "golang", "script", "function", "custom code"},

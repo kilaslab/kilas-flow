@@ -197,7 +197,15 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	}
 
 	answer := map[string]any{"description": "The workflow's answer: the status, headers and body its Respond to Webhook node, or its last node, gives."}
-	if mode, _ := binding.Parameters["responseMode"].(string); mode == "streaming" {
+	mode, _ := binding.Parameters["responseMode"].(string)
+	if stream, _ := binding.Parameters["$eventStream"].(bool); stream && mode != "immediate" {
+		answer = map[string]any{
+			"description": "A server-sent event stream. The connection stays open, and an event arrives whenever something is sent to the caller. " +
+				"Nothing is repeated after a reconnect, so load the current state each time the stream opens.",
+			"content": map[string]any{"text/event-stream": map[string]any{"schema": map[string]any{"type": "string"}}},
+		}
+	}
+	if mode == "streaming" {
 		// A streaming endpoint answers with an event stream whatever its
 		// workflow does, so the document says so rather than promising the
 		// body a Respond node would give.

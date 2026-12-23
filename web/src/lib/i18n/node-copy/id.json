@@ -53,6 +53,7 @@
 		"kilasflow.removeDuplicates",
 		"kilasflow.respondToWebhook",
 		"kilasflow.schedule",
+		"kilasflow.sendEvent",
 		"kilasflow.set",
 		"kilasflow.sort",
 		"kilasflow.splitOut",
@@ -634,7 +635,19 @@
 		"Comma-separated addresses or CIDR ranges allowed to open and submit this form.": "Alamat IP atau rentang CIDR yang boleh membuka dan mengirim formulir ini, dipisah koma.",
 		"A label of your own. It is not part of the form's address, which is at the top of this panel.": "Nama untuk Anda sendiri, bukan bagian dari alamat formulir. Alamatnya ada di atas panel ini.",
 		"Methods": "Metode",
-		"A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form.": "Formulir memakai GET untuk menampilkan halaman dan POST untuk mengirimnya. Keduanya wajib ada. Kalau diubah, formulirnya tidak jalan."
+		"A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form.": "Formulir memakai GET untuk menampilkan halaman dan POST untuk mengirimnya. Keduanya wajib ada. Kalau diubah, formulirnya tidak jalan.",
+		"Event stream": "Aliran kejadian (event stream)",
+		"Channel": "Channel",
+		"What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id.": "Channel yang didengarkan pemanggil. Koneksinya tetap terbuka, dan setiap kejadian yang dikirim node Send Event ke channel ini sampai ke sana. Siapa pun yang menerima jawaban ini boleh mendengarkan, jadi periksa dulu pemanggilnya dan pakai nama miliknya sendiri, misalnya orders- diikuti ID-nya.",
+		"First event": "Kejadian pertama",
+		"Text or JSON sent as soon as the connection is open. Empty sends nothing.": "Teks atau JSON yang dikirim begitu koneksi terbuka. Kalau kosong, tidak ada yang dikirim.",
+		"Send Event": "Kirim kejadian",
+		"Sends an event to everyone who is listening to a channel, such as a page that shows an order's status.": "Mengirim kejadian ke semua yang sedang mendengarkan sebuah channel, misalnya halaman yang menampilkan status pesanan.",
+		"Reaches the callers that a Respond to Webhook node, set to Event stream, answered with the same channel.": "Sampai ke pemanggil yang dijawab node Respond to Webhook dengan pilihan Event stream dan channel yang sama.",
+		"Event name": "Nama kejadian",
+		"What the page listens for. An event called message arrives at EventSource's onmessage.": "Nama yang didengarkan halaman. Kejadian bernama message diterima onmessage di EventSource.",
+		"The incoming item": "Item yang masuk",
+		"One event is sent for each item, with at most 64 KB of data. Nothing is stored: whoever is not connected at that moment does not get it.": "Satu kejadian dikirim untuk setiap item, dengan data paling banyak 64 KB. Tidak ada yang disimpan: yang tidak terhubung saat itu tidak menerimanya."
 	},
 	"words": {
 		"kilasflow.formTrigger": [
