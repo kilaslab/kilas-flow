@@ -112,9 +112,10 @@ func TestWaitLimitOptionsAreCarried(t *testing.T) {
 		if node.Name != "Wait" {
 			continue
 		}
-		options, _ := node.Parameters["options"].(map[string]any)
-		if options["limitWaitTime"] != true || options["limitAmount"] != float64(2) {
-			t.Fatalf("exported options = %#v, want the bound written back where n8n keeps it", node.Parameters)
+		// At the top level under n8n's own names, which is where its Wait
+		// reads them; its options collection has no limit in it.
+		if node.Parameters["limitWaitTime"] != true || node.Parameters["resumeAmount"] != float64(2) || node.Parameters["resumeUnit"] != "hours" {
+			t.Fatalf("exported parameters = %#v, want the bound written back where n8n keeps it", node.Parameters)
 		}
 	}
 }

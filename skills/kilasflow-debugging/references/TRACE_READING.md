@@ -84,14 +84,16 @@ streams it.
 | `execution.waiting` | yes, deliberately non-terminal, so a feed stays open across a wait |
 | `node.completed` | yes, after the node's row is durable — and for a skipped node too, since publishing a failure for a pruned branch would light up an arm that never ran |
 | `node.failed` | yes, after the node's row is durable |
-| `node.started`, `node.output`, `workflow.saved` | no — declared, typed and never published |
+| `node.started` | yes, when the node begins |
+| `node.output`, `workflow.saved` | no — declared, typed and never published |
 | `ai.model.*`, `ai.tool.*`, `ai.agent.*` | yes, from inside a long-running AI node; nested progress, not authoritative state |
 
 Three consequences for a debugger:
 
-- A node event is published only after that node's run is durable, so a
-  subscriber can never observe a state the record does not already carry. The
-  exceptions are the nested AI events, which carry no authoritative state.
+- `node.completed` and `node.failed` are published only after that node's run
+  is durable, so a subscriber can never observe a result the record does not
+  already carry. `node.started` and the nested AI events come before that and
+  carry no authoritative state.
 - Events carry a monotonic per-execution id, so `--from <lastEventId>` (the
   `Last-Event-ID` header) resumes rather than restarting. Delivery is best
   effort: a subscriber that cannot keep up has events dropped rather than

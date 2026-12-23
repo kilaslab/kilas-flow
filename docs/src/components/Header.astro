@@ -11,8 +11,8 @@ const { id, hasSidebar } = Astro.locals.starlightRoute;
 const links = [
 	{ label: 'Docs', path: '/start/what-kilasflow-is/', here: id.startsWith('start/') },
 	{ label: 'Embedding', path: '/guides/embed-quickstart/', here: id.startsWith('guides/embed') },
-	{ label: 'Nodes', path: '/reference/node-catalogue/', here: id === 'reference/node-catalogue' },
-	{ label: 'API', path: '/reference/api/', here: id.startsWith('reference/api') },
+	{ label: 'Nodes', path: '/reference/node-catalogue/', here: id === 'reference/node-catalogue' || id.startsWith('reference/nodes/') },
+	{ label: 'API', path: '/reference/api/', here: id === 'reference/api' || id.startsWith('reference/api/') },
 ];
 ---
 
