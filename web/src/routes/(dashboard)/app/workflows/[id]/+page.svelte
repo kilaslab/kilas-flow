@@ -8,10 +8,12 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { followRun } from '#lib/workflow-editor/follow-run.js';
@@ -30,6 +32,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -44,14 +47,18 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: {
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
-				return response.data ?? [];
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: {
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
+					return localizeDefinitions(response.data ?? [], locale);
+				}
 			}
-		}
-	}));
+		};
+	});
 
 	// The expression grammar is served rather than duplicated in the editor, so
 	// a root added in Go needs no client change. A failure here is not fatal:
@@ -184,6 +191,9 @@
 	/** The draft the last save carried, kept for the overwrite answer. */
 	let pendingSave = $state<WorkflowDocumentInput | null>(null);
 	let pollingRun = 0;
+	/** The run the editor follows now, and whether a stop was asked for before the server had named it. */
+	let followedRun: string | null = null;
+	let stopWanted = false;
 
 	/**
 	 * What the canvas currently shows, kept deliberately outside `$state`.
@@ -495,6 +505,9 @@
 		adoptFromServer(workflow);
 		activationError = null;
 		notices = [];
+		toast.success(m.versions_restored_toast());
+		// The panel that asked closed and the canvas was built again.
+		void tick().then(() => document.querySelector<HTMLElement>('[data-testid="workflow-canvas"]')?.focus());
 	}
 
 	/**
@@ -511,6 +524,20 @@
 		activationError = null;
 	}
 
+	/** Stops the run being followed. One that ended meanwhile (409) needs no stopping. */
+	async function stopRun(): Promise<void> {
+		if (!followedRun) {
+			stopWanted = true;
+			return;
+		}
+		try {
+			const response = await cancelExecution(followedRun);
+			if (response.status !== 202) throw new Error(m.workflows_unexpected_execution());
+		} catch (error) {
+			if (!hasStatus(error, 409)) throw error;
+		}
+	}
+
 	async function run(selection?: RunSelection): Promise<ExecutionResource | undefined> {
 		if (!currentWorkflow) return;
 		running = true;
@@ -519,6 +546,8 @@
 		runMessage = null;
 		// Keep prior lastExecutionId until the new run is queued so the link stays useful mid-flight.
 		const token = ++pollingRun;
+		followedRun = null;
+		stopWanted = false;
 		try {
 			// Naming the trigger is what keeps Execute from firing every trigger of
 			// a multi-trigger workflow: the editor sends one only when the user
@@ -538,19 +567,28 @@
 					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
+			if (token === pollingRun) {
+				followedRun = queued.data.id;
+				if (stopWanted) void stopRun().catch(() => undefined);
+			}
 			runMessage = m.workflows_run_queued();
 			// A run the chat resumes is followed from its pause on: what it sent
 			// before was shown when it asked.
 			const outcome = await followRun(queued.data.id, {
 				onEvent: selection?.onEvent,
+				onExecution: selection?.onExecution,
 				onStatus: (status) => (runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status })),
 				after: reply?.after,
 				chat: selection?.chat,
 				current: () => token === pollingRun
 			});
+			if (outcome.kind === 'finished' && outcome.execution.status === 'cancelled') {
+				// Stopped, from here or elsewhere: nothing failed.
+				runMessage = m.workflows_run_stopped();
+				return outcome.execution;
+			}
 			if (outcome.kind === 'finished') {
-				const { status, error } = outcome.execution;
-				if (status !== 'succeeded') runError = typeof error === 'object' && error && 'message' in error ? String(error.message) : m.workflows_execution_status({ status });
+				if (outcome.execution.status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				return outcome.execution;
 			}
 			if (outcome.kind === 'asked') return outcome.execution;
@@ -565,7 +603,10 @@
 			runIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
 			throw error;
 		} finally {
-			if (token === pollingRun) running = false;
+			if (token === pollingRun) {
+				running = false;
+				followedRun = null;
+			}
 		}
 	}
 </script>
@@ -681,6 +722,7 @@
 				onSave={save}
 				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
+				onStop={stopRun}
 				onActivate={activate}
 				onDeactivate={deactivate}
 				onDismissNotice={(key) => (notices = dismissNotice(notices, key))}

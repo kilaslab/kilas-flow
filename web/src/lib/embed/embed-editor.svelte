@@ -1,9 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
-	import { message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
+	import { errorStatus, message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -20,6 +22,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { followRun, isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
@@ -51,9 +54,13 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: { select: (response) => (response.status === 200 ? (response.data ?? []) : []) }
-	}));
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: { select: (response) => (response.status === 200 ? localizeDefinitions(response.data ?? [], locale) : []) }
+		};
+	});
 	// The listing is paged by the server, so it is read to the end: a credential
 	// past the first page is still one this workflow may select. A failure —
 	// credential storage is optional, and an embedded session may not be allowed
@@ -82,6 +89,8 @@
 	let saveError = $state<string | null>(null);
 	let saveIssues = $state<CanvasValidationIssue[]>([]);
 	let saveConflict = $state(false);
+	/** The save error on screen is only that the session had ended. */
+	let sessionEnded = false;
 	let runError = $state<string | null>(null);
 	let runIssues = $state<CanvasValidationIssue[]>([]);
 	let runMessage = $state<string | null>(null);
@@ -136,6 +145,11 @@
 		}
 	});
 
+	function retryLoad() {
+		if (workflow.isError) void workflow.refetch();
+		if (nodeTypes.isError) void nodeTypes.refetch();
+	}
+
 	/** Tells the host what happened, always to its exact origin, never '*'. */
 	function notifyHost(type: string, detail: Record<string, unknown> = {}) {
 		window.parent.postMessage({ type: `kilasflow:${type}`, workflowId: session.workflowId, ...detail }, session.origin);
@@ -150,9 +164,22 @@
 	// first refusal says everything later ones would repeat. A refreshed
 	// session (a new token over the same channel) re-arms it.
 	let unauthorizedAnnounced = false;
+	let heldToken = untrack(() => session.token);
 	$effect(() => {
-		void session.token;
+		const token = session.token;
 		unauthorizedAnnounced = false;
+		if (token === heldToken) return;
+		heldToken = token;
+		// The host renewed the session: what only the old one stood in the way
+		// of is asked again, and an error it caused is no longer true.
+		untrack(() => {
+			if (sessionEnded) {
+				sessionEnded = false;
+				saveError = null;
+			}
+			if (workflow.isError) void workflow.refetch();
+			if (nodeTypes.isError) void nodeTypes.refetch();
+		});
 	});
 
 	onMount(() => {
@@ -299,7 +326,10 @@
 			cacheWorkflow(queryClient, response.data);
 			notifyHost('workflow-saved', { revision: response.data.latestVersion.revision });
 		} catch (error) {
-			saveError = message(error);
+			// The host is told and renews the session; the person only needs to
+			// know that nothing on the canvas is lost.
+			sessionEnded = errorStatus(error) === 401;
+			saveError = sessionEnded ? m.embed_save_session_ended() : message(error);
 			saveIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
 			saveConflict = isConflictError(error);
 			// The host's own save button (protocol v2's `save` command aside)
@@ -449,6 +479,7 @@
 			// rather than calling a healthy run a failure.
 			const outcome = await followRun(queued.data.id, {
 				onEvent: selection?.onEvent,
+				onExecution: selection?.onExecution,
 				onStatus: (status) => (runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status })),
 				after: reply?.after,
 				chat: selection?.chat,
@@ -456,7 +487,7 @@
 			});
 			if (outcome.kind === 'finished') {
 				const status = outcome.execution.status;
-				if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
+				if (status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				notifyHost('execution-finished', { executionId: queued.data.id, status });
 				return outcome.execution;
 			}
@@ -492,6 +523,7 @@
 		<div role="alert" class="max-w-md rounded-xl border border-destructive/25 bg-destructive/5 p-5 text-center">
 			<h1 class="font-semibold">{m.embed_workflow_load_failed()}</h1>
 			<p class="mt-1 text-sm leading-6 text-muted-foreground">{message(workflow.isError ? workflow.error : nodeTypes.error)}</p>
+			<Button class="mt-4" variant="outline" onclick={retryLoad} disabled={workflow.isFetching || nodeTypes.isFetching}>{m.common_try_again()}</Button>
 		</div>
 	</div>
 {:else if nodeTypes.isPending || (workflow.isPending && !currentWorkflow)}
@@ -523,6 +555,7 @@
 			readOnly={!canWrite}
 			hideRun={!canRun || branding.hideRun === true}
 			hideSave={branding.hideSave === true}
+			toolbarRun={false}
 			testRunsOnly={session.testRuns === true}
 			{saving}
 			{running}

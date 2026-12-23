@@ -223,7 +223,7 @@ func formNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Description: "The page's heading and its browser title."},
-					{Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, Description: "Shown under the title on a page."},
+					{Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Description: "Shown under the title on a page."},
 					{Key: "buttonLabel", Label: "Button Label", Kind: node.PropertyString, Default: "Submit"},
 					{Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true},
 				},

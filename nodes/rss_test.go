@@ -109,8 +109,8 @@ func TestTheRssNodesAreTheirOwnTypes(t *testing.T) {
 	if len(trigger.Inputs) != 0 {
 		t.Errorf("trigger inputs = %#v, want none", trigger.Inputs)
 	}
-	if trigger.Parameters[0].Key != "feedUrl" || trigger.Parameters[0].Default != "https://blog.n8n.io/rss/" {
-		t.Errorf("trigger feedUrl = %#v, want n8n's own default", trigger.Parameters[0])
+	if trigger.Parameters[0].Key != "feedUrl" || trigger.Parameters[0].Default != nil {
+		t.Errorf("trigger feedUrl = %#v, want it to start empty, not on somebody else's feed", trigger.Parameters[0])
 	}
 	// The tool form is registered beside its base, with the tool's own naming.
 	tool, found := registry.Get(nodes.RssFeedReadToolNodeType, workflow.V(1))

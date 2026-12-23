@@ -118,7 +118,7 @@ func bedrockEmbeddingsParameters() []node.PropertyDefinition {
 		},
 		{
 			Key: "options", Label: "Options", Kind: node.PropertyCollection,
-			Description: "An option you do not add keeps n8n's default.",
+			Description: "An option you do not add keeps the provider's usual setting.",
 			Fields: []node.PropertyDefinition{
 				{
 					Key: "additionalModelRequestFields", Label: "Additional Model Request Fields", Kind: node.PropertyJSON, Default: "{}",

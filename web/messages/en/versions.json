@@ -38,7 +38,7 @@
 	"versions_saved_revisions_aria": "Saved revisions",
 	"versions_row_revision": "revision {revision}",
 	"versions_load_older": "Load older revisions",
-	"versions_compared_heading": "Compared with the canvas",
+	"versions_compared_heading": "Changed since this revision",
 	"versions_loading_revision": "Loading this revision…",
 	"versions_identical": "Identical to what is on the canvas.",
 	"versions_differences": [
@@ -87,5 +87,6 @@
 	"versions_unexpected_events_response": "Unexpected publish-events response",
 	"versions_unexpected_version_response": "Unexpected workflow-version response",
 	"versions_unexpected_restore_response": "Unexpected workflow-restore response",
-	"versions_unexpected_publish_response": "Unexpected workflow-publish response"
+	"versions_unexpected_publish_response": "Unexpected workflow-publish response",
+	"versions_restored_toast": "Revision restored to the canvas"
 }

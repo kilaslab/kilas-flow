@@ -29,13 +29,42 @@ export function expressionTemplate(value: unknown): string {
 /** Converts a fixed value into an expression, keeping what the user typed. */
 export function asExpression(value: unknown): ExpressionValue {
 	if (isExpression(value)) return value;
-	if (value === undefined || value === null) return { mode: 'expression', value: '' };
-	return { mode: 'expression', value: typeof value === 'string' ? value : String(value) };
+	return { mode: 'expression', value: fixedText(value) };
+}
+
+/** A fixed value as text. A list or an object is its JSON, never "[object Object]". */
+function fixedText(value: unknown): string {
+	if (value === undefined || value === null) return '';
+	if (typeof value === 'object') return JSON.stringify(value, null, 2);
+	return String(value);
+}
+
+/** The kinds whose fixed value is a list or an object, not text. */
+const STRUCTURED_KINDS = new Set(['json', 'keyValue', 'assignmentCollection', 'conditions', 'multiOptions', 'fixedCollection', 'collection', 'resourceMapper']);
+
+/**
+ * A field's value once its Fixed | Expression switch is flipped.
+ *
+ * Text goes over as it is. A list or an object goes over as its JSON and is
+ * read back from it, so that flipping the switch twice changes nothing; a
+ * structured field whose text is no longer JSON has nothing to go back to and
+ * is left empty. A number comes back as a number.
+ */
+export function flipMode(kind: string, value: unknown): unknown {
+	if (!isExpression(value)) return asExpression(value);
+	const text = value.value;
+	if (kind === 'number') return text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : text;
+	if (!STRUCTURED_KINDS.has(kind)) return text;
+	try {
+		return JSON.parse(text);
+	} catch {
+		return kind === 'json' ? text : undefined;
+	}
 }
 
 /** Converts an expression back to a fixed value, keeping the template text. */
 export function asFixed(value: unknown): string {
-	return isExpression(value) ? value.value : typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value);
+	return isExpression(value) ? value.value : fixedText(value);
 }
 
 /**
@@ -86,4 +115,30 @@ export function expressionFromTyping(previous: string, next: string, caret: numb
 		return { value: { mode: 'expression', value: `${before}  }}${after}` }, caret: caret + 1 };
 	}
 	return { value: { mode: 'expression', value: next }, caret };
+}
+
+/**
+ * What a choice becomes when the setting its list follows has moved on: the
+ * first of the new list, or undefined to leave it. A Telegram step taken from
+ * Message to Chat kept "sendMessage", which Chat does not have, and could not
+ * run. An expression is the author's own, and an empty list proves nothing.
+ */
+export function choiceAfterMove(value: unknown, options: readonly { value: string }[]): string | undefined {
+	if (typeof value !== 'string' || value === '' || options.length === 0) return undefined;
+	return options.some((option) => option.value === value) ? undefined : options[0].value;
+}
+
+/**
+ * A stored value as the text of a plain box. An imported node may keep an ID as
+ * n8n's locator, an object around it, where the field here is text: it read
+ * "[object Object]", and typing beside it wrote that into the document.
+ */
+export function shownText(value: unknown): string {
+	if (typeof value === 'string') return value;
+	if (value === undefined || value === null) return '';
+	if (typeof value === 'object' && (value as Record<string, unknown>).__rl === true) {
+		const inner = (value as Record<string, unknown>).value;
+		return isExpression(inner) ? inner.value : shownText(inner);
+	}
+	return String(value);
 }

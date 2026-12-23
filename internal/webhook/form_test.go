@@ -208,7 +208,8 @@ func TestRenderedFormShowsTheFurtherFieldKindsSafely(t *testing.T) {
 		`type="checkbox" id="Topics-0" name="Topics" value="A"`,
 		`value="B&#34;&gt;&lt;i&gt;"`,
 		`type="radio" id="Size-0" name="Size" value="S" required`,
-		`<select id="Many" name="Many" multiple`,
+		// Several choices are boxes to tick, posted under the same name.
+		`type="checkbox" id="Many-1" name="Many" value="y"`,
 		`type="password"`,
 		`Next &#34;&gt;&lt;b&gt;</button>`,
 	} {

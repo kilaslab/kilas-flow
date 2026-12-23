@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # nine ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # eleven ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -55,17 +55,26 @@ as the documentation tells them to: the same request with the same
 `Idempotency-Key` or delivery id, a second later, until it is accepted. When the dust settles every
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
-died and another one took over, which is the documented promise.
+died and another one took over, which is the documented promise. API endpoints
+are called without a retry. A successful answer has to be the caller's own, and
+what it says was written has to be there. What an endpoint began in another
+system it has to finish, and so what is left to do after it has answered. One
+that only reads may lose a request with its server, and so may one that was told
+to be fast; neither runs one twice by itself.
 
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
+
+An agent's tool behind a Human Review waits for its answer through all of this:
+it runs after a yes, and only then.
 
 **Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
 writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
 last quarter of the run with the second one, so that a slow leak shows and the
 warm-up does not count. Short soaks only prove that the harness works: an hour
-is the least that says anything.
+is the least that says anything. Its log gets a line every ten minutes, which
+is what is left when the machine it ran on disappears.
 
 ## When a new release is out
 

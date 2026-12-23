@@ -7,11 +7,14 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -184,6 +187,8 @@ type ledger struct {
 	stored   []string
 	batches  []int
 	away     bool
+	full     bool
+	room     int // the most runs one write has room for; 0 is no limit
 	refuses  map[string]bool
 	stumbles int
 	hold     chan struct{}
@@ -204,6 +209,9 @@ func (ledger *ledger) RecordFinished(ctx context.Context, runs []repository.Fini
 	defer ledger.mu.Unlock()
 	if ledger.away {
 		return errors.New("connection refused")
+	}
+	if ledger.full || (ledger.room > 0 && len(runs) > ledger.room) {
+		return &pgconn.PgError{Code: "53100", Message: "could not extend file"}
 	}
 	if ledger.stumbles > 0 {
 		ledger.stumbles--
@@ -350,6 +358,34 @@ func TestTheRecorderKeepsRunsWhileTheDatabaseIsAway(t *testing.T) {
 	}
 }
 
+// A full disk still answers reads, so it looks healthy. Its runs wait for room
+// as those of an absent database do; each used to be tried twice and dropped.
+func TestTheRecorderKeepsRunsWhileTheDiskIsFull(t *testing.T) {
+	t.Parallel()
+	store := &ledger{full: true}
+	recorder := recorderOn(store)
+	recorder.add(context.Background(), finishedRun("one"), false)
+	time.Sleep(3 * fastFlushEvery)
+	recorder.add(context.Background(), finishedRun("two"), false)
+	store.set(func(store *lockedLedger) { store.full = false })
+	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 2 {
+		t.Errorf("lost %d, stored %d, want both stored", lost, store.count())
+	}
+}
+
+// A disk that is nearly full may have room for some of a batch.
+func TestTheRecorderWritesWhatFitsOnANearlyFullDisk(t *testing.T) {
+	t.Parallel()
+	store := &ledger{room: 10}
+	recorder := recorderOn(store)
+	for index := range 300 {
+		recorder.add(context.Background(), finishedRun(fmt.Sprint(index)), false)
+	}
+	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 300 {
+		t.Errorf("lost %d, stored %d, want all 300 stored", lost, store.count())
+	}
+}
+
 // Closing with the database away, or hanging, ends at its deadline and says
 // how much was lost. Nobody is left waiting.
 func TestClosingTheRecorderIsBoundedAndHonest(t *testing.T) {
@@ -407,5 +443,31 @@ func TestARunStopsWaitingForTheRecorderWhenTheServerMayNot(t *testing.T) {
 	}
 	if lost := closeRecorder(t, recorder, 200*time.Millisecond); lost != 7 {
 		t.Errorf("%d runs reported lost, want all 7", lost)
+	}
+}
+
+// A run its sender is told was not taken is taken back without waiting for
+// room: the sender waits for its answer meanwhile.
+func TestAWithdrawalDoesNotWaitForRoom(t *testing.T) {
+	store := &ledger{away: true}
+	recorder := recorderOn(store)
+	for index := range fastBacklogRuns {
+		recorder.add(context.Background(), finishedRun(strconv.Itoa(index)), false)
+	}
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		withdrawn := finishedRun("withdrawn")
+		withdrawn.Withdrawn = true
+		recorder.add(context.Background(), withdrawn, false)
+	}()
+	select {
+	case <-added:
+	case <-time.After(5 * time.Second):
+		t.Error("a withdrawal waits for room")
+	}
+	store.set(func(ledger *lockedLedger) { ledger.away = false })
+	if lost := closeRecorder(t, recorder, 20*time.Second); lost != 0 || store.count() != fastBacklogRuns+1 {
+		t.Errorf("%d runs were lost and %d written", lost, store.count())
 	}
 }

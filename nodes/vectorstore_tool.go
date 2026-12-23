@@ -136,7 +136,7 @@ func executeVectorStoreTool(ctx context.Context, ir workflow.IRNode, input workf
 	if err != nil {
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
-	if !found || textValue(model["kind"], "") != "model" {
+	if !found || !isModelDescriptor(model) {
 		return nil, fmt.Errorf("node %q: connect a chat model to the model port; the tool answers with it", ir.Name)
 	}
 	topK := DefaultVectorTopK
@@ -201,6 +201,7 @@ func (executor *AgentExecutor) vectorStoreAnswerToolFrom(ctx context.Context, ir
 		agentNode:   ir.Name,
 		retriever:   retriever,
 		model:       model,
+		request:     request,
 	}, nil
 }
 
@@ -210,6 +211,11 @@ type vectorStoreAnswerTool struct {
 	name, description, agentNode string
 	retriever                    ai.Tool
 	model                        resolvedModel
+	request                      engine.Request
+	// item is the agent's input item and itemIndex its place
+	// (bindToolsToItem), which a Model Selector's rules read.
+	item      workflow.Item
+	itemIndex int
 }
 
 func (tool *vectorStoreAnswerTool) Definition() ai.ToolDefinition {
@@ -250,6 +256,14 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 	if question == "" {
 		return "", fmt.Errorf("node %q: tool %q: query is required", tool.agentNode, tool.name)
 	}
+	item := tool.item
+	if item.JSON == nil {
+		item.JSON = map[string]any{}
+	}
+	model, err := tool.model.forItem(expressionContext(item, workflow.NodeInput{"main": {item}}, tool.request, tool.itemIndex))
+	if err != nil {
+		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)
+	}
 	passages, err := retrievedPassages(ctx, tool.retriever, question, fmt.Sprintf("node %q: tool %q", tool.agentNode, tool.name))
 	if err != nil {
 		return "", err
@@ -268,20 +282,20 @@ func (tool *vectorStoreAnswerTool) Invoke(ctx context.Context, arguments json.Ra
 
 	// Made through the agent's call log, so the model call this tool makes is
 	// listed under the tool call it belongs to.
-	response, err := ai.CompleteInTool(ctx, tool.model.model, ai.ModelRequest{
-		Model: tool.model.name,
+	response, err := ai.CompleteInTool(ctx, model.model, ai.ModelRequest{
+		Model: model.name,
 		Messages: []ai.Message{
 			{Role: ai.RoleSystem, Content: vectorAnswerSystemPrompt},
 			{Role: ai.RoleUser, Content: prompt.String()},
 		},
-		Temperature:      tool.model.temperature,
-		TopP:             tool.model.topP,
-		FrequencyPenalty: tool.model.frequencyPenalty,
-		PresencePenalty:  tool.model.presencePenalty,
-		MaxTokens:        tool.model.maxTokens,
-		MaxRetries:       tool.model.maxRetries,
-		Timeout:          tool.model.timeout,
-		ReasoningEffort:  tool.model.reasoningEffort,
+		Temperature:      model.temperature,
+		TopP:             model.topP,
+		FrequencyPenalty: model.frequencyPenalty,
+		PresencePenalty:  model.presencePenalty,
+		MaxTokens:        model.maxTokens,
+		MaxRetries:       model.maxRetries,
+		Timeout:          model.timeout,
+		ReasoningEffort:  model.reasoningEffort,
 	})
 	if err != nil {
 		return "", fmt.Errorf("node %q: tool %q: %w", tool.agentNode, tool.name, err)

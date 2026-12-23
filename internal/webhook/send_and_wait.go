@@ -70,7 +70,19 @@ type SendAndWaitPage struct {
 	DisapproveLabel string `json:"disapproveLabel,omitempty"`
 	Disapprove      bool   `json:"disapprove,omitempty"`
 	Attribution     bool   `json:"attribution"`
+	// AskReason adds a text box to the disapprove choice, whose text is
+	// recorded as the answer's note.
+	AskReason bool `json:"askReason,omitempty"`
 }
+
+// sendAndWaitNote is the disapprove form's text box, and the answer's key.
+const sendAndWaitNote = "note"
+
+// sendAndWaitRefusal is the id of that form.
+const sendAndWaitRefusal = "refusal"
+
+// sendAndWaitNoteMax bounds what a note keeps.
+const sendAndWaitNoteMax = 2000
 
 func (page SendAndWaitPage) approveLabel() string {
 	if label := strings.TrimSpace(page.ApproveLabel); label != "" {
@@ -102,24 +114,36 @@ func FollowedByForms(raw json.RawMessage) bool {
 // the recipient confirms what they clicked; anything else shows every button
 // the page offers.
 func RenderSendAndWaitApproval(page SendAndWaitPage, choice string) []byte {
+	return renderSendAndWaitApproval(pageEnglish, page, choice)
+}
+
+func renderSendAndWaitApproval(language string, page SendAndWaitPage, choice string) []byte {
 	title := strings.TrimSpace(page.Title)
 	if title == "" {
-		title = "Approval required"
+		title = pageWord(language, "Approval required")
 	}
 	var builder strings.Builder
-	builder.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	builder.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	builder.WriteString("<title>" + html.EscapeString(title) + "</title>\n")
-	builder.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	builder.WriteString("<h1>" + html.EscapeString(title) + "</h1>\n")
+	openPage(&builder, language, title, "")
 	if strings.TrimSpace(page.Message) != "" {
-		builder.WriteString("<p class=\"note\">" + html.EscapeString(page.Message) + "</p>\n")
+		builder.WriteString("<p class=\"question\">" + html.EscapeString(page.Message) + "</p>\n")
 	}
+	// The box belongs to the refusal's form, but stands above both buttons.
+	if page.AskReason && page.Disapprove && choice != "true" {
+		builder.WriteString("<div class=\"field\">\n<label for=\"" + sendAndWaitNote + "\">" + html.EscapeString(pageWord(language, "Reason, if you say no (optional)")) + "</label>\n")
+		builder.WriteString("<textarea id=\"" + sendAndWaitNote + "\" name=\"" + sendAndWaitNote + "\" form=\"" + sendAndWaitRefusal + "\" rows=\"3\" maxlength=\"" + strconv.Itoa(sendAndWaitNoteMax) + "\"></textarea>\n</div>\n")
+	}
+	builder.WriteString("<div class=\"actions\">\n")
 	button := func(approved, label string) {
+		// The approval is the filled button and the refusal the quiet one, so
+		// the two are never mistaken for each other.
+		class, id := "", ""
+		if approved == "false" {
+			class, id = " class=\"quiet\"", " id=\""+sendAndWaitRefusal+"\""
+		}
 		// Posts to the page's own address: the token is all it needs.
-		builder.WriteString("<form method=\"post\" action=\"\">\n")
+		builder.WriteString("<form method=\"post\" action=\"\"" + id + ">\n")
 		builder.WriteString("<input type=\"hidden\" name=\"approved\" value=\"" + approved + "\">\n")
-		builder.WriteString("<button type=\"submit\">" + html.EscapeString(label) + "</button>\n</form>\n")
+		builder.WriteString("<button type=\"submit\"" + class + ">" + html.EscapeString(pageWord(language, label)) + "</button>\n</form>\n")
 	}
 	switch {
 	case choice == "false" && page.Disapprove:
@@ -127,42 +151,44 @@ func RenderSendAndWaitApproval(page SendAndWaitPage, choice string) []byte {
 	case choice == "true":
 		button("true", page.approveLabel())
 	default:
+		button("true", page.approveLabel())
 		if page.Disapprove {
 			button("false", page.disapproveLabel())
 		}
-		button("true", page.approveLabel())
 	}
+	builder.WriteString("</div>\n")
+	line := ""
 	if page.Attribution {
-		builder.WriteString("<p class=\"attribution\">This message was sent automatically with KilasFlow.</p>\n")
+		line = pageWord(language, "This message was sent automatically with KilasFlow.")
 	}
-	builder.WriteString("</main>\n</body>\n</html>\n")
+	closePage(&builder, line)
 	return []byte(builder.String())
 }
 
 // serveSendAndWait answers GET on a send-and-wait page.
 func (handler *FormWaiting) serveSendAndWait(w http.ResponseWriter, r *http.Request, wait repository.Wait, page FormPage) {
-	if refused := handler.refuseSendAndWait(w, wait, *page.SendAndWait); refused {
+	if refused := handler.refuseSendAndWait(w, r, wait, *page.SendAndWait); refused {
 		return
 	}
 	if responseType := page.SendAndWait.ResponseType; responseType == SendAndWaitFreeText || responseType == SendAndWaitCustomForm {
 		// Showing the form records nothing: a mail scanner fetching the
 		// link gets the page and the wait stays open for the recipient.
-		writePage(w, http.StatusOK, RenderForm(page.Form, ""))
+		writePage(w, http.StatusOK, renderForm(pageLanguage(r), page.Form, "", nil, nil))
 		return
 	}
-	writePage(w, http.StatusOK, RenderSendAndWaitApproval(*page.SendAndWait, r.URL.Query().Get("approved")))
+	writePage(w, http.StatusOK, renderSendAndWaitApproval(pageLanguage(r), *page.SendAndWait, r.URL.Query().Get("approved")))
 }
 
 // submitSendAndWait records a send-and-wait answer and resumes the run with
 // it.
 func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Request, token string, wait repository.Wait, page FormPage) {
 	sendAndWait := *page.SendAndWait
-	if refused := handler.refuseSendAndWait(w, wait, sendAndWait); refused {
+	if refused := handler.refuseSendAndWait(w, r, wait, sendAndWait); refused {
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
 	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
-		writePage(w, http.StatusRequestEntityTooLarge, RenderFormMessage("Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution))
+		writeAnswer(w, r, http.StatusRequestEntityTooLarge, "Response rejected", "The response is larger than this page accepts.", sendAndWait.Attribution)
 		return
 	}
 	body, _ := decodeBody(raw, r.Header.Get("Content-Type")).(map[string]any)
@@ -172,8 +198,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	case SendAndWaitFreeText:
 		text, _ := body[SendAndWaitResponseField].(string)
 		if strings.TrimSpace(text) == "" {
-			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
-				"this field is required: "+SendAndWaitResponseField, sendAndWait.Attribution))
+			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", body, []string{SendAndWaitResponseField}))
 			return
 		}
 		data = map[string]any{"text": text, "respondedAt": respondedAt}
@@ -183,8 +208,7 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 		}
 		pinHiddenFields(page.Form, body)
 		if missing := MissingRequiredFields(page.Form, body); len(missing) > 0 {
-			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
-				"these fields are required: "+strings.Join(missing, ", "), sendAndWait.Attribution))
+			writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", body, missing))
 			return
 		}
 		data = SendAndWaitFormData(page.Form, body)
@@ -201,9 +225,15 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			data = map[string]any{"approved": true, "respondedAt": respondedAt}
 		case choice == "false" && sendAndWait.Disapprove:
 			data = map[string]any{"approved": false, "respondedAt": respondedAt}
+			if note, _ := body[sendAndWaitNote].(string); sendAndWait.AskReason && strings.TrimSpace(note) != "" {
+				if runes := []rune(note); len(runes) > sendAndWaitNoteMax {
+					note = string(runes[:sendAndWaitNoteMax])
+				}
+				data[sendAndWaitNote] = strings.TrimSpace(note)
+			}
 		default:
-			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
-				"This page does not offer that choice.", sendAndWait.Attribution))
+			writeAnswer(w, r, http.StatusBadRequest, "Response rejected",
+				"This page does not offer that choice.", sendAndWait.Attribution)
 			return
 		}
 	}
@@ -211,24 +241,24 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 	if _, _, err := handler.waits.ResumeItems(r.Context(), "", token, output, false); err != nil {
 		switch {
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
-			writeSendAndWaitAnswered(w, sendAndWait.Attribution)
+			writeSendAndWaitAnswered(w, r, sendAndWait.Attribution)
 		case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired):
-			writeSendAndWaitExpired(w)
+			writeSendAndWaitExpired(w, r)
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
-			writeFormGone(w, http.StatusNotFound)
+			writeFormGone(w, r, http.StatusNotFound)
 		case errors.Is(err, engine.ErrWaitBadOutput):
-			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
-				"The response could not be read.", sendAndWait.Attribution))
+			writeAnswer(w, r, http.StatusBadRequest, "Response rejected",
+				"The response could not be read.", sendAndWait.Attribution)
 		default:
 			handler.logger.Error("a send-and-wait response could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
-			writePage(w, http.StatusInternalServerError, RenderFormMessage("Response failed",
-				"Your response could not be recorded. Please try again.", sendAndWait.Attribution))
+			writeAnswer(w, r, http.StatusInternalServerError, "Response failed",
+				"Your response could not be recorded. Please try again.", sendAndWait.Attribution)
 		}
 		return
 	}
 	// The recipient is not walked into the run's later pages: whatever the
 	// run does next is the workflow's business, not theirs.
-	writePage(w, http.StatusOK, RenderFormMessage("Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution))
+	writeAnswer(w, r, http.StatusOK, "Got it, thanks", "Your response has been recorded.", sendAndWait.Attribution)
 }
 
 // SendAndWaitFormData is a custom form's answer in n8n's shape: one key per
@@ -310,28 +340,28 @@ func asList(value any) []any {
 
 // refuseSendAndWait answers a page that can no longer be answered: past its
 // deadline, or spent. It reports whether it answered.
-func (handler *FormWaiting) refuseSendAndWait(w http.ResponseWriter, wait repository.Wait, page SendAndWaitPage) bool {
+func (handler *FormWaiting) refuseSendAndWait(w http.ResponseWriter, r *http.Request, wait repository.Wait, page SendAndWaitPage) bool {
 	// The deadline first: a limited wait is spent by its limit too, and that
 	// page is no longer waiting rather than answered.
 	if !handler.clock().Before(wait.ExpiresAt) {
-		writeSendAndWaitExpired(w)
+		writeSendAndWaitExpired(w, r)
 		return true
 	}
 	if wait.ConsumedAt != nil {
-		writeSendAndWaitAnswered(w, page.Attribution)
+		writeSendAndWaitAnswered(w, r, page.Attribution)
 		return true
 	}
 	return false
 }
 
-func writeSendAndWaitAnswered(w http.ResponseWriter, attribution bool) {
-	writePage(w, http.StatusConflict, RenderFormMessage("Already answered",
-		"A response to this message has already been recorded.", attribution))
+func writeSendAndWaitAnswered(w http.ResponseWriter, r *http.Request, attribution bool) {
+	writeAnswer(w, r, http.StatusConflict, "Already answered",
+		"A response to this message has already been recorded.", attribution)
 }
 
-func writeSendAndWaitExpired(w http.ResponseWriter) {
-	writePage(w, http.StatusGone, RenderFormMessage("No longer waiting",
-		"This message is no longer waiting for a response.", false))
+func writeSendAndWaitExpired(w http.ResponseWriter, r *http.Request) {
+	writeAnswer(w, r, http.StatusGone, "No longer waiting",
+		"This message is no longer waiting for a response.", false)
 }
 
 // ValidateSendAndWaitSettings refuses the response settings no node's send

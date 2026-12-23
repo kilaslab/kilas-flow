@@ -7,8 +7,8 @@ sidebar:
 
 Every workflow starts from a **trigger**. You or your backend start it by hand,
 an HTTP request comes in, a schedule comes due, your app publishes an event, or
-another workflow calls it. Whatever the trigger, the run goes into the same
-queue and is checked and recorded the same way.
+another workflow calls it. Whatever the trigger, the run is checked and recorded
+the same way.
 
 A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
 one an address with a long random part, which stays the same and answers only
@@ -100,8 +100,13 @@ read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
 
-When the tenant already has as many runs waiting for a worker as
-`execution.max_queued_per_tenant` allows, a delivery is `429` with
+Where the server that receives a delivery also runs workers and has a place free,
+the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
+If the database cannot store its run, the sender gets `503` with `Retry-After: 1`
+and nothing has run, so sending it again is safe.
+
+When a delivery has to wait and the tenant already has as many runs waiting for a
+worker as `execution.max_queued_per_tenant` allows, it is `429` with
 `Retry-After: 30` and nothing is queued. The check comes before the delivery
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
@@ -165,9 +170,10 @@ longer than the sender's own timeout.
 
 **Last node** waits for the run and returns the last node's data as the body.
 "Last" means the highest-sequence node run that succeeded and produced items,
-with a skipped node and an empty node both passed over. The trigger's
+with a skipped node and an empty node both passed over, though never as far back
+as the trigger: its data is the caller's own request. The trigger's
 `responseData` parameter picks the shape: the default is the first item as a
-JSON object, `allEntries` is always a JSON array (including for one item), and
+JSON object, `allEntries` is always a JSON array (including for one item, and `[]` for none), and
 `noData` sends the configured status with an empty body. That is n8n's own "No
 Data", and deliberately not a `204`, because the option is about the body rather
 than about the status. Two answers come from the platform rather than the
@@ -299,6 +305,20 @@ It needs no script, so it gets none; it loads nothing but its inline stylesheet;
 and the one thing the sandbox grants is the form submission the page exists for,
 which arrives with `Origin: null` like any other post from a sandboxed page.
 
+What a person filling a form in meets:
+
+- **A required field left out** brings the form back (400) with the answers kept,
+  the field marked and its name linked at the top. A password is not repeated and
+  a file has to be chosen again. Nothing runs.
+- **The answer is a page.** With `responseMode: lastNode` a browser reads that the
+  form was submitted, or that the workflow behind it did not finish. A program that
+  posts the form without asking for `text/html` still reads the last node's data.
+- **The server's own words follow the browser's language**, English or Indonesian.
+  Titles, labels, options and messages are shown as the author wrote them, and the
+  default button ("Submit") counts as the server's.
+- **A form whose workflow is switched off** opens a page that says so (404). Every
+  other caller gets the same uniform 404 problem document as before.
+
 ## Multi-page forms
 
 A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
@@ -403,7 +423,8 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool.
+page. A Send and Wait cannot run as an agent's tool; to have a person approve
+what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
 
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one
@@ -604,8 +625,10 @@ server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
 **MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
 it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
 Claude Desktop, an IDE or another agent can list and call them. It takes tool
-sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
-output.
+sub-nodes on its Tools input, the same ones an AI Agent takes except Human
+Review, because a client waits for its answer. It has no output. With an
+[AI Agent Tool](/guides/ai-agents/#let-one-agent-give-work-to-another) attached,
+the client gives a whole agent a task and gets its answer.
 
 Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
 webhook in every way that protects the server: it exists only while the

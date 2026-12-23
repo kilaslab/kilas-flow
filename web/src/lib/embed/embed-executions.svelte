@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
@@ -74,6 +74,28 @@
 		show(filters, id);
 	}
 
+	// Closing a trace puts focus back on the run it was opened from, once the
+	// list has its rows again; a run no longer listed leaves it at the heading.
+	let returnTo: string | null = null;
+	let list = $state<HTMLElement | null>(null);
+	let heading = $state<HTMLElement | null>(null);
+	$effect(() => {
+		if (opened.kind !== 'none' || loading || returnTo === null) return;
+		const id = returnTo;
+		returnTo = null;
+		void tick().then(() => {
+			const row = [...(list?.querySelectorAll<HTMLElement>('[data-execution-id]') ?? [])].find((entry) => entry.dataset.executionId === id);
+			(row?.querySelector('button') ?? heading)?.focus();
+		});
+	});
+
+	function closeRun() {
+		returnTo = opened.kind === 'id' ? opened.id : null;
+		// Until the reload below says otherwise the rows on screen are the old ones.
+		loading = true;
+		show(filters);
+	}
+
 	function openRow(event: MouseEvent, id: string) {
 		// The row's own button carries the keyboard path; a click elsewhere on
 		// the row is a pointer shortcut, unless it was a drag to copy text.
@@ -144,14 +166,14 @@
 
 {#if opened.kind !== 'none'}
 	{#key opened.kind === 'id' ? opened.id : ''}
-		<EmbedExecutionTrace {session} executionId={opened.kind === 'id' ? opened.id : null} onBack={() => show(filters)} />
+		<EmbedExecutionTrace {session} executionId={opened.kind === 'id' ? opened.id : null} onBack={closeRun} />
 	{/key}
 {:else}
 	<EmbedBrandBar branding={session.branding} />
 	<div class="min-h-0 flex-1 overflow-y-auto p-3">
-		<section data-testid="embed-executions" class="flex flex-col gap-3">
+		<section bind:this={list} data-testid="embed-executions" class="flex flex-col gap-3">
 			<div class="flex flex-wrap items-end gap-x-3 gap-y-2">
-				<h1 class="mr-auto text-base font-semibold tracking-tight">{m.embed_executions_heading()}</h1>
+				<h1 bind:this={heading} tabindex="-1" class="focus-region mr-auto text-base font-semibold tracking-tight">{m.embed_executions_heading()}</h1>
 				<div class="grid gap-1">
 					<label for="embed-run-status" class="text-xs font-medium text-muted-foreground">{m.executions_status()}</label>
 					<OptionSelect id="embed-run-status" value={filters.status} options={statusChoices} class="min-w-36" onchange={setStatus} />
@@ -203,12 +225,12 @@
 								{@const started = formatTimestamp(item.startedAt, session.locale)}
 								<Table.Row class="group cursor-pointer" data-testid="embed-execution-row" data-execution-id={item.id} onclick={(event) => openRow(event, item.id)}>
 									<Table.Cell class="px-3 py-0"><StatusBadge status={item.status} /></Table.Cell>
-									<Table.Cell class="w-full max-w-0 px-3 py-0">
+									<Table.Cell class="w-full px-3 py-0">
 										<!-- The row's one tab stop: the start time is what tells
 										     two runs apart at a glance, so it is the control. -->
-										<button type="button" class="min-w-0 truncate rounded text-left text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+										<button type="button" class="rounded text-left text-sm whitespace-nowrap font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
 									</Table.Cell>
-									<Table.Cell class="px-3 py-0 tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
+									<Table.Cell class="px-3 py-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>
 								</Table.Row>
 							{/each}

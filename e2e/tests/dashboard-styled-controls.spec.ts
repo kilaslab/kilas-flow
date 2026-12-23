@@ -129,10 +129,11 @@ test('the workflow list filters are styled selects a keyboard drives, and the UR
 	await expect(tag).toHaveText('Ops');
 	await expect(rows).toHaveCount(1);
 
-	// AC5: the revision column lines its numbers up on the right.
-	const revision = page.getByTestId('workflow-revision').first();
-	await expect(revision).toHaveCSS('text-align', 'right');
-	await expect(revision).toHaveCSS('font-variant-numeric', 'tabular-nums');
+	// AC5: the times line up on the right.
+	const updated = page.getByTestId('workflow-updated').first();
+	await expect(updated).toHaveText(/Today, \d/);
+	await expect(updated).toHaveCSS('text-align', 'right');
+	await expect(updated).toHaveCSS('font-variant-numeric', 'tabular-nums');
 });
 
 test('the executions filters are styled selects a keyboard drives, and the URL follows', async ({ page, server }) => {
@@ -149,7 +150,7 @@ test('the executions filters are styled selects a keyboard drives, and the URL f
 	const status = page.getByRole('combobox', { name: 'Status', exact: true });
 	const workflow = page.getByRole('combobox', { name: 'Workflow', exact: true });
 	await expect(status).toHaveText('All statuses');
-	await expect(workflow).toHaveText('All workflows');
+	await expect(workflow).toHaveValue('All workflows');
 
 	await status.focus();
 	await pickWithKeyboard(page, status, 'Failed');
@@ -161,9 +162,14 @@ test('the executions filters are styled selects a keyboard drives, and the URL f
 	await expect(rows).toHaveCount(2);
 	await expect.poll(() => query(page).has('status')).toBe(false);
 
+	// The workflow filter is typed into: one field, however many workflows.
 	await page.keyboard.press('Tab');
 	await expect(workflow).toBeFocused();
-	await pickWithKeyboard(page, workflow, 'E2E Keyboard OK');
+	await page.keyboard.type('keyboard ok');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['E2E Keyboard OK']);
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect(workflow).toHaveValue('E2E Keyboard OK');
 	await expect(rows).toHaveCount(1);
 	await expect(rows.first()).toHaveText('E2E Keyboard OK');
 	await expect.poll(() => query(page).get('workflowId')).toBe(ok.id);
@@ -176,7 +182,7 @@ test('the executions filters are styled selects a keyboard drives, and the URL f
 	// A shared link shows its filters in the triggers on the first paint.
 	await page.goto(`${server.baseURL}/executions?status=failed&workflowId=${broken.id}`);
 	await expect(status).toHaveText('Failed');
-	await expect(workflow).toHaveText('E2E Keyboard Broken');
+	await expect(workflow).toHaveValue('E2E Keyboard Broken');
 	await expect(rows).toHaveCount(1);
 });
 

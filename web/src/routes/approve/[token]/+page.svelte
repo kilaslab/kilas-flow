@@ -1,9 +1,19 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import X from '@lucide/svelte/icons/x';
+
 	import { page } from '$app/state';
 
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 
+	/**
+	 * Where a person answers a run that waits for a decision. They came from a
+	 * link in a message and have usually never seen the editor, so the page
+	 * says what is asked and until when, and the ids only support needs sit
+	 * folded away at the end.
+	 */
 	type WaitInfo = {
 		executionId: string;
 		workflowId: string;
@@ -12,10 +22,8 @@
 		expiresAt: string;
 	};
 
-	type Refusal = {
-		code: string;
-		message: string;
-	};
+	/** The server's refusals this page has its own words for, and the two of its own. */
+	type Refusal = 'answered' | 'expired' | 'embed_denied' | 'not_found' | 'unreachable' | 'failed';
 
 	const token = $derived(page.params.token ?? '');
 
@@ -24,159 +32,164 @@
 	let refusal = $state<Refusal | null>(null);
 	let decidedBy = $state('');
 	let note = $state('');
-	let submitting = $state(false);
-	let done = $state(false);
+	let sending = $state<'approve' | 'reject' | null>(null);
+	let decided = $state<'approve' | 'reject' | null>(null);
+	let problem = $state<string | null>(null);
+	let heading = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		if (token) void load(token);
 	});
 
+	function refusalOf(body: unknown): Refusal {
+		const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;
+		switch (code) {
+			case 'wait.answered':
+				return 'answered';
+			case 'wait.expired':
+				return 'expired';
+			case 'wait.embed_denied':
+				return 'embed_denied';
+			case 'wait.not_found':
+			case 'wait.form_page':
+				return 'not_found';
+			default:
+				return 'failed';
+		}
+	}
+
 	async function load(activeToken: string) {
 		loading = true;
 		info = null;
 		refusal = null;
-		done = false;
+		problem = null;
+		decided = null;
 		try {
-			const response = await fetch(`/resume/${encodeURIComponent(activeToken)}`, {
-				headers: { Accept: 'application/json' }
-			});
-			const body = (await response.json().catch(() => null)) as WaitInfo | Refusal | null;
-			if (!response.ok || !body || !('executionId' in body)) {
-				refusal = {
-					code: (body as Refusal | null)?.code ?? 'wait.not_found',
-					message: (body as Refusal | null)?.message ?? m.auth_approval_not_found()
-				};
-			} else {
-				info = body;
-			}
+			const response = await fetch(`/resume/${encodeURIComponent(activeToken)}`, { headers: { Accept: 'application/json' } });
+			const body: unknown = await response.json().catch(() => null);
+			if (response.ok && typeof body === 'object' && body !== null && 'executionId' in body) info = body as WaitInfo;
+			else refusal = refusalOf(body);
 		} catch {
-			refusal = { code: 'wait.unreachable', message: m.auth_server_unreachable() };
+			refusal = 'unreachable';
 		} finally {
 			loading = false;
 		}
 	}
 
-	async function decide(approved: boolean) {
-		if (!info || submitting) return;
-		submitting = true;
-		refusal = null;
+	async function decide(choice: 'approve' | 'reject') {
+		if (!info || sending) return;
+		sending = choice;
+		problem = null;
 		try {
 			const response = await fetch(`/resume/${encodeURIComponent(token)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-				body: JSON.stringify({ approved, decidedBy, note })
+				body: JSON.stringify({ approved: choice === 'approve', decidedBy, note })
 			});
-			if (!response.ok) {
-				const body = (await response.json().catch(() => null)) as Refusal | null;
-				refusal = {
-					code: body?.code ?? 'wait.failed',
-					message: body?.message ?? m.auth_decision_failed()
-				};
-			} else {
-				done = true;
+			if (response.ok) {
+				decided = choice;
+				focusHeading();
+				return;
 			}
+			const why = refusalOf(await response.json().catch(() => null));
+			if (why === 'failed') {
+				problem = m.auth_decision_failed();
+				return;
+			}
+			// Someone else was faster, or the time ran out while this page was
+			// open: there is nothing left to press.
+			info = null;
+			refusal = why;
+			focusHeading();
 		} catch {
-			refusal = { code: 'wait.unreachable', message: m.auth_server_unreachable() };
+			problem = m.auth_server_unreachable();
 		} finally {
-			submitting = false;
+			sending = null;
 		}
 	}
 
-	function refusalTitle(code: string): string {
-		switch (code) {
-			case 'wait.answered':
-				return m.auth_refusal_answered();
-			case 'wait.expired':
-				return m.auth_refusal_expired();
-			case 'wait.embed_denied':
-				return m.auth_refusal_embed_denied();
-			default:
-				return m.auth_refusal_not_found();
-		}
+	/** The button that had focus is gone; the outcome is what comes next. */
+	function focusHeading() {
+		requestAnimationFrame(() => heading?.focus());
 	}
+
+	const REFUSALS: Record<Refusal, { title: () => string; body: () => string; retry: boolean }> = {
+		answered: { title: m.auth_refusal_answered, body: m.auth_refusal_answered_body, retry: false },
+		expired: { title: m.auth_refusal_expired, body: m.auth_refusal_expired_body, retry: false },
+		embed_denied: { title: m.auth_refusal_embed_denied, body: m.auth_refusal_embed_denied_body, retry: false },
+		not_found: { title: m.auth_refusal_not_found, body: m.auth_refusal_not_found_body, retry: false },
+		unreachable: { title: m.auth_refusal_failed, body: m.auth_server_unreachable, retry: true },
+		failed: { title: m.auth_refusal_failed, body: m.auth_refusal_failed_body, retry: true }
+	};
+
+	const deadline = $derived(
+		info ? new Date(info.expiresAt).toLocaleString(currentLocale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''
+	);
+	const isApproval = $derived(info !== null && (info.mode === 'approval' || info.mode === ''));
+	const field = 'rounded-md border border-input bg-background px-2 text-sm pointer-coarse:text-base text-foreground placeholder:text-muted-foreground';
 </script>
 
 <svelte:head>
 	<title>{m.auth_approval_page_title()}</title>
+	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<section class="mx-auto grid w-full max-w-xl flex-1 place-items-center p-6">
-	<div class="w-full rounded-xl border border-border bg-card p-6">
-		<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">{m.auth_approval_eyebrow()}</p>
+{#snippet outcome(title: string, body: string)}
+	<h1 bind:this={heading} tabindex="-1" class="focus-region text-lg font-semibold tracking-tight">{title}</h1>
+	<p class="mt-1 text-sm leading-6 text-muted-foreground">{body}</p>
+{/snippet}
+
+<main class="mx-auto grid min-h-dvh w-full max-w-md content-start px-4 py-8 sm:content-center">
+	<div class="w-full rounded-xl border border-border bg-card p-6" aria-busy={loading}>
 		{#if loading}
-			<p aria-live="polite" class="mt-4 text-sm text-muted-foreground">{m.auth_approval_loading()}</p>
-		{:else if done && info}
-			<h1 class="mt-2 text-base font-semibold tracking-tight">{m.auth_decision_recorded()}</h1>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">
-				{m.auth_field_execution()} <span class="font-mono">{info.executionId}</span> {m.auth_decision_resumed_tail()}
-			</p>
-		{:else if refusal && !info}
-			<h1 class="mt-2 text-base font-semibold tracking-tight">{refusalTitle(refusal.code)}</h1>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{refusal.message}</p>
-			<Button class="mt-4" variant="outline" onclick={() => void load(token)}>{m.common_try_again()}</Button>
-		{:else if info && info.mode !== 'approval' && info.mode !== ''}
+			<p role="status" class="text-sm text-muted-foreground">{m.auth_approval_loading()}</p>
+		{:else if decided}
+			<span aria-hidden="true" class="mb-3 grid size-8 place-items-center rounded-lg {decided === 'approve' ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}">
+				{#if decided === 'approve'}<Check class="size-4" />{:else}<X class="size-4" />{/if}
+			</span>
+			{@render outcome(decided === 'approve' ? m.auth_decided_approved() : m.auth_decided_rejected(), m.auth_decided_body())}
+		{:else if refusal}
+			{@const words = REFUSALS[refusal]}
+			{@render outcome(words.title(), words.body())}
+			{#if words.retry}
+				<Button class="mt-4" variant="outline" onclick={() => void load(token)}>{m.common_try_again()}</Button>
+			{/if}
+		{:else if info && !isApproval}
 			<!-- A timer or webhook wait has no decision to record: Approve and
 			     Reject here would post a decision the resume URL cannot read. -->
-			<h1 class="mt-2 text-base font-semibold tracking-tight">{m.auth_not_an_approval()}</h1>
-			<p class="mt-1 text-xs leading-5 text-muted-foreground">{m.auth_not_an_approval_body()}</p>
-			<p class="mt-3 text-xs text-muted-foreground">
-				{m.auth_field_execution()} <span class="font-mono">{info.executionId}</span>
-			</p>
+			{@render outcome(m.auth_not_an_approval(), m.auth_waiting_elsewhere_body())}
 		{:else if info}
-			<h1 class="mt-2 text-base font-semibold tracking-tight">{m.auth_approval_requested()}</h1>
-			<dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.auth_field_execution()}</dt>
-					<dd class="mt-1 font-mono text-xs">{info.executionId}</dd>
-				</div>
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.auth_field_node()}</dt>
-					<dd class="mt-1 font-mono text-xs">{info.nodeId}</dd>
-				</div>
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.auth_field_expires()}</dt>
-					<dd class="mt-1">{new Date(info.expiresAt).toLocaleString()}</dd>
-				</div>
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.auth_field_mode()}</dt>
-					<dd class="mt-1">{info.mode}</dd>
-				</div>
-			</dl>
+			{@render outcome(m.auth_approval_requested(), m.auth_approval_body())}
+			<p class="mt-1 text-sm leading-6 text-muted-foreground">{m.auth_approval_deadline({ date: deadline })}</p>
 
-			{#if refusal}
-				<p role="alert" class="mt-4 text-xs leading-5 text-destructive">{refusal.message}</p>
+			<div class="mt-5 grid gap-4">
+				<label class="grid gap-2 text-sm font-medium">
+					{m.auth_your_name()}
+					<input class="h-7 pointer-coarse:h-8 font-normal {field}" bind:value={decidedBy} autocomplete="name" />
+				</label>
+				<label class="grid gap-2 text-sm font-medium">
+					{m.auth_your_note()}
+					<textarea class="min-h-20 py-2 font-normal {field}" bind:value={note} placeholder={m.auth_note_placeholder()}></textarea>
+				</label>
+			</div>
+
+			{#if problem}
+				<p role="alert" class="mt-4 text-sm leading-6 text-destructive">{problem}</p>
 			{/if}
 
-			<div class="mt-4 grid gap-3">
-				<label class="grid gap-1 text-xs font-medium text-muted-foreground" for="approval-decided-by">
-					{m.auth_field_decided_by()}
-					<input
-						id="approval-decided-by"
-						class="h-7 pointer-coarse:h-8 rounded-md border border-input bg-background px-2 text-sm font-normal text-foreground"
-						bind:value={decidedBy}
-						placeholder={m.auth_decided_by_placeholder()}
-						autocomplete="name"
-					/>
-				</label>
-				<label class="grid gap-1 text-xs font-medium text-muted-foreground" for="approval-note">
-					{m.auth_field_note()}
-					<textarea
-						id="approval-note"
-						class="min-h-16 rounded-md border border-input bg-background px-2 py-1 text-sm font-normal text-foreground"
-						bind:value={note}
-						placeholder={m.auth_note_placeholder()}
-					></textarea>
-				</label>
+			<div class="mt-5 grid grid-cols-2 gap-2">
+				<Button size="lg" onclick={() => void decide('approve')} disabled={sending !== null}>
+					{sending === 'approve' ? m.auth_recording() : m.auth_approve()}
+				</Button>
+				<Button size="lg" variant="outline" onclick={() => void decide('reject')} disabled={sending !== null}>
+					{sending === 'reject' ? m.auth_recording() : m.auth_reject()}
+				</Button>
 			</div>
 
-			<div class="mt-4 flex gap-2">
-				<Button onclick={() => void decide(true)} disabled={submitting}>
-					{submitting ? m.auth_recording() : m.auth_approve()}
-				</Button>
-				<Button variant="outline" onclick={() => void decide(false)} disabled={submitting}>
-					{submitting ? m.auth_recording() : m.auth_reject()}
-				</Button>
-			</div>
+			<details class="mt-5 text-xs text-muted-foreground">
+				<summary class="cursor-pointer">{m.auth_approval_details()}</summary>
+				<p class="mt-2 font-mono leading-5 break-all">{info.executionId}<br />{info.nodeId}</p>
+			</details>
 		{/if}
 	</div>
-</section>
+</main>

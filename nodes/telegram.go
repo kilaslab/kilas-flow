@@ -39,7 +39,7 @@ const (
 // nobody selected still reaches the item — see telegramAccepts — so a Bot API
 // that grows a new type does not break an active workflow.
 var telegramUpdates = []node.PropertyOption{
-	{Label: "*", Value: "*"},
+	{Label: "All", Value: "*"},
 	{Label: "Message", Value: "message"},
 	{Label: "Edited Message", Value: "edited_message"},
 	{Label: "Channel Post", Value: "channel_post"},

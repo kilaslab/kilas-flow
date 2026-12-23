@@ -189,7 +189,10 @@ Response (skeleton — every field, placeholder values):
       "options": [
         {
           "label": "string",
-          "value": "string"
+          "value": "string",
+          "visibleWhen": [
+            {}
+          ]
         }
       ],
       "readOnly": false,

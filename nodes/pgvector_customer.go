@@ -112,7 +112,7 @@ func vectorStorePGVectorNode() node.Definition {
 				Key: "toolName", Label: "Tool name", Kind: node.PropertyString,
 			},
 			{
-				Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString,
+				Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 			},
 			{
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),

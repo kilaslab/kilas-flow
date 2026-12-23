@@ -54,6 +54,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Wait resumed by webhook passes the call: read the payload as `$json.body`.
 - Whole numbers from a database are numbers in expressions, no longer text.
 - An object built in an expression leaves out missing members, no longer `null`.
+- A webhook whose nodes put nothing out no longer answers with its own request.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - `--skills-used` is accepted only by verbs that write to the server.
@@ -66,6 +67,48 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Stop a run from the canvas.** The run button becomes Stop while a run
+  goes.
+- **Move a wire by its end.** Drag either end to another step, or drop a wire
+  anywhere on a node to connect it. The canvas, wires and selections have
+  their own right-click menus, and a double click writes on a sticky note in
+  place.
+- **Forms, approvals and the hosted chat speak the visitor's language**,
+  English or Indonesian, and have light and dark looks.
+- **Tables, rules, struck-through text and plain links in chat replies**, in
+  the hosted chat, the widget and the editor.
+- **Choose the model per item.** Put the new **Model Selector** node between
+  several chat models and an agent or a chain, and its rules decide which model
+  answers each item: a cheap one for short questions, a strong one for the rest.
+  It works on every node that takes a chat model, on the fallback input and for
+  an agent that is a tool. n8n's Model Selector imports and exports. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#choose-the-model-for-each-item).
+- **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
+  an agent that another agent calls: it has its own model, memory, tools and
+  instructions, gets one task, and hands back only its answer. Several can work
+  at the same time, one can have more behind it, and their calls are in the
+  run's logs under the call that started them. n8n's AI Agent Tool imports and
+  exports. A new event, `ai.tool.progress`, shows their calls while they work.
+  See the [guide](docs/src/content/docs/guides/ai-agents.md#let-one-agent-give-work-to-another).
+- **A person can approve what an AI agent does.** Put the new **Human Review** node
+  between an agent and its tools, and the run stops before one of them is used
+  until somebody says yes. They are asked on the run's page, in the chat, on
+  Telegram, by Gmail or through a workflow of yours, and see exactly what the
+  agent wants to do. A no, with a reason, goes back to the agent. The wait
+  survives a restart and holds no worker. n8n's human review nodes import as it.
+  A waiting run reads `waitingQuestion`, and a new event, `ai.tool.waiting`,
+  says that a tool waits for an answer. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md#ask-a-person-before-a-tool-runs).
+- **The AI Agent works through longer tasks, and stops when you say so.** It can
+  run the tools of one step at the same time, hand over to a **fallback model**
+  when the main one fails, write a plan and keep it current, summarize a long
+  conversation, search for its tools when it has many, and be made to call a
+  tool before it answers. It takes limits on tool calls, tokens and cost, and
+  the output says which one ended the run. The Basic LLM Chain takes a fallback
+  model too. Everything is off until you turn it on. n8n's fallback model and
+  its forced first tool call import and export. A new event, `ai.model.failed`,
+  reports a model request that failed without ending the run. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md).
 - **A workflow can start another in the background.** *Execute Sub-workflow* has a
   third mode, *Start it in the background and continue at once*: the called
   workflow is queued as a run of its own, so an endpoint can answer before the
@@ -84,14 +127,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Redis Set can store only if the key does not exist,** or only if it does,
   and tells the item which happened. That is a lock, or a guard against doing a
   thing twice, decided by Redis in one command.
-- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
-  to **Fast** and the server runs the workflow as soon as the request arrives and
+- **An API Endpoint can run its workflow in memory.** Set *Execution* under the
+  node's *Options* to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.
   Answers, stored runs, usage, notifications, error workflows, authentication and
   limits are the same. What it gives up is said on the node: a server that
   crashes loses the requests in flight and the records of the last moment, and a
-  run cannot be watched live or contain a node that waits. Durable stays the
-  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  run cannot be watched live or contain a node that waits. `execution.fast_concurrency` (32) bounds them; past it a request gets
   a `503` with `Retry-After`. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **A host can make every run of its embedded editor a test run.** Mint the embed
@@ -1948,6 +1990,53 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The dashboard keeps its place.** The executions list keeps its rows while
+  it filters or refreshes, says when it is not being updated, and Back returns
+  to the same rows. A run is titled by its workflow and its canvas fits the
+  window.
+- **Editing a data table keeps your place.** A cell opens with its value
+  selected, yes or no and options are picked from a list, times are edited in
+  a date field, a column has one menu, and a page holds 50 rows.
+- **The canvas reads whole and stays still.** Agent slot labels and step names
+  are shown whole, messages float over the canvas instead of pushing it down,
+  and dropping a node in a large workflow no longer redraws every node.
+- **Node forms show only what the chosen operation uses.** Switch rules,
+  Summarize fields, reminders and trigger intervals are rows instead of JSON,
+  and the HTTP Request asks once how it signs in.
+- **The node panel keeps what you type** and suggests fields where the caret
+  is, and the node picker opens with the steps most workflows need.
+- **Hosted forms and dead ends are pages a person can read.** A form sent with
+  something missing comes back filled in with the field named, and a form or
+  chat address with no active workflow shows a page in a browser; programs
+  still get JSON.
+- **The API reference follows the reader's theme** and no longer links to
+  Scalar's hosted client.
+- **Dates in the dashboard follow the app's language**, and a new schedule
+  starts in your own time zone.
+- **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
+  now runs at once in the process that took the request, instead of through the
+  queue, and is saved right before the first node that may write, send or call
+  something, under the same promise as before: a server that dies has the run done
+  again by another worker. A workflow that only reads is saved after its answer,
+  so a crash can lose the record of its last 0.2 seconds. Set *Execution* to
+  **Durable** to have every request saved before anything runs. A run shows up
+  live, and can be cancelled, once it has taken a second. See
+  [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Webhooks start at once too.** A Webhook, or any other trigger another service
+  calls, no longer passes the queue when the server that receives it has a place
+  free. One that answers *Immediately* is saved before it is acknowledged, one that
+  answers from its run is saved as an API Endpoint's is, and a server that dies has
+  either done again.
+- **An expression that reads every item no longer slows a node down with their
+  number.** `$input.all()` and `$('Name').all()` made their list again for each item
+  that read it: 1,000 items divided by `$input.all().length` took two thirds of a
+  second of CPU, and take a twentieth now.
+- **The PostgreSQL node costs your database less.** A Select, or an Execute Query
+  that can only read, is sent as one READ ONLY transaction in one round trip, and
+  its connection needs no clean-up afterwards. After any other statement the
+  clean-up is one statement in place of eight. In our benchmark an endpoint that
+  reads one row answers about 80% more requests a second, and one that writes about
+  30% more. Results, errors and the isolation between runs are the same.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time
@@ -2422,9 +2511,67 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shared by worker processes. Set `ai.memory_store: memory` for the old
   in-process behaviour. The chat panel's memory notice no longer says a
   restart forgets the conversation.
+- **The Indonesian editor speaks one language.** The descriptions and settings of
+  28 common built-in nodes, the settings every node has and the true/false
+  branches are translated, where only the editor around them was. Nodes keep
+  their English names (Set, If, Merge) and are also found by an Indonesian word.
+  A workflow is now called "otomasi", and terms that read stiffly in Indonesian
+  (trigger, run, expression, credential, error) stay the ones people use. English
+  is unchanged.
+- **A failed step says what went wrong first.** The run view and the editor show
+  the sentence the service answered with; the method, path, status and error code
+  are folded under "Technical detail".
+- **An embedded run reads for the host's customer.** The run's id is folded under
+  "Technical detail" and a node's panel shows the node's name instead of its type
+  id; the dashboard keeps both in view. A step that put out one item opens as its
+  fields rather than as a table with JSON in its cells. On a phone, a run's start time no longer
+  runs into its duration in the embedded list.
+- **An embedded editor has one Execute button**, the one on the canvas. The
+  toolbar's second one is gone there, and a session minted with `testRuns` shows
+  a "Test run" label in place of a switch that could not be switched. The
+  dashboard's editor keeps both.
+- **The embedded data table reads like a table, not a schema.** Columns have
+  titles ("Full name", "Created") without their types, dates and yes or no follow
+  the reader's language, and a UUID is cut to eight characters with the whole
+  value on hover.
 
 ### Fixed
 
+- While the server restarts, the app keeps its navigation and opens the page
+  you asked for once it is back; an embedded editor can load again after an
+  error and recovers when its host renews the session.
+- The dialog that shows a new key once cut off its Copy button, and one long
+  variable made Settings wider than the window.
+- An edit in a data table went back to the first page, and a search without a
+  match said the table had no rows.
+- JSON typed in a node's field is saved by Ctrl+S from inside the field.
+- Google Drive's Share and Delete act on the folder named in the step, not on
+  the incoming item's `id`.
+- Gmail's Search and Filters work together, and dates without an offset use
+  the workflow's time zone.
+- A trigger with several poll intervals uses the most frequent one.
+- Forms accept decimals in number fields, and turning off the attribution also
+  applies to the thank-you page.
+- Focus returns to where it was after dialogs, renames and the shortcut list,
+  which now closes on Escape.
+- A refused activation lists each problem once, and pasted or added steps land
+  clear of others and in view.
+- **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
+  its own, such as the Vector Store Tool, left those calls out of the run's AI
+  log when an MCP client called it, so usage metering missed their tokens.
+- **An agent exported to n8n keeps its output parser connected.** The switch
+  that gives n8n's agent and LLM chain a parser input was left out, so n8n
+  dropped the parser when it opened the file.
+- **A tool that returns nothing no longer ends the agent's run.** Its empty
+  result went to the model with no content, which OpenAI refuses.
+- **An endpoint or webhook that ends on a data table answers with its rows.**
+  With *Respond* on *When the last node finishes*, a workflow whose last node read
+  or wrote a data table answered with the node before it, which was usually the
+  caller's own request, headers included. It now answers with the rows, and so does
+  a chat, whose visitor used to get an empty answer. A workflow in which nothing
+  after the trigger put out an item echoed the request too; it now answers `[]` for
+  *All entries* and otherwise `500 {"message":"No item to return was found"}`, as
+  the documentation said it would.
 - **A run no longer gives up on a token refresh just before it could do it
   itself.** With several servers, a run that found another one renewing the same
   OAuth2 token waits for it, and takes over when that server has died. A database
@@ -2938,6 +3085,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   of `error`, fails it too, with the provider's message. A run cancelled
   mid-stream is reported as cancelled, not as a cut-off stream. A
   `finish_reason` of `length` is still a short answer, as it is unstreamed.
+- Editing a boolean cell of a data table stored false for anything but the word
+  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
+- An embedded editor no longer links a run to the dashboard's page of it, which
+  its frame cannot open.
 
 ### Security
 

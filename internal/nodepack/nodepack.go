@@ -174,6 +174,10 @@ type Parameter struct {
 	// fills in, such as a list of questions. With `typeOptions.multipleValues`
 	// the value is `{"<group>": [{"<field>": …}]}`.
 	Groups []ParameterGroup `json:"groups,omitempty"`
+	// Fields are the members of a `collection`, the settings added one at a
+	// time. Not part of the file format: only a pack compiled into the binary
+	// can set them, in Go, for an operation the server's own code runs.
+	Fields []property.PropertyDefinition `json:"-"`
 	// Resources and Operations are the values that show this property. Both are
 	// required: an operation name alone does not identify an operation, because
 	// names repeat across resources.
@@ -596,6 +600,7 @@ func (parameter Parameter) definition(allowedCredentials map[string]bool) (prope
 	}
 	declared := property.PropertyDefinition{
 		Groups: groups,
+		Fields: parameter.Fields,
 		Key:    parameter.Key, Label: parameter.Label, Description: parameter.Description,
 		Kind: parameter.Kind, Required: parameter.Required, Default: parameter.Default,
 		Options: parameter.Options, TypeOptions: parameter.TypeOptions,

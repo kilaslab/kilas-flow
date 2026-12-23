@@ -54,6 +54,23 @@ func webhookNode(path, method, mode string) object {
 	})
 }
 
+// endpointNode is an API Endpoint that answers with the workflow's last item.
+// execution is its Execution option, "" where the author chose none.
+func endpointNode(path, method, execution string) object {
+	options := object{}
+	if execution != "" {
+		options["execution"] = execution
+	}
+	return node("hook", "kilasflow.apiEndpoint", object{
+		"method": method, "version": "v1", "path": path, "authentication": "none", "responseMode": "lastNode", "options": options,
+	})
+}
+
+func withParameter(from object, name string, value any) object {
+	from["parameters"].(object)[name] = value
+	return from
+}
+
 func set(id string, assignments object) object {
 	return node(id, "kilasflow.set", object{"assignments": assignments})
 }
@@ -73,6 +90,17 @@ func callStub(id string, stub *Stub, name, key string, ms int) object {
 }
 
 func locator(id string) object { return object{"__rl": true, "mode": "id", "value": id} }
+
+// findRows reads the rows whose column equals value, and always hands on an
+// item, so that the workflow answers when there are none.
+func findRows(id, datastore, column string, value any, limit int) object {
+	found := node(id, "kilasflow.datastore", object{
+		"resource": "row", "operation": "get", "dataTableId": locator(datastore), "limitPerInputRow": limit,
+		"filters": object{"conditions": []object{{"keyName": column, "condition": "eq", "keyValue": value}}},
+	})
+	found["settings"] = object{"alwaysOutputData": true}
+	return found
+}
 
 func insertRow(id, datastore string, values object) object {
 	return node(id, "kilasflow.datastore", object{
