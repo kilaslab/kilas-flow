@@ -1,10 +1,21 @@
 
-Running 6 tests using 3 workers, shard 3 of 4
+Running 17 tests using 3 workers, shard 3 of 4
 
-[1/6] sweep/panels.spec.ts:36:2 › panels 91
-[2/6] sweep/panels.spec.ts:36:2 › panels 98
-[3/6] sweep/panels.spec.ts:36:2 › panels 84
-[4/6] sweep/panels.spec.ts:36:2 › panels 105
-[5/6] sweep/panels.spec.ts:36:2 › panels 112
-[6/6] sweep/panels.spec.ts:36:2 › panels 119
-  6 passed (40.5s)
+[1/17] sweep/ops.spec.ts:12:2 › ops 704
+[2/17] sweep/ops.spec.ts:12:2 › ops 660
+[3/17] sweep/ops.spec.ts:12:2 › ops 616
+[4/17] sweep/ops.spec.ts:12:2 › ops 748
+[5/17] sweep/ops.spec.ts:12:2 › ops 792
+[6/17] sweep/ops.spec.ts:12:2 › ops 836
+[7/17] sweep/ops.spec.ts:12:2 › ops 880
+[8/17] sweep/ops.spec.ts:12:2 › ops 924
+[9/17] sweep/ops.spec.ts:12:2 › ops 968
+[10/17] sweep/ops.spec.ts:12:2 › ops 1012
+[11/17] sweep/panels.spec.ts:36:2 › panels 0
+[12/17] sweep/panels.spec.ts:36:2 › panels 7
+[13/17] sweep/panels.spec.ts:36:2 › panels 14
+[14/17] sweep/panels.spec.ts:36:2 › panels 21
+[15/17] sweep/panels.spec.ts:36:2 › panels 28
+[16/17] sweep/panels.spec.ts:36:2 › panels 35
+[17/17] sweep/panels.spec.ts:36:2 › panels 42
+  17 passed (2.7m)

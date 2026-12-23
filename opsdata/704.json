@@ -1,0 +1,739 @@
+[
+ {
+  "type": "kilasflow.slackTool",
+  "version": 2,
+  "parameters": {
+   "resource": "user",
+   "operation": "getProfile"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSlack\nNone\n\nNo Slack credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Profile\nUser\nBy ID\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.sqlite",
+  "version": 1,
+  "parameters": {
+   "operation": "query"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSQLite file\nNone\n\nNo SQLite file credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nQuery (returns rows)\nSQL*\n\nRequired. The node can’t run until this is filled in.\n\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.sqlite",
+  "version": 1,
+  "parameters": {
+   "operation": "execute"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSQLite file\nNone\n\nNo SQLite file credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nExecute (returns rows affected)\nSQL\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.sqlite",
+  "version": 1,
+  "parameters": {
+   "operation": "transaction"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSQLite file\nNone\n\nNo SQLite file credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nTransaction (several statements, all or nothing)\nStatements\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabase",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nCreate\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nData to Send\nDefine Below for Each Column\nFields to Send\nAdd field to send",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabase",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nDelete\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabase",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nGet\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nConditions\nAdd condition",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabase",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nGet Many\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition\nReturn All\nOff\nLimit\nOrder By",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabase",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nUpdate\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition\nData to Send\nDefine Below for Each Column\nFields to Send\nAdd field to send",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabaseTool",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nCreate\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nData to Send\nDefine Below for Each Column\nFields to Send\nAdd field to send",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabaseTool",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nDelete\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabaseTool",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nGet\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nConditions\nAdd condition",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabaseTool",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nGet Many\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition\nReturn All\nOff\nLimit\nOrder By",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.supabaseTool",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nSecret Key\nResource\nRow\nOperation\nUpdate\nUse Custom Schema\nOff\nTable Name*\n\nRequired. The node can’t run until this is filled in.\n\nFilter\nBuild Manually\nMust Match\nAny Condition\nConditions\nAdd condition\nData to Send\nDefine Below for Each Column\nFields to Send\nAdd field to send",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "insert",
+   "mode": "insert"
+  },
+  "text": "Mode\nInsert Documents\nOperation*\nInsert Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "insert",
+   "mode": "getMany"
+  },
+  "text": "Mode\nGet Many\nOperation*\nInsert Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "insert",
+   "mode": "retrieve-as-tool"
+  },
+  "text": "Mode\nRetrieve as Tool\nOperation*\nInsert Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "insert",
+   "mode": "retrieve"
+  },
+  "text": "Mode\nRetrieve (for Vector Store Tool)\nOperation*\nInsert Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "search",
+   "mode": "insert"
+  },
+  "text": "Mode\nInsert Documents\nOperation*\nSimilarity Search\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "search",
+   "mode": "getMany"
+  },
+  "text": "Mode\nGet Many\nOperation*\nSimilarity Search\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "search",
+   "mode": "retrieve-as-tool"
+  },
+  "text": "Mode\nRetrieve as Tool\nOperation*\nSimilarity Search\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "search",
+   "mode": "retrieve"
+  },
+  "text": "Mode\nRetrieve (for Vector Store Tool)\nOperation*\nSimilarity Search\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "delete",
+   "mode": "insert"
+  },
+  "text": "Mode\nInsert Documents\nOperation*\nDelete Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "delete",
+   "mode": "getMany"
+  },
+  "text": "Mode\nGet Many\nOperation*\nDelete Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "delete",
+   "mode": "retrieve-as-tool"
+  },
+  "text": "Mode\nRetrieve as Tool\nOperation*\nDelete Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStore",
+  "version": 1,
+  "parameters": {
+   "operation": "delete",
+   "mode": "retrieve"
+  },
+  "text": "Mode\nRetrieve (for Vector Store Tool)\nOperation*\nDelete Documents\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery\nClear Store\nOff\nCollection*\n\nRequired. The node can’t run until this is filled in.\n\nDistance\nCosine\nIndex Type\nHNSW\nQuery Vector\nMetadata Filter\nDocument IDs",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePGVector",
+  "version": 1,
+  "parameters": {
+   "mode": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nInsert Documents\nTable name*\nCollection\nID column\nContent column\nMetadata column\nEmbedding column\nDistance strategy\nCosine\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePGVector",
+  "version": 1,
+  "parameters": {
+   "mode": "getMany"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nGet Many\nTable name*\nCollection\nID column\nContent column\nMetadata column\nEmbedding column\nDistance strategy\nCosine\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePGVector",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve-as-tool"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve as Tool\nTable name*\nCollection\nID column\nContent column\nMetadata column\nEmbedding column\nDistance strategy\nCosine\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePGVector",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve (for Vector Store Tool)\nTable name*\nCollection\nID column\nContent column\nMetadata column\nEmbedding column\nDistance strategy\nCosine\nTool name\nTool description\nTop K\nRerank Results\nOff\nQuery",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePinecone",
+  "version": 1,
+  "parameters": {
+   "mode": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPinecone\nNone\n\nNo Pinecone credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nInsert Documents\nPinecone index*\n\nRequired. The node can’t run until this is filled in.\n\nNamespace\nClear namespace\nOff\nMetadata filter\nQuery\nTop K\nRerank Results\nOff\nInclude metadata\nOn\nEmbedding batch size\nTool name\nTool description",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePinecone",
+  "version": 1,
+  "parameters": {
+   "mode": "getMany"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPinecone\nNone\n\nNo Pinecone credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nGet Many\nPinecone index*\n\nRequired. The node can’t run until this is filled in.\n\nNamespace\nClear namespace\nOff\nMetadata filter\nQuery\nTop K\nRerank Results\nOff\nInclude metadata\nOn\nEmbedding batch size\nTool name\nTool description",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePinecone",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve-as-tool"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPinecone\nNone\n\nNo Pinecone credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve as Tool\nPinecone index*\n\nRequired. The node can’t run until this is filled in.\n\nNamespace\nClear namespace\nOff\nMetadata filter\nQuery\nTop K\nRerank Results\nOff\nInclude metadata\nOn\nEmbedding batch size\nTool name\nTool description",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStorePinecone",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPinecone\nNone\n\nNo Pinecone credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve (for Vector Store Tool)\nPinecone index*\n\nRequired. The node can’t run until this is filled in.\n\nNamespace\nClear namespace\nOff\nMetadata filter\nQuery\nTop K\nRerank Results\nOff\nInclude metadata\nOn\nEmbedding batch size\nTool name\nTool description",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreQdrant",
+  "version": 1,
+  "parameters": {
+   "mode": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nQdrant\nNone\n\nNo Qdrant credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nInsert Documents\nCollection*\nFrom list\n\nRequired. The node can’t run until this is filled in.\n\nPrompt\nLimit\nRerank Results\nOff\nTool name\nTool description\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreQdrant",
+  "version": 1,
+  "parameters": {
+   "mode": "getMany"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nQdrant\nNone\n\nNo Qdrant credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nGet Many\nCollection*\nFrom list\n\nRequired. The node can’t run until this is filled in.\n\nPrompt\nLimit\nRerank Results\nOff\nTool name\nTool description\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreQdrant",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve-as-tool"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nQdrant\nNone\n\nNo Qdrant credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve as Tool\nCollection*\nFrom list\n\nRequired. The node can’t run until this is filled in.\n\nPrompt\nLimit\nRerank Results\nOff\nTool name\nTool description\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreQdrant",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nQdrant\nNone\n\nNo Qdrant credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve (for Vector Store Tool)\nCollection*\nFrom list\n\nRequired. The node can’t run until this is filled in.\n\nPrompt\nLimit\nRerank Results\nOff\nTool name\nTool description\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreSupabase",
+  "version": 1,
+  "parameters": {
+   "mode": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nInsert Documents\nTable name*\nBy name\nQuery name\nMetadata filter\nTool name\nTool description\nLimit\nRerank Results\nOff\nPrompt\nInclude metadata\nOn",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreSupabase",
+  "version": 1,
+  "parameters": {
+   "mode": "getMany"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nGet Many\nTable name*\nBy name\nQuery name\nMetadata filter\nTool name\nTool description\nLimit\nRerank Results\nOff\nPrompt\nInclude metadata\nOn",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreSupabase",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve-as-tool"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve as Tool\nTable name*\nBy name\nQuery name\nMetadata filter\nTool name\nTool description\nLimit\nRerank Results\nOff\nPrompt\nInclude metadata\nOn",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.vectorStoreSupabase",
+  "version": 1,
+  "parameters": {
+   "mode": "retrieve"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nRetrieve (for Vector Store Tool)\nTable name*\nBy name\nQuery name\nMetadata filter\nTool name\nTool description\nLimit\nRerank Results\nOff\nPrompt\nInclude metadata\nOn",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nSend\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nRecipient's Phone Number*\n\nRequired. The node can’t run until this is filled in.\n\nMessage Type\nText\nText Body\nLink\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendTemplate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nSend Template\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nRecipient's Phone Number*\n\nRequired. The node can’t run until this is filled in.\n\nText Body\nLink\nTemplate\nComponents",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ }
+]

@@ -1,0 +1,721 @@
+[
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "repository",
+   "operation": "listPopularPaths"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRepository\nOperation\nList Popular Paths (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "repository",
+   "operation": "listReferrers"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRepository\nOperation\nList Referrers (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "repository",
+   "operation": "lock"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRepository\nOperation\nLock (issue)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "repository",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRepository\nOperation\nUpdate (release, review)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nCreate\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nBody\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nEvent\nApprove\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "createComment"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nCreate Comment (issue)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nBody\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nDelete (file, release)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "edit"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nEdit (issue, file)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReview ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet Many (release, review)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getIssues"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet Issues (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getLicense"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet License (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getProfile"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet Profile (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getPullRequests"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet Pull Requests (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "getRepositories"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nGet Repositories (user, organization)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "invite"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nInvite (user)\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "list"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nList (file)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "listPopularPaths"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nList Popular Paths (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "listReferrers"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nList Referrers (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "lock"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nLock (issue)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "review",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nReview\nOperation\nUpdate (release, review)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nRepository Name*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nBody\nPull Request Number*\n\nRequired. The node can’t run until this is filled in.\n\nReview ID*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nCreate\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "createComment"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nCreate Comment (issue)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nDelete (file, release)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "edit"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nEdit (issue, file)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Many (release, review)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getIssues"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Issues (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getLicense"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet License (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getProfile"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Profile (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getPullRequests"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Pull Requests (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getRepositories"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nGet Repositories (user, organization)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "invite"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nInvite (user)\nOrganization*\n\nRequired. The node can’t run until this is filled in.\n\nEmail*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "list"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nList (file)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "listPopularPaths"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nList Popular Paths (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "listReferrers"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nList Referrers (repository)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "lock"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nLock (issue)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.github",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGitHub\nNone\n\nNo GitHub credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nUser\nOperation\nUpdate (release, review)\nRepository Owner*\nBy Name\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nGet\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nSearch\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nGet Many\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nSearch\nReturn All\nOff\nLimit\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nSend\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nEmail Type\nText\nSearch\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendAndWait"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nSend and Wait for Response\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nResponse Type\nApproval\nApproval Options\n\nNo options apply to this operation.\n\nSearch\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nReply\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nEmail Type\nText\nSearch\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.gmail",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGmail OAuth2\nNone\n\nNo Gmail OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nCreate\nMessage ID\nSimplify\nOn\nTo\nSubject\nMessage\nEmail Type\nText\nSearch\nFilters\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ }
+]

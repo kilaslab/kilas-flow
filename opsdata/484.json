@@ -1,0 +1,719 @@
+[
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "getRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nGet Rows\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit\nRAW Data\nOff\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "readRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nGet Sheet Rows\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "lookup"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nLookup\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nLookup Column*\nLookup Value*\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "addWorksheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nAdd Sheet\nWorkbook\nBy ID\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nAppend\nWorkbook\nBy ID\nData Mode\nMap Each Column Below\nValues to Send\nAdd field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "getColumns"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nGet Columns\nWorkbook\nBy ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nGet Many\nWorkbook\nBy ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "getRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nGet Rows\nWorkbook\nBy ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "readRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nGet Sheet Rows\nWorkbook\nBy ID\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "workbook",
+   "operation": "lookup"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nWorkbook\nOperation\nLookup\nWorkbook\nBy ID\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "addWorksheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nAdd Sheet\nWorkbook\nBy ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nAppend\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nData Mode\nMap Each Column Below\nValues to Send\nAdd field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "getColumns"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nGet Columns\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nGet Many\nWorkbook\nBy ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "getRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nGet Rows\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "readRows"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nGet Sheet Rows\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nSelect a Range\nOff\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "worksheet",
+   "operation": "lookup"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nSheet\nOperation\nLookup\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nCreate\nSubject\nMessage\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nDelete\nMessage*\nBy ID\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nGet\nMessage*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nOutput\nSimplified\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nGet Many\nFolder\nBy ID\nReturn All\nOff\nLimit\nOutput\nSimplified\nFilters\nFilter By\nFilters\nSearch\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "move"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nMove\nMessage*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nFolder\nBy ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nReply\nMessage*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nReply to Sender Only\nOff\nMessage\nAdditional Fields\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nSend\nTo*\nSubject\nMessage\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nUpdate\nMessage*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nCreate\nSubject\nMessage\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nDelete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nGet\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nGet Many\nReturn All\nOff\nLimit\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "move"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nMove",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nReply\nAdditional Fields\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nSend\nDraft*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nSubject\nMessage\nTo\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "draft",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nDraft\nOperation\nUpdate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nCreate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nDelete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nGet\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nGet Many\nReturn All\nOff\nLimit\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "move"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nMove",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nReply\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nSend",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folder",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder\nOperation\nUpdate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folderMessage",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder Message\nOperation\nCreate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folderMessage",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder Message\nOperation\nDelete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftOutlook",
+  "version": 1,
+  "parameters": {
+   "resource": "folderMessage",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Outlook OAuth2\nNone\n\nNo Microsoft Outlook OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFolder Message\nOperation\nGet\nOutput\nSimplified\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ }
+]

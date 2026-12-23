@@ -1,0 +1,665 @@
+[
+ {
+  "type": "kilasflow.googleTasks",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTask\nOperation\nUpdate\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.\n\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasksTool",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource\nTask\nOperation\nCreate\nTask List*\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasksTool",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource\nTask\nOperation\nDelete\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasksTool",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource\nTask\nOperation\nGet\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasksTool",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource\nTask\nOperation\nGet Many\nTask List*\nAdditional Fields\n+ Add option\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasksTool",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource\nTask\nOperation\nUpdate\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.\n\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "all",
+   "operation": "get"
+  },
+  "text": "Resource\nAll (search)\nOperation\nGet (article, user)\nReturn All\nOff\nLimit\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "all",
+   "operation": "getAll"
+  },
+  "text": "Resource\nAll (search)\nOperation\nGet Many (all)\nReturn All\nOff\nLimit\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "article",
+   "operation": "get"
+  },
+  "text": "Resource\nArticle\nOperation\nGet (article, user)\nArticle ID*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "article",
+   "operation": "getAll"
+  },
+  "text": "Resource\nArticle\nOperation\nGet Many (all)\nArticle ID*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "get"
+  },
+  "text": "Resource\nUser\nOperation\nGet (article, user)\nUsername*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.hackerNews",
+  "version": 1,
+  "parameters": {
+   "resource": "user",
+   "operation": "getAll"
+  },
+  "text": "Resource\nUser\nOperation\nGet Many (all)\nUsername*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.html",
+  "version": 1,
+  "parameters": {
+   "operation": "generateHtmlTemplate"
+  },
+  "text": "Operation*\nGenerate HTML Template\nHTML Template\nOptions\n\nNo options apply to this operation.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.html",
+  "version": 1,
+  "parameters": {
+   "operation": "extractHtmlContent"
+  },
+  "text": "Operation*\nExtract HTML Content\nSource Data\nJSON\nInput Field\nExtraction Values\nAdd value\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.html",
+  "version": 1,
+  "parameters": {
+   "operation": "convertToHtmlTable"
+  },
+  "text": "Operation*\nConvert to HTML Table\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.jsCode",
+  "version": 1,
+  "parameters": {
+   "mode": "runOnceForAllItems"
+  },
+  "text": "Mode\nRun once for all items\nJavaScript*\n1\n2\n3\n4\n5\n6\n7\n// The items this node receives are in `items`. Change them, or build new\n// ones, and return the list to pass on.\nfor (const item of items) {\n  item.json.checked = true;\n}\nreturn items;\n\n\nTime limit (seconds)",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.jsCode",
+  "version": 1,
+  "parameters": {
+   "mode": "runOnceForEachItem"
+  },
+  "text": "Mode\nRun once for each item\nJavaScript*\n1\n2\n3\n4\n5\n6\n7\n// The items this node receives are in `items`. Change them, or build new\n// ones, and return the list to pass on.\nfor (const item of items) {\n  item.json.checked = true;\n}\nreturn items;\n\n\nTime limit (seconds)",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.jwt",
+  "version": 1,
+  "parameters": {
+   "operation": "sign"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nJWT Auth\nNone\n\nNo JWT Auth credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nSign\nClaims\nExpires In (Seconds)\nProperty Name",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.jwt",
+  "version": 1,
+  "parameters": {
+   "operation": "verify"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nJWT Auth\nNone\n\nNo JWT Auth credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nVerify\nToken\nIssuer\nAudience\nProperty Name",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.jwt",
+  "version": 1,
+  "parameters": {
+   "operation": "decode"
+  },
+  "text": "Operation*\nDecode\nToken\nProperty Name",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "execution",
+   "operation": "activate"
+  },
+  "text": "Resource\nExecution\nOperation\nActivate",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "execution",
+   "operation": "deactivate"
+  },
+  "text": "Resource\nExecution\nOperation\nDeactivate",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "execution",
+   "operation": "delete"
+  },
+  "text": "Resource\nExecution\nOperation\nDelete\nExecution ID*",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "execution",
+   "operation": "get"
+  },
+  "text": "Resource\nExecution\nOperation\nGet\nExecution ID*\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "execution",
+   "operation": "getAll"
+  },
+  "text": "Resource\nExecution\nOperation\nGet Many\nReturn All\nOff\nLimit\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "workflow",
+   "operation": "activate"
+  },
+  "text": "Resource\nWorkflow\nOperation\nActivate\nWorkflow*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "workflow",
+   "operation": "deactivate"
+  },
+  "text": "Resource\nWorkflow\nOperation\nDeactivate\nWorkflow*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "workflow",
+   "operation": "delete"
+  },
+  "text": "Resource\nWorkflow\nOperation\nDelete",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "workflow",
+   "operation": "get"
+  },
+  "text": "Resource\nWorkflow\nOperation\nGet\nWorkflow*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.kilasflow",
+  "version": 1,
+  "parameters": {
+   "resource": "workflow",
+   "operation": "getAll"
+  },
+  "text": "Resource\nWorkflow\nOperation\nGet Many\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.markdown",
+  "version": 1,
+  "parameters": {
+   "mode": "markdownToHtml"
+  },
+  "text": "Mode*\nMarkdown to HTML\nMarkdown\nDestination Key\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.markdown",
+  "version": 1,
+  "parameters": {
+   "mode": "htmlToMarkdown"
+  },
+  "text": "Mode*\nHTML to Markdown\nHTML\nDestination Key\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.memoryManager",
+  "version": 1,
+  "parameters": {
+   "mode": "load"
+  },
+  "text": "Operation\nGet Many Messages\nSimplify output\nOn\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.memoryManager",
+  "version": 1,
+  "parameters": {
+   "mode": "insert"
+  },
+  "text": "Operation\nInsert Messages\nInsert mode\nInsert Messages\nChat Messages\nAdd message",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.memoryManager",
+  "version": 1,
+  "parameters": {
+   "mode": "delete"
+  },
+  "text": "Operation\nDelete Messages\nDelete mode\nLast N\nMessages count",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.merge",
+  "version": 1,
+  "parameters": {
+   "mode": "append"
+  },
+  "text": "Mode*\nAppend\nNumber of Inputs",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.merge",
+  "version": 1,
+  "parameters": {
+   "mode": "combineByFields"
+  },
+  "text": "Mode*\nCombine by Matching Fields\nNumber of Inputs\nFields to Match\nOutput Type\nKeep Matches",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.merge",
+  "version": 1,
+  "parameters": {
+   "mode": "combineByPosition"
+  },
+  "text": "Mode*\nCombine by Position\nNumber of Inputs",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.merge",
+  "version": 1,
+  "parameters": {
+   "mode": "combineAll"
+  },
+  "text": "Mode*\nCombine All (cross join)\nNumber of Inputs",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.merge",
+  "version": 1,
+  "parameters": {
+   "mode": "chooseBranch"
+  },
+  "text": "Mode*\nChoose Branch\nNumber of Inputs\nBranch to Keep",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "addWorksheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nAdd Sheet\nWorkbook\nBy ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nAppend\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nData Mode\nMap Each Column Below\nValues to Send\nAdd field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "getColumns"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nGet Columns\nWorkbook\nBy ID\nSheet*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nBy ID\n\nRequired. The node can’t run until this is filled in.\n\nReturn All\nOff\nLimit\nRAW Data\nOff\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.microsoftExcel",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nMicrosoft Excel OAuth2\nNone\n\nNo Microsoft Excel OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTable\nOperation\nGet Many\nWorkbook\nBy ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ }
+]

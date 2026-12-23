@@ -1,0 +1,712 @@
+[
+ {
+  "type": "kilasflow.googleDrive",
+  "version": 1,
+  "parameters": {
+   "resource": "drive",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Drive OAuth2\nNone\n\nNo Google Drive OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nShared Drive\nOperation\nUpload\nFile ID\nFolder ID\nDrive\nQuery\nName\nContent\nBinary property",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleDrive",
+  "version": 1,
+  "parameters": {
+   "resource": "drive",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Drive OAuth2\nNone\n\nNo Google Drive OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nShared Drive\nOperation\nGet (shared drive)\nFile ID\nFolder ID\nDrive\nQuery\nName\nContent\nBinary property",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleDrive",
+  "version": 1,
+  "parameters": {
+   "resource": "drive",
+   "operation": "list"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Drive OAuth2\nNone\n\nNo Google Drive OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nShared Drive\nOperation\nList (shared drives)\nFile ID\nFolder ID\nDrive\nQuery\nName\nContent\nBinary property\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleDrive",
+  "version": 1,
+  "parameters": {
+   "resource": "drive",
+   "operation": "deleteDrive"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Drive OAuth2\nNone\n\nNo Google Drive OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nShared Drive\nOperation\nDelete (shared drive)\nFile ID\nFolder ID\nDrive\nQuery\nName\nContent\nBinary property",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nAppend Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "appendOrUpdate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nAppend or Update Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "clear"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nClear\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nClear\nWhole Sheet\nKeep First Row\nOff\nStart",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nCreate\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nTitle\nSheets\nAdd sheet\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Rows or Columns\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nDelete\nRows\nStart\nNumber to Delete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "deleteSpreadsheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Document\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "remove"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Sheet\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "read"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nGet Row(s)\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nFilters\nAdd filter\nCombine Filters\nAND\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nUpdate Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nAppend Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "appendOrUpdate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nAppend or Update Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "clear"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nClear\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nClear\nWhole Sheet\nKeep First Row\nOff\nStart",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nCreate\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nTitle\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Rows or Columns\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nDelete\nRows\nStart\nNumber to Delete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "deleteSpreadsheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Document\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "remove"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Sheet\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "read"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nGet Row(s)\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nFilters\nAdd filter\nCombine Filters\nAND\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheets",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nUpdate Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nAppend Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "appendOrUpdate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nAppend or Update Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "clear"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nClear\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nClear\nWhole Sheet\nKeep First Row\nOff\nStart",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nCreate\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nTitle\nSheets\nAdd sheet\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Rows or Columns\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nDelete\nRows\nStart\nNumber to Delete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "deleteSpreadsheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Document\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "remove"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nDelete Sheet\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "read"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nGet Row(s)\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nFilters\nAdd filter\nCombine Filters\nAND\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "spreadsheet",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nDocument\nOperation\nUpdate Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "append"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nAppend Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "appendOrUpdate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nAppend or Update Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "clear"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nClear\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nClear\nWhole Sheet\nKeep First Row\nOff\nStart",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nCreate\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nTitle\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Rows or Columns\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nDelete\nRows\nStart\nNumber to Delete",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "deleteSpreadsheet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Document\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "remove"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nDelete Sheet\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "read"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nGet Row(s)\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nFilters\nAdd filter\nCombine Filters\nAND\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleSheetsTool",
+  "version": 1,
+  "parameters": {
+   "resource": "sheet",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nOAuth2 (recommended)\nResource\nSheet Within Document\nOperation\nUpdate Row\nDocument\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nSheet*\nFrom list\nChoose…\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a googleSheetsOAuth2Api credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasks",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTask\nOperation\nCreate\nTask List*\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasks",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTask\nOperation\nDelete\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasks",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTask\nOperation\nGet\nTask List*\nTask ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.googleTasks",
+  "version": 1,
+  "parameters": {
+   "resource": "task",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Tasks OAuth2\nNone\n\nNo Google Tasks OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nTask\nOperation\nGet Many\nTask List*\nAdditional Fields\n+ Add option\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ }
+]

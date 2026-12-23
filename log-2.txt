@@ -1,10 +1,21 @@
 
-Running 6 tests using 3 workers, shard 2 of 4
+Running 17 tests using 3 workers, shard 2 of 4
 
-[1/6] sweep/panels.spec.ts:36:2 › panels 49
-[2/6] sweep/panels.spec.ts:36:2 › panels 42
-[3/6] sweep/panels.spec.ts:36:2 › panels 56
-[4/6] sweep/panels.spec.ts:36:2 › panels 63
-[5/6] sweep/panels.spec.ts:36:2 › panels 70
-[6/6] sweep/panels.spec.ts:36:2 › panels 77
-  6 passed (46.9s)
+[1/17] sweep/hand.spec.ts:290:1 › credential forms
+[2/17] sweep/hand.spec.ts:313:1 › credential from node
+[3/17] sweep/hand.spec.ts:330:1 › large workflow feel
+[4/17] sweep/ops.spec.ts:12:2 › ops 0
+[5/17] sweep/ops.spec.ts:12:2 › ops 44
+[6/17] sweep/ops.spec.ts:12:2 › ops 88
+[7/17] sweep/ops.spec.ts:12:2 › ops 132
+[8/17] sweep/ops.spec.ts:12:2 › ops 176
+[9/17] sweep/ops.spec.ts:12:2 › ops 220
+[10/17] sweep/ops.spec.ts:12:2 › ops 264
+[11/17] sweep/ops.spec.ts:12:2 › ops 308
+[12/17] sweep/ops.spec.ts:12:2 › ops 352
+[13/17] sweep/ops.spec.ts:12:2 › ops 396
+[14/17] sweep/ops.spec.ts:12:2 › ops 440
+[15/17] sweep/ops.spec.ts:12:2 › ops 484
+[16/17] sweep/ops.spec.ts:12:2 › ops 528
+[17/17] sweep/ops.spec.ts:12:2 › ops 572
+  17 passed (3.3m)

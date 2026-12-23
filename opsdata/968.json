@@ -1,0 +1,706 @@
+[
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "callback",
+   "operation": "setDescription"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\ncallback\nOperation*\nsetDescription",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "callback",
+   "operation": "setTitle"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\ncallback\nOperation*\nsetTitle",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "callback",
+   "operation": "unpinChatMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\ncallback\nOperation*\nunpinChatMessage",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "administrators"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nadministrators",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "answerInlineQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nanswerInlineQuery",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "answerQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nanswerQuery",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "deleteMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\ndeleteMessage",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "editMessageText"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\neditMessageText",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nget\nFile ID",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "leave"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nleave",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "member"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nmember",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "pinChatMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\npinChatMessage",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendAndWait"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendAndWait",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendAnimation"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendAnimation",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendAudio"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendAudio",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendChatAction"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendChatAction",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendDocument"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendDocument",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendLocation"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendLocation",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendMediaGroup"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendMediaGroup",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendMessage",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendPhoto"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendPhoto",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendSticker"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendSticker",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "sendVideo"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsendVideo",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "setDescription"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsetDescription",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "setTitle"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nsetTitle",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegramTool",
+  "version": 1,
+  "parameters": {
+   "resource": "file",
+   "operation": "unpinChatMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nfile\nOperation*\nunpinChatMessage",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Auth",
+   "operation": "Add Participants"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAuth\nOperation*\nAdd Participants\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Auth",
+   "operation": "Send Seen"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAuth\nOperation*\nSend Seen\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Channels",
+   "operation": "Get Participants"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nChannels\nOperation*\nGet Participants\nId*\n\nRequired. The node can’t run until this is filled in.\n\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Chats",
+   "operation": "DEPRECATED Logout"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nChats\nOperation*\nDEPRECATED Logout",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Chats",
+   "operation": "Set Presence"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nChats\nOperation*\nSet Presence\nChat Id\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.\n\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Chatting",
+   "operation": "Put Chat Labels"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nChatting\nOperation*\nPut Chat Labels\nChat Id\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.\n\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Contacts",
+   "operation": "Get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nContacts\nOperation*\nGet\nContact Id*\n\nRequired. The node can’t run until this is filled in.\n\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Contacts",
+   "operation": "Unblock"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nContacts\nOperation*\nUnblock\nContact Id*\n\nRequired. The node can’t run until this is filled in.\n\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Groups",
+   "operation": "Send Image Status"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nGroups\nOperation*\nSend Image Status\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Labels",
+   "operation": "Get Invite Code"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nLabels\nOperation*\nGet Invite Code\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Observability",
+   "operation": "Create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nObservability\nOperation*\nCreate",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Observability",
+   "operation": "Send Voice Status"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nObservability\nOperation*\nSend Voice Status",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Presence",
+   "operation": "Logout"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nPresence\nOperation*\nLogout\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Screenshot",
+   "operation": "Demote To Admin"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nScreenshot\nOperation*\nDemote To Admin\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Screenshot",
+   "operation": "Stop"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nScreenshot\nOperation*\nStop\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Sessions",
+   "operation": "Screenshot"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nSessions\nOperation*\nScreenshot\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202409,
+  "parameters": {
+   "resource": "Status",
+   "operation": "Get Chats By Label"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nStatus\nOperation*\nGet Chats By Label\nSession\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.waha",
+  "version": 202502,
+  "parameters": {
+   "resource": "Auth",
+   "operation": "Check"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAuth\nOperation*\nCheck",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ }
+]

@@ -1,0 +1,745 @@
+[
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nUpdate\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nUpload\nRegion Code\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "add"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nAdd\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nCreate\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nDelete\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nGet\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nGet Many\nRegion Code\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nOff\nLimit\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "rate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nRate\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nRating*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nUpdate\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nCategory ID\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "video",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo\nOperation\nUpload\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nCategory ID\nInput Binary Field*\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "add"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nAdd\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nCreate\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nDelete\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nGet\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nGet Many\nRegion Code\nReturn All\nOff\nLimit\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "rate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nRate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nUpdate\nRegion Code",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "videoCategory",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nVideo Category\nOperation\nUpload\nRegion Code\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "administrators"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nadministrators\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "answerInlineQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nanswerInlineQuery",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "answerQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nanswerQuery\nText",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "deleteMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\ndeleteMessage\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nMessage ID",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "editMessageText"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\neditMessageText\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nText\nParse Mode\nNone\nReply Markup\nMessage ID\nInline Message ID",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nget\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "leave"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nleave\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "member"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nmember\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "pinChatMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\npinChatMessage\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nDisable Notification\nOff\nMessage ID",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendAndWait"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendAndWait\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nMessage*\n\nRequired. The node can’t run until this is filled in.\n\nResponse Type\nApproval\nApproval Options\n\nNo options apply to this operation.\n\nOptions\n\nNo options apply to this operation.\n\nApprove Within Chat\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendAnimation"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendAnimation\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendAudio"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendAudio\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendChatAction"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendChatAction\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nAction\nTyping",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendDocument"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendDocument\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendLocation"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendLocation\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nReply To Message ID\nDisable Notification\nOff\nLatitude\nLongitude",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendMediaGroup"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendMediaGroup\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nBinary Property\nReply To Message ID\nDisable Notification\nOff\nMedia",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendMessage\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nText\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendPhoto"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendPhoto\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendSticker"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendSticker\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "sendVideo"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsendVideo\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nFile\nBinary Property\nCaption\nParse Mode\nNone\nReply Markup\nReply To Message ID\nDisable Notification\nOff",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "setDescription"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsetDescription\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "setTitle"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nsetTitle\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "unpinChatMessage"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nmessage\nOperation*\nunpinChatMessage\nChat ID*\n\nRequired. The node can’t run until this is filled in.\n\nMessage ID",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "chat",
+   "operation": "administrators"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nchat\nOperation*\nadministrators\nChat ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "chat",
+   "operation": "answerInlineQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nchat\nOperation*\nanswerInlineQuery",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "pack.telegram",
+  "version": 1,
+  "parameters": {
+   "resource": "chat",
+   "operation": "answerQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nchat\nOperation*\nanswerQuery",
+  "audit": {
+   "small": [
+    "input[] 262x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ }
+]

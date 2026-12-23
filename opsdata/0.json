@@ -1,0 +1,676 @@
+[
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nCreate\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "upsert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nCreate or Update\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "deleteRecord"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nDelete\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nGet\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\n\nRequired. The node can’t run until this is filled in.\n\nOutput Layout\nFields Under fields",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "search"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nSearch\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nFilter By Formula\nReturn All\nOn\nSort\nAdd sort rule\nOutput Layout\nFields Under fields\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtable",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nUpdate\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nCreate\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "upsert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nCreate or Update\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "deleteRecord"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nDelete\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nGet\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\n\nRequired. The node can’t run until this is filled in.\n\nOutput Layout\nFields Under fields",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "search"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nSearch\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nFilter By Formula\nReturn All\nOn\nSort\nAdd sort rule\nOutput Layout\nFields Under fields\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.airtableTool",
+  "version": 1,
+  "parameters": {
+   "resource": "record",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nAccess Token\nResource\nRecord\nOperation\nUpdate\nBase*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFrom list\nChoose…\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a airtableTokenApi credential before it can be filled in\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.apiTemplateIo",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAPITemplate.io\nNone\n\nNo APITemplate.io credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nImage\nOperation\nCreate\nTemplate ID*\nJSON Parameters\nOff\nDownload\nOff\nOverrides\nAdd override",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.apiTemplateIo",
+  "version": 1,
+  "parameters": {
+   "resource": "pdf",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAPITemplate.io\nNone\n\nNo APITemplate.io credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPDF\nOperation\nCreate\nTemplate ID*\nJSON Parameters\nOff\nDownload\nOff\nProperties\nAdd property",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.code",
+  "version": 1,
+  "parameters": {
+   "mode": "runOnceForAllItems"
+  },
+  "text": "Go code*\n1\nreturn items, nil\nMode\nRun once for all items\nTime limit (seconds)\nMemory limit (MB)",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.code",
+  "version": 1,
+  "parameters": {
+   "mode": "runOnceForEachItem"
+  },
+  "text": "Go code*\n1\nreturn items, nil\nMode\nRun once for each item\nTime limit (seconds)\nMemory limit (MB)",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.compression",
+  "version": 1,
+  "parameters": {
+   "operation": "compress"
+  },
+  "text": "Operation*\nCompress\nInput Binary Field(s)\nOutput Format\nZip\nFile Name\nPut Output File in Field\nOutput Prefix",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.compression",
+  "version": 1,
+  "parameters": {
+   "operation": "decompress"
+  },
+  "text": "Operation*\nDecompress\nInput Binary Field(s)\nOutput Prefix",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "csv"
+  },
+  "text": "Operation*\nConvert to CSV\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "xlsx"
+  },
+  "text": "Operation*\nConvert to XLSX\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "toJson",
+   "mode": "once"
+  },
+  "text": "Operation*\nConvert to JSON\nMode\nAll Items to One File\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "toJson",
+   "mode": "each"
+  },
+  "text": "Operation*\nConvert to JSON\nMode\nEach Item to Separate File\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "toText"
+  },
+  "text": "Operation*\nConvert to Text File\nSource Property\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.convertToFile",
+  "version": 1,
+  "parameters": {
+   "operation": "toBinary"
+  },
+  "text": "Operation*\nMove Base64 String to File\nSource Property\nPut Output File in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "insert"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Insert\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "get"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Get\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group\nOrder By\nAdd sort key\nReturn All\nOff\nLimit Per Input Row",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "update"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Update\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "upsert"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Upsert\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "increment"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Increment\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumn*\n\nRequired. The node can’t run until this is filled in.\n\nAmount\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "delete"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: Delete\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "ifExists"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: If Exists\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "ifNotExists"
+  },
+  "text": "Resource*\nRow\nOperation*\nRow: If Not Exists\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "create"
+  },
+  "text": "Resource*\nRow\nOperation*\nTable: Create\nName",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "list"
+  },
+  "text": "Resource*\nRow\nOperation*\nTable: List",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "rename"
+  },
+  "text": "Resource*\nRow\nOperation*\nTable: Rename\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nName",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "deleteTable"
+  },
+  "text": "Resource*\nRow\nOperation*\nTable: Delete\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "row",
+   "operation": "clear"
+  },
+  "text": "Resource*\nRow\nOperation*\nTable: Clear\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "insert"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Insert\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "get"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Get\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group\nOrder By\nAdd sort key\nReturn All\nOff\nLimit Per Input Row",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "update"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Update\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "upsert"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Upsert\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nchoose a data table first\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "increment"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Increment\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nColumn*\n\nRequired. The node can’t run until this is filled in.\n\nAmount\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "delete"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: Delete\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.datastore",
+  "version": 1,
+  "parameters": {
+   "resource": "table",
+   "operation": "ifExists"
+  },
+  "text": "Resource*\nTable\nOperation*\nRow: If Exists\nData table*\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nMust Match\nAny Condition\nConditions\nAdd condition\nCondition Groups\nAdd group",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ }
+]

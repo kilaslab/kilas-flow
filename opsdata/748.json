@@ -1,0 +1,785 @@
+[
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "mediaUpload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nUpload Media\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nText Body\nLink\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "mediaUrlGet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nGet Media URL\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "mediaDownload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nDownload Media\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "message",
+   "operation": "mediaUrlDelete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMessage\nOperation\nDelete Media\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "send"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nSend\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nRecipient's Phone Number*\n\nRequired. The node can’t run until this is filled in.\n\nMessage Type\nText\nText Body\nLink\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "sendTemplate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nSend Template\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nRecipient's Phone Number*\n\nRequired. The node can’t run until this is filled in.\n\nText Body\nLink\nTemplate\nComponents",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "mediaUpload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nUpload Media\nSender Phone Number ID*\n\nRequired. The node can’t run until this is filled in.\n\nText Body\nLink\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "mediaUrlGet"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nGet Media URL\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "mediaDownload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nDownload Media\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.whatsApp",
+  "version": 1,
+  "parameters": {
+   "resource": "media",
+   "operation": "mediaUrlDelete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Business Cloud\nNone\n\nNo WhatsApp Business Cloud credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nMedia\nOperation\nDelete Media\nText Body\nLink\nMedia ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPost\nOperation\nCreate\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPost\nOperation\nDelete\nPost ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPost\nOperation\nGet\nPost ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPost\nOperation\nGet Many\nReturn All\nOff\nLimit\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPost\nOperation\nUpdate\nPost ID*\n\nRequired. The node can’t run until this is filled in.\n\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "page",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPage\nOperation\nCreate\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "page",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPage\nOperation\nDelete\nPage ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "page",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPage\nOperation\nGet\nPage ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "page",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPage\nOperation\nGet Many\nReturn All\nOff\nLimit\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.wordpress",
+  "version": 1,
+  "parameters": {
+   "resource": "page",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWordPress\nNone\n\nNo WordPress credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nApplication Password\nResource\nPage\nOperation\nUpdate\nPage ID*\n\nRequired. The node can’t run until this is filled in.\n\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.xml",
+  "version": 1,
+  "parameters": {
+   "mode": "xmlToJson"
+  },
+  "text": "Mode*\nXML to JSON\nProperty Name\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.xml",
+  "version": 1,
+  "parameters": {
+   "mode": "jsonToxml"
+  },
+  "text": "Mode*\nJSON to XML\nProperty Name\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "add"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nAdd\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nCreate\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nDelete\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nGet\nChannel ID*\n\nRequired. The node can’t run until this is filled in.\n\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nGet Many\nRegion Code\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nOff\nLimit\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "rate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nRate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nUpdate\nRegion Code",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "channel",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nChannel\nOperation\nUpload\nRegion Code\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "add"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nAdd\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nCreate\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nDelete\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nGet\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nGet Many\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nOff\nLimit\nFilters\n+ Add option\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "rate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nRate",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nUpdate\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nUpdate Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlist",
+   "operation": "upload"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist\nOperation\nUpload\nTitle*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "add"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nAdd\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nCreate\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nDelete\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nPlaylist Item ID*\n\nRequired. The node can’t run until this is filled in.\n\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nGet\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nPlaylist Item ID*\n\nRequired. The node can’t run until this is filled in.\n\nVideo ID*\n\nRequired. The node can’t run until this is filled in.\n\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nGet Many\nPlaylist ID*\n\nRequired. The node can’t run until this is filled in.\n\nRegion Code\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nOff\nLimit\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.youTube",
+  "version": 1,
+  "parameters": {
+   "resource": "playlistItem",
+   "operation": "rate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPlaylist Item\nOperation\nRate\nVideo ID*\n\nRequired. The node can’t run until this is filled in.",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ }
+]

@@ -1,0 +1,696 @@
+[
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "text",
+   "operation": "generate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nText\nOperation\nGenerate (an Image, or Speech)\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nMessages*\nAdd message\n\nRequired. The node can’t run until this is filled in.\n\nOutput Content as JSON\nOff\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "text",
+   "operation": "transcribe"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nText\nOperation\nTranscribe Audio\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nMessages*\nAdd message\n\nRequired. The node can’t run until this is filled in.\n\nOutput Content as JSON\nOff\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "text",
+   "operation": "translate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nText\nOperation\nTranslate Audio to English\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nMessages*\nAdd message\n\nRequired. The node can’t run until this is filled in.\n\nOutput Content as JSON\nOff\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "message"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nImage\nOperation\nMessage a Model\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nPrompt*\n\nRequired. The node can’t run until this is filled in.\n\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "analyze"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nImage\nOperation\nAnalyze Image\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nPrompt*\n\nRequired. The node can’t run until this is filled in.\n\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "generate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nImage\nOperation\nGenerate (an Image, or Speech)\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nPrompt*\n\nRequired. The node can’t run until this is filled in.\n\nNumber of Images\nResolution\nQuality\nPut Output in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "transcribe"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nImage\nOperation\nTranscribe Audio\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nPrompt*\n\nRequired. The node can’t run until this is filled in.\n\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "image",
+   "operation": "translate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nImage\nOperation\nTranslate Audio to English\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nPrompt*\n\nRequired. The node can’t run until this is filled in.\n\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "audio",
+   "operation": "message"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAudio\nOperation\nMessage a Model\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nInput Binary Field\nLanguage\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "audio",
+   "operation": "analyze"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAudio\nOperation\nAnalyze Image\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nInput Binary Field\nLanguage\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "audio",
+   "operation": "generate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAudio\nOperation\nGenerate (an Image, or Speech)\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nText Input*\n\nRequired. The node can’t run until this is filled in.\n\nVoice\nAlloy\nResponse Format\nMP3\nAudio Speed\nPut Output in Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "audio",
+   "operation": "transcribe"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAudio\nOperation\nTranscribe Audio\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nInput Binary Field\nLanguage\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openAi",
+  "version": 1,
+  "parameters": {
+   "resource": "audio",
+   "operation": "translate"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenAI\nNone\n\nNo OpenAI credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nAudio\nOperation\nTranslate Audio to English\nModel*\nFrom list\ngpt-4o-mini\n\nthis field's options need the service address to be filled in first\n\nBase URL\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openWeatherMap",
+  "version": 1,
+  "parameters": {
+   "operation": "currentWeather"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenWeatherMap\nNone\n\nNo OpenWeatherMap credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation\nCurrent Weather\nFormat\nMetric (°C, metres/second)\nLocation Selection\nCity Name\nCity*\n\nRequired. The node can’t run until this is filled in.\n\nLanguage",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.openWeatherMap",
+  "version": 1,
+  "parameters": {
+   "operation": "5DayForecast"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nOpenWeatherMap\nNone\n\nNo OpenWeatherMap credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation\n5 Day Forecast\nFormat\nMetric (°C, metres/second)\nLocation Selection\nCity Name\nCity*\n\nRequired. The node can’t run until this is filled in.\n\nLanguage",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 1,
+  "parameters": {
+   "operation": "query"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nQuery (returns rows)\nSQL*\n\nRequired. The node can’t run until this is filled in.\n\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 1,
+  "parameters": {
+   "operation": "execute"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nExecute (returns rows affected)\nSQL\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 1,
+  "parameters": {
+   "operation": "transaction"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nTransaction (several statements, all or nothing)\nStatements\nParameters\nStatement timeout (seconds)\nMaximum rows",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "deleteTable"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nDelete\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nCommand\nDelete rows that match\nConditions\nMatch\nAll (AND)\nAdd condition\nCombine conditions\nAll conditions must match\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "executeQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nExecute Query\nQuery\nQuery Parameters\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nInsert\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "upsert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nInsert or Update\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "select"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nSelect\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nConditions\nMatch\nAll (AND)\nAdd condition\nCombine conditions\nAll conditions must match\nReturn all\nOff\nLimit\nStatement timeout (seconds)\nMaximum rows\nSort\nAdd sort rule\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgres",
+  "version": 2,
+  "parameters": {
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nUpdate\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "deleteTable"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nDelete\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nCommand\nDelete rows that match\nConditions\nMatch\nAll (AND)\nAdd condition\nCombine conditions\nAll conditions must match\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "executeQuery"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nExecute Query\nQuery\nQuery Parameters\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "insert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nInsert\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "upsert"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nInsert or Update\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "select"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nSelect\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nConditions\nMatch\nAll (AND)\nAdd condition\nCombine conditions\nAll conditions must match\nReturn all\nOff\nLimit\nStatement timeout (seconds)\nMaximum rows\nSort\nAdd sort rule\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.postgresTool",
+  "version": 2,
+  "parameters": {
+   "operation": "update"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nTool description*\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nUpdate\nSchema\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nTable*\nFrom list\nChoose…\n\nthis field needs a postgres credential before it can be filled in\n\nRequired. The node can’t run until this is filled in.\n\nColumns\nMapping Column Mode\nMap Automatically\n\nthis field needs a postgres credential before it can be filled in\n\nStatement timeout (seconds)\nMaximum rows\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.readWriteFile",
+  "version": 1,
+  "parameters": {
+   "operation": "read"
+  },
+  "text": "Operation*\nRead File(s) From Disk\nFile(s) Selector\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.readWriteFile",
+  "version": 1,
+  "parameters": {
+   "operation": "write"
+  },
+  "text": "Operation*\nWrite File to Disk\nFile Path and Name\nInput Binary Field\nOptions\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nCreate\nSubreddit\nKind\nText Post\nTitle*\nText\nPost ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nDelete\nPost ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nGet\nSubreddit\nPost ID\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nGet Many\nSubreddit\nPost ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nReply",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "post",
+   "operation": "search"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost\nOperation\nSearch\nLocation\nSubreddit\nSubreddit\nKeyword\nReturn All\nOff\nLimit\nAdditional Fields\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "create"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nCreate\nSubreddit\nPost ID\nComment Text",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "delete"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nDelete\nPost ID\nComment ID",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "get"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nGet\nSubreddit\nPost ID\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "getAll"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nGet Many\nSubreddit\nPost ID\nReturn All\nOff\nLimit\nFilters\n+ Add option",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "reply"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nReply\nComment ID\nReply Text",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16"
+   ]
+  },
+  "errors": []
+ },
+ {
+  "type": "kilasflow.reddit",
+  "version": 1,
+  "parameters": {
+   "resource": "postComment",
+   "operation": "search"
+  },
+  "text": "CREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nPost Comment\nOperation\nSearch\nSubreddit\nReturn All\nOff\nLimit",
+  "audit": {
+   "small": [
+    "input[] 303x18",
+    "button[credential-create-here] 77x16",
+    "button[] 32x18"
+   ]
+  },
+  "errors": []
+ }
+]
