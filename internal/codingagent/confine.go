@@ -12,6 +12,9 @@ type domain struct {
 	// loopback proxies are ever listed: everything else an agent reaches, it
 	// reaches through them.
 	Ports []int `json:"ports"`
+	// AskSignals has the supervisor keep signals inside the run also where
+	// landlock can. Only tests set it: a kernel that needs it is rare there.
+	AskSignals bool `json:"askSignals,omitempty"`
 }
 
 // systemReadPaths are what a program needs to start at all: libraries, tools,
@@ -37,6 +40,7 @@ var systemReadPaths = []string{
 }
 
 // devicePaths may be read and written; a shell without /dev/null runs nothing.
-var devicePaths = []string{
-	"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/tty", "/dev/ptmx", "/dev/pts",
-}
+// Terminals are not among them: /dev/pts holds every one this user has open, and
+// whoever opens another's reads what is typed there. A program that makes a
+// terminal of its own, as script does, goes without.
+var devicePaths = []string{"/dev/null", "/dev/zero", "/dev/full", "/dev/random", "/dev/urandom", "/dev/tty"}

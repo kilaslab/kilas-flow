@@ -810,7 +810,7 @@ Execution bounds workflow runs.
 
 MaxConcurrent bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always runs on one connection.
+raises the pool with it; SQLite always writes on one connection.
 
 ### execution.default_timeout
 
