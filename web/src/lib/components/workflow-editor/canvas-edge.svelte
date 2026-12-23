@@ -72,7 +72,9 @@
 					{ end: 'target', x: targetX - GRIP_OFFSET, y: targetY }
 				] as const)
 	);
-	const showActions = $derived(editable && (hovered || selected));
+	// Selecting everything selects the wires too: their actions on every one of
+	// them at once hid the graph and offered nothing anyone was after.
+	const showActions = $derived(editable && (hovered || (selected && (actions?.isSelectedAlone(id) ?? false))));
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
 	function enter() {
 		clearTimeout(hideTimer);
@@ -92,7 +94,7 @@
 		     sit on its midpoint. The edge's accessible name carries the count. -->
 		<EdgeLabel x={geometry[1]} y={geometry[2]} data-edge-items={id} data-run-stale={stale ? 'true' : undefined} title={stale ? m.canvas_run_stale() : undefined} onmouseenter={enter} onmouseleave={leave}>{m.common_item_count({ count: run.items })}</EdgeLabel>
 	{/if}
-	{#if (editable && (hovered || selected)) || moving}
+	{#if showActions || moving}
 		{#each grips as grip (grip.end)}
 			<EdgeReconnectAnchor type={grip.end} position={{ x: grip.x, y: grip.y }} size={16} bind:reconnecting={moving} class="kf-edge-grip" onmouseenter={enter} onmouseleave={leave} data-edge-grip={grip.end} title={m.canvas_edge_move_end()}>
 				<span aria-hidden="true" class="block size-2 rounded-full border border-(--kf-selection) bg-(--kf-canvas)"></span>

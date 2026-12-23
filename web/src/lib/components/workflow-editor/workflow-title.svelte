@@ -84,20 +84,20 @@
 		aria-label={m.editor_title_input_aria()}
 		aria-invalid={problem !== null}
 		data-testid="workflow-title-input"
-		class="h-6 w-32 min-w-0 shrink rounded-md border border-input bg-background px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:w-44"
+		class="h-6 w-32 min-w-20 shrink rounded-md border border-input bg-background px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:w-44 xl:w-72"
 	/>
 	{#if problem}<span role="alert" class="shrink-0 whitespace-nowrap text-xs text-destructive">{problemText}</span>{/if}
 {:else if editable}
 	<button
 		type="button"
-		title={m.editor_title_rename()}
+		title={`${m.editor_title_rename()}: ${name}`}
 		aria-label={`${m.editor_title_rename()}: ${name}`}
 		data-testid="workflow-title"
-		class="min-w-0 max-w-32 flex-1 truncate rounded-md px-1 text-left text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:max-w-44"
+		class="min-w-24 max-w-32 flex-1 truncate rounded-md px-1 text-left text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:max-w-44 xl:max-w-72"
 		onclick={() => void start()}
 	>
 		{name}
 	</button>
 {:else}
-	<p class="min-w-0 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44" data-testid="workflow-title">{name}</p>
+	<p class="min-w-24 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44 xl:max-w-72" title={name} data-testid="workflow-title">{name}</p>
 {/if}
