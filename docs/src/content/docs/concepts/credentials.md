@@ -311,7 +311,7 @@ An empty list means the service's own address, where the type has one:
 | `anthropicApi`, `cohereApi`, `telegramApi`, `wahaApi`, `wordpressApi`, `wooCommerceApi`, `githubApi`, `qdrantApi`, `supabaseApi` | the host of the address you typed, or the service's own |
 | `zendeskApi`, `aws` | the hosts of its **Subdomain** or **Region** |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` | **any host** |
-| `postgres`, `mysql`, `redis`, `smtp`, `imap` | the server named in the credential |
+| `postgres`, `mysql`, `redis`, `rabbitmq`, `smtp`, `imap` | the server named in the credential |
 | any other service | that service's fixed hosts, listed in [Credential types](/reference/credential-types/) |
 
 Add the host yourself for an Azure OpenAI custom endpoint, a dedicated Hugging Face
@@ -352,7 +352,7 @@ cleared. Otherwise the answer is `422`, with an error on each `fields.<key>` tha
 missing, and nothing is stored. This holds when you change:
 
 - the scheme, host or port of a base URL;
-- the `host` or `port` of a database, mail or Redis server;
+- the host or port of a database, mail, Redis or RabbitMQ server;
 - a field that is part of the host, such as Azure's **Resource name** or the AWS region;
 - the scheme, host or port of the access token URL or authorization URL of an `oAuth2Api`
   credential;
@@ -530,6 +530,7 @@ that node only, with the predefined type.
 | `pineconeApi` | Pinecone Vector Store | An API key |
 | `postgres` | PostgreSQL | A host, database, user and password |
 | `qdrantApi` | Qdrant Vector Store | The server's URL, and a key if it has one |
+| `rabbitmq` | RabbitMQ Trigger | A host, user, password and virtual host |
 | `redditOAuth2Api` | Reddit | [Connect](#reddit) |
 | `redis` | Redis | A host, and a password if it has one |
 | `serpApi` | SerpAPI tool | An API key |
