@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -49,6 +50,42 @@ type nodeRead struct {
 	// listed is what all made, for an expression that reads the view's list
 	// again. One expression evaluates one view, on one goroutine.
 	listed *[]any
+	lists  *Lists
+}
+
+// Lists keeps the lists `$input.all()` and `$('Name').all()` have made, for
+// every item one node is evaluated for. Each item reads the same list, and
+// making it again for each took the square of its length: a node that divides
+// by `$input.all().length` spent seconds on a few thousand items. Nothing in the
+// grammar changes a list, and what an expression returns is a copy
+// (plainValue), so one can serve them all. The zero value is ready, a nil one
+// keeps nothing, and it may be used from several goroutines.
+type Lists struct {
+	mu   sync.Mutex
+	made map[listKey][]any
+}
+
+// listKey is a list by its place: holding it keeps the place from another.
+type listKey struct {
+	first *map[string]any
+	count int
+}
+
+func (lists *Lists) of(items []map[string]any) []any {
+	if lists == nil || len(items) < 2 {
+		return wrapItems(items)
+	}
+	lists.mu.Lock()
+	defer lists.mu.Unlock()
+	key := listKey{&items[0], len(items)}
+	made, found := lists.made[key]
+	if !found {
+		if made = wrapItems(items); lists.made == nil {
+			lists.made = make(map[listKey][]any)
+		}
+		lists.made[key] = made
+	}
+	return made
 }
 
 // list is one read of the node's output as all, first and last spell it.
@@ -109,7 +146,7 @@ func (read nodeRead) all() []any {
 		if start, count, ok := outputSlice(read.lengths, len(read.items), read.branch); ok {
 			items = read.items[start : start+count]
 		}
-		*read.listed = wrapItems(items)
+		*read.listed = read.lists.of(items)
 	}
 	return *read.listed
 }
@@ -289,6 +326,7 @@ type envSource map[string]string
 type inputSource struct {
 	ports   map[string][]map[string]any
 	current map[string]any
+	lists   *Lists
 }
 
 // sourceName picks the port the n8n-style accessors read: `main` when it is
@@ -315,12 +353,7 @@ func (source inputSource) items() []map[string]any {
 // all is every item on the source port, wrapped so `.json` and a bare field
 // both read.
 func (source inputSource) all() []any {
-	items := source.items()
-	wrapped := make([]any, 0, len(items))
-	for _, item := range items {
-		wrapped = append(wrapped, itemWrapper(item, nil))
-	}
-	return wrapped
+	return source.lists.of(source.items())
 }
 
 // member resolves `$input.<name>`: the n8n accessors, then a port by name.
@@ -334,11 +367,7 @@ func (source inputSource) member(name string) (any, error) {
 		return true, nil
 	}
 	if items, found := source.ports[name]; found {
-		wrapped := make([]any, 0, len(items))
-		for _, item := range items {
-			wrapped = append(wrapped, itemWrapper(item, nil))
-		}
-		return wrapped, nil
+		return source.lists.of(items), nil
 	}
 	return Undefined, nil
 }
@@ -687,6 +716,7 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 		latest:  item.LatestRun(),
 		branch:  branch,
 		listed:  new([]any),
+		lists:   ctx.Lists,
 	}
 	if item.Paired != nil {
 		value["item"] = itemWrapper(item.Paired, nil)
@@ -706,7 +736,7 @@ func nodeWrapper(name string, item NodeItem, ctx Context, branch int) map[string
 
 // input is the `$input` root for this context.
 func (ctx Context) input() inputSource {
-	return inputSource{ports: ctx.Input, current: ctx.JSON}
+	return inputSource{ports: ctx.Input, current: ctx.JSON, lists: ctx.Lists}
 }
 
 // location is the zone a workflow's clock reads: its own settings.timezone,
