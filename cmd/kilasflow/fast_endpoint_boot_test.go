@@ -49,7 +49,7 @@ func TestAFastEndpointAcrossAKillAndAStop(t *testing.T) {
 
 	deploy := func(name string, middle ...any) string {
 		nodes := []any{map[string]any{"id": "in", "name": "In", "type": "kilasflow.apiEndpoint", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0},
-			"parameters": map[string]any{"method": "GET", "version": "v1", "path": "/" + name, "execution": "fast"}}}
+			"parameters": map[string]any{"method": "GET", "version": "v1", "path": "/" + name, "options": map[string]any{"execution": "fast"}}}}
 		nodes = append(nodes, middle...)
 		nodes = append(nodes, map[string]any{"id": "out", "name": "Out", "type": "kilasflow.respondToWebhook", "typeVersion": 1, "position": map[string]any{"x": 400, "y": 0},
 			"parameters": map[string]any{"respondWith": "json", "responseBody": `{"ok":true}`}})
