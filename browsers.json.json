@@ -1,0 +1,17 @@
+{
+ "chromium meta": "waiting",
+ "chromium header": "there",
+ "chromium sent": "Form submitted",
+ "chromium later": "Form submitted",
+ "chromium back": "Your table is ready /form-waiting/cH",
+ "firefox meta": "waiting",
+ "firefox header": "there",
+ "firefox sent": "Form submitted",
+ "firefox later": "Form submitted",
+ "firefox back": "Your table is ready /form-waiting/l8",
+ "webkit meta": "waiting",
+ "webkit header": "there",
+ "webkit sent": "Form submitted",
+ "webkit later": "Form submitted",
+ "webkit back": "Your table is ready /form-waiting/uC"
+}

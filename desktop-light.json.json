@@ -1,0 +1,16 @@
+[
+ "12 GET 200 /webhook/138bf902b873682 refresh=-",
+ "196 POST 303 /webhook/138bf902b873682 refresh=-",
+ "196 GET 200 /form-waiting/q84TEyclH9 refresh=-",
+ "310 POST 200 /form-waiting/q84TEyclH9 refresh=-",
+ "- main:\n  - heading \"Form submitted\" [level=1]\n  - paragraph: Your response has been recorded.",
+ "title Form submitted",
+ "10102 POST 303 /form-waiting/q84TEyclH9 refresh=-",
+ "10104 GET 303 /form-waiting/q84TEyclH9 refresh=-",
+ "10107 GET 200 /form-waiting/m-PKQ6Nvw6 refresh=-",
+ "reload Your table is ready",
+ "10128 GET 200 /form-waiting/q84TEyclH9 refresh=-",
+ "back Form submitted /form-waiting/q84TEy",
+ "10140 GET 200 /webhook/138bf902b873682 refresh=-",
+ "back again Book a table /webhook/138bf902b87"
+]

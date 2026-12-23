@@ -1,0 +1,280 @@
+
+Running 21 tests using 2 workers, shard 1 of 1
+
+[1/21] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[2/21] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[3/21] [chromium] › tests/accessibility.spec.ts:184:1 › the owner setup and the sign-in page have no serious accessibility problem that axe can see
+[4/21] [chromium] › tests/accessibility.spec.ts:215:1 › a workflow is read, connected and left with the keyboard alone
+[5/21] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[6/21] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[7/21] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[8/21] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[9/21] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[10/21] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[11/21] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[12/21] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[13/21] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[14/21] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[15/21] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+[16/21] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
+[17/21] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
+[18/21] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
+[19/21] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
+[20/21] [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending
+[21/21] [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere
+[22/21] (retries) [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending (retry #1)
+[23/21] (retries) [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere (retry #1)
+[24/21] (retries) [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending (retry #2)
+[25/21] (retries) [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere (retry #2)
+  1) [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending ─────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'One moment' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'One moment' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'One moment' })
+
+
+      35 | 	await page.getByRole('button', { name: 'Submit' }).click();
+      36 |
+    > 37 | 	await expect(page.getByRole('heading', { name: 'One moment' })).toBeVisible();
+         | 	                                                                ^
+      38 | 	await expect(page.getByRole('status')).toContainText('Your answers were received');
+      39 | 	await expect(page.getByRole('heading', { name: 'Your table is ready' })).toBeVisible({ timeout: 20_000 });
+      40 | 	await expect(page.getByText('Table 7 by the window.')).toBeVisible();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:37:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium/attachments/kilasflow-server-log-c46ced687bf243e272125ee6a979ee57452da927.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'One moment' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'One moment' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'One moment' })
+
+
+      35 | 	await page.getByRole('button', { name: 'Submit' }).click();
+      36 |
+    > 37 | 	await expect(page.getByRole('heading', { name: 'One moment' })).toBeVisible();
+         | 	                                                                ^
+      38 | 	await expect(page.getByRole('status')).toContainText('Your answers were received');
+      39 | 	await expect(page.getByRole('heading', { name: 'Your table is ready' })).toBeVisible({ timeout: 20_000 });
+      40 | 	await expect(page.getByText('Table 7 by the window.')).toBeVisible();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:37:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry1/attachments/kilasflow-server-log-b1f648f81e0e205d788962a7d917a19d735f2d82.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'One moment' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'One moment' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'One moment' })
+
+
+      35 | 	await page.getByRole('button', { name: 'Submit' }).click();
+      36 |
+    > 37 | 	await expect(page.getByRole('heading', { name: 'One moment' })).toBeVisible();
+         | 	                                                                ^
+      38 | 	await expect(page.getByRole('status')).toContainText('Your answers were received');
+      39 | 	await expect(page.getByRole('heading', { name: 'Your table is ready' })).toBeVisible({ timeout: 20_000 });
+      40 | 	await expect(page.getByText('Table 7 by the window.')).toBeVisible();
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:37:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry2/attachments/kilasflow-server-log-2375ebcdb7c91923b5652ab8b26e5d3bb362a50e.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-between-the-last-page-and-the-ending-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2) [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Tunggu sebentar' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Tunggu sebentar' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Tunggu sebentar' })
+
+
+      57 | 	await page.getByLabel('Name').fill('Ada');
+      58 | 	await page.getByRole('button', { name: 'Kirim' }).click();
+    > 59 | 	await expect(page.getByRole('heading', { name: 'Tunggu sebentar' })).toBeVisible();
+         | 	                                                                     ^
+      60 | 	await page.waitForURL(target, { timeout: 20_000 });
+      61 | 	await page.context().close();
+      62 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:59:71
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium/attachments/kilasflow-server-log-1686a2005e534ec0f9b1f638b0350848fd4ccefa.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Tunggu sebentar' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Tunggu sebentar' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Tunggu sebentar' })
+
+
+      57 | 	await page.getByLabel('Name').fill('Ada');
+      58 | 	await page.getByRole('button', { name: 'Kirim' }).click();
+    > 59 | 	await expect(page.getByRole('heading', { name: 'Tunggu sebentar' })).toBeVisible();
+         | 	                                                                     ^
+      60 | 	await page.waitForURL(target, { timeout: 20_000 });
+      61 | 	await page.context().close();
+      62 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:59:71
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry1/attachments/kilasflow-server-log-6009b84fc5e1d41e5369b923fc67e4846f07f1e2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Tunggu sebentar' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('heading', { name: 'Tunggu sebentar' }) with timeout 15000ms
+      - waiting for getByRole('heading', { name: 'Tunggu sebentar' })
+
+
+      57 | 	await page.getByLabel('Name').fill('Ada');
+      58 | 	await page.getByRole('button', { name: 'Kirim' }).click();
+    > 59 | 	await expect(page.getByRole('heading', { name: 'Tunggu sebentar' })).toBeVisible();
+         | 	                                                                     ^
+      60 | 	await page.waitForURL(target, { timeout: 20_000 });
+      61 | 	await page.context().close();
+      62 | });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/form-pause.spec.ts:59:71
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry2/attachments/kilasflow-server-log-563f8f6a55467f1804b9ae69aa4abdb3deb4e489.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/form-pause-a-pause-right-a-6f40a-ending-that-leads-elsewhere-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2 failed
+    [chromium] › tests/form-pause.spec.ts:28:1 › a pause between the last page and the ending ──────
+    [chromium] › tests/form-pause.spec.ts:52:1 › a pause right after the first page, and an ending that leads elsewhere 
+  19 passed (1.3m)

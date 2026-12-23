@@ -1,0 +1,7 @@
+
+Running 3 tests using 3 workers, shard 1 of 1
+
+[1/3] sweep/form.spec.ts:27:2 › pause phone-dark-id
+[2/3] sweep/form.spec.ts:27:2 › pause desktop-light
+[3/3] sweep/form.spec.ts:50:1 › browsers
+  3 passed (57.4s)
