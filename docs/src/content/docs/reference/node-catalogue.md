@@ -3074,7 +3074,7 @@ Parameters:
 | `groupId` | string | yes | — | The consumer group whose offsets say what was consumed. Give each workflow its own: members of one group share the topic's partitions, so each of them sees only some of the messages. |
 | `options` | collection | no | — |  |
 | `options.fromBeginning` | boolean | no | `false` | Where a group that has no offsets yet starts: at the oldest message the topic still has, or, when off, at the next one. A group that has offsets goes on from them either way. |
-| `options.jsonParseMessage` | boolean | no | `false` | Read the message as JSON. One that is not JSON stays text. |
+| `options.jsonParseMessage` | boolean | no | `false` | Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
 | `options.onlyMessage` | boolean | no | `false` | Start with the message alone, without its topic, key and place. One that is not a JSON object is put under message. |
 | `options.returnHeaders` | boolean | no | `false` | Add the message's headers. |
 
