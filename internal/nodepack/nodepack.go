@@ -926,6 +926,9 @@ func loadModule(pack *Pack, lookup credentialLookup) (node.Definition, *routing.
 		// The pack executor, and no other: a module pack cannot name its own
 		// executor any more than a declarative pack can.
 		ExecutorID: wasmpack.ExecutorID,
+		// A batch module is promised every item in one call, also when the
+		// node goes on after an error, which otherwise runs it item by item.
+		WholeBatch: module.mode() == "batch",
 	}
 	if pack.Icon != "" {
 		definition.Icon = &node.NodeIcon{Light: pack.Icon}

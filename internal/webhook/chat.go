@@ -25,6 +25,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
@@ -1061,6 +1062,8 @@ func fieldText(value any) (string, bool) {
 		return "", false
 	case string:
 		return typed, typed != ""
+	case time.Time:
+		return expression.DateText(typed), true
 	default:
 		encoded, err := json.Marshal(typed)
 		if err != nil {

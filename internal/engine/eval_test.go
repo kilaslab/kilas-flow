@@ -73,6 +73,39 @@ func evaluate(t *testing.T, expression, nodeID string) engine.ExpressionEvaluati
 	return result
 }
 
+// The preview reads the clock the run read: the workflow's own zone, else the
+// instance's, else UTC. The zone was resolved for `$workflow` and never handed
+// to the clock, so every preview of `$now`, `$today` and DateTime was in UTC.
+func TestEvaluateExpressionReadsTheClockInTheWorkflowsZone(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name, instance string
+		settings       map[string]any
+		want           string
+	}{
+		{"the workflow's zone", "", map[string]any{"timezone": "Asia/Jakarta"}, "Asia/Jakarta"},
+		{"the workflow's zone over the instance's", "Europe/Berlin", map[string]any{"timezone": "Asia/Jakarta"}, "Asia/Jakarta"},
+		{"the instance's zone when the workflow names none", "Europe/Berlin", nil, "Europe/Berlin"},
+		{"the instance's zone for n8n's DEFAULT", "Europe/Berlin", map[string]any{"timezone": "DEFAULT"}, "Europe/Berlin"},
+		{"UTC when neither names one", "", nil, "UTC"},
+	} {
+		service := engine.NewEvaluationServiceForTest(time.Minute, testCase.instance, nil)
+		for _, nodeID := range []string{"", "sum"} {
+			for _, clock := range []string{"$now", "$today", "DateTime.now()", "DateTime.local()"} {
+				result, err := service.EvaluateExpression(t.Context(), evaluationRecord(), evaluationDocument(testCase.settings),
+					"{{ "+clock+".zoneName }}", evalTarget(nodeID))
+				if err != nil {
+					t.Fatalf("%s: EvaluateExpression(%s) error = %v", testCase.name, clock, err)
+				}
+				if got := string(result.Value); got != `"`+testCase.want+`"` {
+					t.Errorf("%s: %s.zoneName at node %q = %s, want %q", testCase.name, clock, nodeID, got, testCase.want)
+				}
+			}
+		}
+	}
+}
+
 // The value and its declared type are one answer: the type is read off the
 // encoded bytes, so they cannot disagree about what the caller received.
 func TestEvaluateExpressionAnswersTheValueAndItsShape(t *testing.T) {
