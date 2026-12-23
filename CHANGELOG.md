@@ -33,6 +33,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Default Data Loader computes each document's text and metadata with expressions,
+  and n8n loaders that do so import and export.
+
 ### Fixed
 
 - An n8n import no longer loses a value without saying so. Database writes from every
