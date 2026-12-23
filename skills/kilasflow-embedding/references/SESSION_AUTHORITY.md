@@ -25,6 +25,7 @@ exclusion list (`permits`).
 | delete, import | refused outright, at any scope |
 | managing datastores, or another datastore's id | refused; another datastore reads as unknown |
 | that datastore's definition and rows | `datastore:read` / `datastore:write` |
+| from a workspace session: its folder's workflows, listed, read, created or duplicated | `workflow:read` / `workflow:write`; saving, running and publishing one need a workflow session of its own |
 | anything else, including routes added tomorrow | refused |
 
 ## Confinement

@@ -27,7 +27,7 @@ A body must begin with one of these.
 | `$items` | a function: `$items('Name', output?, run?)` is that node's items on one output (0 by default), `$items()` this node's input items; a run earlier than the node's latest is an error |
 | `$(` | the prefix of the callable form `$('Name')` |
 | `$env` | the allowlisted environment |
-| `$execution` | `.id`, `.mode`, `.resumeUrl`, `.approvalUrl` |
+| `$execution` | `.id`, `.mode`, `.test`, `.resumeUrl`, `.approvalUrl`, `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name`, `.active` |
 | `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
 | `$now`, `$today` | the current instant, and the start of today, as dates |
@@ -142,9 +142,10 @@ mistake only the author can fix.
 | `$env.FOO is not set; only variables exported as … reach a workflow` | a key outside the prefix |
 | `setZone("X") is not a known IANA zone` | an unknown zone on a date |
 
-The evaluator parses a body when it evaluates it, so a refused
-root or callable surfaces as a failed node run — `node.failed` with a
-`{code, message}` payload — rather than as a save-time refusal.
+A save does not read expressions. `kilasflow workflow validate` does, without
+running them: it reports a body that does not parse, a function that is not
+served and a node name the workflow does not have. A refused root surfaces only as
+a failed node run, `node.failed` with a `{code, message}` payload.
 
 ## Further reading
 

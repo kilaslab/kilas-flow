@@ -22,7 +22,7 @@ flags, so here are all four commands:
 
 | Invocation | What it does |
 | --- | --- |
-| `nodepackgen -spec … -manifest … -out …` | generate a pack from an OpenAPI document |
+| `nodepackgen -spec … -manifest … -out … [-trigger-out …] [-report …]` | generate a pack, and its trigger, from an OpenAPI document |
 | `nodepackgen scaffold -dir …` | write a minimal hand-written pack |
 | `nodepackgen validate <dir or pack.json>…` | validate packs against the loader's rules |
 | `nodepackgen pack -dir …` | write the checksum sidecar for installation |
@@ -134,9 +134,11 @@ from the pack**, and what is in it but changed on the way:
 # Node pack generation report
 
 - Source: `spec.json`
-- SHA-256: `fec06923fcda3f40af7adae323176826e72f863076cdc24e5e25ce8171e9b03c`
+- SHA-256: `f53adfcd91d7feca319b610544ddbc8fea60217469ac9e57b7b7469845878522`
 - API: Acme Notes 1.0.0
 - Operations generated: 3
+
+…
 
 ## Operations left out (1)
 
@@ -181,7 +183,7 @@ covers each), plus one field the generator fills:
 
 ```json
 "trigger": {
-  "eventsFrom": { "schema": "WAHAWebhookMessage", "property": "event" },
+  "eventsFrom": { "schema": "NoteEvent", "property": "event" },
   "type": "pack.acmeNotesTrigger",
   "version": 1,
   "displayName": "Acme Notes Trigger",
@@ -193,9 +195,23 @@ covers each), plus one field the generator fills:
     "eventPath": "event",
     "shape": "bodyAsItem",
     "webhook": { "name": "default", "pathParameter": "path", "method": "POST" }
-  }
+  },
+  "parameters": [
+    { "key": "path", "label": "Path", "description": "A label for this endpoint.", "kind": "string", "required": true }
+  ]
 }
 ```
+
+Name the file for the second pack with `-trigger-out`. A manifest with a `trigger`
+stops without it:
+
+```sh
+nodepackgen -spec spec.json -manifest manifest.json -out pack.json \
+  -trigger-out pack-trigger.json -report REPORT.md
+```
+
+A trigger is a node type of its own, so it goes into a pack directory of its own,
+as `pack.json`.
 
 `eventsFrom` names the component schema and the property whose enum is the
 event list. The generator reads the enum in document order and fills

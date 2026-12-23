@@ -202,14 +202,20 @@ curl "$KILASFLOW_URL/api/v1/executions?status=failed&limit=100" \
 
 The statuses a run ends in are `succeeded`, `failed` and `cancelled`. Repeat
 `status` to ask for more than one (`status=failed&status=cancelled`). The list is
-newest first. It has no "since" filter, so remember the last run you handled
-and read pages until you reach it. `limit` is capped at 100, and the page body
+newest first by when the runs started. `startedAfter` and `startedBefore` (RFC
+3339 times) limit it to a range of start times. A run can fail long after it
+started, and after newer runs you have already seen, so don't stop at the first
+one you know: read every failure since a time further back than your longest run,
+and skip the ones you handled. `customData=orderId=A-7` finds the runs
+that an [Execution Data](/concepts/execution-model/#custom-execution-data) node
+tagged that way. `limit` is capped at 100, and the page body
 carries `nextCursor` for the next page ([Pagination](/reference/api/pagination/)).
 
 A list entry does not carry the error or the output. Read the run with
 `GET /api/v1/executions/{id}` when you need them. This function finds new
-failures and reads each one once. It was run against a real server for this
-page:
+failures and reads each one once. `since` is a `Date`, for example two days ago,
+or eight when your workflows wait for people. It was run against a real server for
+this page:
 
 ```js
 const { KILASFLOW_URL, KILASFLOW_API_KEY } = process.env;
@@ -222,26 +228,27 @@ async function api(path) {
   return response.json();
 }
 
-export async function newFailures(seen) {
+export async function newFailures(seen, since) {
   const found = [];
-  let cursor = '';
+  const query = new URLSearchParams({ status: 'failed', limit: '100', startedAfter: since.toISOString() });
   for (;;) {
-    const page = await api(`/executions?status=failed&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    const page = await api(`/executions?${query}`);
     for (const summary of page.items ?? []) {
-      if (seen.has(summary.id)) return found;
+      if (seen.has(summary.id)) continue;
       // The listing omits the error. One read per new failure gets it.
       const execution = await api(`/executions/${summary.id}`);
       found.push({ id: execution.id, workflowId: execution.workflowId, error: execution.error });
     }
     if (!page.nextCursor) return found;
-    cursor = page.nextCursor;
+    query.set('cursor', page.nextCursor);
   }
 }
 ```
 
 Call it on a timer, add each returned id to `seen`, and persist `seen` so a
-restart does not alert twice. With the SDK, `client.iterateExecutions({ status:
-['failed'] })` does the paging.
+restart does not alert twice. Ids that started before `since` can be dropped from
+it. With the SDK, `client.iterateExecutions({ status: ['failed'], startedAfter })`
+does the paging.
 
 To see only one customer's runs, use that customer's tenant key. A tenant key
 cannot see another tenant's runs. Runs are kept until `execution.retention`
@@ -299,9 +306,10 @@ What to know:
 - **It is best effort.** The broker that feeds it lives inside one server
   process and keeps a bounded history per run. A run that finished before you
   connected replays its outcome and closes, and a run whose record is gone
-  answers `404`. In a deployment that splits API and worker processes, an event
-  raised on one process does not reach a subscriber on another. Keep polling as
-  the source of truth.
+  answers `404`. With separate API and worker processes on PostgreSQL, events
+  reach every API process, but without a node's output, and one can be missed
+  while the connection between them is down. Read the run for its data, and keep
+  polling as the source of truth.
 - **It costs a connection per run.** That is fine for a user watching one run.
   It does not scale to "tell me about every run for every tenant".
 - A run that is settled as crashed is never published to the stream.

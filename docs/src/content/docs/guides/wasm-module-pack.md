@@ -14,9 +14,9 @@ the module against that file when it starts.
 
 Here you build one from source to a running node: the repository's example
 `pkg/sdk/example/fetch`, which fetches a URL once per input item, signed with a
-credential attached to the node. All you need is the Go toolchain that the
-repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build the module
-once; the server never compiles a pack.
+credential attached to the node. To build the pack you need only the Go toolchain
+that the repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build
+the module once; the server never compiles a pack.
 
 The rules for each manifest field are in the [module packs
 reference](/reference/node-packs/#module-packs).
@@ -169,7 +169,9 @@ else.
 
 - **`parameters`** are the node's fields in the editor, declared exactly as in
   a declarative pack. A module pack has no resource/operation cascade, so a
-  parameter may not scope itself to one.
+  parameter may not scope itself to one. A picker can
+  [load its options](/guides/node-authoring/#loading-options-from-the-customers-service)
+  from your API.
 - **`module.capabilities`** grants host functions: `http` for `sdk.HTTP`,
   `binary.read` and `binary.write` for payloads. Left empty, the module can
   reshape items and nothing else.
@@ -217,15 +219,22 @@ real loader in CI.
 
 ## 4. Install it
 
-Point the server at the directory and start it:
+Build the server with its editor, which also takes Node.js and pnpm, point it at
+the directory and start it:
 
 ```sh
+make build-all
+export KILASFLOW_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 KILASFLOW_PACKS_DIR=./packs-local ./bin/kilasflow
 ```
 
+Keep the key: it encrypts the credentials you store, and a server started with
+another one cannot read them.
+
 A server that already has a packs directory takes the pack with `kilasflow pack
-install ./packs-local/fetch`, which runs the checks below before it changes
-anything; see [the CLI
+install --yes ./packs-local/fetch`, and serves it after a restart. The command
+runs the checks below before it changes anything, and with `--dry-run` it only
+runs them; see [the CLI
 reference](/reference/cli/#kilasflow-pack-install-uninstall-and-list).
 
 At boot the loader reads the manifest and checksum, checks the module against
@@ -308,9 +317,8 @@ go test ./pkg/sdk/example/fetch
 
 `SetHost` exists only in a non-`wasip1` build (the test file carries
 `//go:build !wasip1`), so a module built for the sandbox always calls the real
-host. A fake host proves your logic, not the sandbox: the host's own tests
-(`internal/wasmpack`) build this module and run it against the real host
-functions, egress policy and limits.
+host. A fake host proves your logic, not the sandbox, so run the built pack on a
+server too before you publish it.
 
 ## Where to go next
 

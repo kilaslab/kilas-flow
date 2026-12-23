@@ -14,6 +14,8 @@ kilasflow_commands:
   - kilasflow schedule update
   - kilasflow schedule delete
   - kilasflow workflow webhooks
+  - kilasflow endpoint list
+  - kilasflow endpoint requests
   - kilasflow workflow activate
   - kilasflow workflow deactivate
   - kilasflow workflow get
@@ -35,12 +37,15 @@ kilasflow_operations:
   - list-executions
   - get-execution
   - list-workflow-webhooks
+  - list-endpoints
+  - list-endpoint-requests
   - activate-workflow
   - deactivate-workflow
 kilasflow_nodes:
   - kilasflow.manual
   - kilasflow.chatTrigger
   - kilasflow.webhook
+  - kilasflow.apiEndpoint
   - kilasflow.formTrigger
   - kilasflow.schedule
   - kilasflow.executeWorkflowTrigger
@@ -65,6 +70,7 @@ kilasflow_not_shipped: []
   - `kilasflow.manual` — the editor or a manual run; the root a bare `kilasflow run` starts from.
   - `kilasflow.chatTrigger` — a message from the editor Chat panel (`action`, `sessionId`, `chatInput`). Execute never fires it with an empty item; on a chat-only graph it opens the panel instead. Made public (`public: true`) and active, it also answers visitors at the workflow's own `/webhook/<route>/chat`, as a hosted page or for a chat widget.
   - `kilasflow.webhook` — an inbound HTTP request on one of the methods the node declares (`httpMethod`, or `multipleMethods` with `httpMethods`).
+  - `kilasflow.apiEndpoint`: a request to an address you design, such as `GET /v1/orders/:id`, served under `/endpoints/<handle>/`. It is the one for an HTTP API of the tenant's own: it checks the request against a JSON Schema, answers 405 for a wrong method, and can ask for an endpoint key, a JWT or an HMAC signature. End its branch with `kilasflow.respondToWebhook`. `kilasflow endpoint list` (`list-endpoints`) prints every active one with its address, `kilasflow endpoint requests` (`list-endpoint-requests`) what was asked and answered (docs: concepts/api-endpoints).
   - `kilasflow.formTrigger` — a hosted page at the workflow's own URL that is a GET, plus the POST its submission is.
   - `kilasflow.schedule` — cron, from the node's Trigger Rules intervals or the legacy `cron` parameter.
   - `kilasflow.executeWorkflowTrigger` — where a workflow called by `kilasflow.executeWorkflow` begins.
@@ -111,6 +117,11 @@ a workflow did not start
 |     -> 401: this trigger's own check refused the delivery
 |        500: its credential cannot verify anything — the endpoint's fault, not the caller's
 |        413: the body was larger than webhook.max_body_bytes (1 MiB by default)
+|
++-- the caller got 429
+|     -> Retry-After says when to try again; nothing ran
+|        code rate_limited: the tenant is past its webhook deliveries per minute
+|        otherwise: it already has execution.max_queued_per_tenant runs waiting
 |
 +-- the caller got 200 with "Workflow was started" and no run exists
 |     -> kilasflow exec list --workflow <workflowId> --trigger webhook

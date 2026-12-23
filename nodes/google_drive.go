@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -268,10 +269,10 @@ func isMyDrive(id string) bool {
 // driveSharedDriveID is the shared drive the node works in: driveId, or a
 // search filter's driveId; empty for My Drive.
 func driveSharedDriveID(ir workflow.IRNode) string {
-	id := locatorValue(ir.Parameters["driveId"])
+	id := driveID(ir.Parameters["driveId"])
 	if id == "" {
 		filter, _ := ir.Parameters["filter"].(map[string]any)
-		id = locatorValue(filter["driveId"])
+		id = driveID(filter["driveId"])
 	}
 	if isMyDrive(id) {
 		return ""
@@ -332,7 +333,7 @@ func driveSearchQuery(ir workflow.IRNode, item workflow.Item) string {
 	}
 	// n8n's filter names the root (or My Drive) when the whole drive is
 	// searched, so only another folder narrows the search.
-	folder := locatorValue(filter["folderId"])
+	folder := driveID(filter["folderId"])
 	if isMyDrive(folder) {
 		folder = ""
 	}
@@ -457,7 +458,9 @@ func (executor *GoogleDriveExecutor) download(ctx context.Context, ir workflow.I
 	if err != nil {
 		return nil, fmt.Errorf("node %q: store downloaded file: %w", ir.Name, err)
 	}
-	property := textValue(ir.Parameters["binaryPropertyName"], "data")
+	// n8n keeps the name of the file's field among the options.
+	options, _ := ir.Parameters["options"].(map[string]any)
+	property := textValue(ir.Parameters["binaryPropertyName"], textValue(options["binaryPropertyName"], "data"))
 	if property == "" {
 		property = "data"
 	}
@@ -480,9 +483,9 @@ func (executor *GoogleDriveExecutor) move(ctx context.Context, ir workflow.IRNod
 	if fileID == "" {
 		return nil, fmt.Errorf("node %q: fileId is required to move", ir.Name)
 	}
-	destination := locatorValue(ir.Parameters["folderId"])
+	destination := driveID(ir.Parameters["folderId"])
 	if destination == "" {
-		destination = locatorValue(item.JSON["folderId"])
+		destination = driveID(item.JSON["folderId"])
 	}
 	if strings.EqualFold(destination, "root") && driveSharedDriveID(ir) != "" {
 		destination = driveSharedDriveID(ir)
@@ -541,9 +544,9 @@ func (executor *GoogleDriveExecutor) delete(ctx context.Context, ir workflow.IRN
 func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, operation string) ([]workflow.Item, error) {
 	targetID := ""
 	if operation == "deletefolder" {
-		targetID = locatorValue(ir.Parameters["folderNoRootId"])
+		targetID = driveID(ir.Parameters["folderNoRootId"])
 		if targetID == "" {
-			targetID = locatorValue(ir.Parameters["folderId"])
+			targetID = driveID(ir.Parameters["folderId"])
 		}
 	}
 	if targetID == "" {
@@ -693,7 +696,7 @@ func (executor *GoogleDriveExecutor) update(ctx context.Context, ir workflow.IRN
 // sharedDrive runs n8n's Shared Drive resource: create, get, list, update and
 // deleteDrive, on Drive's drives collection.
 func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request, operation string) ([]workflow.Item, error) {
-	driveID := locatorValue(ir.Parameters["driveId"])
+	driveID := driveID(ir.Parameters["driveId"])
 	needsID := func() error {
 		if isMyDrive(driveID) {
 			return fmt.Errorf("node %q: driveId (a shared drive's ID) is required", ir.Name)
@@ -770,21 +773,43 @@ func (executor *GoogleDriveExecutor) sharedDrive(ctx context.Context, ir workflo
 	return []workflow.Item{{JSON: payload, Paired: item.Paired}}, nil
 }
 
+// driveLinkID finds the id in a link to a file or a folder: /file/d/<id>/view,
+// /document/d/<id>/edit, /drive/folders/<id>, or an older one with ?id=<id>.
+var driveLinkID = regexp.MustCompile(`(?:/d/|/folders/|[?&]id=)([A-Za-z0-9_-]+)`)
+
+// driveID reads a file's, a folder's or a shared drive's id from a locator. n8n
+// takes a link there too, in its By URL mode, and the link can come from the data,
+// as webViewLink of a listed file does.
+func driveID(raw any) string {
+	value := locatorValue(raw)
+	link, err := url.Parse(value)
+	if err != nil || (link.Scheme != "https" && link.Scheme != "http") {
+		return value
+	}
+	if host := strings.ToLower(link.Hostname()); host != "drive.google.com" && host != "docs.google.com" {
+		return value
+	}
+	if found := driveLinkID.FindStringSubmatch(value); found != nil {
+		return found[1]
+	}
+	return value
+}
+
 func driveFileID(ir workflow.IRNode, item workflow.Item) string {
-	if id := locatorValue(ir.Parameters["fileId"]); id != "" {
+	if id := driveID(ir.Parameters["fileId"]); id != "" {
 		return id
 	}
-	return locatorValue(item.JSON["id"])
+	return driveID(item.JSON["id"])
 }
 
 func driveFolderID(ir workflow.IRNode, item workflow.Item) string {
-	if id := locatorValue(ir.Parameters["folderId"]); id != "" {
+	if id := driveID(ir.Parameters["folderId"]); id != "" {
 		return id
 	}
-	if id := locatorValue(ir.Parameters["folderToWatch"]); id != "" {
+	if id := driveID(ir.Parameters["folderToWatch"]); id != "" {
 		return id
 	}
-	return locatorValue(item.JSON["folderId"])
+	return driveID(item.JSON["folderId"])
 }
 
 // driveParentID is where a new or copied file goes: the folder, and in a
@@ -839,15 +864,15 @@ func driveTriggerWatchOf(parameters map[string]any) driveTriggerWatch {
 	watch := driveTriggerWatch{
 		event:     strings.ToLower(strings.TrimSpace(textValue(parameters["event"], "fileUpdated"))),
 		triggerOn: strings.ToLower(strings.TrimSpace(textValue(parameters["triggerOn"], ""))),
-		file:      locatorValue(parameters["fileToWatch"]),
-		folder:    locatorValue(parameters["folderToWatch"]),
+		file:      driveID(parameters["fileToWatch"]),
+		folder:    driveID(parameters["folderToWatch"]),
 	}
 	if watch.folder == "" {
-		watch.folder = locatorValue(parameters["folderId"])
+		watch.folder = driveID(parameters["folderId"])
 	}
-	if drive := locatorValue(parameters["driveToWatch"]); !isMyDrive(drive) {
+	if drive := driveID(parameters["driveToWatch"]); !isMyDrive(drive) {
 		watch.sharedDrive = drive
-	} else if drive := locatorValue(parameters["driveId"]); !isMyDrive(drive) {
+	} else if drive := driveID(parameters["driveId"]); !isMyDrive(drive) {
 		watch.sharedDrive = drive
 	}
 	if watch.triggerOn == "" {

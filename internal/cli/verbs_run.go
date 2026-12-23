@@ -73,7 +73,7 @@ func registerRunFlags(fs *flag.FlagSet) any {
 	fs.StringVar(&flags.input, "input", "", "manual-run input as JSON, or @<file>")
 	fs.StringVar(&flags.inputFile, "input-file", "", "read the input from a file, or - for stdin")
 	fs.StringVar(&flags.trigger, "trigger", "", "trigger node to start from; omit to run every trigger")
-	fs.StringVar(&flags.revision, "revision", "", "run a pinned revision of the workflow instead of the active one")
+	fs.StringVar(&flags.revision, "revision", "", "run this revision of the workflow instead of the latest saved one")
 	fs.BoolVar(&flags.wait, "wait", false, "watch the run until it reaches a terminal state")
 	fs.DurationVar(&flags.poll, "poll", runPollDefault, "how often to read a waited-for execution back")
 	registerIdempotencyFlag(fs, &flags.key)

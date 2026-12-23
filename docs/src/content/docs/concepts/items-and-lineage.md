@@ -38,10 +38,11 @@ that wants per-item behaviour loops inside itself. This is why `Wait` waits once
 for all its items: "wait an hour" said over a hundred items means an hour, not a
 hundred hours.
 
-Items are deep-copied at the boundary between nodes. `cloneItem` is the single
-choke point every item passes through, which is why provenance is copied there
-rather than at each call site: missing it in one place is the kind of failure
-that stays invisible until one specific graph shape hits it.
+Each node is handed a deep copy of its items, so an executor may change its
+input in place and nothing else sees it. `cloneItem` makes every such copy,
+which is why provenance is copied there rather than at each call site: missing
+it in one place is the kind of failure that stays invisible until one specific
+graph shape hits it.
 
 ## Binary payloads are references, never bytes
 
@@ -237,5 +238,5 @@ Conflating them would make a retry inside a loop unrepresentable.
 
 `internal/workflow/document.go` (`Item`, `BinaryRef`, `PairedItem`,
 `NodeInput`, `NodeOutput`), `internal/engine/runner.go` (`cloneItem`,
-`stampProvenance`, `errorOutput`, `nodeItemFor`), `internal/binary/` (the
+`stampProvenance`, `anchorFanOuts`, `toleratedOutput`, `nodeItemFor`), `internal/binary/` (the
 payload store and its bounds).

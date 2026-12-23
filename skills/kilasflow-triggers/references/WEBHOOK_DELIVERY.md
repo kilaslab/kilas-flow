@@ -26,6 +26,11 @@ credential.
   endpoint to probe for valid secrets. A body that cannot be read is **413**,
   including an oversized one (`webhook.max_body_bytes`, 1 MiB by default);
   `readDelivery` maps every failure at that step to the same status.
+- Two limits belong to the tenant and answer **429** with `Retry-After`, before
+  anything is queued: deliveries per minute (`ratelimit.webhook_per_minute`, 600
+  by default, `code: rate_limited`), and runs already waiting for a worker
+  (`execution.max_queued_per_tenant`, 10,000 by default). The sender's retry is a
+  first attempt.
 
 ## 2. The trigger's own checks
 

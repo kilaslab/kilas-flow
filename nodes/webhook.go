@@ -549,7 +549,7 @@ func scheduleTrigger() node.Definition {
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add interval"},
 				Description: "When this workflow runs. Several intervals may be added: \"every weekday at 09:00\" " +
 					"and \"the 1st of the month at 06:00\" are two rules on one trigger, not two triggers. " +
-					"Times are read in the workflow's timezone setting, which defaults to UTC.",
+					"Times are read in the workflow's timezone, or the server's default when it has none.",
 				Groups: []node.PropertyGroup{{
 					Key: "interval", Label: "Trigger Interval",
 					Fields: scheduleIntervalFields(),
@@ -680,8 +680,7 @@ func validateRespondConfiguration(node workflow.Node) error {
 				source, ResponseDataSourceAutomatic, ResponseDataSourceSet)
 		}
 	case RespondWithJWT:
-		return fmt.Errorf("responding with a signed JWT needs a signing credential type this server does not " +
-			"have; build the token in a Code node and respond with text")
+		return fmt.Errorf("this node cannot answer with a signed JWT; sign the token in a JWT node and respond with text")
 	default:
 		return fmt.Errorf("respondWith %q is not supported", with)
 	}

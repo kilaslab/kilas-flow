@@ -14,6 +14,7 @@ release artefact costs to ship.
 ```sh
 make docs        # dev server with hot reload
 make docs-build  # production build, including link validation
+make docs-snippets-check  # type-check the SDK snippets, compare quoted code with its source
 ```
 
 Both need the dependencies installed once, with `pnpm install` in `docs/`. Node
@@ -21,8 +22,8 @@ and pnpm come from `devbox.json` and `web/package.json`'s `packageManager`
 field, which are the same versions the rest of the repository uses; there is no
 second toolchain here.
 
-CI runs `make docs-build` on every change, so a broken build or a broken
-internal link fails the run rather than reaching a reader.
+CI runs the last two on every change, so a broken build, a broken internal link
+or a snippet that no longer compiles fails the run rather than reaching a reader.
 
 ## The rule every page follows
 
@@ -34,9 +35,7 @@ overselling page sends them into a debugging session.
 This is not an abstract principle here. The repository has already had to spend
 a change on making its README describe the system that exists rather than the
 one that was planned. Where a feature is planned but not built, a page says so
-in one plain sentence and names the ticket that tracks it, as
-[Get notified of results](/guides/get-notified/) does for outbound execution
-events.
+in one plain sentence.
 
 Do not type a number the product can contradict. Counts of node types,
 credential types and API operations are written between
@@ -52,17 +51,19 @@ packages are usually the answer.
 
 The sidebar is written out by hand in `astro.config.mjs`, in groups that follow
 what a reader is trying to do rather than where a file happens to live:
-**Start**, then the three integrator tracks (**Embed in your SaaS**,
-**Integrate via API**, **Build nodes for your API**), then **Workflows**,
-**Operate**, **Reference** and **About these docs**.
+**Get started** and **Build workflows** first, then the integrator groups
+(**Embed in your product**, **Use it from your backend**, **Add your own
+nodes**), then **How it works**, **Run it in production**, **Performance**,
+**Reference** and **This project**.
 
 Pages keep their URLs when the sidebar regroups them. `operate/tenants` sits
-under Embed and `operate/acceptance-capstone` under About these docs, and both
+under Embed in your product and `operate/acceptance-capstone` under This project, and both
 still answer at the address they always had. Move a file only when you have to.
 If you do, add a redirect in `astro.config.mjs` so an old link keeps working.
 
-Reference is the one group built from its directory (`reference/`), because its
-pages are generated. For every other page, **add it to the sidebar when you
+The HTTP API operations under Reference are the one list built from a directory
+(`reference/api/`), because those pages are generated. For every other page,
+**add it to the sidebar when you
 create it.** The build fails with the list of pages that are in no group, so a
 forgotten page is caught before a reader misses it.
 
@@ -73,13 +74,10 @@ to be writing.
 
 ## Theme
 
-Dark is the default, and that is a deliberate override rather than Starlight's
-behaviour. Starlight's stylesheet is already dark-on-`:root` like the product's,
-but its ThemeProvider resolves an unset preference from the operating system,
-which would give a reader on a light desktop a light documentation site beside a
-dark product. `src/components/ThemeProvider.astro` and `ThemeSelect.astro`
-replace that with a dark default and a two-option picker; both files explain the
-reasoning in full.
+The site follows the reader's system until they press the button in the header,
+and then keeps what they chose. `src/components/ThemeProvider.astro` sets the
+theme before the page paints, and `ThemeSelect.astro` is the button, in place of
+Starlight's three-way picker.
 
 The palette in `src/styles/kilasflow.css` is copied from `web/src/app.css`, not
 imported from it. Importing would couple this site's build to the SPA's Tailwind

@@ -114,11 +114,9 @@ Three rules govern the boundary, and each is implemented in the package:
   tenant A is unreachable from a request for tenant B by construction. Decrypted
   secrets cross the socket into third-party JavaScript, and process isolation is
   the only isolation left once they do.
-- **Deny by default.** A child frame the protocol does not expect is a host
-  call, and no host call is served at this layer: the first one fails the run.
-  Outbound HTTP from a community node must eventually be proxied back through
-  the host's egress policy, and until that proxy exists the boundary refuses
-  rather than silently widening.
+- **Deny by default.** The only thing a sidecar process may ask of the server is
+  an outbound HTTP request, which the server makes under its own egress policy.
+  Any other request fails the run.
 - **Node failure, not engine failure.** A sidecar that crashes, hangs, or
   exceeds its memory, wall-clock, output, or frame limits fails that node run
   with a named diagnostic. The rest of the execution and the host process are
@@ -144,14 +142,13 @@ Each statement below was checked against this tree:
   digest and imports are checked by `kilasflow pack install`, and by the server
   when it loads the pack.
 - **The module's properties are the manifest's.** A module pack declares its
-  parameters like any pack, but it cannot register load-options, dynamic
-  property kinds or a custom editor surface the way a built-in node can: the
-  node's shape is what its manifest says, and the module sees resolved
-  parameters.
+  parameters like any pack, `loadOptions` over HTTP included, but the module
+  itself cannot fill a picker or change the node's fields: the node's shape is
+  what its manifest says, and the module sees resolved parameters.
 - **The ABI carries whole-numbered versions only.** A node type version such as
   `4.2` is legal in the format but not on the pack ABI, which carries an
-  integer; a module pack at a fractional version is refused rather than
-  truncated.
+  integer; a node at a fractional version loads and then fails when it runs, so
+  give a module pack a whole version.
 - **The sidecar is not in the default image.** The runtime image stays a
   single `CGO_ENABLED=0` Go binary on distroless. Enabling the sidecar means
   running an image with Node in it and installing the packages yourself; a
@@ -163,8 +160,8 @@ The runtime image is a single `CGO_ENABLED=0` Go binary on distroless, and that
 stays the default with either path. A module pack needs nothing added to it:
 the module is WebAssembly its author already compiled, run by the runtime
 linked into the binary. It is installed the same way a declarative pack
-is: with `kilasflow pack install`, or as a directory placed under `packs.dir` with its `pack.json` and `pack.sha256`, plus
-the `.wasm` file beside them. The sidecar path is wired and off by default, so
+is: with `kilasflow pack install`, or as a directory placed under `packs.dir`
+with its `pack.json` and `pack.sha256`, plus the `.wasm` file beside them. The sidecar path is wired and off by default, so
 it changes nothing until an operator enables it.
 
 With the sidecar on, a deployment is no longer a single binary: it needs a second

@@ -4824,9 +4824,38 @@ func packToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	converted := make(map[string]any, len(node.Parameters))
 	for key, value := range node.Parameters {
-		converted[key] = fromN8NValue(value)
+		converted[key] = nestedFixedText(fromN8NValue(value))
 	}
 	return converted, nil
+}
+
+// nestedFixedText takes the `=` off a string inside value that has no template
+// in it. In n8n such a string is an expression that says its own text, as in a
+// folder's `"value": "=1AbC"`; carried as it is, the `=` would be part of the id.
+// A nested template keeps its `=`: the nodes that take one read it there.
+func nestedFixedText(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		if mode, _ := typed["mode"].(string); mode == "expression" {
+			return value
+		}
+		out := make(map[string]any, len(typed))
+		for key, nested := range typed {
+			out[key] = nestedFixedText(nested)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for index, nested := range typed {
+			out[index] = nestedFixedText(nested)
+		}
+		return out
+	case string:
+		if after, found := strings.CutPrefix(typed, "="); found && !strings.Contains(after, "{{") {
+			return after
+		}
+	}
+	return value
 }
 
 // packToN8N carries them back out, restoring the `=` prefix.

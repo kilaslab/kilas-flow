@@ -52,6 +52,8 @@ after it, and the last writer wins.
   upserting `email = ada@example.com` at once make one row between them and
   update it nine times. The row limit is checked inside the statement here
   too.
+- **An import.** All its rows are written in one transaction, so another run sees
+  every row of the file or none.
 
 ## Unique columns
 
@@ -100,9 +102,9 @@ Nothing in the datastore takes a row lock, on either driver, and
 the clause is not portable in the way it reads. On PostgreSQL it emits
 `SELECT ... FOR UPDATE`; the SQLite dialector silently discards it, so the
 same Go source promises a lock on one driver and gets nothing on the other.
-The repository layer already reads that way in six places
+The repository layer already reads that way in several places
 (`internal/repository/executions.go`, `workflow_history.go`, `workflows.go`,
-`schedules.go`); on SQLite they are not weaker locks, they are absent ones.
+`schedules.go` and others); on SQLite they are not weaker locks, they are absent ones.
 
 Correctness is put in single-statement writes and in the compare-and-swap
 below instead, so no Datastore write path can be written believing in a lock
