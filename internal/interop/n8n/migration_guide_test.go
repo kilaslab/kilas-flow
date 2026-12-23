@@ -9,10 +9,10 @@ import (
 )
 
 // TestMigrationGuideNamesEveryMappedType fails when an n8n type the importer
-// maps has no row in a table of the migration guide, so a new mapping cannot
+// maps has no row in a table of the n8n nodes reference page, so a new mapping cannot
 // ship without the page readers check before they import.
 func TestMigrationGuideNamesEveryMappedType(t *testing.T) {
-	const guide = "../../../docs/src/content/docs/guides/n8n-migration.md"
+	const guide = "../../../docs/src/content/docs/reference/n8n-nodes.md"
 	page, err := os.ReadFile(guide)
 	if err != nil {
 		t.Fatal(err)

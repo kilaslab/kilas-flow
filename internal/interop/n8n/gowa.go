@@ -35,8 +35,10 @@ func gowaToHTTP(node Node) (map[string]any, []Unsupported) {
 	}
 	if method == "POST" || method == "PUT" || method == "PATCH" {
 		params["sendBody"] = true
-		params["specifyBody"] = "json"
-		params["jsonBody"] = gowaJSONBody(bodyKeys, node)
+		// The HTTP Request's own field: written under n8n's jsonBody, which it
+		// does not have, every message went out with an empty body.
+		params["bodyType"] = "json"
+		params["bodyFields"] = gowaJSONBody(bodyKeys, node)
 	}
 	if !known {
 		// Unreachable through Import, which refuses the pair before this runs

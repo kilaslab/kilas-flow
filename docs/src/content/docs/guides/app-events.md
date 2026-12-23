@@ -3,47 +3,40 @@ title: Events from your app
 description: Start your customers’ workflows when something happens in your product, with signed events and safe retries.
 ---
 
-Your product can start a customer's workflow when something happens in it: a
-message arrives, an order is paid, a contact changes. It does that by posting a
-signed HTTP request to an address KilasFlow gives the workflow.
+When something happens in your product, your app can post a signed request to a
+customer's workflow, and the workflow starts.
 
-If your backend holds the customer's KilasFlow key, [publishing a host
-event](/guides/trigger-workflows/#publish-a-host-event) is simpler: one call
-starts every workflow that listens, with no address and no signature. Use the
-signed request on this page when the sender should not hold a key, or already
-sends signed webhooks.
+If your backend holds the customer's KilasFlow key, [publish a host
+event](/guides/trigger-workflows/#publish-a-host-event) instead. One call starts every
+workflow that listens, with no address and no signature. Sign requests when the sender
+should not hold a key, or already sends signed webhooks.
 
-Two halves make this work:
+You need two things:
 
-- **A trigger pack** declares which events exist and how a request is signed.
-  Write it by hand with
-  [Step 5 of the authoring guide](/guides/node-authoring/#step-5-triggers), or
-  [generate it from an OpenAPI document](/guides/openapi-pack/).
-- **Your app** signs and sends each event. That is what you build here.
+- **A trigger pack**, which names your events and says how they are signed. [Write
+  one](/guides/node-authoring/#step-5-triggers) or [generate it from your OpenAPI
+  document](/guides/openapi-pack/).
+- **A sender in your app**, which this page builds.
 
-Both halves must use the same signature format. KilasFlow checks the signature
-before it starts anything, so a request signed wrongly never becomes a run. The
-examples use the WAHA trigger pack that ships with KilasFlow
-(`pack.wahaTrigger`), with an HMAC secret set.
+The examples send to the WAHA trigger (`pack.wahaTrigger`), which comes with KilasFlow.
 
-## The signature, exactly
+## Get the address
 
-The default scheme, which the WAHA trigger also declares, is **HMAC-SHA512 over
-the exact raw request body, written as lowercase hex, with no prefix and no
-timestamp**. The header name is whatever the pack's `hmac.header` says
-(`X-Webhook-Hmac` for WAHA).
+Each trigger has its own address, `/webhook/{route}` on the KilasFlow server. Read it
+from `GET /api/v1/workflows/{id}/webhooks`. It stays the same when the workflow is
+switched off and on, and works only while the workflow is active. Anyone who has it can
+send to it, so always set a signature secret.
 
-- Sign the **raw bytes** of the body, before any transport encoding and after
-  any JSON serialisation. Sign what you send, byte for byte.
-- Hex, lowercase by convention; the comparison is case-insensitive, so an
-  uppercase-hex sender passes too. Base64 is a different declared `encoding`,
-  not a different way to write hex.
-- No `sha512=` prefix, no version marker, nothing between the header's start
-  and the digest.
-- No timestamp, and therefore no staleness check. Replay protection comes
-  from the delivery-id header, not from the signature.
+A pack can also [register the address in your
+app](/reference/node-packs/#lifecycle) when the workflow is activated.
 
-In Node:
+## Sign the request
+
+Unless the pack says otherwise, the signature is **HMAC-SHA512 of the raw request body,
+in lowercase hex**, with no prefix and no timestamp. The pack names the header. WAHA
+uses `X-Webhook-Hmac`.
+
+Sign the exact bytes you send. In Node:
 
 ```ts
 import { createHmac } from 'node:crypto';
@@ -75,93 +68,55 @@ req.Header.Set("X-Webhook-Hmac", signature)
 req.Header.Set("X-Webhook-Request-Id", deliveryID)
 ```
 
-In two cases the request is refused and no run is created:
+A request with a bad signature starts nothing:
 
-| What the sender did | Answer |
+| The sender | Answer |
 | --- | --- |
-| Omitted the header | `401`: `this endpoint requires a X-Webhook-Hmac signature`. |
-| Signed different bytes, or with a different secret | `401`: `the X-Webhook-Hmac signature does not match the request body`. |
+| sent no signature | `401`: `this endpoint requires a X-Webhook-Hmac signature` |
+| signed other bytes, or used another secret | `401`: `the X-Webhook-Hmac signature does not match the request body` |
 
-A pack may declare a scheme that is not the default one: `sha256`, base64
-encoding, a prefix such as `sha256=` or `v1,`, a `signingString` template
-over body, timestamp and headers, a `timestampHeader` with a
-`toleranceSeconds` replay guard, or the `standardWebhooks` preset. The
-[reference table](/guides/node-authoring/#the-scheme-algorithm-encoding-prefix-signing-string-timestamp)
-lists every field. If your product already signs its webhooks a particular
-way, declare that way; the recipe above is only the zero-configuration case.
+If your product already signs its webhooks another way, declare [that
+scheme](/reference/node-packs/#hmac) in the pack. It can use SHA-256, base64, a prefix or a
+timestamp.
+
+:::caution[Without a timestamp, a captured request can be sent again]
+The signature proves who sent a request, not when. To refuse old requests, use a scheme
+with a timestamp and `toleranceSeconds`.
+:::
 
 ## Retries and the delivery-id header
 
-Your app will retry a delivery when KilasFlow is slow or the network blinks,
-and a retried delivery must not run the workflow twice. The trigger declares
-which header carries your identifier for the delivery (`deliveryIdHeader`;
-WAHA names `X-Webhook-Request-Id`). You fill it with a value unique to
-this event: a message id, an event sequence number, a UUID minted per send.
+Send an id of your own with every request, the first one included. Use a message id or
+an event number, and the same value when you retry. A repeat within five minutes does
+not run the workflow again. It answers with the first run:
 
-- A repeated identifier inside a five-minute window is answered **without
-  running the workflow again**, and the answer mirrors the original outcome.
-  When the first execution already finished, the retry sees its status
-  (`{"duplicate": true, "executionId": …, "status": "succeeded"}`). While it
-  is still running, the retry is answered `202`, because the delivery was
-  accepted.
-- The window is a dedup window, not a replay guard. It makes *your* retries
-  safe; it cannot stop a malicious replay of a captured delivery. The HMAC
-  does that, and a scheme with no timestamp does not check freshness.
-- Send the identifier on **every** delivery, including the first: the window
-  is claimed before the execution is queued, so two concurrent retries of the
-  same delivery cannot both run.
-- The header name must be **set on the trigger node's parameters in the
-  workflow document**. The pack's parameter default fills the editor's form,
-  but a document written without the key binds no header name, and such a
-  trigger dedupes nothing. This is deliberate: the only content-based
-  alternative (hashing the body) would treat two genuinely identical messages
-  as one delivery.
+```json
+{"duplicate": true, "executionId": "exec_…", "status": "succeeded"}
+```
 
-## The route
+The status is `200`. It is `202`, without a `status` field, if the first run is not
+recorded yet. The body never holds the first run's own response.
 
-A trigger's inbound address is `/webhook/{route}`. The route segment is random,
-minted once per trigger node, and stays the same when the workflow is switched off
-and on. Treat it as a capability, not a name: anyone who holds it can deliver,
-which is why the signature matters. Read it from
-`GET /api/v1/workflows/{id}/webhooks`, which returns one `url` per trigger node, a
-path on the KilasFlow server. Deactivating the workflow unbinds the route. The
-routing answers (unknown route, wrong method, filtered deliveries) are in
-[Webhooks](/reference/api/webhooks/).
+**Set the header's name on the trigger in the workflow.** It is the parameter
+`deliveryIdHeader`, and WAHA's is `X-Webhook-Request-Id`. The editor fills it in, but a
+workflow you create through the API has to include it. Without it, every retry runs the
+workflow again.
 
-If your pack declares a registration `lifecycle`, activation can also *tell
-your app* the new URL: the `set` request templates the minted URL as
-`{{ .PublicURL }}`. A lifecycle request is an ordinary governed outbound call
-under the egress policy and the credential's scope, and it templates over a
-fixed vocabulary:
+## Try it
 
-| Family | Reads | Escaped? |
-| --- | --- | --- |
-| `{{ .Parameter.<key> }}` | a node parameter, as text (string, number, boolean) | yes: one path segment, or a query value, or JSON-escaped in a body string |
-| `{{ .ParameterJSON.<key> }}` | any parameter as JSON (a `multiOptions` list, a collection) | yes, and outside a JSON string it is the JSON value itself |
-| `{{ .Captured.<key> }}` | a value the registration's answer kept (`lifecycle.set.capture`) | yes, like a parameter |
-| `{{ .PublicURL }}`, `{{ .Route }}` | the minted delivery URL, the route segment | no: they are the addresses the request is built on |
-| `{{ .<field> }}` | a non-secret field of the credential the request authenticates with | no: a credential's base URL is an address by design |
-
-Anything else in a lifecycle template is refused when the pack loads, and the
-[authoring guide](/guides/node-authoring/#step-5-triggers) covers capture,
-removal and the secret-from-answer scheme in full.
-
-## A verification recipe
-
-The page's claims, as a script you can run against any install with the WAHA
-pack (which ships in the binary). It creates a workflow on the trigger,
-activates it, and fires the four deliveries above. With authentication on, add
-`-H "Authorization: Bearer $TENANT_KEY"` to steps 1 to 3:
+This script creates a workflow on the WAHA trigger, activates it and sends it a signed
+event. Set `BASE` to your server's address and `KILASFLOW_TOKEN` to a key from
+**Settings > API keys**.
 
 ```sh
-# 0. Every /api/v1 call takes a key: make one under Settings > API keys.
+# 0. Every /api/v1 call takes a key.
 curl() { command curl -H "Authorization: Bearer $KILASFLOW_TOKEN" "$@"; }
 
 # 1. Create a credential the trigger binds (activation refuses without one).
 curl -X POST "$BASE/api/v1/credentials" -H 'content-type: application/json' \
   -d '{"name":"verify","type":"wahaApi","fields":{"baseUrl":"https://waha.invalid","apiKey":"k"}}'
 
-# 2. Create the workflow. hmacSecret signs; deliveryIdHeader dedupes.
+# 2. Create the workflow. hmacSecret signs; deliveryIdHeader makes retries safe.
 curl -X POST "$BASE/api/v1/workflows" -H 'content-type: application/json' \
   -d '{"schemaVersion":1,"name":"verify-app-events","settings":{},"connections":[],
        "nodes":[{"id":"trigger","name":"WAHA Trigger","type":"pack.wahaTrigger","typeVersion":202502,
@@ -169,23 +124,22 @@ curl -X POST "$BASE/api/v1/workflows" -H 'content-type: application/json' \
          "parameters":{"path":"recipe","session":"default","hmacSecret":"topsecret",
            "deliveryIdHeader":"X-Webhook-Request-Id"}}]}'
 
-# 3. Activate and read the minted route.
+# 3. Activate and read the address.
 curl -X POST "$BASE/api/v1/workflows/<id>/activate"
 curl "$BASE/api/v1/workflows/<id>/webhooks"   # .url is /webhook/<route>
 
-# 4. Sign and deliver.
+# 4. Sign and send.
 BODY='{"event":"message.any","session":"default","payload":{"from":"me"}}'
 SIG=$(printf '%s' "$BODY" | openssl dgst -sha512 -hmac topsecret | awk '{print $2}')
 curl -X POST "$BASE/webhook/<route>" -H 'content-type: application/json' \
   -H "X-Webhook-Hmac: $SIG" -H 'X-Webhook-Request-Id: d-1' -d "$BODY"
 # → 200 {"message":"Workflow was started"}
 
-# 5. Replay the same delivery id: answered, not run.
+# 5. Send the same delivery id again: answered, not run.
 #    → 200 {"duplicate":true,"executionId":"…","status":"succeeded"}
 
-# 6. Drop the signature, or sign different bytes: 401, no execution.
+# 6. Leave out the signature, or sign different bytes: 401, no run.
 ```
 
-`GET /api/v1/executions?workflowId=<id>` shows exactly one execution after
-steps 4–6: the replay answered from the record, and the refusals never became
-runs.
+`GET /api/v1/executions?workflowId=<id>` then lists one run. For an unknown route or a
+wrong method, see [Webhooks](/reference/api/webhooks/).
