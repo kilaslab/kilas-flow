@@ -425,7 +425,7 @@ type AICall struct {
 	Source           string          `json:"source,omitempty" doc:"The name of the node that provides the tool."`
 	Item             int             `json:"item" doc:"The index of the input item the call was made for."`
 	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one."`
-	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made."`
+	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair,summary" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made."`
 	Status           string          `json:"status" enum:"running,completed,failed"`
 	StartedAt        time.Time       `json:"startedAt"`
 	DurationMs       *int64          `json:"durationMs,omitempty" doc:"How long the call took. Absent while it runs."`

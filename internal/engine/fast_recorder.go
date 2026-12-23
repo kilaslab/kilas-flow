@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -211,7 +212,7 @@ func (recorder *fastRecorder) flush() bool {
 	if reached {
 		return rest >= fastBatchRuns || prompt || (closed && rest > 0)
 	}
-	// The database is away. Nothing is dropped for that: the backlog fills,
+	// The database is away or its disk is full. Nothing is dropped for that: the backlog fills,
 	// and new requests are turned away while it is full.
 	pause := time.NewTimer(fastRetryPause)
 	defer pause.Stop()
@@ -232,7 +233,7 @@ func (recorder *fastRecorder) flush() bool {
 }
 
 // write stores runs in order and reports how many it is done with, and false
-// when the database could not be reached for the rest. A run the database
+// when the database could not be reached, or has no room, for the rest. A run the database
 // refuses (its workflow was deleted meanwhile) is logged and passed over, so
 // it cannot hold back the runs beside it.
 func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (int, bool) {
@@ -246,7 +247,10 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 	if err == nil {
 		return len(batch), true
 	}
-	if limit.Err() != nil || !recorder.healthy(limit) {
+	// A full disk refuses the batch and still answers reads. Part of the batch
+	// may fit, so it is split; a run that does not fit alone waits for room.
+	full := database.OutOfSpace(err)
+	if limit.Err() != nil || (full && len(batch) == 1) || (!full && !recorder.healthy(limit)) {
 		recorder.log.Warn("finished runs of fast endpoints could not be written yet", "runs", len(batch), "error", err)
 		return 0, false
 	}

@@ -197,9 +197,21 @@ Parameters:
 | `systemMessage` | string | no | — | The message sent to the agent before the conversation starts. Supports expressions. |
 | `systemPrompt` | string | no | — | Kept for graphs saved before the system message existed. It is used only when no system message is set. |
 | `maxIterations` | number | no | `10` |  |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 | `returnIntermediateSteps` | boolean | no | `false` | Include the full ordered message list, tool turns included, in the output item. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the prompt, for a vision model to read. The attachments are also carried through to the output item. Turn off for a model that reads text only. |
 | `enableStreaming` | boolean | no | `false` | Stream the model's response in real time as it generates text. |
+| `options` | collection | no | — | An option you do not add is off. |
+| `options.toolConcurrency` | number | no | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. |
+| `options.planning` | boolean | no | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| `options.forceToolCallOnFirstIteration` | boolean | no | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| `options.summarizeAboveTokens` | number | no | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. |
+| `options.searchToolsAbove` | number | no | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. |
+| `options.maxToolCalls` | number | no | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. |
+| `options.maxTotalTokens` | number | no | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. |
+| `options.maxCost` | number | no | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. |
+| `options.inputTokenPrice` | number | no | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. |
+| `options.outputTokenPrice` | number | no | `0` |  |
 
 ## kilasflow.agentSkill
 
@@ -466,6 +478,7 @@ Parameters:
 | `text` | string | no | — | The user message. Supports expressions. |
 | `messages` | fixedCollection | no | — | Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 
 ## kilasflow.chainRetrievalQa
 

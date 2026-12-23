@@ -172,7 +172,7 @@
 				<span class="shrink-0 text-muted-foreground">{m.executions_ai_item({ n: call.item + 1 })}</span>
 			{/if}
 			{#if tag}
-				<span data-testid="ai-call-tag" class="shrink-0 text-muted-foreground">{tag.kind === 'step' ? m.executions_ai_step({ n: tag.n }) : m.executions_ai_repair({ n: tag.n })}</span>
+				<span data-testid="ai-call-tag" class="shrink-0 text-muted-foreground">{tag.kind === 'step' ? m.executions_ai_step({ n: tag.n }) : tag.kind === 'summary' ? m.executions_ai_summary() : m.executions_ai_repair({ n: tag.n })}</span>
 			{/if}
 			<span class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-foreground tabular-nums">
 				{#if tokens !== null}<span>{m.executions_ai_tokens({ count: tokens.toLocaleString() })}</span>{/if}

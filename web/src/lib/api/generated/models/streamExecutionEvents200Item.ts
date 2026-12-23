@@ -9,6 +9,7 @@ import type { AIAgentCompletedEvent } from './aIAgentCompletedEvent';
 import type { AIAgentFailedEvent } from './aIAgentFailedEvent';
 import type { AIModelCompletedEvent } from './aIModelCompletedEvent';
 import type { AIModelDeltaEvent } from './aIModelDeltaEvent';
+import type { AIModelFailedEvent } from './aIModelFailedEvent';
 import type { AIModelStartedEvent } from './aIModelStartedEvent';
 import type { AIToolCompletedEvent } from './aIToolCompletedEvent';
 import type { AIToolFailedEvent } from './aIToolFailedEvent';
@@ -55,6 +56,14 @@ export type StreamExecutionEvents200Item = {
   data: AIModelDeltaEvent;
   /** The event name. */
   event: 'ai.model.delta';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIModelFailedEvent;
+  /** The event name. */
+  event: 'ai.model.failed';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */
