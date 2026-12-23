@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,10 +37,10 @@ const (
 	// pruneCalendarSeen); the cap is only a backstop for a burst of changes
 	// inside one overlap window.
 	calendarTriggerSeenCap = 500
-	// calendarTriggerPageSize is the most events.list gives at once, and
-	// calendarTriggerMaxPages bounds the pages one tick reads.
-	calendarTriggerPageSize = 2500
-	calendarTriggerMaxPages = 20
+	// calendarTriggerMaxPages bounds the pages of calendarPageSize events one
+	// tick reads. Fewer and larger ones would pass the limit on an answer's size
+	// in a calendar with long descriptions.
+	calendarTriggerMaxPages = 200
 )
 
 // calendarRecentReads are how far back a tick asks for changes once Google has
@@ -193,6 +194,9 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 		}
 		seen[key] = true
 		emitted = append(emitted, key)
+		if event == CalendarEventCancelled && calendarSeenUndated(previous.Seen, candidate) {
+			continue
+		}
 		items = append(items, workflow.Item{JSON: candidate})
 	}
 	current.Seen = pruneCalendarSeen(append(append([]string{}, previous.Seen...), emitted...), now.Add(-calendarTriggerOverlap))
@@ -239,6 +243,17 @@ func (handler *GoogleCalendarPoller) readWholeCalendar(ctx context.Context, requ
 		return append(events, recent...), err
 	}
 	return events, nil
+}
+
+// calendarSeenUndated is true for a cancelled occurrence without an update time
+// that the last tick has met too. Its key holds the moment of the tick, so each
+// one gives it another, and the newest keeps it known for as long as a read
+// still returns it.
+func calendarSeenUndated(seen []string, candidate map[string]any) bool {
+	prefix := "x:" + textValue(candidate["id"], "") + "@"
+	return textValue(candidate["updated"], "") == "" && slices.ContainsFunc(seen, func(key string) bool {
+		return strings.HasPrefix(key, prefix)
+	})
 }
 
 // pruneCalendarSeen keeps the seen entries the next tick can still meet: that
@@ -298,8 +313,8 @@ func calendarTriggerFires(event string, candidate map[string]any, from, now time
 		}
 		if updatedErr != nil {
 			// A cancelled occurrence of a series may come without an update
-			// time; it is only returned while its change is inside the read,
-			// so it is remembered until the next tick has passed it.
+			// time; it is only returned while its change is inside the read.
+			// calendarSeenUndated knows it again.
 			return "x:" + id + stamp(now), true
 		}
 		return "x:" + id + stamp(updated), inWindow(updated)
@@ -341,7 +356,7 @@ func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request eng
 		for key, values := range query {
 			pageQuery[key] = values
 		}
-		pageQuery.Set("maxResults", strconv.Itoa(calendarTriggerPageSize))
+		pageQuery.Set("maxResults", strconv.Itoa(calendarPageSize))
 		if pageToken != "" {
 			pageQuery.Set("pageToken", pageToken)
 		}
@@ -367,5 +382,5 @@ func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request eng
 		pageToken = answer.NextPageToken
 	}
 	return nil, "", fmt.Errorf("node %q: the calendar has more events than one poll reads (%d); poll more often, or activate the workflow anew to start from now",
-		ir.Name, calendarTriggerMaxPages*calendarTriggerPageSize)
+		ir.Name, calendarTriggerMaxPages*calendarPageSize)
 }

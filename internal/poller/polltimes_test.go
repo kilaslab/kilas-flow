@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -539,10 +540,11 @@ func TestAPollThatKeepsFailingIsRetriedLessAndLess(t *testing.T) {
 }
 
 // Under an hourly rule the retries settle at the rule's own times, and a first
-// look that keeps failing slows down too.
+// look that keeps failing settles at every quarter of an hour.
 func TestRepeatedFailuresSettleAtTheRulesOwnTimes(t *testing.T) {
-	for name, baseline := range map[string]bool{"after a baseline": true, "without one": false} {
+	for name, most := range map[string]int{"after a baseline": 32, "without one": 100} {
 		t.Run(name, func(t *testing.T) {
+			baseline := name == "after a baseline"
 			fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
 			fixture.publish(map[string]any{}, map[string]any{"mode": "everyHour"})
 			fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
@@ -552,8 +554,8 @@ func TestRepeatedFailuresSettleAtTheRulesOwnTimes(t *testing.T) {
 				return nil, errors.New("invalid credentials")
 			}
 			fixture.runUntil(time.Date(2030, 1, 11, 10, 0, 0, 0, time.UTC), fixture.service("a"))
-			if polls := len(fixture.polledAt(time.UTC)); polls > 32 {
-				t.Errorf("a dead account was tried %d times in a day, want about the 24 of an hourly rule", polls)
+			if polls := len(fixture.polledAt(time.UTC)); polls > most {
+				t.Errorf("a dead account was tried %d times in a day, want at most %d", polls, most)
 			}
 		})
 	}
@@ -592,4 +594,89 @@ func TestPublishingAgainKeepsAPendingRetry(t *testing.T) {
 	if polls := fixture.polledAt(time.UTC); len(polls) != 3 {
 		t.Fatalf("polled at %v, want the retry five minutes after the failure", polls)
 	}
+}
+
+// What arrives before the first poll has succeeded is not recorded as new, so
+// that one never waits hours for its next try.
+func TestAFirstPollThatKeepsFailingIsRetriedEveryQuarterOfAnHour(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, everyDay(9, 0))
+	fixture.handler.answer = func(poller.Claim) ([]workflow.Item, error) { return nil, errors.New("503") }
+	fixture.runUntil(time.Date(2030, 1, 10, 11, 20, 0, 0, time.UTC), fixture.service("a"))
+	fixture.wantPolls(time.UTC, "01-10 10:00", "01-10 10:01", "01-10 10:03", "01-10 10:07", "01-10 10:15",
+		"01-10 10:30", "01-10 10:45", "01-10 11:00", "01-10 11:15")
+}
+
+// A trigger whose cursor holds no moment goes on from its last poll, which is
+// the last one that read something: a failed one has read nothing.
+func TestAFailedPollIsNotTheLastPoll(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			fixture := newPollFixture(t, driver, time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+			fixture.publish(map[string]any{}, map[string]any{"mode": "everyMinute"})
+			var last []*time.Time
+			fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+				last = append(last, claim.Cursor.LastPollAt)
+				switch len(last) {
+				case 2:
+					return nil, errors.New("503")
+				case 3:
+					return []workflow.Item{{JSON: map[string]any{"id": "m1"}}}, nil
+				}
+				return nil, nil
+			}
+			full := false
+			service := fixture.service("a", func(options *poller.Options) {
+				options.Queue = func(context.Context, string, string, string, string, json.RawMessage) error {
+					full = true
+					return errors.New("queue down")
+				}
+			})
+			for range 5 {
+				if _, err := service.Tick(context.Background()); err != nil {
+					t.Fatalf("Tick() error = %v", err)
+				}
+				fixture.set(fixture.clock().Add(time.Minute))
+			}
+			if len(last) != 5 || !full {
+				t.Fatalf("polled %d times, queue asked: %v", len(last), full)
+			}
+			if last[0] != nil || last[1] == nil {
+				t.Fatalf("last polls = %v, want none before the first and one after it", last)
+			}
+			if !last[2].Equal(*last[1]) || !last[3].Equal(*last[1]) {
+				t.Errorf("last poll = %v after a failed poll and %v after a failed queue, want still %v", last[2], last[3], last[1])
+			}
+			if !last[4].After(*last[1]) {
+				t.Errorf("last poll = %v after one that succeeded, want later than %v", last[4], last[1])
+			}
+		})
+	}
+}
+
+// A poll that runs out of its time budget is tried again with the same cursor
+// and a whole budget.
+func TestAPollThatRunsOutOfTimeIsRetriedWithItsCursor(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, everyDay(9, 0))
+	slow := &slowHandler{}
+	service := fixture.service("a", func(options *poller.Options) {
+		options.Handlers = map[string]poller.Handler{nodes.RssFeedReadTriggerNodeType: slow}
+		options.Budget = 50 * time.Millisecond
+	})
+	fixture.runUntil(time.Date(2030, 1, 11, 10, 0, 0, 0, time.UTC), service)
+	if want := []string{"01-10 10:00 from ", "01-11 09:00 from 1", "01-11 09:05 from 1"}; !reflect.DeepEqual(slow.polls, want) {
+		t.Errorf("polls = %q, want %q", slow.polls, want)
+	}
+}
+
+// slowHandler needs more than its budget the second time.
+type slowHandler struct{ polls []string }
+
+func (handler *slowHandler) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
+	handler.polls = append(handler.polls, claim.Now.Format("01-02 15:04")+" from "+claim.Cursor.Cursor)
+	if len(handler.polls) == 2 {
+		<-ctx.Done()
+	}
+	return nil, strconv.Itoa(len(handler.polls)), ctx.Err()
 }

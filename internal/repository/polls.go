@@ -26,6 +26,7 @@ type PollCursor struct {
 	NextPollAt *time.Time
 	LeaseUntil *time.Time
 	LeaseOwner string
+	// LastPollAt is when the last poll that succeeded ended.
 	LastPollAt *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -56,6 +57,7 @@ type DuePoll struct {
 type PollCursorStore interface {
 	ClaimDue(ctx context.Context, now time.Time, workerID string, lease time.Duration) ([]DuePoll, error)
 	Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error
+	Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error
 }
 
 type pollCursorModel struct {
@@ -160,17 +162,27 @@ func (store *GORMPollCursorStore) ClaimDue(ctx context.Context, now time.Time, w
 // which holds the poll's row until it commits; one that has not got to the row
 // yet finds it as written here.
 func (store *GORMPollCursorStore) Complete(ctx context.Context, due DuePoll, cursor string, next time.Time, workerID string) error {
+	return store.finish(ctx, due, next, workerID, map[string]any{"cursor": cursor, "last_poll_at": time.Now().UTC()})
+}
+
+// Postpone is Complete for a poll that failed. It leaves the cursor and
+// last_poll_at alone: a trigger whose cursor holds no moment goes on from the
+// last poll, and would skip what arrived before a failed one.
+func (store *GORMPollCursorStore) Postpone(ctx context.Context, due DuePoll, next time.Time, workerID string) error {
+	return store.finish(ctx, due, next, workerID, map[string]any{})
+}
+
+func (store *GORMPollCursorStore) finish(ctx context.Context, due DuePoll, next time.Time, workerID string, updates map[string]any) error {
 	if strings.TrimSpace(workerID) == "" {
 		return fmt.Errorf("poll complete requires the claiming worker")
 	}
 	now := time.Now().UTC()
+	updates["next_poll_at"], updates["updated_at"] = next.UTC(), now
+	updates["lease_until"], updates["lease_owner"] = nil, ""
 	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&pollCursorModel{}).
 			Where("id = ? AND lease_owner = ?", due.Cursor.ID, workerID).
-			Updates(map[string]any{
-				"cursor": cursor, "next_poll_at": next.UTC(), "last_poll_at": now,
-				"lease_until": nil, "lease_owner": "", "updated_at": now,
-			})
+			Updates(updates)
 		if result.Error != nil {
 			return fmt.Errorf("complete poll: %w", result.Error)
 		}

@@ -32,6 +32,11 @@ func (store *memoryCursors) Complete(_ context.Context, due repository.DuePoll, 
 	return nil
 }
 
+func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+" postponed")
+	return nil
+}
+
 type memoryVersions struct {
 	document workflow.Document
 }
@@ -132,7 +137,7 @@ func TestTickKeepsTheOldCursorWhenQueueFails(t *testing.T) {
 	if count != 0 {
 		t.Fatalf("queued %d, want 0", count)
 	}
-	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1:old" {
+	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1 postponed" {
 		t.Fatalf("complete = %v, want the old cursor retained", cursors.complete)
 	}
 }

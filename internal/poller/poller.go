@@ -33,9 +33,10 @@ const (
 	// a password may be locked for being asked too often.
 	retryDelay        = 5 * time.Minute
 	maximumRetryDelay = 4 * time.Hour
-	// baselineRetryDelay takes retryDelay's place until the first poll has
-	// succeeded, because what arrives before that is not recorded as new.
-	baselineRetryDelay = time.Minute
+	// These two take their place until the first poll has succeeded, because
+	// what arrives before that is not recorded as new.
+	baselineRetryDelay        = time.Minute
+	maximumBaselineRetryDelay = 15 * time.Minute
 	// backlogDelay follows a poll that stopped at its handler's batch limit.
 	backlogDelay = time.Minute
 )
@@ -190,21 +191,21 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	}
 	next := now.Add(interval)
 	if !found {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+		_ = service.postpone(ctx, due, next)
 		return 0, fmt.Errorf("no poll handler for %s", due.Cursor.NodeType)
 	}
 	if due.WorkflowVersionID == "" {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+		_ = service.postpone(ctx, due, next)
 		return 0, fmt.Errorf("workflow has no active revision")
 	}
 	version, err := service.versions.GetVersionByID(ctx, repository.TenantScope{ID: due.Cursor.TenantID}, due.Cursor.WorkflowID, due.WorkflowVersionID)
 	if err != nil {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+		_ = service.postpone(ctx, due, next)
 		return 0, err
 	}
 	node, ok := findNode(version.Document, due.Cursor.NodeID)
 	if !ok {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+		_ = service.postpone(ctx, due, next)
 		return 0, fmt.Errorf("poll node %s is no longer in the document", due.Cursor.NodeID)
 	}
 	// The rules are read from the version that polls, not from the cursor row,
@@ -221,7 +222,7 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 		backlog: &backlog,
 	})
 	if err != nil {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
+		_ = service.postpone(ctx, due, service.retryAt(due, now, next))
 		return 0, err
 	}
 	if cursor == "" {
@@ -231,13 +232,13 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	for _, payloadItem := range items {
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
-			_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
+			_ = service.postpone(ctx, due, service.retryAt(due, now, next))
 			return queued, fmt.Errorf("encode poll item: %w", marshalErr)
 		}
 		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
-			_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
+			_ = service.postpone(ctx, due, service.retryAt(due, now, next))
 			return queued, fmt.Errorf("queue polled execution: %w", err)
 		}
 		queued++
@@ -275,13 +276,13 @@ func (service *Service) retryAt(due repository.DuePoll, now, next time.Time) tim
 	if previous, found := service.failed.Load(due.Cursor.ID); found && previous.(failedPolls).versionID == failed.versionID {
 		failed = previous.(failedPolls)
 	}
-	delay := retryDelay
+	delay, maximum := retryDelay, maximumRetryDelay
 	if due.Cursor.Cursor == "" {
-		delay = baselineRetryDelay
+		delay, maximum = baselineRetryDelay, maximumBaselineRetryDelay
 	}
 	for range failed.count {
-		if delay *= 2; delay >= maximumRetryDelay {
-			delay = maximumRetryDelay
+		if delay *= 2; delay >= maximum {
+			delay = maximum
 			break
 		}
 	}
@@ -306,6 +307,12 @@ func sooner(left, right time.Time) time.Time {
 
 func (service *Service) complete(ctx context.Context, due repository.DuePoll, cursor string, next time.Time) error {
 	return service.cursors.Complete(ctx, due, cursor, next, service.workerID)
+}
+
+// postpone ends a poll that failed: its cursor and its last poll stay as they
+// are, and the next one tries again from there.
+func (service *Service) postpone(ctx context.Context, due repository.DuePoll, next time.Time) error {
+	return service.cursors.Postpone(ctx, due, next, service.workerID)
 }
 
 // Start runs Tick on an interval until the context is cancelled.

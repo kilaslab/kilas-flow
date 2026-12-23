@@ -44,7 +44,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   hour after the last poll. *Every X* without a unit or a value is every 2 hours,
   as in n8n; it was every minute, or that many minutes.
 - A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
-  up to 4 hours, or at its next poll time if that is sooner.
+  up to 4 hours, or at its next poll time if that is sooner. The first poll after
+  activation starts at 1 minute and never waits more than 15.
 - *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
 
 ### Fixed
@@ -62,9 +63,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - **The Google Calendar trigger works when it polls rarely.** Google keeps changes
   for some weeks, and less for some calendars. A trigger that asked further back
   started over and reported nothing. It now reads the calendar itself and reports
-  every event created, updated or cancelled since its last poll. Only a single
-  cancelled date of a repeating event can still be missed, when Google no longer
-  has the change.
+  every event created or updated since its last poll, and the cancelled ones that
+  Google still returns. A single cancelled date of a repeating event starts one
+  run, not two.
 - **A poll that finds many items emits all of them.** The RSS trigger lost every
   new entry past the 20th in one poll, the Gmail trigger every message past the
   first 100 changes, or past the newest 25 after a long pause. The rest now
@@ -72,7 +73,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   its old ones over and over.
 - **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
   read status counted for the first poll only; after it, any new mail started a
-  run.
+  run. A search with a quote left open no longer swallows the filters after it.
 - **The RSS trigger starts over when its feed URL changes**, instead of starting
   runs for what the other feed already holds. The first entry of a feed that was
   empty at activation now starts one.

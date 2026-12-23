@@ -40,6 +40,11 @@ func (store *oneTrigger) Complete(_ context.Context, _ repository.DuePoll, curso
 	return nil
 }
 
+func (store *oneTrigger) Postpone(_ context.Context, _ repository.DuePoll, next time.Time, _ string) error {
+	store.row.NextPollAt = &next
+	return nil
+}
+
 func (store *oneTrigger) GetVersionByID(context.Context, repository.TenantScope, string, string) (workflow.Version, error) {
 	return workflow.Version{Document: workflow.Document{Nodes: []workflow.Node{store.node}}}, nil
 }
@@ -302,9 +307,32 @@ type pagedGmail struct {
 	quiet    int
 	listSize int
 	searches []url.Values
+	// arriving is how many messages come in after each page of a search.
+	arriving int
 	// parameters are the trigger's, and matches what a search with them finds.
 	parameters map[string]any
 	matches    func(id int) bool
+	// dated is a message's own time, which a search bounded by one goes by.
+	dated func(id int) time.Time
+}
+
+// after reads the bound of a search the way Gmail does, for which an open quote
+// holds everything up to the next one.
+func (mailbox *pagedGmail) after(q string) int64 {
+	quoted := false
+	bare := strings.Map(func(char rune) rune {
+		if char == '"' {
+			quoted = !quoted
+		}
+		if quoted {
+			return -1
+		}
+		return char
+	}, q)
+	_, bound, _ := strings.Cut(bare, "after:")
+	bound, _, _ = strings.Cut(bound, " ")
+	since, _ := strconv.ParseInt(bound, 10, 64)
+	return since
 }
 
 func (mailbox *pagedGmail) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -341,10 +369,12 @@ func (mailbox *pagedGmail) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		skip, _ := strconv.Atoi(query.Get("pageToken"))
 		found := []map[string]any{}
 		for id := mailbox.messages; id > 0; id-- {
-			if mailbox.matches == nil || mailbox.matches(id) {
+			if (mailbox.matches == nil || mailbox.matches(id)) &&
+				(mailbox.dated == nil || mailbox.dated(id).Unix() > mailbox.after(query.Get("q"))) {
 				found = append(found, map[string]any{"id": "m" + strconv.Itoa(id)})
 			}
 		}
+		mailbox.messages += mailbox.arriving
 		listed := found[min(skip, len(found)):min(skip+min(limit, mailbox.listSize), len(found))]
 		answer := map[string]any{"messages": listed}
 		if skip += len(listed); skip < len(found) {
@@ -398,8 +428,8 @@ func TestGmailCatchesUpWhenHistoryIsForgotten(t *testing.T) {
 	if polls != 2 {
 		t.Errorf("took %d polls, want 2 batches of up to 100", polls)
 	}
-	since := time.Date(2026, 12, 22, 9, 55, 0, 0, time.UTC).Unix()
-	if want := fmt.Sprintf("(is:unread) after:%d", since); mailbox.searches[len(mailbox.searches)-1].Get("q") != want {
+	since := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC).Unix()
+	if want := fmt.Sprintf("after:%d (is:unread)", since); mailbox.searches[len(mailbox.searches)-1].Get("q") != want {
 		t.Errorf("searched %q, want %q: the trigger's own filter, since the last poll", mailbox.searches[len(mailbox.searches)-1].Get("q"), want)
 	}
 	if items[0]["id"] != "m6" {
@@ -410,17 +440,21 @@ func TestGmailCatchesUpWhenHistoryIsForgotten(t *testing.T) {
 // The first poll searches with the trigger's filters and every later one used to
 // read the mailbox's history, which has none: any new mail started a run.
 func TestTheGmailTriggersFiltersHoldAfterTheFirstPoll(t *testing.T) {
-	since := time.Date(2026, 12, 22, 9, 55, 0, 0, time.UTC).Unix()
+	since := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC).Unix()
 	for name, test := range map[string]struct {
 		parameters map[string]any
 		q          string
 		labels     []string
 	}{
-		"a search":              {map[string]any{"q": "subject:invoice OR subject:receipt"}, "(subject:invoice OR subject:receipt) after:%d", nil},
-		"a search in filters":   {map[string]any{"filters": map[string]any{"q": "is:starred"}}, "(is:starred) after:%d", nil},
-		"a label's name":        {map[string]any{"filters": map[string]any{"labelIds": "orders"}}, "(label:orders) after:%d", nil},
+		"a search":              {map[string]any{"q": "subject:invoice OR subject:receipt"}, "after:%d (subject:invoice OR subject:receipt)", nil},
+		"a search in filters":   {map[string]any{"filters": map[string]any{"q": "is:starred"}}, "after:%d (is:starred)", nil},
+		"a label's name":        {map[string]any{"filters": map[string]any{"labelIds": "orders"}}, "after:%d (label:orders)", nil},
 		"label IDs":             {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, "after:%d", []string{"Label_7"}},
-		"a sender, only unread": {map[string]any{"filters": map[string]any{"sender": "ada@example.com", "readStatus": "unread"}}, "(from:ada@example.com is:unread) after:%d", nil},
+		"a sender, only unread": {map[string]any{"filters": map[string]any{"sender": "ada@example.com", "readStatus": "unread"}}, "after:%d (from:ada@example.com is:unread)", nil},
+		// Gmail would take the bound for a part of the phrase.
+		"an open quote": {map[string]any{"q": `subject:"weekly report`}, `after:%d (subject:"weekly report")`, nil},
+		"an open quote before a sender": {map[string]any{"filters": map[string]any{"q": `"weekly report`, "sender": "ada@example.com"}},
+			`after:%d ("weekly report" from:ada@example.com)`, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Every message from 11 on matches; Gmail's search is the judge of it.
@@ -475,6 +509,132 @@ func TestAFilteredGmailTriggerReadsAnOverlap(t *testing.T) {
 	wantEach(t, poll(), "id", "m", 100, 100)
 }
 
+// ticker answers a function that polls the mailbox once at a moment, for the IDs
+// that start runs.
+func (mailbox *pagedGmail) ticker(cursor repository.PollCursor) func(now time.Time) []string {
+	mailbox.t.Helper()
+	server := httptest.NewServer(mailbox)
+	mailbox.t.Cleanup(server.Close)
+	mailbox.t.Cleanup(nodes.SetGoogleAPIRootsForTest("", server.URL+"/gmail/v1"))
+	return func(now time.Time) []string {
+		mailbox.t.Helper()
+		items, next, err := nodes.NewGmailPoller(allowing(server)).Poll(context.Background(), poller.Claim{
+			Cursor: cursor, Now: now,
+			Node: workflow.Node{Type: nodes.GmailTriggerNodeType, Parameters: mailbox.parameters,
+				Credentials: map[string]string{nodes.GmailCredentialType: "cred"}},
+			Request: secretRequest(server, nodes.GmailCredentialType),
+		})
+		if err != nil {
+			mailbox.t.Fatalf("Poll() error = %v", err)
+		}
+		cursor.Cursor, cursor.LastPollAt = next, &now
+		return idsOf(items)
+	}
+}
+
+// Messages that a search goes on finding stay known, also when many newer ones
+// have come and gone from it in between.
+func TestAFilteredGmailTriggerRemembersEveryMessageItStillFinds(t *testing.T) {
+	mailbox := &pagedGmail{t: t, messages: 250, listSize: 500, parameters: map[string]any{"q": "is:unread"}}
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	tick := mailbox.ticker(repository.PollCursor{})
+	poll := func() (emitted []string) {
+		for range 3 {
+			now = now.Add(time.Minute)
+			emitted = append(emitted, tick(now)...)
+		}
+		return emitted
+	}
+	poll()
+	mailbox.messages = 450
+	if emitted := poll(); len(emitted) != 200 {
+		t.Fatalf("emitted %d messages, want the 200 new ones", len(emitted))
+	}
+	// The 200 are read, and 20 more arrive.
+	mailbox.messages, mailbox.matches = 470, func(id int) bool { return id <= 250 || id > 450 }
+	if emitted := poll(); len(emitted) != 20 {
+		t.Errorf("emitted %d messages, want the 20 new ones: %.80q", len(emitted), emitted)
+	}
+	// The 200 are marked unread again.
+	mailbox.matches = nil
+	if emitted := poll(); len(emitted) != 0 {
+		t.Errorf("emitted %d messages again: %.80q", len(emitted), emitted)
+	}
+}
+
+// Mail that arrives between two pages of a search pushes messages of the first
+// page onto the second.
+func TestAFilteredGmailTriggerTakesAMessageOnTwoPagesOnce(t *testing.T) {
+	mailbox := &pagedGmail{t: t, messages: 5, listSize: 10, parameters: map[string]any{"q": "is:unread"}}
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	tick := mailbox.ticker(repository.PollCursor{})
+	tick(now)
+	mailbox.messages, mailbox.arriving = 45, 1
+	emitted := tick(now.Add(time.Minute))
+	mailbox.arriving = 0
+	emitted = append(emitted, tick(now.Add(2*time.Minute))...)
+	items := make([]map[string]any, 0, len(emitted))
+	for _, id := range emitted {
+		items = append(items, map[string]any{"id": id})
+	}
+	wantEach(t, items, "id", "m", 6, mailbox.messages)
+}
+
+// Gmail can date a message well before a search finds it.
+func TestAFilteredGmailTriggerFindsMailThatShowsUpLate(t *testing.T) {
+	start := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	found := map[int]bool{1: true}
+	mailbox := &pagedGmail{t: t, messages: 2, listSize: 500, parameters: map[string]any{"q": "is:unread"},
+		matches: func(id int) bool { return found[id] },
+		// The first came before the activation, the second after it.
+		dated: func(id int) time.Time { return start.Add(time.Duration(id*30-50) * time.Minute) },
+	}
+	tick := mailbox.ticker(repository.PollCursor{})
+	for minute := range 50 {
+		if emitted := tick(start.Add(time.Duration(minute) * time.Minute)); len(emitted) != 0 {
+			t.Fatalf("emitted %v at minute %d, want nothing yet", emitted, minute)
+		}
+	}
+	found[2] = true
+	emitted := append(tick(start.Add(50*time.Minute)), tick(start.Add(51*time.Minute))...)
+	if !reflect.DeepEqual(emitted, []string{"m2"}) {
+		t.Errorf("emitted %v, want the message dated 40 minutes earlier, once", emitted)
+	}
+}
+
+// Reading further back must not turn mail from before a trigger's filters, or
+// from before its cursor remembered what it found, into new mail.
+func TestTheGmailOverlapHoldsOnlyKnownMail(t *testing.T) {
+	last := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	dated := func(id int) time.Time { return last.Add(time.Duration(id-3) * 30 * time.Minute) }
+	for name, before := range map[string]func(mailbox *pagedGmail) func(time.Time) []string{
+		"an older cursor": func(mailbox *pagedGmail) func(time.Time) []string {
+			return mailbox.ticker(repository.PollCursor{Cursor: `{"historyId":"2","seen":[]}`, LastPollAt: &last})
+		},
+		"other filters": func(mailbox *pagedGmail) func(time.Time) []string {
+			tick := mailbox.ticker(repository.PollCursor{})
+			mailbox.parameters, mailbox.matches = map[string]any{"q": "is:starred"}, func(int) bool { return false }
+			tick(last)
+			return tick
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// The second message is from half an hour before the last poll, the
+			// fourth from half an hour after it.
+			mailbox := &pagedGmail{t: t, messages: 2, listSize: 500, dated: dated}
+			tick := before(mailbox)
+			mailbox.parameters, mailbox.matches = map[string]any{"q": "is:unread"}, func(id int) bool { return id != 3 }
+			if emitted := append(tick(last.Add(time.Minute)), tick(last.Add(2*time.Minute))...); len(emitted) != 0 {
+				t.Errorf("emitted %v, want no mail from before", emitted)
+			}
+			mailbox.messages = 4
+			if emitted := tick(last.Add(31 * time.Minute)); !reflect.DeepEqual(emitted, []string{"m4"}) {
+				t.Errorf("emitted %v, want the new message", emitted)
+			}
+		})
+	}
+}
+
 // Mail from just before the activation is not new, however much of it there is.
 func TestAFilteredGmailTriggerIsQuietAboutTheMailItFound(t *testing.T) {
 	mailbox := &pagedGmail{t: t, messages: 60, listSize: 500, parameters: map[string]any{"q": "is:unread"}}
@@ -500,8 +660,24 @@ func TestAFilteredGmailTriggerGoesOnFromAnOlderCursor(t *testing.T) {
 	if err != nil || len(items) != 2 {
 		t.Fatalf("Poll() = %d messages, %v, want the 2 new ones", len(items), err)
 	}
-	if want := fmt.Sprintf("(is:unread) after:%d", last.Add(-5*time.Minute).Unix()); len(mailbox.searches) != 1 || mailbox.searches[0].Get("q") != want {
+	if want := fmt.Sprintf("after:%d (is:unread)", last.Add(-5*time.Minute).Unix()); len(mailbox.searches) != 1 || mailbox.searches[0].Get("q") != want {
 		t.Errorf("searched %v, want %q", mailbox.searches, want)
+	}
+}
+
+// Without filters such a cursor goes on from its history, and while there is more
+// of that to read, the moment it was read up to stays the last poll's.
+func TestAnOlderGmailCursorKeepsItsMomentThroughABacklog(t *testing.T) {
+	last := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	mailbox := &pagedGmail{t: t, messages: 155, listSize: 500}
+	tick := mailbox.ticker(repository.PollCursor{Cursor: `{"historyId":"5","seen":["m5"]}`, LastPollAt: &last})
+	if emitted := tick(last.Add(24 * time.Hour)); len(emitted) != 100 {
+		t.Fatalf("emitted %d messages, want the first page of 100", len(emitted))
+	}
+	mailbox.forgotten = 1000
+	tick(last.Add(24*time.Hour + time.Minute))
+	if want := fmt.Sprintf("after:%d", last.Add(-5*time.Minute).Unix()); mailbox.searches[0].Get("q") != want {
+		t.Errorf("searched %q, want %q", mailbox.searches[0].Get("q"), want)
 	}
 }
 
