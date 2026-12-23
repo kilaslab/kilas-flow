@@ -1,7 +1,7 @@
 import { currentLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { DatastoreColumnResource } from '#lib/api/generated/models/index.js';
-import { formatDay, formatTimestamp } from '#lib/workflow-editor/execution.js';
+import { formatDay, formatTimestamp } from '#lib/workflow-editor/run-words.js';
 
 /**
  * The datastore grid's column model.

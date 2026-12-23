@@ -163,6 +163,8 @@ func newHandler(sub fs.FS, placeholder []byte, options ...HandlerOption) http.Ha
 		etag:        etagFor(placeholder),
 	}
 
+	files := &assetCache{sub: sub}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		security.apply(w.Header(), isEmbedPath(r.URL.Path))
 
@@ -182,7 +184,7 @@ func newHandler(sub fs.FS, placeholder []byte, options ...HandlerOption) http.Ha
 			return
 		}
 
-		entry, err := loadAsset(sub, name)
+		entry, err := files.load(name)
 		switch {
 		case err == nil:
 			entry.serve(w, r, cacheControlFor(name))
@@ -345,6 +347,29 @@ type asset struct {
 
 	gzipOnce sync.Once
 	gzipped  []byte
+}
+
+// assetCache keeps the assets that were served, so each is hashed and
+// compressed once in the process and not once per request: every visit used to
+// compress the whole application again, 150 ms of work before the last file of
+// a page could leave.
+//
+// It cannot outgrow the embedded tree: only a name that is in it is kept.
+type assetCache struct {
+	sub   fs.FS
+	files sync.Map // name → *asset
+}
+
+func (cache *assetCache) load(name string) (*asset, error) {
+	if known, ok := cache.files.Load(name); ok {
+		return known.(*asset), nil
+	}
+	loaded, err := loadAsset(cache.sub, name)
+	if err != nil {
+		return nil, err
+	}
+	kept, _ := cache.files.LoadOrStore(name, loaded)
+	return kept.(*asset), nil
 }
 
 // loadAsset reads one name out of the embedded tree. A missing name or a
