@@ -183,7 +183,8 @@ export function mergeRequiredIssues(
 	server: CanvasValidationIssue[],
 	live: CanvasValidationIssue[],
 	document: Pick<Document, 'nodes' | 'pinData'>,
-	definitions: Definition[]
+	definitions: Definition[],
+	credentialName: (typeID: string) => string = (typeID) => typeID
 ): { list: CanvasValidationIssue[]; canvas: CanvasValidationIssue[] } {
 	const liveByField = new Map(live.filter((issue) => issue.nodeID && issue.parameter).map((issue) => [fieldKey(issue.nodeID!, issue.parameter!), issue]));
 	const nodes = new Map((document.nodes ?? []).map((node) => [node.id, node]));
@@ -191,13 +192,36 @@ export function mergeRequiredIssues(
 	const listed = new Set<string>();
 	const list: CanvasValidationIssue[] = [];
 	const canvas: CanvasValidationIssue[] = [...live];
+	const saidOnce = new Set<string>();
+	const cameAs = new Map<CanvasValidationIssue, CanvasValidationIssue>();
+	const lacksCredential = new Set(server.filter((issue) => issue.code === SERVER_REQUIRED_CODE && issue.credential).map((issue) => issue.nodeID));
+	const say = (issue: CanvasValidationIssue, readable: CanvasValidationIssue | undefined, name: string | undefined) => {
+		const badge = readable ?? issue;
+		const line = readable && name ? { ...readable, message: m.editor_issue_on_node({ node: name, message: readable.message }) } : issue;
+		// A run and an activation refused for the same reason say it once.
+		const key = `${issue.nodeID ?? issue.connectionID ?? ''}\u0000${line.message}`;
+		if (saidOnce.has(key)) return;
+		saidOnce.add(key);
+		cameAs.set(line, issue);
+		list.push(line);
+		canvas.push(badge);
+	};
 	for (const issue of server) {
+		const about = issue.nodeID ? nodes.get(issue.nodeID) : undefined;
+		if (about && issue.code === SERVER_REQUIRED_CODE && issue.credential) {
+			// Chosen since the server answered.
+			if (about.credentials?.[issue.credential]) continue;
+			say(issue, { ...issue, message: m.editor_required_credential({ type: credentialName(issue.credential) }) }, about.name);
+			continue;
+		}
 		const node = issue.code === SERVER_REQUIRED_CODE && issue.nodeID && issue.parameter ? nodes.get(issue.nodeID) : undefined;
 		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
 		const property = definition?.parameters?.find((entry) => entry.key === issue.parameter);
 		if (!node || !property) {
-			list.push(issue);
-			canvas.push(issue);
+			// The node's own check of a missing credential, said above.
+			if (about && lacksCredential.has(about.id) && /configuration is invalid: .*credential/.test(issue.message)) continue;
+			const plain = about ? plainReason(issue, about) : undefined;
+			say(issue, plain === undefined ? undefined : { ...issue, message: plain }, about?.name);
 			continue;
 		}
 		const key = fieldKey(node.id, property.key);
@@ -213,7 +237,26 @@ export function mergeRequiredIssues(
 		if (!current) canvas.push(readable);
 		else if (current.message !== message) canvas[canvas.indexOf(current)] = { ...current, message };
 	}
-	return { list: list.filter((issue) => !saysListedField(issue, listed)), canvas };
+	return { list: list.filter((issue) => !saysListedField(cameAs.get(issue) ?? issue, listed)), canvas };
+}
+
+/**
+ * What a server issue about one node says without naming the node first: the
+ * line and the badge put its name in front themselves. The refusals every
+ * beginner meets (nothing leads to the node, nothing is in a slot it needs)
+ * are said in the reader's language; any other keeps the server's reason,
+ * without `node "…" configuration is invalid:`. Undefined when the sentence
+ * is of another shape, and is then shown as it came.
+ */
+function plainReason(issue: CanvasValidationIssue, node: WorkflowNode): string | undefined {
+	if (issue.code === 'node.unknown_type' || issue.code === 'node.unknown_version') return m.editor_issue_unknown_type();
+	const text = issue.message;
+	if (/^workflow node "(?:[^"\\]|\\.)*" (requires an incoming "[^"]*" connection|is disconnected from the trigger)$/.test(text)) return m.editor_issue_not_connected();
+	const slot = /^node "(?:[^"\\]|\\.)*" requires a connection on port "([^"]*)"$/.exec(text)?.[1];
+	if (slot !== undefined) return m.editor_issue_slot_empty({ slot });
+	const reason = /^node "(?:[^"\\]|\\.)*"(?::| configuration is invalid:) ([\s\S]+)$/.exec(text)?.[1];
+	if (reason === undefined) return undefined;
+	return node.name === '' ? undefined : reason;
 }
 
 /**

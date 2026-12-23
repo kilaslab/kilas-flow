@@ -245,7 +245,6 @@
 	"editor_settings_saving_hint": "A run that is not saved still shows live here and still answers its webhook, its caller and its error workflow; it is deleted a few minutes after it ends. A manual run follows the manual setting only. Waiting runs are always kept.",
 	"editor_settings_apply": "Apply",
 	"editor_settings_unexpected_list": "The server returned an unexpected workflow list.",
-	"editor_run_blocked_more": "{count} more in the list under the toolbar",
 	"editor_last_run": "Last run",
 	"editor_last_run_aria": "Last run of {name}",
 	"editor_pinned_title": "Pinned data of {name}",
@@ -289,5 +288,23 @@
 		}
 	],
 	"editor_stop_run": "Stop run",
-	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:"
+	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:",
+	"editor_problems_title": "Fix these first:",
+	"editor_required_credential": "Choose a {type} credential",
+	"editor_issue_not_connected": "Nothing leads to this node yet. Connect it, or delete it.",
+	"editor_issue_slot_empty": "{slot} is still empty. Add one with the + under the node.",
+	"editor_view_execution_new_tab": "Opens in a new tab",
+	"editor_form_test_title": "Try {name}",
+	"editor_form_test_description": "Fill the form in as a visitor would. The answers go straight into this workflow, unsaved changes included.",
+	"editor_form_test_run": "Run with these answers",
+	"editor_form_test_as_json": "Edit as JSON",
+	"editor_form_test_as_form": "Back to the form",
+	"editor_form_test_open": "Open the form",
+	"editor_form_test_not_live": "Turn the workflow on to open the form itself.",
+	"editor_form_test_file": "Files can only be sent from the form itself.",
+	"editor_form_test_text": "Example",
+	"editor_form_test_none": "This form has no fields yet. Add them in the node first.",
+	"editor_form_test_json_label": "Submission (JSON)",
+	"editor_form_test_choose": "Choose…",
+	"editor_issue_unknown_type": "This server does not have this node. Replace it, or install its pack."
 }

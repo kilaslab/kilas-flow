@@ -39,4 +39,4 @@
 
 <!-- The one toast system for every route, the embedded editor included
      (FEAT-3ykb4v AC2). Bottom centre, clear of the editor's Execute button. -->
-<Toaster position="bottom-center" offset={{ bottom: 64 }} />
+<Toaster position="bottom-center" offset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} mobileOffset={{ bottom: 'var(--kf-toast-bottom, 64px)' }} />

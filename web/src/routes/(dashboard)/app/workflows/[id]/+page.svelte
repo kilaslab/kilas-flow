@@ -24,7 +24,8 @@
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '#lib/workflow-editor/import-diagnostics.js';
-	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
+	import type WorkflowEditorComponent from '#lib/components/workflow-editor/workflow-editor.svelte';
+	import type { RunSelection, WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
 	import EditorSkeleton from '#lib/components/workflow-editor/editor-skeleton.svelte';
 	import ExportDialog from './export-dialog.svelte';
 	import ImportReportDrawer from '../import-report-drawer.svelte';
@@ -38,6 +39,21 @@
 	import * as m from '#lib/paraglide/messages.js';
 
 	const queryClient = useQueryClient();
+
+	// The editor is most of the app's code. Fetched from here rather than with
+	// the page, "Create workflow" lands on the editor's outline at once on a
+	// slow line, and the workflow and the node list are asked for meanwhile.
+	let WorkflowEditor = $state.raw<typeof WorkflowEditorComponent | null>(null);
+	let editorFailed = $state(false);
+	async function loadEditor() {
+		editorFailed = false;
+		try {
+			WorkflowEditor = (await import('#lib/components/workflow-editor/workflow-editor.svelte')).default;
+		} catch {
+			editorFailed = true;
+		}
+	}
+	onMount(loadEditor);
 
 	const workflow = createGetWorkflow<WorkflowResource>(() => page.params.id ?? '', () => ({
 		query: {
@@ -261,7 +277,7 @@
 	let leaveSaving = $state(false);
 	/** Lets the navigation this page starts itself past the guard. Not state: nothing renders from it. */
 	let leaving = false;
-	let editor = $state<ReturnType<typeof WorkflowEditor>>();
+	let editor = $state<ReturnType<typeof WorkflowEditorComponent>>();
 
 	/**
 	 * "Debug in editor" (FEAT-ry8scj): `?debug=<execution id>` loads that run's
@@ -636,7 +652,7 @@
 					onclick={() => (reportOpen = true)}
 				>
 					<TriangleAlert aria-hidden="true" class="size-3.5" />
-					{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}
+					<span class="max-sm:sr-only">{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}</span>
 				</Button>
 			{/if}
 			<ExportDialog workflowID={currentWorkflow.id} workflowName={currentWorkflow.name} />
@@ -645,11 +661,11 @@
 {/snippet}
 
 <section class="flex h-full min-h-0 flex-col">
-	{#if nodeTypes.isPending || (workflow.isPending && !currentWorkflow)}
+	{#if !(workflow.isError || nodeTypes.isError || editorFailed) && (!WorkflowEditor || nodeTypes.isPending || (workflow.isPending && !currentWorkflow))}
 		<!-- The editor's frame drawn in skeleton blocks, box for box, so the
 		     toolbar and canvas land where the placeholders were. -->
 		<EditorSkeleton />
-	{:else if (workflow.isError || nodeTypes.isError) && !currentWorkflow}
+	{:else if !WorkflowEditor || ((workflow.isError || nodeTypes.isError) && !currentWorkflow)}
 		<div class="grid flex-1 place-items-center p-6">
 			<div class="max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 				<!-- A workflow that is not there will not come back on a retry, so a 404
@@ -663,9 +679,9 @@
 					</Button>
 				{:else}
 					<h1 class="font-semibold">{m.workflows_editor_load_failed()}</h1>
-					<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(workflow.isError ? workflow.error : nodeTypes.error)}</p>
+					<p class="mt-1 text-xs leading-5 text-muted-foreground">{workflow.isError || nodeTypes.isError ? message(workflow.isError ? workflow.error : nodeTypes.error) : m.workflows_editor_code_failed()}</p>
 					<div class="mt-4 flex flex-wrap gap-2">
-						<Button variant="outline" onclick={() => { void workflow.refetch(); void nodeTypes.refetch(); }}>{m.common_try_again()}</Button>
+						<Button variant="outline" onclick={() => { if (!WorkflowEditor) void loadEditor(); if (workflow.isError) void workflow.refetch(); if (nodeTypes.isError) void nodeTypes.refetch(); }}>{m.common_try_again()}</Button>
 						<Button variant="ghost" href="/app/workflows">{m.workflows_back_to_workflows()}</Button>
 					</div>
 				{/if}
