@@ -19,7 +19,7 @@ devDependencies:
 + @types/react-dom 19.3.0
 + typescript 6.0.3
 
-Done in 619ms using pnpm v10.15.0
+Done in 724ms using pnpm v10.15.0
 
 > orderly-nextjs@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/nextjs
 > next typegen && tsc --noEmit
@@ -31,7 +31,7 @@ Generating route types...
 > next build
 
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 28ms
+✓ Running next.config.ts took 33ms
 ⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
 Attention: Next.js now collects completely anonymous telemetry regarding usage.
 This information is used to shape Next.js' roadmap and prioritize features.
@@ -40,15 +40,15 @@ https://nextjs.org/telemetry
 
 
   Creating an optimized production build ...
-✓ Compiled successfully in 1358ms
+✓ Compiled successfully in 1652ms
   Running TypeScript ...
-  Finished TypeScript in 1249ms ...
+  Finished TypeScript in 1509ms ...
   Collecting page data using 3 workers ...
   Generating static pages using 3 workers (0/7) ...
   Generating static pages using 3 workers (1/7) 
   Generating static pages using 3 workers (3/7) 
   Generating static pages using 3 workers (5/7) 
-✓ Generating static pages using 3 workers (7/7) in 97ms
+✓ Generating static pages using 3 workers (7/7) in 122ms
   Finalizing page optimization ...
 
 Route (app)
@@ -90,7 +90,7 @@ devDependencies:
 > orderly-sveltekit@0.0.0 prepare /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
 > svelte-kit sync || echo ''
 
-Done in 902ms using pnpm v10.15.0
+Done in 1s using pnpm v10.15.0
 
 > orderly-sveltekit@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
 > svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
@@ -156,7 +156,7 @@ computing gzip size...
 .svelte-kit/output/server/chunks/internal.js                                            105.90 kB │ gzip: 28.62 kB │ map: 229.53 kB
 .svelte-kit/output/server/chunks/instance.js                                            129.97 kB │ gzip: 34.40 kB │ map: 259.28 kB
 
-[32m✓ built in 162ms[39m
+[32m✓ built in 194ms[39m
 Analysing routes
 Building app
 [36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
@@ -192,7 +192,7 @@ computing gzip size...
 .svelte-kit/output/client/_app/immutable/chunks/xsDvb1Pr.js         41.45 kB │ gzip: 15.32 kB
 .svelte-kit/output/client/_app/immutable/chunks/kULL2rZG.js         47.71 kB │ gzip: 18.58 kB
 
-[32m✓ built in 112ms[39m
+[32m✓ built in 154ms[39m
 
 Run npm run preview to preview your production build locally.
 
@@ -216,4 +216,4 @@ Running 8 tests using 2 workers
 [6/8] [chromium] › examples/embed-examples.spec.ts:216:3 › nextjs example › a viewer gets the read-only editor and grid and no admin actions
 [7/8] [chromium] › examples/embed-examples.spec.ts:231:3 › sveltekit example › one customer never reaches another's automations, through the app or with its own token
 [8/8] [chromium] › examples/embed-examples.spec.ts:231:3 › nextjs example › one customer never reaches another's automations, through the app or with its own token
-  8 passed (6.8s)
+  8 passed (8.3s)

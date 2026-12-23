@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 5dfdbb88d00b1cc1a90603dd570caa7b1c55d91d.
+Captured by the Showcase workflow from main at 87edf4deebc331bddbfc72948ff98f306b053315.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -240,6 +240,102 @@ The capture's own output is in [capture.log](./capture.log).
 ## 57-failed-request-retried
 
 ![57-failed-request-retried](./57-failed-request-retried.png)
+
+## 60-human-review-canvas-light
+
+![60-human-review-canvas-light](./60-human-review-canvas-light.png)
+
+## 61-human-review-node-light
+
+![61-human-review-node-light](./61-human-review-node-light.png)
+
+## 62-human-review-waiting-light
+
+![62-human-review-waiting-light](./62-human-review-waiting-light.png)
+
+## 63-human-review-page-light
+
+![63-human-review-page-light](./63-human-review-page-light.png)
+
+## 64-human-review-approved-light
+
+![64-human-review-approved-light](./64-human-review-approved-light.png)
+
+## 66-human-review-canvas-dark
+
+![66-human-review-canvas-dark](./66-human-review-canvas-dark.png)
+
+## 67-human-review-node-dark
+
+![67-human-review-node-dark](./67-human-review-node-dark.png)
+
+## 68-human-review-waiting-dark
+
+![68-human-review-waiting-dark](./68-human-review-waiting-dark.png)
+
+## 69-human-review-page-dark
+
+![69-human-review-page-dark](./69-human-review-page-dark.png)
+
+## 70-human-review-approved-dark
+
+![70-human-review-approved-dark](./70-human-review-approved-dark.png)
+
+## 72-agent-team-canvas-light
+
+![72-agent-team-canvas-light](./72-agent-team-canvas-light.png)
+
+## 73-agent-tool-node-light
+
+![73-agent-tool-node-light](./73-agent-tool-node-light.png)
+
+## 74-agent-team-run-light
+
+![74-agent-team-run-light](./74-agent-team-run-light.png)
+
+## 75-agent-node-light
+
+![75-agent-node-light](./75-agent-node-light.png)
+
+## 76-agent-team-canvas-dark
+
+![76-agent-team-canvas-dark](./76-agent-team-canvas-dark.png)
+
+## 77-agent-tool-node-dark
+
+![77-agent-tool-node-dark](./77-agent-tool-node-dark.png)
+
+## 78-agent-team-run-dark
+
+![78-agent-team-run-dark](./78-agent-team-run-dark.png)
+
+## 79-agent-node-dark
+
+![79-agent-node-dark](./79-agent-node-dark.png)
+
+## 80-model-selector-canvas-light
+
+![80-model-selector-canvas-light](./80-model-selector-canvas-light.png)
+
+## 81-model-selector-node-light
+
+![81-model-selector-node-light](./81-model-selector-node-light.png)
+
+## 82-model-selector-run-light
+
+![82-model-selector-run-light](./82-model-selector-run-light.png)
+
+## 83-model-selector-canvas-dark
+
+![83-model-selector-canvas-dark](./83-model-selector-canvas-dark.png)
+
+## 84-model-selector-node-dark
+
+![84-model-selector-node-dark](./84-model-selector-node-dark.png)
+
+## 85-model-selector-run-dark
+
+![85-model-selector-run-dark](./85-model-selector-run-dark.png)
 
 ## example-nextjs-01-automations
 
