@@ -103,7 +103,7 @@
 	{/if}
 	{#if showActions && !moving}
 		<EdgeLabel x={geometry[1]} y={geometry[2]} class="nodrag nopan" onmouseenter={enter} onmouseleave={leave}>
-			<div class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
+			<div data-edge-actions={id} class="flex items-center gap-1 rounded-md border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
 				<button
 					type="button"
 					class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1"

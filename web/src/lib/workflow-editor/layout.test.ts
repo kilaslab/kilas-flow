@@ -272,4 +272,15 @@ describe('tidy with attachments, annotations and real sizes', () => {
 		// least their width, which the 72px default could never guarantee.
 		expect(Math.abs(positions.a.y - positions.b.y)).toBeGreaterThanOrEqual(56);
 	});
+
+	it('saves a tall tile by the middle of its place, so that the steps in line with it are in line', () => {
+		const node = (id: string) => ({ id, name: id, type: 'x', typeVersion: 1, position: { x: 0, y: 0 } });
+		const wire = (source: string, port: string, target: string) => ({ id: `${source}${target}`, kind: 'main', source: { nodeId: source, port }, target: { nodeId: target, port: 'main' } });
+		const document = { schemaVersion: 1, name: 'w', nodes: ['start', 'switch', 'only'].map(node), connections: [wire('start', 'main', 'switch'), wire('switch', '0', 'only')], settings: {} } as unknown as Parameters<typeof tidyDocument>[0];
+		const small = { width: 68, height: 68 };
+		const tidied = tidyDocument(document, { sizes: { start: small, switch: { width: 68, height: 168 }, only: small }, above: { switch: 50 } });
+		const y = Object.fromEntries(tidied.nodes!.map((entry) => [entry.id, entry.position.y]));
+		expect(y.switch).toBe(y.start);
+		expect(y.only).toBe(y.start);
+	});
 });
