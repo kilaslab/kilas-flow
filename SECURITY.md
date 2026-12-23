@@ -77,9 +77,11 @@ vulnerability in KilasFlow:
 
 ## Out of scope
 
-- **Running with authentication off.** That is the documented default, the
-  server says so in its log at every start, and with it off anyone who can reach
-  the port owns the installation. Turning it on is four environment variables.
+- **Running without a sign-in.** A server that did so before 0.2.0 keeps doing it
+  until its owner account is created, and `auth.enabled: false` asks for it. The
+  server says so in its log at every start, and anyone who can reach the port then
+  owns the installation. Taking over a server that has an owner, or becoming the
+  owner of one without the setup code from another computer, is in scope.
 - **Anything that requires disabling a documented guard.** If a report needs
   `outbound.allow_private_networks: true`, or `outbound.allowed_private_endpoints`
   pointed at a target, the operator has already granted what the report claims.

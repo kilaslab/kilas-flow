@@ -17,14 +17,14 @@ When the two disagree, compare versions: every page here states the server versi
 
 ## Operations
 
-118 operations, all under `/api/v1`, in 18 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+120 operations, all under `/api/v1`, in 18 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
 
 | Group | Operations | Contents |
 | --- | --- | --- |
 | [Workflows](/reference/api/workflows/) | 20 | Create, read, update, run, activate, and version workflows. |
 | [Executions](/reference/api/executions/) | 10 | List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced. |
 | [Credentials](/reference/api/credentials/) | 9 | Credential types and stored credentials. Reads never return values. |
-| [Authentication and keys](/reference/api/auth/) | 7 | Sessions, API keys, and stream tickets. |
+| [Authentication and keys](/reference/api/auth/) | 9 | The first account, sessions, API keys, and stream tickets. |
 | [Schedules](/reference/api/schedules/) | 6 | Cron-style triggers owned by a workflow. |
 | [Overview](/reference/api/overview/) | 1 | One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions. |
 | [Usage](/reference/api/usage/) | 1 | Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas. |
@@ -40,7 +40,7 @@ When the two disagree, compare versions: every page here states the server versi
 | [Embed](/reference/api/embed/) | 1 | Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin. |
 | [System](/reference/api/system/) | 2 | Health and readiness. |
 
-Two behaviours are worth knowing before reading any operation page, because they are easy to misread from a signature alone. Running a workflow answers `202` and does not return results — it enqueues an execution, and you follow it on the event stream at `GET /api/v1/executions/{id}/events`. This reference was generated from an instance with authentication disabled — `auth.enabled` defaults to `false` — so no operation below requires a credential **on that instance**. With `auth.enabled` set, every operation needs either a Bearer API key (`Authorization: Bearer <key>`) or a session cookie, except health, readiness, login and logout; the document the server serves then declares both schemes. See [Security posture](/operate/security/) for how to decide.
+Two behaviours are worth knowing before reading any operation page, because they are easy to misread from a signature alone. Running a workflow answers `202` and does not return results — it enqueues an execution, and you follow it on the event stream at `GET /api/v1/executions/{id}/events`. Every operation needs either an API key (`Authorization: Bearer <key>`) or the session cookie of somebody signed in, except `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/health`, `GET /api/v1/ready`, `GET /api/v1/setup` and `POST /api/v1/setup/owner`. On a server that runs without a sign-in, because it did so before it was upgraded or because `auth.enabled` is `false`, no operation needs one, and the document it serves says so. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).
 
 ## Beyond the operation pages
 

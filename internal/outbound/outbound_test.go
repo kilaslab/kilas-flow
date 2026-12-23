@@ -509,3 +509,26 @@ func TestBackoffIsExponentialCappedAndJittered(t *testing.T) {
 func quietLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
+
+// A delivery that panics is a failed attempt: counted, tried again later, and
+// dead in the end, rather than the end of the server.
+func TestAPanicInADeliveryIsAFailedAttempt(t *testing.T) {
+	db, now := openDB(t), startClock()
+	enqueue(t, db, "tenant-panic", "https://example.test/hooks", 1)
+	dispatcher, err := outbound.New(outbound.Options{
+		Store: repository.NewOutboxStore(db.DB), Secret: func(string) (string, error) { panic("a bug") },
+		WorkerID: "dispatcher-1", MaxAttempts: 2, BaseDelay: time.Minute, MaxDelay: time.Minute, Clock: now.Now, Logger: quietLogger(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if done, err := dispatcher.DispatchOne(context.Background()); err != nil || !done {
+			t.Fatalf("attempt %d: DispatchOne() = (%v, %v)", attempt, done, err)
+		}
+		now.Advance(time.Hour)
+	}
+	if row := logOf(t, db, "tenant-panic")[0]; row.Status != repository.OutboundDead || row.Attempts != 2 || !strings.Contains(row.LastError, "bug in KilasFlow") {
+		t.Errorf("log = %#v, want a dead letter after two attempts", row)
+	}
+}

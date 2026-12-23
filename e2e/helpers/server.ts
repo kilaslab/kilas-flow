@@ -20,6 +20,13 @@ export interface E2EServerOptions {
 	// operator surface (tenants and their settings). Everything else then
 	// needs a credential too: mint a tenant key with the operator key.
 	operatorKey?: string;
+	// 'auto' leaves sign-in to the server, as a new installation does: it
+	// answers nobody until it has an owner. Without it, and without an
+	// operatorKey, the instance asks nobody to sign in.
+	signIn?: 'auto';
+	// Starts on the data directory of an earlier instance, as an upgrade or a
+	// restart does.
+	dataDir?: string;
 	// Switches the Coding Agent node on, on this machine, with this program in
 	// Claude Code's place. Linux only: the kernel confines what it runs.
 	codingAgent?: string;
@@ -52,8 +59,8 @@ export interface E2EServer {
 // temp directory, the same composition cmd/kilasflow/main.go builds in
 // production: registry, executors, routing, scheduler, lifecycle checks.
 //
-// Authentication stays off (the default), so the API is tenant-scoped to the
-// bootstrapped default tenant with no login step. Embedding stays on through
+// Sign-in is switched off unless a test asks for it, so the API is
+// tenant-scoped to the default tenant with no login step. Embedding stays on through
 // a random per-instance signing key, so embed sessions can be minted over the
 // API. Outbound HTTP stays guarded: the loopback stub is admitted through
 // outbound.allowed_hosts plus outbound.allowed_private_endpoints, and
@@ -80,7 +87,7 @@ class PortTakenError extends Error {}
 async function bootOnce(options: E2EServerOptions, port: number): Promise<E2EServer> {
 	const repoDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 	const binary = join(repoDir, 'bin', 'kilasflow');
-	const dataDir = await mkdtemp(join(tmpdir(), 'kilasflow-e2e-'));
+	const dataDir = options.dataDir ?? (await mkdtemp(join(tmpdir(), 'kilasflow-e2e-')));
 	const baseURL = `http://127.0.0.1:${port}`;
 	const logPath = join(dataDir, `kilasflow-${port}.log`);
 	const sqliteRoot = join(dataDir, 'sqlite');
@@ -124,7 +131,7 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 						KILASFLOW_AUTH_SIGNING_KEY: randomBytes(32).toString('base64'),
 						KILASFLOW_AUTH_OPERATOR_KEY: options.operatorKey
 					}
-				: {})
+				: { KILASFLOW_AUTH_ENABLED: options.signIn ?? process.env.KILASFLOW_AUTH_ENABLED ?? 'false' })
 		},
 		stdio: ['ignore', 'pipe', 'pipe']
 	});

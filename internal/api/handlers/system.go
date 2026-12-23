@@ -32,10 +32,10 @@ type FleetReporter interface {
 
 // System serves liveness and readiness probes.
 type System struct {
-	version     string
-	db          Pinger
-	fleet       FleetReporter
-	authEnabled bool
+	version string
+	db      Pinger
+	fleet   FleetReporter
+	signIn  SignInGate
 }
 
 // NewSystem builds the system handler.
@@ -50,11 +50,11 @@ func (s *System) WithFleet(fleet FleetReporter) *System {
 	return s
 }
 
-// WithAuthEnabled reports from the health probe whether this instance requires
-// a credential. The probe is public in both modes, so a client learns the mode
-// before it has signed in instead of inferring it from a 401 on /auth/me.
-func (s *System) WithAuthEnabled(enabled bool) *System {
-	s.authEnabled = enabled
+// WithSignIn reports from the health probe whether this server asks for a
+// sign-in. The probe is public either way, so a client learns it before it has
+// signed in instead of inferring it from a 401 on /auth/me.
+func (s *System) WithSignIn(signIn SignInGate) *System {
+	s.signIn = signIn
 
 	return s
 }
@@ -64,7 +64,7 @@ type HealthOutput struct {
 	Body struct {
 		Status      string `json:"status" example:"ok" doc:"Always \"ok\" when the process is serving traffic"`
 		Version     string `json:"version" example:"0.1.0" doc:"KilasFlow version"`
-		AuthEnabled bool   `json:"authEnabled" example:"true" doc:"Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled"`
+		AuthEnabled bool   `json:"authEnabled" example:"true" doc:"Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created"`
 	}
 }
 
@@ -167,7 +167,7 @@ func (s *System) Health(ctx context.Context, _ *struct{}) (*HealthOutput, error)
 	out := &HealthOutput{}
 	out.Body.Status = "ok"
 	out.Body.Version = s.version
-	out.Body.AuthEnabled = s.authEnabled
+	out.Body.AuthEnabled = s.signIn != nil && s.signIn.On(ctx)
 
 	return out, nil
 }

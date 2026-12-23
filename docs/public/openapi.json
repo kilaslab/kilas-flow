@@ -1404,6 +1404,48 @@
         ],
         "type": "object"
       },
+      "CreateOwnerInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/CreateOwnerInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The one-time code from the server's log, where GET /setup says it is required",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "email": {
+            "description": "The address to sign in with. On a server that has accounts already it may be one of theirs, with its password",
+            "maxLength": 255,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owner's name, as the dashboard shows it",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "password": {
+            "description": "At least 8 characters. Hashed with PBKDF2 before it reaches the database",
+            "maxLength": 1024,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
       "CreateStreamTicketInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4175,7 +4217,7 @@
             "type": "string"
           },
           "authEnabled": {
-            "description": "Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled",
+            "description": "Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created",
             "examples": [
               true
             ],
@@ -6502,6 +6544,43 @@
         ],
         "type": "object"
       },
+      "SetupOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SetupOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "codeRequired": {
+            "description": "Whether creating the owner takes the one-time code from the server's log. Not in the first hour of a new server that only this computer can reach",
+            "type": "boolean"
+          },
+          "container": {
+            "description": "Whether the server knows that it runs in a container whose port is published, so its log is the container's",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up",
+            "enum": [
+              "new",
+              "open",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "codeRequired",
+          "container"
+        ],
+        "type": "object"
+      },
       "StreamTicketResource": {
         "additionalProperties": false,
         "properties": {
@@ -8249,7 +8328,7 @@
         "type": "http"
       },
       "session": {
-        "description": "Browser session cookie issued by POST /api/v1/auth/login. Anything that can hold a cookie can use it.",
+        "description": "Browser session cookie issued by POST /api/v1/auth/login. Anything that can hold a cookie can use it. A sign-in over plain HTTP gets it as kilasflow_session.",
         "in": "cookie",
         "name": "__Host-kilasflow_session",
         "type": "apiKey"
@@ -13394,6 +13473,96 @@
         ]
       }
     },
+    "/api/v1/setup": {
+      "get": {
+        "description": "Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.",
+        "operationId": "get-setup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Say whether this server still needs an owner",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/setup/owner": {
+      "post": {
+        "description": "Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.",
+        "operationId": "create-owner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOwnerInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrincipalResource"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [],
+        "summary": "Create the owner account",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/stream-tickets": {
       "post": {
         "description": "EventSource cannot send an Authorization header, so a caller exchanges its credential for a single-use ticket and spends it on the events endpoint. Tickets live for seconds and name one execution.",
@@ -15766,5 +15935,13 @@
         ]
       }
     }
-  }
+  },
+  "security": [
+    {
+      "apiKey": []
+    },
+    {
+      "session": []
+    }
+  ]
 }

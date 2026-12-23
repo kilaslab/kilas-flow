@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -134,5 +136,36 @@ func TestTickKeepsTheOldCursorWhenQueueFails(t *testing.T) {
 	}
 	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1:old" {
 		t.Fatalf("complete = %v, want the old cursor retained", cursors.complete)
+	}
+}
+
+type panickingHandler struct{}
+
+func (panickingHandler) Poll(context.Context, poller.Claim) ([]workflow.Item, string, error) {
+	panic("a bug")
+}
+
+// A trigger that panics while it is polled used to end the server. It is a
+// failed poll: its cursor stays, and the other triggers get their turn.
+func TestAPanicInAPollFailsThatPollAlone(t *testing.T) {
+	t.Parallel()
+	document := workflow.Document{Nodes: []workflow.Node{{ID: "bad", Type: "test.bad"}, {ID: "good", Type: "test.good"}}}
+	due := func(id string) repository.DuePoll {
+		return repository.DuePoll{WorkflowVersionID: "ver", Cursor: repository.PollCursor{ID: id, TenantID: "t", WorkflowID: "wf", NodeID: id, NodeType: "test." + id, Cursor: "old"}}
+	}
+	cursors, queued := &memoryCursors{due: []repository.DuePoll{due("bad"), due("good")}}, 0
+	service, err := poller.New(poller.Options{
+		Cursors: cursors, Versions: memoryVersions{document: document}, WorkerID: "test", Logger: slog.New(slog.DiscardHandler),
+		Handlers: map[string]poller.Handler{"test.bad": panickingHandler{}, "test.good": onceHandler{items: []workflow.Item{{JSON: map[string]any{}}}}},
+		Queue:    func(context.Context, string, string, string, string, json.RawMessage) error { queued++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count, err := service.Tick(context.Background()); err != nil || count != 1 || queued != 1 {
+		t.Errorf("Tick() = (%d, %v), queued = %d, want the good trigger's item", count, err, queued)
+	}
+	if !slices.Equal(cursors.complete, []string{"bad:old", "good:next"}) {
+		t.Errorf("complete = %v", cursors.complete)
 	}
 }

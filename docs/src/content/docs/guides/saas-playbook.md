@@ -67,10 +67,10 @@ embed settings. These are the variables the reference host's setup uses:
 
 | Variable | What it is for |
 | --- | --- |
-| `KILASFLOW_AUTH_ENABLED=true` | Without it every request is the shared `default` tenant and none of the keys below do anything. |
-| `KILASFLOW_AUTH_SIGNING_KEY` | 32 bytes. Signs dashboard sessions. |
+| `KILASFLOW_AUTH_ENABLED=true` | Always asks for a credential. Without a sign-in every request is the shared `default` tenant and none of the keys below do anything. |
+| `KILASFLOW_AUTH_SIGNING_KEY` | 32 bytes. Signs dashboard sessions. Optional: without it the server derives a key of its own. |
 | `KILASFLOW_AUTH_OPERATOR_KEY` | The operator key, in the shape `kfa1_<hex>_<secret>`. |
-| `KILASFLOW_AUTH_BOOTSTRAP_EMAIL`, `KILASFLOW_BOOTSTRAP_PASSWORD` | The first dashboard account. Needed on the first start with authentication on. |
+| `KILASFLOW_AUTH_BOOTSTRAP_EMAIL`, `KILASFLOW_BOOTSTRAP_PASSWORD` | The account that owns the server. Without them its first visitor creates it. |
 | `KILASFLOW_ENCRYPTION_KEY` | Seals stored credentials. Without it you cannot store one. |
 | `KILASFLOW_EMBED_SIGNING_KEY` | Exactly 32 bytes. Without it embedding answers `503`. |
 | `KILASFLOW_EMBED_ALLOWED_ORIGINS` | Every origin that frames the editor, exactly. An empty list disables embedding. |
@@ -475,8 +475,8 @@ Each tenant's ingress is rate limited. An over-limit caller gets `429` with
 
 ## 12. Go-live checklist
 
-- [ ] Authentication is on, with the signing key, the operator key and a bootstrap
-  account set on the first start.
+- [ ] The server has its owner account and the operator key, and
+  `KILASFLOW_AUTH_ENABLED=true`.
 - [ ] `KILASFLOW_EMBED_SIGNING_KEY`, `KILASFLOW_EMBED_ALLOWED_ORIGINS` and
   `KILASFLOW_SERVER_PUBLIC_URL` are set. Staging and production origins are both
   listed.

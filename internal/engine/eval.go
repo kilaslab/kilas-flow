@@ -10,6 +10,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -122,8 +123,14 @@ func (service *Service) EvaluateExpression(ctx context.Context, record execution
 	// discarded.
 	answered := make(chan outcome, 1)
 	go func() {
-		value, err := expression.Evaluate(template, roots)
-		answered <- outcome{value: value, err: err}
+		var result outcome
+		if err := panics.Catch(service.log, "evaluating an expression", func() error {
+			result.value, result.err = expression.Evaluate(template, roots)
+			return nil
+		}); err != nil {
+			result.err = fmt.Errorf("the evaluation %w", err)
+		}
+		answered <- result
 	}()
 
 	select {

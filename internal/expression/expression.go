@@ -446,8 +446,11 @@ func split(template string) ([]segment, error) {
 			segments = append(segments, segment{text: rest[:start], raw: rest[:start]})
 		}
 		remainder := rest[start+2:]
-		end, found := closingBraces(remainder)
+		end, found := closingBraces(remainder[:min(len(remainder), maxExpressionBytes+len("}}"))])
 		if !found {
+			if len(remainder) > maxExpressionBytes {
+				return nil, fmt.Errorf("expression is longer than %d KiB, or is missing its closing }}", maxExpressionBytes>>10)
+			}
 			return nil, fmt.Errorf("expression is missing its closing }}")
 		}
 		segments = append(segments, segment{

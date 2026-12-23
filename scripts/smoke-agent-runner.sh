@@ -24,13 +24,23 @@ KILASFLOW_HOST_PORT=${KILASFLOW_SMOKE_PORT:-18086}
 # A subscription's token, which opens nothing.
 CLAUDE_CODE_OAUTH_TOKEN=smoke-token-that-opens-nothing
 KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT=default
-export KILASFLOW_IMAGE KILASFLOW_CODINGAGENT_RUNNER_TOKEN KILASFLOW_HOST_PORT
+KILASFLOW_HOST_ADDRESS=127.0.0.1
+export KILASFLOW_IMAGE KILASFLOW_CODINGAGENT_RUNNER_TOKEN KILASFLOW_HOST_PORT KILASFLOW_HOST_ADDRESS
 export CLAUDE_CODE_OAUTH_TOKEN KILASFLOW_CODINGAGENT_SUBSCRIPTION_TENANT
 project="kilasflow-smoke-agents-$$"
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kilasflow-smoke-agents.XXXXXX")
 
+# This script reads the catalogue without an account, on a server that nobody
+# else can reach.
+cat >"$work_dir/open.yaml" <<'YAML'
+services:
+  kilasflow:
+    environment:
+      KILASFLOW_AUTH_ENABLED: "false"
+YAML
+
 compose() {
-	docker compose -p "$project" -f compose.yaml -f compose.agent-runner.yaml "$@"
+	docker compose -p "$project" -f compose.yaml -f compose.agent-runner.yaml -f "$work_dir/open.yaml" "$@"
 }
 
 cleanup() {

@@ -344,3 +344,43 @@ func readFrameInto(reader *frameReader, target any) ([]byte, error) {
 	}
 	return line, json.Unmarshal(line, target)
 }
+
+// A host call that panics leaves the child waiting for its answer, in the
+// middle of a run. That process serves no other run, and the tenant's next one
+// gets a fresh process and the pool's place.
+func TestAPanicInAHostCallRetiresTheProcess(t *testing.T) {
+	spawns := 0
+	pool := NewPool(func(ctx context.Context, tenant, socketPath string) (*Child, error) {
+		spawns++
+		host, child := net.Pipe()
+		go func() {
+			defer child.Close()
+			reader := newFrameReader(child, 1<<20)
+			var frame executeFrame
+			for {
+				if _, err := readFrameInto(reader, &frame); err != nil {
+					return
+				}
+				if frame.Node == "calls" {
+					_ = writeFrame(child, httpRequestFrame{Type: frameHTTPRequest, ID: frame.ID, Call: "1", Method: "GET", URL: "https://api.example.test/"})
+					continue
+				}
+				_ = writeFrame(child, terminalFrame{Type: frameResult, ID: frame.ID, Items: []Item{}})
+			}
+		}()
+		return &Child{Conn: host, Kill: func() error { _ = host.Close(); _ = child.Close(); return nil }}, nil
+	}, testLimits())
+	defer pool.Close()
+
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the panic did not reach the caller")
+			}
+		}()
+		_, _ = pool.Execute(context.Background(), Request{Tenant: "tenant-a", Node: "calls", Host: &testHostHandler{respond: func(HTTPRequest) (HTTPResponse, error) { panic("a bug") }}})
+	}()
+	if _, err := pool.Execute(context.Background(), Request{Tenant: "tenant-a", Node: "plain"}); err != nil || spawns != 2 {
+		t.Errorf("the next run: %v after %d spawns, want a fresh process", err, spawns)
+	}
+}

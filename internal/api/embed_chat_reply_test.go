@@ -103,7 +103,7 @@ func TestOnlyTheEmbedUserWhoStartedAChatRunAnswersIt(t *testing.T) {
 		t.Fatalf("CreateAPIKey() error = %v", err)
 	}
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 	server := &authenticatedAPI{handler: newTestServer(t, api.Deps{
 		Config: cfg, DB: db, NodeRegistry: registry,
 		Workflows:           repository.NewWorkflowStore(db.DB).WithWebhooks(webhook.Extract(registry, nodes.WebhookPath)),
