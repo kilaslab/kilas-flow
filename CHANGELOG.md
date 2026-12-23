@@ -37,6 +37,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - The Default Data Loader computes each document's text and metadata with expressions,
   and n8n loaders that do so import and export.
+- Tab reaches every step of a workflow of any size, in the order of the flow. Home and
+  End go to the first and the last step.
+
+### Changed
+
+- Google Docs actions, Discord embeds and the Structured Output Parser's schema are forms
+  instead of JSON boxes. Saved and imported workflows keep working.
+- A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
+  ignored before.
+- Nodes with four or more inputs or outputs give each one a row of its own.
+- **Tidy up** keeps branches in the order of the outputs, and undoing it gives back the
+  view you had.
+- Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
+  workflows.
 
 ### Fixed
 
@@ -47,8 +61,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the import report, and is `blocking` where it decides what the node does. Import a
   workflow again, or compare it with the original, if you imported it with 0.2.0 or
   earlier.
-### Fixed
-
+- A form whose workflow pauses for up to two minutes shows its next page or its ending,
+  instead of "Form submitted" at once.
+- The page shown while a form's workflow is still working continues by itself, and a
+  reload of a form's ending shows the ending again.
+- Expressions inside the rows of Google Docs and Discord export to n8n correctly.
+- On a narrow screen, Escape in an open list closes the list, not the whole node panel.
+- A step's toolbar stays whole on a phone.
 - **Dates in expressions are written and read as Luxon does it**, which is what
   the patterns in imported workflows expect. Some gave a wrong value without an
   error. These answer differently now, here for a workflow in Asia/Jakarta:
