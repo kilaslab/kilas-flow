@@ -2,7 +2,9 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -89,6 +91,56 @@ func TestTheCodeRootsMatchWhatAnExpressionSees(t *testing.T) {
 	// Lineage, not position, decided the pairing.
 	if got := result.Items[0].JSON["paired"]; got != "c" {
 		t.Errorf("item 0 paired with %v, want c, the item it descends from", got)
+	}
+}
+
+// $execution and $workflow are the same objects in code as in an expression, in
+// every place code runs: a field one of them gains has to reach the other. The
+// Test flag is why it matters: a script that guards a real call on
+// $execution.test makes the call when the flag is missing.
+func TestExecutionAndWorkflowAreTheSameObjectsInCode(t *testing.T) {
+	runner := jsrun.NewRunner(jsrun.Options{})
+	for _, test := range []bool{true, false} {
+		request, input := rootsRequest()
+		request.Execution.Test = test
+		request.Execution.ApprovalURL = "https://kf.example/approval"
+		context := request.ExpressionContext(input["main"][0], input, 0)
+		want := map[string]any{}
+		for _, root := range []string{"$execution", "$workflow"} {
+			value, err := expression.Evaluate("{{ "+root+" }}", context)
+			if err != nil {
+				t.Fatalf("expression %s: %v", root, err)
+			}
+			want[root] = value
+		}
+		if want["$execution"].(map[string]any)["test"] != test {
+			t.Fatalf("$execution = %v in an expression, want test %v", want["$execution"], test)
+		}
+
+		const both = "{ $execution, $workflow }"
+		result, err := runner.Run(t.Context(), jsrun.Task{
+			Source: "return { json: " + both + " }", Items: input["main"], Roots: jsRootsOf(workflow.IRNode{Name: "Code"}, input, request),
+		})
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		if got := result.Items[0].JSON; !reflect.DeepEqual(got, want) {
+			t.Errorf("Code node, test %v:\n got %v\nwant %v", test, got, want)
+		}
+
+		tool := &codeTool{name: "code", node: workflow.IRNode{Name: "Code Tool"}, request: request,
+			source: "return JSON.stringify(" + both + ")", javaScript: &JSCodeExecutor{runner: runner}}
+		answer, err := tool.Invoke(t.Context(), json.RawMessage(`{"query":"x"}`))
+		if err != nil {
+			t.Fatalf("Invoke() error = %v", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(answer), &got); err != nil {
+			t.Fatalf("the tool answered %q: %v", answer, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Code Tool, test %v:\n got %v\nwant %v", test, got, want)
+		}
 	}
 }
 

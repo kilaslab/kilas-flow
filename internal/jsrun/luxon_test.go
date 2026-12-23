@@ -2,6 +2,7 @@ package jsrun_test
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,6 +71,59 @@ func TestNowAndTodayAreLuxonInTheWorkflowZone(t *testing.T) {
 	millis := int64(got["millis"].(float64))
 	if millis < before.UnixMilli() || millis > after.UnixMilli() {
 		t.Errorf("$now = %d ms, want the time of the run (between %d and %d)", millis, before.UnixMilli(), after.UnixMilli())
+	}
+}
+
+// What the operators give for dates is JavaScript's own: valueOf in a
+// comparison and in arithmetic, identity between two dates. The expression
+// language is held to the same answers by TestDatesCompareByTheirInstant and
+// TestDatesAreEqualAtTheSameInstant in internal/expression, except that two
+// dates there are equal at the same instant and a date beside text is its ISO
+// text, and that `$now` is one date for a whole evaluation where the Code
+// node's is read fresh each time.
+func TestDatesCompareInTheCodeNodeAsInAnExpression(t *testing.T) {
+	comparisons := map[string]any{
+		"now > today":                              true,
+		"now >= today":                             true,
+		"now < today":                              false,
+		"now <= today":                             false,
+		"now >= now":                               true,
+		"$now > $today":                            true,
+		"$now.plus({days: 1}) > $now":              true,
+		"now > 0":                                  true,
+		"now > '1000'":                             true,
+		"now > '2020-01-01T00:00:00Z'":             false,
+		"now < '2020-01-01T00:00:00Z'":             false,
+		"now > undefined":                          false,
+		"now > null":                               true,
+		"now - today":                              float64(21*3600*1000 + 30*60*1000 + 250),
+		"now + 1000 - now":                         float64(1000),
+		"-now < 0":                                 true,
+		"Math.max(today, now) - now.toMillis()":    float64(0),
+		"now === now":                              true,
+		"today == now.startOf('day')":              false,
+		"now == now.toMillis()":                    true,
+		"now === now.toMillis()":                   false,
+		"now == String(now.toMillis())":            true,
+		"today == today.toISO()":                   false,
+		"[today].includes(now.startOf('day'))":     false,
+		"new Date(2026, 1, 2) > new Date(2026, 1)": true,
+		"now > new Date(0)":                        true,
+		"DateTime.fromISO('no date') > now":        false,
+		"DateTime.fromISO('no date') < now":        false,
+		"DateTime.fromISO('no date') >= DateTime.fromISO('no date')":           false,
+		"Duration.fromObject({hours: 2}) > Duration.fromObject({minutes: 90})": true,
+		"Duration.fromObject({hours: 2}) - Duration.fromObject({minutes: 90})": float64(30 * 60 * 1000),
+	}
+	lines := []string{"const now = DateTime.fromISO('2026-09-05T21:30:00.250'), today = now.startOf('day')", "return [{ json: {"}
+	for comparison := range comparisons {
+		lines = append(lines, "  "+strconv.Quote(comparison)+": "+comparison+",")
+	}
+	got := runInZone(t, "Asia/Jakarta", strings.Join(append(lines, "} }]"), "\n"))
+	for comparison, want := range comparisons {
+		if got[comparison] != want {
+			t.Errorf("%s = %#v, want %#v", comparison, got[comparison], want)
+		}
 	}
 }
 

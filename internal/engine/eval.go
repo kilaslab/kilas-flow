@@ -248,12 +248,16 @@ func (service *Service) traceExpressionContext(record execution.Record, document
 		nodes[name] = entry.JSON
 	}
 
+	named := service.evaluationWorkflowContext(document)
 	roots := expression.Context{
 		Nodes:     nodes,
 		NodeItems: items,
-		Workflow:  service.evaluationWorkflowContext(document),
+		Workflow:  named,
 		Env:       service.environment,
 		Execution: expression.ExecutionContext{ID: record.ID, Mode: string(record.Trigger), Test: record.Test},
+		// The clock reads its zone from here, not from `$workflow`, as in
+		// Request.ExpressionContext.
+		Timezone: named.Timezone,
 	}
 	if target.NodeID == "" {
 		return roots, nil

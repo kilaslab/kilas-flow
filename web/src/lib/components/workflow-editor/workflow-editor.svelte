@@ -1464,6 +1464,12 @@
 		replaceDraft(documentFromFlow(draft, nodes, edges));
 	}
 
+	/** Svelte Flow moves the selected nodes with the arrow keys and tells nobody: a move ends as its key comes up. */
+	function onCanvasKeyup(event: KeyboardEvent) {
+		if (!event.key.startsWith('Arrow') || !(event.target instanceof Element) || !canvasRegion?.contains(event.target) || !event.target.matches('.svelte-flow__node.selected')) return;
+		syncCanvas();
+	}
+
 	/** Where a drag out of a handle started, for the drop-on-empty-canvas path. */
 	let connectSource: { nodeID: string; port: string; type: 'source' | 'target' } | null = null;
 	/** The wire one end of which is being dragged, while it is. */
@@ -2916,7 +2922,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleShortcut} />
+<svelte:window onkeyup={onCanvasKeyup} onkeydown={handleShortcut} />
 
 <!-- What the selected node recorded in the last run from this editor: the
      execution page's own data view, under the node's parameters. -->

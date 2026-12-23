@@ -1175,7 +1175,7 @@ Parameters:
 | `mailbox` | string | no | `INBOX` |  |
 | `postProcessAction` | options | no | `read` | What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll. Options: `read`, `nothing`. |
 | `format` | options | no | `simple` | Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded. Options: `simple`, `raw`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.emailSend
 
@@ -1881,7 +1881,7 @@ Parameters:
 | `options` | collection | no | — |  |
 | `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
 | `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleAnalytics
 
@@ -2124,7 +2124,7 @@ Parameters:
 | `triggerOn` | options | yes | `eventCreated` |  Options: `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted`, `eventUpdated`. |
 | `options` | collection | no | — |  |
 | `options.matchTerm` | string | no | — | Only events whose text contains this. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleDocs
 
@@ -2259,7 +2259,7 @@ Parameters:
 | `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
 | `options` | collection | no | — |  |
 | `options.fileType` | string | no | `all` | Only files of this MIME type, such as application/pdf, or all. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleGemini
 
@@ -2428,7 +2428,7 @@ Parameters:
 | `options.dataLocationOnSheet` | fixedCollection | no | — |  |
 | `options.valueRender` | options | no | `UNFORMATTED_VALUE` |  Options: `UNFORMATTED_VALUE`, `FORMATTED_VALUE`, `FORMULA`. |
 | `options.dateTimeRenderOption` | options | no | `FORMATTED_STRING` |  Options: `FORMATTED_STRING`, `SERIAL_NUMBER`. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleTasks
 
@@ -4077,7 +4077,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `feedUrl` | string | yes | — | The feed to watch, such as https://example.com/feed.xml. |
-| `pollTimes` | collection | no | — |  |
+| `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.schedule
 

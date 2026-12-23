@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -251,9 +251,25 @@ func (service *Service) runFast(ctx context.Context, run *FastRun, record execut
 	defer service.unwritten.handedOver(run)
 	service.fast.running.Add(1)
 	defer service.fast.running.Add(-1)
+	defer service.rescue(run, record, func(record execution.Record) {
+		service.fast.recorder.add(ctx, repository.FinishedRun{Record: record, Keep: true}, false)
+	})
 
 	left := &leftBehind{}
-	result, runErr := service.executeFast(ctx, run, record, version, left)
+	result, runErr, returned := Result{}, errRunPanicked, false
+	// Deferred, because a node can end its goroutine, which no recover stops.
+	defer func() {
+		if !returned {
+			service.logEnded(record)
+		}
+		service.settleFast(ctx, run, record, version, result, runErr, left)
+	}()
+	result, runErr = service.executeFast(ctx, run, record, version, left)
+	returned = true
+}
+
+// settleFast tells the caller how the run ended and hands its record over.
+func (service *Service) settleFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, result Result, runErr error, left *leftBehind) {
 	outcome := service.outcomeOf(record, version, result, runErr, !run.hasAnswered())
 	record, finished := outcome.record, outcome.finished
 	if finished.Keep {
@@ -313,7 +329,9 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 		record.Status, outcome.code = failureOf(result, runErr)
 		record.Error = structuredError(outcome.code, runErr)
 		outcome.reports = record.Status == execution.StatusFailed && errorWorkflowID(version.document) != ""
-	} else if output, err := encoder.Outputs(result.Output); err != nil {
+	} else if output, err := encoded(service, record, "encoding a run's output", func() (execution.Redacted, error) {
+		return encoder.Outputs(result.Output)
+	}); err != nil {
 		unstorable(fmt.Errorf("marshal execution output: %w", err))
 	} else {
 		record.Status = execution.StatusSucceeded
@@ -324,7 +342,9 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 	if finished.Keep || outcome.reports || rows {
 		record.NodeRuns = make([]execution.NodeRun, 0, len(result.NodeRuns))
 		for index := range result.NodeRuns {
-			built, err := service.traceRows(record, version.nodeTypes, index, result.NodeRuns[index:index+1], encoder)
+			built, err := encoded(service, record, "encoding a node's items", func() ([]traceRow, error) {
+				return service.traceRows(record, version.nodeTypes, index, result.NodeRuns[index:index+1], encoder)
+			})
 			if err != nil {
 				// The other nodes are stored without it, as a run saved step by
 				// step has them by then.
@@ -347,14 +367,56 @@ func (service *Service) outcomeOf(record execution.Record, version fastVersion, 
 	return outcome
 }
 
+// encoded is what a node put out as JSON. A value writes itself, by a method
+// of its type, and what a custom node has there may panic: that is an output
+// that cannot be stored, like any other.
+func encoded[Value any](service *Service, record execution.Record, doing string, encode func() (Value, error)) (value Value, err error) {
+	defer func() {
+		if panicked := recover(); panicked != nil {
+			panics.Log(service.log, doing, panicked, "execution", record.ID, "workflow", record.WorkflowID)
+			err = errRunPanicked
+		}
+	}()
+	return encode()
+}
+
 // recoverRun turns a panic into the failure of the run it happened in, which
 // no lease would have another worker find.
 func (service *Service) recoverRun(record execution.Record, err *error) {
-	if panicked := recover(); panicked != nil {
-		service.log.Error("a run panicked", "execution", record.ID, "workflow", record.WorkflowID,
-			"panic", panicked, "stack", string(debug.Stack()))
-		*err = errors.New("the run stopped on an internal error")
+	if value := recover(); value != nil {
+		panics.Log(service.log, "a run", value, "execution", record.ID, "workflow", record.WorkflowID)
+		*err = errRunPanicked
 	}
+}
+
+func (service *Service) logEnded(record execution.Record) {
+	service.log.Error("a node ended the goroutine of its run", "execution", record.ID, "workflow", record.WorkflowID)
+}
+
+// rescue is the last resort of a run's goroutine, deferred by it. A panic on
+// the way to the outcome would end the process; it fails the run instead. If
+// nobody was told how the run ended, its caller is, and write is given the
+// record to keep.
+func (service *Service) rescue(run *FastRun, record execution.Record, write func(execution.Record)) {
+	value := recover()
+	if value == nil {
+		return
+	}
+	panics.Log(service.log, "settling a run", value, "execution", record.ID, "workflow", record.WorkflowID)
+	select {
+	case <-run.done:
+		return
+	default:
+	}
+	finishedAt := time.Now().UTC()
+	record.Status, record.Output, record.FinishedAt = execution.StatusFailed, json.RawMessage("null"), &finishedAt
+	record.Error = structuredError("execution.persist_failed", errRunPanicked)
+	run.record = record
+	close(run.done)
+	_ = panics.Catch(service.log, "writing a run", func() error {
+		write(record)
+		return nil
+	}, "execution", record.ID)
 }
 
 // executeFast runs the graph. A panic fails the run it happened in: there is

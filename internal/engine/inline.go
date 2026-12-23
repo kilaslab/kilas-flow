@@ -17,6 +17,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/freshcache"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -326,10 +327,45 @@ func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion
 	run.trace = service.newTraceWriter(runCtx, repository.TenantScope{ID: run.record.TenantID}, run.record, version.document, version.nodeTypes, 0)
 	run.trace.held = true
 	shown := make(chan bool, 1)
-	timer := time.AfterFunc(inlineQuiet, func() { shown <- run.show(runCtx) })
+	timer := time.AfterFunc(inlineQuiet, func() {
+		visible := false
+		defer func() { shown <- visible }()
+		_ = panics.Catch(service.log, "showing a run", func() error {
+			visible = run.show(runCtx)
+			return nil
+		}, "execution", run.ID)
+	})
+	defer service.rescue(run.FastRun, run.record, func(record execution.Record) {
+		run.count()
+		if !run.stored {
+			service.inline.recorder.addThen(ctx, repository.FinishedRun{Record: record, Keep: true}, false, nil)
+			return
+		}
+		defer run.letGo()
+		run.fail(ctx, version)
+	})
 
-	result, runErr := run.execute(runCtx, version, resume)
-	visible := !timer.Stop() && <-shown
+	result, runErr, returned := Result{}, errRunPanicked, false
+	// Deferred, because a node can end its goroutine, which no recover stops.
+	defer func() {
+		if !returned {
+			service.logEnded(run.record)
+		}
+		visible := !timer.Stop() && <-shown
+		run.end(ctx, runCtx, version, result, runErr, resume, visible, freePlace)
+	}()
+	result, runErr = run.execute(runCtx, version, resume)
+	returned = true
+}
+
+// fail settles the run's row when its outcome cannot be written there. Left
+// running it would be executed again.
+func (run *inlineRun) fail(ctx context.Context, version fastVersion) {
+	_, _ = run.service.failPersist(context.WithoutCancel(ctx), repository.TenantScope{ID: run.record.TenantID}, run.record, &version.document, errRunPanicked)
+}
+
+// end settles the run in the way that suits who has seen it.
+func (run *inlineRun) end(ctx, runCtx context.Context, version fastVersion, result Result, runErr error, resume resumeURLs, visible bool, freePlace func()) {
 	if refused := run.refusal(); refused != nil {
 		result, runErr = Result{}, refused
 	}
@@ -489,7 +525,13 @@ func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, resu
 	defer close(run.done)
 	var suspended *SuspendError
 	run.parked = errors.As(runErr, &suspended)
-	if _, err := service.settleRun(ctx, run.record, version.document, version.nodeTypes, 0, result, runErr, resume, run.trace); err != nil {
+	err := panics.Catch(service.log, "settling a run", func() error {
+		_, err := service.settleRun(ctx, run.record, version.document, version.nodeTypes, 0, result, runErr, resume, run.trace)
+		return err
+	}, "execution", run.ID, "workflow", run.record.WorkflowID)
+	if errors.Is(err, panics.ErrStopped) {
+		run.fail(ctx, version)
+	} else if err != nil {
 		service.log.Error("an inline run could not be settled", "execution", run.ID, "error", err)
 	}
 }

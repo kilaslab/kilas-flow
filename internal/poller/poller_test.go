@@ -29,8 +29,13 @@ func (store *memoryCursors) ClaimDue(context.Context, time.Time, string, time.Du
 	return []repository.DuePoll{next}, nil
 }
 
-func (store *memoryCursors) Complete(_ context.Context, id, cursor string, _ time.Time, _ string) error {
-	store.complete = append(store.complete, id+":"+cursor)
+func (store *memoryCursors) Complete(_ context.Context, due repository.DuePoll, cursor string, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+":"+cursor)
+	return nil
+}
+
+func (store *memoryCursors) Postpone(_ context.Context, due repository.DuePoll, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+" postponed")
 	return nil
 }
 
@@ -134,7 +139,7 @@ func TestTickKeepsTheOldCursorWhenQueueFails(t *testing.T) {
 	if count != 0 {
 		t.Fatalf("queued %d, want 0", count)
 	}
-	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1:old" {
+	if len(cursors.complete) != 1 || cursors.complete[0] != "poll-1 postponed" {
 		t.Fatalf("complete = %v, want the old cursor retained", cursors.complete)
 	}
 }
@@ -165,7 +170,7 @@ func TestAPanicInAPollFailsThatPollAlone(t *testing.T) {
 	if count, err := service.Tick(context.Background()); err != nil || count != 1 || queued != 1 {
 		t.Errorf("Tick() = (%d, %v), queued = %d, want the good trigger's item", count, err, queued)
 	}
-	if !slices.Equal(cursors.complete, []string{"bad:old", "good:next"}) {
+	if !slices.Equal(cursors.complete, []string{"bad postponed", "good:next"}) {
 		t.Errorf("complete = %v", cursors.complete)
 	}
 }

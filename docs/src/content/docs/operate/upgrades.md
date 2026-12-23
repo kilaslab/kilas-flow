@@ -157,6 +157,10 @@ refuse the notifications' signatures. The first of them is optional; with one of
 the other two missing, that feature is off. Keep them where you keep secrets, not
 beside the dump: the two together are every credential in the clear.
 
+A backup also brings back whether the server asks for a sign-in. One made before the
+[owner account](/operate/security/#who-can-use-the-server) existed has no owner: create it
+again right after the restore.
+
 ## Upgrading
 
 1. Back up first, per the driver above. There is no release-to-release
@@ -331,16 +335,22 @@ it, has to reach KilasFlow.
 It goes on asking, with the same accounts, passwords, sessions and keys, also if
 `auth.enabled: true` gets lost in the upgrade. 0.2.0 takes a database of 0.1.0
 that has an account, or an API key that has signed a request in, for a server
-with a sign-in, and the log says so at every start:
+with a sign-in. Without the setting, the log says one of these at every start:
 
 ```text
-this server asks for a sign-in, because it has accounts or keys in use
+this server asks for a sign-in, because it has accounts
+this server asks for a sign-in and has no accounts
 ```
 
 That includes a server where sign-in was tried once and switched off again by
-removing the setting. To keep one of those open, set
-`KILASFLOW_AUTH_ENABLED=false`, which always wins. If nobody remembers the
-password, `kilasflow -reset-password you@example.com` sets a new one.
+removing the setting, and one whose used keys have been revoked since. To keep one of
+those open, set `KILASFLOW_AUTH_ENABLED=false`, which always wins. If nobody remembers the
+password, `kilasflow -reset-password you@example.com` sets a new one, and on a server
+that has keys but no accounts `kilasflow -create-owner you@example.com` makes the
+first.
+
+One kind of server has neither: a setup with only an operator key that has never
+called the API. Keep `KILASFLOW_AUTH_ENABLED=true` for its first start of 0.2.0.
 
 ### Runs during the upgrade
 

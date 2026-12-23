@@ -43,8 +43,13 @@
 	"versions_identical": "Identik dengan yang ada di kanvas.",
 	"versions_differences": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan",
 				"countPlural=other": "{count} perbedaan"
@@ -53,8 +58,13 @@
 	],
 	"versions_differences_cosmetic": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node.",
 				"countPlural=other": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node."
@@ -88,5 +98,6 @@
 	"versions_unexpected_version_response": "Respons versi otomasi tidak terduga",
 	"versions_unexpected_restore_response": "Respons pemulihan otomasi tidak terduga",
 	"versions_unexpected_publish_response": "Respons penerbitan otomasi tidak terduga",
+	"versions_publish_trigger_failed": "Trigger di revisi ini tidak dapat mendaftar ke layanannya, jadi revisi ini tidak diterbitkan: {error}",
 	"versions_restored_toast": "Revisi dikembalikan ke kanvas"
 }

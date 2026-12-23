@@ -178,6 +178,7 @@ func TestFromThisComputer(t *testing.T) {
 			}
 			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, net.Addr(address)))
 		}
+		r.Header.Set("Connection", "keep-alive")
 		for name, value := range headers {
 			r.Header.Set(name, value)
 		}
@@ -224,9 +225,30 @@ func TestFromThisComputer(t *testing.T) {
 			t.Errorf("a request with %s counts as this computer's", header)
 		}
 	}
-	// nginx speaks HTTP/1.0 to what it proxies unless told otherwise, and
-	// replaces the Host with the address it calls.
-	old := request("127.0.0.1:5000", "127.0.0.1:8080", "127.0.0.1:8080", nil)
+	// What real proxies on the same computer send when their settings add no
+	// forwarding header and a stranger asks for localhost, keep-alive and all.
+	for proxy, passedOn := range map[string]struct {
+		minor      int
+		connection []string
+	}{
+		"nginx before 1.29.7":                  {0, []string{"close"}},
+		"nginx since, or with HTTP/1.1":        {1, nil},
+		"nginx with the usual WebSocket lines": {1, []string{"upgrade"}},
+		"HAProxy":                              {1, nil},
+		"Caddy with its headers taken out":     {1, nil},
+		"Apache with ProxyAddHeaders Off":      {1, []string{"Keep-Alive"}},
+		"one that adds its own to a browser's": {1, []string{"keep-alive", "close"}},
+	} {
+		r := request("127.0.0.1:5000", "127.0.0.1:8080", "localhost:8080", nil)
+		r.ProtoMinor = passedOn.minor
+		if r.Header["Connection"] = passedOn.connection; passedOn.connection == nil {
+			r.Header.Del("Connection")
+		}
+		if signin.FromThisComputer(r, config.Server{}) {
+			t.Errorf("a request through %s counts as this computer's", proxy)
+		}
+	}
+	old := request("127.0.0.1:5000", "127.0.0.1:8080", "localhost:8080", nil)
 	old.Proto, old.ProtoMinor = "HTTP/1.0", 0
 	if signin.FromThisComputer(old, config.Server{}) {
 		t.Error("an HTTP/1.0 request counts as this computer's")

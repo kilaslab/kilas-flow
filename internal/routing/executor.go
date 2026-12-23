@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -700,6 +701,8 @@ func stringOf(value any) string {
 		return strconv.Itoa(typed)
 	case json.Number:
 		return typed.String()
+	case time.Time:
+		return expression.DateText(typed)
 	default:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
