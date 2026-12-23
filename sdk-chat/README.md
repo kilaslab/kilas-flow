@@ -67,7 +67,7 @@ it (CORS), including the `Authorization` header if you send one.
 | `storage` | `'local'` | Where the session id persists with `loadPreviousSession`: `local`, `session` or `memory`. Falls back to memory if the browser refuses storage. Unused otherwise. |
 | `showPoweredBy` | `false` | A small "Powered by KilasFlow" footer link. |
 | `showErrorDetails` | `false` | Show the server's explanation of a 4xx answer and a streamed error's text under the error message. Off, the visitor sees only the plain message; a 5xx explanation is never shown. `onEvent` gets the text either way. |
-| `i18n` | English | Every visible or announced string; see `ChatI18n`. |
+| `i18n` | English | Every visible or announced string; see `ChatI18n`. `indonesianI18n` is a full set in Indonesian. |
 | `onEvent` | none | `open`, `close`, `send`, `reply` and `error` events, for analytics. |
 
 `createChat` returns `{ open, close, toggle, destroy, newSession, send, element }`.
