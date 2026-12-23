@@ -14,6 +14,12 @@ An expression can only compute a value. It can't run statements, open a file or
 reach the network. In a KilasFlow workflow file, a field also has to be marked
 as an expression: `{{ }}` in a field without the mark is plain text.
 
+In the editor, type `{{` in a text field and it switches to **Expression** with
+the closing braces added. As you type it suggests roots, functions, the fields
+the node receives and the nodes before it. Once the workflow has run, the line
+under the field shows what the expression gives for an item of the last run,
+with arrows to step through the items, or the error it would fail with.
+
 ## Two dialects, and which one you will see where
 
 This is the single most common source of confusion when moving between the two
@@ -59,10 +65,13 @@ functions inside the list methods all parse. `items.map(i => i.price)` and
 with.
 
 What it is not is a host language. Calls resolve against a closed surface at
-parse time, so naming a function that does not exist fails when the workflow is
-saved, before any item reaches the node. No denylist blocks `require('fs')`: it
-**cannot be written**. There is no `require`, no `process`, no module access and
-no way to reach the host at all. Statement-level syntax is refused too, because
+parse time, so naming a function that does not exist fails the whole expression
+before anything in it is evaluated. The editor marks it, and [`workflow
+validate`](/reference/expression-grammar/#checked-before-a-run) reports it.
+Saving, activating and running a workflow are not refused for it, so a mistake
+nobody looked at fails the run that reaches the node. No denylist blocks
+`require('fs')`: it **cannot be written**. There is no `require`, no `process`, no
+module access and no way to reach the host at all. Statement-level syntax is refused too, because
 a parameter is an expression rather than a program: no assignment, no `;`, no
 `let`/`const`, no loop bodies. [Expression
 grammar](/reference/expression-grammar/) lists every root, method and namespace,
@@ -85,10 +94,13 @@ and the server serves the same list at `GET /api/v1/expression-grammar`.
 | `$itemIndex` | the current item's position |
 | `$now`, `$today` | the current instant, and the start of today |
 | `$fromAI('name')` | a parameter an AI agent fills in |
+| `$tool.name`, `$tool.parameters` | in a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs) node, the tool an agent asks to use and what it wants to give it |
 
 `$now` and `$today` are fixed for the whole evaluation of one parameter tree, so
 a node that reads the clock twice sees one instant, and a test can pin it. They
-read the workflow's `settings.timezone` and fall back to UTC, and they stringify
+read the workflow's `settings.timezone`, or the server's
+[`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
+when the workflow names none (UTC unless an operator set it), and they stringify
 as ISO 8601 with milliseconds and an offset rather than as a locale string.
 `$vars`, `$runIndex` and `$items('Name')` are also available; the [grammar
 reference](/reference/expression-grammar/) lists every root with what each one
@@ -158,24 +170,35 @@ never a token. The filtering happens at the caller, from the credential type's
 own field descriptors, so a type the evaluator has never heard of exposes
 nothing rather than everything. See [credentials](/concepts/credentials/).
 
-## Absent values resolve to nothing; wrong shapes fail loudly
+## Reading what is not there gives nothing; calling something on it fails
 
-A path that does not exist resolves to undefined. An expression that is *only*
-that path yields null, and one mixed with text substitutes nothing:
+A path that does not exist resolves to undefined, however deep it goes. So does
+an index past the end of a list, and a field read on text or a number. An
+expression that is *only* that path yields null, and one mixed with text
+substitutes nothing:
 
 ```
 {{ $json.missing }}           →  nil
 name: {{ $json.missing }}!    →  "name: !"
 ```
 
-Everything structurally wrong still fails, and names the path: an unsupported
-root, an index into something that is not a list, a field read on something that
-is not an object, or a call to a function that is not on the allowlist.
+A method called on a missing value fails the node, as it does in JavaScript:
 
-The split is intentional. A missing field is an ordinary condition in data that
-came from somewhere else, and failing on it would make every optional field a
-crash. A field read on a number is a mistake in the workflow, and reporting it is
-the only way the author finds out.
+```
+{{ $json.missing.trim() }}         →  cannot read trim() of undefined
+{{ $json.missing?.trim() }}        →  nil
+{{ ($json.missing ?? '').trim() }} →  ""
+```
+
+So write `?.` or `??` before a method on a field that may be absent. These fail
+too, and the message names what it could not read: an unsupported root, a
+function that is not on the allowlist, a method on the wrong kind of value
+(`map() needs a list`), a node that has not run, and an `$env` name that is not
+set.
+
+An object built in an expression leaves out the members that are undefined, as
+`JSON.stringify` does: `{{ { name: $json.name, note: $json.note } }}` sends no
+`note` when there is none. Write `$json.note ?? null` to send a `null`.
 
 ## `$env` is narrowed to one prefix
 

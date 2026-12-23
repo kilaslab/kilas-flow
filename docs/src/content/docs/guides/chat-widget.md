@@ -51,7 +51,7 @@ in the trigger's properties becomes one widget option:
 | **Opening messages** | `initialMessages` | Replies shown before anyone writes, one per line. |
 | Options › **Title**, **Subtitle**, **Input placeholder** | `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | The heading, the line under it and the hint in the message box. The title is also the page's `<title>`. |
 | Options › **Start with a welcome screen**, **Welcome button text** | `showWelcomeScreen`, `i18n.getStarted` | A start screen with one button before the conversation. |
-| Options › **Response mode**: **Streaming** | `streaming` | The reply appears as the agent writes it. |
+| Options › **Response mode**: **Streaming** or **Using Respond to Chat nodes** | `streaming` | The reply appears as the agent writes it, or each message as the workflow sends it. |
 | Options › **Show earlier messages**: **From memory** or **From a workflow run** | `loadPreviousSession` | A returning visitor sees the conversation so far. |
 | Options › **Allow file uploads**, **Allowed file types** | `allowFileUploads`, `allowedFilesMimeTypes` | An attach button and the types it offers, shown only on a server with binary storage, where files can be kept. |
 | Options › **Custom CSS** | `customCss` | Styles added to the page. |
@@ -147,7 +147,7 @@ assign that same object again: that always remounts.
 | `i18n.title`, `i18n.subtitle`, `i18n.inputPlaceholder` | `title`, `subtitle`, `placeholder` | English | Every other visible or announced string is in `i18n` too. |
 | `showWelcomeScreen` | `show-welcome-screen` | off | A start screen with a button before the conversation. |
 | `loadPreviousSession` | `load-previous-session` | off | Show a returning visitor's earlier messages: turn it on when the trigger's **Show earlier messages** is not **Off**. |
-| `streaming` | `streaming` | off | Show the reply as the workflow streams it: turn it on when the trigger's **Response mode** is **Streaming**. |
+| `streaming` | `streaming` | off | Show the reply as the workflow streams it: turn it on when the trigger's **Response mode** is **Streaming** or **Using Respond to Chat nodes**. |
 | `theme` | `theme` | `auto` | `light`, `dark`, or `auto` to follow the visitor's system. |
 | `initialMessages` | | none | Replies shown at the start; never sent. |
 | `allowFileUploads`, `allowedFilesMimeTypes`, `maxFileSizeBytes` | | off, any, none | Attach button, accepted types (`image/*, .pdf`) and size limit. |
@@ -297,6 +297,14 @@ it arrives. A widget without `streaming` still reads a streamed answer, but
 shows the reply once it is complete; a widget with `streaming` against a
 trigger that answers when the workflow finishes shows the reply whole. Only
 a workflow's AI Agents stream.
+
+**Using Respond to Chat nodes** answers in the same format, so it takes the
+`streaming` option too. Without it the widget holds every message back until the
+workflow finishes or asks a question. A Respond to Chat node set to wait asks in
+the chat, and the visitor's next message answers it: nothing is needed in the
+widget for that, but the question belongs to the session, so a page that is
+reloaded while it waits loses it unless `loadPreviousSession` keeps the session id
+(see [Respond to Chat](/concepts/chat-trigger/#waiting-for-the-visitors-reply)).
 
 With `streaming`, each node that streams text gets its own reply bubble, in
 the order the nodes started, and a typing indicator shows until the first

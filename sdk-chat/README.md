@@ -19,7 +19,7 @@ The quickest embed is the custom element:
 <script type="module" src="https://kf.example.com/chat-widget/v1/element.js"></script>
 
 <kilasflow-chat
-  webhook-url="https://kf.example.com/webhook/support"
+  webhook-url="https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f"
   title="Support"
   subtitle="We usually answer within a minute."
 ></kilasflow-chat>
@@ -31,7 +31,7 @@ Or mount it from script and keep the controls:
 import { createChat } from 'https://kf.example.com/chat-widget/v1/index.js';
 
 const chat = createChat({
-	webhookUrl: 'https://kf.example.com/webhook/support',
+	webhookUrl: 'https://kf.example.com/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f',
 	initialMessages: ['Hi! How can we help?'],
 	i18n: { title: 'Support', inputPlaceholder: 'Ask about your order…' },
 	onEvent: (event) => console.debug('chat', event.type)
@@ -40,8 +40,10 @@ const chat = createChat({
 document.querySelector('#help')?.addEventListener('click', () => chat.open());
 ```
 
-The page calling the trigger is on another origin, so the trigger must allow
-it (CORS), including the `Authorization` header if you send one.
+`webhook-url` is the chat's address: turn on **Make chat public** in the Chat
+Trigger, activate the workflow and copy the address from the top of the trigger's
+properties. The page calling it is on another origin, so list your site under the
+trigger's **Allowed origins (CORS)**; the default, `*`, allows any.
 
 ## Options
 
@@ -53,7 +55,7 @@ it (CORS), including the `Authorization` header if you send one.
 | `showWelcomeScreen` | `false` | A start screen with the title, subtitle and `i18n.getStarted`. |
 | `initialMessages` | `[]` | Replies shown at the start. Never sent to the server. |
 | `loadPreviousSession` | `false` | Keep the session id in `storage` and, on start, fetch and show the stored session's history. Off, the id lives only as long as the mount, so a reload or the next person on a shared device starts a fresh conversation. |
-| `streaming` | `false` | Read replies as newline-delimited JSON chunks. |
+| `streaming` | `false` | Show the reply as it arrives (newline-delimited JSON). Turn it on when the trigger's response mode is **Streaming** or **Using Respond to Chat nodes**. |
 | `allowFileUploads` | `false` | Show the attach button; files go as `multipart/form-data`. |
 | `allowedFilesMimeTypes` | `''` (any) | `accept` syntax: `image/*, application/pdf, .csv`. |
 | `maxFileSizeBytes` | none | Refuse larger files before sending. |
@@ -129,7 +131,7 @@ import { sendMessage, loadPreviousSession } from 'https://kf.example.com/chat-wi
 
 const reply = await sendMessage(
 	{ sessionId: crypto.randomUUID(), chatInput: 'Hello' },
-	{ webhookUrl: '/webhook/support', streaming: true, onUpdate: (partial) => render(partial.messages) }
+	{ webhookUrl: '/webhook/3f9c2a7e5b1d4c8e9a0f6b2d7e1c4a5f', streaming: true, onUpdate: (partial) => render(partial.messages) }
 );
 ```
 

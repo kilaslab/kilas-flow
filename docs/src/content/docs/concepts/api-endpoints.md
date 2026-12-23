@@ -92,6 +92,12 @@ node gives:
 | `query` | The query string |
 | `body` | The decoded body: JSON, form fields, or text |
 | `headers` | The request headers. Credential headers are redacted when the run is read back |
+| `apiKey` | Which [endpoint key](#api-keys) called: `id`, `name` and `prefix`. Only with *Authentication* **API key** |
+| `jwtPayload` | The claims of the caller's token: `{{ $json.jwtPayload.sub }}`. Only with **JWT auth** |
+
+A file in a multipart form arrives inside `body` as `{fileName, mimeType,
+fileSize, data}`, with `data` in base64, and counts toward the request limit
+(`webhook.max_body_bytes`, 1 MiB by default; a larger request is a `413`).
 
 ## Request validation
 
@@ -143,10 +149,10 @@ The schemas are a strict part of JSON Schema 2020-12:
 | Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
 
 Anything else (`$ref`, `oneOf`, `if`, an unknown `format`, a misspelt `type`)
-is refused when the workflow is saved, so a schema never goes live with a rule
-that is silently skipped. So is a pattern whose compiled form is too large to
-run on every request, such as `[a-z]{1000}`. A body schema needs a method with a body; query and
-parameter schemas are `"type": "object"`, and a parameter schema may only
+is refused when the workflow is activated or published, so a schema never goes
+live with a rule that is silently skipped. So is a pattern whose compiled form is
+too large to run on every request, such as `[a-z]{1000}`. A body schema needs a
+method with a body; query and parameter schemas are `"type": "object"`, and a parameter schema may only
 describe parameters the path declares.
 
 ## The answer
@@ -159,9 +165,13 @@ does not answer before the instance's webhook response timeout gets a 504; the
 run itself carries on. One that has not answered when a shutdown window is about
 to close gets a 503, never an empty 200.
 
-Every request is an ordinary execution: it goes through the durable queue, is
-listed under Executions with trigger `webhook`, and counts toward usage like
-any other run.
+Every request is an ordinary execution: it is listed under Executions with
+trigger `webhook`, and counts toward usage like any other run.
+
+*Response Code*, under the node's *Options*, sets the status of an answer that no
+Respond to Webhook node chooses. To send a cookie or any other header from the
+workflow, put it under *Headers* of the Respond to Webhook node. The caller gets
+it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
 
 ### Work after the answer
 
@@ -261,7 +271,9 @@ data: {"text":"Halo, apa kabar?"}
   streaming** is on. Pieces arrive a few times a second, not one per token.
 - **`done`** comes last, once, with the run's result shaped by *Response
   Data*, exactly as **When the last node finishes** would answer: the first
-  item, every item as an array, or `{}` for *No data*.
+  item, every item as an array, or `{}` for *No data*. Its fields are the last
+  node's: a Basic LLM Chain's answer is under `text`, as above, and an AI
+  Agent's under `output`.
 - **`error`** comes instead of `done` when the run fails or is cancelled
   (`{"message":"Error in workflow"}`), when the last node produced nothing, or
   when the stream reaches its time limit.
@@ -282,7 +294,7 @@ and a failure is the same generic message the other modes give.
 name, comma-separated. Leave it empty to stream every AI node in the run; name
 the one that writes the answer when another, such as a classifier or a
 planning step, should stay private. A name that matches no node is refused
-when the workflow is saved.
+when the workflow is activated.
 
 The stream stays open while the run goes on, not just for the webhook
 response timeout, and is capped by
@@ -320,6 +332,12 @@ are checked before a run is queued, so a refused request costs nothing.
 The node's panel asks only for the credential the chosen mode uses: one picker
 for basic, header, JWT or HMAC, and none for **None** or **API key**. Its
 address is labelled *Endpoint URL*.
+
+For users with accounts of their own, [Sign up and log
+in](/guides/sign-up-and-log-in/) builds the endpoints that hand out a token, and
+the others check it with **JWT auth**. A request carries that token as
+`Authorization: Bearer …`; a cookie is
+[checked in the workflow](/guides/sign-up-and-log-in/#keep-the-token-in-a-cookie).
 
 ### API keys
 
@@ -376,6 +394,11 @@ request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
 | Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
 | Signed Content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
+
+The defaults are the ones the dashboard fills in. A credential made with `POST
+/api/v1/credentials` gets none: send `signatureHeader`, `algorithm` and
+`timestampHeader` yourself. Without `timestampHeader` the signature covers the
+body alone, and a request sent twice runs twice.
 
 The caller signs `<timestamp>.<body>`, the timestamp, a dot and the exact
 bytes of the body, and sends the hex digest, bare or as `sha256=<hex>`
@@ -489,8 +512,8 @@ Every active endpoint is described in an OpenAPI 3.1 document, built from the
 same settings the endpoint enforces, so it cannot drift from what callers
 meet:
 
-- each path with its parameters, the body schema and the query and path
-  schemas from [Request validation](#request-validation);
+- each path with its parameters and the node's *Summary*, the body schema and
+  the query and path schemas from [Request validation](#request-validation);
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
 - the bodies it reads: JSON, URL-encoded forms and multipart forms;
@@ -587,9 +610,9 @@ Ids are integers from 1. A refused request gets the `400` problem document descr
 
 A write the table refuses answers `409` with a fixed sentence. That is mostly
 a value a unique column already holds, but any refused write lands there, such
-as a date the calendar does not have (`2026-02-30`), a reference to a row the
-other table does not hold, or a column renamed after the API was made. The sentence is fixed because the engine's own message
-names the node and the column, and a caller does not need either. Not-found and conflict
+as a date the calendar does not have (`2026-02-30`) in a date column, a reference
+to a row the other table does not hold, or a column renamed after the API was
+made. The sentence is fixed because the engine's own message names the node and the column, and a caller does not need either. Not-found and conflict
 answers are `application/problem+json` and never repeat the table's name.
 
 The draft is plain nodes (API Endpoint, Data table, Set and Respond to
