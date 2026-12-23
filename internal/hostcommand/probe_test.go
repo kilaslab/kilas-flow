@@ -347,7 +347,7 @@ func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
 // others out: it is ended when they need it.
 func TestOneCustomersThreadsDoNotKeepOthersOut(t *testing.T) {
 	confines(t)
-	s := newServer(t, nil)
+	s := newServer(t, func(options *hostcommand.Options) { options.MaxProcesses = 256 })
 	probeIn(t, s, "acme")
 	for _, threads := range []int{150, 300, 440, 470, 500} {
 		var holding sync.WaitGroup
