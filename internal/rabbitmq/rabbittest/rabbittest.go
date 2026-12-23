@@ -92,10 +92,21 @@ func (broker *Broker) Name() string {
 // Queue creates a durable queue with a name of the test's own.
 func (broker *Broker) Queue(arguments amqp.Table) string {
 	broker.t.Helper()
+	return broker.declare(false, arguments)
+}
+
+// FleetingQueue creates one that the server deletes with its last consumer.
+func (broker *Broker) FleetingQueue() string {
+	broker.t.Helper()
+	return broker.declare(true, nil)
+}
+
+func (broker *Broker) declare(autoDelete bool, arguments amqp.Table) string {
+	broker.t.Helper()
 	queue := broker.Name()
 	channel := broker.channel()
 	defer channel.Close()
-	if _, err := channel.QueueDeclare(queue, true, false, false, false, arguments); err != nil {
+	if _, err := channel.QueueDeclare(queue, true, autoDelete, false, false, arguments); err != nil {
 		broker.t.Fatalf("declare %s: %v", queue, err)
 	}
 	return queue

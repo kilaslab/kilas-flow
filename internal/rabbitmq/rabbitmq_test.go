@@ -123,6 +123,9 @@ func TestWhatTheBrokerRefusesIsSaidInWords(t *testing.T) {
 			if !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "hunter2") {
 				t.Errorf("error = %v, want one that says %q and no password", err, test.want)
 			}
+			if !rabbitmq.IsLasting(err) {
+				t.Error("it is tried again as if it could pass by itself")
+			}
 		})
 	}
 }
@@ -141,6 +144,9 @@ func TestAQueueIsOnlyCreatedWhenAsked(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), queue+`" does not exist in the virtual host "/"`) {
 		t.Fatalf("Subscribe() error = %v, want the missing queue named", err)
 	}
+	if !rabbitmq.IsLasting(err) {
+		t.Error("a missing queue is tried again as if it could appear by itself")
+	}
 
 	subscribed(t, settings, rabbitmq.Subscription{Queue: queue, Prefetch: 1, Create: true})
 	broker.Publish(queue, bodies("kept")...)
@@ -149,6 +155,82 @@ func TestAQueueIsOnlyCreatedWhenAsked(t *testing.T) {
 	broker.Publish(other, bodies("hello")...)
 	if got := next(t, subscribed(t, settings, rabbitmq.Subscription{Queue: other, Prefetch: 1, Create: true})); string(got.Body) != "hello" {
 		t.Errorf("message = %q", got.Body)
+	}
+}
+
+// A connection that ends returns what it was handed, and a quorum queue counts
+// how often: so a subscription begins with one message at a time.
+func TestASubscriptionTakesMoreAheadOnceItMovesOn(t *testing.T) {
+	t.Parallel()
+	const count, prefetch = 300, 20
+	broker := rabbittest.Start(t)
+	settings := settingsFor(broker, broker.Host, broker.Port)
+	for name, queue := range map[string]string{
+		"classic": broker.Queue(nil), "quorum": broker.Queue(amqp.Table{"x-queue-type": "quorum"}),
+		"one active consumer": broker.Queue(amqp.Table{"x-single-active-consumer": true}),
+		// Without a consumer for a moment, this one would be gone.
+		"deleted with its last consumer": broker.FleetingQueue(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			texts := make([]string, count)
+			for number := range texts {
+				texts[number] = fmt.Sprint(number)
+			}
+			broker.Publish(queue, bodies(texts...)...)
+			connection := subscribed(t, settings, rabbitmq.Subscription{Queue: queue, Prefetch: prefetch})
+			waiting := func(want int) func() bool {
+				return func() bool { messages, _ := broker.Depth(queue); return messages == want }
+			}
+			for number, text := range texts {
+				message := next(t, connection)
+				if string(message.Body) != text || message.Redelivered || message.ConsumerTag != "kilasflow" {
+					t.Fatalf("message %d = %q for %s, redelivered %v", number, message.Body, message.ConsumerTag, message.Redelivered)
+				}
+				switch number {
+				case prefetch - 1:
+					rabbittest.WaitFor(t, "one message to be handed out", waiting(count-prefetch))
+				case 2 * prefetch:
+					rabbittest.WaitFor(t, "a full batch to be handed out", waiting(count-number-prefetch))
+				}
+				if err := connection.Ack(message); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rabbittest.WaitFor(t, "one consumer and an empty queue", func() bool {
+				messages, consumers := broker.Depth(queue)
+				return messages == 0 && consumers == 1
+			})
+		})
+	}
+}
+
+// For a moment a subscription has two consumers.
+func TestTheOrderHoldsWhileMessagesArrive(t *testing.T) {
+	t.Parallel()
+	const count = 200
+	broker := rabbittest.Start(t)
+	settings := settingsFor(broker, broker.Host, broker.Port)
+	for round := range 10 {
+		queue := broker.Queue(amqp.Table{"x-queue-type": []string{"classic", "quorum"}[round%2]})
+		connection := subscribed(t, settings, rabbitmq.Subscription{Queue: queue, Prefetch: 5})
+		published := make(chan struct{})
+		go func() {
+			defer close(published)
+			for number := range count {
+				broker.Publish(queue, bodies(fmt.Sprint(number))...)
+			}
+		}()
+		for number := range count {
+			message := next(t, connection)
+			if string(message.Body) != fmt.Sprint(number) {
+				t.Fatalf("message %d = %q", number, message.Body)
+			}
+			if err := connection.Ack(message); err != nil {
+				t.Fatal(err)
+			}
+		}
+		<-published
+		connection.Close()
 	}
 }
 
@@ -176,7 +258,7 @@ func TestALostConnectionIsNoticed(t *testing.T) {
 	proxy.Cut()
 	select {
 	case err := <-ended:
-		if err == nil || !strings.Contains(err.Error(), "was lost") {
+		if err == nil || !strings.Contains(err.Error(), "was lost") || rabbitmq.IsLasting(err) {
 			t.Errorf("Next() error = %v", err)
 		}
 	case <-time.After(30 * time.Second):
@@ -334,6 +416,39 @@ func certificate(t *testing.T) (tls.Certificate, string) {
 	}
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
 		string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// The end of the context closes the connection from another goroutine, also
+// when the handshake is over: this one is for the race detector.
+func TestTheEndOfTheContextAfterTheTLSHandshake(t *testing.T) {
+	t.Parallel()
+	pair, authority := certificate(t)
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{pair}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	shaken := make(chan error, 1)
+	go func() {
+		client, err := listener.Accept()
+		if err != nil {
+			shaken <- err
+			return
+		}
+		defer client.Close()
+		shaken <- client.(*tls.Conn).Handshake()
+		_, _ = io.Copy(io.Discard, client)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	host, port, _ := net.SplitHostPort(listener.Addr().String())
+	_, err = rabbitmq.Dial(ctx, rabbitmq.Settings{Host: host, Port: port, TLS: true, CA: authority, Policy: safehttp.Policy{AllowPrivateNetworks: true}})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Dial() error = %v, want the context's", err)
+	}
+	if err := <-shaken; err != nil {
+		t.Errorf("the handshake failed: %v", err)
+	}
 }
 
 func TestTLSIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
