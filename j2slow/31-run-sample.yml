@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6/executions
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -49,7 +49,7 @@
     - status:
       - text: Run succeeded.
       - link "View execution":
-        - /url: /executions/exec_01a2a09a-6587-7b20-bb4e-f8dd37644d73
+        - /url: /executions/exec_01a2a0a2-87b8-7d19-963a-1e77f70ea189
     - paragraph
     - application:
       - img
@@ -58,14 +58,14 @@
       - img:
         - group "HTTP Request main to IF main"
       - img:
-        - group "IF false to Set main"
+        - group "IF true to Set main"
       - img:
         - group "Set main to Respond to Webhook main"
       - text: 1 item 1 item 1 item 1 item
       - group "Webhook":
         - img "Succeeded, 1 item": "1"
         - paragraph: Webhook
-        - paragraph: POST 3990c850-2e5b-4444-a35a-f9264e024bcf
+        - paragraph: POST 3dcf5ff0-114b-4aa3-9d81-1ca266a15ead
         - button "Webhook output main"
       - group "HTTP Request":
         - img "Succeeded, 1 item": "1"
@@ -79,9 +79,9 @@
         - button "IF input main"
         - button "IF output true"
         - text: "true"
-        - button "Add a step after IF on true"
         - button "IF output false"
         - text: "false"
+        - button "Add a step after IF on false"
       - group "Set":
         - img "Succeeded, 1 item": "1"
         - paragraph: Set
@@ -148,7 +148,7 @@
           - list "Schema":
             - listitem: credit 120
             - listitem: id 42
-            - listitem: "message Rina gets priority }}"
+            - listitem: message Rina
             - listitem: name Rina
             - listitem: tier gold
         - region "Output":
@@ -170,13 +170,13 @@
                 - columnheader "name"
                 - columnheader "tier"
             - rowgroup:
-              - 'row "1 120 42 Rina gets priority }} Rina gold"':
+              - row "1 120 42 Rina Rina gold":
                 - cell "1"
                 - cell "120"
                 - cell "42"
-                - 'cell "Rina gets priority }}"'
+                - cell "Rina"
                 - cell "Rina"
                 - cell "gold"
-        - paragraph: Dec 23, 08:53:22 AM · 0 ms
+        - paragraph: Dec 23, 09:02:15 AM · 0 ms
 - region "Notifications alt+T"
 - text: Workflow · KilasFlow

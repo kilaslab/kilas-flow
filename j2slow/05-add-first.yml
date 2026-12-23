@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6/executions
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"

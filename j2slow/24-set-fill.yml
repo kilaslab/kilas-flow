@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6/executions
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -54,10 +54,10 @@
       - img:
         - group "HTTP Request main to IF main"
       - img:
-        - group "IF false to Set main"
+        - group "IF true to Set main"
       - group "Webhook":
         - paragraph: Webhook
-        - paragraph: POST 3990c850-2e5b-4444-a35a-f9264e024bcf
+        - paragraph: POST 3dcf5ff0-114b-4aa3-9d81-1ca266a15ead
         - button "Webhook output main"
       - group "HTTP Request":
         - paragraph: HTTP Request
@@ -69,9 +69,9 @@
         - button "IF input main"
         - button "IF output true"
         - text: "true"
-        - button "Add a step after IF on true"
         - button "IF output false"
         - text: "false"
+        - button "Add a step after IF on false"
       - group "Set":
         - paragraph: Set
         - paragraph: manual
@@ -116,7 +116,7 @@
               - text: message
             - combobox "Fields to Set field type": String
             - text: value
-            - textbox "Fields to Set field value": "{{ $json.name }} gets priority }}"
+            - textbox "Fields to Set field value": "{{ $json.name }}"
             - 'switch "Fields to Set message: expression mode" [checked]'
             - button "Remove message"
             - button "Add field"

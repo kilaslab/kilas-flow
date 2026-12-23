@@ -1,0 +1,149 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Order triage"': Order triage
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo" [disabled]
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Active
+    - switch "Workflow active" [checked]
+    - text: All changes saved
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Webhook main to HTTP Request main"
+      - img:
+        - group "HTTP Request main to IF main"
+      - img:
+        - group "IF true to Set main"
+      - img:
+        - group "Set main to Respond to Webhook main"
+      - group "Webhook":
+        - paragraph: Webhook
+        - paragraph: POST 158ed962-cad1-4a3c-8171-d88314caaed3
+        - button "Webhook output main"
+      - group "HTTP Request":
+        - paragraph: HTTP Request
+        - paragraph: GET ƒx
+        - button "HTTP Request input main"
+        - button "HTTP Request output main"
+      - group "IF":
+        - paragraph: IF
+        - button "IF input main"
+        - button "IF output true"
+        - text: "true"
+        - button "IF output false"
+        - text: "false"
+        - button "Add a step after IF on false"
+      - group "Set":
+        - paragraph: Set
+        - paragraph: manual
+        - button "Set input main"
+        - button "Set output main"
+      - group "Respond to Webhook":
+        - paragraph: Respond to Webhook
+        - button "Respond to Webhook input main"
+        - button "Respond to Webhook output main"
+        - button "Add a step after Respond to Webhook"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step Webhook"
+      - button "Pin data of Webhook"
+      - button "Rename Webhook"
+      - button "Disable Webhook"
+      - button "Delete Webhook"
+    - button "Execute workflow"
+    - complementary:
+      - separator "Resize panel"
+      - region "Webhook properties":
+        - img "Triggers node"
+        - text: Node name
+        - textbox "Node name": Webhook
+        - paragraph: kilasflow.webhook
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Webhook URL
+          - code: http://127.0.0.1:30672/webhook/63c26aee599dff0b2a378acf704615d1
+          - button "Copy URL"
+          - paragraph: Live — this URL answers requests while the workflow is active.
+          - text: Path
+          - button "What is this for?"
+          - 'switch "Path: expression mode"'
+          - textbox "Path": 158ed962-cad1-4a3c-8171-d88314caaed3
+          - text: Delivery ID Header
+          - button "What is this for?"
+          - 'switch "Delivery ID Header: expression mode"'
+          - textbox "Delivery ID Header"
+          - text: HTTP method
+          - 'switch "HTTP method: expression mode"'
+          - combobox "HTTP method": POST
+          - text: Allow Multiple HTTP Methods
+          - button "What is this for?"
+          - switch "Allow Multiple HTTP Methods"
+          - text: Off Authentication
+          - button "What is this for?"
+          - 'switch "Authentication: expression mode"'
+          - combobox "Authentication": None
+          - text: Respond
+          - 'switch "Respond: expression mode"'
+          - combobox "Respond": Using a Respond to Webhook node
+          - group "Options":
+            - text: Options
+            - combobox "Add Options": + Add option
+          - group "Only run when":
+            - text: Only run when
+            - button "What is this for?"
+            - 'switch "Only run when: expression mode"'
+            - text: Match
+            - combobox "Only run when combinator": All (AND)
+            - button "Add condition"
+        - text: Webhook version 1 Starts a workflow when another service sends an HTTP request to its URL.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

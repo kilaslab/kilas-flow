@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6/executions
+        - /url: /app/workflows/wf_01a2a0a1-f997-7b84-971d-8fdc88e62911/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -55,7 +55,7 @@
         - group "HTTP Request main to IF main"
       - group "Webhook":
         - paragraph: Webhook
-        - paragraph: POST 3990c850-2e5b-4444-a35a-f9264e024bcf
+        - paragraph: POST 3dcf5ff0-114b-4aa3-9d81-1ca266a15ead
         - button "Webhook output main"
       - group "HTTP Request":
         - paragraph: HTTP Request

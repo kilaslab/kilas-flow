@@ -1,0 +1,43 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: API
+- main:
+  - heading "API" [level=1]
+  - paragraph: "How your workflows' API endpoints answered: requests, errors and time to answer for each route. Requests are kept for seven days."
+  - button "Refresh"
+  - heading "No API endpoints yet" [level=2]
+  - paragraph: Add an Endpoint trigger to a workflow, or create a REST API from a data table, then activate it. Its requests show here.
+  - link "Go to workflows":
+    - /url: /app/workflows
+  - region "Endpoint keys":
+    - heading "Endpoint keys" [level=2]
+    - paragraph: "What callers send to an endpoint whose authentication is API key, in the X-API-Key header or as Authorization: Bearer. A key is shown once; only a hash is kept."
+    - button "New endpoint key"
+    - heading "No endpoint keys" [level=2]
+    - paragraph: Create one for each client that calls an endpoint whose authentication is API key.
+- region "Notifications alt+T"
+- text: API · KilasFlow

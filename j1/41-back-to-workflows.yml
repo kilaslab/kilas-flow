@@ -44,7 +44,7 @@
     - listitem:
       - checkbox "Pilih Simpan calon pelanggan"
       - link "Simpan calon pelanggan Draf Revisi r2 Diperbarui Hari ini":
-        - /url: /app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+        - /url: /app/workflows/wf_01a2a0a2-76fb-7c1d-b397-515d39dbd3e2
       - 'switch "Aktif: Simpan calon pelanggan"'
       - button "Tindakan untuk Simpan calon pelanggan"
 - region "Notifications alt+T"

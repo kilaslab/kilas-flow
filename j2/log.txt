@@ -1,40 +1,48 @@
-01-open t=1.6s clicks=0 keys=0 action=156ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
-02-new t=2.4s clicks=1 keys=0 action=89ms first=72 last=82 shift=0 focus=workflow-name url=/app/workflows
-03-name t=3.3s clicks=1 keys=12 action=217ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
-04-create t=4.7s clicks=1 keys=13 action=834ms first=5 last=409 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-05-add-first t=5.3s clicks=2 keys=13 action=76ms first=49 last=49 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-06-search-webhook t=6.1s clicks=2 keys=20 action=132ms first=6 last=47 shift=0.008 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-07-pick-webhook t=7.4s clicks=3 keys=20 action=88ms first=38 last=198 shift=0 focus=DIV url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-08-method t=8.3s clicks=5 keys=20 action=348ms first=79 last=526 shift=0 focus=property-c53 url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-09-respond t=9.2s clicks=7 keys=20 action=280ms first=27 last=459 shift=0.003 focus=property-c60 url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-10-http-plus t=9.9s clicks=8 keys=20 action=87ms first=42 last=225 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-11-http-search t=10.5s clicks=8 keys=24 action=80ms first=6 last=47 shift=0.119 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-12-http-pick t=11.6s clicks=9 keys=24 action=72ms first=52 last=213 shift=0.013 focus=ASIDE url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-13-url t=13.5s clicks=10 keys=84 action=1296ms first=39 last=1281 shift=0.016 focus=property-c89 url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-14-if-plus t=14.2s clicks=11 keys=84 action=56ms first=35 last=223 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-15-if-search t=14.8s clicks=11 keys=86 action=48ms first=6 last=30 shift=0.067 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-16-if-pick t=15.9s clicks=12 keys=86 action=71ms first=45 last=353 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-17-if-add t=16.5s clicks=13 keys=86 action=43ms first=39 last=48 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-18-if-left t=17.4s clicks=14 keys=102 action=355ms first=38 last=347 shift=0 focus=Conditions left value 1 url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-19-if-right t=18.1s clicks=15 keys=106 action=111ms first=35 last=97 shift=0 focus=Conditions right value 1 url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-20-set-plus t=18.8s clicks=16 keys=106 action=58ms first=43 last=232 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-21-set-search t=19.4s clicks=16 keys=109 action=69ms first=6 last=53 shift=0.169 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-22-set-pick t=20.5s clicks=17 keys=109 action=57ms first=40 last=210 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-23-set-add t=21.1s clicks=18 keys=109 action=39ms first=35 last=44 shift=0.003 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-24-set-fill t=22.5s clicks=20 keys=146 action=809ms first=38 last=796 shift=0.004 focus=Fields to Set field value url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-25-respond-plus t=23.2s clicks=21 keys=146 action=63ms first=35 last=219 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-26-respond-search t=23.9s clicks=21 keys=153 action=147ms first=6 last=130 shift=0.316 focus=node-picker-search url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-27-respond-pick t=25.0s clicks=22 keys=153 action=52ms first=31 last=195 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-28-fit t=25.6s clicks=23 keys=153 action=24ms first=33 last=317 shift=0 focus=Fit View url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-29-execute t=26.9s clicks=24 keys=153 action=79ms first=51 last=106 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-30-sample t=27.7s clicks=24 keys=213 action=117ms first=71 last=164 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-31-run-sample t=30.4s clicks=25 keys=213 action=144ms first=103 last=226 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-32-execute-500 t=31.6s clicks=26 keys=213 action=86ms first=56 last=111 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-33-run-500 t=34.3s clicks=27 keys=213 action=86ms first=44 last=97 shift=0.261 focus=BODY url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-34-click-failed t=35.2s clicks=28 keys=213 action=64ms first=48 last=302 shift=0.004 focus=HTTP Request url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-35-view-execution t=36.9s clicks=29 keys=213 action=33ms first=26 last=64 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-36-retry t=42.6s clicks=30 keys=213 action=4002ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Retry/ }).first() / 
-37-retry-2 t=44.7s clicks=30 keys=213 action=3ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-38-executions t=49.7s clicks=31 keys=213 action=4002ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Executions' }).first() /     - locator resolved to <a href="/executions" class="group flex h-7 items-center rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring gap-3 px-2 text-muted-foreground hover:bg-accent active:bg-sidebar-accent hover:text-sidebar-accent-foreground">…</a> /   - attempting click action / 
+01-open t=1.5s clicks=0 keys=0 action=148ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-new t=2.2s clicks=1 keys=0 action=49ms first=32 last=43 shift=0 focus=workflow-name url=/app/workflows
+03-name t=3.1s clicks=1 keys=12 action=225ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+04-create t=4.0s clicks=1 keys=13 action=365ms first=6 last=350 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+05-add-first t=4.6s clicks=2 keys=13 action=32ms first=16 last=16 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+06-search-webhook t=5.3s clicks=2 keys=20 action=132ms first=6 last=45 shift=0.008 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+07-pick-webhook t=6.6s clicks=3 keys=20 action=52ms first=40 last=191 shift=0 focus=DIV url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+08-method t=7.4s clicks=5 keys=20 action=314ms first=50 last=494 shift=0 focus=property-c53 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+09-respond t=8.3s clicks=7 keys=20 action=314ms first=30 last=479 shift=0.003 focus=property-c60 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+10-http-plus t=8.9s clicks=8 keys=20 action=50ms first=33 last=223 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+11-http-search t=9.5s clicks=8 keys=24 action=76ms first=6 last=44 shift=0.119 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+12-http-pick t=10.6s clicks=9 keys=24 action=69ms first=53 last=218 shift=0.013 focus=ASIDE url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+13-url t=12.4s clicks=10 keys=80 action=1176ms first=47 last=1171 shift=0.016 focus=property-c89 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+14-if-plus t=13.0s clicks=11 keys=80 action=58ms first=39 last=229 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+15-if-search t=13.6s clicks=11 keys=82 action=51ms first=8 last=32 shift=0.067 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+16-if-pick t=14.7s clicks=12 keys=82 action=69ms first=47 last=349 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+17-if-add t=15.3s clicks=13 keys=82 action=33ms first=30 last=40 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+18-if-left t=16.1s clicks=14 keys=94 action=282ms first=46 last=270 shift=0 focus=Conditions left value 1 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+19-if-right t=16.8s clicks=15 keys=98 action=125ms first=46 last=109 shift=0 focus=Conditions right value 1 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+20-set-plus t=17.4s clicks=16 keys=98 action=49ms first=44 last=236 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+21-set-search t=18.0s clicks=16 keys=101 action=68ms first=9 last=54 shift=0.169 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+22-set-pick t=19.1s clicks=17 keys=101 action=66ms first=49 last=203 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+23-set-add t=19.7s clicks=18 keys=101 action=32ms first=29 last=39 shift=0.003 focus=BUTTON url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+24-set-fill t=20.7s clicks=20 keys=120 action=436ms first=28 last=422 shift=0.003 focus=Fields to Set field value url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+25-respond-plus t=21.3s clicks=21 keys=120 action=52ms first=46 last=237 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+26-respond-search t=22.0s clicks=21 keys=127 action=148ms first=14 last=136 shift=0.403 focus=node-picker-search url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+27-respond-pick t=23.2s clicks=22 keys=127 action=60ms first=36 last=199 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+28-fit t=23.7s clicks=23 keys=127 action=27ms first=39 last=322 shift=0 focus=Fit View url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+29-execute t=24.9s clicks=24 keys=127 action=69ms first=51 last=85 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+30-sample t=25.6s clicks=24 keys=187 action=113ms first=61 last=148 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+31-run-sample t=28.3s clicks=25 keys=187 action=123ms first=80 last=167 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+32-execute-500 t=29.5s clicks=26 keys=187 action=62ms first=48 last=80 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+33-run-500 t=32.1s clicks=27 keys=187 action=89ms first=55 last=99 shift=0.261 focus=BODY url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+34-click-failed t=33.0s clicks=28 keys=187 action=61ms first=52 last=305 shift=0.004 focus=HTTP Request url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+35-view-execution t=34.7s clicks=29 keys=187 action=44ms first=37 last=71 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+36-save-and-leave t=36.6s clicks=30 keys=187 action=76ms first=33 last=120 shift=0.001 focus=BODY url=/executions/exec_01a2a0a2-d9cd-71df-af0d-3106161e209c
+37-retry t=37.7s clicks=31 keys=187 action=45ms first=38 last=64 shift=0 focus=bits-c180 url=/executions/exec_01a2a0a2-d9cd-71df-af0d-3106161e209c
+38-retry-2 t=40.3s clicks=32 keys=187 action=46ms first=36 last=92 shift=0.001 focus=BODY url=/executions/exec_01a2a0a2-f9fb-779d-8429-0b2bf8d355e7
+39-open-retry t=45.9s clicks=33 keys=187 action=4002ms first=0 last=0 shift=0 focus=BODY url=/executions/exec_01a2a0a2-f9fb-779d-8429-0b2bf8d355e7
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Open the new run' }).first() / 
+40-executions t=46.7s clicks=34 keys=187 action=15ms first=12 last=49 shift=0 focus=BODY url=/executions
+41-back-editor t=49.1s clicks=35 keys=187 action=206ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+42-activate t=50.6s clicks=36 keys=187 action=18ms first=16 last=32 shift=0 focus=BODY url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+43-webhook-node t=51.7s clicks=37 keys=187 action=15ms first=12 last=56 shift=0.002 focus=Webhook url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+webhook http://127.0.0.1:30672/webhook/63c26aee599dff0b2a378acf704615d1 answered 200 {"credit":120,"id":42,"message":"Rina","name":"Rina","tier":"gold"}
+44-history t=52.8s clicks=38 keys=187 action=29ms first=26 last=42 shift=0 focus=bits-c64 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+45-history-close t=53.3s clicks=38 keys=188 action=5ms first=5 last=167 shift=0 focus=History url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
+46-export t=54.7s clicks=39 keys=188 action=58ms first=45 last=58 shift=0 focus=bits-c71 url=/app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615

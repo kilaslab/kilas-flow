@@ -1,39 +1,30 @@
-01-open t=1.4s clicks=0 keys=0 action=94ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
-02-new t=2.1s clicks=1 keys=0 action=53ms first=41 last=48 shift=0 focus=workflow-name url=/app/workflows
-03-name t=3.0s clicks=1 keys=14 action=245ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
-04-create t=4.5s clicks=1 keys=15 action=5ms first=3 last=308 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-05-add-first t=5.1s clicks=2 keys=15 action=44ms first=27 last=27 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-06-search-chat t=5.7s clicks=2 keys=19 action=77ms first=5 last=61 shift=0.036 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-07-pick-chat t=7.1s clicks=3 keys=19 action=85ms first=55 last=218 shift=0.006 focus=DIV url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-08-agent-plus t=7.7s clicks=4 keys=19 action=65ms first=44 last=232 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-09-agent-search t=8.4s clicks=4 keys=24 action=101ms first=7 last=50 shift=0.207 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-10-agent-pick t=9.5s clicks=5 keys=24 action=93ms first=59 last=249 shift=0.009 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-11-model-plus t=10.3s clicks=6 keys=24 action=42ms first=38 last=38 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-12-model-pick t=11.6s clicks=7 keys=24 action=68ms first=50 last=299 shift=0.004 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   ERR HTTP 502 POST /api/v1/node-types/kilasflow.lmChatAnthropic/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
-13-model-credential t=12.6s clicks=8 keys=24 action=55ms first=41 last=52 shift=0 focus=credential-name url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-14-model-credential-fill t=13.6s clicks=9 keys=31 action=299ms first=137 last=147 shift=0 focus=credential-field-url url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-15-model-credential-save t=14.8s clicks=10 keys=31 action=95ms first=55 last=362 shift=0.004 focus=credential-anthropicApi url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   ERR HTTP 502 POST /api/v1/node-types/kilasflow.lmChatAnthropic/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
-16-model-fill t=15.5s clicks=11 keys=42 action=235ms first=42 last=62 shift=0 focus=Model mode url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-17-model-base t=20.1s clicks=12 keys=42 action=4003ms first=2158 last=2357 shift=0 focus=Model mode url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('textbox', { name: /Base URL/i }).first() /     - locator resolved to <input type="text" id="property-c75" class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"/> /   - attempting click action /     2 × waiting for element to be visible, enabled and stable
-18-memory-plus t=20.9s clicks=13 keys=42 action=56ms first=41 last=342 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-19-memory-pick t=22.0s clicks=13 keys=43 action=32ms first=17 last=174 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-20-tool-plus t=22.8s clicks=14 keys=43 action=73ms first=47 last=67 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-21-tool-search t=23.5s clicks=14 keys=47 action=76ms first=4 last=60 shift=0.003 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-22-tool-pick t=24.5s clicks=14 keys=48 action=20ms first=11 last=162 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-23-fit t=25.1s clicks=15 keys=48 action=38ms first=49 last=333 shift=0 focus=Fit View url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-24-open-chat t=25.7s clicks=16 keys=48 action=44ms first=42 last=42 shift=0.051 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-25-send t=29.1s clicks=16 keys=69 action=354ms first=3 last=383 shift=0.045 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-26-send-2 t=32.6s clicks=16 keys=93 action=395ms first=2 last=426 shift=0.09 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-27-trigger t=33.5s clicks=17 keys=93 action=49ms first=39 last=47 shift=0.013 focus=When chat message received url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-28-public t=34.4s clicks=18 keys=93 action=46ms first=33 last=41 shift=0.008 focus=property-c128 url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-29-save t=35.7s clicks=19 keys=93 action=38ms first=34 last=54 shift=0.045 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-30-activate t=37.3s clicks=20 keys=93 action=34ms first=31 last=64 shift=0.058 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/activate || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+01-open t=1.5s clicks=0 keys=0 action=85ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-new t=2.1s clicks=1 keys=0 action=49ms first=38 last=44 shift=0 focus=workflow-name url=/app/workflows
+03-create t=3.9s clicks=1 keys=15 action=242ms first=240 last=571 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+04-add-first t=4.5s clicks=2 keys=15 action=54ms first=37 last=37 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+05-pick-chat t=5.9s clicks=2 keys=20 action=102ms first=5 last=248 shift=0.042 focus=DIV url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+06-agent t=7.3s clicks=3 keys=26 action=227ms first=38 last=375 shift=0.181 focus=ASIDE url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+07-model-pick t=8.9s clicks=5 keys=26 action=321ms first=30 last=561 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.chatModel/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+08-model-base t=10.9s clicks=6 keys=51 action=479ms first=33 last=719 shift=0.002 focus=property-c73 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+09-model-name t=11.8s clicks=7 keys=51 action=49ms first=35 last=57 shift=0 focus=property-c71 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+10-model-close t=12.4s clicks=7 keys=52 action=4ms first=3 last=180 shift=0 focus=property-c71 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+11-memory-pick t=17.4s clicks=8 keys=52 action=4002ms first=0 last=0 shift=0 focus=property-c71 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add a Memory to AI Agent' }) /     - locator resolved to <button type="button" aria-label="Add a Memory to AI Agent" data-add-attachment="a4588cfe-19a4-4b05-b577-21270595ff3a" class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--
+12-tool-pick t=22.5s clicks=9 keys=52 action=4001ms first=0 last=0 shift=0 focus=property-c71 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add a Tools to AI Agent' }) /     - locator resolved to <button type="button" aria-label="Add a Tools to AI Agent" data-add-attachment="a4588cfe-19a4-4b05-b577-21270595ff3a" class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf
+13-tool-describe t=27.0s clicks=10 keys=52 action=4000ms first=0 last=0 shift=0 focus=property-c71 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('textbox', { name: 'Tool description' }) / 
+14-open-chat t=27.6s clicks=11 keys=52 action=34ms first=33 last=33 shift=0.051 focus=workflow-chat-input url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+15-send t=31.5s clicks=11 keys=73 action=344ms first=2 last=409 shift=0.023 focus=workflow-chat-input url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+16-send-2 t=35.0s clicks=11 keys=96 action=378ms first=2 last=406 shift=0.258 focus=workflow-chat-input url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+17-logs-row t=35.7s clicks=12 keys=96 action=36ms first=0 last=0 shift=0 focus=DIV url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+18-trigger t=36.6s clicks=13 keys=96 action=53ms first=49 last=57 shift=0.033 focus=When chat message received url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+19-public t=37.5s clicks=14 keys=96 action=49ms first=45 last=53 shift=0.006 focus=property-c94 url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+20-save t=38.8s clicks=15 keys=96 action=42ms first=39 last=59 shift=0 focus=BODY url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
+21-activate t=40.9s clicks=16 keys=96 action=41ms first=40 last=54 shift=0 focus=BODY url=/app/workflows/wf_01a2a0a3-2c3d-757c-8db9-9e153ae93a19
 chat url null
 model calls:
-
+GET /v1/models auth= 
+POST /v1/chat/completions auth= {"model":"gpt-4o-mini","messages":[{"role":"user","content":"What is 17 times 23?"}],"stream":true,"stream_options":{"include_usage":true}}
+POST /v1/chat/completions auth= {"model":"gpt-4o-mini","messages":[{"role":"user","content":"Thanks and hello again"}],"stream":true,"stream_options":{"include_usage":true}}

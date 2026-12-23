@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652/executions
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -51,7 +51,7 @@
       - img
       - group "Webhook":
         - paragraph: Webhook
-        - paragraph: POST 51782378-754f-4fc5-9da3-1a16d9d62a77
+        - paragraph: POST 158ed962-cad1-4a3c-8171-d88314caaed3
         - button "Webhook output main"
         - button "Add a step after Webhook"
       - link "Svelte Flow attribution":
@@ -84,7 +84,7 @@
           - text: Path
           - button "What is this for?"
           - 'switch "Path: expression mode"'
-          - textbox "Path": 51782378-754f-4fc5-9da3-1a16d9d62a77
+          - textbox "Path": 158ed962-cad1-4a3c-8171-d88314caaed3
           - text: Delivery ID Header
           - button "What is this for?"
           - 'switch "Delivery ID Header: expression mode"'

@@ -1,0 +1,58 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help" [expanded]
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Workflows
+- main:
+  - heading "Workflows" [level=1]
+  - paragraph: 1 in this workspace
+  - button "Import n8n"
+  - button "New workflow"
+  - paragraph
+  - text: Search
+  - searchbox "Search"
+  - text: State
+  - combobox "State": All
+  - text: Sort
+  - combobox "Sort": Recently updated
+  - list "Workflows":
+    - listitem:
+      - checkbox "Select all workflows on this page"
+      - text: 1 workflow · page 1 of 1
+    - listitem:
+      - checkbox "Select Run it by hand"
+      - link "Run it by hand Draft Revision r2 Updated Today":
+        - /url: /app/workflows/wf_01a2a0a1-c370-7aaf-9cde-09ad75c21ca2
+      - 'switch "Active: Run it by hand"'
+      - button "Actions for Run it by hand"
+- region "Notifications alt+T"
+- text: Workflows · KilasFlow
+- menu:
+  - menuitem "Documentation (opens in a new tab)"
+  - menuitem "API reference"
+  - menuitem "OpenAPI JSON"
+  - menuitem "What's new"
+  - separator
+  - text: Version 8c75091

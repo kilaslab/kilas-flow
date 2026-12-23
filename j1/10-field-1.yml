@@ -37,9 +37,9 @@
     - button "Jalankan"
     - navigation "Tampilan workflow":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+        - /url: /app/workflows/wf_01a2a0a2-76fb-7c1d-b397-515d39dbd3e2
       - link "Eksekusi":
-        - /url: /app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd/executions
+        - /url: /app/workflows/wf_01a2a0a2-76fb-7c1d-b397-515d39dbd3e2/executions
     - button "Pengaturan alur kerja"
     - button "Riwayat"
     - button "Pintasan papan tik"
@@ -84,7 +84,7 @@
           - text: Path
           - button "Ini buat apa?"
           - 'switch "Path: mode ekspresi"'
-          - textbox "Path": a6e1cd7b-dd4e-4795-b71e-fadfa190d7b8
+          - textbox "Path": 7ddd09db-d00f-41bc-9abf-f27276ccc3f4
           - group "Methods":
             - text: Methods
             - button "Ini buat apa?"

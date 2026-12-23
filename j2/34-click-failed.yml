@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652/executions
+        - /url: /app/workflows/wf_01a2a0a2-7285-724b-bac4-5345b2aef615/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -47,9 +47,9 @@
     - switch "Workflow active" [disabled]
     - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
     - alert:
-      - text: "Run failed: execute node \"HTTP Request\": request failed with status 500 (GET http://127.0.0.1:46459): {\"error\":\"stock service is down\",\"code\":\"STOCK_DOWN\"}"
+      - text: "Run failed: execute node \"HTTP Request\": request failed with status 500 (GET http://127.0.0.1:34519): {\"error\":\"stock service is down\",\"code\":\"STOCK_DOWN\"}"
       - link "View execution":
-        - /url: /executions/exec_01a2a098-c298-7da5-8f21-c0cc56c5d0c3
+        - /url: /executions/exec_01a2a0a2-d9cd-71df-af0d-3106161e209c
     - paragraph
     - application:
       - img
@@ -58,14 +58,14 @@
       - img:
         - group "HTTP Request main to IF main"
       - img:
-        - group "IF false to Set main"
+        - group "IF true to Set main"
       - img:
         - group "Set main to Respond to Webhook main"
       - text: 1 item
       - group "Webhook":
         - img "Succeeded, 1 item": "1"
         - paragraph: Webhook
-        - paragraph: POST 51782378-754f-4fc5-9da3-1a16d9d62a77
+        - paragraph: POST 158ed962-cad1-4a3c-8171-d88314caaed3
         - button "Webhook output main"
       - group "HTTP Request":
         - img "Failed"
@@ -78,9 +78,9 @@
         - button "IF input main"
         - button "IF output true"
         - text: "true"
-        - button "Add a step after IF on true"
         - button "IF output false"
         - text: "false"
+        - button "Add a step after IF on false"
       - group "Set":
         - paragraph: Set
         - paragraph: manual
@@ -127,10 +127,10 @@
           - text: URL
           - button "What is this for?"
           - 'switch "URL: expression mode" [checked]'
-          - combobox "URL": "http://127.0.0.1:46459/customers/{{ $json.body.customerId }} }}"
+          - combobox "URL": "http://127.0.0.1:34519/customers/{{ $json.body.customerId }}"
           - text: "Result:"
-          - 'status "http://127.0.0.1:46459/customers/42 }}"'
-          - paragraph: "Unbalanced {{ }} — the server will reject this expression."
+          - status "http://127.0.0.1:34519/customers/42"
+          - paragraph: "Resolved per item on the server, for example {{ $json.id }}."
           - text: Authentication
           - button "What is this for?"
           - 'switch "Authentication: expression mode"'
@@ -165,7 +165,7 @@
       - region "Last run of HTTP Request":
         - button "Last run Failed" [expanded]
         - heading "Error" [level=3]
-        - paragraph: "node \"HTTP Request\": request failed with status 500 (GET http://127.0.0.1:46459): {\"error\":\"stock service is down\",\"code\":\"STOCK_DOWN\"}"
+        - paragraph: "node \"HTTP Request\": request failed with status 500 (GET http://127.0.0.1:34519): {\"error\":\"stock service is down\",\"code\":\"STOCK_DOWN\"}"
         - paragraph: "code: node.failed"
         - group: Full error JSON
         - region "Input":
@@ -193,6 +193,6 @@
             - radio "JSON"
           - paragraph: No items
           - paragraph: The node ran but returned no items.
-        - paragraph: Dec 23, 08:51:35 AM · 1 ms
+        - paragraph: Dec 23, 09:02:36 AM · 1 ms
 - region "Notifications alt+T"
 - text: Workflow · KilasFlow

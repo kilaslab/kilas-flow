@@ -1,0 +1,78 @@
+- button "Open workspace navigation"
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Executions
+- main:
+  - heading "Executions" [level=1]
+  - paragraph: Every run your workspace has recorded, newest first. Open one to replay its graph.
+  - checkbox "Auto-refresh" [checked]
+  - text: Auto-refresh
+  - button "Refresh"
+  - text: Status
+  - combobox "Status": All statuses
+  - text: Workflow
+  - combobox "Workflow": All workflows
+  - text: Started from
+  - textbox "Started from"
+  - text: Started until
+  - textbox "Started until"
+  - text: Custom data
+  - searchbox "Custom data"
+  - paragraph: Showing all 3 executions.
+  - table "Workflow executions, newest first":
+    - caption: Workflow executions, newest first
+    - rowgroup:
+      - row "Select every loaded execution Status Workflow Started Duration Trigger Actions":
+        - columnheader "Select every loaded execution":
+          - checkbox "Select every loaded execution"
+        - columnheader "Status"
+        - columnheader "Workflow"
+        - columnheader "Started"
+        - columnheader "Duration"
+        - columnheader "Trigger"
+        - columnheader "Actions"
+    - rowgroup:
+      - row "Select execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14 Succeeded Order triage exec_01a2a0a2-6f01-7cc6-8354-f489af967b14 Open the execution this one retries, exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e Dec 23, 09:02:09 AM 5 ms Manual Actions for execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14":
+        - cell "Select execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14":
+          - checkbox "Select execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14"
+        - cell "Succeeded"
+        - cell "Order triage exec_01a2a0a2-6f01-7cc6-8354-f489af967b14 Open the execution this one retries, exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+          - link "Order triage":
+            - /url: /executions/exec_01a2a0a2-6f01-7cc6-8354-f489af967b14
+          - text: exec_01a2a0a2-6f01-7cc6-8354-f489af967b14
+          - link "Open the execution this one retries, exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+            - /url: /executions/exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e
+            - text: Retry of
+        - cell "Dec 23, 09:02:09 AM"
+        - cell "5 ms"
+        - cell "Manual"
+        - cell "Actions for execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14":
+          - button "Actions for execution exec_01a2a0a2-6f01-7cc6-8354-f489af967b14"
+      - row "Select execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e Failed Order triage exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e Dec 23, 09:02:01 AM 5 ms Manual Actions for execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+        - cell "Select execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+          - checkbox "Select execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e"
+        - cell "Failed"
+        - cell "Order triage exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+          - link "Order triage":
+            - /url: /executions/exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e
+          - text: exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e
+        - cell "Dec 23, 09:02:01 AM"
+        - cell "5 ms"
+        - cell "Manual"
+        - cell "Actions for execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+          - button "Actions for execution exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e"
+      - row "Select execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df Succeeded Order triage exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df Dec 23, 09:01:57 AM 11 ms Manual Actions for execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df":
+        - cell "Select execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df":
+          - checkbox "Select execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df"
+        - cell "Succeeded"
+        - cell "Order triage exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df":
+          - link "Order triage":
+            - /url: /executions/exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df
+          - text: exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df
+        - cell "Dec 23, 09:01:57 AM"
+        - cell "11 ms"
+        - cell "Manual"
+        - cell "Actions for execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df":
+          - button "Actions for execution exec_01a2a0a2-3ea2-7ad6-8930-73aadb3bc1df"
+- region "Notifications alt+T"
+- text: Executions · KilasFlow

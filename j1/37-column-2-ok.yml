@@ -25,7 +25,7 @@
 - navigation "Breadcrumb":
   - list:
     - listitem: Tabel data
-    - listitem "datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3"
+    - listitem "datastore_01a2a0a2-bf06-71b9-b56f-d0338e2d755d"
 - main:
   - link "Tabel data":
     - /url: /datastores

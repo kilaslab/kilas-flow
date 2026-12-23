@@ -1,0 +1,53 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Overview
+- main:
+  - heading "Overview" [level=1]
+  - paragraph: What this workspace holds and how its runs have gone.
+  - button "Refresh"
+  - region "Executions in the last 24 hours":
+    - heading "Executions in the last 24 hours" [level=2]
+    - link "View all executions":
+      - /url: /executions
+    - paragraph: No execution has started in the last 24 hours.
+  - region "Recent failures":
+    - heading "Recent failures" [level=2]
+    - paragraph: No execution has failed in the last 24 hours.
+  - region "Workspace":
+    - heading "Workspace" [level=2]
+    - list "Workspace":
+      - listitem:
+        - link "1 Workflows·0 of them active":
+          - /url: /app/workflows
+      - listitem:
+        - link "0 Schedules":
+          - /url: /schedules
+      - listitem:
+        - link "0 Credentials":
+          - /url: /credentials
+- region "Notifications alt+T"
+- text: Overview · KilasFlow

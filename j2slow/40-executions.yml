@@ -1,0 +1,46 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Executions
+- main:
+  - heading "Executions" [level=1]
+  - paragraph: Every run your workspace has recorded, newest first. Open one to replay its graph.
+  - checkbox "Auto-refresh" [checked]
+  - text: Auto-refresh
+  - button "Refresh" [disabled]
+  - text: Status
+  - combobox "Status": All statuses
+  - text: Workflow
+  - combobox "Workflow": All workflows
+  - text: Started from
+  - textbox "Started from"
+  - text: Started until
+  - textbox "Started until"
+  - text: Custom data
+  - searchbox "Custom data"
+  - paragraph: Loading executions…
+- region "Notifications alt+T"
+- text: Executions · KilasFlow

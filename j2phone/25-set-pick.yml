@@ -17,9 +17,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a
+        - /url: /app/workflows/wf_01a2a0a1-d6ae-722f-b2d3-44456976954b
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a/executions
+        - /url: /app/workflows/wf_01a2a0a1-d6ae-722f-b2d3-44456976954b/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -32,15 +32,15 @@
       - img:
         - group "HTTP Request main to IF main"
       - img:
-        - group "IF false to Set main"
+        - group "IF true to Set main"
       - group "IF":
         - paragraph: IF
         - button "IF input main"
         - button "IF output true"
         - text: "true"
-        - button "Add a step after IF on true"
         - button "IF output false"
         - text: "false"
+        - button "Add a step after IF on false"
       - 'group "Set: Fields to Set is required"':
         - paragraph: Set
         - paragraph: manual

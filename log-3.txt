@@ -1,5 +1,6 @@
 
-Running 1 test using 1 worker, shard 3 of 4
+Running 2 tests using 2 workers, shard 3 of 4
 
-[1/1] sweep/journeys.spec.ts:127:1 › j2 slow
-  1 passed (1.2m)
+[1/2] sweep/journeys.spec.ts:190:1 › j3 AI builder
+[2/2] sweep/journeys.spec.ts:224:1 › j3 by keyboard alone
+  2 passed (45.1s)

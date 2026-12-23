@@ -1,0 +1,149 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Keyboard only"': Keyboard only
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0a3-2c41-79e9-a364-5816d166ce75
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0a3-2c41-79e9-a364-5816d166ce75/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active"
+    - text: All changes saved
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Chat Memory Manager main to AI Agent main"
+      - group "Chat Memory Manager":
+        - text: Chat Memory Manager
+        - button "Chat Memory Manager input main"
+        - button "Chat Memory Manager output main"
+        - button "Chat Memory Manager Memory attachment, required and empty"
+        - button "Add a Memory to Chat Memory Manager"
+        - text: Memory
+      - group "AI Agent":
+        - text: AI Agent
+        - button "AI Agent input main"
+        - button "AI Agent output main"
+        - button "Add a step after AI Agent"
+        - button "AI Agent Chat Model attachment, required and empty"
+        - button "Add a Chat Model to AI Agent"
+        - text: Chat Model
+        - button "AI Agent Memory attachment"
+        - button "Add a Memory to AI Agent"
+        - text: Memory
+        - button "AI Agent Tools attachment"
+        - button "Add a Tools to AI Agent"
+        - text: Tools
+        - button "AI Agent Output Parser attachment"
+        - button "Add a Output Parser to AI Agent"
+        - text: Output Parser
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step AI Agent"
+      - button "Pin data of AI Agent"
+      - button "Rename AI Agent"
+      - button "Disable AI Agent"
+      - button "Delete AI Agent"
+    - button "Execute workflow"
+    - complementary:
+      - separator "Resize panel"
+      - region "AI Agent properties":
+        - img "AI node"
+        - text: Node name
+        - textbox "Node name": AI Agent
+        - paragraph: kilasflow.agent
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - text: Prompt
+          - button "What is this for?"
+          - 'switch "Prompt: expression mode" [checked]'
+          - combobox "Prompt": "{{ $json.chatInput }}"
+          - paragraph: Run the workflow to see the result for this step’s items here.
+          - paragraph: "Resolved per item on the server, for example {{ $json.id }}."
+          - text: System message
+          - button "What is this for?"
+          - 'switch "System message: expression mode"'
+          - textbox "System message"
+          - text: System prompt (legacy)
+          - button "What is this for?"
+          - 'switch "System prompt (legacy): expression mode"'
+          - textbox "System prompt (legacy)"
+          - text: Maximum tool iterations
+          - 'switch "Maximum tool iterations: expression mode"'
+          - textbox "Maximum tool iterations": "10"
+          - text: Return intermediate steps
+          - button "What is this for?"
+          - switch "Return intermediate steps"
+          - text: Off Passthrough binary images
+          - button "What is this for?"
+          - switch "Passthrough binary images" [checked]
+          - text: On Enable streaming
+          - button "What is this for?"
+          - switch "Enable streaming"
+          - text: "Off"
+        - text: AI Agent version 1 Runs a model with optional memory and tools until it answers.
+    - dialog "Add a connected step":
+      - heading "Add a connected step" [level=2]
+      - button "Close node picker"
+      - text: Search nodes
+      - combobox "Search nodes" [expanded]
+      - listbox "Nodes":
+        - group "AI":
+          - heading "AI" [level=3]
+          - option "Anthropic Chat Model Supplies a Claude model from Anthropic to an AI Agent." [selected]
+          - option "Azure OpenAI Chat Model Supplies a model deployed in Azure OpenAI to an AI Agent."
+          - option "Hugging Face Inference Model Supplies a model served through Hugging Face Inference Providers to an AI Agent or a chain."
+          - option "OpenAI Chat Model Supplies an OpenAI chat model to an AI Agent."
+          - option "OpenAI-Compatible Chat Model Supplies an OpenAI-compatible chat model to an AI Agent."
+          - option "OpenRouter Chat Model Supplies a model from OpenRouter's catalogue to an AI Agent."
+      - paragraph: 6 of 6 nodes · ↑↓ to move, Enter to add
+- region "Notifications alt+T":
+  - list:
+    - listitem: Workflow saved
+- text: Workflow · KilasFlow

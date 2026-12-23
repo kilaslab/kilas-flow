@@ -1,0 +1,86 @@
+- button "Open workspace navigation"
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Executions
+    - listitem "exec_01a2a0a2-6f01-7cc6-8354-f489af967b14"
+- main:
+  - link "All executions":
+    - /url: /executions
+  - heading "Execution" [level=1]
+  - text: Succeeded
+  - button "Retry"
+  - button "Delete"
+  - paragraph: exec_01a2a0a2-6f01-7cc6-8354-f489af967b14
+  - paragraph:
+    - text: Retry of
+    - link "exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e":
+      - /url: /executions/exec_01a2a0a2-4e0e-73a5-9536-4a7454cf2b3e
+  - paragraph:
+    - link "Open workflow":
+      - /url: /app/workflows/wf_01a2a0a1-d6ae-722f-b2d3-44456976954b
+    - text: · Order triage· unsaved draft
+  - link "Debug in editor":
+    - /url: /app/workflows/wf_01a2a0a1-d6ae-722f-b2d3-44456976954b?debug=exec_01a2a0a2-6f01-7cc6-8354-f489af967b14
+  - term: Started
+  - definition: Dec 23, 09:02:09 AM
+  - term: Duration
+  - definition: 6 ms
+  - term: Trigger
+  - definition: Manual
+  - application:
+    - img
+    - img:
+      - group "Webhook main to HTTP Request main, 1 item"
+    - img:
+      - group "HTTP Request main to IF main, 1 item"
+    - img:
+      - group "IF true to Set main, 1 item"
+    - img:
+      - group "Set main to Respond to Webhook main, 1 item"
+    - text: 1 item 1 item 1 item 1 item
+    - 'group "Webhook: Succeeded, 1 item"':
+      - img "Succeeded, 1 item": "1"
+      - paragraph: Webhook
+      - paragraph: POST b9ed1182-c6e6-423b-be47-20a97682b31f
+      - button "Webhook output main"
+    - 'group "HTTP Request: Succeeded, 1 item"':
+      - img "Succeeded, 1 item": "1"
+      - paragraph: HTTP Request
+      - paragraph: GET ƒx
+      - button "HTTP Request input main"
+      - button "HTTP Request output main"
+    - 'group "IF: Succeeded, 1 item"':
+      - img "Succeeded, 1 item": "1"
+      - paragraph: IF
+      - button "IF input main"
+      - button "IF output true"
+      - text: "true"
+      - button "IF output false"
+      - text: "false"
+    - 'group "Set: Succeeded, 1 item"':
+      - img "Succeeded, 1 item": "1"
+      - paragraph: Set
+      - paragraph: manual
+      - button "Set input main"
+      - button "Set output main"
+    - 'group "Respond to Webhook: Succeeded, 1 item"':
+      - img "Succeeded, 1 item": "1"
+      - paragraph: Respond to Webhook
+      - button "Respond to Webhook input main"
+      - button "Respond to Webhook output main"
+    - link "Svelte Flow attribution":
+      - /url: https://svelteflow.dev?utm_source=attribution
+      - text: Svelte Flow
+    - img
+    - button "Zoom In":
+      - img
+    - button "Zoom Out":
+      - img
+    - button "Fit View":
+      - img
+  - paragraph: Read-only replay
+  - complementary "Node data":
+    - separator "Resize panel"
+    - paragraph: Select a node on the canvas to inspect the data it received and produced.
+- region "Notifications alt+T"
+- text: exec_01a2a0a2-6f01-7cc6-8354-f489af967b14 · KilasFlow

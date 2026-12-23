@@ -1,0 +1,82 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Expand sidebar"
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"'
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Run it by hand"': Run it by hand
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo" [disabled]
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0a1-c370-7aaf-9cde-09ad75c21ca2
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0a1-c370-7aaf-9cde-09ad75c21ca2/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active"
+    - text: All changes saved
+    - status:
+      - text: Run succeeded.
+      - link "View execution":
+        - /url: /executions/exec_01a2a0a1-c98d-7266-8d3a-c8d4267081f2
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Manual trigger main to Set fields main"
+      - text: 1 item
+      - group "Manual trigger":
+        - img "Succeeded, 1 item": "1"
+        - paragraph: Manual trigger
+        - button "Manual trigger output main"
+      - group "Set fields":
+        - img "Succeeded, 1 item": "1"
+        - paragraph: Set fields
+        - button "Set fields input main"
+        - button "Set fields output main"
+        - button "Add a step after Set fields"
+      - group "Read me":
+        - note:
+          - paragraph: Run it by hand Press Execute to run this workflow. Select Set fields afterwards to see the item it produced, then change a field and run it again.
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+    - button "Execute workflow"
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

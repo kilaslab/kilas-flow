@@ -1,0 +1,149 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Expand sidebar"
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"'
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Run it by hand"': Run it by hand
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0a1-c370-7aaf-9cde-09ad75c21ca2
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0a1-c370-7aaf-9cde-09ad75c21ca2/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - status:
+      - text: Run succeeded.
+      - link "View execution":
+        - /url: /executions/exec_01a2a0a1-c98d-7266-8d3a-c8d4267081f2
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Manual trigger main to Set fields main"
+      - img:
+        - group "Set fields main to HTTP Request main"
+      - text: 1 item
+      - group "Manual trigger":
+        - img "Succeeded, 1 item": "1"
+        - paragraph: Manual trigger
+        - button "Manual trigger output main"
+      - group "Set fields":
+        - img "Succeeded, 1 item": "1"
+        - paragraph: Set fields
+        - button "Set fields input main"
+        - button "Set fields output main"
+      - group "Read me":
+        - note:
+          - paragraph: Run it by hand Press Execute to run this workflow. Select Set fields afterwards to see the item it produced, then change a field and run it again.
+      - 'group "HTTP Request: URL is required"':
+        - paragraph: HTTP Request
+        - paragraph: GET
+        - button "HTTP Request input main"
+        - button "HTTP Request output main"
+        - button "Add a step after HTTP Request"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step HTTP Request"
+      - button "Pin data of HTTP Request"
+      - button "Rename HTTP Request"
+      - button "Disable HTTP Request"
+      - button "Delete HTTP Request"
+    - button "Execute workflow"
+    - complementary:
+      - separator "Resize panel"
+      - region "HTTP Request properties":
+        - img "Core node"
+        - text: Node name
+        - textbox "Node name": HTTP Request
+        - paragraph: kilasflow.httpRequest
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Credential
+          - text: Authentication
+          - combobox "Authentication": None
+          - paragraph: Pick how this step signs in, then which saved credential it uses.
+          - paragraph: The workflow records only the reference. Secrets stay in credential storage.
+          - text: Method
+          - 'switch "Method: expression mode"'
+          - combobox "Method": GET
+          - text: URL
+          - button "What is this for?"
+          - 'switch "URL: expression mode"'
+          - textbox "URL" [invalid]
+          - paragraph: Required. The node can’t run until this is filled in.
+          - text: Authentication
+          - button "What is this for?"
+          - 'switch "Authentication: expression mode"'
+          - combobox "Authentication": Generic credential type
+          - text: Generic auth type
+          - button "What is this for?"
+          - 'switch "Generic auth type: expression mode"'
+          - combobox "Generic auth type"
+          - text: Send query parameters
+          - switch "Send query parameters"
+          - text: Off Send headers
+          - switch "Send headers"
+          - text: Off Send body
+          - switch "Send body"
+          - text: Off Response format
+          - button "What is this for?"
+          - 'switch "Response format: expression mode"'
+          - combobox "Response format": Autodetect
+          - text: Include response headers and status
+          - button "What is this for?"
+          - switch "Include response headers and status"
+          - text: Off Follow redirects
+          - button "What is this for?"
+          - switch "Follow redirects"
+          - text: Off Never fail on HTTP error status
+          - button "What is this for?"
+          - switch "Never fail on HTTP error status"
+          - text: Off Request timeout (seconds)
+          - 'switch "Request timeout (seconds): expression mode"'
+          - textbox "Request timeout (seconds)": "30"
+        - text: HTTP Request version 1 Calls an external HTTP API and returns its response as items.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow
