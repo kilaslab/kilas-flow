@@ -1,0 +1,12 @@
+{
+ "activate": [
+  "Otomasi ini belum bisa diaktifkan. Perbaiki dulu:"
+ ],
+ "run step": {
+  "focus": "BODY"
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

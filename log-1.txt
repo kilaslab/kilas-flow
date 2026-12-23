@@ -1,4 +1,8 @@
-SyntaxError: The requested module './canvas-lib' does not provide an export named 'tabOrder'
 
-Error: No tests found
+Running 4 tests using 3 workers, shard 1 of 3
 
+[1/4] sweep/first-hour.spec.ts:11:2 › J04 agent slots 1280
+[2/4] sweep/first-hour.spec.ts:11:2 › J04 agent slots 1440
+[3/4] sweep/first-hour.spec.ts:27:1 › J09 faults
+[4/4] sweep/first-hour.spec.ts:40:1 › J06 form test and webhook
+  4 passed (14.0s)

@@ -1,0 +1,25 @@
+{
+ "header": {
+  "scroll": 605,
+  "client": 390,
+  "controls": [
+   "Semua otomasi 8-32",
+   "Ubah nama otomasi: Chat flow w 36-132",
+   "Ekspor sebagai n8n JSON 136-164",
+   "Tambah langkah 181-213",
+   "Undo 217-245",
+   "Redo 249-277",
+   "Simpan 281-313",
+   "Uji coba 317-349",
+   "Jalankan 0-0",
+   "Editor 354-402",
+   "Run 402-438",
+   "Pengaturan otomasi 443-471",
+   "Riwayat 475-503",
+   "Pintasan keyboard 0-0",
+   "Otomasi aktif 556-580"
+  ]
+ },
+ "panel": "ok",
+ "errors": []
+}

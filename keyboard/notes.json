@@ -1,0 +1,53 @@
+{
+ "tab on empty": {
+  "focus": "input[node-picker-search|]",
+  "title": "Add a step"
+ },
+ "escape": "BODY",
+ "chat trigger": {
+  "focus": "div[workflow-canvas|Chat Memory Manager           ]",
+  "nodes": [
+   "Chat Memory Manager\nMemory *"
+  ]
+ },
+ "agent": "aside[node-inspector|Node name  AI  Parameters Sett]",
+ "tabs from new agent": [
+  "input[Search nodes] NO RING @1121,48",
+  "div[Nodes] outline @1089,81",
+  "BODY",
+  "a[K KilasFlow] outline @12,12",
+  "button[Collapse sidebar] outline @167,8",
+  "a[Overview] outline @8,52",
+  "a[Workflows] outline @8,84",
+  "a[Executions] outline @8,116",
+  "a[Schedules] outline @8,148",
+  "a[Credentials] outline @8,180",
+  "a[Data tables] outline @8,212",
+  "a[API] outline @8,244"
+ ],
+ "slot by enter": "button[Add a Chat Model to AI Agent|]",
+ "escape from slot": {
+  "focus": "button[Add a Chat Model to AI Agent|]",
+  "open": 1
+ },
+ "slot by enter 2": "button[Add a Chat Model to AI Agent|]",
+ "tabs from the model": [
+  "button[Add a Memory to AI Agent] outline @670,538",
+  "button[Add a Tools to AI Agent] outline @718,538",
+  "button[Add a Output Parser to AI Agent] outline @766,538",
+  "a[Svelte Flow attribution] outline @1020,883",
+  "button[Zoom In] outline @223,789",
+  "button[Zoom Out] outline @223,813",
+  "button[Fit View] outline @223,837",
+  "button[Tidy up] outline @223,861",
+  "button[Execute step AI Agent] outline @636,409",
+  "button[Pin data of AI Agent] outline @664,409",
+  "button[Rename AI Agent] outline @697,409",
+  "button[Disable AI Agent] outline @725,409",
+  "button[Delete AI Agent] outline @753,409",
+  "button[Execute workflow] outline @560,856",
+  "div[Resize panel] outline @1077,40",
+  "input[Node name] outline @1129,52"
+ ],
+ "errors": []
+}

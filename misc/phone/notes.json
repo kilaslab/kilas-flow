@@ -1,0 +1,25 @@
+{
+ "header": {
+  "scroll": 641,
+  "client": 390,
+  "controls": [
+   "All workflows 8-32",
+   "Rename workflow: Chat flow wit 36-132",
+   "Export as n8n JSON 136-164",
+   "Add step 181-213",
+   "Undo 217-245",
+   "Redo 249-277",
+   "Save 281-313",
+   "Test run 317-349",
+   "Execute 0-0",
+   "Editor 354-402",
+   "Executions 402-476",
+   "Workflow settings 481-509",
+   "History 513-541",
+   "Keyboard shortcuts 0-0",
+   "Workflow active 592-616"
+  ]
+ },
+ "panel": "ok",
+ "errors": []
+}

@@ -1,0 +1,10 @@
+{
+ "open import": "input[import-file|]",
+ "empty": "ok",
+ "bad json": "ok",
+ "import": "button[Copy webhook URL for Webhook|Copy URL]",
+ "to editor": "BODY",
+ "export": "button[bits-c54|Close]",
+ "escape export": "button[Export as n8n JSON|]",
+ "errors": []
+}

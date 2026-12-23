@@ -1,0 +1,7 @@
+{
+ "agent": "ok",
+ "model": "ok",
+ "memory click": "FAILED TimeoutError: locator.click: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /Add a Memory/i })\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" aria-label=\"Add a Memory to AI Agent\" data-add-attachment=\"4eb08855-54a2-4830-8035-137d0bf3fcfa\" class=\"nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-bor",
+ "tools click": 130,
+ "errors": []
+}

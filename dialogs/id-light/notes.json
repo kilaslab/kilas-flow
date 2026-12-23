@@ -1,0 +1,10 @@
+{
+ "open import": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /Import/i }).first()\u001b[22m\n",
+ "empty": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=dialog] form button[type=submit]')\u001b[22m\n",
+ "bad json": "FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#import-paste')\u001b[22m\n",
+ "import": "FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#import-paste')\u001b[22m\n",
+ "to editor": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=dialog] [data-slot=dialog-footer] button').last()\u001b[22m\n",
+ "export": "input[import-file|]",
+ "escape export": "button[bits-c5|Impor n8n]",
+ "errors": []
+}
