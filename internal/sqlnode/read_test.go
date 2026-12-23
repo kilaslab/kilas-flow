@@ -322,8 +322,10 @@ func TestAReadSurvivesAChangedTable(t *testing.T) {
 func TestAReadIsBoundedByTheStatementTimeout(t *testing.T) {
 	live := newLivePostgres(t, 1, time.Minute)
 	connection := live.open(t)
+	// Long enough for a busy server to have begun: PostgreSQL ignores a request
+	// to cancel that comes before the query does.
 	_, err := connection.Query(context.Background(),
-		"SELECT count(*) FROM generate_series(1, 100000000) a, generate_series(1, 1000) b", nil, sqlnode.Limits{Timeout: 100 * time.Millisecond})
+		"SELECT count(*) FROM generate_series(1, 100000000) a, generate_series(1, 1000) b", nil, sqlnode.Limits{Timeout: 2 * time.Second})
 	if err == nil || !strings.Contains(err.Error(), "deadline") {
 		t.Fatalf("error = %v, want a timeout", err)
 	}
