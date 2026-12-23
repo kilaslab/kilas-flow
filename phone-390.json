@@ -8,7 +8,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -333,
@@ -31,7 +31,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -333,
@@ -41,19 +41,6 @@
     "size": [
      15,
      15
-    ]
-   },
-   {
-    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
-    "over": {
-     "left": 25,
-     "top": -285,
-     "right": -272,
-     "bottom": -369
-    },
-    "size": [
-     143,
-     26
     ]
    }
   ]
@@ -67,7 +54,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -333,
@@ -90,7 +77,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -333,
@@ -113,7 +100,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -333,
@@ -123,19 +110,6 @@
     "size": [
      15,
      15
-    ]
-   },
-   {
-    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
-    "over": {
-     "left": -272,
-     "top": -285,
-     "right": 25,
-     "bottom": -369
-    },
-    "size": [
-     143,
-     26
     ]
    }
   ]
@@ -149,7 +123,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -176,
@@ -159,19 +133,6 @@
     "size": [
      15,
      15
-    ]
-   },
-   {
-    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
-    "over": {
-     "left": 25,
-     "top": -128,
-     "right": -272,
-     "bottom": -526
-    },
-    "size": [
-     143,
-     26
     ]
    }
   ]
@@ -185,7 +146,7 @@
   ],
   "parts": [
    {
-    "what": "nodrag absolute grid size-6 place-items-center rounded-md bo",
+    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
     "over": {
      "left": -380,
      "top": -98,
@@ -195,19 +156,6 @@
     "size": [
      15,
      15
-    ]
-   },
-   {
-    "what": "nodrag flex items-center gap-1 rounded-lg border border-bord",
-    "over": {
-     "left": -272,
-     "top": -50,
-     "right": 25,
-     "bottom": -604
-    },
-    "size": [
-     143,
-     26
     ]
    }
   ]
