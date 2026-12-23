@@ -56,6 +56,10 @@ var readsAsWritten = nodeTypeSet(
 	nodes.VectorStoreSupabaseNodeType,
 	nodes.DocumentLoaderNodeType, nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType,
 	nodes.TokenTextSplitterNodeType,
+	nodes.OutputParserNodeType,
+	// A polling trigger looks between runs, where nothing can be evaluated.
+	nodes.GmailTriggerNodeType, nodes.GoogleDriveTriggerNodeType, nodes.GoogleSheetsTriggerNodeType,
+	nodes.GoogleCalendarTriggerNodeType, nodes.EmailReadImapNodeType, nodes.RssFeedReadTriggerNodeType,
 )
 
 func nodeTypeSet(types ...string) map[string]bool {
@@ -78,6 +82,13 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 		return true
 	case converted.Type == nodes.RemoveDuplicatesNodeType:
 		return key == "fieldsToCompare" || key == "fieldsToExclude"
+	case converted.Type == nodes.TextClassifierNodeType:
+		// The categories are the node's outputs, so they are read once, before
+		// any item.
+		return key == "categories"
+	case converted.Type == nodes.InformationExtractorNodeType:
+		// So is the shape every answer is held to.
+		return key == "attributes"
 	}
 	return false
 }
@@ -379,6 +390,21 @@ func hiddenParameters(source Node) map[string]bool {
 	}
 	is := func(key, fallback, value string) bool {
 		return defaultString(stringParameter(source.Parameters, key), fallback) == value
+	}
+	switch source.Type {
+	case "@n8n/n8n-nodes-langchain.toolHttpRequest", "n8n-nodes-base.httpRequestTool":
+		// The entry on Optimize Response says what became of them.
+		hide(toolResponseFields...)
+	case "@n8n/n8n-nodes-langchain.informationExtractor":
+		if !extractorReadsAttributes(source) {
+			hide("attributes")
+		}
+		if !is("schemaType", "fromAttributes", "fromJson") {
+			hide("jsonSchemaExample")
+		}
+		if !is("schemaType", "fromAttributes", "manual") {
+			hide("inputSchema")
+		}
 	}
 	switch source.Type {
 	case "n8n-nodes-base.httpRequest", "n8n-nodes-base.httpRequestTool":
