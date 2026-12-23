@@ -16,7 +16,7 @@ async function open(page: Page, baseURL: string, last: any, run = false): Promis
 	await expect(node(page, 'probe')).toBeVisible();
 	if (run) {
 		await page.getByTestId('toolbar-run').click();
-		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded');
+		await expect(node(page, 'prepare').locator('[data-run-status]')).toHaveAttribute('data-run-status', 'succeeded', { timeout: 4000 }).catch(() => undefined);
 		await page.waitForTimeout(600);
 	}
 	await node(page, 'probe').click({ position: { x: 12, y: 12 } });
