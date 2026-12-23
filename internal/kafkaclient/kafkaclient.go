@@ -10,7 +10,8 @@
 // it is dialled, not only for the ones in the credential.
 //
 // A broker is not trusted with this server's memory either: what one answer,
-// one compressed batch and one connection may bring in are bounded in limits.go.
+// one compressed batch and one consumer may bring in are bounded in limits.go,
+// and gate.go measures every answer before the library reads it.
 //
 // The protocol itself is github.com/twmb/franz-go: consumer groups, SASL and
 // five versions of record batches are not something to write again.
@@ -42,7 +43,12 @@ import (
 const (
 	defaultPort     = "9092"
 	defaultClientID = "kilasflow"
-	dialTimeout     = 10 * time.Second
+	// dialTimeout is for all addresses of a broker together, and leastDial what
+	// each of them gets even when there are many.
+	dialTimeout = 10 * time.Second
+	leastDial   = 2 * time.Second
+	// handshakeTimeout is for TLS, after the dial.
+	handshakeTimeout = 10 * time.Second
 	// setupTimeout bounds the questions asked before anything is consumed, and
 	// a credential test. It leaves room for one broker of a list that is down.
 	setupTimeout = 30 * time.Second
@@ -78,15 +84,58 @@ type Settings struct {
 	User      string
 	Password  string
 	// Policy is the deployment's outbound policy. The zero value refuses every
-	// loopback, private and link-local address. Its MaxResponseBytes is the
-	// largest record a trigger takes.
+	// loopback, private and link-local address.
 	Policy safehttp.Policy
+	// MaxRecord is the largest record a trigger takes, webhook.max_body_bytes of
+	// the configuration. Zero is that setting's default.
+	MaxRecord int64
+	// Budget is the memory this client shares with the other consumers of the
+	// process. Nil shares none.
+	Budget Budget
 	// AllowedHost is the credential's own domain scope, nil when it has none.
 	AllowedHost func(host string) bool
 	// LookupIP resolves a host. Nil uses the system resolver.
 	LookupIP func(ctx context.Context, host string) ([]net.IP, error)
 	Logger   *slog.Logger
 }
+
+// scrub takes the password out of a text the cluster had a part in. It knows the
+// password it was sent, and may say it back.
+func (settings Settings) scrub(text string) string {
+	if settings.Password == "" {
+		return text
+	}
+	quoted := strconv.Quote(settings.Password)
+	for _, form := range []string{settings.Password, quoted[1 : len(quoted)-1]} {
+		text = strings.ReplaceAll(text, form, "[redacted]")
+	}
+	return text
+}
+
+// says is the cluster's own words, fit for an error or a log line.
+func (settings Settings) says(err error) string { return clip(settings.scrub(err.Error())) }
+
+// clean is the error as it leaves this package. What it wraps can be asked for
+// with errors.Is and errors.As, and not be unwrapped and printed.
+func (settings Settings) clean(err error) error {
+	if err == nil {
+		return nil
+	}
+	text := err.Error()
+	if scrubbed := settings.scrub(text); scrubbed != text {
+		return &cleanError{text: scrubbed, cause: err}
+	}
+	return err
+}
+
+type cleanError struct {
+	text  string
+	cause error
+}
+
+func (err *cleanError) Error() string        { return err.text }
+func (err *cleanError) Is(target error) bool { return errors.Is(err.cause, target) }
+func (err *cleanError) As(target any) bool   { return errors.As(err.cause, target) }
 
 // SettingsFrom reads the fields of a kafka credential. One saved without an ssl
 // field connects with TLS, as the credential's form does.
@@ -151,27 +200,44 @@ func ParseBrokers(list string) ([]string, error) {
 
 // Ping connects to the cluster, logs in and asks for nothing but its brokers.
 func Ping(ctx context.Context, settings Settings) error {
+	return settings.clean(ping(ctx, settings))
+}
+
+func ping(ctx context.Context, settings Settings) error {
 	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
-	connected, err := open(settings, kgo.RequestTimeoutOverhead(5*time.Second))
+	connected, err := open(ctx, settings, "", kgo.RequestTimeoutOverhead(5*time.Second))
 	if err != nil {
 		return err
 	}
-	defer connected.Close()
+	defer connected.close()
 	return connected.explain(connected.Ping(ctx))
 }
 
-// client is a franz-go client with the guard it dials through.
+// client is a franz-go client with what stands between it and the cluster.
 type client struct {
 	*kgo.Client
-	guard *guard
+	guard    *guard
+	gate     *gate
+	expander *expander
 }
 
-func open(settings Settings, options ...kgo.Opt) (*client, error) {
+// close ends a client that is in no group.
+func (c *client) close() {
+	c.Close()
+	c.gate.purse.close()
+}
+
+// open makes a client that connects when it is first asked something. No answer
+// waits for room in memory any more once ending is done. The topic is the one
+// it consumes, if any.
+func open(ending context.Context, settings Settings, topic string, options ...kgo.Opt) (*client, error) {
 	guard, err := newGuard(settings)
 	if err != nil {
 		return nil, err
 	}
+	limits := limitsFor(settings.MaxRecord)
+	guard.gate = newGate(ending, limits, settings.Budget, topic, guard.refuse)
 	clientID := settings.ClientID
 	if clientID == "" {
 		clientID = defaultClientID
@@ -180,12 +246,18 @@ func open(settings Settings, options ...kgo.Opt) (*client, error) {
 		kgo.SeedBrokers(guard.seeds...),
 		kgo.Dialer(guard.dial),
 		kgo.ClientID(clientID),
-		kgo.WithLogger(newLibraryLogger(settings.Logger, settings.Password)),
+		kgo.WithLogger(newLibraryLogger(settings.Logger, settings.scrub)),
 		// A cluster may ask a client for numbers about itself. It gets none.
 		kgo.DisableClientMetrics(),
-		// How soon a partition added to a topic is seen.
+		// How soon a partition added to a topic is seen; see timing.
 		kgo.MetadataMaxAge(time.Minute),
 	}
+	base = append(base, limits.options()...)
+	expander, err := newExpander(limits, guard.gate.purse.expandable, func() { guard.gate.generous.Store(true) })
+	if err != nil {
+		return nil, err
+	}
+	base = append(base, expander.options()...)
 	switch settings.Mechanism {
 	case "":
 	case MechanismPlain:
@@ -207,7 +279,7 @@ func open(settings Settings, options ...kgo.Opt) (*client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kafka client: %w", err)
 	}
-	return &client{Client: library, guard: guard}, nil
+	return &client{Client: library, guard: guard, gate: guard.gate, expander: expander}, nil
 }
 
 // explain turns the library's error into one a person can act on. A broker that
@@ -243,16 +315,19 @@ type guard struct {
 	settings Settings
 	seeds    []string
 	tls      *tls.Config
+	// gate reads the answers of every connection first.
+	gate *gate
 
 	mu   sync.Mutex
 	open int
-	// blocked is the first address the policy or the credential refused. The
-	// library would go on trying it, so it ends the client instead.
+	// blocked is the first address the policy or the credential refused, or the
+	// first answer this server does not take. The library would go on trying,
+	// so it ends the client instead.
 	blocked error
 	// failing holds, for each broker, since when no dial to it succeeded.
 	failing map[string]dialFailure
 	last    error
-	// onRefused hears of the first blocked address, when it is set.
+	// onRefused hears of the first refusal, when it is set.
 	onRefused func(error)
 }
 
@@ -335,11 +410,8 @@ func (g *guard) dial(ctx context.Context, _, address string) (net.Conn, error) {
 		g.last = nil
 		return connection, nil
 	}
-	if errors.Is(err, safehttp.ErrBlocked) && g.blocked == nil {
-		g.blocked = err
-		if g.onRefused != nil {
-			g.onRefused(err)
-		}
+	if errors.Is(err, safehttp.ErrBlocked) {
+		g.refuseLocked(err)
 	}
 	failure, known := g.failing[address]
 	if !known {
@@ -351,6 +423,23 @@ func (g *guard) dial(ctx context.Context, _, address string) (net.Conn, error) {
 	failure.latest, failure.err = time.Now(), err
 	g.failing[address], g.last = failure, err
 	return nil, err
+}
+
+// refuse ends the client for a reason that trying again does not change.
+func (g *guard) refuse(err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.refuseLocked(err)
+}
+
+func (g *guard) refuseLocked(err error) {
+	if g.blocked != nil {
+		return
+	}
+	g.blocked = err
+	if g.onRefused != nil {
+		g.onRefused(err)
+	}
 }
 
 func (g *guard) connect(ctx context.Context, address string) (net.Conn, error) {
@@ -376,9 +465,9 @@ func (g *guard) connect(ctx context.Context, address string) (net.Conn, error) {
 			g.release()
 		}
 	}()
-	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	dialling, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	addresses, err := g.lookup(ctx, host)
+	addresses, err := g.lookup(dialling, host)
 	if err != nil {
 		return nil, fmt.Errorf("%s cannot be resolved: %w", name, err)
 	}
@@ -387,34 +476,50 @@ func (g *guard) connect(ctx context.Context, address string) (net.Conn, error) {
 			return nil, fmt.Errorf("%s resolved to %s: %w", name, ip, err)
 		}
 	}
-	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
-	firstErr := errors.New("the name resolved to no address")
-	var connection net.Conn
-	for index, ip := range addresses {
-		dialled, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
-		if err == nil {
-			connection = dialled
-			break
-		}
-		if index == 0 {
-			firstErr = err
-		}
-	}
-	if connection == nil {
-		return nil, fmt.Errorf("%s cannot be reached: %w", name, firstErr)
+	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
+	connection, err := dialFirst(dialling, addresses, port, dialer.DialContext)
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be reached: %w", name, err)
 	}
 	if g.tls != nil {
 		config := g.tls.Clone()
 		config.ServerName = host
 		secured := tls.Client(connection, config)
-		if err := secured.HandshakeContext(ctx); err != nil {
+		handshake, cancel := context.WithTimeout(ctx, handshakeTimeout)
+		defer cancel()
+		if err := secured.HandshakeContext(handshake); err != nil {
 			_ = connection.Close()
 			return nil, fmt.Errorf("the TLS handshake with %s failed: %w", name, err)
 		}
 		connection = secured
 	}
 	kept = true
-	return &countedConn{Conn: connection, release: sync.OnceFunc(g.release)}, nil
+	return &gatedConn{Conn: &countedConn{Conn: connection, release: sync.OnceFunc(g.release)}, gate: g.gate}, nil
+}
+
+// dialFirst connects to the first address that answers. Each gets its share of
+// the time that is left, so that one that drops packets leaves some for the rest.
+func dialFirst(ctx context.Context, addresses []net.IP, port string, dial func(ctx context.Context, network, address string) (net.Conn, error)) (net.Conn, error) {
+	firstErr := errors.New("the name resolved to no address")
+	for index, ip := range addresses {
+		share := dialTimeout
+		if deadline, set := ctx.Deadline(); set {
+			share = max(time.Until(deadline)/time.Duration(len(addresses)-index), leastDial)
+		}
+		trying, cancel := context.WithTimeout(ctx, share)
+		connection, err := dial(trying, "tcp", net.JoinHostPort(ip.String(), port))
+		cancel()
+		if err == nil {
+			return connection, nil
+		}
+		if index == 0 {
+			firstErr = err
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, firstErr
 }
 
 func (g *guard) lookup(ctx context.Context, host string) ([]net.IP, error) {

@@ -3,15 +3,24 @@ package kafkaclient
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"unsafe"
 
+	"github.com/twmb/franz-go/pkg/kbin"
 	"github.com/twmb/franz-go/pkg/kgo"
-
-	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
 
 // limits is what a cluster may bring into this server's memory for one trigger.
+//
+// The most one consumer has in memory is held, whatever its cluster sends: the
+// largest answer twice, what the library makes of its records, and what its
+// compressed batches expand to, with some room for the answers of other brokers
+// that hold nothing. With the default of 1 MiB for a message that is 55 MiB. A batch is counted once it is expanded, so each of the few that are
+// being expanded at a time comes on top. Not counted are answers without
+// messages, a few of answerToOthers at a time, and what the library keeps about
+// maxPartitions partitions. A consumer that has nothing to read holds some
+// kilobytes. All of a process, and all of a workspace, share a Budget besides.
 type limits struct {
 	// record is the largest record a trigger takes: its key, value and headers.
 	record int64
@@ -24,58 +33,60 @@ type limits struct {
 	fetch, partition int32
 	// batch bounds what one compressed batch may expand to.
 	batch int
-	// expanded bounds what all the batches a client holds expanded to,
-	// with the bookkeeping of their records.
-	expanded int64
+	// records bounds the library's bookkeeping for the records of one answer.
+	records int64
+	// held bounds everything.
+	held int64
 }
 
-// concurrentFetches is how many brokers are asked at once. As many answers can
-// be in hand to be stored, and as many more wait behind them.
-const concurrentFetches = 3
-
-func limitsFor(policy safehttp.Policy) limits {
-	record := policy.MaxResponseBytes
+func limitsFor(record int64) limits {
 	if record <= 0 {
-		record = safehttp.DefaultPolicy().MaxResponseBytes
+		record = defaultRecord
 	}
 	// The library counts in int32, and accepts no answer above 1 GiB.
 	record = min(record, 200<<20)
-	return limits{
+	l := limits{
 		record: record,
 		answer: int32(2*record + 1<<20),
 		// Little of each partition, so that what is in hand at a time comes from
 		// many: records of different partitions are stored side by side.
 		fetch:     int32(min(record, 2<<20)),
 		partition: int32(min(record, 256<<10)),
-		batch:     int(4 * record),
-		expanded:  8 * record,
+		// A batch of many small messages that compress well is no mistake.
+		batch: int(4*record + (12 << 20)),
+		// More than the 1 MiB a topic takes as one batch, unless it is told
+		// otherwise, can hold.
+		records: 32 << 20,
 	}
+	l.held = 2*int64(l.answer) + l.records + int64(l.batch) + (1 << 20)
+	return l
 }
 
-func (l limits) options() ([]kgo.Opt, *expander, error) {
-	expander, err := newExpander(l)
-	if err != nil {
-		return nil, nil, err
-	}
+// options hold for every client, also one that asks for no messages.
+func (l limits) options() []kgo.Opt {
 	return []kgo.Opt{
 		kgo.BrokerMaxReadBytes(l.answer),
 		kgo.FetchMaxBytes(l.fetch),
 		kgo.FetchMaxPartitionBytes(l.partition),
-		kgo.MaxConcurrentFetches(concurrentFetches),
-		kgo.WithDecompressor(expander),
-		kgo.WithPools(expander),
-		kgo.WithHooks(expander),
-	}, expander, nil
+	}
 }
 
-var (
-	// errExpanded says that a batch has to wait: the ones before it are not
-	// stored yet. The library asks for it again.
-	errExpanded = errors.New("compressed kafka batches expand to more than this server holds at once")
-	// errOldFormat refuses a compressed message set of the time before Kafka
-	// 0.11. The library does not say when it lets go of one, so it could not be
-	// counted.
-	errOldFormat = errors.New("the topic holds compressed messages in the format Kafka used before version 0.11, which this server does not read")
+// errExpanded says that a batch has to wait: the ones before it are not stored
+// yet. The library asks for it again.
+var errExpanded = errors.New("compressed kafka batches expand to more than this server holds at once")
+
+const (
+	// defaultRecord is the default of webhook.max_body_bytes.
+	defaultRecord = 1 << 20
+	// maxHeaders is how many headers a record may have.
+	maxHeaders = 4096
+	// headerOverhead is what a header takes besides its bytes: its entry in the
+	// record's list, and a string of its own for the key.
+	headerOverhead = int64(unsafe.Sizeof(kgo.RecordHeader{})) + 16
+	// oldMessageOverhead is what the library reads a message of the old format
+	// into, and abortedOverhead what it keeps for an aborted transaction.
+	oldMessageOverhead = 160
+	abortedOverhead    = 100
 )
 
 // recordOverhead is what the library keeps for each record besides its bytes.
@@ -85,22 +96,30 @@ const recordOverhead = int64(unsafe.Sizeof(kgo.Record{}) + unsafe.Sizeof((*kgo.R
 //
 // The library bounds one batch, by default at 1 GiB. It does not bound a fetch:
 // four megabytes can hold hundreds of batches that each expand to the most that
-// is allowed. So the batches a client holds are counted together, and one that
-// does not fit is refused until others are stored. The library then keeps the
-// records before it and fetches it again.
+// is allowed. So the batches a client holds are counted together, and one that is
+// more than was paid for with its answer is refused until others are stored. The
+// library then keeps the records before it and fetches it again.
 //
 // It is also the library's memory pool, though it pools nothing: that is how a
 // client is told that the last record of a batch was let go of.
 type expander struct {
 	inner kgo.Decompressor
 	limit int64
+	// allowed is how much may be held, and exceeded hears of a batch that was
+	// more.
+	allowed  func() int64
+	exceeded func()
 
 	mu   sync.Mutex
 	used int64
 	held map[*byte]int64
 }
 
-func newExpander(l limits) (*expander, error) {
+// expanding bounds the batches of the whole process that are being expanded and
+// are not counted yet.
+var expanding = make(chan struct{}, max(2, runtime.GOMAXPROCS(0)))
+
+func newExpander(l limits, allowed func() int64, exceeded func()) (*expander, error) {
 	// The library's own decompressor is bounded only when a client makes it, so
 	// a client that never connects is asked for one.
 	maker, err := kgo.NewClient(kgo.MaxDecompressBatchBytes(l.batch))
@@ -112,7 +131,11 @@ func newExpander(l limits) (*expander, error) {
 	if !ok {
 		return nil, errors.New("kafka client: the library offers no decompressor")
 	}
-	return &expander{inner: inner, limit: l.expanded, held: map[*byte]int64{}}, nil
+	return &expander{inner: inner, limit: int64(l.batch), allowed: allowed, exceeded: exceeded, held: map[*byte]int64{}}, nil
+}
+
+func (e *expander) options() []kgo.Opt {
+	return []kgo.Opt{kgo.WithDecompressor(e), kgo.WithPools(e), kgo.WithHooks(e)}
 }
 
 // Decompress implements kgo.Decompressor.
@@ -122,63 +145,72 @@ func (e *expander) Decompress(source []byte, codec kgo.CompressionCodecType) ([]
 	}
 	// Refused before it is expanded when there is no room at all, so that a
 	// broker cannot keep this server busy expanding what it will not keep.
-	if e.full() {
+	if !e.count(nil, 1) {
 		return nil, errExpanded
 	}
+	expanding <- struct{}{}
+	defer func() { <-expanding }()
 	expanded, err := e.inner.Decompress(source, codec)
 	if err != nil || len(expanded) == 0 {
 		return expanded, err
 	}
-	// The payload of a batch starts with the length of its first record, which
-	// is never 0. An old message set starts with an offset, whose first byte is.
-	if expanded[0] == 0 {
-		return nil, errOldFormat
-	}
-	size := int64(cap(expanded)) + countRecords(expanded)*recordOverhead
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	switch {
-	case size > e.limit:
+	headers, most := countHeaders(expanded)
+	size := int64(len(expanded)) + headers
+	if most > maxHeaders || size > e.limit {
 		return nil, kgo.ErrMaxDecompress
-	case e.used+size > e.limit:
+	}
+	if cap(expanded) > len(expanded)+len(expanded)/4 {
+		// A buffer that grew while it was filled can be twice as large.
+		expanded = append(make([]byte, 0, len(expanded)), expanded...)
+	}
+	if !e.count(&expanded[0], size) {
+		e.exceeded()
 		return nil, errExpanded
 	}
-	e.used += size
-	e.held[&expanded[0]] = size
 	return expanded, nil
 }
 
-func (e *expander) full() bool {
+// count adds a batch to those held if there is room. Without one it only looks.
+func (e *expander) count(batch *byte, bytes int64) bool {
+	allowed := e.allowed()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.used >= e.limit
+	if e.used+bytes > allowed {
+		return false
+	}
+	if batch != nil {
+		e.used += bytes
+		e.held[batch] = bytes
+	}
+	return true
 }
 
-// countRecords counts the records in a batch's payload by their lengths. A
-// record needs only seven bytes, and the library keeps many times that for it.
-func countRecords(payload []byte) int64 {
-	count := int64(0)
-	for len(payload) > 0 {
-		length, shift, read := uint64(0), 0, 0
-		for {
-			if read == len(payload) || shift > 28 {
-				return count
-			}
-			char := payload[read]
-			read++
-			length |= uint64(char&0x7f) << shift
-			if char < 0x80 {
-				break
-			}
-			shift += 7
+// countHeaders walks the records of a batch as the library will, and returns
+// what their headers will take and how many the record with the most has. The
+// library makes room for as many as a record claims to have, up to one for
+// every two bytes left in it.
+func countHeaders(records []byte) (bytes int64, most int) {
+	reader := kbin.Reader{Src: records}
+	for len(reader.Src) > 0 {
+		record := kbin.Reader{Src: reader.VarintBytes()}
+		if !reader.Ok() {
+			break
 		}
-		if length&1 == 1 || int64(length>>1) > int64(len(payload)-read) {
-			return count
+		record.Int8()
+		record.Varlong()
+		record.Varint()
+		record.VarintBytes()
+		record.VarintBytes()
+		count := int(record.VarintArrayLen())
+		if !record.Ok() || count > len(record.Src)/2 {
+			break
 		}
-		payload = payload[read+int(length>>1):]
-		count++
+		if count > 0 {
+			bytes += int64(count)*headerOverhead + int64(len(record.Src))
+			most = max(most, count)
+		}
 	}
-	return count
+	return bytes, most
 }
 
 // GetDecompressBytes is never called: this package decompresses itself.

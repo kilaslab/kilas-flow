@@ -19,8 +19,8 @@ const quietFor = time.Minute
 // nothing here is an error: what ends a subscription is returned by Consume.
 type libraryLogger struct {
 	to *slog.Logger
-	// password is taken out of whatever a broker answers a login with.
-	password string
+	// scrub takes the password out of whatever a broker answers a login with.
+	scrub func(string) string
 
 	mu    sync.Mutex
 	heard map[string]*heard
@@ -31,11 +31,11 @@ type heard struct {
 	suppressed int
 }
 
-func newLibraryLogger(to *slog.Logger, password string) kgo.Logger {
+func newLibraryLogger(to *slog.Logger, scrub func(string) string) kgo.Logger {
 	if to == nil {
 		to = slog.New(slog.DiscardHandler)
 	}
-	return &libraryLogger{to: to, password: password, heard: map[string]*heard{}}
+	return &libraryLogger{to: to, scrub: scrub, heard: map[string]*heard{}}
 }
 
 func (*libraryLogger) Level() kgo.LogLevel { return kgo.LogLevelWarn }
@@ -64,11 +64,7 @@ func (logger *libraryLogger) Log(_ kgo.LogLevel, message string, pairs ...any) {
 	for index := 0; index+1 < len(pairs); index += 2 {
 		details = append(details, fmt.Sprintf("%v=%v", pairs[index], pairs[index+1]))
 	}
-	text := strings.Join(details, " ")
-	if logger.password != "" {
-		text = strings.ReplaceAll(text, logger.password, "[redacted]")
-	}
-	attributes := []any{"details", clip(text)}
+	attributes := []any{"details", clip(logger.scrub(strings.Join(details, " ")))}
 	if suppressed > 0 {
 		attributes = append(attributes, "repeated", suppressed)
 	}

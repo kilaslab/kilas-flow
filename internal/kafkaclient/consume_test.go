@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/kmsg"
 
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
 )
@@ -152,7 +154,7 @@ func TestAPartitionAddedLaterIsReadFromItsBeginning(t *testing.T) {
 			if err != nil || len(partitions) != 2 {
 				return false
 			}
-			_, err = newestOffsets(context.Background(), on.Admin, topic, partitions)
+			_, err = endOffsets(context.Background(), on.Admin, topic, partitions, newestOffset)
 			return err == nil
 		})
 		newCluster(t, on.Brokers).Send(topic, 1, 0, 4)
@@ -291,7 +293,7 @@ func TestARecordStoredBeforeTheClientDiedComesAgain(t *testing.T) {
 			t.Fatalf("the first client ended with %v", err)
 		}
 		dying.Close()
-		if got := on.Committed(group, topic, 0); got != -1 {
+		if got := on.Committed(group, topic, 0); got != 0 {
 			t.Fatalf("committed %d although the client died", got)
 		}
 		second := newTaker()
@@ -306,11 +308,16 @@ func TestARecordStoredBeforeTheClientDiedComesAgain(t *testing.T) {
 
 // prepareAndDie runs a member that stores and never commits.
 func prepareAndDie(on *cluster, subscription Subscription, store func(context.Context, *kgo.Record) error) (*kgo.Client, error) {
-	ctx, end := context.WithCancelCause(context.Background())
 	settings := on.settings()
-	m := &member{subscription: subscription, limits: limitsFor(settings.Policy), store: store, timing: defaultTiming, end: end,
-		stored: map[int32]kgo.EpochOffset{}, positions: map[int32]int64{}}
-	if err := m.join(settings); err != nil {
+	settings.Logger = slog.New(slog.DiscardHandler)
+	begin, err := prepare(context.Background(), settings, subscription)
+	if err != nil {
+		return nil, err
+	}
+	ctx, end := context.WithCancelCause(context.Background())
+	defer end(nil)
+	m := newMember(settings, subscription, begin, store, defaultTiming, end)
+	if err := m.join(ctx); err != nil {
 		return nil, err
 	}
 	for ctx.Err() == nil {
@@ -443,5 +450,120 @@ func TestACompactedTopicIsReadThroughItsGaps(t *testing.T) {
 	running.stop()
 	if got := on.Committed(group, topic, 0); got != 42 {
 		t.Errorf("committed %d, want 42", got)
+	}
+}
+
+// Consume is back within seconds of its end, whatever it was at, and leaves no
+// member behind that the group would wait for or give partitions to.
+func TestConsumeComesBackSoonFromEveryPhase(t *testing.T) {
+	t.Parallel()
+	const soon = 9 * time.Second
+	onClusters(t, func(t *testing.T, on *cluster) {
+		members := func(t *testing.T, on *cluster, group string) int {
+			t.Helper()
+			request := kmsg.NewPtrDescribeGroupsRequest()
+			request.Groups = []string{group}
+			response, err := request.RequestWith(context.Background(), on.Admin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return len(response.Groups[0].Members)
+		}
+		for name, phase := range map[string]struct {
+			// others is how many members stay.
+			others int
+			begin  func(t *testing.T, on *cluster, subscription Subscription) *consuming
+		}{
+			"joining a group whose other member is busy": {1, func(t *testing.T, on *cluster, subscription Subscription) *consuming {
+				// It polled, and does not come back to join again.
+				on.member(subscription.Topic, subscription.Group, kgo.BlockRebalanceOnPoll(), kgo.RebalanceTimeout(5*time.Minute))
+				running := begin(t, on.settings(), subscription, newTaker().store)
+				kafkatest.Eventually(t, "the join", func() bool { return members(t, on, subscription.Group) == 2 })
+				time.Sleep(200 * time.Millisecond)
+				return running
+			}},
+			"standing": {0, func(t *testing.T, on *cluster, subscription Subscription) *consuming {
+				return begin(t, on.settings(), subscription, newTaker().store).up()
+			}},
+			"storing": {0, func(t *testing.T, on *cluster, subscription Subscription) *consuming {
+				storing := make(chan struct{})
+				store := func(ctx context.Context, _ *kgo.Record) error {
+					close(storing)
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				running := begin(t, on.settings(), subscription, store).up()
+				on.Send(subscription.Topic, 0, 0, 2)
+				<-storing
+				return running
+			}},
+			"another member joining while a record is stored": {1, func(t *testing.T, on *cluster, subscription Subscription) *consuming {
+				storing := make(chan struct{})
+				store := func(ctx context.Context, _ *kgo.Record) error {
+					close(storing)
+					<-ctx.Done()
+					return ctx.Err()
+				}
+				running := begin(t, on.settings(), subscription, store).up()
+				on.Send(subscription.Topic, 0, 0, 1)
+				<-storing
+				other := begin(t, on.settings(), subscription, newTaker().store)
+				kafkatest.Eventually(t, "the other to join", func() bool { return members(t, on, subscription.Group) == 2 })
+				t.Cleanup(func() { other.up().stop() })
+				return running
+			}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				on := newCluster(t, on.Brokers)
+				subscription := Subscription{Topic: on.Topic(2), Group: kafkatest.Unique("group")}
+				running := phase.begin(t, on, subscription)
+				began := time.Now()
+				running.stop()
+				if took := time.Since(began); took > soon {
+					t.Errorf("Consume came back after %s", took)
+				}
+				if got := members(t, on, subscription.Group); got != phase.others {
+					t.Errorf("%d members are left, want %d", got, phase.others)
+				}
+			})
+		}
+	})
+}
+
+// The same with a cluster that takes every connection and answers nothing, from
+// the first question on or once the subscription stands.
+func TestConsumeComesBackSoonFromASilentCluster(t *testing.T) {
+	t.Parallel()
+	for name, later := range map[string]bool{"from the start": false, "later": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := startFake(t)
+			on := newCluster(t, strings.Join(fake.ListenAddrs(), ","))
+			topic := on.Topic(1)
+			silence := make(chan struct{})
+			t.Cleanup(sync.OnceFunc(func() { close(silence) }))
+			hush := func() {
+				fake.Control(func(kmsg.Request) (kmsg.Response, error, bool) {
+					fake.KeepControl()
+					fake.SleepControl(func() { <-silence })
+					return nil, nil, false
+				})
+			}
+			if !later {
+				hush()
+			}
+			running := begin(t, on.settings(), Subscription{Topic: topic, Group: "g"}, newTaker().store)
+			if later {
+				running.up()
+				hush()
+			}
+			time.Sleep(time.Second)
+			began := time.Now()
+			running.stop()
+			if took := time.Since(began); took > 9*time.Second {
+				t.Errorf("Consume came back after %s", took)
+			}
+		})
 	}
 }

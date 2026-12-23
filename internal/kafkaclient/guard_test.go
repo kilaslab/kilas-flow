@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/big"
 	"net"
@@ -18,8 +19,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +30,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
 
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -273,34 +277,80 @@ func checkLogin(t *testing.T, brokers, mechanism, user, password string) {
 	}
 }
 
-// A cluster knows the password it was sent, and may say it back.
+// A cluster knows the password it was sent, and may say it back: at the first
+// login, or at one after the subscription stood.
 func TestAClusterThatRepeatsThePasswordDoesNotGetItIntoTheLog(t *testing.T) {
 	t.Parallel()
-	const password = "s3cret-Kafka-pass"
-	fake := startFake(t, kfake.NumBrokers(1), kfake.EnableSASL(), kfake.Superuser("PLAIN", "app", password))
-	asked := make(chan struct{}, 100)
-	fake.ControlKey(int16(kmsg.SASLAuthenticate), func(request kmsg.Request) (kmsg.Response, error, bool) {
-		fake.KeepControl()
-		asked <- struct{}{}
-		response := request.ResponseKind().(*kmsg.SASLAuthenticateResponse)
-		response.ErrorCode = kerr.SaslAuthenticationFailed.Code
-		response.ErrorMessage = kmsg.StringPtr("no user has the password " + password)
-		return response, nil, true
-	})
-	var log lockedBuffer
-	settings := settingsFor(strings.Join(fake.ListenAddrs(), ","))
-	settings.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	settings.Mechanism, settings.User, settings.Password = MechanismPlain, "app", password
-	err := Ping(context.Background(), settings)
-	if err == nil || strings.Contains(err.Error(), password) || !errors.Is(err, kerr.SaslAuthenticationFailed) {
-		t.Errorf("Ping = %v", err)
+	for name, password := range map[string]string{"plain": "s3cret-Kafka-pass", "one that is written in another way when quoted": `s3cret"Kafka\\pass`} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var log lockedBuffer
+			connections := &countingListener{}
+			fake := startFake(t, kfake.NumBrokers(1), kfake.ListenFn(connections.listen), kfake.EnableSASL(), kfake.Superuser("PLAIN", "app", password))
+			settings := settingsFor(strings.Join(fake.ListenAddrs(), ","))
+			settings.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			settings.Mechanism, settings.User, settings.Password = MechanismPlain, "app", password
+			hidden := func(what string, err error) {
+				t.Helper()
+				quoted := strconv.Quote(password)
+				for _, form := range []string{password, quoted[1 : len(quoted)-1]} {
+					if err == nil || strings.Contains(err.Error(), form) || strings.Contains(log.String(), form) {
+						t.Errorf("%s = %v, and logged:\n%s", what, err, log.String())
+					}
+				}
+			}
+			var asked atomic.Int32
+			on := newCluster(t, settings.Brokers, kgo.SASL(plain.Auth{User: "app", Pass: password}.AsMechanism()))
+			topic := on.Topic(1)
+			repeat := func(code int16) {
+				fake.ControlKey(int16(kmsg.SASLAuthenticate), func(request kmsg.Request) (kmsg.Response, error, bool) {
+					fake.KeepControl()
+					asked.Add(1)
+					response := request.ResponseKind().(*kmsg.SASLAuthenticateResponse)
+					response.ErrorCode = code
+					response.ErrorMessage = kmsg.StringPtr(strings.Repeat("x", 290) + " no user has the password " + password)
+					return response, nil, true
+				})
+			}
+			standing := begin(t, settings, Subscription{Topic: topic, Group: "g"}, newTaker().store,
+				timing{check: 200 * time.Millisecond, patience: 3 * time.Second, session: 6 * time.Second}).up()
+			repeat(kerr.SaslAuthenticationFailed.Code)
+			connections.cut()
+			err := standing.failed()
+			if hidden("Consume that stood", err); !errors.Is(err, kerr.SaslAuthenticationFailed) {
+				t.Errorf("Consume that stood = %v, want it to say that the login was refused", err)
+			}
+			err = Ping(context.Background(), settings)
+			if hidden("Ping", err); !errors.Is(err, kerr.SaslAuthenticationFailed) {
+				t.Errorf("Ping = %v", err)
+			}
+			hidden("Consume", begin(t, settings, Subscription{Topic: topic, Group: "g"}, newTaker().store).failed())
+			// An answer that means nothing to the library.
+			fake.ControlKey(int16(kmsg.SASLAuthenticate), nil)
+			repeat(kerr.InvalidRequest.Code)
+			hidden("Ping with another answer", Ping(context.Background(), settings))
+			if asked.Load() < 3 {
+				t.Errorf("the cluster was asked %d times", asked.Load())
+			}
+		})
 	}
-	err = begin(t, settings, Subscription{Topic: "orders", Group: "g"}, newTaker().store).failed()
-	if err == nil || strings.Contains(err.Error(), password) {
-		t.Errorf("Consume = %v", err)
+}
+
+// Whatever leaves the package goes through it, also what no test above provokes.
+func TestTheErrorThatLeavesHidesThePasswordAndKeepsItsKind(t *testing.T) {
+	t.Parallel()
+	settings := Settings{Password: "s3cret"}
+	cause := fmt.Errorf("the cluster says s3cret: %w", &TopicError{Topic: "orders", Reason: "is s3cret", err: kerr.UnknownTopicOrPartition})
+	err := settings.clean(cause)
+	var topic *TopicError
+	if strings.Contains(fmt.Sprintf("%v %+v %q", err, err, err), "s3cret") || !errors.Is(err, kerr.UnknownTopicOrPartition) || !errors.As(err, &topic) {
+		t.Errorf("clean = %v", err)
 	}
-	if len(asked) == 0 || strings.Contains(log.String(), password) {
-		t.Errorf("asked %d times, and logged:\n%s", len(asked), log.String())
+	if errors.Unwrap(err) != nil {
+		t.Error("the error as it was can be unwrapped")
+	}
+	if settings.clean(nil) != nil || (Settings{}).clean(cause) != cause {
+		t.Error("an error without the password was changed")
 	}
 }
 
@@ -481,8 +531,17 @@ func TestNothingIsLeftBehind(t *testing.T) {
 }
 
 type countingListener struct {
-	mu    sync.Mutex
-	conns map[net.Conn]bool
+	mu      sync.Mutex
+	conns   map[net.Conn]bool
+	refuses bool
+}
+
+// refuse closes every connection, and each one that is opened from now on.
+func (counting *countingListener) refuse() {
+	counting.mu.Lock()
+	counting.refuses = true
+	counting.mu.Unlock()
+	counting.cut()
 }
 
 func (counting *countingListener) listen(network, address string) (net.Listener, error) {
@@ -522,6 +581,9 @@ func (listener *tracked) Accept() (net.Conn, error) {
 		conn.by.conns = map[net.Conn]bool{}
 	}
 	conn.by.conns[conn] = true
+	if conn.by.refuses {
+		_ = accepted.Close()
+	}
 	return conn, nil
 }
 
@@ -592,6 +654,72 @@ func TestABrokerThatStaysAwayEndsTheSubscription(t *testing.T) {
 	}
 	if lines := strings.Count(log.String(), "\n"); lines > 20 {
 		t.Errorf("%d lines were logged about one broker:\n%s", lines, log.String())
+	}
+}
+
+// What a load balancer does whose brokers are gone.
+func TestAnAddressThatClosesEveryConnectionEndsTheSubscription(t *testing.T) {
+	t.Parallel()
+	connections := &countingListener{}
+	fake := startFake(t, kfake.NumBrokers(1), kfake.ListenFn(connections.listen))
+	on := newCluster(t, strings.Join(fake.ListenAddrs(), ","))
+	running := begin(t, on.settings(), Subscription{Topic: on.Topic(1), Group: "g"}, newTaker().store,
+		timing{check: 200 * time.Millisecond, patience: 4 * time.Second, session: 6 * time.Second}).up()
+	on.Admin.Close()
+	connections.refuse()
+	began := time.Now()
+	err := running.failed()
+	if err == nil || !strings.Contains(err.Error(), "does not answer as a Kafka broker does") {
+		t.Errorf("Consume = %v, want it to say that nothing answers", err)
+	}
+	if took := time.Since(began); took < 3*time.Second {
+		t.Errorf("given up after %s: a broker that restarts takes longer", took)
+	}
+}
+
+// One broker is asked about the group, and it alone is broken: the topic is
+// there, and nothing would ever be consumed.
+func TestACoordinatorThatNeverAnswersEndsTheSubscription(t *testing.T) {
+	t.Parallel()
+	fake := startFake(t, kfake.NumBrokers(1))
+	on := newCluster(t, strings.Join(fake.ListenAddrs(), ","))
+	topic := on.Topic(1)
+	fake.ControlKey(int16(kmsg.JoinGroup), func(request kmsg.Request) (kmsg.Response, error, bool) {
+		fake.KeepControl()
+		return nil, errors.New("the connection breaks"), true
+	})
+	err := begin(t, on.settings(), Subscription{Topic: topic, Group: "g"}, newTaker().store,
+		timing{check: 200 * time.Millisecond, patience: 2 * time.Second, session: 6 * time.Second}).failed()
+	if err == nil || !strings.Contains(err.Error(), "coordinator") || !strings.Contains(err.Error(), `"g"`) {
+		t.Errorf("Consume = %v, want it to name the group", err)
+	}
+}
+
+// A name with several addresses, of which the first drops every packet.
+func TestAnAddressThatDropsPacketsLeavesTimeForTheNext(t *testing.T) {
+	t.Parallel()
+	silent, answers := net.ParseIP("192.0.2.1"), net.ParseIP("192.0.2.2")
+	var tried []string
+	dial := func(ctx context.Context, _, address string) (net.Conn, error) {
+		tried = append(tried, address)
+		if address == "192.0.2.2:9092" {
+			here, _ := net.Pipe()
+			return here, nil
+		}
+		<-ctx.Done()
+		return nil, errors.New("nobody answers at " + address)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*leastDial)
+	defer cancel()
+	connection, err := dialFirst(ctx, []net.IP{silent, answers}, "9092", dial)
+	if err != nil || len(tried) != 2 {
+		t.Fatalf("dialFirst = %v after %v, want the address that answers", err, tried)
+	}
+	_ = connection.Close()
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := dialFirst(short, []net.IP{silent, silent}, "9092", dial); err == nil || !strings.Contains(err.Error(), "192.0.2.1") {
+		t.Errorf("dialFirst = %v, want it to say who does not answer", err)
 	}
 }
 

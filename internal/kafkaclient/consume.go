@@ -23,6 +23,9 @@ type Subscription struct {
 	// FromBeginning starts a group that has no offsets with the oldest message
 	// instead of the next one.
 	FromBeginning bool
+	// Memory is the trigger's own, for all its subscriptions. Nil remembers
+	// nothing.
+	Memory *Memory
 	// Connected is called once, when the group has this member and has its
 	// place in the topic written down.
 	Connected func()
@@ -43,8 +46,10 @@ const (
 	// commitTimeout bounds one commit. The group takes none while it divides the
 	// partitions, and records can be stored meanwhile.
 	commitTimeout = 3 * time.Second
-	// leaveTimeout bounds the last commit and leaving the group.
+	// leaveTimeout bounds the last commit and leaving the group. After orderly,
+	// the group is told by another connection than the one that waits for it.
 	leaveTimeout = 5 * time.Second
+	orderly      = time.Second
 )
 
 // timing is what tests make shorter.
@@ -56,6 +61,9 @@ type timing struct {
 	// library sends heartbeats from a goroutine of its own, so storing never
 	// holds them up.
 	session time.Duration
+	// discover is how soon a partition added to the topic is seen. Zero leaves
+	// it at the minute every client has.
+	discover time.Duration
 }
 
 var defaultTiming = timing{check: 30 * time.Second, patience: 2 * time.Minute, session: 20 * time.Second}
@@ -73,6 +81,10 @@ func Consume(ctx context.Context, settings Settings, subscription Subscription, 
 }
 
 func consume(ctx context.Context, settings Settings, subscription Subscription, store func(context.Context, *kgo.Record) error, timing timing) error {
+	return settings.clean(subscribe(ctx, settings, subscription, store, timing))
+}
+
+func subscribe(ctx context.Context, settings Settings, subscription Subscription, store func(context.Context, *kgo.Record) error, timing timing) error {
 	if settings.Logger == nil {
 		settings.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -85,11 +97,8 @@ func consume(ctx context.Context, settings Settings, subscription Subscription, 
 	}
 	session, end := context.WithCancelCause(ctx)
 	defer end(nil)
-	member := &member{
-		subscription: subscription, start: begin, limits: limitsFor(settings.Policy), logger: settings.Logger,
-		store: store, timing: timing, end: end, stored: map[int32]kgo.EpochOffset{}, positions: map[int32]int64{},
-	}
-	if err := member.join(settings); err != nil {
+	member := newMember(settings, subscription, begin, store, timing, end)
+	if err := member.join(session); err != nil {
 		return err
 	}
 	watched := make(chan struct{})
@@ -100,15 +109,18 @@ func consume(ctx context.Context, settings Settings, subscription Subscription, 
 	member.run(session)
 	end(nil)
 	<-watched
-	member.leave(context.WithoutCancel(ctx))
+	member.leave()
 	if ctx.Err() != nil {
 		return nil
 	}
-	return context.Cause(session)
+	err = context.Cause(session)
+	subscription.Memory.missed(err)
+	return err
 }
 
 // member is one membership of the group.
 type member struct {
+	settings     Settings
 	subscription Subscription
 	start        start
 	limits       limits
@@ -116,13 +128,18 @@ type member struct {
 	store        func(context.Context, *kgo.Record) error
 	timing       timing
 	// end ends the subscription, with the reason. Only the first one counts.
-	end      context.CancelCauseFunc
-	client   *client
-	expander *expander
+	end    context.CancelCauseFunc
+	client *client
+	// kill ends everything the client does, also what the library does not
+	// interrupt: a member that joins waits for the others as long as they may
+	// take.
+	kill context.CancelFunc
 
-	// assigned is set once the group gave this member its partitions, and
-	// started once offsets has been applied to them.
-	assigned, started atomic.Bool
+	// started is set once the group gave this member its partitions and it is
+	// settled where they begin.
+	started atomic.Bool
+	// strayed is since when the group cannot be joined, in Unix nanoseconds.
+	strayed atomic.Int64
 	// moving asks run to stop storing after the records in hand, because the
 	// group wants to divide the partitions again.
 	moving atomic.Bool
@@ -142,21 +159,28 @@ type member struct {
 	retryCommit  time.Time
 }
 
-func (m *member) join(settings Settings) error {
-	options, expander, err := m.limits.options()
-	if err != nil {
-		return err
+func newMember(settings Settings, subscription Subscription, begin start, store func(context.Context, *kgo.Record) error, timing timing, end context.CancelCauseFunc) *member {
+	return &member{
+		settings: settings, subscription: subscription, start: begin, limits: limitsFor(settings.MaxRecord), logger: settings.Logger,
+		store: store, timing: timing, end: end, stored: map[int32]kgo.EpochOffset{}, positions: map[int32]int64{},
 	}
-	m.expander = expander
-	options = append(options,
+}
+
+func (m *member) join(session context.Context) error {
+	living, kill := context.WithCancel(context.Background())
+	m.kill = kill
+	options := []kgo.Opt{
+		kgo.WithContext(living),
 		kgo.ConsumerGroup(m.subscription.Group),
 		kgo.ConsumeTopics(m.subscription.Topic),
-		// A partition without an offset begins at its beginning; see prepare.
+		// Where a partition begins whose offset the topic no longer has. One
+		// without an offset is dealt with in applyStart.
 		kgo.ConsumeStartOffset(kgo.NewOffset().AtStart()),
+		kgo.AdjustFetchOffsetsFn(m.applyStart),
 		// Records of a transaction come when it is committed, and never when it
 		// is aborted.
 		kgo.FetchIsolationLevel(kgo.ReadCommitted()),
-		kgo.FetchMaxWait(500*time.Millisecond),
+		kgo.FetchMaxWait(500 * time.Millisecond),
 		// Also how long a partition waits whose batch had to be refused because
 		// too much was in hand; see expander.
 		kgo.RetryBackoffFn(func(tries int) time.Duration {
@@ -174,10 +198,10 @@ func (m *member) join(settings Settings) error {
 		// their partition away. From there on mu does the same.
 		kgo.BlockRebalanceOnPoll(),
 		kgo.OnPartitionsAssigned(func(_ context.Context, _ *kgo.Client, partitions map[string][]int32) {
-			if m.start.offsets == nil || len(partitions[m.subscription.Topic]) == 0 {
+			m.strayed.Store(0)
+			if len(partitions[m.subscription.Topic]) == 0 {
 				m.started.Store(true)
 			}
-			m.assigned.Store(true)
 		}),
 		kgo.OnPartitionsRevoked(func(ctx context.Context, _ *kgo.Client, partitions map[string][]int32) {
 			m.release(ctx, partitions[m.subscription.Topic], true)
@@ -186,12 +210,13 @@ func (m *member) join(settings Settings) error {
 		kgo.OnPartitionsLost(func(ctx context.Context, _ *kgo.Client, partitions map[string][]int32) {
 			m.release(ctx, partitions[m.subscription.Topic], false)
 		}),
-	)
-	if m.start.offsets != nil {
-		options = append(options, kgo.AdjustFetchOffsetsFn(m.applyStart))
 	}
-	m.client, err = open(settings, options...)
-	if err != nil {
+	if m.timing.discover > 0 {
+		options = append(options, kgo.MetadataMaxAge(m.timing.discover))
+	}
+	var err error
+	if m.client, err = open(session, m.settings, m.subscription.Topic, options...); err != nil {
+		kill()
 		return err
 	}
 	m.client.guard.mu.Lock()
@@ -203,16 +228,26 @@ func (m *member) join(settings Settings) error {
 	return nil
 }
 
-// applyStart puts the partitions the group has no offset for where a new group
-// begins, and has that committed.
+// applyStart gives a place to the partitions the group has no offset for; see
+// start. Those prepare found one for have that committed.
 func (m *member) applyStart(_ context.Context, offsets map[string]map[int32]kgo.Offset) (map[string]map[int32]kgo.Offset, error) {
 	m.moving.Store(true)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.moving.Store(false)
 	for partition, offset := range offsets[m.subscription.Topic] {
+		if offset.EpochOffset().Offset >= 0 {
+			continue
+		}
 		place, found := m.start.offsets[partition]
-		if !found || offset.EpochOffset().Offset >= 0 {
+		if !found {
+			if partition < m.start.partitions {
+				// It had one when this subscription began. Where it begins now is
+				// a question for prepare.
+				m.end(fmt.Errorf("the consumer group %q lost its offset for partition %d of topic %q", m.subscription.Group, partition, m.subscription.Topic))
+			}
+			// A partition added since. It begins at its beginning, and also if
+			// this member ends before it has committed anything there.
 			continue
 		}
 		offsets[m.subscription.Topic][partition] = kgo.NewOffset().At(place)
@@ -233,11 +268,17 @@ func (m *member) run(ctx context.Context) {
 		m.poll(ctx, 500*time.Millisecond)
 		if !connected && m.stands(ctx) {
 			connected = true
+			m.subscription.Memory.stood(m.subscription, m.start.topicID)
 			if m.subscription.Connected != nil {
 				m.subscription.Connected()
 			}
 		}
 		m.storePending(ctx)
+		m.mu.Lock()
+		if len(m.pending) == 0 {
+			m.client.gate.stored()
+		}
+		m.mu.Unlock()
 	}
 }
 
@@ -245,7 +286,7 @@ func (m *member) run(ctx context.Context) {
 // is written down. It is asked before the first record is stored, which may take
 // a while.
 func (m *member) stands(ctx context.Context) bool {
-	if !m.assigned.Load() || !m.started.Load() {
+	if !m.started.Load() {
 		return false
 	}
 	m.mu.Lock()
@@ -284,37 +325,44 @@ func (m *member) judge(ctx context.Context, partition int32, err error) error {
 	var lost *kgo.ErrDataLoss
 	var answer *kerr.Error
 	var topic *TopicError
+	var session *kgo.ErrGroupSession
 	switch {
 	case errors.Is(err, errExpanded):
 		return nil
-	case errors.Is(err, errOldFormat):
-		return fmt.Errorf("kafka topic %q partition %d: %w", m.subscription.Topic, partition, err)
+	case errors.Is(err, kerr.MessageTooLarge):
+		// What the gate says in place of a batch.
+		if stuck := m.client.gate.stuckAt(partition); stuck != nil {
+			return stuck
+		}
 	case errors.As(err, &large):
-		return fmt.Errorf("kafka topic %q partition %d: the compressed batch at offset %d expands to more than %d bytes, the most this server takes; "+
-			"send smaller batches, raise the limit for responses, or move the group behind it",
-			m.subscription.Topic, large.Partition, large.Offset, m.limits.batch)
+		return &RecordError{
+			Topic: m.subscription.Topic, Partition: large.Partition, Offset: large.Offset,
+			Reason: fmt.Sprintf("is compressed and more than this server takes: it may expand to %d bytes, counting %d more for each header of its records, and a record may have %d headers",
+				m.limits.batch, headerOverhead, maxHeaders) + raiseOrMove,
+		}
 	case tooLargeToRead(err):
 		return m.tooLarge(ctx)
 	case errors.As(err, &lost):
 		m.logger.Warn("kafka lost messages of a partition; the trigger goes on with what is left",
-			"topic", m.subscription.Topic, "partition", partition, "error", clip(err.Error()))
+			"topic", m.subscription.Topic, "partition", partition, "error", m.settings.says(err))
 		return nil
 	case errors.As(topicError(m.subscription.Topic, err), &topic):
 		return topic
+	case errors.Is(err, kerr.SaslAuthenticationFailed), errors.Is(err, kerr.UnsupportedSaslMechanism), errors.Is(err, kerr.IllegalSaslState):
+		return m.client.explain(err)
 	case errors.As(err, &answer):
 		// The group's own housekeeping, and whatever Kafka calls temporary.
 		if answer.Retriable || errors.Is(err, kerr.UnknownMemberID) || errors.Is(err, kerr.IllegalGeneration) || errors.Is(err, kerr.RebalanceInProgress) {
 			return nil
 		}
 		return fmt.Errorf("kafka: %w", groupError(m.subscription.Group, err))
-	}
-	var session *kgo.ErrGroupSession
-	if errors.As(err, &session) {
+	case errors.As(err, &session):
 		// The coordinator could not be reached. It is tried again, and watch
 		// ends the subscription when that goes on.
+		m.strayed.CompareAndSwap(0, time.Now().UnixNano())
 		return nil
 	}
-	return fmt.Errorf("kafka topic %q partition %d: %s", m.subscription.Topic, partition, clip(err.Error()))
+	return fmt.Errorf("kafka topic %q partition %d: %s", m.subscription.Topic, partition, m.settings.says(err))
 }
 
 // tooLargeToRead recognises an answer over the wire limit, for which the
@@ -335,12 +383,12 @@ func (m *member) tooLarge(ctx context.Context) error {
 		positions[partition] = max(offset, positions[partition])
 	}
 	m.mu.Unlock()
-	where := "one partition"
+	stuck := &RecordError{Topic: m.subscription.Topic, Partition: -1, Offset: -1, Reason: fmt.Sprintf(
+		"has more than %d bytes, and a message may have %d", m.limits.answer, m.limits.record) + raiseOrMove}
 	if partition, offset, found := largeBatch(ctx, m.client.Client, m.start.topicID, m.subscription.Topic, positions); found {
-		where = fmt.Sprintf("partition %d at offset %d", partition, offset)
+		stuck.Partition, stuck.Offset = partition, offset
 	}
-	return fmt.Errorf("kafka topic %q: %s holds a batch of more than %d bytes, and a record may have %d; "+
-		"raise the limit for responses, or move the group behind it", m.subscription.Topic, where, m.limits.answer, m.limits.record)
+	return stuck
 }
 
 // storePending stores what was taken, several partitions at a time, and commits.
@@ -408,12 +456,13 @@ func (m *member) storeRound(ctx context.Context) {
 func (m *member) storeOne(ctx context.Context, record *kgo.Record) error {
 	size := int64(len(record.Key) + len(record.Value))
 	for _, header := range record.Headers {
-		size += int64(len(header.Key) + len(header.Value))
+		size += int64(len(header.Key)+len(header.Value)) + headerOverhead
 	}
 	if size > m.limits.record {
-		return fmt.Errorf("kafka topic %q partition %d: the record at offset %d has %d bytes, and a record may have %d; "+
-			"raise the limit for responses, or move the group behind it",
-			record.Topic, record.Partition, record.Offset, size, m.limits.record)
+		return &RecordError{
+			Topic: record.Topic, Partition: record.Partition, Offset: record.Offset, Record: true,
+			Reason: fmt.Sprintf("has %d bytes, and a message may have %d", size, m.limits.record) + raiseOrMove,
+		}
 	}
 	return m.store(ctx, record)
 }
@@ -428,6 +477,14 @@ func (m *member) commit(ctx context.Context, offsets map[int32]kgo.EpochOffset) 
 	// has just ended.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
 	defer cancel()
+	ctx = kgo.PreCommitFnContext(ctx, func(request *kmsg.OffsetCommitRequest) error {
+		for _, topic := range request.Topics {
+			for index := range topic.Partitions {
+				topic.Partitions[index].Metadata = m.start.noted.text()
+			}
+		}
+		return nil
+	})
 	sent := make(map[int32]kgo.EpochOffset, len(offsets))
 	for partition, offset := range offsets {
 		sent[partition] = offset
@@ -507,11 +564,13 @@ func (m *member) release(ctx context.Context, partitions []int32, commit bool) {
 }
 
 // watch ends the subscription for what the library would go on trying in
-// silence: a topic that was deleted, a broker nobody can reach.
+// silence: a topic that was deleted, a cluster nobody can reach, one that takes
+// connections and answers nothing, a group that cannot be joined.
 func (m *member) watch(ctx context.Context) {
 	ticker := time.NewTicker(m.timing.check)
 	defer ticker.Stop()
 	missing := 0
+	var failing time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -522,30 +581,45 @@ func (m *member) watch(ctx context.Context) {
 			m.end(err)
 			return
 		}
+		if since := m.strayed.Load(); since != 0 && time.Since(time.Unix(0, since)) > m.timing.patience {
+			m.end(fmt.Errorf("the coordinator of the consumer group %q has not answered for %s", m.subscription.Group, m.timing.patience))
+			return
+		}
+		began := time.Now()
 		asking, cancel := context.WithTimeout(ctx, m.timing.check)
 		topicID, _, err := describeTopic(asking, m.client.Client, m.subscription.Topic)
 		cancel()
 		var topic *TopicError
 		switch {
+		case ctx.Err() != nil:
+			return
 		case err == nil && topicID != m.start.topicID:
 			m.end(topicError(m.subscription.Topic, kerr.UnknownTopicID))
 			return
+		case err == nil:
+			missing, failing = 0, time.Time{}
 		case errors.As(err, &topic):
+			failing = time.Time{}
 			// Twice, since a broker that just started may not know it yet.
 			if missing++; missing > 1 {
 				m.end(err)
 				return
 			}
-		default:
-			missing = 0
+		case failing.IsZero():
+			missing, failing = 0, began
+		case time.Since(failing) > m.timing.patience:
+			m.end(m.client.explain(err))
+			return
 		}
 	}
 }
 
 // leave commits what is stored, leaves the group so that its other members get
-// the partitions at once, and closes every connection.
-func (m *member) leave(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, leaveTimeout)
+// the partitions at once, and closes every connection. It takes a few seconds at
+// most.
+func (m *member) leave() {
+	defer m.kill()
+	ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)
 	defer cancel()
 	m.mu.Lock()
 	m.retryCommit = time.Time{}
@@ -555,8 +629,41 @@ func (m *member) leave(ctx context.Context) {
 	}
 	m.pending = nil
 	m.mu.Unlock()
-	if err := m.client.LeaveGroupContext(ctx); err != nil {
-		m.logger.Debug("kafka: the group was not left in order", "group", m.subscription.Group, "error", clip(err.Error()))
+	left := make(chan error, 1)
+	go func() { left <- m.client.LeaveGroupContext(ctx) }()
+	var err error
+	wait := time.NewTimer(orderly)
+	defer wait.Stop()
+	select {
+	case err = <-left:
+	case <-wait.C:
+		// The library first waits for a join that is under way, and Kafka answers
+		// that when the other members are ready. A member that leaves meanwhile
+		// is answered at once.
+		m.sayGoodbye(ctx)
+		err = <-left
 	}
+	if err != nil {
+		m.logger.Debug("kafka: the group was not left in order", "group", m.subscription.Group, "error", m.settings.says(err))
+	}
+	// From here on nothing waits for the cluster.
+	m.kill()
 	m.client.CloseAllowingRebalance()
+	m.client.gate.purse.close()
+}
+
+// sayGoodbye takes this member out of the group, past the library.
+func (m *member) sayGoodbye(ctx context.Context) {
+	memberID, _ := m.client.GroupMetadata()
+	if memberID == "" {
+		return
+	}
+	request := kmsg.NewPtrLeaveGroupRequest()
+	request.Group, request.MemberID = m.subscription.Group, memberID
+	leaving := kmsg.NewLeaveGroupRequestMember()
+	leaving.MemberID = memberID
+	request.Members = append(request.Members, leaving)
+	if _, err := request.RequestWith(ctx, m.client.Client); err != nil {
+		m.logger.Debug("kafka: the group did not take a goodbye", "group", m.subscription.Group, "error", m.settings.says(err))
+	}
 }

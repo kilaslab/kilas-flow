@@ -70,6 +70,8 @@ type taker struct {
 	total    int
 	before   func(record *kgo.Record) error
 	finished time.Time
+	// forget keeps only the offsets, for records that are large.
+	forget bool
 }
 
 func newTaker() *taker {
@@ -84,7 +86,9 @@ func (taker *taker) store(_ context.Context, record *kgo.Record) error {
 	}
 	taker.mu.Lock()
 	defer taker.mu.Unlock()
-	taker.took[record.Partition] = append(taker.took[record.Partition], string(record.Value))
+	if !taker.forget {
+		taker.took[record.Partition] = append(taker.took[record.Partition], string(record.Value))
+	}
 	taker.offsets[record.Partition] = append(taker.offsets[record.Partition], record.Offset)
 	taker.total++
 	taker.finished = time.Now()
