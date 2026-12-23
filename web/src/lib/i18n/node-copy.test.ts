@@ -48,7 +48,7 @@ describe('localizeDefinitions', () => {
 
 	it('translates the words and never a stored value', () => {
 		const [schedule] = localizeDefinitions([SCHEDULE], 'id');
-		expect(schedule).toMatchObject({ type: 'kilasflow.schedule', displayName: 'Jadwal', category: 'Pemicu' });
+		expect(schedule).toMatchObject({ type: 'kilasflow.schedule', displayName: 'Jadwal', category: 'Trigger' });
 		expect(schedule.parameters?.[0]).toMatchObject({ key: 'day', label: 'Pada hari', default: 'Sunday', options: [{ label: 'Minggu', value: 'Sunday' }] });
 		expect(schedule.sharedSettings?.[0].label).toBe('Coba lagi kalau gagal');
 		expect(SCHEDULE.parameters?.[0].label).toBe('Trigger on Weekdays');
