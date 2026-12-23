@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 296eeb1d66dae732ab82abdb9effea2247cc8161.
+Captured by the Showcase workflow from main at f4af82c6a3aca51a9c84140da8a1a445d6d29bae.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -388,6 +388,30 @@ The capture's own output is in [capture.log](./capture.log).
 ## 85-model-selector-run-dark
 
 ![85-model-selector-run-dark](./85-model-selector-run-dark.png)
+
+## 92-execute-command-light
+
+![92-execute-command-light](./92-execute-command-light.png)
+
+## 93-execute-command-run-light
+
+![93-execute-command-run-light](./93-execute-command-run-light.png)
+
+## 94-execute-command-refused-light
+
+![94-execute-command-refused-light](./94-execute-command-refused-light.png)
+
+## 95-execute-command-dark
+
+![95-execute-command-dark](./95-execute-command-dark.png)
+
+## 96-execute-command-run-dark
+
+![96-execute-command-run-dark](./96-execute-command-run-dark.png)
+
+## 97-execute-command-refused-dark
+
+![97-execute-command-refused-dark](./97-execute-command-refused-dark.png)
 
 ## example-nextjs-01-automations
 

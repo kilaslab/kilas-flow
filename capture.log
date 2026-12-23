@@ -4,51 +4,53 @@ cd e2e && pnpm test:showcase
 > playwright test -c playwright.showcase.config.ts
 
 
-Running 45 tests using 2 workers
+Running 47 tests using 2 workers
 
-[1/45] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
-[2/45] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
-[3/45] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
-[4/45] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
-[5/45] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
-[6/45] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
-[7/45] showcase/coding-agent.spec.ts:29:2 › 41 the Coding Agent node, light
-[8/45] showcase/coding-agent.spec.ts:29:2 › 44 the Coding Agent node, dark
-[9/45] showcase/hosted-chat.spec.ts:41:1 › 37 a hosted chat page mid-conversation
-[10/45] showcase/hosted-chat.spec.ts:61:1 › 38 the welcome screen of a hosted chat
-[11/45] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
-[12/45] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
-[13/45] showcase/human-review.spec.ts:30:2 › 60 an agent that asks a person first, light
-[14/45] showcase/human-review.spec.ts:30:2 › 66 an agent that asks a person first, dark
-[15/45] showcase/model-selector.spec.ts:29:2 › 80 a selector that chooses the model, light
-[16/45] showcase/model-selector.spec.ts:29:2 › 83 a selector that chooses the model, dark
-[17/45] showcase/owner-setup.spec.ts:26:1 › 71 the first visit to a server without sign-in
-[18/45] showcase/owner-setup.spec.ts:32:1 › 72 the first visit to a new server
-[19/45] showcase/owner-setup.spec.ts:81:1 › 79 a server that ran without a sign-in, after the upgrade
-[20/45] showcase/shop-backend.spec.ts:164:1 › 50 a backend made of workflows
-[21/45] showcase/shop-backend.spec.ts:223:1 › 55 a request that failed, found, explained and run again
-[22/45] showcase/tour.spec.ts:117:1 › 01 workflows list
-[23/45] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
-[24/45] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
-[25/45] showcase/tour.spec.ts:143:1 › 05 executions list and one run
-[26/45] showcase/tour.spec.ts:157:1 › 07 credentials
-[27/45] showcase/tour.spec.ts:164:1 › 08 editor embedded in a host page
-[28/45] showcase/tour.spec.ts:178:1 › 09 overview
-[29/45] showcase/tour.spec.ts:191:1 › 10 a run on the canvas with Last run, then stale badges after an edit
-[30/45] showcase/tour.spec.ts:209:1 › 12 Last run in the narrow node dialog
-[31/45] showcase/tour.spec.ts:224:1 › 13 a webhook run asks for a sample request
-[32/45] showcase/tour.spec.ts:256:1 › 14 a data table sorted by a column
-[33/45] showcase/tour.spec.ts:278:1 › 15 run history embedded in a host page
-[34/45] showcase/tour.spec.ts:330:1 › 21 the node view with an item marked across the node
-[35/45] showcase/tour.spec.ts:347:1 › 22 a file from a run, viewed in the editor
-[36/45] showcase/tour.spec.ts:375:1 › 23 a required field marked while editing
-[37/45] showcase/tour.spec.ts:393:1 › 24 condition operators that follow each row’s type
-[38/45] showcase/tour.spec.ts:431:1 › 25 a new webhook with a path of its own
-[39/45] showcase/tour.spec.ts:490:1 › 26 an expression showing its result for an item of the last run
-[40/45] showcase/tour.spec.ts:500:1 › 27 the fields a node received, offered while typing an expression
-[41/45] showcase/tour.spec.ts:507:1 › 28 the node picker over a canvas coloured by what each node does
-[42/45] showcase/tour.spec.ts:560:1 › 33 the import report, one entry per cause with the nodes it hit
-[43/45] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
-[44/45] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
-[45/45] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  45 passed (1.8m)
+[1/47] showcase/agent-team.spec.ts:29:2 › 72 an agent that gives work to another, light
+[2/47] showcase/agent-team.spec.ts:29:2 › 76 an agent that gives work to another, dark
+[3/47] showcase/api-endpoints.spec.ts:27:1 › 16 an API endpoint in the editor
+[4/47] showcase/api-endpoints.spec.ts:38:1 › 18 requests against a published API, and its reference
+[5/47] showcase/api-endpoints.spec.ts:112:1 › 29 how a published API answered, on the API page
+[6/47] showcase/api-endpoints.spec.ts:169:1 › 30 endpoint keys made on the API page
+[7/47] showcase/coding-agent.spec.ts:29:2 › 41 the Coding Agent node, light
+[8/47] showcase/coding-agent.spec.ts:29:2 › 44 the Coding Agent node, dark
+[9/47] showcase/execute-command.spec.ts:29:2 › 92 the Execute Command node, light
+[10/47] showcase/execute-command.spec.ts:29:2 › 95 the Execute Command node, dark
+[11/47] showcase/hosted-chat.spec.ts:41:1 › 37 a hosted chat page mid-conversation
+[12/47] showcase/hosted-chat.spec.ts:61:1 › 38 the welcome screen of a hosted chat
+[13/47] showcase/hosted-chat.spec.ts:106:1 › 39 the chat widget open on a host page
+[14/47] showcase/hosted-chat.spec.ts:137:1 › 40 a public Chat Trigger’s settings with its chat address
+[15/47] showcase/human-review.spec.ts:30:2 › 60 an agent that asks a person first, light
+[16/47] showcase/human-review.spec.ts:30:2 › 66 an agent that asks a person first, dark
+[17/47] showcase/model-selector.spec.ts:29:2 › 80 a selector that chooses the model, light
+[18/47] showcase/model-selector.spec.ts:29:2 › 83 a selector that chooses the model, dark
+[19/47] showcase/owner-setup.spec.ts:26:1 › 71 the first visit to a server without sign-in
+[20/47] showcase/owner-setup.spec.ts:32:1 › 72 the first visit to a new server
+[21/47] showcase/owner-setup.spec.ts:81:1 › 79 a server that ran without a sign-in, after the upgrade
+[22/47] showcase/shop-backend.spec.ts:164:1 › 50 a backend made of workflows
+[23/47] showcase/shop-backend.spec.ts:223:1 › 55 a request that failed, found, explained and run again
+[24/47] showcase/tour.spec.ts:117:1 › 01 workflows list
+[25/47] showcase/tour.spec.ts:125:1 › 02 editor with an AI agent
+[26/47] showcase/tour.spec.ts:132:1 › 03 editor after a run, node detail open
+[27/47] showcase/tour.spec.ts:143:1 › 05 executions list and one run
+[28/47] showcase/tour.spec.ts:157:1 › 07 credentials
+[29/47] showcase/tour.spec.ts:164:1 › 08 editor embedded in a host page
+[30/47] showcase/tour.spec.ts:178:1 › 09 overview
+[31/47] showcase/tour.spec.ts:191:1 › 10 a run on the canvas with Last run, then stale badges after an edit
+[32/47] showcase/tour.spec.ts:209:1 › 12 Last run in the narrow node dialog
+[33/47] showcase/tour.spec.ts:224:1 › 13 a webhook run asks for a sample request
+[34/47] showcase/tour.spec.ts:256:1 › 14 a data table sorted by a column
+[35/47] showcase/tour.spec.ts:278:1 › 15 run history embedded in a host page
+[36/47] showcase/tour.spec.ts:330:1 › 21 the node view with an item marked across the node
+[37/47] showcase/tour.spec.ts:347:1 › 22 a file from a run, viewed in the editor
+[38/47] showcase/tour.spec.ts:375:1 › 23 a required field marked while editing
+[39/47] showcase/tour.spec.ts:393:1 › 24 condition operators that follow each row’s type
+[40/47] showcase/tour.spec.ts:431:1 › 25 a new webhook with a path of its own
+[41/47] showcase/tour.spec.ts:490:1 › 26 an expression showing its result for an item of the last run
+[42/47] showcase/tour.spec.ts:500:1 › 27 the fields a node received, offered while typing an expression
+[43/47] showcase/tour.spec.ts:507:1 › 28 the node picker over a canvas coloured by what each node does
+[44/47] showcase/tour.spec.ts:560:1 › 33 the import report, one entry per cause with the nodes it hit
+[45/47] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
+[46/47] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
+[47/47] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
+  47 passed (2.2m)
