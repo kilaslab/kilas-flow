@@ -3522,6 +3522,10 @@ enforces that on every run rather than trusting anyone to remember it.
   guessing: each one will import, open, and not run
   until you replace that node. In most cases an HTTP Request node against the same
   API does it, since that is what the missing node would have been doing.
+- **Two losses are not in the report yet.** An Information Extractor whose schema
+  comes from a JSON example arrives without a schema: add the attributes again. A
+  Postgres or MySQL node at version 1 that inserts arrives without its columns:
+  set the values to send before you activate.
 - **n8n's caller policy and the other global settings have no equivalent.**
   `settings` is read for the timezone, the workflow's own `executionTimeout` and
   `errorWorkflow` and the four execution-saving settings, all of them carried and
