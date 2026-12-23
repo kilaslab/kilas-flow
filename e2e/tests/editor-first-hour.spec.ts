@@ -219,3 +219,27 @@ test('on a slow line a new workflow lands on the editor’s outline while its co
 	await expect(canvas(page)).toBeVisible({ timeout: 20_000 });
 	await expect(page.getByTestId('workflow-title')).toHaveText('On a slow line');
 });
+
+test('Execute pressed while Save is still on its way runs once the save has answered', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Save, then run', []));
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+
+	// The save's answer is held, as a slow server holds it.
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	let saves = 0;
+	await page.route(`**/api/v1/workflows/${id}`, async (route) => {
+		if (route.request().method() !== 'PUT') return route.fallback();
+		saves += 1;
+		await held;
+		await route.continue();
+	});
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect.poll(() => saves).toBe(1);
+	await page.keyboard.press('ControlOrMeta+Enter');
+	release();
+
+	await expect.poll(() => listExecutionIds(server.baseURL, id)).toHaveLength(1);
+	expect(saves, 'the run waited for that save and asked for no other').toBe(1);
+});

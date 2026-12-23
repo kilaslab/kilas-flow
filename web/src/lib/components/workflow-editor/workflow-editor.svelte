@@ -2486,9 +2486,29 @@
 		}
 	}
 
+	/** The save this editor asked for and its host has not answered yet. */
+	let pendingSave: Promise<void> | null = null;
+
 	async function save() {
+		// Execute, a chat message or a leave right after Save counts on the save
+		// that is on its way. Finding it busy and giving up lost the run without
+		// a word.
+		while (pendingSave) {
+			await pendingSave;
+			await tick();
+		}
 		if (locked || !dirty || saving) return;
-		await onSave(toWorkflowInput(draft));
+		const answer = Promise.resolve(onSave(toWorkflowInput(draft)));
+		const settled = answer.then(
+			() => undefined,
+			() => undefined
+		);
+		pendingSave = settled;
+		try {
+			await answer;
+		} finally {
+			if (pendingSave === settled) pendingSave = null;
+		}
 	}
 
 	/** A save the user asked for: confirmed to the host once it took. */
