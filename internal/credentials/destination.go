@@ -1,9 +1,11 @@
 package credentials
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/fielderr"
+	"github.com/kilaslab/kilas-flow/internal/kafkaclient"
 )
 
 // This file decides whether an update moves where a credential's stored
@@ -21,12 +23,12 @@ import (
 // it.
 
 // fixedTargetFields are field names that say where a secret goes whatever type
-// declares them: a database or mail server's host and port, and the base URL
-// of an HTTP service.
-var fixedTargetFields = []string{"host", "hostname", "port", "baseUrl", "url"}
+// declares them: a database or mail server's host and port, a cluster's brokers,
+// and the base URL of an HTTP service.
+var fixedTargetFields = []string{"host", "hostname", "port", "brokers", "baseUrl", "url"}
 
 // TargetFields are the fields of a credential type that decide where its
-// stored secrets are sent: the fixed names (host, hostname, port, baseUrl, url), the
+// stored secrets are sent: the fixed names (host, hostname, port, brokers, baseUrl, url), the
 // field its default scope is read from (DefaultDomainsFrom), and every
 // readable field its test URL is built from. A node pack names its own fields,
 // so the fixed list alone would let an edit to `apiHost` aim a stored key at a
@@ -90,6 +92,7 @@ func testTargetFields(credentialType Type) []string {
 //     `baseUrl` — points at another origin;
 //   - `host`, `hostname` or `port`, for a type that declares a host, names
 //     another server;
+//   - `brokers`, a cluster's list, names a server it did not name before;
 //   - the type's test URL, built from the fields before and after, points at
 //     another origin, which catches a field that is only a part of the host,
 //     such as Azure's resource name, and ignores one that is only in the path;
@@ -193,6 +196,10 @@ func targetMove(credentialType Type, before, after Record) string {
 		}
 	}
 
+	if declared["brokers"] && addsBroker(old["brokers"], updated["brokers"]) {
+		return "this change adds a server to the " + labels["brokers"]
+	}
+
 	if fields := testTargetFields(credentialType); len(fields) > 0 &&
 		movedURL(expandURL(credentialType.Test.URL, old), expandURL(credentialType.Test.URL, updated)) {
 		for _, key := range fields {
@@ -218,6 +225,28 @@ func movedURL(before, after string) bool {
 		return false
 	}
 	return !sameURLOrigin(before, after)
+}
+
+// addsBroker reports whether a list of brokers names one the stored list does
+// not. A list that cannot be read, before or after, counts as another one.
+func addsBroker(before, after string) bool {
+	if strings.TrimSpace(before) == strings.TrimSpace(after) {
+		return false
+	}
+	known, err := kafkaclient.ParseBrokers(strings.ToLower(before))
+	if err != nil {
+		return true
+	}
+	updated, err := kafkaclient.ParseBrokers(strings.ToLower(after))
+	if err != nil {
+		return true
+	}
+	for _, broker := range updated {
+		if !slices.Contains(known, broker) {
+			return true
+		}
+	}
+	return false
 }
 
 // normalHost reads a host field the way a scope reads a host: case, the

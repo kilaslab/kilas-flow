@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/kafkaclient"
 	"github.com/kilaslab/kilas-flow/internal/mail"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/redisclient"
@@ -23,7 +24,7 @@ import (
 // driver, so their probe is declared here and executed by RunDialTest.
 type DialTest struct {
 	// Protocol is the wire protocol the handshake speaks: "smtp", "imap",
-	// "redis" or "rabbitmq".
+	// "redis", "rabbitmq" or "kafka".
 	Protocol string `json:"protocol"`
 }
 
@@ -37,6 +38,7 @@ type DialTest struct {
 // credential is the whole of the job, the same line internal/sqlnode.Test
 // draws at "opens a connection and closes it again". Redis logs in, selects
 // the credential's database and sends PING — no key is read or written.
+// Kafka logs in and asks for the cluster's brokers; no topic or group is named.
 // RabbitMQ logs in and opens the virtual host; no queue is touched.
 func RunDialTest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy) (string, error) {
 	if credentialType.Dial == nil {
@@ -71,6 +73,13 @@ func RunDialTest(ctx context.Context, credentialType Type, record Record, fields
 			return "", err
 		}
 		client.Close()
+	case "kafka":
+		settings := kafkaclient.SettingsFrom(fields)
+		settings.Policy, settings.AllowedHost = policy, allowed
+		if err := kafkaclient.Ping(ctx, settings); err != nil {
+			return "", err
+		}
+		return "the kafka cluster accepted the connection", nil
 	case "rabbitmq":
 		connection, err := rabbitmq.Dial(ctx, rabbitmq.Settings{
 			Host: fields["hostname"], Port: fields["port"], User: fields["username"], Password: fields["password"], VHost: fields["vhost"],

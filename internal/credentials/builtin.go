@@ -951,6 +951,60 @@ func RegisterAll(registry *Registry) error {
 			Dial:              &DialTest{Protocol: "redis"},
 		},
 		{
+			// n8n's ID and field keys.
+			ID: "kafka", DisplayName: "Kafka",
+			Description: "Connects to a Kafka cluster, or one that speaks its protocol, such as Redpanda.",
+			Properties: []property.PropertyDefinition{
+				{Key: "clientId", Label: "Client ID", Kind: property.KindString,
+					Description: "What the cluster's logs and quotas call this client. Empty is kilasflow."},
+				{Key: "brokers", Label: "Brokers", Kind: property.KindString, Required: true,
+					Description: "host:port of one or more brokers, separated by commas. They name the rest of the cluster, and this server must reach every address they name."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "true",
+					Description: "Connect with TLS and check each broker's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA Certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "cert", Label: "Client Certificate", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM, for a cluster that asks clients for one. Only read when SSL is on.",
+				},
+				{
+					Key: "key", Label: "Client Private Key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true, Rows: 4},
+					Description: "PEM, without a passphrase. Only read when SSL is on.",
+				},
+				{
+					Key: "allowUnauthorizedCerts", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when a broker's certificate cannot be verified. Only read when SSL is on.",
+				},
+				{Key: "authentication", Label: "Authentication", Kind: property.KindBoolean, Default: "false",
+					Description: "Log in with a user and password (SASL)."},
+				{Key: "username", Label: "Username", Kind: property.KindString},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{
+					Key: "saslMechanism", Label: "SASL Mechanism", Kind: property.KindOptions, Default: "plain",
+					Options: []property.PropertyOption{
+						{Label: "Plain", Value: "plain"},
+						{Label: "SCRAM-SHA-256", Value: "scram-sha-256"},
+						{Label: "SCRAM-SHA-512", Value: "scram-sha-512"},
+					},
+					Description: "Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it.",
+				},
+			},
+			Secrets: []string{"password", "key"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "kafka"},
+		},
+		{
 			// n8n's ID and field keys. Its client certificate fields are not
 			// offered: logging in with one is not implemented.
 			ID: "rabbitmq", DisplayName: "RabbitMQ",

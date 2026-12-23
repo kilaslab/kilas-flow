@@ -622,6 +622,9 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 	// popup: the bot token, and the user token message search needs.
 	want["slackOAuth2Api"] = []string{"clientId", "clientSecret", "scope", "userScope", "signatureSecret", "access_token",
 		"refresh_token", "expiry", "user_access_token", "user_refresh_token", "user_expiry", "account"}
+	// A Kafka cluster, under n8n's ID and fields.
+	want["kafka"] = []string{"clientId", "brokers", "ssl", "ca", "cert", "key", "allowUnauthorizedCerts",
+		"authentication", "username", "password", "saslMechanism"}
 
 	registry := credentials.NewRegistry()
 	if err := credentials.RegisterAll(registry); err != nil {

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**65 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**66 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -46,6 +46,7 @@ sidebar:
 | [`huggingFaceApi`](#huggingfaceapi) | Hugging Face | `apiKey` | yes |
 | [`imap`](#imap) | IMAP | `user`, `password`, `host`, `port`, `secure`, `allowUnauthorizedCerts` | yes |
 | [`jwtAuth`](#jwtauth) | JWT Auth | `keyType`, `secret`, `publicKey`, `privateKey`, `algorithm` | no |
+| [`kafka`](#kafka) | Kafka | `clientId`, `brokers`, `ssl`, `ca`, `cert`, `key`, `allowUnauthorizedCerts`, `authentication`, `username`, `password`, `saslMechanism` | yes |
 | [`linkedInOAuth2Api`](#linkedinoauth2api) | LinkedIn OAuth2 | `accessToken` | yes |
 | [`microsoftExcelOAuth2Api`](#microsoftexceloauth2api) | Microsoft Excel OAuth2 | `clientId`, `clientSecret`, `tenantId`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`microsoftOutlookOAuth2Api`](#microsoftoutlookoauth2api) | Microsoft Outlook OAuth2 | `clientId`, `clientSecret`, `tenantId`, `access_token`, `refresh_token`, `expiry`, `scope`, `useShared`, `userPrincipalName`, `account` | yes |
@@ -566,6 +567,28 @@ Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 This type answers `untestable` on the test endpoints — there is no probe that proves it.
+
+## kafka
+
+Connects to a Kafka cluster, or one that speaks its protocol, such as Redpanda.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `clientId` | no | no | — | What the cluster's logs and quotas call this client. Empty is kilasflow. |
+| `brokers` | yes | no | — | host:port of one or more brokers, separated by commas. They name the rest of the cluster, and this server must reach every address they name. |
+| `ssl` | no | no | `true` | Connect with TLS and check each broker's certificate and host name. |
+| `ca` | no | no | — | PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on. |
+| `cert` | no | no | — | PEM, for a cluster that asks clients for one. Only read when SSL is on. |
+| `key` | no | yes | — | PEM, without a passphrase. Only read when SSL is on. |
+| `allowUnauthorizedCerts` | no | no | `false` | Connect even when a broker's certificate cannot be verified. Only read when SSL is on. |
+| `authentication` | no | no | `false` | Log in with a user and password (SASL). |
+| `username` | no | no | — |  |
+| `password` | no | yes | — |  |
+| `saslMechanism` | no | no | `plain` | Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 
 ## linkedInOAuth2Api
 

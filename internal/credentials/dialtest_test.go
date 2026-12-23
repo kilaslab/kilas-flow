@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/twmb/franz-go/pkg/kfake"
+
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq/rabbittest"
 	"github.com/kilaslab/kilas-flow/internal/redisclient/redistest"
@@ -93,6 +95,8 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 		"imap": {"user", "password", "host", "port", "secure", "allowUnauthorizedCerts"},
 		// FEAT-t38djq: Redis is the third dial type, under n8n's field keys.
 		"redis": {"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"},
+		"kafka": {"clientId", "brokers", "ssl", "ca", "cert", "key", "allowUnauthorizedCerts",
+			"authentication", "username", "password", "saslMechanism"},
 		// n8n's keys, with its client certificate left out and a switch for a
 		// certificate nobody vouches for.
 		"rabbitmq": {"hostname", "port", "username", "password", "vhost", "ssl", "ca", "disableTlsVerification"},
@@ -110,7 +114,7 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 			t.Errorf("%s fields = %v, want %v", id, keys, want)
 		}
 	}
-	for _, id := range []string{"smtp", "imap", "redis", "rabbitmq"} {
+	for _, id := range []string{"smtp", "imap", "redis", "rabbitmq", "kafka"} {
 		credentialType, _ := credentials.Default().Get(id)
 		if credentialType.Dial == nil {
 			t.Errorf("%s declares no dial test; its connection test is the login", id)
@@ -205,6 +209,44 @@ func TestRunDialTestLogsIntoTheRedisServerThroughTheGuard(t *testing.T) {
 	fields["password"] = "wrong"
 	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "login failed") {
 		t.Fatalf("RunDialTest() with the wrong password error = %v, want the login refused", err)
+	}
+}
+
+// The Kafka credential's test is the trigger's own connection: every broker in
+// the list held to the scope and the policy, then the login.
+func TestRunDialTestLogsIntoTheKafkaClusterThroughTheGuard(t *testing.T) {
+	t.Parallel()
+
+	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.EnableSASL(), kfake.Superuser("SCRAM-SHA-256", "app", "secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cluster.Close)
+	credentialType, _ := credentials.Default().Get("kafka")
+	fields := map[string]string{"brokers": cluster.ListenAddrs()[0], "ssl": "false", "authentication": "true",
+		"username": "app", "password": "secret", "saslMechanism": "scram-sha-256"}
+	allowed := safehttp.DefaultPolicy()
+	allowed.AllowedPrivateEndpoints = cluster.ListenAddrs()
+
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, safehttp.DefaultPolicy()); !errors.Is(err, safehttp.ErrBlocked) {
+		t.Errorf("RunDialTest() under the default policy error = %v, want the loopback dial refused", err)
+	}
+	scoped := credentials.Record{AllowedDomains: []string{"kafka.example.test"}}
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, scoped, fields, allowed); !errors.Is(err, safehttp.ErrBlocked) {
+		t.Errorf("RunDialTest() outside the credential's scope error = %v, want it refused", err)
+	}
+	detail, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed)
+	if err != nil || !strings.Contains(detail, "kafka cluster accepted") {
+		t.Errorf("RunDialTest() = %q, %v", detail, err)
+	}
+	fields["password"] = "wrong"
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "login failed") {
+		t.Errorf("RunDialTest() with the wrong password error = %v, want the login refused", err)
+	}
+	// SSL is on unless the credential turns it off.
+	delete(fields, "ssl")
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "TLS") {
+		t.Errorf("RunDialTest() without the ssl field error = %v, want a TLS handshake", err)
 	}
 }
 
