@@ -124,8 +124,8 @@ func TestARunsOwnNetworkHoldsNothingOfThisMachines(t *testing.T) {
 }
 
 func TestTheFilterKnowsEveryRefusal(t *testing.T) {
-	for _, unixSockets := range []bool{true, false} {
-		if size := len(socketFilter(unixSockets)); size == 0 || size > unix.BPF_MAXINSNS {
+	for _, run := range []reach{{}, {unixSockets: true, signals: true, ipc: true}} {
+		if size := len(callFilter(run)); size == 0 || size > unix.BPF_MAXINSNS {
 			t.Errorf("the filter has %d instructions", size)
 		}
 	}

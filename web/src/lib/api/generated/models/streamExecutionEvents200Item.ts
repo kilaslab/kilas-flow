@@ -13,6 +13,7 @@ import type { AIModelFailedEvent } from './aIModelFailedEvent';
 import type { AIModelStartedEvent } from './aIModelStartedEvent';
 import type { AIToolCompletedEvent } from './aIToolCompletedEvent';
 import type { AIToolFailedEvent } from './aIToolFailedEvent';
+import type { AIToolProgressEvent } from './aIToolProgressEvent';
 import type { AIToolStartedEvent } from './aIToolStartedEvent';
 import type { AIToolWaitingEvent } from './aIToolWaitingEvent';
 import type { CodeConsoleEvent } from './codeConsoleEvent';
@@ -89,6 +90,14 @@ export type StreamExecutionEvents200Item = {
   data: AIToolFailedEvent;
   /** The event name. */
   event: 'ai.tool.failed';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolProgressEvent;
+  /** The event name. */
+  event: 'ai.tool.progress';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -37,6 +38,11 @@ type FinishedRun struct {
 	// ended with, once that is written: its own, or cancelled if somebody asked
 	// for that first. It stays as it is when the run is another worker's by now.
 	Settled *execution.Status
+	// Withdrawn is a run whose sender was told that it was not taken, because
+	// storing it failed, or seemed to: the answer can be lost after the row was
+	// written. It has done nothing, so the row goes, unless another worker has
+	// it by now, and nothing is counted or announced.
+	Withdrawn bool
 }
 
 // RecordFinished stores runs that already ended, in one transaction: their
@@ -53,6 +59,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 	var nodeRuns []executionNodeRunModel
 	var customData []executionCustomDataModel
 	usage := newUsageBatch()
+	runs, withdrawn := splitWithdrawn(runs)
 	outcomes := make([]executionModel, 0, len(runs))
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
@@ -60,8 +67,11 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			ids = append(ids, run.Record.ID)
 		}
 	}
-	var settled map[string]string
+	var settled, before map[string]string
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := withdraw(tx, withdrawn); err != nil {
+			return err
+		}
 		stored := map[string]bool{}
 		if len(ids) > 0 {
 			var found []string
@@ -88,6 +98,9 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			var err error
 			if settled, err = settleRunning(tx, running, owners); err != nil {
 				return fmt.Errorf("settle running executions: %w", err)
+			}
+			if before, err = settledBefore(tx, running, settled); err != nil {
+				return fmt.Errorf("find settled executions: %w", err)
 			}
 		}
 		for index, run := range runs {
@@ -164,8 +177,69 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 		return err
 	}
 	for _, run := range runs {
-		if status, held := settled[run.Record.ID]; held && run.Settled != nil {
+		status, held := settled[run.Record.ID]
+		if !held {
+			status, held = before[run.Record.ID]
+		}
+		if held && run.Settled != nil {
 			*run.Settled = execution.Status(status)
+		}
+	}
+	return nil
+}
+
+// settledBefore finds the runs that an earlier call settled whose answer from
+// the database was lost: ended, at the very time they are to end now. All of
+// their rows were written then. Without it they would pass for another
+// process's, and what follows a run's end would be left out.
+func settledBefore(tx *gorm.DB, models []executionModel, settled map[string]string) (map[string]string, error) {
+	ended := map[string]*time.Time{}
+	ids := []string{}
+	for _, model := range models {
+		if _, held := settled[model.ID]; !held {
+			ids = append(ids, model.ID)
+			ended[model.ID] = model.FinishedAt
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var rows []executionModel
+	if err := tx.Select("id", "status", "finished_at").Where("id IN ? AND lease_owner = '' AND finished_at IS NOT NULL", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	found := map[string]string{}
+	for _, row := range rows {
+		// PostgreSQL keeps microseconds.
+		if at := ended[row.ID]; at != nil && row.FinishedAt.Sub(*at).Abs() <= time.Microsecond {
+			found[row.ID] = row.Status
+		}
+	}
+	return found, nil
+}
+
+func splitWithdrawn(runs []FinishedRun) (finished, withdrawn []FinishedRun) {
+	if !slices.ContainsFunc(runs, func(run FinishedRun) bool { return run.Withdrawn }) {
+		return runs, nil
+	}
+	for _, run := range runs {
+		if run.Withdrawn {
+			withdrawn = append(withdrawn, run)
+		} else {
+			finished = append(finished, run)
+		}
+	}
+	return finished, withdrawn
+}
+
+func withdraw(tx *gorm.DB, runs []FinishedRun) error {
+	for _, run := range runs {
+		if run.Record.LeaseOwner == "" {
+			return fmt.Errorf("run %s cannot be withdrawn: it names no lease", run.Record.ID)
+		}
+		if err := tx.Where("id = ? AND tenant_id = ? AND lease_owner = ? AND status IN ?", run.Record.ID, run.Record.TenantID, run.Record.LeaseOwner,
+			[]string{string(execution.StatusRunning), string(execution.StatusCancelling)}).Delete(&executionModel{}).Error; err != nil {
+			return fmt.Errorf("withdraw run %s: %w", run.Record.ID, err)
 		}
 	}
 	return nil

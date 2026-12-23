@@ -69,6 +69,8 @@ type Local struct {
 	folders   locks
 	covers    string
 	now       func() time.Time
+	// askSignals is domain.AskSignals of every run, for tests.
+	askSignals bool
 	// fetch is fetchSkill; a test has no repository on the internet.
 	fetch func(ctx, parent context.Context, plan launchPlan, source SkillSource, index int, progress Progress) (*os.Root, error)
 
@@ -392,7 +394,7 @@ func (local *Local) confine(run *command, plan launchPlan, proxies ...*loopback)
 	} else {
 		write = append(write, plan.Folder)
 	}
-	run.Domain = &domain{Read: read, Write: write}
+	run.Domain = &domain{Read: read, Write: write, AskSignals: local.askSignals}
 	for _, proxy := range proxies {
 		run.Domain.Ports = append(run.Domain.Ports, proxy.Port)
 	}

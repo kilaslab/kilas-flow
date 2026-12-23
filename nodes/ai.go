@@ -1272,6 +1272,9 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
+	// choose is set on a Model Selector, which is no model itself: it picks
+	// the one that answers an item (forItem).
+	choose func(scope expression.Context) (resolvedModel, error)
 	// fallback answers when this model fails. Only the nodes with a Fallback
 	// Model input set it.
 	fallback *resolvedModel
@@ -1282,6 +1285,9 @@ type resolvedModel struct {
 // and bind the deployment's outbound policy to the credential's own domain
 // scope.
 func (backend *modelBackend) resolveModel(ctx context.Context, nodeName string, descriptor map[string]any, request engine.Request) (resolvedModel, error) {
+	if textValue(descriptor["kind"], "") == modelSelectorKind {
+		return backend.resolveSelector(ctx, nodeName, descriptor, request)
+	}
 	credentialID, _ := descriptor["credentialId"].(string)
 	// No credential is the local-endpoint case: the request goes out with no
 	// Authorization header rather than with a fake token.
@@ -1449,60 +1455,19 @@ func (backend *modelBackend) modelTimeout(descriptor map[string]any) (time.Durat
 
 // Execute runs the agent once per incoming item.
 func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	modelDescriptor, found, err := soleDescriptor(input["model"], "model")
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	if !found {
-		return nil, fmt.Errorf("node %q: connect a chat model to the model port", ir.Name)
-	}
-	memoryDescriptor, hasMemory, err := soleDescriptor(input["memory"], "memory")
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-	// Uncapped on purpose, and order-stable: the runner sorts a node's incoming
-	// edges before it assembles input, so N tools arrive as N descriptors in the
-	// same order on every run.
-	toolDescriptors := descriptorsFrom(input["tools"])
-
-	// Two tools under one name would fail mid-run in the loop; refuse them
-	// here instead, naming both nodes while no model call has happened yet.
-	if err := CheckDuplicateToolNames(toolDescriptors); err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
-
-	model, err := executor.resolveModel(ctx, ir.Name, modelDescriptor, request)
-	if err != nil {
-		return nil, err
-	}
-	if model.fallback, err = executor.resolveFallback(ctx, ir, input, request); err != nil {
-		return nil, err
-	}
 	// Tools publish events of their own (a Code Tool's console), and may run
 	// at the same time, while the runner's sink takes one caller at a time.
 	request.Events = oneAtATime(request.Events)
-	tools := make([]ai.Tool, 0, len(toolDescriptors))
+	parts, err := executor.agentParts(ctx, ir, input, request)
+	if err != nil {
+		return nil, err
+	}
 	// One call log for the node run, whatever the number of items: its size
 	// budget is the run's. Everything it keeps goes through the request's
 	// scrub first, so a key pasted into a prompt or handed to a tool is
 	// withheld before the text is cut to size.
 	calls := ai.NewCallRecorder(request.Scrub)
-
-	for _, descriptor := range toolDescriptors {
-		tool, err := executor.agentToolFrom(ctx, ir, descriptor, request)
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, tool)
-		calls.SetToolSource(tool.Definition().Name, textValue(descriptor["nodeName"], ""))
-	}
-
-	// The parser slot is capped at one connection like the model and memory
-	// slots; two descriptors here means a graph bypassed the compiler.
-	parserSchema, parserRetries, hasParser, err := parserSlot(input["outputParser"], ir.Name)
-	if err != nil {
-		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-	}
+	parts.nameSources(calls)
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -1525,70 +1490,14 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 		}
 
-		// systemPrompt stays as an alias for graphs saved before the system
-		// message existed; where both are set, the message wins.
-		systemPrompt := textValue(parameters["systemMessage"], "")
-		if systemPrompt == "" {
-			systemPrompt = textValue(parameters["systemPrompt"], "")
+		agentRequest, err := executor.agentRequest(ir, parts, parameters, item, input, request, index)
+		if err != nil {
+			return nil, err
 		}
-		agentRequest := ai.AgentRequest{
-			Model:            model.model,
-			ModelName:        model.name,
-			SystemPrompt:     systemPrompt,
-			Input:            textValue(parameters["prompt"], ""),
-			Tools:            bindToolsToItem(tools, item, index),
-			MaxIterations:    int(numberValue(parameters["maxIterations"])),
-			MaxTokens:        model.maxTokens,
-			MaxRetries:       model.maxRetries,
-			Stream:           model.stream || boolValue(parameters["enableStreaming"]),
-			OutputSchema:     parserSchema,
-			OutputMaxRetries: parserRetries,
-			// Read back by presence for the reason they were written by
-			// presence: zero is a value a user chooses, not the absence of one.
-			Temperature:      model.temperature,
-			TopP:             model.topP,
-			FrequencyPenalty: model.frequencyPenalty,
-			PresencePenalty:  model.presencePenalty,
-			ReasoningEffort:  model.reasoningEffort,
-			Controls:         agentControls(parameters, model.fallback),
-		}
+		agentRequest.Stream = agentRequest.Stream || boolValue(parameters["enableStreaming"])
 		if paused != nil && index == paused.Item {
 			agentRequest.Resume = paused.resume
 		}
-		if hasMemory {
-			// Simple Memory resolves to this deployment's own store; Postgres
-			// and Redis Chat Memory to the customer's, through their
-			// credential and the same outbound guards their nodes use.
-			sources := memorySources{builtin: executor.memory, sqlGuard: executor.sqlGuard, policy: executor.policy}
-			binding, bound, err := sources.bind(ir.Name, memoryDescriptor, item, input, request, index)
-			if err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-			if bound {
-				agentRequest.Memory = binding.memory
-				agentRequest.Session = binding.session
-				// The bounds the memory node declared travel beside the key,
-				// so two memory nodes with different bounds retain different
-				// amounts. Zero means the memory's own defaults.
-				agentRequest.SessionPolicy = binding.policy
-			}
-		}
-
-		// The parameter's declared default is on, so a document that never
-		// wrote it behaves the way the node describes. The editor writes
-		// defaults into the document and an import does not, and the node must
-		// mean the same thing either way.
-		if boolOr(parameters, "passthroughBinaryImages", true) {
-			images, err := inputImages(request, item)
-			if err != nil {
-				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
-			}
-			agentRequest.Images = images
-		}
-		// One model request, not the whole run: an agent that takes three tool
-		// turns makes three requests and each of them gets this long. The run
-		// as a whole stays bounded by the deployment's ceiling.
-		agentRequest.RequestTimeout = model.timeout
 		calls.BeginItem(index)
 		agentRequest.Calls = calls
 
@@ -1639,7 +1548,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		// valid JSON" on a run the loop had already decided was a success. The
 		// fallback is returned as it stands, the way a graph without a parser
 		// would return it.
-		if hasParser && !result.MaxIterationsReached && result.StoppedBy == "" {
+		if parts.hasParser && !result.MaxIterationsReached && result.StoppedBy == "" {
 			// The loop validated this against the schema; a parse failure
 			// here means a graph bypassed the runner, and failing names it.
 			var parsed any
@@ -1916,9 +1825,14 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	calls := ai.NewCallRecorder(request.Scrub)
 	for index, item := range items {
 		calls.BeginItem(index)
-		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		parameters, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		messages, err := chainMessagesForItem(ir.Name, parameters, item, request)
 		if err != nil {
@@ -1931,12 +1845,12 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			// a small local model it usually fails outright.
 			messages = withFormatInstructions(messages, ai.FormatInstructions(parserSchema))
 		}
-		modelRequest := model.settings()
+		modelRequest := answering.settings()
 		modelRequest.Messages = messages
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
-		output, err := executor.completeChainItem(ctx, ir, request, calls, model, modelRequest, parserSchema, parserRetries, hasParser)
+		output, err := executor.completeChainItem(ctx, ir, request, calls, answering, modelRequest, parserSchema, parserRetries, hasParser)
 		if err != nil {
 			return nil, err
 		}
@@ -3530,6 +3444,15 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.mcpToolFrom(ir, descriptor, request)
 	case toolKindForm:
 		return executor.toolFormFrom(ir, descriptor, request)
+	case toolKindAgent:
+		tool, err := executor.agentAsTool(ctx, ir, descriptor, request)
+		if err != nil {
+			return nil, err
+		}
+		if tool.Pauses() {
+			return nil, fmt.Errorf("node %q: %q has a tool that asks a person first, which only an AI Agent can wait for; connect it to an AI Agent", ir.Name, tool.node.Name)
+		}
+		return tool, nil
 	case toolKindReview:
 		return nil, fmt.Errorf("node %q: %q asks a person before a tool runs, which only an AI Agent can wait for; connect it to an AI Agent",
 			ir.Name, textValue(descriptor["reviewNode"], "Human Review"))

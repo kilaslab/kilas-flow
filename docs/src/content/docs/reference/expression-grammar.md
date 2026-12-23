@@ -99,6 +99,7 @@ An expression body must begin with one of these. Anything else is a parse error.
 | `$now` | the current instant, as a date |
 | `$today` | the start of today, as a date |
 | `$fromAI('name')` | a parameter an AI agent fills in |
+| `$tool.name`, `$tool.parameters` | the tool an agent wants to use and what it wants to give it; an error outside a [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs) |
 
 `$now` and `$today` are fixed for the whole evaluation of one parameter tree, so
 two expressions in the same node cannot disagree about the time.
