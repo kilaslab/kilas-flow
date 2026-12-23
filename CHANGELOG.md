@@ -1993,6 +1993,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   its request uses the body that was read there instead of reading it again, and
   what is stored of its nodes is no longer copied several times on the way to
   PostgreSQL. A 500 KB body takes about a quarter less CPU.
+- **Expressions are read once.** The server remembers the ones it evaluated
+  lately instead of parsing them again for every item and every run, so a workflow
+  that computes over many items takes noticeably less CPU.
 - **Webhooks start at once too.** A Webhook, or any other trigger another service
   calls, no longer passes the queue when the server that receives it has a place
   free. One that answers *Immediately* is saved before it is acknowledged, one that

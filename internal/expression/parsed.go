@@ -31,8 +31,14 @@ func (parsed *parsedExpressions) get(body string) (node, error) {
 	if found {
 		return tree, nil
 	}
+	if len(body) > parsedLength {
+		return parseExpression(body)
+	}
+	// The text can be a part of a whole document, and the tree holds parts of
+	// the text: remembered as they are, they would keep the document.
+	body = strings.Clone(body)
 	tree, err := parseExpression(body)
-	if err != nil || len(body) > parsedLength {
+	if err != nil {
 		return tree, err
 	}
 	parsed.mu.Lock()
@@ -40,7 +46,6 @@ func (parsed *parsedExpressions) get(body string) (node, error) {
 	if len(parsed.trees) >= parsedCount {
 		clear(parsed.trees)
 	}
-	// The text can be a part of a whole document, which is not to be kept.
-	parsed.trees[strings.Clone(body)] = tree
+	parsed.trees[body] = tree
 	return tree, nil
 }
