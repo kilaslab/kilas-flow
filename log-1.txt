@@ -1,0 +1,7 @@
+
+Running 3 tests using 3 workers, shard 1 of 3
+
+[1/3] sweep/web3.spec.ts:63:2 › phone dark-en
+[2/3] sweep/web3.spec.ts:20:2 › switch dark-en
+[3/3] sweep/web3.spec.ts:33:2 › run, node view, panel, dialogs dark-en
+  3 passed (13.6s)

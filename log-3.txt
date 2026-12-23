@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 3 of 3
+
+[1/2] sweep/web3.spec.ts:63:2 › phone light-id
+[2/2] sweep/web3.spec.ts:85:2 › history and grid light-id
+  2 passed (17.5s)
