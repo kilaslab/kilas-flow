@@ -48,6 +48,7 @@
   "form": "ClipboardList",
   "git-branch": "Split",
   "git-compare": "GitCompare",
+  "git-fork": "GitFork",
   "git-merge": "Merge",
   "git-pull-request": "GitPullRequest",
   "globe": "Globe",

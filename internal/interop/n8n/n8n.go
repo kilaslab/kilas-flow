@@ -705,6 +705,10 @@ var mappings = []mapping{
 		exportTypeVersion: 3, publishedVersions: []float64{2.2, 3}, toKilas: agentToolToKilas, toN8N: agentToolToN8N,
 	},
 	{
+		n8nType: "@n8n/n8n-nodes-langchain.modelSelector", kilasType: "kilasflow.modelSelector", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: modelSelectorToKilas, toN8N: modelSelectorToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainLlm", kilasType: "kilasflow.chainLlm", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
