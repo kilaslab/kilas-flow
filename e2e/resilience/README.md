@@ -55,7 +55,10 @@ as the documentation tells them to: the same request with the same
 `Idempotency-Key` or delivery id, a second later, until it is accepted. When the dust settles every
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
-died and another one took over, which is the documented promise.
+died and another one took over, which is the documented promise. API endpoints
+are called without a retry: an answer has to be the caller's own and true, what
+an endpoint began in another system it has to finish, and one that was told to
+be fast may lose a request with its server but never write one twice.
 
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
@@ -65,7 +68,8 @@ writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
 last quarter of the run with the second one, so that a slow leak shows and the
 warm-up does not count. Short soaks only prove that the harness works: an hour
-is the least that says anything.
+is the least that says anything. Its log gets a line every ten minutes, which
+is what is left when the machine it ran on disappears.
 
 ## When a new release is out
 
