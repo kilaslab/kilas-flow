@@ -60,9 +60,9 @@ function nodeOf(nodeType: string, parameters: Record<string, unknown> | null): N
 }
 
 describe('resolvedPorts against the ports Go resolves', () => {
-	it('reads a golden with the vector stores, the embeddings node, the chat trigger, Respond to Chat, the OpenAI node, the agent and the LLM chain in it', () => {
+	it('reads a golden with the vector stores, the embeddings node, the chat trigger, Respond to Chat, the OpenAI node, the agents, the LLM chain and the model selector in it', () => {
 		const types = new Set(golden.cases.map((c) => c.nodeType));
-		expect([...types].sort()).toEqual(['kilasflow.agent', 'kilasflow.chainLlm', 'kilasflow.chatTrigger', 'kilasflow.embeddings', 'kilasflow.openAi', 'kilasflow.respondToChat', 'kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStorePinecone', 'kilasflow.vectorStoreQdrant', 'kilasflow.vectorStoreSupabase']);
+		expect([...types].sort()).toEqual(['kilasflow.agent', 'kilasflow.agentTool', 'kilasflow.chainLlm', 'kilasflow.chatTrigger', 'kilasflow.embeddings', 'kilasflow.modelSelector', 'kilasflow.openAi', 'kilasflow.respondToChat', 'kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStorePinecone', 'kilasflow.vectorStoreQdrant', 'kilasflow.vectorStoreSupabase']);
 		expect(golden.cases.length).toBeGreaterThan(60);
 	});
 

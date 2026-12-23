@@ -232,11 +232,12 @@ docs/                   this documentation site
 e2e/                    Playwright suites against a real binary
 ```
 
-`internal/ai/maf/` is the one package allowed to import Microsoft Agent Framework
-for Go, so the churn of a preview-stage dependency stays in a single place. It
-holds a spike `ai.AgentRuntime` over that framework, and nothing wires it in yet.
-The runtime that actually serves the AI nodes is `ai.LoopRuntime`, a
-deterministic tool loop behind the same interface.
+The AI nodes run on `ai.LoopRuntime`, a deterministic tool loop behind the
+`ai.AgentRuntime` interface. Microsoft Agent Framework for Go and CloudWeGo's
+Eino were both tried behind that interface and left out: neither did something
+the loop lacks, and each brought its own dependencies and its own way of keeping
+a conversation. A framework that earns its place goes in a package of its own and
+nowhere else.
 
 ## Where to go next
 

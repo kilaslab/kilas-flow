@@ -4,6 +4,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { appearanceProperties, brandDocument, resolveTheme, themeDocument } from '#lib/embed/brand-root.js';
 	import { holdTheme } from '#lib/design-system/theme.svelte.js';
+	import { markEmbedded } from '#lib/embed/embedded.js';
 	import { embedSession, type EmbedSession } from '#lib/embed/session.svelte.js';
 
 	/**
@@ -34,6 +35,8 @@
 		title?: (brand: string | undefined) => string;
 		children: Snippet<[EmbedSession]>;
 	} = $props();
+
+	markEmbedded();
 
 	// The session module attaches the token the moment it accepts the host's
 	// message, before `session` is readable, and clears it when the frame is

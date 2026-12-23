@@ -980,7 +980,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 <!-- The help button only shows itself to a pointer over the field, to the
      keyboard that reaches it, and where there is no pointer to hover with: a
      panel of twenty fields is not twenty question marks. -->
-<div class="group/field grid gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
+<div class="group/field grid grid-cols-1 gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
 	<div class="flex items-baseline justify-between gap-2">
 		<div class="flex min-w-0 items-baseline gap-1">
 			{#if labelTarget}
@@ -1166,10 +1166,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		<!-- A repeatable named group — a Schedule Trigger's rules, an HTTP
 		     node's query pairs. Rendered as real controls rather than a JSON
 		     textarea, because the whole point of the shape is that the user
-		     does not have to know what it serialises to. -->
-		<div class="grid gap-2">
+		     does not have to know what it serialises to. The one column is
+		     named: an automatic one grows to its widest control, and a row
+		     of conditions would run off the panel. -->
+		<div class="grid grid-cols-1 gap-2">
 			{#each entries as entry, index (index)}
-				<div class="grid gap-1 rounded border border-border/70 p-1">
+				<div class="grid grid-cols-1 gap-1 rounded border border-border/70 p-1">
 					<div class="flex items-center justify-between">
 						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
 						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
@@ -1491,13 +1493,13 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{/if}
 		</div>
 	{:else if property.kind === 'conditions'}
-		<div class="grid gap-2">
+		<div class="grid grid-cols-1 gap-2">
 			<div class="flex items-center gap-2">
 				<span class="text-2xs text-muted-foreground">{m.properties_conditions_match()}</span>
 				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
 			</div>
 			{#each conditionFilter.conditions as row, index (index)}
-				<div class="grid gap-1 rounded border border-border/70 p-1">
+				<div class="grid grid-cols-1 gap-1 rounded border border-border/70 p-1">
 					<div class="flex items-center gap-1">
 						{@render conditionOperand(index, 'leftValue', row.leftValue, m.properties_condition_left_aria({ label: property.label, index: index + 1 }), m.properties_condition_left_mode_aria({ label: property.label, index: index + 1 }), '{{ $json.field }}')}
 						<!-- Order is meaningful: the rules read top to bottom. -->
