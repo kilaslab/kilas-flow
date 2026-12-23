@@ -18,7 +18,8 @@
 	import { describeScope, readKeyForm, scopeOptions, type KeyField, type KeyFormProblem } from '#lib/endpoints/keys.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { when } from '#lib/dashboard/when.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 
 	/**
 	 * The endpoint keys of the workspace: the keys callers send to an API
@@ -317,8 +318,8 @@
 								<p class="truncate text-sm font-medium">{key.name}</p>
 								<p class="truncate text-xs text-muted-foreground">
 									<span class="font-mono">{key.prefix}</span>
-									{m.endpoint_keys_created({ at: formatTimestamp(key.createdAt) })}
-									· {key.rateLimitPerMinute > 0 ? m.endpoint_keys_rate({ rate: key.rateLimitPerMinute.toLocaleString() }) : m.endpoint_keys_no_rate()}
+									{m.endpoint_keys_created({ at: when(key.createdAt) })}
+									· {key.rateLimitPerMinute > 0 ? m.endpoint_keys_rate({ rate: key.rateLimitPerMinute.toLocaleString(dateLocale()) }) : m.endpoint_keys_no_rate()}
 								</p>
 								{#if scope === null}
 									<p class="text-xs text-muted-foreground">{m.endpoint_keys_every_endpoint()}</p>

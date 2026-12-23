@@ -244,6 +244,9 @@ async function readProblem(response: Response): Promise<ProblemDetail | undefine
  * was empty, which HTTP/2 always is.
  */
 export function message(error: unknown): string {
+	// fetch rejects with a TypeError when no answer came at all, worded by the
+	// browser ("Failed to fetch", "Load failed").
+	if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return m.common_unreachable();
 	if (error instanceof Error && error.message.trim()) return error.message;
 	return m.common_request_failed();
 }

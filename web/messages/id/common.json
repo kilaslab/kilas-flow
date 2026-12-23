@@ -28,6 +28,8 @@
 		}
 	],
 	"common_request_failed": "Permintaan tidak dapat diselesaikan.",
+	"common_unreachable": "KilasFlow tidak bisa dihubungi. Periksa koneksi Anda, lalu coba lagi.",
+	"common_today_at": "Hari ini, {time}",
 	"common_list_cursor_stalled": "Kursor daftar berhenti maju sebelum halaman terakhir",
 	"common_copied": "Disalin ke clipboard",
 	"common_copy_failed": "Gagal menyalin. Pilih teksnya lalu salin manual.",

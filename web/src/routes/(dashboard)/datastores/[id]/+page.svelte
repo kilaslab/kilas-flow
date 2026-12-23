@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
+	import { nameCrumb } from '#lib/dashboard/crumb.svelte.js';
 	import type { DatastoreResource } from '#lib/api/generated/models/index.js';
 	import DatastoreGrid from '#lib/datastore/datastore-grid.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -25,5 +26,5 @@
 		<ArrowLeft aria-hidden="true" class="size-3.5" />{m.nav_datastores()}
 	</a>
 
-	<DatastoreGrid datastoreId={id} backHref="/datastores" onDetail={(next) => (detail = next)} />
+	<DatastoreGrid datastoreId={id} backHref="/datastores" onDetail={(next) => { detail = next; if (next) nameCrumb(next.id, next.name); }} />
 </section>

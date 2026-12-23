@@ -28,6 +28,8 @@
 		}
 	],
 	"common_request_failed": "The request could not be completed.",
+	"common_unreachable": "KilasFlow could not be reached. Check your connection and try again.",
+	"common_today_at": "Today, {time}",
 	"common_list_cursor_stalled": "The list cursor stopped advancing before the last page",
 	"common_copied": "Copied to clipboard",
 	"common_copy_failed": "Couldn’t copy. Select the text and copy it by hand.",

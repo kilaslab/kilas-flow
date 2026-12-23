@@ -9,7 +9,8 @@
 	import { ListRow } from '#lib/components/ui/list-row/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { exactly, when } from '#lib/dashboard/when.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 
 	/**
 	 * The Overview (FEAT-a3dwj2): what the workspace holds and how the last
@@ -112,7 +113,7 @@
 								{#each runFigures as figure (figure.label)}
 									<li>
 										<a class={figureLink} href={figure.href}>
-											<span class="block text-xl font-semibold tabular-nums tracking-tight">{figure.value}</span>
+											<span class="block text-xl font-semibold tabular-nums tracking-tight">{figure.value.toLocaleString(dateLocale())}</span>
 											<span class="block text-xs text-muted-foreground">{figure.label}</span>
 										</a>
 									</li>
@@ -133,7 +134,7 @@
 										<ListRow href={`/executions/${failure.id}`} class="min-h-(--kf-row-h-2line) py-1">
 											<span class="min-w-0 flex-1">
 												<span class="block truncate font-medium" title={name}>{name}</span>
-												<span class="block truncate text-xs text-muted-foreground">{m.overview_failure_started({ at: formatTimestamp(failure.startedAt) })}</span>
+												<span class="block truncate text-xs text-muted-foreground" title={exactly(failure.startedAt)}>{m.overview_failure_started({ at: when(failure.startedAt) })}</span>
 											</span>
 										</ListRow>
 									</li>
@@ -153,7 +154,7 @@
 							{#each inventory as figure (figure.href)}
 								<li>
 									<a class={figureLink} href={figure.href}>
-										<span class="block text-xl font-semibold tabular-nums tracking-tight">{figure.value}</span>
+										<span class="block text-xl font-semibold tabular-nums tracking-tight">{figure.value.toLocaleString(dateLocale())}</span>
 										<span class="block text-xs text-muted-foreground">
 											{figure.label}{#if figure.note}<span class="before:mx-1 before:content-['·']">{figure.note}</span>{/if}
 										</span>
