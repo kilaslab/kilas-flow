@@ -321,8 +321,11 @@ export function prettyJSON(value: unknown): string {
 	}
 }
 
-/** What the server writes before a node's own words: `node "Send": `. */
-const NODE_PREFIX = /^node "((?:[^"\\]|\\.)*)": (?=\S)/;
+/**
+ * What the server writes before a node's own words: `node "Send": ` on the
+ * node's record, `execute node "Send": ` on the run's (engine nodeFailure).
+ */
+const NODE_PREFIX = /^(?:execute )?node "((?:[^"\\]|\\.)*)": (?=\S)/;
 
 /**
  * What it writes before a service's own explanation of a refused call
@@ -339,20 +342,31 @@ const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)
  * in the record, which RecordedError unfolds whole.
  */
 export function describeError(error: unknown): { sentence: string; node?: string } {
-	const recorded = errorMessage(error);
-	const node = NODE_PREFIX.exec(recorded);
-	const sentence = (node ? recorded.slice(node[0].length) : recorded).replace(REFUSED_CALL_PREFIX, '');
-	return { sentence, ...(node ? { node: node[1].replace(/\\(["\\])/g, '$1') } : {}) };
+	let sentence = errorMessage(error);
+	let node: string | undefined;
+	// Runs recorded before the server stopped naming a node twice name it twice.
+	for (let named = NODE_PREFIX.exec(sentence); named; named = NODE_PREFIX.exec(sentence)) {
+		node = named[1].replace(/\\(["\\])/g, '$1');
+		sentence = sentence.slice(named[0].length);
+	}
+	return { sentence: sentence.replace(REFUSED_CALL_PREFIX, ''), ...(node ? { node } : {}) };
 }
 
-function errorMessage(error: unknown): string {
+/** Why a finished run did not succeed, in the one line the editor has for it. */
+export function runFailureLine(execution: { status: string; error?: unknown }): string {
+	if (errorMessage(execution.error, '') === '') return m.workflows_execution_status({ status: statusLabel(execution.status).toLowerCase() });
+	const { node, sentence } = describeError(execution.error);
+	return node ? `${node}: ${sentence}` : sentence;
+}
+
+function errorMessage(error: unknown, fallback: string = m.executions_run_failed()): string {
 	if (typeof error === 'string') return error;
 	if (error !== null && typeof error === 'object') {
 		const record = error as Record<string, unknown>;
 		if (typeof record.message === 'string' && record.message) return record.message;
 		if (typeof record.code === 'string' && record.code) return record.code;
 	}
-	return m.executions_run_failed();
+	return fallback;
 }
 
 /**

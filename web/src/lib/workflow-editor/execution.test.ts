@@ -27,7 +27,8 @@ import {
 	triggerLabel,
 	waitingNotice,
 	describeError,
-	formatDay
+	formatDay,
+	runFailureLine
 } from './execution';
 
 function nodeRun(overrides: Partial<ExecutionNodeRunResource> & { nodeId: string }): ExecutionNodeRunResource {
@@ -334,6 +335,18 @@ describe('describeError', () => {
 		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed']
 	])('leads with what the service said: %s', (message, node, sentence) => {
 		expect(describeError({ code: 'node.failed', message })).toEqual({ node, sentence });
+	});
+
+	it('reads the run\'s record as it reads the node\'s', () => {
+		const refused = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.';
+		expect(describeError({ code: 'execution.failed', message: `execute ${refused}` })).toEqual(describeError({ code: 'node.failed', message: refused }));
+		expect(describeError({ message: 'execute node "Stop": No stock left' })).toEqual({ node: 'Stop', sentence: 'No stock left' });
+		expect(describeError({ message: 'execute node "agent": node "AI Agent": timed out' })).toEqual({ node: 'AI Agent', sentence: 'timed out' });
+	});
+
+	it('gives the editor one line, and the status when nothing was recorded', () => {
+		expect(runFailureLine({ status: 'failed', error: { message: 'execute node "Stop": No stock left' } })).toBe('Stop: No stock left');
+		expect(runFailureLine({ status: 'cancelled', error: null })).toBe('Execution cancelled.');
 	});
 
 	it('keeps the status of a refusal the service did not explain', () => {

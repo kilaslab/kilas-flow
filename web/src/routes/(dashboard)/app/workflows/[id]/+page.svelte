@@ -32,6 +32,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -555,8 +556,7 @@
 				current: () => token === pollingRun
 			});
 			if (outcome.kind === 'finished') {
-				const { status, error } = outcome.execution;
-				if (status !== 'succeeded') runError = typeof error === 'object' && error && 'message' in error ? String(error.message) : m.workflows_execution_status({ status });
+				if (outcome.execution.status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				return outcome.execution;
 			}
 			if (outcome.kind === 'asked') return outcome.execution;

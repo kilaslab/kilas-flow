@@ -22,6 +22,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { followRun, isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
@@ -462,7 +463,7 @@
 			});
 			if (outcome.kind === 'finished') {
 				const status = outcome.execution.status;
-				if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
+				if (status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				notifyHost('execution-finished', { executionId: queued.data.id, status });
 				return outcome.execution;
 			}
