@@ -12,7 +12,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Type | `kilasflow.supabaseTool` |
 | --- | --- |
 | Version | 1 |
-| Credential | [Supabase](/reference/credential-types/#supabase) (required) |
+| Credentials | [Supabase](/reference/credential-types/#supabase) (required), [Supabase OAuth2 API](/reference/credential-types/#supabase-oauth2-api) (required) |
 | Outputs | `tool` (`ai_tool`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `n8n-nodes-base.supabaseTool` |
 
@@ -22,7 +22,8 @@ Guide: [AI agents](/guides/ai-agents/).
 | --- | --- |
 | Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
-| Authentication<br />`authentication` | options, default `secretKey`<br />The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported. One of `secretKey`. |
+| Authentication<br />`authentication` | options, default `secretKey`<br />The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in with Connect, whose projects you choose from. One of `secretKey` or `oAuth2`. |
+| Project<br />`projectRef` | options<br />Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | Resource<br />`resource` | options, default `row`<br />One of `row`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
 | Use Custom Schema<br />`useCustomSchema` | boolean, default `false`<br />Work in a schema other than public. The schema must be exposed in the project's API settings. |

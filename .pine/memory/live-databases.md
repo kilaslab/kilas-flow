@@ -38,3 +38,18 @@ scheme, because the driver and the credential type are the same.
 `internal/database` passes it to GORM, and `nodes/database_test.go` takes it
 apart into the credential fields a database node actually accepts — a node never
 sees a DSN, which is what stops a workflow naming a connection string of its own.
+
+RabbitMQ has a gate of the same kind: `KILASFLOW_TEST_RABBITMQ_URL`, such as
+`amqp://guest:guest@127.0.0.1:5672/` for `docker run -d --name kf-rabbit -p
+5672:5672 rabbitmq:4-alpine`. Tests make queues of their own and delete them.
+`KILASFLOW_TEST_RABBITMQ_RESTART="docker restart kf-rabbit"` also runs the test
+that restarts the server under a consumer, which CI does not.
+
+Kafka's is `KILASFLOW_TEST_KAFKA_BROKERS`, a broker that takes clients without a
+login, and `KILASFLOW_TEST_KAFKA_SASL_BROKERS`, a listener of the same broker that
+asks for one and knows the PLAIN user the tests name. A broker hands out the
+address it advertises, so that has to be the one the tests can reach: copy the
+`kafka` service of `.github/workflows/ci.yml`, which has both listeners. Without
+either, most tests in internal/kafkaclient still run against an in-memory cluster.
+`KILASFLOW_TEST_KAFKA_RESTART="docker restart kafka"` also runs the test that
+restarts the broker under a consumer, which CI does not.

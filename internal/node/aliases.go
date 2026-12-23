@@ -43,6 +43,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.googleSheetsTrigger":    {"spreadsheet", "sheet", "gsheets", "new row", "row added"},
 	"kilasflow.googleCalendarTrigger":  {"gcal", "calendar", "event", "meeting", "new event", "event started"},
 	"kilasflow.rssFeedReadTrigger":     {"rss", "atom", "feed", "news", "blog", "new post"},
+	"kilasflow.kafkaTrigger":           {"apache kafka", "redpanda", "message broker", "event stream", "topic", "consumer", "subscribe", "new message"},
+	"kilasflow.rabbitmqTrigger":        {"amqp", "message broker", "message queue", "queue", "consumer", "subscribe", "new message"},
 
 	// Core and flow
 	"kilasflow.set":                 {"edit fields", "edit fields (set)", "assign", "fields", "variable", "map", "mapping", "add field", "set value", "edit data"},

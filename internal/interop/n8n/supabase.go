@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -17,25 +18,22 @@ import (
 // SupabaseNodeType is the Supabase node's canonical type.
 const SupabaseNodeType = nodes.SupabaseNodeType
 
-// n8n's defaults for the Supabase node, which an export leaves out.
-const (
-	supabaseOAuth2        = "oAuth2"
-	supabaseDefaultSchema = "public"
-)
+// n8n's default schema for the Supabase node, which an export leaves out.
+const supabaseDefaultSchema = "public"
 
 const supabaseRefusalTail = "; it was imported as an unsupported placeholder so the workflow does not read or write rows differently from how it was written"
 
 var (
 	// The parameters the node reads at its top level. jsonNotice is n8n's
 	// editor notice, which holds nothing; projectRef names the project for
-	// OAuth2 and is read in the OAuth2 issue.
+	// OAuth2, and one left over from it means nothing to a secret key.
 	supabaseTopLevel = map[string]bool{
 		"authentication": true, "resource": true, "operation": true, "useCustomSchema": true, "schema": true,
 		"tableId": true, "filterType": true, "matchType": true, "filters": true, "filterString": true,
 		"filterStringParameters": true, "dataToSend": true, "inputsToIgnore": true, "fieldsUi": true,
 		"returnAll": true, "limit": true, "orderBy": true,
 	}
-	supabaseSilentlyDropped = map[string]bool{"jsonNotice": true, "projectRef": true}
+	supabaseSilentlyDropped = map[string]bool{"jsonNotice": true}
 
 	// The keys of each collection's rows.
 	supabaseConditionKeys = map[string]bool{"keyName": true, "condition": true, "searchFunction": true, "keyValue": true}
@@ -47,14 +45,12 @@ var (
 // refuseUnsupportedSupabase names what the native node does not do: another
 // sign-in than a secret key or OAuth2, a resource or an operation it does
 // not run, a filter mode, a match type, a condition, a search function or a
-// way to send a row it does not know, or a row key it would not read. OAuth2
-// is not refused: the REST API is the same with a key, so the node imports
-// with a blocking issue to attach one instead.
+// way to send a row it does not know, or a row key it would not read.
 func refuseUnsupportedSupabase(node Node) string {
 	authentication, expression := chatSelector(node, "authentication", nodes.SupabaseSecretKey)
-	if expression || (authentication != nodes.SupabaseSecretKey && authentication != supabaseOAuth2) {
+	if expression || (authentication != nodes.SupabaseSecretKey && authentication != nodes.SupabaseOAuth2) {
 		return "this Supabase node signs in with " + defaultString(authentication, "an expression") +
-			", and KilasFlow's Supabase node signs in with a project URL and secret key (a supabaseApi credential)" + supabaseRefusalTail
+			", and KilasFlow's Supabase node signs in with a project URL and secret key (supabaseApi) or OAuth2 (supabaseOAuth2Api)" + supabaseRefusalTail
 	}
 	resource, expression := chatSelector(node, "resource", nodes.SupabaseResourceRow)
 	if expression {
@@ -183,13 +179,15 @@ func supabaseIn(value string, list []string) bool {
 // supabaseToKilas carries the parameters across under their own names, with
 // every expression marked however deep it sits, and writes down the defaults
 // an export leaves out so the native node never leans on sharing them.
-// OAuth2 becomes the secret key with a blocking issue; what an operation
-// cannot run without is a blocking issue naming it.
+// What an operation cannot run without is a blocking issue naming it.
 func supabaseToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters := make(map[string]any, len(node.Parameters)+6)
 	issues := make([]Unsupported, 0)
 	for _, key := range sortedKeys(node.Parameters) {
 		if supabaseSilentlyDropped[key] {
+			continue
+		}
+		if key == "projectRef" {
 			continue
 		}
 		if !supabaseTopLevel[key] {
@@ -202,18 +200,17 @@ func supabaseToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters[key] = fromN8NTree(node.Parameters[key])
 	}
 
-	if stringParameter(node.Parameters, "authentication") == supabaseOAuth2 {
-		project := "your project's URL, such as https://<project>.supabase.co"
-		if ref := strings.TrimSpace(stringParameter(node.Parameters, "projectRef")); ref != "" && !strings.HasPrefix(ref, "=") {
-			project = "https://" + ref + ".supabase.co"
+	if stringParameter(node.Parameters, "authentication") == nodes.SupabaseOAuth2 {
+		parameters["authentication"] = nodes.SupabaseOAuth2
+		if project, set := node.Parameters["projectRef"]; set && project != nil {
+			parameters["projectRef"] = fromN8NTree(project)
 		}
-		issues = append(issues, Unsupported{
-			Severity: SeverityBlocking, Field: "authentication",
-			Reason: "this node signed in to Supabase with OAuth2 (supabaseOAuth2Api), which this server does not support: it signs in with a project URL and a secret key. " +
-				"It was imported set to Secret Key: attach a Supabase credential whose host is " + project + " and whose key is the project's secret or service role key before activating.",
-		})
+		if reason := supabaseProjectProblem(node); reason != "" {
+			issues = append(issues, Unsupported{Severity: SeverityBlocking, Field: "projectRef", Reason: reason})
+		}
+	} else {
+		parameters["authentication"] = nodes.SupabaseSecretKey
 	}
-	parameters["authentication"] = nodes.SupabaseSecretKey
 	if _, present := parameters["resource"]; !present {
 		parameters["resource"] = nodes.SupabaseResourceRow
 	}
@@ -255,6 +252,22 @@ func supabaseToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, supabaseMissing(node, operation)...)
 	}
 	return parameters, issues
+}
+
+// supabaseProjectProblem says what is wrong with the project an OAuth2 node
+// names, or "" when it names one or an expression that will.
+func supabaseProjectProblem(node Node) string {
+	if gitHubBlank(node.Parameters["projectRef"]) {
+		return "this Supabase node signs in with OAuth2 and names no project; choose one before activating"
+	}
+	ref := strings.TrimSpace(stringParameter(node.Parameters, "projectRef"))
+	if strings.HasPrefix(ref, "=") {
+		return ""
+	}
+	if _, err := credentials.SupabaseProjectURL(ref); err != nil {
+		return "this Supabase node's project does not name one: " + err.Error() + "; choose one before activating"
+	}
+	return ""
 }
 
 // supabaseMissing names what the operation cannot run without and the node

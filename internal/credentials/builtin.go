@@ -866,6 +866,9 @@ func RegisterAll(registry *Registry) error {
 			// Nor over plain http to anywhere but this machine.
 			HTTPSOnly: true,
 		},
+		// The sign-in to a Supabase account, n8n's second one for its Supabase
+		// node, with the same Connect popup.
+		supabaseOAuthType(),
 		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server.",
@@ -949,6 +952,96 @@ func RegisterAll(registry *Registry) error {
 			// fields name and speaks Redis. Its test is the dial kind.
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "redis"},
+		},
+		{
+			// n8n's ID and field keys.
+			ID: "kafka", DisplayName: "Kafka",
+			Description: "Connects to a Kafka cluster, or one that speaks its protocol, such as Redpanda.",
+			Properties: []property.PropertyDefinition{
+				{Key: "clientId", Label: "Client ID", Kind: property.KindString,
+					Description: "What the cluster's logs and quotas call this client. Empty is kilasflow."},
+				{Key: "brokers", Label: "Brokers", Kind: property.KindString, Required: true,
+					Description: "host:port of one or more brokers, separated by commas. They name the rest of the cluster, and this server must reach every address they name."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "true",
+					Description: "Connect with TLS and check each broker's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA Certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "cert", Label: "Client Certificate", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM, for a cluster that asks clients for one. Only read when SSL is on.",
+				},
+				{
+					Key: "key", Label: "Client Private Key", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true, Rows: 4},
+					Description: "PEM, without a passphrase. Only read when SSL is on.",
+				},
+				{
+					Key: "allowUnauthorizedCerts", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when a broker's certificate cannot be verified. Only read when SSL is on.",
+				},
+				{Key: "authentication", Label: "Authentication", Kind: property.KindBoolean, Default: "false",
+					Description: "Log in with a user and password (SASL)."},
+				{Key: "username", Label: "Username", Kind: property.KindString},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{
+					Key: "saslMechanism", Label: "SASL Mechanism", Kind: property.KindOptions, Default: "plain",
+					Options: []property.PropertyOption{
+						{Label: "Plain", Value: "plain"},
+						{Label: "SCRAM-SHA-256", Value: "scram-sha-256"},
+						{Label: "SCRAM-SHA-512", Value: "scram-sha-512"},
+					},
+					Description: "Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it.",
+				},
+			},
+			Secrets: []string{"password", "key"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "kafka"},
+		},
+		{
+			// n8n's ID and field keys. Its client certificate fields are not
+			// offered: logging in with one is not implemented.
+			ID: "rabbitmq", DisplayName: "RabbitMQ",
+			Description: "Connects to a RabbitMQ server over AMQP 0-9-1.",
+			Properties: []property.PropertyDefinition{
+				{Key: "hostname", Label: "Hostname", Kind: property.KindString, Required: true,
+					Description: "The host name alone, such as rabbit.example.com."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber,
+					Description: "Leave it empty for the usual one: 5672, or 5671 with SSL."},
+				{Key: "username", Label: "User", Kind: property.KindString, Required: true},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{Key: "vhost", Label: "Vhost", Kind: property.KindString, Default: "/",
+					Description: "The virtual host. A hosted RabbitMQ often names it after the user."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect with TLS and check the server's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA Certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
+				},
+			},
+			Secrets: []string{"password"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "rabbitmq"},
 		},
 		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
