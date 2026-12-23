@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.codingAgent@1",
+ "width": 359,
+ "params": {
+  "scroll": 818,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.codingAgent\n\nParameters\nSettings\n\nCREDENTIAL\n\nAnthropic\nNone\n\nNo Anthropic credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nThe agent acts on what it reads\n\nText from an item, a web page or a file in the folder can tell the agent to do something else. Give it the narrowest permission that does the job, and look at what it changed before you use it.\n\nAgent\nFixed\nExpression\nClaude Code\nPrompt*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nSign In With\nFixed\nExpression\nAPI key\nModel\nFixed\nExpression\nFolder*\nFixed\nExpression\nPermission\nFixed\nExpression\nRead files\nContinue Session\nFixed\nExpression\nOptions\n+ Add option\nCoding Agent version 1\nGives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.",
+ "edit": {
+  "label": "Prompt*",
+  "back": "kept text",
+  "stored": "{\"prompt\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,27 @@
+{
+ "entry": "kilasflow.jwt@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.jwt\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nJWT Auth\nNone\n\nNo JWT Auth credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nOperation*\nFixed\nExpression\nSign\nClaims\nFixed\nExpression\nExpires In (Seconds)\nFixed\nExpression\nProperty Name\nFixed\nExpression\nJWT version 1\nSigns a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with.",
+ "edit": {
+  "label": "Claims",
+  "enabled": false
+ },
+ "failed": "TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Save', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button disabled type=\"button\" aria-label=\"Save\" title=\"Save (Ctrl+S)\" data-testid=\"toolbar-save\" aria-keyshortcuts=\"Control+S\" class=\"inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed border-border hover:bg-muted disabled:opacity-40\">…</button>\u001b[22m\n\u001b[2m  - attempting cli",
+ "errors": []
+}

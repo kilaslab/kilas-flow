@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.compression@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.compression\n\nParameters\nSettings\nOperation*\nFixed\nExpression\nDecompress\nInput Binary Field(s)\nFixed\nExpression\nOutput Prefix\nFixed\nExpression\nCompression version 1\nCompresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files, in the item's binary data.",
+ "edit": {
+  "label": "Input Binary Field(s)",
+  "back": "kept text",
+  "stored": "{\"binaryPropertyName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

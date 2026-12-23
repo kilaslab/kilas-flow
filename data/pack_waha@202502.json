@@ -1,0 +1,33 @@
+{
+ "entry": "pack.waha@202502",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 262x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.",
+ "text": "Node name\n\npack.waha\n\nDocs\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWAHA\nNone\n\nNo WAHA credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource*\nFixed\nExpression\nAuth\nOperation*\nFixed\nExpression\nGet QR\n\nChoose a resource first.\n\nFormat*\nFixed\nExpression\nImage\nSession\nFixed\nExpression\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.\n\nWAHA version 202502\nWhatsApp through a self-hosted WAHA instance.",
+ "edit": {
+  "label": "Session",
+  "back": "kept text",
+  "stored": "{\"session\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 317x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "errors": []
+}

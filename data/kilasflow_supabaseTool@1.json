@@ -1,0 +1,38 @@
+{
+ "entry": "kilasflow.supabaseTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 828,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.supabaseTool\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nSupabase\nNone\n\nNo Supabase credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nFixed\nExpression\nSecret Key\nResource\nFixed\nExpression\nRow\nOperation\nFixed\nExpression\nCreate\nUse Custom Schema\nOff\nTable Name*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nData to Send\nFixed\nExpression\nDefine Below for Each Column\nFields to Send\nAdd field to send\nSupabase Tool version 1\nLets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. You choose the table, the filter's columns and the columns a write sends; the model fills in values.",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "button[Data to Send: expression mode] under span[Lets an AI Agent create, read, update and delete t]"
+  ]
+ },
+ "errors": []
+}

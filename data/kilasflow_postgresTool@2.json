@@ -1,0 +1,36 @@
+{
+ "entry": "kilasflow.postgresTool@2",
+ "width": 359,
+ "params": {
+  "scroll": 753,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.postgresTool\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nOperation*\nFixed\nExpression\nExecute Query\nQuery\nFixed\nExpression\nQuery Parameters\nFixed\nExpression\nStatement timeout (seconds)\nFixed\nExpression\nMaximum rows\nFixed\nExpression\nOptions\n+ Add option\nPostgreSQL Tool version 2\nLets an AI Agent select, insert, update and delete rows through the PostgreSQL node. You write the SQL; the model only fills in values.",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ],
+  "covered": [
+   "button[Add Options] under footer[PostgreSQL Tool version 2 Lets an AI Agent select,]"
+  ]
+ },
+ "errors": []
+}

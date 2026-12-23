@@ -1,0 +1,26 @@
+{
+ "entry": "kilasflow.form@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.form\n\nParameters\nSettings\nPage Type*\nFixed\nExpression\nNext Form Page\nDefine Form\nFixed\nExpression\nUsing Fields Below\nForm Fields\nAdd Field\nOptions\n+ Add option\nForm Page version 1\nAdds a further page, or the ending, to a form that starts at a Form trigger. The run waits for the page to be submitted.",
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,0 +1,41 @@
+{
+ "entry": "kilasflow.airtableTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 946,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.airtableTool\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nAirtable Personal Access Token\nNone\n\nNo Airtable Personal Access Token credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nAuthentication\nFixed\nExpression\nAccess Token\nResource\nFixed\nExpression\nRecord\nOperation\nFixed\nExpression\nGet\nBase*\nFixed\nExpression\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nTable*\nFixed\nExpression\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nRecord ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nOutput Layout\nFixed\nExpression\nFields Under fields\nAirtable Tool version 1\nLets an AI Agent search, read, create, update and delete the records of an Airtable table through the Airtable node. You choose the base, the table and the columns; the model fills in values.",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ],
+  "covered": [
+   "button[Table mode] under span[Airtable Tool version 1]"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}

@@ -1,0 +1,64 @@
+{
+ "entry": "kilasflow.youTube@1",
+ "width": 359,
+ "params": {
+  "scroll": 934,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "button[Limit: expression mode] under span[Uploads, finds, reads, updates, rates and deletes ]"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.youTube\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nYouTube OAuth2\nNone\n\nNo YouTube OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFixed\nExpression\nChannel\nOperation\nFixed\nExpression\nGet Many\nRegion Code\nFixed\nExpression\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nOff\nLimit\nFixed\nExpression\nFilters\n+ Add option\nOptions\n+ Add option\nYouTube version 1\nUploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories.",
+ "edit": {
+  "label": "Region Code",
+  "back": "kept text",
+  "stored": "{\"regionCode\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

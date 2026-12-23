@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.loop@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.loop\n\nParameters\nSettings\nBatch Size\nFixed\nExpression\nMaximum Iterations\nFixed\nExpression\nLoop Over Items version 1\nSplits incoming items into batches and runs the connected body once per batch.",
+ "edit": {
+  "label": "Batch Size",
+  "back": "7",
+  "stored": "{\"batchSize\":7}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

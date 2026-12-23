@@ -1,0 +1,35 @@
+{
+ "entry": "pack.telegramTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 929,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 262x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.",
+ "text": "Node name\n\npack.telegramTool\n\nDocs\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nTelegram\nNone\n\nNo Telegram credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nResource*\nFixed\nExpression\nmessage\nOperation*\nFixed\nExpression\nsendMessage\n\nChoose a resource first.\n\nChat ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nText\nFixed\nExpression\nParse Mode\nFixed\nExpression\nNone\nReply Markup\nFixed\nExpression\nReply To Message ID\nFixed\nExpression\nDisable Notification\nOff\nTelegram Tool version 1\nLets an AI Agent send Telegram messages and run the Telegram node's other operations.",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 317x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

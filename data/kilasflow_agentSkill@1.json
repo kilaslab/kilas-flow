@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.agentSkill@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.agentSkill\n\nParameters\nSettings\nA skill instructs the agent\n\nRead one before you connect it. Its scripts are run by the agent itself, in its own shell, so they need a Coding Agent whose permission allows the command, and their interpreter on the machine the agent runs on.\n\nSource\nFixed\nExpression\nWritten here\nSKILL.md\nFixed\nExpression\nAgent Skill version 1\nGives a Coding Agent one skill: instructions it loads when a task calls for them, with any scripts and files they use.",
+ "edit": {
+  "label": "SKILL.md",
+  "back": "kept text",
+  "stored": "{\"skill\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

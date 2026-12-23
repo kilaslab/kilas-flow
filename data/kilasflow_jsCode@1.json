@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.jsCode@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.jsCode\n\nParameters\nSettings\nMode\nFixed\nExpression\nRun once for all items\nJavaScript*\n1\n2\n3\n4\n5\n6\n7\n// The items this node receives are in `items`. Change them, or build new\n// ones, and return the list to pass on.\nfor (const item of items) {\n  item.json.checked = true;\n}\nreturn items;\n\n\nTime limit (seconds)\nFixed\nExpression\nCode (JavaScript) version 1\nRuns JavaScript you write on the incoming items. Code written for n8n's Code node works here too.",
+ "edit": {
+  "label": "Time limit (seconds)",
+  "back": "7",
+  "stored": "{\"scriptTimeoutSeconds\":7}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

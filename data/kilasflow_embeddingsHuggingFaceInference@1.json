@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.embeddingsHuggingFaceInference@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.embeddingsHuggingFaceInference\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nHugging Face\nNone\n\nNo Hugging Face credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nConnect this to a Vector Store\n\nAn embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.\n\nModel Name\nFixed\nExpression\nOptions\n+ Add option\nEmbeddings Hugging Face Inference version 1\nTurns text into vectors with a feature-extraction model on Hugging Face Inference, or on an Inference Endpoint of your own. Attach it to a Vector Store.",
+ "edit": {
+  "label": "Model Name",
+  "back": "kept text",
+  "stored": "{\"modelName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "errors": []
+}

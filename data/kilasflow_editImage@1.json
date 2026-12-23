@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.editImage@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.editImage\n\nParameters\nSettings\nOperation*\nFixed\nExpression\nBorder\nProperty Name\nFixed\nExpression\nBorder Width\nFixed\nExpression\nBorder Height\nFixed\nExpression\nBorder Color\nFixed\nExpression\nOptions\n+ Add option\nEdit Image version 1\nResizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP.",
+ "edit": {
+  "label": "Property Name",
+  "back": "kept text",
+  "stored": "{\"dataPropertyName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

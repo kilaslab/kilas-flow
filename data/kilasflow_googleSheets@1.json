@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.googleSheets@1",
+ "width": 359,
+ "params": {
+  "scroll": 812,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.googleSheets\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nGoogle Sheets OAuth2\nNone\n\nNo Google Sheets OAuth2 credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nAuthentication\nFixed\nExpression\nOAuth2 (recommended)\nResource\nFixed\nExpression\nSheet Within Document\nOperation\nFixed\nExpression\nGet Row(s)\nDocument\nFixed\nExpression\nFrom list\nChoose…\nSheet*\nFixed\nExpression\nFrom list\nChoose…\n\nRequired. The node can’t run until this is filled in.\n\nFilters\nAdd filter\nCombine Filters\nFixed\nExpression\nAND\nOptions\n+ Add option\nGoogle Sheets version 1\nReads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account.",
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}

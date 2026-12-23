@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.mcpClientTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.mcpClientTool\n\nParameters\nSettings\n\nCREDENTIAL\n\nAuthentication\nNone\n\nPick how this step signs in, then which saved credential it uses.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nServer URL*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nTools to expose\nFixed\nExpression\nTools to hide\nFixed\nExpression\nRequest timeout (seconds)\nFixed\nExpression\nMCP Client Tool version 1\nLets an AI Agent use the tools of an MCP (Model Context Protocol) server.",
+ "edit": {
+  "label": "Server URL*",
+  "back": "kept text",
+  "stored": "{\"serverUrl\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

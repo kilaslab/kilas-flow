@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.reddit@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.reddit\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nReddit OAuth2 API\nNone\n\nNo Reddit OAuth2 API credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nResource\nFixed\nExpression\nPost\nOperation\nFixed\nExpression\nCreate\nSubreddit\nFixed\nExpression\nKind\nFixed\nExpression\nText Post\nTitle*\nFixed\nExpression\nText\nFixed\nExpression\nPost ID\nFixed\nExpression\nReddit version 1\nCreates, reads, searches and deletes posts, writes, reads and deletes comments, and reads subreddits, users and the signed-in account, through Reddit's API with a Reddit OAuth2 credential.",
+ "edit": {
+  "label": "Subreddit",
+  "back": "kept text",
+  "stored": "{\"subreddit\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16"
+  ]
+ },
+ "errors": []
+}

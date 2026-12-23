@@ -1,0 +1,30 @@
+{
+ "entry": "kilasflow.chatTrigger@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.chatTrigger\n\nParameters\nSettings\n\nWEBHOOK URL\n\nNo public URL is bound to this node. Check that its path is not blank.\n\nTry it from the canvas\n\nOpen Chat on the canvas and send a message to run this workflow while you build it. That works whether or not the chat is public.\n\nMake chat public\nOff\nOptions\n+ Add option\nWhen chat message received version 1\nStarts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site.",
+ "viewAudit": {
+  "small": [
+   "input[] 768x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}

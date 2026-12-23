@@ -1,0 +1,53 @@
+{
+ "entry": "kilasflow.whatsAppTrigger@1",
+ "width": 359,
+ "params": {
+  "scroll": 751,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.whatsAppTrigger\n\nParameters\nSettings\n\nWEBHOOK URL\n\nSet the path below and save the workflow — the public URL appears here once it is saved.\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nWhatsApp Trigger\nNone\n\nNo WhatsApp Trigger credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nPath*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nSetting it up\n\nActivate the workflow, then enter its webhook URL as the Callback URL in the Meta app's WhatsApp configuration, with the credential's verify token, and subscribe to the fields you want. This server does not register the subscription for you.\n\nTrigger On*\nAccount Review Update\nAccount Update\nBusiness Capability Update\nMessage Template Quality Update\nMessage Template Status Update\nMessages\nPhone Number Name Update\nPhone Number Quality Update\nSecurity\nTemplate Category Update\nWhatsApp Trigger version 1\nStarts a workflow when Meta delivers a WhatsApp Business Account event. Every delivery is checked against the app secret.",
+ "edit": {
+  "label": "Path*",
+  "back": "kept text",
+  "stored": "{\"path\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 768x18",
+   "button[credential-create-here] 77x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14"
+  ]
+ },
+ "errors": []
+}

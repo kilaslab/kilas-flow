@@ -1,0 +1,10 @@
+
+Running 6 tests using 3 workers, shard 2 of 4
+
+[1/6] sweep/panels.spec.ts:36:2 › panels 49
+[2/6] sweep/panels.spec.ts:36:2 › panels 42
+[3/6] sweep/panels.spec.ts:36:2 › panels 56
+[4/6] sweep/panels.spec.ts:36:2 › panels 63
+[5/6] sweep/panels.spec.ts:36:2 › panels 70
+[6/6] sweep/panels.spec.ts:36:2 › panels 77
+  6 passed (46.9s)

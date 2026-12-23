@@ -1,0 +1,38 @@
+{
+ "entry": "kilasflow.vectorStorePGVector@1",
+ "width": 359,
+ "params": {
+  "scroll": 1073,
+  "client": 751
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "button[Tool name: expression mode] under span[Inserts and retrieves vectors in a PostgreSQL data]"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 751,
+  "client": 751
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nOff\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\nOff",
+ "text": "Node name\n\nkilasflow.vectorStorePGVector\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nThis node needs a credential before it can run.\n\nPostgreSQL\nNone\n\nNo PostgreSQL credential yet — create one here.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMode\nFixed\nExpression\nInsert Documents\nTable name*\nFixed\nExpression\nCollection\nFixed\nExpression\nID column\nFixed\nExpression\nContent column\nFixed\nExpression\nMetadata column\nFixed\nExpression\nEmbedding column\nFixed\nExpression\nDistance strategy\nFixed\nExpression\nCosine\nTool name\nFixed\nExpression\nTool description\nFixed\nExpression\nTop K\nFixed\nExpression\nRerank Results\nOff\nQuery\nFixed\nExpression\nPostgres PGVector Store version 1\nInserts and retrieves vectors in a PostgreSQL database you own. The table must already exist with a vector column; this node never runs CREATE EXTENSION or CREATE TABLE.",
+ "edit": {
+  "label": "Table name*",
+  "back": "kept text",
+  "stored": "{\"tableName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 77x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}
