@@ -51,9 +51,9 @@ export writes another n8n type. Your own server has the live list in
   Webhook](#respond-to-webhook) with **Binary file**.
 - A Form Trigger that redirects the visitor is `blocking`. End the workflow with a Form
   page that redirects.
-- Not in the report: one request may hold 1 MiB, uploads included. The operator changes
-  this with
-  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes).
+- Not in the report: one request may hold 1 MiB
+  ([`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes)), a form's
+  files included. A request with files to a Webhook may hold 32 MiB (`webhook.max_upload_bytes`).
 
 Forms have [more differences](#form).
 

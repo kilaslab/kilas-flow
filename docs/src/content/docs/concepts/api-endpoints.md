@@ -61,8 +61,66 @@ depend on *Authentication*:
 | `apiKey` | The [key](#api-keys) that called: its `id`, `name` and `prefix`. With **API key**. |
 | `jwtPayload` | The claims of the caller's token, such as `{{ $json.jwtPayload.sub }}`. With **JWT auth**. |
 
-A request may have 1 MiB (`webhook.max_body_bytes`), files included. A larger one is a
-`413`.
+A request may have 1 MiB (`webhook.max_body_bytes`). A larger one is a `413`. Requests with
+[files](#files) may be larger.
+
+## Files
+
+A caller sends a file as a form field, and the workflow gets it as a file:
+
+```sh
+curl "$KILASFLOW/endpoints/$HANDLE/v1/claims" -F title='Broken screen' -F photo=@front.jpg
+```
+
+The item has the file in the binary field `photo`. Give that name to the node that needs the file, such
+as *Input binary field* of Extract From File. `body` describes the file:
+
+```json
+{
+  "title": "Broken screen",
+  "photo": { "fileName": "front.jpg", "mimeType": "image/jpeg", "fileSize": 48211, "binaryKey": "photo" }
+}
+```
+
+- **A field sent more than once** gives `photo0`, `photo1` and so on, and `body.photo` is a list.
+- **A request that is a file itself**, such as a picture, a PDF or a ZIP, gives one file in `data`. JSON,
+  XML and text stay in `body`, and so does a CSV. With the *Body Schema*
+  `{"type": "string", "format": "binary"}`, every body is a file.
+- **The name and type are what the caller claims.** The type is not checked against the contents.
+- **The server needs** [`binary.root`](/operate/configuration-reference/#binaryroot). Without it, a request
+  with a file is a `415`. Separate API and worker processes have to share that directory.
+- **The editor's sample request has no files.** Activate the workflow and send a real one. The run
+  shows its files under **Attachments**.
+
+Files belong to the run and are deleted with it. A request with files always runs as
+[Durable](#durable-or-fast).
+
+To say which files you take, declare them in the *Body Schema*. `maxLength` is the size in bytes:
+
+```json
+{
+  "type": "object",
+  "required": ["title", "photo"],
+  "properties": {
+    "title": { "type": "string" },
+    "photo": { "type": "string", "format": "binary", "maxLength": 5000000 }
+  }
+}
+```
+
+| Limit | Default | Past it |
+| --- | --- | --- |
+| The whole request | 32 MiB, `webhook.max_upload_bytes` | `413` |
+| The whole request, with an [HMAC signature](#hmac-signatures) | 16 MiB, or `webhook.max_upload_bytes` if that is lower | `413` |
+| One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
+| The text fields, with the files' names and types | 1 MiB, `webhook.max_body_bytes` | `413` |
+| Files, and parts of a form in all | 50, and 1,000 | `400` |
+| Time to arrive | 30 minutes. 30 seconds of silence, or less than 16 KiB a second on average, also ends it. | `408` |
+| Requests with files that arrive at once | 128 for a server process, 32 for a workspace, 8 from one address | `503` with `Retry-After` |
+| Signed ones over 1 MiB that arrive at once | 4 for a workspace, 2 from one address | `503` with `Retry-After` |
+
+Behind a reverse proxy, all callers count as one address. The proxy has a size limit of its own, such as
+`client_max_body_size` in nginx.
 
 ## Request validation
 
@@ -96,7 +154,7 @@ These keywords of JSON Schema 2020-12 work:
 | For | Keywords |
 | --- | --- |
 | Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
-| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri`, and `binary` for a [file](#files) |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
 | Notes, which check nothing | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
@@ -233,7 +291,7 @@ request that was refused before its run started has not used its key.
 | **Require** | Refuses a request without a key |
 | **Ignore** | Leaves the header to the workflow: `{{ $json.headers['idempotency-key'] }}` |
 
-A key belongs to one request: the method, path parameters, query and body have to be the same. The
+A key belongs to one request: the method, path parameters, query, body and files have to be the same. The
 order of JSON fields and query parameters does not matter.
 
 | Answer | `code` | Meaning | What the caller does |

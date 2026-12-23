@@ -75,8 +75,16 @@ The Webhook node puts out one item:
 | `webhookUrl`, `executionMode` | The address that was called, and `production`. |
 | `jwtPayload` | The claims of the token, with JWT auth only. |
 
-A file in a multipart form is `{fileName, mimeType, fileSize, data}` inside `body`,
-with `data` in base64.
+### Files in a request
+
+Turn on **Receive Files** (`receiveFiles`) under the node's *Options* to get a file as a file. It is
+then in the binary field named after its form field, or in `data` if the whole body is the file. `body`
+holds its name, type and size. [API endpoints](/concepts/api-endpoints/#files) work the same way, and
+that section has the limits. With **File Property Prefix** (`binaryPropertyName`) `doc`, the files are
+called `doc0`, `doc1` and so on.
+
+With the option off, the default, a file is `{fileName, mimeType, fileSize, data}` inside `body`, with
+`data` in base64. If you turn it on later, change the nodes that read `data`.
 
 A trigger from a node pack has [the shape its pack chose](/reference/node-packs/).
 
@@ -223,6 +231,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
+| Request with files, with *Receive Files* on | 32 MiB | `webhook.max_upload_bytes` |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |
