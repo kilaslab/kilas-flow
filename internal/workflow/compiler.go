@@ -654,11 +654,18 @@ func validateChatTriggerUniqueness(ir IR, issues *ValidationErrors) {
 
 func validateExecutableTopology(ir IR, stranded map[string]bool, issues *ValidationErrors) {
 	incoming := make(map[string]map[string]int, len(ir.Nodes))
+	attaches := make(map[string]bool)
+	sendsItems := make(map[string]bool)
 	for _, edge := range ir.Edges {
 		if incoming[edge.Target.NodeID] == nil {
 			incoming[edge.Target.NodeID] = make(map[string]int)
 		}
 		incoming[edge.Target.NodeID][edge.Target.Port]++
+		if edge.Kind == ConnectionMain {
+			sendsItems[edge.Source.NodeID] = true
+		} else {
+			attaches[edge.Source.NodeID] = true
+		}
 	}
 
 	roots := 0
@@ -685,6 +692,12 @@ func validateExecutableTopology(ir IR, stranded map[string]bool, issues *Validat
 		// A disabled node no root reaches never runs, so the input it would
 		// need in order to run is not a reason to refuse the workflow.
 		if stranded[node.ID] {
+			continue
+		}
+		// A node that can be a step or an attachment, such as Embeddings, is
+		// an attachment when it is wired only as one: it configures the node
+		// it is connected to and takes no items.
+		if attaches[node.ID] && !sendsItems[node.ID] && producesItems(node.Definition.Outputs) {
 			continue
 		}
 		for _, port := range node.Definition.Inputs {
