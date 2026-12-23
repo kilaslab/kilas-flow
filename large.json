@@ -1,20 +1,20 @@
 {
  "pan": {
-  "count": 130,
+  "count": 132,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2167
+  "ms": 2200
  },
  "mounted": 80,
- "stops": 125,
- "nodes": 29,
- "median": 2,
- "worst": 33,
+ "stops": 609,
+ "nodes": 300,
+ "median": 4,
+ "worst": 67,
  "last": [
-  "node n28",
-  "edge n28-main-n29-main",
-  "other {\n\t\t\t\t\t__sveltekit_1qc3cra = {"
+  "node n299",
+  "in n299",
+  "other Svelte Flow attribution"
  ],
  "reached": [
   "other Test run",
