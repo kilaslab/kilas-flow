@@ -33,13 +33,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Fixed
-
-- A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
-  "neither a list of items nor a list per port". A module that prints a bare list
-  still works.
-- A WebAssembly pack in `item` mode, the default, runs for every input item. The
-  second item stopped the server.
 ### Added
 
 - The Send Email node can ask a question by mail and wait for the answer
