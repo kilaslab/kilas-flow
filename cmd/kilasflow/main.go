@@ -1154,6 +1154,8 @@ func run(args []string) error {
 		go func() {
 			_ = runtime.WatchEventStreams(ctx, cfg.Database.DSN, cfg.Database.TablePrefix, func(err error) {
 				log.Error("event stream listener dropped; open streams end and reconnect once it is back", "error", err)
+			}, func(err error) {
+				log.Error("an event from another server could not be read, and its listeners here miss it", "error", err)
 			})
 		}()
 	}

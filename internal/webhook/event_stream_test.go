@@ -2,6 +2,7 @@ package webhook_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -292,6 +295,108 @@ func TestAnOpenStreamHoldsNoRun(t *testing.T) {
 	}
 }
 
+// The pipeline that ran the workflow holds the request's body and its item. It has
+// returned while the stream is open, however the run was carried out, or every
+// open connection would hold them for an hour.
+func TestAnOpenStreamHasLeftThePipeline(t *testing.T) {
+	l := newLive(t)
+	for execution, path := range map[string]string{"fast": "/fast", "automatic": "/automatic", "durable": "/durable"} {
+		l.activate(t, endpointDocument(execution, withExecution(map[string]any{"method": http.MethodPost, "version": "v1", "path": path}, execution),
+			opensStream("orders", nil)))
+		for _, key := range []string{"", "a", "a"} {
+			t.Run(execution+"/key="+key, func(t *testing.T) {
+				ctx, leave := context.WithCancel(context.Background())
+				defer leave()
+				request, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/v1"+path, strings.NewReader(`{"a":1}`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if key != "" {
+					request.Header.Set("Idempotency-Key", key)
+				}
+				response, err := http.DefaultClient.Do(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = response.Body.Close() }()
+				listening{Response: response, events: readFrames(response.Body), leave: leave}.opened(t)
+				stacks := make([]byte, 4<<20)
+				stacks = stacks[:runtime.Stack(stacks, true)]
+				if !bytes.Contains(stacks, []byte(").serveEventStream(")) {
+					t.Fatal("no stream is being served")
+				}
+				if bytes.Contains(stacks, []byte(").answerBinding(")) {
+					t.Error("the stream is served from inside the pipeline")
+				}
+				leave()
+				for wait := time.Now(); l.hub.Open() != 0; time.Sleep(time.Millisecond) {
+					if time.Since(wait) > 5*time.Second {
+						t.Fatal("the place was not given back")
+					}
+				}
+			})
+		}
+	}
+}
+
+// Over HTTP/2 a write deadline that passes ends the stream, also a quiet one.
+func TestAQuietStreamStaysOpenOverHTTP2(t *testing.T) {
+	l := newLive(t)
+	l.handler.(*webhook.Handler).WithEventStreamTimesForTest(time.Hour, 200*time.Millisecond, 200*time.Millisecond)
+	l.activate(t, endpointDocument("Listen", withExecution(map[string]any{"version": "v1", "path": "/orders"}, "fast"), opensStream("orders", nil)))
+	router, base := l.endpointServer(t)
+	server := httptest.NewUnstartedServer(router)
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+base+"/v1/orders", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.ProtoMajor != 2 || response.Header.Get("Connection") != "" {
+		t.Fatalf("answered over %s with %v", response.Proto, response.Header)
+	}
+	events := readFrames(response.Body)
+	for pings := 0; pings < 4; {
+		select {
+		case event, open := <-events:
+			if !open {
+				t.Fatalf("the stream ended after %d pings", pings)
+			}
+			if event.comment != "" {
+				pings++
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the stream is silent")
+		}
+	}
+	leave()
+}
+
+// What the node sets cannot make the answer something other than a stream.
+func TestAStreamsHeadersAreItsOwn(t *testing.T) {
+	l := newLive(t)
+	l.activate(t, endpointDocument("Listen", withExecution(map[string]any{"version": "v1", "path": "/orders"}, "fast"), opensStream("orders", map[string]any{"responseHeaders": map[string]any{
+		"Connection": "keep-alive", "Transfer-Encoding": "gzip", "Trailer": "X-End", "Content-Length": "5", "Content-Type": "text/plain",
+		"X-Shop": "7", "Set-Cookie": []any{"a=1", "b=2"},
+	}})))
+	stream := l.open(t, "/v1/orders", nil).opened(t)
+	if !stream.Close || len(stream.Trailer) != 0 || !slices.Equal(stream.TransferEncoding, []string{"chunked"}) ||
+		!strings.HasPrefix(stream.Header.Get("Content-Type"), "text/event-stream") {
+		t.Errorf("answered with %v, close %v, transfer encoding %v, trailer %v", stream.Header, stream.Close, stream.TransferEncoding, stream.Trailer)
+	}
+	if stream.Header.Get("X-Shop") != "7" || len(stream.Header.Values("Set-Cookie")) != 2 {
+		t.Errorf("the node's own headers are missing: %v", stream.Header)
+	}
+}
+
 func TestAStreamDoesNotReachAnotherTenant(t *testing.T) {
 	l := newLive(t)
 	l.activate(t, endpointDocument("Listen", automaticEndpoint("/events", nil), opensStream("news", nil)))
@@ -541,7 +646,9 @@ func TestAnEventSentInAnotherProcessArrivesOnPostgres(t *testing.T) {
 	})
 	listenCtx, deafen := context.WithCancel(ctx)
 	defer deafen()
-	go func() { _ = h.runtime.WatchEventStreams(listenCtx, dsn, "", func(err error) { t.Log(err) }) }()
+	go func() {
+		_ = h.runtime.WatchEventStreams(listenCtx, dsn, "", func(err error) { t.Log(err) }, func(err error) { t.Error(err) })
+	}()
 	go func() { _ = h.runtime.WatchRemoteEvents(ctx, dsn, "", func(err error) { t.Log(err) }) }()
 
 	there := eventstream.NewHub()
@@ -631,4 +738,49 @@ func TestAStreamAnswersARequestThatCarriesAKey(t *testing.T) {
 	l.stop()
 	first.ends(t, 5*time.Second)
 	again.ends(t, 5*time.Second)
+}
+
+// The workflow checked its caller when it ran. A repeat of the request does not
+// ask it again, so it may listen for what is left of that hour and no longer.
+func TestARepeatedStreamHasTheTimeOfTheFirst(t *testing.T) {
+	const lifetime = 1500 * time.Millisecond
+	l := newLive(t)
+	l.handler.(*webhook.Handler).WithEventStreamTimesForTest(lifetime, time.Second, time.Second)
+	l.activate(t, endpointDocument("Import", withExecution(map[string]any{"method": http.MethodPost, "version": "v1", "path": "/import"}, "automatic"),
+		opensStream("orders", nil)))
+	ask := func(key string) *http.Response {
+		request, err := http.NewRequest(http.MethodPost, l.url+"/v1/import", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Idempotency-Key", key)
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = response.Body.Close() })
+		return response
+	}
+	started := time.Now()
+	first := ask("one")
+	time.Sleep(lifetime / 3)
+	again := ask("one")
+	if first.StatusCode != http.StatusOK || again.StatusCode != http.StatusOK {
+		t.Fatalf("answered %d and %d, want two streams", first.StatusCode, again.StatusCode)
+	}
+	if _, err := io.Copy(io.Discard, again.Body); err != nil {
+		t.Fatal(err)
+	}
+	if held := time.Since(started); held > lifetime+300*time.Millisecond {
+		t.Errorf("the repeat went on until %s after the run, want at most %s", held, lifetime)
+	}
+	time.Sleep(time.Until(started.Add(lifetime + 100*time.Millisecond)))
+	late := ask("one")
+	body, _ := io.ReadAll(late.Body)
+	if late.StatusCode != http.StatusConflict || !strings.Contains(string(body), "idempotency_stream_over") || late.Header.Get("Idempotent-Replayed") != "" {
+		t.Errorf("a repeat after the hour: %d %s", late.StatusCode, body)
+	}
+	if fresh := ask("two"); fresh.StatusCode != http.StatusOK {
+		t.Errorf("a new key: %d", fresh.StatusCode)
+	}
 }

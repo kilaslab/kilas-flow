@@ -117,7 +117,7 @@ func TestAListenerThatFallsBehindIsLetGo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			hub := NewHub()
 			slow, reading := listen(t, hub, "acme", "c"), listen(t, hub, "acme", "c")
-			for range maxWaitingEvents + 1 {
+			for range maxWaitingBytes/(frameBytes+len(Frame("", event.Data))) + 1 {
 				publish(t, hub, "acme", event)
 				if len(reading.Take()) != 1 {
 					t.Fatal("the listener that reads missed an event")
@@ -134,6 +134,57 @@ func TestAListenerThatFallsBehindIsLetGo(t *testing.T) {
 				t.Errorf("closing a dropped listener left %d open, want 1", hub.Open())
 			}
 		})
+	}
+}
+
+// One step's events arrive together, before a listener had a moment to read. As
+// many as may be sent at once always fit, here and from another process; more
+// are refused, and nobody is cut off.
+func TestAListenerHasRoomForEverythingSentAtOnce(t *testing.T) {
+	hubs, _ := linked(t)
+	batch := func(count, size int) []Event {
+		events := make([]Event, count)
+		for index := range events {
+			events[index] = Event{Channel: "c", Data: strings.Repeat("x", size)}
+		}
+		return events
+	}
+	for name, events := range map[string][]Event{"many small ones": batch(20_000, 1), "the largest": batch(15, MaxDataBytes)} {
+		listeners := []*Listener{listen(t, hubs[0], "acme", "c"), listen(t, hubs[1], "acme", "c")}
+		publish(t, hubs[0], "acme", events...)
+		for index, listener := range listeners {
+			frames := 0
+			for frames < len(events) && !isDropped(listener) {
+				<-listener.Ready()
+				frames += len(listener.Take())
+			}
+			if frames != len(events) || isDropped(listener) {
+				t.Errorf("%s: listener %d got %d of %d", name, index, frames, len(events))
+			}
+			listener.Close()
+		}
+	}
+	listener := listen(t, hubs[0], "acme", "c")
+	for name, events := range map[string][]Event{
+		"too many": batch(30_000, 1), "too large": batch(17, MaxDataBytes),
+		// Every empty line takes seven bytes once it is written as an event.
+		"too many lines": {{Channel: "c", Data: strings.Repeat("\n", MaxDataBytes)}, {Channel: "c", Data: strings.Repeat("\n", MaxDataBytes)}, {Channel: "c", Data: strings.Repeat("\n", MaxDataBytes)}},
+	} {
+		if err := hubs[0].Publish("acme", events); err == nil || !strings.Contains(err.Error(), "1024 KB together") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := heard(listener); got != "" || isDropped(listener) {
+		t.Errorf("a refused batch reached the listener: %d bytes, dropped %v", len(got), isDropped(listener))
+	}
+	// Each channel has room of its own.
+	apart := append(batch(12, MaxDataBytes), batch(12, MaxDataBytes)...)
+	for index := range apart[:12] {
+		apart[index].Channel = "other"
+	}
+	publish(t, hubs[0], "acme", apart...)
+	if isDropped(listener) {
+		t.Error("events of another channel took this one's room")
 	}
 }
 
@@ -293,7 +344,7 @@ func TestNothingIsMissedBetweenOpeningAndTheFirstEvent(t *testing.T) {
 	hubs, _ := linked(t)
 	for _, hub := range hubs {
 		// A goroutine that has to wait for its turn is not a slow listener.
-		hub.maxWaiting = 1 << 20
+		hub.maxWaiting = 1 << 30
 	}
 	var all sync.WaitGroup
 	for worker := range 8 {

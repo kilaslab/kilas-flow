@@ -48,6 +48,7 @@ const (
 	idempotencyInvalidCode    = "idempotency_key_invalid"
 	idempotencyAnswerGoneCode = "idempotency_answer_gone"
 	idempotencyCookiesCode    = "idempotency_key_other_cookies"
+	idempotencyStreamOverCode = "idempotency_stream_over"
 
 	// maxKeptAnswer is the largest answer that is kept, its headers included.
 	// It is what the management API keeps of one (idempotency.MaxOutcomeBytes).

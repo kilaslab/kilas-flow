@@ -36,10 +36,13 @@ const (
 	// open, for one tenant and in all.
 	MaxTenantStreams = 2000
 	MaxStreams       = 5000
-	// What one listener may have waiting. One that falls further behind is let
-	// go: its connection has stopped taking what it is sent.
-	maxWaitingEvents = 256
-	maxWaitingBytes  = 1 << 20
+	// maxWaitingBytes is what one listener may have waiting. One that falls
+	// further behind is let go: its connection has stopped taking what it is
+	// sent. It is also the most that one Publish sends to a channel, which a
+	// listener that keeps up therefore always has room for.
+	maxWaitingBytes = 1 << 20
+	// frameBytes is what a frame takes besides its text.
+	frameBytes = 32
 	// listenWait is how long opening a stream waits for the connection that
 	// brings events from other processes to be back.
 	listenWait = 5 * time.Second
@@ -152,7 +155,7 @@ func NewHub() *Hub {
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
 	return &Hub{
-		origin: hex.EncodeToString(id), maxTenantStreams: MaxTenantStreams, maxStreams: MaxStreams, maxWaiting: maxWaitingEvents,
+		origin: hex.EncodeToString(id), maxTenantStreams: MaxTenantStreams, maxStreams: MaxStreams, maxWaiting: maxWaitingBytes,
 		listeners: map[channelKey]map[*Listener]struct{}{}, perTenant: map[string]int{},
 	}
 }
@@ -196,6 +199,9 @@ func (hub *Hub) Publish(tenantID string, events []Event) error {
 			return err
 		}
 	}
+	if err := checkBatch(events); err != nil {
+		return err
+	}
 	if hub.relay != nil {
 		if err := hub.send(tenantID, events); err != nil {
 			return err
@@ -203,6 +209,22 @@ func (hub *Hub) Publish(tenantID string, events []Event) error {
 	}
 	for _, event := range events {
 		hub.deliver(tenantID, event)
+	}
+	return nil
+}
+
+// checkBatch refuses events that go to one channel together and are more than a
+// listener has room for: sent, they would cut off everyone on it.
+func checkBatch(events []Event) error {
+	if len(events) < 2 {
+		// The largest event there may be, written out, takes half of it.
+		return nil
+	}
+	sizes := map[string]int{}
+	for _, event := range events {
+		if sizes[event.Channel] += frameBytes + len(Frame(event.Name, event.Data)); sizes[event.Channel] > maxWaitingBytes {
+			return fmt.Errorf("the events for one channel take more than %d KB together; send fewer or smaller ones at a time", maxWaitingBytes>>10)
+		}
 	}
 	return nil
 }
@@ -315,11 +337,12 @@ type Listener struct {
 
 // push queues a frame and reports whether there was room.
 func (listener *Listener) push(frame string) bool {
-	if len(listener.waiting) >= listener.hub.maxWaiting || listener.bytes+len(frame) > maxWaitingBytes {
+	size := frameBytes + len(frame)
+	if listener.bytes+size > listener.hub.maxWaiting {
 		return false
 	}
 	listener.waiting = append(listener.waiting, frame)
-	listener.bytes += len(frame)
+	listener.bytes += size
 	select {
 	case listener.ready <- struct{}{}:
 	default:

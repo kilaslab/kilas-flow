@@ -358,7 +358,9 @@ func (service *Service) WatchCancellations(ctx context.Context, dsn, tablePrefix
 
 // WatchEventStreams LISTENs for the events workflows send in other processes and
 // hands them to the connections open here. Run it on processes serving the API.
-func (service *Service) WatchEventStreams(ctx context.Context, dsn, tablePrefix string, onError func(error)) error {
+// onError hears that the connection to the database broke, and onSkipped that one
+// notice could not be read.
+func (service *Service) WatchEventStreams(ctx context.Context, dsn, tablePrefix string, onError, onSkipped func(error)) error {
 	hub := service.eventStreams
 	if hub == nil {
 		return nil
@@ -370,8 +372,8 @@ func (service *Service) WatchEventStreams(ctx context.Context, dsn, tablePrefix 
 		}
 		hub.Hearing(listening)
 	}, func(payload string) {
-		if err := receiver.Receive(payload); err != nil && onError != nil {
-			onError(err)
+		if err := receiver.Receive(payload); err != nil && onSkipped != nil {
+			onSkipped(err)
 		}
 	})
 }

@@ -423,7 +423,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 	applyCORS(w, r, binding)
 }
 
-// serveBinding is the pipeline every request to a found binding goes through.
+// answerBinding is the pipeline every request to a found binding goes through.
 //
 // r is the request as the server handed it over: its context ends when the
 // client leaves or the server starts to stop. Everything before the delivery
@@ -432,7 +432,7 @@ func ApplyCORS(w http.ResponseWriter, r *http.Request, binding repository.Webhoo
 // the server still accepts the delivery is decided once, at accept, from r's
 // own context; past that point the claim and the queue run together to the end,
 // and the wait for the answer is awaitResponse's, which holds through the stop.
-func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+func (handler *Handler) answerBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
 	if handler.refuseEnded(w, r, binding.TenantID) {
 		return
 	}
@@ -2276,8 +2276,8 @@ type nodeResponse struct {
 	logger      *slog.Logger
 	executionID string
 	// channel is what the caller listens to when the answer is an event
-	// stream, whose first event is body unless that is empty. listen keeps the
-	// connection open and sends; bound ties it to the caller's request.
+	// stream, whose first event is body unless that is empty. listen has the
+	// stream opened; bound ties it to the caller's request.
 	channel string
 	listen  func(w http.ResponseWriter, response nodeResponse)
 }
@@ -2286,7 +2286,7 @@ type nodeResponse struct {
 func (handler *Handler) bound(r *http.Request, response nodeResponse, tenantID, executionID string) nodeResponse {
 	if response.channel != "" {
 		response.listen = func(w http.ResponseWriter, response nodeResponse) {
-			handler.serveEventStream(w, r, tenantID, response)
+			handler.openEventStream(w, r, tenantID, executionID, response)
 		}
 	}
 	return handler.withFile(response, tenantID, executionID)
@@ -2349,7 +2349,7 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 func writeResponse(w http.ResponseWriter, response nodeResponse) {
 	if response.channel != "" {
 		if response.listen == nil {
-			problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)
+			problem(w, http.StatusInternalServerError, streamMisplacedDetail)
 			return
 		}
 		response.listen(w, response)

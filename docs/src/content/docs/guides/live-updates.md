@@ -105,10 +105,15 @@ twice does no harm.
 
 - **A connection lives up to an hour.** Then the server closes it, the browser opens
   it again, and the workflow checks the login again. Someone who logs out or loses
-  access can go on hearing the channel until then.
+  access can go on hearing the channel until then. A stream opened with `POST` may
+  carry an [`Idempotency-Key`](/concepts/api-endpoints/#idempotent-requests): the
+  request sent again listens for what is left of that hour, without another run.
 - **Size and names.** An event holds up to 64 KB of data; for more, send an id and let
-  the page load the rest. A channel's name has 1 to 200 characters. An event cannot be
+  the page load the rest. The events one step sends to a channel hold up to 1 MB
+  together, or the step fails and sends none. A channel's name has 1 to 200 characters. An event cannot be
   called `open` or `error`, which the browser uses for the connection itself.
+- **Order.** Events of one run arrive in the order they were sent. Two runs that send at
+  the same moment can arrive in either order.
 - **Channels belong to the workspace.** The same name in another workspace is another
   channel. Every workflow of a workspace can use every channel of it, so an [embed
   session](/guides/embedding/#what-the-editor-may-reference-confinement-and-allow) that

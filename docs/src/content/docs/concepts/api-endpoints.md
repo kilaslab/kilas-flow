@@ -492,6 +492,7 @@ Headers are not compared, except those that say
 | `409` | `idempotency_key_reused` | The key was used for a different request. Send a new one. |
 | `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running. Ask again with the same key. |
 | `409` | `idempotency_key_other_cookies` | On an endpoint without authentication: the first request came with other cookies. Nothing runs again. |
+| `409` | `idempotency_stream_over` | The first request opened an [event stream](/guides/live-updates/) more than an hour ago. Send a new key to open another. |
 | `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer there. Nothing runs again. |
 | `422` | `idempotency_key_invalid` | A key is 1 to 255 printable ASCII characters, without spaces. |
 | `400` | `idempotency_key_required` | The endpoint requires a key. |

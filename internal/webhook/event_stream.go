@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/eventstream"
+	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -34,6 +36,70 @@ var defaultEventStreamTimes = eventStreamTimes{
 	lifetime: time.Hour, keepAlive: streamKeepAlive, write: 15 * time.Second, retry: 2 * time.Second,
 }
 
+// heldStream is the event stream a request's workflow answered with, until the
+// pipeline that ran the workflow has returned.
+//
+// The pipeline holds the request's body, its item and its place among the
+// uploads. An answer is over in a moment and a stream lasts for an hour, so what
+// is opened from inside it would keep all of that for as long.
+type heldStream struct {
+	w        http.ResponseWriter
+	response *nodeResponse
+	lifetime time.Duration
+}
+
+type heldStreamContext struct{}
+
+// serveBinding answers a request to a found binding, and stays with a caller
+// whose answer is an event stream.
+//
+// r is the request as the server handed it over: its context ends when the
+// client leaves or the server starts to stop.
+func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, params map[string]any) {
+	held := &heldStream{}
+	handler.answerBinding(w, r.WithContext(context.WithValue(r.Context(), heldStreamContext{}, held)), binding, params)
+	if held.response != nil {
+		handler.serveEventStream(r, binding.TenantID, held)
+	}
+}
+
+// openEventStream leaves a stream for serveBinding to open. r is the request the
+// answer is for.
+func (handler *Handler) openEventStream(w http.ResponseWriter, r *http.Request, tenantID, executionID string, response nodeResponse) {
+	held, found := r.Context().Value(heldStreamContext{}).(*heldStream)
+	if !found {
+		problem(w, http.StatusInternalServerError, streamMisplacedDetail)
+		return
+	}
+	lifetime := handler.streamTimes.lifetime
+	if kept, ok := w.(*keptAnswer); ok {
+		// Held back until it is whole, the stream would never go out.
+		w = kept.to
+		if kept.replayed {
+			// The run let its caller in once, and a repeat does not ask it
+			// again. So the repeat has what is left of that stream's time.
+			record, err := handler.runner.Get(r.Context(), repository.TenantScope{ID: tenantID}, executionID)
+			if err != nil {
+				handler.logger.Error("the run behind a repeated event stream could not be read", "execution", executionID, "error", err)
+				problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)
+				return
+			}
+			if lifetime -= time.Since(record.StartedAt); lifetime <= 0 {
+				codedProblem(w, http.StatusConflict, idempotencyStreamOverCode,
+					"This Idempotency-Key opened an event stream whose time is over. Send a new key to open another.")
+				return
+			}
+		}
+		w = kept.pass()
+	}
+	// Its listen holds the request of the pipeline.
+	response.listen = nil
+	held.w, held.response, held.lifetime = w, &response, lifetime
+}
+
+// streamMisplacedDetail answers where no connection can stay open: a form's page.
+const streamMisplacedDetail = "The workflow answered with an event stream, which cannot be opened here."
+
 const streamsUnavailableDetail = "The workflow answered with an event stream, but this server cannot open one right now."
 
 // WithEventStreams lets a Respond to Webhook node answer with an event stream.
@@ -53,8 +119,8 @@ func (handler *Handler) WithEventStreams(hub *eventstream.Hub) *Handler {
 // r is the request as the server handed it over, whose context ends with the
 // stop: like a run's live events, and unlike an answer that is still owed, a
 // stream is let go at once.
-func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request, tenantID string, response nodeResponse) {
-	ctx := r.Context()
+func (handler *Handler) serveEventStream(r *http.Request, tenantID string, held *heldStream) {
+	ctx, w, response := r.Context(), held.w, *held.response
 	// gone answers a request that ended before its stream was open: a caller
 	// that left is owed nothing, one the stop cut off is told to come back.
 	gone := func() {
@@ -71,14 +137,9 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 		problem(w, http.StatusServiceUnavailable, streamsUnavailableDetail)
 		return
 	}
-	if kept, ok := w.(*keptAnswer); ok {
-		// Held back until it is whole, it would never go out. A repeat of the
-		// request opens a stream of its own, on the channel the run named.
-		w = kept.pass()
-	}
 	times := handler.streamTimes
 	if r.Method == http.MethodHead {
-		eventStreamHeaders(w, response)
+		eventStreamHeaders(w, r, response)
 		return
 	}
 	listener, err := handler.streams.Listen(ctx, tenantID, response.channel)
@@ -95,22 +156,24 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 	controller := http.NewResponseController(w)
 	// A caller that stopped reading would otherwise hold a write, and with it
 	// this request, for as long as its connection lasts. The last write is the
-	// server's own, after this returns, so the deadline stays; and as it would
-	// also end a later request on the connection, there is none.
+	// server's own, after this returns, so its deadline stays; and as it would
+	// also end a later request on the connection, there is none. Between two
+	// writes there is no deadline: over HTTP/2 one that passes ends the stream.
 	allow := func() { _ = controller.SetWriteDeadline(time.Now().Add(times.write)) }
 	defer allow()
-	if r.ProtoMajor == 1 {
-		w.Header().Set("Connection", "close")
-	}
 	send := func(text string) bool {
 		allow()
 		if _, err := io.WriteString(w, text); err != nil {
 			return false
 		}
-		return controller.Flush() == nil
+		if controller.Flush() != nil {
+			return false
+		}
+		_ = controller.SetWriteDeadline(time.Time{})
+		return true
 	}
 
-	eventStreamHeaders(w, response)
+	eventStreamHeaders(w, r, response)
 	first := fmt.Sprintf("retry: %d\n\n", (times.retry + rand.N(times.retry/2+1)).Milliseconds())
 	if response.body != "" {
 		first += eventstream.Frame("", response.body)
@@ -122,7 +185,7 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 	}
 
 	// Not the same moment for everyone who connected together.
-	end := time.NewTimer(times.lifetime - rand.N(times.lifetime/10+1))
+	end := time.NewTimer(held.lifetime - rand.N(held.lifetime/10+1))
 	defer end.Stop()
 	keepAlive := time.NewTicker(times.keepAlive)
 	defer keepAlive.Stop()
@@ -148,14 +211,18 @@ func (handler *Handler) serveEventStream(w http.ResponseWriter, r *http.Request,
 
 // eventStreamHeaders sends the headers a stream opens with: the node's own, and
 // over them the ones without which it is no stream.
-func eventStreamHeaders(w http.ResponseWriter, response nodeResponse) {
+func eventStreamHeaders(w http.ResponseWriter, r *http.Request, response nodeResponse) {
 	replaceHeaders(w.Header(), response.headers)
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	// A proxy that compresses or buffers would hold events back.
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Del("Content-Length")
-	w.Header().Del("Content-Encoding")
+	for _, name := range []string{"Content-Length", "Content-Encoding", "Transfer-Encoding", "Trailer", "Connection"} {
+		w.Header().Del(name)
+	}
+	if r.ProtoMajor == 1 {
+		w.Header().Set("Connection", "close")
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
