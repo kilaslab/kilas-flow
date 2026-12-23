@@ -3235,7 +3235,9 @@
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
 		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onfocusin={walk.enter} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
-			<!-- Selection must not reorder the canvas: a sticky note selected with
+			<!-- The view follows the keyboard in keyboard-walk.ts: the library's own
+			     pan on focus came a moment later and took the view elsewhere.
+			     Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
 			<SvelteFlow
@@ -3251,6 +3253,7 @@
 				zoomActivationKey={ZOOM_KEYS}
 				elevateNodesOnSelect={false}
 				onlyRenderVisibleElements
+				autoPanOnNodeFocus={false}
 				nodesDraggable={!locked}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
