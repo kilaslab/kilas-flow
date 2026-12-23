@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"slices"
@@ -183,27 +184,47 @@ func (around places) ceiling(counted uint64, threads, beside int, customer, apar
 // programs ended with the places from after it would be a limit too high by all of
 // those. Where they never hold still, there is no room for another one.
 func countedAndFree() (uint64, places, error) {
-	const near = 8
-	before := placesAround(os.DirFS("/"))
 	for range 100 {
+		before := placesAround(os.DirFS("/"))
 		counted, err := countedProcesses()
 		if err != nil {
 			return 0, places{}, fmt.Errorf("the processes of KilasFlow's user could not be counted (%w)", err)
 		}
 		after := placesAround(os.DirFS("/"))
-		if !after.bounded || max(before.free, after.free)-min(before.free, after.free) <= near {
+		if near := after.reserve(1) / 8; !after.bounded || max(before.free, after.free)-min(before.free, after.free) <= near {
 			after.free = min(before.free, after.free)
 			return counted, after, nil
 		}
-		before = after
 		time.Sleep(5 * time.Millisecond)
 	}
 	return 0, places{}, errNoPlaces
 }
 
-// placesAround reads the control groups around this process.
+// placesAround reads the control groups around this process, and what the machine has.
+//
+// Where nothing else limits them, processes take the machine's memory, a tenth of a
+// megabyte each at the least. The kernel lets there be as many as fill an eighth of it
+// with their stacks alone, so programs start where all on the machine stay below a
+// quarter of that, and below half of the numbers there are for them.
 func placesAround(root fs.FS) places {
 	var around places
+	machine := uint64(math.MaxUint64)
+	for name, part := range map[string]uint64{"proc/sys/kernel/threads-max": 4, "proc/sys/kernel/pid_max": 2} {
+		if text, err := fs.ReadFile(root, name); err == nil {
+			if most, err := strconv.ParseUint(strings.TrimSpace(string(text)), 10, 64); err == nil {
+				machine = min(machine, most/part)
+			}
+		}
+	}
+	// The fourth is what is ready to run, and how many there are.
+	if load, err := fs.ReadFile(root, "proc/loadavg"); err == nil && machine != math.MaxUint64 {
+		if fields := strings.Fields(string(load)); len(fields) > 3 {
+			_, all, _ := strings.Cut(fields[3], "/")
+			if now, err := strconv.ParseUint(all, 10, 64); err == nil {
+				around.limit(machine, now)
+			}
+		}
+	}
 	groups, err := fs.ReadFile(root, "proc/self/cgroup")
 	if err != nil {
 		return around

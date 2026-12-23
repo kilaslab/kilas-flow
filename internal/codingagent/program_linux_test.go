@@ -98,6 +98,13 @@ func TestTheLimitAroundTheServerIsFound(t *testing.T) {
 			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, places{true, 100, 0}},
 		"a path that leads out of what a container sees": {fstest.MapFS{"proc/self/cgroup": file("0::/../../kilasflow.service\n"),
 			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{true, 1024, 1000}},
+		"a machine without a limit": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n"),
+			"proc/sys/kernel/threads-max": file("128532\n"), "proc/sys/kernel/pid_max": file("4194304\n"),
+			"proc/loadavg": file("0.00 0.10 12.77 1/133 3725\n")}, places{true, 32133, 32000}},
+		"a container on a busy machine": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"),
+			"sys/fs/cgroup/pids.max": file("4096\n"), "sys/fs/cgroup/pids.current": file("96\n"),
+			"proc/sys/kernel/threads-max": file("128532\n"), "proc/sys/kernel/pid_max": file("32768\n"),
+			"proc/loadavg": file("0.00 0.10 12.77 1/14384 3725\n")}, places{true, 4096, 2000}},
 		"two controllers mounted as one": {fstest.MapFS{"proc/self/cgroup": file("3:misc,pids:/kf\n"),
 			"sys/fs/cgroup/misc,pids/kf/pids.max": file("1024\n"), "sys/fs/cgroup/misc,pids/kf/pids.current": file("24\n")}, places{true, 1024, 1000}},
 	} {
