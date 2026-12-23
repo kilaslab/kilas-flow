@@ -48,6 +48,7 @@ func StartStub() (*Stub, error) {
 	mux.HandleFunc("/waha/api/sessions/{session}", stub.session)
 	mux.HandleFunc("/notify", stub.notify)
 	mux.HandleFunc("/model/chat/completions", model)
+	mux.HandleFunc("/tool-model/chat/completions", toolModel)
 	stub.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = stub.server.Serve(listener) }()
 	return stub, nil
@@ -121,6 +122,26 @@ func model(w http.ResponseWriter, _ *http.Request) {
 		"choices": []object{{"message": object{"role": "assistant", "content": "Halo, ada yang bisa dibantu?"}, "finish_reason": "stop"}},
 		"usage":   object{"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28},
 	})
+}
+
+// toolModel wants the tool "work" once, and has its last word when it has read
+// what became of that.
+func toolModel(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Messages []struct {
+			Role string `json:"role"`
+		} `json:"messages"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&request)
+	choice := object{"message": object{"role": "assistant", "content": "", "tool_calls": []object{{
+		"id": "call_1", "type": "function", "function": object{"name": "work", "arguments": "{}"},
+	}}}, "finish_reason": "tool_calls"}
+	for _, message := range request.Messages {
+		if message.Role == "tool" {
+			choice = object{"message": object{"role": "assistant", "content": "Done."}, "finish_reason": "stop"}
+		}
+	}
+	reply(w, http.StatusOK, object{"choices": []object{choice}, "usage": object{"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
 }
 
 func (stub *Stub) notify(w http.ResponseWriter, r *http.Request) {
