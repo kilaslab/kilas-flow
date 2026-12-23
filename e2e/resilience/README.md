@@ -14,7 +14,7 @@ soak once a week.
 
 ```sh
 make resilience-upgrade                        # 0.1.0 to this checkout, on SQLite
-make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # eleven ways to break it
+make resilience-faults RESILIENCE_ARGS='-pg-bin /usr/lib/postgresql/17/bin'   # fourteen ways to break it
 make resilience-soak RESILIENCE_ARGS='-duration 30m'
 ```
 
@@ -67,6 +67,11 @@ The clock scenarios build the server with `time.Now` moved
 
 An endpoint that goes on when a step fails, or catches the error in code, never
 answers as if all were well about a call that was not made.
+
+The panic scenarios build the server with a No Operation node that panics, for
+a node with a bug. That run fails, once, and nothing else notices.
+The scenario `long-expressions` has the server check, store and run expressions
+past the limits. Their runs fail and the server goes on.
 
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
