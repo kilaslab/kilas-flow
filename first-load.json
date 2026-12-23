@@ -1,0 +1,2813 @@
+[
+ {
+  "path": "/app/workflows",
+  "heading": 7821,
+  "files": 97,
+  "kb": 394,
+  "idle": 8573,
+  "waterfall": [
+   {
+    "n": "/_app/immutable/entry/start.0fcu07W_.js",
+    "kb": 0.9,
+    "start": 430,
+    "end": 846
+   },
+   {
+    "n": "/_app/immutable/entry/payload.DSmR2FwN.js",
+    "kb": 0.4,
+    "start": 430,
+    "end": 881
+   },
+   {
+    "n": "/_app/immutable/chunks/DuVcIPPW.js",
+    "kb": 0.3,
+    "start": 430,
+    "end": 857
+   },
+   {
+    "n": "/_app/immutable/chunks/R788qrqa.js",
+    "kb": 1.2,
+    "start": 430,
+    "end": 869
+   },
+   {
+    "n": "/_app/immutable/chunks/D9QdyKq5.js",
+    "kb": 15.1,
+    "start": 431,
+    "end": 1133
+   },
+   {
+    "n": "/_app/immutable/chunks/B2YwIgtS.js",
+    "kb": 22.5,
+    "start": 431,
+    "end": 1205
+   },
+   {
+    "n": "/_app/immutable/chunks/D7_nq3CX.js",
+    "kb": 1,
+    "start": 431,
+    "end": 1277
+   },
+   {
+    "n": "/_app/immutable/chunks/DDJkUjmN.js",
+    "kb": 2,
+    "start": 431,
+    "end": 1337
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbkvzshl.js",
+    "kb": 0.7,
+    "start": 431,
+    "end": 1314
+   },
+   {
+    "n": "/_app/immutable/entry/app.gwfyBavV.js",
+    "kb": 3.4,
+    "start": 431,
+    "end": 1565
+   },
+   {
+    "n": "/_app/immutable/chunks/CcUwO_lf.js",
+    "kb": 0.8,
+    "start": 431,
+    "end": 1613
+   },
+   {
+    "n": "/_app/immutable/nodes/0.riHCZn-_.js",
+    "kb": 11.4,
+    "start": 431,
+    "end": 1817
+   },
+   {
+    "n": "/_app/immutable/chunks/P3Pd_6ND.js",
+    "kb": 0.5,
+    "start": 431,
+    "end": 1733
+   },
+   {
+    "n": "/_app/immutable/chunks/CkNiBjCQ.js",
+    "kb": 5.4,
+    "start": 431,
+    "end": 1829
+   },
+   {
+    "n": "/_app/immutable/chunks/D7WeySBx.js",
+    "kb": 1.7,
+    "start": 431,
+    "end": 1937
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbh3NGME.js",
+    "kb": 0.3,
+    "start": 432,
+    "end": 2033
+   },
+   {
+    "n": "/_app/immutable/chunks/GIzKjPBq.js",
+    "kb": 0.3,
+    "start": 432,
+    "end": 2237
+   },
+   {
+    "n": "/_app/immutable/chunks/DrvfbdE2.js",
+    "kb": 0.6,
+    "start": 432,
+    "end": 2261
+   },
+   {
+    "n": "/_app/immutable/chunks/C7fD142X.js",
+    "kb": 2.8,
+    "start": 433,
+    "end": 2369
+   },
+   {
+    "n": "/_app/immutable/chunks/BWhmeP3M.js",
+    "kb": 0.6,
+    "start": 433,
+    "end": 2441
+   },
+   {
+    "n": "/_app/immutable/chunks/C1qWCGYg.js",
+    "kb": 0.7,
+    "start": 433,
+    "end": 2561
+   },
+   {
+    "n": "/_app/immutable/chunks/z9eZtIVM.js",
+    "kb": 2.1,
+    "start": 433,
+    "end": 2657
+   },
+   {
+    "n": "/_app/immutable/chunks/B1JrOxcz.js",
+    "kb": 1.3,
+    "start": 433,
+    "end": 2669
+   },
+   {
+    "n": "/_app/immutable/chunks/XCffZcUe.js",
+    "kb": 1,
+    "start": 434,
+    "end": 2693
+   },
+   {
+    "n": "/_app/immutable/assets/0.B5S8QaDd.css",
+    "kb": 27.4,
+    "start": 434,
+    "end": 1517
+   },
+   {
+    "n": "/_app/immutable/assets/atkinson-hyperlegible-next-latin-wght-normal.BcXVPD7q.wof",
+    "kb": 33.5,
+    "start": 1527,
+    "end": 2285
+   },
+   {
+    "n": "/_app/immutable/nodes/1.BnJ7F6yU.js",
+    "kb": 0.7,
+    "start": 1617,
+    "end": 2777
+   },
+   {
+    "n": "/_app/immutable/chunks/CooU4BTZ.js",
+    "kb": 0.3,
+    "start": 1617,
+    "end": 2850
+   },
+   {
+    "n": "/_app/immutable/chunks/CkDwsWLR.js",
+    "kb": 1.9,
+    "start": 1617,
+    "end": 2981
+   },
+   {
+    "n": "/_app/immutable/chunks/EGZGHRv7.js",
+    "kb": 0.4,
+    "start": 1617,
+    "end": 3065
+   },
+   {
+    "n": "/_app/immutable/chunks/BD80ztHJ.js",
+    "kb": 0.6,
+    "start": 1617,
+    "end": 3077
+   },
+   {
+    "n": "/_app/immutable/chunks/CViOEgMA.js",
+    "kb": 0.7,
+    "start": 1617,
+    "end": 3101
+   },
+   {
+    "n": "/_app/immutable/chunks/BmGCayhs.js",
+    "kb": 25.7,
+    "start": 1617,
+    "end": 3414
+   },
+   {
+    "n": "/_app/immutable/nodes/3.C6u5igoo.js",
+    "kb": 0.7,
+    "start": 1620,
+    "end": 3269
+   },
+   {
+    "n": "/_app/immutable/nodes/2.CDOnrGYY.js",
+    "kb": 11.3,
+    "start": 1621,
+    "end": 3521
+   },
+   {
+    "n": "/_app/immutable/chunks/iQLn-Gbz.js",
+    "kb": 1.1,
+    "start": 1621,
+    "end": 3485
+   },
+   {
+    "n": "/_app/immutable/chunks/BW2OJUcf.js",
+    "kb": 1,
+    "start": 1621,
+    "end": 3509
+   },
+   {
+    "n": "/_app/immutable/chunks/Dwyab_CZ.js",
+    "kb": 3.3,
+    "start": 1621,
+    "end": 3556
+   },
+   {
+    "n": "/_app/immutable/chunks/BUGT-O3f.js",
+    "kb": 1.4,
+    "start": 1621,
+    "end": 3689
+   },
+   {
+    "n": "/_app/immutable/chunks/CxtMSAwU.js",
+    "kb": 0.9,
+    "start": 1621,
+    "end": 3821
+   },
+   {
+    "n": "/_app/immutable/chunks/BGze3w87.js",
+    "kb": 0.4,
+    "start": 1621,
+    "end": 3893
+   },
+   {
+    "n": "/_app/immutable/chunks/CHsugk9v.js",
+    "kb": 1.7,
+    "start": 1621,
+    "end": 3929
+   },
+   {
+    "n": "/_app/immutable/chunks/QBEiYSn8.js",
+    "kb": 0.4,
+    "start": 1621,
+    "end": 3941
+   },
+   {
+    "n": "/_app/immutable/chunks/C8Hbe_h2.js",
+    "kb": 0.4,
+    "start": 1621,
+    "end": 3965
+   },
+   {
+    "n": "/_app/immutable/chunks/W-eW5zBG.js",
+    "kb": 0.4,
+    "start": 1622,
+    "end": 4097
+   },
+   {
+    "n": "/_app/immutable/chunks/3lHAGsdF.js",
+    "kb": 0.4,
+    "start": 1622,
+    "end": 4229
+   },
+   {
+    "n": "/_app/immutable/chunks/BupYcUB0.js",
+    "kb": 0.8,
+    "start": 1622,
+    "end": 4301
+   },
+   {
+    "n": "/_app/immutable/chunks/DFw2JbyD.js",
+    "kb": 0.4,
+    "start": 1622,
+    "end": 4338
+   },
+   {
+    "n": "/_app/immutable/chunks/d2OfDBcG.js",
+    "kb": 0.4,
+    "start": 1623,
+    "end": 4349
+   },
+   {
+    "n": "/_app/immutable/chunks/CXm1MvmX.js",
+    "kb": 0.4,
+    "start": 1623,
+    "end": 4373
+   },
+   {
+    "n": "/_app/immutable/chunks/BETc029N.js",
+    "kb": 0.7,
+    "start": 1623,
+    "end": 4506
+   },
+   {
+    "n": "/_app/immutable/chunks/B5jSG2TM.js",
+    "kb": 1.1,
+    "start": 1623,
+    "end": 4638
+   },
+   {
+    "n": "/_app/immutable/chunks/CM5LnBJI.js",
+    "kb": 1.1,
+    "start": 1623,
+    "end": 4709
+   },
+   {
+    "n": "/_app/immutable/chunks/BDnzabBQ.js",
+    "kb": 0.7,
+    "start": 1623,
+    "end": 4745
+   },
+   {
+    "n": "/_app/immutable/chunks/BFUTm0Xf.js",
+    "kb": 0.9,
+    "start": 1623,
+    "end": 4757
+   },
+   {
+    "n": "/_app/immutable/chunks/By7FSdSU.js",
+    "kb": 9,
+    "start": 1624,
+    "end": 4853
+   },
+   {
+    "n": "/_app/immutable/chunks/DMmwZEq-.js",
+    "kb": 25.1,
+    "start": 1624,
+    "end": 5153
+   },
+   {
+    "n": "/_app/immutable/chunks/BBgWK8ab.js",
+    "kb": 1.5,
+    "start": 1624,
+    "end": 5081
+   },
+   {
+    "n": "/_app/immutable/chunks/m-gdOiMi.js",
+    "kb": 0.8,
+    "start": 1624,
+    "end": 5129
+   },
+   {
+    "n": "/_app/immutable/chunks/DgZoPDsQ.js",
+    "kb": 4.9,
+    "start": 1624,
+    "end": 5225
+   },
+   {
+    "n": "/_app/immutable/chunks/CeKYrmDo.js",
+    "kb": 2,
+    "start": 1624,
+    "end": 5201
+   },
+   {
+    "n": "/_app/immutable/chunks/w0fKxg3a.js",
+    "kb": 1.8,
+    "start": 1624,
+    "end": 5273
+   },
+   {
+    "n": "/_app/immutable/chunks/BjY6QdLj.js",
+    "kb": 10.9,
+    "start": 1625,
+    "end": 5609
+   },
+   {
+    "n": "/_app/immutable/assets/select.CV-KWLNP.css",
+    "kb": 0.6,
+    "start": 1625,
+    "end": 2153
+   },
+   {
+    "n": "/_app/immutable/chunks/iXHL4j3R.js",
+    "kb": 0.5,
+    "start": 1625,
+    "end": 5549
+   },
+   {
+    "n": "/_app/immutable/nodes/7.DuD5cZIu.js",
+    "kb": 18,
+    "start": 1625,
+    "end": 5849
+   },
+   {
+    "n": "/_app/immutable/chunks/D4EhLtpn.js",
+    "kb": 0.4,
+    "start": 1626,
+    "end": 5633
+   },
+   {
+    "n": "/_app/immutable/chunks/B985ffJq.js",
+    "kb": 9.8,
+    "start": 1626,
+    "end": 5813
+   },
+   {
+    "n": "/_app/immutable/chunks/Bx4Ukv2M.js",
+    "kb": 1.2,
+    "start": 1626,
+    "end": 5705
+   },
+   {
+    "n": "/_app/immutable/chunks/Dz0gG-kG.js",
+    "kb": 84.3,
+    "start": 1626,
+    "end": 6797
+   },
+   {
+    "n": "/_app/immutable/chunks/DpwFO3I7.js",
+    "kb": 0.8,
+    "start": 1626,
+    "end": 6029
+   },
+   {
+    "n": "/_app/immutable/chunks/DWQmyqs9.js",
+    "kb": 0.5,
+    "start": 1626,
+    "end": 6053
+   },
+   {
+    "n": "/_app/immutable/chunks/DuUrX1fS.js",
+    "kb": 0.7,
+    "start": 1627,
+    "end": 6125
+   },
+   {
+    "n": "/_app/immutable/chunks/C6v3zadS.js",
+    "kb": 1.2,
+    "start": 1627,
+    "end": 6233
+   },
+   {
+    "n": "/_app/immutable/chunks/pgy82P0N.js",
+    "kb": 1.2,
+    "start": 1627,
+    "end": 6269
+   },
+   {
+    "n": "/_app/immutable/chunks/Ccy-UR64.js",
+    "kb": 1.7,
+    "start": 1627,
+    "end": 6473
+   },
+   {
+    "n": "/_app/immutable/chunks/CNIj7HNg.js",
+    "kb": 0.4,
+    "start": 1627,
+    "end": 6485
+   },
+   {
+    "n": "/_app/immutable/chunks/HeF3WqDz.js",
+    "kb": 1.5,
+    "start": 1627,
+    "end": 6569
+   },
+   {
+    "n": "/_app/immutable/chunks/BvR_VGKT.js",
+    "kb": 1.4,
+    "start": 1627,
+    "end": 6677
+   },
+   {
+    "n": "/_app/immutable/chunks/D12tMZpE.js",
+    "kb": 0.4,
+    "start": 1627,
+    "end": 6702
+   },
+   {
+    "n": "/_app/immutable/chunks/B1ebGioe.js",
+    "kb": 2.5,
+    "start": 1628,
+    "end": 6893
+   },
+   {
+    "n": "/_app/immutable/chunks/2HnWmnZ9.js",
+    "kb": 0.9,
+    "start": 1628,
+    "end": 6905
+   },
+   {
+    "n": "/_app/immutable/chunks/DQ6FT67i.js",
+    "kb": 0.9,
+    "start": 1628,
+    "end": 6978
+   },
+   {
+    "n": "/_app/immutable/chunks/BgpDo_ZH.js",
+    "kb": 0.6,
+    "start": 1628,
+    "end": 7085
+   },
+   {
+    "n": "/_app/immutable/chunks/6Zz9K_6V.js",
+    "kb": 0.6,
+    "start": 1628,
+    "end": 7109
+   },
+   {
+    "n": "/_app/immutable/chunks/BT4oClb1.js",
+    "kb": 1.4,
+    "start": 1628,
+    "end": 7217
+   },
+   {
+    "n": "/_app/immutable/chunks/WAdsajmc.js",
+    "kb": 1.2,
+    "start": 1628,
+    "end": 7301
+   },
+   {
+    "n": "/_app/immutable/chunks/BhO2ltzB.js",
+    "kb": 0.4,
+    "start": 1629,
+    "end": 7313
+   },
+   {
+    "n": "/_app/immutable/chunks/Dyab2pKV.js",
+    "kb": 1,
+    "start": 1629,
+    "end": 7385
+   },
+   {
+    "n": "/_app/immutable/chunks/CPgVSzRA.js",
+    "kb": 1.3,
+    "start": 1629,
+    "end": 7493
+   },
+   {
+    "n": "/_app/immutable/chunks/F29EsrYH.js",
+    "kb": 0.6,
+    "start": 1629,
+    "end": 7517
+   },
+   {
+    "n": "/_app/immutable/chunks/BRiCfLzD.js",
+    "kb": 0.6,
+    "start": 1629,
+    "end": 7625
+   },
+   {
+    "n": "/_app/immutable/chunks/BbnM1SwL.js",
+    "kb": 1.1,
+    "start": 1629,
+    "end": 7709
+   },
+   {
+    "n": "/_app/immutable/chunks/BdSzCaF8.js",
+    "kb": 1.5,
+    "start": 1629,
+    "end": 7734
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7757,
+    "end": 8166
+   },
+   {
+    "n": "/api/v1/workflows?limit=500",
+    "kb": 0.3,
+    "start": 7789,
+    "end": 8201
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7796,
+    "end": 8573
+   }
+  ]
+ },
+ {
+  "path": "/overview",
+  "heading": 6247,
+  "files": 76,
+  "kb": 268,
+  "idle": 6884,
+  "waterfall": [
+   {
+    "n": "/_app/immutable/entry/start.0fcu07W_.js",
+    "kb": 0.9,
+    "start": 417,
+    "end": 836
+   },
+   {
+    "n": "/_app/immutable/entry/payload.DSmR2FwN.js",
+    "kb": 0.4,
+    "start": 417,
+    "end": 848
+   },
+   {
+    "n": "/_app/immutable/chunks/R788qrqa.js",
+    "kb": 1.2,
+    "start": 417,
+    "end": 872
+   },
+   {
+    "n": "/_app/immutable/chunks/DuVcIPPW.js",
+    "kb": 0.3,
+    "start": 417,
+    "end": 860
+   },
+   {
+    "n": "/_app/immutable/chunks/D9QdyKq5.js",
+    "kb": 15.1,
+    "start": 417,
+    "end": 1124
+   },
+   {
+    "n": "/_app/immutable/chunks/B2YwIgtS.js",
+    "kb": 22.5,
+    "start": 417,
+    "end": 1196
+   },
+   {
+    "n": "/_app/immutable/chunks/D7_nq3CX.js",
+    "kb": 1,
+    "start": 417,
+    "end": 1268
+   },
+   {
+    "n": "/_app/immutable/chunks/DDJkUjmN.js",
+    "kb": 2,
+    "start": 417,
+    "end": 1328
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbkvzshl.js",
+    "kb": 0.7,
+    "start": 417,
+    "end": 1304
+   },
+   {
+    "n": "/_app/immutable/entry/app.gwfyBavV.js",
+    "kb": 3.4,
+    "start": 417,
+    "end": 1556
+   },
+   {
+    "n": "/_app/immutable/chunks/CcUwO_lf.js",
+    "kb": 0.8,
+    "start": 417,
+    "end": 1604
+   },
+   {
+    "n": "/_app/immutable/chunks/P3Pd_6ND.js",
+    "kb": 0.5,
+    "start": 418,
+    "end": 1725
+   },
+   {
+    "n": "/_app/immutable/nodes/0.riHCZn-_.js",
+    "kb": 11.4,
+    "start": 418,
+    "end": 1808
+   },
+   {
+    "n": "/_app/immutable/chunks/CkNiBjCQ.js",
+    "kb": 5.4,
+    "start": 418,
+    "end": 1819
+   },
+   {
+    "n": "/_app/immutable/chunks/D7WeySBx.js",
+    "kb": 1.7,
+    "start": 418,
+    "end": 1928
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbh3NGME.js",
+    "kb": 0.3,
+    "start": 418,
+    "end": 2024
+   },
+   {
+    "n": "/_app/immutable/chunks/GIzKjPBq.js",
+    "kb": 0.3,
+    "start": 418,
+    "end": 2228
+   },
+   {
+    "n": "/_app/immutable/chunks/DrvfbdE2.js",
+    "kb": 0.6,
+    "start": 418,
+    "end": 2252
+   },
+   {
+    "n": "/_app/immutable/chunks/C7fD142X.js",
+    "kb": 2.8,
+    "start": 418,
+    "end": 2360
+   },
+   {
+    "n": "/_app/immutable/chunks/BWhmeP3M.js",
+    "kb": 0.6,
+    "start": 418,
+    "end": 2433
+   },
+   {
+    "n": "/_app/immutable/chunks/C1qWCGYg.js",
+    "kb": 0.7,
+    "start": 418,
+    "end": 2552
+   },
+   {
+    "n": "/_app/immutable/chunks/z9eZtIVM.js",
+    "kb": 2.1,
+    "start": 418,
+    "end": 2648
+   },
+   {
+    "n": "/_app/immutable/assets/0.B5S8QaDd.css",
+    "kb": 27.4,
+    "start": 418,
+    "end": 1508
+   },
+   {
+    "n": "/_app/immutable/chunks/B1JrOxcz.js",
+    "kb": 1.3,
+    "start": 418,
+    "end": 2660
+   },
+   {
+    "n": "/_app/immutable/chunks/XCffZcUe.js",
+    "kb": 1,
+    "start": 418,
+    "end": 2684
+   },
+   {
+    "n": "/_app/immutable/assets/atkinson-hyperlegible-next-latin-wght-normal.BcXVPD7q.wof",
+    "kb": 33.5,
+    "start": 1516,
+    "end": 2276
+   },
+   {
+    "n": "/_app/immutable/nodes/1.BnJ7F6yU.js",
+    "kb": 0.7,
+    "start": 1608,
+    "end": 2768
+   },
+   {
+    "n": "/_app/immutable/chunks/CooU4BTZ.js",
+    "kb": 0.3,
+    "start": 1608,
+    "end": 2840
+   },
+   {
+    "n": "/_app/immutable/chunks/CkDwsWLR.js",
+    "kb": 1.9,
+    "start": 1608,
+    "end": 2972
+   },
+   {
+    "n": "/_app/immutable/chunks/EGZGHRv7.js",
+    "kb": 0.4,
+    "start": 1608,
+    "end": 3056
+   },
+   {
+    "n": "/_app/immutable/chunks/BD80ztHJ.js",
+    "kb": 0.6,
+    "start": 1608,
+    "end": 3068
+   },
+   {
+    "n": "/_app/immutable/chunks/CViOEgMA.js",
+    "kb": 0.7,
+    "start": 1608,
+    "end": 3092
+   },
+   {
+    "n": "/_app/immutable/chunks/BmGCayhs.js",
+    "kb": 25.7,
+    "start": 1609,
+    "end": 3404
+   },
+   {
+    "n": "/_app/immutable/nodes/3.C6u5igoo.js",
+    "kb": 0.7,
+    "start": 1611,
+    "end": 3260
+   },
+   {
+    "n": "/_app/immutable/nodes/2.CDOnrGYY.js",
+    "kb": 11.3,
+    "start": 1612,
+    "end": 3512
+   },
+   {
+    "n": "/_app/immutable/chunks/iQLn-Gbz.js",
+    "kb": 1.1,
+    "start": 1612,
+    "end": 3477
+   },
+   {
+    "n": "/_app/immutable/chunks/BW2OJUcf.js",
+    "kb": 1,
+    "start": 1612,
+    "end": 3500
+   },
+   {
+    "n": "/_app/immutable/chunks/Dwyab_CZ.js",
+    "kb": 3.3,
+    "start": 1612,
+    "end": 3548
+   },
+   {
+    "n": "/_app/immutable/chunks/BUGT-O3f.js",
+    "kb": 1.4,
+    "start": 1612,
+    "end": 3680
+   },
+   {
+    "n": "/_app/immutable/chunks/CxtMSAwU.js",
+    "kb": 0.9,
+    "start": 1613,
+    "end": 3813
+   },
+   {
+    "n": "/_app/immutable/chunks/BGze3w87.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 3884
+   },
+   {
+    "n": "/_app/immutable/chunks/CHsugk9v.js",
+    "kb": 1.7,
+    "start": 1613,
+    "end": 3920
+   },
+   {
+    "n": "/_app/immutable/chunks/QBEiYSn8.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 3932
+   },
+   {
+    "n": "/_app/immutable/chunks/C8Hbe_h2.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 3956
+   },
+   {
+    "n": "/_app/immutable/chunks/W-eW5zBG.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4088
+   },
+   {
+    "n": "/_app/immutable/chunks/3lHAGsdF.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4220
+   },
+   {
+    "n": "/_app/immutable/chunks/BupYcUB0.js",
+    "kb": 0.8,
+    "start": 1613,
+    "end": 4292
+   },
+   {
+    "n": "/_app/immutable/chunks/DFw2JbyD.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4328
+   },
+   {
+    "n": "/_app/immutable/chunks/d2OfDBcG.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4340
+   },
+   {
+    "n": "/_app/immutable/chunks/CXm1MvmX.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4364
+   },
+   {
+    "n": "/_app/immutable/chunks/BETc029N.js",
+    "kb": 0.7,
+    "start": 1613,
+    "end": 4496
+   },
+   {
+    "n": "/_app/immutable/chunks/B5jSG2TM.js",
+    "kb": 1.1,
+    "start": 1613,
+    "end": 4628
+   },
+   {
+    "n": "/_app/immutable/chunks/CM5LnBJI.js",
+    "kb": 1.1,
+    "start": 1614,
+    "end": 4701
+   },
+   {
+    "n": "/_app/immutable/chunks/BDnzabBQ.js",
+    "kb": 0.7,
+    "start": 1614,
+    "end": 4736
+   },
+   {
+    "n": "/_app/immutable/chunks/BFUTm0Xf.js",
+    "kb": 0.9,
+    "start": 1614,
+    "end": 4748
+   },
+   {
+    "n": "/_app/immutable/chunks/By7FSdSU.js",
+    "kb": 9,
+    "start": 1614,
+    "end": 4844
+   },
+   {
+    "n": "/_app/immutable/chunks/DMmwZEq-.js",
+    "kb": 25.1,
+    "start": 1614,
+    "end": 5144
+   },
+   {
+    "n": "/_app/immutable/chunks/BBgWK8ab.js",
+    "kb": 1.5,
+    "start": 1614,
+    "end": 5072
+   },
+   {
+    "n": "/_app/immutable/chunks/m-gdOiMi.js",
+    "kb": 0.8,
+    "start": 1614,
+    "end": 5120
+   },
+   {
+    "n": "/_app/immutable/chunks/DgZoPDsQ.js",
+    "kb": 4.9,
+    "start": 1614,
+    "end": 5216
+   },
+   {
+    "n": "/_app/immutable/chunks/CeKYrmDo.js",
+    "kb": 2,
+    "start": 1614,
+    "end": 5192
+   },
+   {
+    "n": "/_app/immutable/chunks/w0fKxg3a.js",
+    "kb": 1.8,
+    "start": 1614,
+    "end": 5264
+   },
+   {
+    "n": "/_app/immutable/chunks/BjY6QdLj.js",
+    "kb": 10.9,
+    "start": 1615,
+    "end": 5600
+   },
+   {
+    "n": "/_app/immutable/assets/select.CV-KWLNP.css",
+    "kb": 0.6,
+    "start": 1615,
+    "end": 2144
+   },
+   {
+    "n": "/_app/immutable/chunks/iXHL4j3R.js",
+    "kb": 0.5,
+    "start": 1615,
+    "end": 5540
+   },
+   {
+    "n": "/_app/immutable/nodes/15.HFTOCEQ7.js",
+    "kb": 3.6,
+    "start": 1616,
+    "end": 5612
+   },
+   {
+    "n": "/_app/immutable/chunks/Ccy-UR64.js",
+    "kb": 1.7,
+    "start": 1616,
+    "end": 5648
+   },
+   {
+    "n": "/_app/immutable/chunks/CNIj7HNg.js",
+    "kb": 0.4,
+    "start": 1616,
+    "end": 5637
+   },
+   {
+    "n": "/_app/immutable/chunks/HeF3WqDz.js",
+    "kb": 1.5,
+    "start": 1616,
+    "end": 5684
+   },
+   {
+    "n": "/_app/immutable/chunks/CbphMF9q.js",
+    "kb": 1.5,
+    "start": 1616,
+    "end": 5960
+   },
+   {
+    "n": "/_app/immutable/chunks/DQ6FT67i.js",
+    "kb": 0.9,
+    "start": 1616,
+    "end": 6008
+   },
+   {
+    "n": "/_app/immutable/chunks/CPgVSzRA.js",
+    "kb": 1.3,
+    "start": 1617,
+    "end": 6020
+   },
+   {
+    "n": "/_app/immutable/chunks/F29EsrYH.js",
+    "kb": 0.6,
+    "start": 1617,
+    "end": 6044
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 6065,
+    "end": 6476
+   },
+   {
+    "n": "/api/v1/overview",
+    "kb": 0.6,
+    "start": 6084,
+    "end": 6488
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 6099,
+    "end": 6884
+   }
+  ]
+ },
+ {
+  "path": "/credentials",
+  "heading": 7737,
+  "files": 93,
+  "kb": 446,
+  "idle": 8337,
+  "waterfall": [
+   {
+    "n": "/_app/immutable/entry/start.0fcu07W_.js",
+    "kb": 0.9,
+    "start": 418,
+    "end": 837
+   },
+   {
+    "n": "/_app/immutable/entry/payload.DSmR2FwN.js",
+    "kb": 0.4,
+    "start": 418,
+    "end": 849
+   },
+   {
+    "n": "/_app/immutable/chunks/R788qrqa.js",
+    "kb": 1.2,
+    "start": 418,
+    "end": 874
+   },
+   {
+    "n": "/_app/immutable/chunks/DuVcIPPW.js",
+    "kb": 0.3,
+    "start": 418,
+    "end": 861
+   },
+   {
+    "n": "/_app/immutable/chunks/D9QdyKq5.js",
+    "kb": 15.1,
+    "start": 418,
+    "end": 1126
+   },
+   {
+    "n": "/_app/immutable/chunks/B2YwIgtS.js",
+    "kb": 22.5,
+    "start": 418,
+    "end": 1197
+   },
+   {
+    "n": "/_app/immutable/chunks/D7_nq3CX.js",
+    "kb": 1,
+    "start": 418,
+    "end": 1269
+   },
+   {
+    "n": "/_app/immutable/chunks/DDJkUjmN.js",
+    "kb": 2,
+    "start": 418,
+    "end": 1329
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbkvzshl.js",
+    "kb": 0.7,
+    "start": 418,
+    "end": 1306
+   },
+   {
+    "n": "/_app/immutable/entry/app.gwfyBavV.js",
+    "kb": 3.4,
+    "start": 419,
+    "end": 1558
+   },
+   {
+    "n": "/_app/immutable/chunks/CcUwO_lf.js",
+    "kb": 0.8,
+    "start": 419,
+    "end": 1606
+   },
+   {
+    "n": "/_app/immutable/nodes/0.riHCZn-_.js",
+    "kb": 11.4,
+    "start": 419,
+    "end": 1809
+   },
+   {
+    "n": "/_app/immutable/chunks/P3Pd_6ND.js",
+    "kb": 0.5,
+    "start": 419,
+    "end": 1725
+   },
+   {
+    "n": "/_app/immutable/chunks/CkNiBjCQ.js",
+    "kb": 5.4,
+    "start": 419,
+    "end": 1821
+   },
+   {
+    "n": "/_app/immutable/chunks/D7WeySBx.js",
+    "kb": 1.7,
+    "start": 419,
+    "end": 1930
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbh3NGME.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2026
+   },
+   {
+    "n": "/_app/immutable/chunks/GIzKjPBq.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2230
+   },
+   {
+    "n": "/_app/immutable/chunks/DrvfbdE2.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2253
+   },
+   {
+    "n": "/_app/immutable/chunks/C7fD142X.js",
+    "kb": 2.8,
+    "start": 419,
+    "end": 2361
+   },
+   {
+    "n": "/_app/immutable/chunks/BWhmeP3M.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2433
+   },
+   {
+    "n": "/_app/immutable/chunks/C1qWCGYg.js",
+    "kb": 0.7,
+    "start": 419,
+    "end": 2554
+   },
+   {
+    "n": "/_app/immutable/chunks/z9eZtIVM.js",
+    "kb": 2.1,
+    "start": 420,
+    "end": 2650
+   },
+   {
+    "n": "/_app/immutable/chunks/B1JrOxcz.js",
+    "kb": 1.3,
+    "start": 420,
+    "end": 2662
+   },
+   {
+    "n": "/_app/immutable/chunks/XCffZcUe.js",
+    "kb": 1,
+    "start": 420,
+    "end": 2685
+   },
+   {
+    "n": "/_app/immutable/assets/0.B5S8QaDd.css",
+    "kb": 27.4,
+    "start": 420,
+    "end": 1509
+   },
+   {
+    "n": "/_app/immutable/assets/atkinson-hyperlegible-next-latin-wght-normal.BcXVPD7q.wof",
+    "kb": 33.5,
+    "start": 1517,
+    "end": 2277
+   },
+   {
+    "n": "/_app/immutable/nodes/1.BnJ7F6yU.js",
+    "kb": 0.7,
+    "start": 1609,
+    "end": 2769
+   },
+   {
+    "n": "/_app/immutable/chunks/CooU4BTZ.js",
+    "kb": 0.3,
+    "start": 1609,
+    "end": 2842
+   },
+   {
+    "n": "/_app/immutable/chunks/CkDwsWLR.js",
+    "kb": 1.9,
+    "start": 1609,
+    "end": 2973
+   },
+   {
+    "n": "/_app/immutable/chunks/EGZGHRv7.js",
+    "kb": 0.4,
+    "start": 1610,
+    "end": 3058
+   },
+   {
+    "n": "/_app/immutable/chunks/BD80ztHJ.js",
+    "kb": 0.6,
+    "start": 1610,
+    "end": 3069
+   },
+   {
+    "n": "/_app/immutable/chunks/CViOEgMA.js",
+    "kb": 0.7,
+    "start": 1610,
+    "end": 3094
+   },
+   {
+    "n": "/_app/immutable/chunks/BmGCayhs.js",
+    "kb": 25.7,
+    "start": 1610,
+    "end": 3405
+   },
+   {
+    "n": "/_app/immutable/nodes/3.C6u5igoo.js",
+    "kb": 0.7,
+    "start": 1613,
+    "end": 3262
+   },
+   {
+    "n": "/_app/immutable/nodes/2.CDOnrGYY.js",
+    "kb": 11.3,
+    "start": 1614,
+    "end": 3514
+   },
+   {
+    "n": "/_app/immutable/chunks/iQLn-Gbz.js",
+    "kb": 1.1,
+    "start": 1614,
+    "end": 3478
+   },
+   {
+    "n": "/_app/immutable/chunks/BW2OJUcf.js",
+    "kb": 1,
+    "start": 1614,
+    "end": 3501
+   },
+   {
+    "n": "/_app/immutable/chunks/Dwyab_CZ.js",
+    "kb": 3.3,
+    "start": 1614,
+    "end": 3549
+   },
+   {
+    "n": "/_app/immutable/chunks/BUGT-O3f.js",
+    "kb": 1.4,
+    "start": 1614,
+    "end": 3682
+   },
+   {
+    "n": "/_app/immutable/chunks/CxtMSAwU.js",
+    "kb": 0.9,
+    "start": 1614,
+    "end": 3813
+   },
+   {
+    "n": "/_app/immutable/chunks/BGze3w87.js",
+    "kb": 0.4,
+    "start": 1614,
+    "end": 3885
+   },
+   {
+    "n": "/_app/immutable/chunks/CHsugk9v.js",
+    "kb": 1.7,
+    "start": 1615,
+    "end": 3921
+   },
+   {
+    "n": "/_app/immutable/chunks/QBEiYSn8.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 3934
+   },
+   {
+    "n": "/_app/immutable/chunks/C8Hbe_h2.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 3957
+   },
+   {
+    "n": "/_app/immutable/chunks/W-eW5zBG.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 4089
+   },
+   {
+    "n": "/_app/immutable/chunks/3lHAGsdF.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 4222
+   },
+   {
+    "n": "/_app/immutable/chunks/BupYcUB0.js",
+    "kb": 0.8,
+    "start": 1615,
+    "end": 4293
+   },
+   {
+    "n": "/_app/immutable/chunks/DFw2JbyD.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 4330
+   },
+   {
+    "n": "/_app/immutable/chunks/d2OfDBcG.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 4342
+   },
+   {
+    "n": "/_app/immutable/chunks/CXm1MvmX.js",
+    "kb": 0.4,
+    "start": 1615,
+    "end": 4365
+   },
+   {
+    "n": "/_app/immutable/chunks/BETc029N.js",
+    "kb": 0.7,
+    "start": 1616,
+    "end": 4498
+   },
+   {
+    "n": "/_app/immutable/chunks/B5jSG2TM.js",
+    "kb": 1.1,
+    "start": 1616,
+    "end": 4630
+   },
+   {
+    "n": "/_app/immutable/chunks/CM5LnBJI.js",
+    "kb": 1.1,
+    "start": 1616,
+    "end": 4701
+   },
+   {
+    "n": "/_app/immutable/chunks/BDnzabBQ.js",
+    "kb": 0.7,
+    "start": 1616,
+    "end": 4738
+   },
+   {
+    "n": "/_app/immutable/chunks/BFUTm0Xf.js",
+    "kb": 0.9,
+    "start": 1616,
+    "end": 4750
+   },
+   {
+    "n": "/_app/immutable/chunks/By7FSdSU.js",
+    "kb": 9,
+    "start": 1616,
+    "end": 4845
+   },
+   {
+    "n": "/_app/immutable/chunks/DMmwZEq-.js",
+    "kb": 25.1,
+    "start": 1616,
+    "end": 5145
+   },
+   {
+    "n": "/_app/immutable/chunks/BBgWK8ab.js",
+    "kb": 1.5,
+    "start": 1616,
+    "end": 5073
+   },
+   {
+    "n": "/_app/immutable/chunks/m-gdOiMi.js",
+    "kb": 0.8,
+    "start": 1616,
+    "end": 5122
+   },
+   {
+    "n": "/_app/immutable/chunks/DgZoPDsQ.js",
+    "kb": 4.9,
+    "start": 1616,
+    "end": 5217
+   },
+   {
+    "n": "/_app/immutable/chunks/CeKYrmDo.js",
+    "kb": 2,
+    "start": 1616,
+    "end": 5194
+   },
+   {
+    "n": "/_app/immutable/chunks/w0fKxg3a.js",
+    "kb": 1.8,
+    "start": 1617,
+    "end": 5266
+   },
+   {
+    "n": "/_app/immutable/chunks/BjY6QdLj.js",
+    "kb": 10.9,
+    "start": 1617,
+    "end": 5601
+   },
+   {
+    "n": "/_app/immutable/assets/select.CV-KWLNP.css",
+    "kb": 0.6,
+    "start": 1617,
+    "end": 2145
+   },
+   {
+    "n": "/_app/immutable/chunks/iXHL4j3R.js",
+    "kb": 0.5,
+    "start": 1617,
+    "end": 5542
+   },
+   {
+    "n": "/_app/immutable/nodes/10.8_xNdavQ.js",
+    "kb": 4.2,
+    "start": 1617,
+    "end": 5614
+   },
+   {
+    "n": "/_app/immutable/chunks/BBm0GCbg.js",
+    "kb": 0.7,
+    "start": 1618,
+    "end": 5625
+   },
+   {
+    "n": "/_app/immutable/chunks/D4EhLtpn.js",
+    "kb": 0.4,
+    "start": 1618,
+    "end": 5637
+   },
+   {
+    "n": "/_app/immutable/chunks/DpgMTqnN.js",
+    "kb": 10.4,
+    "start": 1618,
+    "end": 5757
+   },
+   {
+    "n": "/_app/immutable/chunks/DpwFO3I7.js",
+    "kb": 0.8,
+    "start": 1618,
+    "end": 5949
+   },
+   {
+    "n": "/_app/immutable/chunks/B1ebGioe.js",
+    "kb": 2.5,
+    "start": 1618,
+    "end": 6022
+   },
+   {
+    "n": "/_app/immutable/chunks/Dv-FwD86.js",
+    "kb": 1.2,
+    "start": 1618,
+    "end": 6034
+   },
+   {
+    "n": "/_app/immutable/chunks/DoxhDPDf.js",
+    "kb": 7.7,
+    "start": 1618,
+    "end": 6117
+   },
+   {
+    "n": "/_app/immutable/chunks/Bx4Ukv2M.js",
+    "kb": 1.2,
+    "start": 1619,
+    "end": 6058
+   },
+   {
+    "n": "/_app/immutable/chunks/Dz0gG-kG.js",
+    "kb": 84.3,
+    "start": 1619,
+    "end": 7007
+   },
+   {
+    "n": "/_app/immutable/chunks/F29EsrYH.js",
+    "kb": 0.6,
+    "start": 1619,
+    "end": 6370
+   },
+   {
+    "n": "/_app/immutable/chunks/DuUrX1fS.js",
+    "kb": 0.7,
+    "start": 1619,
+    "end": 6442
+   },
+   {
+    "n": "/_app/immutable/chunks/pgy82P0N.js",
+    "kb": 1.2,
+    "start": 1619,
+    "end": 6465
+   },
+   {
+    "n": "/_app/immutable/chunks/2HnWmnZ9.js",
+    "kb": 0.9,
+    "start": 1619,
+    "end": 6490
+   },
+   {
+    "n": "/_app/immutable/chunks/WAdsajmc.js",
+    "kb": 1.2,
+    "start": 1619,
+    "end": 6538
+   },
+   {
+    "n": "/_app/immutable/chunks/BbnM1SwL.js",
+    "kb": 1.1,
+    "start": 1619,
+    "end": 6790
+   },
+   {
+    "n": "/_app/immutable/chunks/Ccy-UR64.js",
+    "kb": 1.7,
+    "start": 1619,
+    "end": 6885
+   },
+   {
+    "n": "/_app/immutable/chunks/CNIj7HNg.js",
+    "kb": 0.4,
+    "start": 1619,
+    "end": 6898
+   },
+   {
+    "n": "/_app/immutable/chunks/HeF3WqDz.js",
+    "kb": 1.5,
+    "start": 1619,
+    "end": 6946
+   },
+   {
+    "n": "/_app/immutable/chunks/BvR_VGKT.js",
+    "kb": 1.4,
+    "start": 1620,
+    "end": 6993
+   },
+   {
+    "n": "/_app/immutable/chunks/DQ6FT67i.js",
+    "kb": 0.9,
+    "start": 1620,
+    "end": 7198
+   },
+   {
+    "n": "/_app/immutable/chunks/BT4oClb1.js",
+    "kb": 1.4,
+    "start": 1620,
+    "end": 7305
+   },
+   {
+    "n": "/_app/immutable/chunks/BhO2ltzB.js",
+    "kb": 0.4,
+    "start": 1620,
+    "end": 7318
+   },
+   {
+    "n": "/_app/immutable/chunks/Dyab2pKV.js",
+    "kb": 1,
+    "start": 1620,
+    "end": 7354
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7377,
+    "end": 7785
+   },
+   {
+    "n": "/api/v1/credential-types",
+    "kb": 62.1,
+    "start": 7397,
+    "end": 8337
+   },
+   {
+    "n": "/api/v1/credentials?limit=500",
+    "kb": 0.3,
+    "start": 7407,
+    "end": 7822
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7413,
+    "end": 8205
+   }
+  ]
+ },
+ {
+  "path": "/login",
+  "heading": 8745,
+  "files": 98,
+  "kb": 397,
+  "idle": 8924,
+  "waterfall": [
+   {
+    "n": "/_app/immutable/entry/start.0fcu07W_.js",
+    "kb": 0.9,
+    "start": 417,
+    "end": 836
+   },
+   {
+    "n": "/_app/immutable/entry/payload.DSmR2FwN.js",
+    "kb": 0.4,
+    "start": 418,
+    "end": 848
+   },
+   {
+    "n": "/_app/immutable/chunks/R788qrqa.js",
+    "kb": 1.2,
+    "start": 418,
+    "end": 860
+   },
+   {
+    "n": "/_app/immutable/chunks/DuVcIPPW.js",
+    "kb": 0.3,
+    "start": 418,
+    "end": 873
+   },
+   {
+    "n": "/_app/immutable/chunks/D9QdyKq5.js",
+    "kb": 15.1,
+    "start": 418,
+    "end": 1124
+   },
+   {
+    "n": "/_app/immutable/chunks/B2YwIgtS.js",
+    "kb": 22.5,
+    "start": 418,
+    "end": 1196
+   },
+   {
+    "n": "/_app/immutable/chunks/D7_nq3CX.js",
+    "kb": 1,
+    "start": 418,
+    "end": 1269
+   },
+   {
+    "n": "/_app/immutable/chunks/DDJkUjmN.js",
+    "kb": 2,
+    "start": 418,
+    "end": 1328
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbkvzshl.js",
+    "kb": 0.7,
+    "start": 418,
+    "end": 1305
+   },
+   {
+    "n": "/_app/immutable/entry/app.gwfyBavV.js",
+    "kb": 3.4,
+    "start": 418,
+    "end": 1556
+   },
+   {
+    "n": "/_app/immutable/chunks/CcUwO_lf.js",
+    "kb": 0.8,
+    "start": 418,
+    "end": 1604
+   },
+   {
+    "n": "/_app/immutable/chunks/P3Pd_6ND.js",
+    "kb": 0.5,
+    "start": 418,
+    "end": 1725
+   },
+   {
+    "n": "/_app/immutable/nodes/0.riHCZn-_.js",
+    "kb": 11.4,
+    "start": 418,
+    "end": 1808
+   },
+   {
+    "n": "/_app/immutable/chunks/CkNiBjCQ.js",
+    "kb": 5.4,
+    "start": 419,
+    "end": 1820
+   },
+   {
+    "n": "/_app/immutable/chunks/D7WeySBx.js",
+    "kb": 1.7,
+    "start": 419,
+    "end": 1928
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbh3NGME.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2025
+   },
+   {
+    "n": "/_app/immutable/chunks/GIzKjPBq.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2145
+   },
+   {
+    "n": "/_app/immutable/chunks/DrvfbdE2.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2229
+   },
+   {
+    "n": "/_app/immutable/chunks/C7fD142X.js",
+    "kb": 2.8,
+    "start": 419,
+    "end": 2301
+   },
+   {
+    "n": "/_app/immutable/chunks/BWhmeP3M.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2337
+   },
+   {
+    "n": "/_app/immutable/chunks/C1qWCGYg.js",
+    "kb": 0.7,
+    "start": 419,
+    "end": 2432
+   },
+   {
+    "n": "/_app/immutable/chunks/z9eZtIVM.js",
+    "kb": 2.1,
+    "start": 419,
+    "end": 2565
+   },
+   {
+    "n": "/_app/immutable/chunks/B1JrOxcz.js",
+    "kb": 1.3,
+    "start": 419,
+    "end": 2637
+   },
+   {
+    "n": "/_app/immutable/chunks/XCffZcUe.js",
+    "kb": 1,
+    "start": 420,
+    "end": 2697
+   },
+   {
+    "n": "/_app/immutable/assets/0.B5S8QaDd.css",
+    "kb": 27.4,
+    "start": 420,
+    "end": 1508
+   },
+   {
+    "n": "/_app/immutable/assets/atkinson-hyperlegible-next-latin-wght-normal.BcXVPD7q.wof",
+    "kb": 33.5,
+    "start": 1515,
+    "end": 2289
+   },
+   {
+    "n": "/_app/immutable/nodes/1.BnJ7F6yU.js",
+    "kb": 0.7,
+    "start": 1608,
+    "end": 2709
+   },
+   {
+    "n": "/_app/immutable/chunks/CooU4BTZ.js",
+    "kb": 0.3,
+    "start": 1608,
+    "end": 2745
+   },
+   {
+    "n": "/_app/immutable/chunks/CkDwsWLR.js",
+    "kb": 1.9,
+    "start": 1608,
+    "end": 2853
+   },
+   {
+    "n": "/_app/immutable/chunks/EGZGHRv7.js",
+    "kb": 0.4,
+    "start": 1608,
+    "end": 2972
+   },
+   {
+    "n": "/_app/immutable/chunks/BD80ztHJ.js",
+    "kb": 0.6,
+    "start": 1609,
+    "end": 3044
+   },
+   {
+    "n": "/_app/immutable/chunks/CViOEgMA.js",
+    "kb": 0.7,
+    "start": 1609,
+    "end": 3105
+   },
+   {
+    "n": "/_app/immutable/chunks/BmGCayhs.js",
+    "kb": 25.7,
+    "start": 1609,
+    "end": 3356
+   },
+   {
+    "n": "/_app/immutable/nodes/23.DcrcUFuW.js",
+    "kb": 2.3,
+    "start": 1611,
+    "end": 3189
+   },
+   {
+    "n": "/_app/immutable/chunks/BW2OJUcf.js",
+    "kb": 1,
+    "start": 1612,
+    "end": 3272
+   },
+   {
+    "n": "/_app/immutable/chunks/Dwyab_CZ.js",
+    "kb": 3.3,
+    "start": 1612,
+    "end": 3405
+   },
+   {
+    "n": "/_app/immutable/chunks/BUGT-O3f.js",
+    "kb": 1.4,
+    "start": 1612,
+    "end": 3465
+   },
+   {
+    "n": "/_app/immutable/chunks/CxtMSAwU.js",
+    "kb": 0.9,
+    "start": 1612,
+    "end": 3512
+   },
+   {
+    "n": "/_app/immutable/chunks/BGze3w87.js",
+    "kb": 0.4,
+    "start": 1612,
+    "end": 3596
+   },
+   {
+    "n": "/_app/immutable/chunks/2HnWmnZ9.js",
+    "kb": 0.9,
+    "start": 1612,
+    "end": 3680
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 3690,
+    "end": 4101
+   },
+   {
+    "n": "/_app/immutable/nodes/3.C6u5igoo.js",
+    "kb": 0.7,
+    "start": 4103,
+    "end": 4509
+   },
+   {
+    "n": "/_app/immutable/nodes/2.CDOnrGYY.js",
+    "kb": 11.3,
+    "start": 4103,
+    "end": 4665
+   },
+   {
+    "n": "/_app/immutable/chunks/iQLn-Gbz.js",
+    "kb": 1.1,
+    "start": 4103,
+    "end": 4544
+   },
+   {
+    "n": "/_app/immutable/chunks/CHsugk9v.js",
+    "kb": 1.7,
+    "start": 4104,
+    "end": 4593
+   },
+   {
+    "n": "/_app/immutable/chunks/QBEiYSn8.js",
+    "kb": 0.4,
+    "start": 4104,
+    "end": 4533
+   },
+   {
+    "n": "/_app/immutable/chunks/C8Hbe_h2.js",
+    "kb": 0.4,
+    "start": 4104,
+    "end": 4569
+   },
+   {
+    "n": "/_app/immutable/chunks/W-eW5zBG.js",
+    "kb": 0.4,
+    "start": 4104,
+    "end": 4940
+   },
+   {
+    "n": "/_app/immutable/chunks/3lHAGsdF.js",
+    "kb": 0.4,
+    "start": 4104,
+    "end": 4952
+   },
+   {
+    "n": "/_app/immutable/chunks/BupYcUB0.js",
+    "kb": 0.8,
+    "start": 4104,
+    "end": 4977
+   },
+   {
+    "n": "/_app/immutable/chunks/DFw2JbyD.js",
+    "kb": 0.4,
+    "start": 4104,
+    "end": 5001
+   },
+   {
+    "n": "/_app/immutable/chunks/d2OfDBcG.js",
+    "kb": 0.4,
+    "start": 4105,
+    "end": 5073
+   },
+   {
+    "n": "/_app/immutable/chunks/CXm1MvmX.js",
+    "kb": 0.4,
+    "start": 4105,
+    "end": 5324
+   },
+   {
+    "n": "/_app/immutable/chunks/BETc029N.js",
+    "kb": 0.7,
+    "start": 4105,
+    "end": 5349
+   },
+   {
+    "n": "/_app/immutable/chunks/B5jSG2TM.js",
+    "kb": 1.1,
+    "start": 4105,
+    "end": 5361
+   },
+   {
+    "n": "/_app/immutable/chunks/CM5LnBJI.js",
+    "kb": 1.1,
+    "start": 4105,
+    "end": 5384
+   },
+   {
+    "n": "/_app/immutable/chunks/BDnzabBQ.js",
+    "kb": 0.7,
+    "start": 4105,
+    "end": 5408
+   },
+   {
+    "n": "/_app/immutable/chunks/BFUTm0Xf.js",
+    "kb": 0.9,
+    "start": 4105,
+    "end": 5480
+   },
+   {
+    "n": "/_app/immutable/chunks/By7FSdSU.js",
+    "kb": 9,
+    "start": 4105,
+    "end": 5912
+   },
+   {
+    "n": "/_app/immutable/chunks/DMmwZEq-.js",
+    "kb": 25.1,
+    "start": 4105,
+    "end": 6128
+   },
+   {
+    "n": "/_app/immutable/chunks/BBgWK8ab.js",
+    "kb": 1.5,
+    "start": 4106,
+    "end": 5841
+   },
+   {
+    "n": "/_app/immutable/chunks/m-gdOiMi.js",
+    "kb": 0.8,
+    "start": 4106,
+    "end": 5828
+   },
+   {
+    "n": "/_app/immutable/chunks/DgZoPDsQ.js",
+    "kb": 4.9,
+    "start": 4106,
+    "end": 5984
+   },
+   {
+    "n": "/_app/immutable/chunks/CeKYrmDo.js",
+    "kb": 2,
+    "start": 4106,
+    "end": 5960
+   },
+   {
+    "n": "/_app/immutable/chunks/w0fKxg3a.js",
+    "kb": 1.8,
+    "start": 4106,
+    "end": 6248
+   },
+   {
+    "n": "/_app/immutable/chunks/BjY6QdLj.js",
+    "kb": 10.9,
+    "start": 4106,
+    "end": 6357
+   },
+   {
+    "n": "/_app/immutable/assets/select.CV-KWLNP.css",
+    "kb": 0.6,
+    "start": 4106,
+    "end": 4916
+   },
+   {
+    "n": "/_app/immutable/chunks/iXHL4j3R.js",
+    "kb": 0.5,
+    "start": 4107,
+    "end": 6332
+   },
+   {
+    "n": "/_app/immutable/nodes/7.DuD5cZIu.js",
+    "kb": 18,
+    "start": 4107,
+    "end": 6524
+   },
+   {
+    "n": "/_app/immutable/chunks/D4EhLtpn.js",
+    "kb": 0.4,
+    "start": 4107,
+    "end": 6404
+   },
+   {
+    "n": "/_app/immutable/chunks/B985ffJq.js",
+    "kb": 9.8,
+    "start": 4107,
+    "end": 6609
+   },
+   {
+    "n": "/_app/immutable/chunks/Bx4Ukv2M.js",
+    "kb": 1.2,
+    "start": 4107,
+    "end": 6656
+   },
+   {
+    "n": "/_app/immutable/chunks/Dz0gG-kG.js",
+    "kb": 84.3,
+    "start": 4107,
+    "end": 7581
+   },
+   {
+    "n": "/_app/immutable/chunks/DpwFO3I7.js",
+    "kb": 0.8,
+    "start": 4108,
+    "end": 6776
+   },
+   {
+    "n": "/_app/immutable/chunks/DWQmyqs9.js",
+    "kb": 0.5,
+    "start": 4108,
+    "end": 6824
+   },
+   {
+    "n": "/_app/immutable/chunks/DuUrX1fS.js",
+    "kb": 0.7,
+    "start": 4110,
+    "end": 6944
+   },
+   {
+    "n": "/_app/immutable/chunks/C6v3zadS.js",
+    "kb": 1.2,
+    "start": 4110,
+    "end": 7028
+   },
+   {
+    "n": "/_app/immutable/chunks/pgy82P0N.js",
+    "kb": 1.2,
+    "start": 4110,
+    "end": 7076
+   },
+   {
+    "n": "/_app/immutable/chunks/Ccy-UR64.js",
+    "kb": 1.7,
+    "start": 4110,
+    "end": 7221
+   },
+   {
+    "n": "/_app/immutable/chunks/CNIj7HNg.js",
+    "kb": 0.4,
+    "start": 4110,
+    "end": 7245
+   },
+   {
+    "n": "/_app/immutable/chunks/HeF3WqDz.js",
+    "kb": 1.5,
+    "start": 4110,
+    "end": 7389
+   },
+   {
+    "n": "/_app/immutable/chunks/BvR_VGKT.js",
+    "kb": 1.4,
+    "start": 4111,
+    "end": 7473
+   },
+   {
+    "n": "/_app/immutable/chunks/D12tMZpE.js",
+    "kb": 0.4,
+    "start": 4111,
+    "end": 7497
+   },
+   {
+    "n": "/_app/immutable/chunks/B1ebGioe.js",
+    "kb": 2.5,
+    "start": 4111,
+    "end": 7640
+   },
+   {
+    "n": "/_app/immutable/chunks/DQ6FT67i.js",
+    "kb": 0.9,
+    "start": 4111,
+    "end": 7652
+   },
+   {
+    "n": "/_app/immutable/chunks/BgpDo_ZH.js",
+    "kb": 0.6,
+    "start": 4111,
+    "end": 7797
+   },
+   {
+    "n": "/_app/immutable/chunks/6Zz9K_6V.js",
+    "kb": 0.6,
+    "start": 4112,
+    "end": 7880
+   },
+   {
+    "n": "/_app/immutable/chunks/BT4oClb1.js",
+    "kb": 1.4,
+    "start": 4112,
+    "end": 7916
+   },
+   {
+    "n": "/_app/immutable/chunks/WAdsajmc.js",
+    "kb": 1.2,
+    "start": 4112,
+    "end": 7989
+   },
+   {
+    "n": "/_app/immutable/chunks/BhO2ltzB.js",
+    "kb": 0.4,
+    "start": 4112,
+    "end": 8049
+   },
+   {
+    "n": "/_app/immutable/chunks/Dyab2pKV.js",
+    "kb": 1,
+    "start": 4112,
+    "end": 8060
+   },
+   {
+    "n": "/_app/immutable/chunks/CPgVSzRA.js",
+    "kb": 1.3,
+    "start": 4112,
+    "end": 8204
+   },
+   {
+    "n": "/_app/immutable/chunks/F29EsrYH.js",
+    "kb": 0.6,
+    "start": 4112,
+    "end": 8288
+   },
+   {
+    "n": "/_app/immutable/chunks/BRiCfLzD.js",
+    "kb": 0.6,
+    "start": 4113,
+    "end": 8325
+   },
+   {
+    "n": "/_app/immutable/chunks/BbnM1SwL.js",
+    "kb": 1.1,
+    "start": 4113,
+    "end": 8397
+   },
+   {
+    "n": "/_app/immutable/chunks/BdSzCaF8.js",
+    "kb": 1.5,
+    "start": 4114,
+    "end": 8469
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 8485,
+    "end": 8888
+   },
+   {
+    "n": "/api/v1/workflows?limit=500",
+    "kb": 0.3,
+    "start": 8514,
+    "end": 8924
+   }
+  ]
+ },
+ {
+  "path": "/app/workflows",
+  "heading": 7805,
+  "files": 97,
+  "kb": 394,
+  "idle": 8564,
+  "waterfall": [
+   {
+    "n": "/_app/immutable/entry/start.0fcu07W_.js",
+    "kb": 0.9,
+    "start": 417,
+    "end": 837
+   },
+   {
+    "n": "/_app/immutable/entry/payload.DSmR2FwN.js",
+    "kb": 0.4,
+    "start": 417,
+    "end": 848
+   },
+   {
+    "n": "/_app/immutable/chunks/DuVcIPPW.js",
+    "kb": 0.3,
+    "start": 418,
+    "end": 861
+   },
+   {
+    "n": "/_app/immutable/chunks/R788qrqa.js",
+    "kb": 1.2,
+    "start": 418,
+    "end": 872
+   },
+   {
+    "n": "/_app/immutable/chunks/D9QdyKq5.js",
+    "kb": 15.1,
+    "start": 418,
+    "end": 1125
+   },
+   {
+    "n": "/_app/immutable/chunks/B2YwIgtS.js",
+    "kb": 22.5,
+    "start": 418,
+    "end": 1196
+   },
+   {
+    "n": "/_app/immutable/chunks/D7_nq3CX.js",
+    "kb": 1,
+    "start": 418,
+    "end": 1268
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbkvzshl.js",
+    "kb": 0.7,
+    "start": 418,
+    "end": 1304
+   },
+   {
+    "n": "/_app/immutable/chunks/DDJkUjmN.js",
+    "kb": 2,
+    "start": 418,
+    "end": 1328
+   },
+   {
+    "n": "/_app/immutable/entry/app.gwfyBavV.js",
+    "kb": 3.4,
+    "start": 418,
+    "end": 1556
+   },
+   {
+    "n": "/_app/immutable/chunks/CcUwO_lf.js",
+    "kb": 0.8,
+    "start": 418,
+    "end": 1605
+   },
+   {
+    "n": "/_app/immutable/nodes/0.riHCZn-_.js",
+    "kb": 11.4,
+    "start": 418,
+    "end": 1808
+   },
+   {
+    "n": "/_app/immutable/chunks/P3Pd_6ND.js",
+    "kb": 0.5,
+    "start": 418,
+    "end": 1725
+   },
+   {
+    "n": "/_app/immutable/chunks/CkNiBjCQ.js",
+    "kb": 5.4,
+    "start": 418,
+    "end": 1820
+   },
+   {
+    "n": "/_app/immutable/chunks/D7WeySBx.js",
+    "kb": 1.7,
+    "start": 419,
+    "end": 1929
+   },
+   {
+    "n": "/_app/immutable/chunks/Bbh3NGME.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2025
+   },
+   {
+    "n": "/_app/immutable/chunks/GIzKjPBq.js",
+    "kb": 0.3,
+    "start": 419,
+    "end": 2228
+   },
+   {
+    "n": "/_app/immutable/chunks/DrvfbdE2.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2252
+   },
+   {
+    "n": "/_app/immutable/chunks/C7fD142X.js",
+    "kb": 2.8,
+    "start": 419,
+    "end": 2360
+   },
+   {
+    "n": "/_app/immutable/chunks/BWhmeP3M.js",
+    "kb": 0.6,
+    "start": 419,
+    "end": 2432
+   },
+   {
+    "n": "/_app/immutable/chunks/C1qWCGYg.js",
+    "kb": 0.7,
+    "start": 419,
+    "end": 2553
+   },
+   {
+    "n": "/_app/immutable/chunks/z9eZtIVM.js",
+    "kb": 2.1,
+    "start": 419,
+    "end": 2649
+   },
+   {
+    "n": "/_app/immutable/chunks/B1JrOxcz.js",
+    "kb": 1.3,
+    "start": 419,
+    "end": 2660
+   },
+   {
+    "n": "/_app/immutable/chunks/XCffZcUe.js",
+    "kb": 1,
+    "start": 419,
+    "end": 2684
+   },
+   {
+    "n": "/_app/immutable/assets/0.B5S8QaDd.css",
+    "kb": 27.4,
+    "start": 419,
+    "end": 1508
+   },
+   {
+    "n": "/_app/immutable/assets/atkinson-hyperlegible-next-latin-wght-normal.BcXVPD7q.wof",
+    "kb": 33.5,
+    "start": 1516,
+    "end": 2276
+   },
+   {
+    "n": "/_app/immutable/nodes/1.BnJ7F6yU.js",
+    "kb": 0.7,
+    "start": 1608,
+    "end": 2768
+   },
+   {
+    "n": "/_app/immutable/chunks/CooU4BTZ.js",
+    "kb": 0.3,
+    "start": 1608,
+    "end": 2840
+   },
+   {
+    "n": "/_app/immutable/chunks/CkDwsWLR.js",
+    "kb": 1.9,
+    "start": 1608,
+    "end": 2973
+   },
+   {
+    "n": "/_app/immutable/chunks/EGZGHRv7.js",
+    "kb": 0.4,
+    "start": 1608,
+    "end": 3056
+   },
+   {
+    "n": "/_app/immutable/chunks/BD80ztHJ.js",
+    "kb": 0.6,
+    "start": 1608,
+    "end": 3068
+   },
+   {
+    "n": "/_app/immutable/chunks/CViOEgMA.js",
+    "kb": 0.7,
+    "start": 1609,
+    "end": 3093
+   },
+   {
+    "n": "/_app/immutable/chunks/BmGCayhs.js",
+    "kb": 25.7,
+    "start": 1609,
+    "end": 3404
+   },
+   {
+    "n": "/_app/immutable/nodes/3.C6u5igoo.js",
+    "kb": 0.7,
+    "start": 1611,
+    "end": 3261
+   },
+   {
+    "n": "/_app/immutable/nodes/2.CDOnrGYY.js",
+    "kb": 11.3,
+    "start": 1611,
+    "end": 3513
+   },
+   {
+    "n": "/_app/immutable/chunks/iQLn-Gbz.js",
+    "kb": 1.1,
+    "start": 1612,
+    "end": 3477
+   },
+   {
+    "n": "/_app/immutable/chunks/BW2OJUcf.js",
+    "kb": 1,
+    "start": 1612,
+    "end": 3500
+   },
+   {
+    "n": "/_app/immutable/chunks/Dwyab_CZ.js",
+    "kb": 3.3,
+    "start": 1612,
+    "end": 3548
+   },
+   {
+    "n": "/_app/immutable/chunks/BUGT-O3f.js",
+    "kb": 1.4,
+    "start": 1612,
+    "end": 3681
+   },
+   {
+    "n": "/_app/immutable/chunks/CxtMSAwU.js",
+    "kb": 0.9,
+    "start": 1612,
+    "end": 3812
+   },
+   {
+    "n": "/_app/immutable/chunks/BGze3w87.js",
+    "kb": 0.4,
+    "start": 1612,
+    "end": 3884
+   },
+   {
+    "n": "/_app/immutable/chunks/CHsugk9v.js",
+    "kb": 1.7,
+    "start": 1612,
+    "end": 3920
+   },
+   {
+    "n": "/_app/immutable/chunks/QBEiYSn8.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 3932
+   },
+   {
+    "n": "/_app/immutable/chunks/C8Hbe_h2.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 3956
+   },
+   {
+    "n": "/_app/immutable/chunks/W-eW5zBG.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4089
+   },
+   {
+    "n": "/_app/immutable/chunks/3lHAGsdF.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4221
+   },
+   {
+    "n": "/_app/immutable/chunks/BupYcUB0.js",
+    "kb": 0.8,
+    "start": 1613,
+    "end": 4292
+   },
+   {
+    "n": "/_app/immutable/chunks/DFw2JbyD.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4329
+   },
+   {
+    "n": "/_app/immutable/chunks/d2OfDBcG.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4341
+   },
+   {
+    "n": "/_app/immutable/chunks/CXm1MvmX.js",
+    "kb": 0.4,
+    "start": 1613,
+    "end": 4364
+   },
+   {
+    "n": "/_app/immutable/chunks/BETc029N.js",
+    "kb": 0.7,
+    "start": 1613,
+    "end": 4497
+   },
+   {
+    "n": "/_app/immutable/chunks/B5jSG2TM.js",
+    "kb": 1.1,
+    "start": 1614,
+    "end": 4629
+   },
+   {
+    "n": "/_app/immutable/chunks/CM5LnBJI.js",
+    "kb": 1.1,
+    "start": 1614,
+    "end": 4700
+   },
+   {
+    "n": "/_app/immutable/chunks/BDnzabBQ.js",
+    "kb": 0.7,
+    "start": 1614,
+    "end": 4737
+   },
+   {
+    "n": "/_app/immutable/chunks/BFUTm0Xf.js",
+    "kb": 0.9,
+    "start": 1614,
+    "end": 4749
+   },
+   {
+    "n": "/_app/immutable/chunks/By7FSdSU.js",
+    "kb": 9,
+    "start": 1614,
+    "end": 4844
+   },
+   {
+    "n": "/_app/immutable/chunks/DMmwZEq-.js",
+    "kb": 25.1,
+    "start": 1614,
+    "end": 5144
+   },
+   {
+    "n": "/_app/immutable/chunks/BBgWK8ab.js",
+    "kb": 1.5,
+    "start": 1614,
+    "end": 5072
+   },
+   {
+    "n": "/_app/immutable/chunks/m-gdOiMi.js",
+    "kb": 0.8,
+    "start": 1614,
+    "end": 5120
+   },
+   {
+    "n": "/_app/immutable/chunks/DgZoPDsQ.js",
+    "kb": 4.9,
+    "start": 1615,
+    "end": 5216
+   },
+   {
+    "n": "/_app/immutable/chunks/CeKYrmDo.js",
+    "kb": 2,
+    "start": 1615,
+    "end": 5193
+   },
+   {
+    "n": "/_app/immutable/chunks/w0fKxg3a.js",
+    "kb": 1.8,
+    "start": 1615,
+    "end": 5265
+   },
+   {
+    "n": "/_app/immutable/chunks/BjY6QdLj.js",
+    "kb": 10.9,
+    "start": 1615,
+    "end": 5600
+   },
+   {
+    "n": "/_app/immutable/assets/select.CV-KWLNP.css",
+    "kb": 0.6,
+    "start": 1615,
+    "end": 2144
+   },
+   {
+    "n": "/_app/immutable/chunks/iXHL4j3R.js",
+    "kb": 0.5,
+    "start": 1615,
+    "end": 5540
+   },
+   {
+    "n": "/_app/immutable/nodes/7.DuD5cZIu.js",
+    "kb": 18,
+    "start": 1616,
+    "end": 5840
+   },
+   {
+    "n": "/_app/immutable/chunks/D4EhLtpn.js",
+    "kb": 0.4,
+    "start": 1616,
+    "end": 5624
+   },
+   {
+    "n": "/_app/immutable/chunks/B985ffJq.js",
+    "kb": 9.8,
+    "start": 1616,
+    "end": 5804
+   },
+   {
+    "n": "/_app/immutable/chunks/Bx4Ukv2M.js",
+    "kb": 1.2,
+    "start": 1616,
+    "end": 5697
+   },
+   {
+    "n": "/_app/immutable/chunks/Dz0gG-kG.js",
+    "kb": 84.3,
+    "start": 1616,
+    "end": 6788
+   },
+   {
+    "n": "/_app/immutable/chunks/DpwFO3I7.js",
+    "kb": 0.8,
+    "start": 1616,
+    "end": 6020
+   },
+   {
+    "n": "/_app/immutable/chunks/DWQmyqs9.js",
+    "kb": 0.5,
+    "start": 1616,
+    "end": 6045
+   },
+   {
+    "n": "/_app/immutable/chunks/DuUrX1fS.js",
+    "kb": 0.7,
+    "start": 1617,
+    "end": 6116
+   },
+   {
+    "n": "/_app/immutable/chunks/C6v3zadS.js",
+    "kb": 1.2,
+    "start": 1617,
+    "end": 6225
+   },
+   {
+    "n": "/_app/immutable/chunks/pgy82P0N.js",
+    "kb": 1.2,
+    "start": 1617,
+    "end": 6261
+   },
+   {
+    "n": "/_app/immutable/chunks/Ccy-UR64.js",
+    "kb": 1.7,
+    "start": 1617,
+    "end": 6464
+   },
+   {
+    "n": "/_app/immutable/chunks/CNIj7HNg.js",
+    "kb": 0.4,
+    "start": 1617,
+    "end": 6476
+   },
+   {
+    "n": "/_app/immutable/chunks/HeF3WqDz.js",
+    "kb": 1.5,
+    "start": 1617,
+    "end": 6561
+   },
+   {
+    "n": "/_app/immutable/chunks/BvR_VGKT.js",
+    "kb": 1.4,
+    "start": 1617,
+    "end": 6668
+   },
+   {
+    "n": "/_app/immutable/chunks/D12tMZpE.js",
+    "kb": 0.4,
+    "start": 1617,
+    "end": 6693
+   },
+   {
+    "n": "/_app/immutable/chunks/B1ebGioe.js",
+    "kb": 2.5,
+    "start": 1617,
+    "end": 6884
+   },
+   {
+    "n": "/_app/immutable/chunks/2HnWmnZ9.js",
+    "kb": 0.9,
+    "start": 1617,
+    "end": 6896
+   },
+   {
+    "n": "/_app/immutable/chunks/DQ6FT67i.js",
+    "kb": 0.9,
+    "start": 1618,
+    "end": 6968
+   },
+   {
+    "n": "/_app/immutable/chunks/BgpDo_ZH.js",
+    "kb": 0.6,
+    "start": 1618,
+    "end": 7076
+   },
+   {
+    "n": "/_app/immutable/chunks/6Zz9K_6V.js",
+    "kb": 0.6,
+    "start": 1618,
+    "end": 7100
+   },
+   {
+    "n": "/_app/immutable/chunks/BT4oClb1.js",
+    "kb": 1.4,
+    "start": 1618,
+    "end": 7208
+   },
+   {
+    "n": "/_app/immutable/chunks/WAdsajmc.js",
+    "kb": 1.2,
+    "start": 1618,
+    "end": 7292
+   },
+   {
+    "n": "/_app/immutable/chunks/BhO2ltzB.js",
+    "kb": 0.4,
+    "start": 1618,
+    "end": 7304
+   },
+   {
+    "n": "/_app/immutable/chunks/Dyab2pKV.js",
+    "kb": 1,
+    "start": 1618,
+    "end": 7376
+   },
+   {
+    "n": "/_app/immutable/chunks/CPgVSzRA.js",
+    "kb": 1.3,
+    "start": 1618,
+    "end": 7484
+   },
+   {
+    "n": "/_app/immutable/chunks/F29EsrYH.js",
+    "kb": 0.6,
+    "start": 1618,
+    "end": 7509
+   },
+   {
+    "n": "/_app/immutable/chunks/BRiCfLzD.js",
+    "kb": 0.6,
+    "start": 1618,
+    "end": 7617
+   },
+   {
+    "n": "/_app/immutable/chunks/BbnM1SwL.js",
+    "kb": 1.1,
+    "start": 1618,
+    "end": 7700
+   },
+   {
+    "n": "/_app/immutable/chunks/BdSzCaF8.js",
+    "kb": 1.5,
+    "start": 1618,
+    "end": 7724
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7746,
+    "end": 8157
+   },
+   {
+    "n": "/api/v1/workflows?limit=500",
+    "kb": 0.3,
+    "start": 7778,
+    "end": 8180
+   },
+   {
+    "n": "/api/v1/health",
+    "kb": 0.4,
+    "start": 7784,
+    "end": 8564
+   }
+  ]
+ }
+]
