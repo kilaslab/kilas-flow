@@ -1,6 +1,7 @@
 import { createWorkflow } from '../helpers/seed';
 import { apiJson } from '../fixtures/datastore';
-import { canvas, chain, doc, focus, frames, main, node, Notes, open, perf, prepare, settle, test, tabOrder, tile } from './canvas-lib';
+import { canvas, chain, doc, focus, frames, main, node, Notes, open, perf, prepare, settle, test, tile } from './canvas-lib';
+import { tabOrder } from './lib';
 
 const wait = (page: any, ms = 400) => page.waitForTimeout(ms);
 const pick = async (page: any, text: string) => { await wait(page); await page.keyboard.type(text); await wait(page); await page.keyboard.press('Enter'); await wait(page, 500); };
