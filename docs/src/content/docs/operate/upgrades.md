@@ -640,6 +640,12 @@ changelog section that has the full entry.
   upgrade.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 
+- [ ] **Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`**, and for
+  `DateTime.fromISO()` and `.toDateTime()` on a day without a time. They now give
+  what Luxon gives: `ZZ` is `+07:00` and `ZZZ` is `+0700`, and `2026-12-23` is
+  midnight in the workflow's zone, no longer in UTC. The changelog has
+  [every expression that answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
+
 **CLI and MCP**
 
 - [ ] **`kilasflow api` and the MCP `api` tool ask for consent on more
