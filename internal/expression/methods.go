@@ -788,24 +788,26 @@ func registerDates() {
 		_ = args
 		return dateValue{at: date.at.UTC()}, nil
 	})
-	register("setZone", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("setZone", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "setZone")
 		if err != nil {
 			return nil, err
 		}
-		zone := jsString(args[0])
-		location, err := time.LoadLocation(zone)
+		if args[0] == "" {
+			return dateValue{at: date.at.UTC()}, nil
+		}
+		location, err := zoneNamed(e, args[0])
 		if err != nil {
-			return nil, fmt.Errorf("setZone(%q) is not a known IANA zone", zone)
+			return nil, fmt.Errorf("setZone(): %w", err)
 		}
 		return dateValue{at: date.at.In(location)}, nil
 	})
-	register("diff", oneOrTwo, func(receiver any, args []any) (any, error) {
+	registerE("diff", oneOrTwo, func(e *evaluator, receiver any, args []any) (any, error) {
 		date, err := needDate(receiver, "diff")
 		if err != nil {
 			return nil, err
 		}
-		other, err := parseDate(args[0])
+		other, err := parseDate(args[0], e.ctx.location())
 		if err != nil {
 			return nil, err
 		}
@@ -865,8 +867,17 @@ func registerCommon() {
 		}
 		return encoded, nil
 	})
-	register("toDateTime", noneOrOne, func(receiver any, _ []any) (any, error) {
-		date, err := parseDate(receiver)
+	// toDateTime takes the format its receiver is in: a unit for a number
+	// ('s', 'us', 'excel'), Luxon tokens for text.
+	registerE("toDateTime", noneOrOne, func(e *evaluator, receiver any, args []any) (any, error) {
+		format := ""
+		if len(args) > 0 {
+			format, _ = args[0].(string)
+		}
+		if format != "" && !isDate(receiver) {
+			return dateInFormat(e, receiver, format)
+		}
+		date, err := parseDate(receiver, e.ctx.location())
 		if err != nil {
 			return nil, fmt.Errorf("toDateTime() needs a date, an ISO string or epoch milliseconds: %w", err)
 		}

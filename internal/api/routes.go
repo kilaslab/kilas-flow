@@ -144,7 +144,7 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 	formWaiting := webhook.NewFormWaiting(deps.FormWaits, webhook.Limits{
 		MaxBodyBytes:    deps.Config.Webhook.MaxBodyBytes,
 		ResponseTimeout: deps.Config.Webhook.ResponseTimeout,
-	}).WithLogger(deps.Logger).WithEmbedCheck(func(ctx context.Context) bool {
+	}).WithLogger(deps.Logger).WithFormFollow(deps.FormFollow).WithEmbedCheck(func(ctx context.Context) bool {
 		_, embedded := middleware.EmbedSessionFrom(ctx)
 		return embedded
 	})

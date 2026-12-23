@@ -20,6 +20,14 @@ export type EdgeGeometry = [path: string, labelX: number, labelY: number];
 export const FORWARD_GAP = 40;
 
 /**
+ * How far a wire that carries its output's name on it (a Switch with four
+ * outputs or more) runs straight before it curves: past the longest name, and
+ * less where the next step is so near that no room would be left for the curve.
+ */
+export const NAMED_STRETCH = 120;
+export const NAMED_CURVE = 72;
+
+/**
  * A wire that runs backwards leaves its source to the right, drops below the
  * nodes, runs back along there and climbs into its target from the left.
  * BACKWARD_OFFSET is how far it travels straight out of a handle before
@@ -40,10 +48,14 @@ export const BACKWARD_RADIUS = 16;
  * (a loop, or a node dragged behind its source) cannot be a curve without
  * bowing through both nodes, so it is routed around them instead.
  */
-export function mainEdgeGeometry(ends: EdgeEnds): EdgeGeometry {
-	if (ends.targetX - ends.sourceX >= FORWARD_GAP) {
-		const [path, labelX, labelY] = getBezierPath(ends);
-		return [path, labelX, labelY];
+export function mainEdgeGeometry(ends: EdgeEnds, named = false): EdgeGeometry {
+	const gap = ends.targetX - ends.sourceX;
+	if (gap >= FORWARD_GAP) {
+		// Where names sit on the wires, one under the other, a wire that bent at
+		// once ran behind the names of its neighbours and came out in pieces.
+		const straight = named ? Math.max(0, Math.min(NAMED_STRETCH, gap - NAMED_CURVE)) : 0;
+		const [path, labelX, labelY] = getBezierPath({ ...ends, sourceX: ends.sourceX + straight });
+		return [straight > 0 ? `M${ends.sourceX},${ends.sourceY} L${path.slice(1)}` : path, labelX, labelY];
 	}
 	return backwardGeometry(ends);
 }

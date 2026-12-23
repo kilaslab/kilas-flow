@@ -3493,19 +3493,9 @@ The ninth is `n8n-nodes-testing.testData`, which is the test scaffolding above.
 
 ### Public templates
 
-A second scoreboard imports the 500 most-viewed templates on n8n.io, as ranked
-on 15 December 2026, and counts the ones with nothing left to replace:
-
-| Tier | Templates | Share |
-| --- | ---: | ---: |
-| imported | 499 | 99.8% |
-| ready (only credentials to attach) | 365 | 73.0% |
-| of which clean (nothing to attach either) | 71 | 14.2% |
-
-The one file that is refused is not valid n8n JSON. The other 134 each hold a
-node or a setting to replace by hand, most often a sub-workflow call to map, an
-OpenAI step that calls the Assistants API, or an X node. Ready is about the
-import: nobody ran these templates against the real services.
+A second scoreboard imports the most-viewed templates on n8n.io, as ranked on 15
+December 2026, and counts the ones whose report has nothing left to replace. Nobody ran
+these templates against the real services, and a report can miss a difference.
 [COVERAGE.md](https://github.com/kilaslab/kilas-flow/blob/main/internal/interop/n8n/templates/COVERAGE.md)
 lists the node types that block the most.
 
