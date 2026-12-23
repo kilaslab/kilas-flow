@@ -1,9 +1,9 @@
 
 Running 16 tests using 3 workers, shard 4 of 4
 
-[1/16] sweep/look.spec.ts:33:4 › 390 › exec-ok
+[1/16] sweep/look.spec.ts:33:4 › 390 › exec-waiting
 [2/16] sweep/look.spec.ts:33:4 › 390 › exec-failed
-[3/16] sweep/look.spec.ts:33:4 › 390 › exec-waiting
+[3/16] sweep/look.spec.ts:33:4 › 390 › exec-ok
 [4/16] sweep/look.spec.ts:33:4 › 390 › exec-running
 [5/16] sweep/look.spec.ts:33:4 › 390 › exec-cancelled
 [6/16] sweep/look.spec.ts:33:4 › 390 › exec-big
@@ -17,4 +17,4 @@ Running 16 tests using 3 workers, shard 4 of 4
 [14/16] sweep/look.spec.ts:33:4 › 390 › grid-empty
 [15/16] sweep/look.spec.ts:33:4 › 390 › apis
 [16/16] sweep/look.spec.ts:33:4 › 390 › settings
-  16 passed (49.7s)
+  16 passed (51.0s)

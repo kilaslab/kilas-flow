@@ -1,15 +1,15 @@
 [
  {
   "name": "new-runs-arrive",
-  "ms": 9066,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 9042,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "300->516",
   "toast": [],
   "alerts": [],
   "shift": 0.124,
   "who": [
    {
-    "at": 5601,
+    "at": 5893,
     "value": 0.062,
     "input": false,
     "who": [
@@ -19,7 +19,7 @@
     ]
    },
    {
-    "at": 10643,
+    "at": 10914,
     "value": 0.062,
     "input": false,
     "who": [
@@ -29,14 +29,19 @@
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 5821,
+    "ms": 66
+   }
+  ],
   "slow": []
  },
  {
   "name": "poll-idle-requests",
-  "ms": 12005,
+  "ms": 12004,
   "result": 2,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
@@ -47,8 +52,8 @@
  },
  {
   "name": "server-away",
-  "ms": 12008,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 12006,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "516->516",
   "toast": [],
   "alerts": [],
@@ -59,7 +64,7 @@
  },
  {
   "name": "server-away-refresh",
-  "ms": 90,
+  "ms": 54,
   "focus": "button#[Refresh]",
   "scroll": "516->0",
   "toast": [],
@@ -71,19 +76,14 @@
  },
  {
   "name": "back-again",
-  "ms": 8006,
+  "ms": 8009,
   "focus": "button#[Refresh]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [
-   {
-    "at": 43638,
-    "ms": 66
-   }
-  ],
+  "long": [],
   "slow": []
  }
 ]

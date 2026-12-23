@@ -18,4 +18,4 @@ Running 17 tests using 3 workers, shard 1 of 4
 [15/17] sweep/look.spec.ts:33:4 › 1440 › exec-failed
 [16/17] sweep/look.spec.ts:33:4 › 1440 › exec-waiting
 [17/17] sweep/look.spec.ts:33:4 › 1440 › exec-running
-  17 passed (2.5m)
+  17 passed (2.2m)

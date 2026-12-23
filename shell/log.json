@@ -1,7 +1,7 @@
 [
  {
   "name": "collapse",
-  "ms": 97,
+  "ms": 47,
   "focus": "button#[Expand sidebar]",
   "scroll": "0->0",
   "toast": [],
@@ -9,7 +9,7 @@
   "shift": 0.1064,
   "who": [
    {
-    "at": 1140,
+    "at": 981,
     "value": 0.1064,
     "input": true,
     "who": [
@@ -24,7 +24,7 @@
  },
  {
   "name": "collapsed-hover",
-  "ms": 33,
+  "ms": 34,
   "focus": "button#[Expand sidebar]",
   "scroll": "0->0",
   "toast": [],
@@ -36,7 +36,7 @@
  },
  {
   "name": "expand",
-  "ms": 23,
+  "ms": 22,
   "focus": "button#[Collapse sidebar]",
   "scroll": "0->0",
   "toast": [],
@@ -44,7 +44,7 @@
   "shift": 0.1064,
   "who": [
    {
-    "at": 2640,
+    "at": 2374,
     "value": 0.1064,
     "input": true,
     "who": [
@@ -59,7 +59,7 @@
  },
  {
   "name": "help",
-  "ms": 93,
+  "ms": 59,
   "focus": "div#bits-c5[Documentation  (opens in a new tab)API referenceOp]",
   "scroll": "0->0",
   "toast": [],
@@ -71,52 +71,19 @@
  },
  {
   "name": "whats-new",
-  "ms": 98,
+  "ms": 73,
   "focus": "a#[Full changelog  (opens in a new tab)]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0,
   "who": [],
-  "long": [
-   {
-    "at": 3617,
-    "ms": 65
-   }
-  ],
-  "slow": [
-   {
-    "type": "pointerout",
-    "at": 3617,
-    "ms": 104,
-    "target": "HTML"
-   },
-   {
-    "type": "pointerover",
-    "at": 3617,
-    "ms": 104,
-    "target": "DIV"
-   },
-   {
-    "type": "pointerenter",
-    "at": 3617,
-    "ms": 104
-   },
-   {
-    "type": "pointerenter",
-    "at": 3617,
-    "ms": 104
-   },
-   {
-    "type": "pointerenter",
-    "at": 3617,
-    "ms": 104
-   }
-  ]
+  "long": [],
+  "slow": []
  },
  {
   "name": "theme",
-  "ms": 187,
+  "ms": 180,
   "focus": "div#bits-c8[Theme   System  Light  Dark]",
   "scroll": "0->0",
   "toast": [],
@@ -127,15 +94,15 @@
   "slow": [
    {
     "type": "keyup",
-    "at": 4244,
-    "ms": 152,
+    "at": 3747,
+    "ms": 104,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "theme-light",
-  "ms": 76,
+  "ms": 53,
   "focus": "button#bits-c2[Theme: Light]",
   "scroll": "0->0",
   "toast": [],
@@ -143,7 +110,7 @@
   "shift": 0,
   "who": [
    {
-    "at": 4937,
+    "at": 4396,
     "value": 0,
     "input": true,
     "who": [
@@ -156,7 +123,7 @@
  },
  {
   "name": "locale",
-  "ms": 49,
+  "ms": 47,
   "focus": "button#bits-c3[Language]",
   "scroll": "0->0",
   "toast": [],
@@ -168,7 +135,7 @@
  },
  {
   "name": "locale-id",
-  "ms": 295,
+  "ms": 282,
   "focus": "button#bits-c3[Bahasa]",
   "scroll": "0->0",
   "toast": [],
@@ -176,7 +143,7 @@
   "shift": 0.0002,
   "who": [
    {
-    "at": 5837,
+    "at": 5251,
     "value": 0.0002,
     "input": true,
     "who": [
@@ -191,15 +158,15 @@
  },
  {
   "name": "nav-appworkflows",
-  "ms": 26,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 42,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0008,
   "who": [
    {
-    "at": 6607,
+    "at": 6001,
     "value": 0.0008,
     "input": true,
     "who": [
@@ -207,18 +174,13 @@
     ]
    }
   ],
-  "long": [
-   {
-    "at": 6544,
-    "ms": 53
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "nav-executions",
-  "ms": 55,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 42,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -226,16 +188,16 @@
   "who": [],
   "long": [
    {
-    "at": 7065,
-    "ms": 130
+    "at": 6393,
+    "ms": 70
    }
   ],
   "slow": []
  },
  {
   "name": "nav-schedules",
-  "ms": 46,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 48,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -246,8 +208,8 @@
  },
  {
   "name": "nav-credentials",
-  "ms": 42,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 35,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -258,8 +220,8 @@
  },
  {
   "name": "nav-datastores",
-  "ms": 40,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 33,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -270,51 +232,31 @@
  },
  {
   "name": "nav-apis",
-  "ms": 28,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 30,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.1637,
-  "who": [
-   {
-    "at": 8948,
-    "value": 0.1637,
-    "input": true,
-    "who": [
-     "DIV mt-6 318->0"
-    ]
-   }
-  ],
+  "shift": 0,
+  "who": [],
   "long": [],
   "slow": []
  },
  {
   "name": "nav-settings",
-  "ms": 43,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 31,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.0299,
-  "who": [
-   {
-    "at": 9408,
-    "value": 0.0299,
-    "input": true,
-    "who": [
-     "SECTION rounded-xl border border-border bg-card p-4 450->502",
-     "SECTION rounded-xl border border-border bg-card p-4 750->854",
-     "SECTION rounded-xl border border-border bg-card p-4 888->0"
-    ]
-   }
-  ],
+  "shift": 0,
+  "who": [],
   "long": [],
   "slow": []
  },
  {
   "name": "phone-menu",
-  "ms": 45,
+  "ms": 32,
   "focus": "a#[K KilasFlow]",
   "scroll": "0->0",
   "toast": [],
@@ -326,8 +268,8 @@
  },
  {
   "name": "phone-nav",
-  "ms": 323,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 297,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
@@ -335,8 +277,8 @@
   "who": [],
   "long": [
    {
-    "at": 10615,
-    "ms": 86
+    "at": 9654,
+    "ms": 56
    }
   ],
   "slow": []

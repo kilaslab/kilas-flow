@@ -1,7 +1,7 @@
 [
  {
   "name": "node-click",
-  "ms": 338,
+  "ms": 337,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
   "toast": [],
@@ -29,7 +29,7 @@
  },
  {
   "name": "wheel-over-canvas",
-  "ms": 373,
+  "ms": 356,
   "result": 0,
   "focus": "div#[Push to ledger: Failed]",
   "scroll": "0->0",
@@ -44,7 +44,7 @@
  },
  {
   "name": "retry-menu",
-  "ms": 93,
+  "ms": 61,
   "focus": "div#bits-c12[Retry with original workflow Retry with current wo]",
   "scroll": "0->0",
   "toast": [],
@@ -58,7 +58,7 @@
  },
  {
   "name": "delete-dialog",
-  "ms": 224,
+  "ms": 277,
   "focus": "button#[Cancel]",
   "scroll": "0->0",
   "toast": [],
@@ -84,37 +84,51 @@
   "long": [],
   "slow": [
    {
-    "type": "keydown",
-    "at": 4856,
-    "ms": 160,
-    "target": "BUTTON"
-   },
-   {
     "type": "keyup",
-    "at": 4871,
-    "ms": 216,
+    "at": 4430,
+    "ms": 176,
     "target": "BUTTON"
    }
   ]
  },
  {
   "name": "retry",
-  "ms": 1866,
-  "result": "http://127.0.0.1:29472/executions/exec_01a2a0b8-f813-70a9-9756-15569354d2b5",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 1842,
+  "result": "http://127.0.0.1:20460/executions/exec_01a2a0ca-6bf8-7480-9b14-b1c5178b27ad",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [
    "Execution error Push to ledger: Error: Ledger rejected order 1042: total is missing a currency [line 1] Technical detail {\n  \"code\": \"execution.failed\",\n  \"message\": \"execute node \\\"Push to ledger\\\": Error: Ledger rejected order 1042: total is missing a currency [line 1]\"\n} Copy error"
   ],
-  "shift": 0.0001,
+  "shift": 0.0702,
   "who": [
    {
-    "at": 5689,
+    "at": 5146,
     "value": 0.0001,
     "input": true,
     "who": [
      "DIV flex flex-wrap items-center gap-2 96->96"
+    ]
+   },
+   {
+    "at": 5214,
+    "value": 0.0021,
+    "input": true,
+    "who": [
+     "DIV flex flex-wrap items-center gap-2 96->96",
+     "DL flex flex-wrap gap-x-4 gap-y-1 129->129",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129"
+    ]
+   },
+   {
+    "at": 5233,
+    "value": 0.068,
+    "input": true,
+    "who": [
+     "DIV grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)] 158->304",
+     "DIV svelte-flow__panel svelte-flow__controls vertical bottom lef 0->768",
+     "BUTTON inline-flex max-w-44 items-center gap-1 rounded font-mono te 129->129"
     ]
    }
   ],
@@ -123,9 +137,9 @@
  },
  {
   "name": "debug",
-  "ms": 2564,
-  "result": "http://127.0.0.1:29472/app/workflows/wf_01a2a0b8-d26b-704a-9bc3-95698e503380",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 2556,
+  "result": "http://127.0.0.1:20460/app/workflows/wf_01a2a0ca-4b0b-71da-a363-3b498230313a",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [
    "   Loaded 2 node outputs from the run as pinned data. Execute replays them; save to keep them.   "
@@ -134,7 +148,7 @@
   "shift": 0.0262,
   "who": [
    {
-    "at": 7801,
+    "at": 7203,
     "value": 0.0261,
     "input": true,
     "who": [
@@ -142,7 +156,7 @@
     ]
    },
    {
-    "at": 7902,
+    "at": 7271,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -152,17 +166,12 @@
     ]
    }
   ],
-  "long": [
-   {
-    "at": 7811,
-    "ms": 55
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "big-node",
-  "ms": 345,
+  "ms": 309,
   "focus": "div#[Load 2,000 products: Succeeded, 2000 items]",
   "scroll": "0->0",
   "toast": [],
@@ -174,7 +183,7 @@
  },
  {
   "name": "big-scroll",
-  "ms": 1037,
+  "ms": 1031,
   "result": {
    "count": 61,
    "worst": 17,
@@ -194,7 +203,7 @@
  {
   "name": "not-found",
   "ms": 0,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],

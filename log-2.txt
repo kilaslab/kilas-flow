@@ -2,8 +2,8 @@
 Running 17 tests using 3 workers, shard 2 of 4
 
 [1/17] sweep/look.spec.ts:33:4 › 1440 › exec-cancelled
-[2/17] sweep/look.spec.ts:33:4 › 1440 › exec-custom
-[3/17] sweep/look.spec.ts:33:4 › 1440 › exec-big
+[2/17] sweep/look.spec.ts:33:4 › 1440 › exec-big
+[3/17] sweep/look.spec.ts:33:4 › 1440 › exec-custom
 [4/17] sweep/look.spec.ts:33:4 › 1440 › schedules
 [5/17] sweep/look.spec.ts:33:4 › 1440 › credentials
 [6/17] sweep/look.spec.ts:33:4 › 1440 › datastores
@@ -18,4 +18,4 @@ Running 17 tests using 3 workers, shard 2 of 4
 [15/17] sweep/look.spec.ts:33:4 › 1280-id-light › executions
 [16/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-ok
 [17/17] sweep/look.spec.ts:33:4 › 1280-id-light › exec-failed
-  17 passed (41.9s)
+  17 passed (53.9s)

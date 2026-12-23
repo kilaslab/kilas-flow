@@ -1,5 +1,5 @@
 {
- "useful": 366,
+ "useful": 254,
  "height": 1303,
  "errors": [],
  "audit": {
@@ -25,41 +25,41 @@
    "button[Active: Daily order summary] 32x18",
    "input[Select Notify about reviews in the warehouse] 14x14",
    "button[Active: Notify about reviews in the warehouse] 32x18",
-   "input[Select Clean up reviews from the website form] 14x14",
-   "button[Active: Clean up reviews from the website form] 32x18",
-   "input[Select Export reviews every morning] 14x14",
-   "button[Active: Export reviews every morning] 32x18",
-   "input[Select Check reviews from the website form] 14x14",
-   "button[Active: Check reviews from the website form] 32x18",
    "input[Select Score reviews for the Jakarta team] 14x14",
    "button[Active: Score reviews for the Jakarta team] 32x18",
+   "input[Select Export reviews every morning] 14x14",
+   "button[Active: Export reviews every morning] 32x18",
+   "input[Select Clean up reviews from the website form] 14x14",
+   "button[Active: Clean up reviews from the website form] 32x18",
+   "input[Select Check reviews from the website form] 14x14",
+   "button[Active: Check reviews from the website form] 32x18",
    "input[Select Import reviews to Google Sheets] 14x14",
    "button[Active: Import reviews to Google Sheets] 32x18",
-   "input[Select Archive reviews to the CRM] 14x14",
-   "button[Active: Archive reviews to the CRM] 32x18",
+   "input[Select Send reviews every morning] 14x14",
+   "button[Active: Send reviews every morning] 32x18",
    "input[Select Enrich reviews from Shopify] 14x14",
    "button[Active: Enrich reviews from Shopify] 32x18",
    "input[Select Export payments to Google Sheets] 14x14",
    "button[Active: Export payments to Google Sheets] 32x18",
-   "input[Select Send reviews every morning] 14x14",
-   "button[Active: Send reviews every morning] 32x18",
-   "input[Select Sync reviews for the Jakarta team] 14x14"
+   "input[Select Enrich payments every morning] 14x14",
+   "button[Active: Enrich payments every morning] 32x18",
+   "input[Select Archive reviews to the CRM] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 198,
-    "ms": 71
+    "at": 123,
+    "ms": 56
    },
    {
-    "at": 280,
-    "ms": 68
+    "at": 186,
+    "ms": 50
    }
   ],
   "shift": [
    {
-    "at": 277,
+    "at": 184,
     "value": 0.0001,
     "input": false,
     "who": [
@@ -69,7 +69,7 @@
     ]
    },
    {
-    "at": 357,
+    "at": 244,
     "value": 0.0008,
     "input": false,
     "who": [

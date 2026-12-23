@@ -1,34 +1,24 @@
 {
- "useful": 500,
+ "useful": 524,
  "height": 1110,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 204,
-    "ms": 178
+    "at": 268,
+    "ms": 147
    }
   ],
   "shift": [
    {
-    "at": 420,
-    "value": 0.0092,
+    "at": 522,
+    "value": 0.0625,
     "input": false,
     "who": [
      "DIV mt-4 grid grid-cols-[minmax(0,1fr)] gap-4 132->116",
-     "#text  739->738",
-     "SPAN text-xs font-normal 738->738"
-    ]
-   },
-   {
-    "at": 495,
-    "value": 0.0617,
-    "input": false,
-    "who": [
-     "SECTION rounded-xl border border-border bg-card p-4 422->502",
-     "SECTION rounded-xl border border-border bg-card p-4 206->210",
-     "SECTION rounded-xl border border-border bg-card p-4 722->0"
+     "SECTION rounded-xl border border-border bg-card p-4 738->0",
+     "#text  739->738"
     ]
    }
   ],

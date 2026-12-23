@@ -1,5 +1,5 @@
 {
- "useful": 1437,
+ "useful": 1792,
  "height": 2128,
  "errors": [],
  "audit": {
@@ -49,15 +49,30 @@
  "perf": {
   "long": [
    {
-    "at": 328,
-    "ms": 138
+    "at": 245,
+    "ms": 72
    },
    {
-    "at": 529,
-    "ms": 563
+    "at": 533,
+    "ms": 149
+   },
+   {
+    "at": 761,
+    "ms": 575
    }
   ],
-  "shift": [],
+  "shift": [
+   {
+    "at": 711,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
   "event": []
  }
 }

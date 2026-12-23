@@ -1,22 +1,26 @@
 {
- "useful": 609,
+ "useful": 1304,
  "height": 800,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 328,
-    "ms": 148
+    "at": 255,
+    "ms": 87
    },
    {
-    "at": 501,
-    "ms": 59
+    "at": 607,
+    "ms": 150
+   },
+   {
+    "at": 790,
+    "ms": 52
    }
   ],
   "shift": [
    {
-    "at": 494,
+    "at": 854,
     "value": 0,
     "input": false,
     "who": [
@@ -26,7 +30,7 @@
     ]
    },
    {
-    "at": 596,
+    "at": 874,
     "value": 0.0004,
     "input": false,
     "who": [

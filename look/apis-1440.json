@@ -1,22 +1,26 @@
 {
- "useful": 639,
+ "useful": 1218,
  "height": 2403,
  "errors": [],
  "audit": {},
  "perf": {
   "long": [
    {
-    "at": 304,
-    "ms": 129
+    "at": 226,
+    "ms": 68
    },
    {
-    "at": 455,
-    "ms": 53
+    "at": 511,
+    "ms": 169
+   },
+   {
+    "at": 730,
+    "ms": 71
    }
   ],
   "shift": [
    {
-    "at": 453,
+    "at": 717,
     "value": 0,
     "input": false,
     "who": [
@@ -26,19 +30,21 @@
     ]
    },
    {
-    "at": 559,
-    "value": 0.0413,
+    "at": 893,
+    "value": 0.1637,
     "input": false,
     "who": [
-     "DIV mt-6 318->517"
+     "DIV mt-6 318->0"
     ]
    },
    {
-    "at": 612,
-    "value": 0.1361,
+    "at": 918,
+    "value": 0.0001,
     "input": false,
     "who": [
-     "DIV mt-6 517->0"
+     "#text  460->459",
+     "#text  512->511",
+     "#text  564->563"
     ]
    }
   ],

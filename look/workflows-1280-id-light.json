@@ -1,5 +1,5 @@
 {
- "useful": 577,
+ "useful": 436,
  "height": 1303,
  "errors": [],
  "audit": {
@@ -25,41 +25,41 @@
    "button[Aktif: Daily order summary] 32x18",
    "input[Pilih Notify about reviews in the warehouse] 14x14",
    "button[Aktif: Notify about reviews in the warehouse] 32x18",
-   "input[Pilih Check reviews from the website form] 14x14",
-   "button[Aktif: Check reviews from the website form] 32x18",
    "input[Pilih Clean up reviews from the website form] 14x14",
    "button[Aktif: Clean up reviews from the website form] 32x18",
    "input[Pilih Export reviews every morning] 14x14",
    "button[Aktif: Export reviews every morning] 32x18",
    "input[Pilih Score reviews for the Jakarta team] 14x14",
    "button[Aktif: Score reviews for the Jakarta team] 32x18",
+   "input[Pilih Check reviews from the website form] 14x14",
+   "button[Aktif: Check reviews from the website form] 32x18",
    "input[Pilih Import reviews to Google Sheets] 14x14",
    "button[Aktif: Import reviews to Google Sheets] 32x18",
-   "input[Pilih Clean up payments in the warehouse] 14x14",
-   "button[Aktif: Clean up payments in the warehouse] 32x18",
-   "input[Pilih Enrich payments every morning] 14x14",
-   "button[Aktif: Enrich payments every morning] 32x18",
    "input[Pilih Enrich reviews from Shopify] 14x14",
    "button[Aktif: Enrich reviews from Shopify] 32x18",
    "input[Pilih Export payments to Google Sheets] 14x14",
    "button[Aktif: Export payments to Google Sheets] 32x18",
-   "input[Pilih Send reviews every morning] 14x14"
+   "input[Pilih Archive reviews to the CRM] 14x14",
+   "button[Aktif: Archive reviews to the CRM] 32x18",
+   "input[Pilih Send reviews every morning] 14x14",
+   "button[Aktif: Send reviews every morning] 32x18",
+   "input[Pilih Enrich payments every morning] 14x14"
   ]
  },
  "perf": {
   "long": [
    {
-    "at": 267,
-    "ms": 118
+    "at": 223,
+    "ms": 88
    },
    {
-    "at": 405,
-    "ms": 125
+    "at": 328,
+    "ms": 76
    }
   ],
   "shift": [
    {
-    "at": 401,
+    "at": 323,
     "value": 0.0001,
     "input": false,
     "who": [
@@ -69,7 +69,7 @@
     ]
    },
    {
-    "at": 546,
+    "at": 416,
     "value": 0.0012,
     "input": false,
     "who": [

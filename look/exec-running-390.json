@@ -1,10 +1,10 @@
 {
- "useful": 1561,
+ "useful": 710,
  "height": 908,
  "errors": [],
  "audit": {
   "small": [
-   "button[exec_01a2a0b9-b1f4-79e1-b178-1f626e35bff2] 176x16"
+   "button[exec_01a2a0c8-71fd-76de-b1f6-7c9685bd33a7] 176x16"
   ],
   "covered": [
    "div[Manual Trigger output main] under div[]",
@@ -16,25 +16,17 @@
  "perf": {
   "long": [
    {
-    "at": 259,
-    "ms": 101
+    "at": 163,
+    "ms": 68
    },
    {
-    "at": 664,
-    "ms": 366
-   },
-   {
-    "at": 1115,
-    "ms": 82
-   },
-   {
-    "at": 1294,
-    "ms": 54
+    "at": 362,
+    "ms": 145
    }
   ],
   "shift": [
    {
-    "at": 1061,
+    "at": 517,
     "value": 0.0001,
     "input": false,
     "who": [

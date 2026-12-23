@@ -1,7 +1,7 @@
 [
  {
   "name": "refresh",
-  "ms": 379,
+  "ms": 359,
   "result": {
    "skeletonFrames": 0
   },
@@ -16,8 +16,8 @@
  },
  {
   "name": "filter-failed-slow",
-  "ms": 937,
-  "result": "http://127.0.0.1:28537/executions?status=failed",
+  "ms": 944,
+  "result": "http://127.0.0.1:28227/executions?status=failed",
   "focus": "button#execution-status[Failed]",
   "scroll": "0->0",
   "toast": [],
@@ -44,7 +44,7 @@
  },
  {
   "name": "filter-workflow-open",
-  "ms": 215,
+  "ms": 149,
   "focus": "input#execution-workflow[]",
   "scroll": "0->0",
   "toast": [],
@@ -53,42 +53,42 @@
   "who": [],
   "long": [
    {
-    "at": 5278,
-    "ms": 153
+    "at": 4769,
+    "ms": 99
    }
   ],
   "slow": [
    {
     "type": "pointerout",
-    "at": 5276,
-    "ms": 184,
+    "at": 4768,
+    "ms": 120,
     "target": "SPAN"
    },
    {
     "type": "pointerleave",
-    "at": 5276,
-    "ms": 184
+    "at": 4768,
+    "ms": 120
    },
    {
     "type": "pointerleave",
-    "at": 5276,
-    "ms": 184
+    "at": 4768,
+    "ms": 120
    },
    {
     "type": "pointerleave",
-    "at": 5276,
-    "ms": 184
+    "at": 4768,
+    "ms": 120
    },
    {
     "type": "pointerleave",
-    "at": 5276,
-    "ms": 184
+    "at": 4768,
+    "ms": 120
    }
   ]
  },
  {
   "name": "load-more",
-  "ms": 611,
+  "ms": 535,
   "result": 100,
   "focus": "button#[Load more]",
   "scroll": "0->1211",
@@ -97,7 +97,7 @@
   "shift": 0.0258,
   "who": [
    {
-    "at": 6224,
+    "at": 5663,
     "value": 0.0258,
     "input": true,
     "who": [
@@ -107,20 +107,20 @@
   ],
   "long": [
    {
-    "at": 6108,
-    "ms": 98
+    "at": 5577,
+    "ms": 72
    }
   ],
   "slow": []
  },
  {
   "name": "open-and-back",
-  "ms": 877,
+  "ms": 978,
   "result": {
-   "url": "http://127.0.0.1:28537/executions?status=failed",
+   "url": "http://127.0.0.1:28227/executions?status=failed",
    "rows": 100
   },
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "1211->1211",
   "toast": [],
   "alerts": [],
@@ -128,20 +128,20 @@
   "who": [],
   "long": [
    {
-    "at": 7116,
-    "ms": 52
+    "at": 6341,
+    "ms": 50
    },
    {
-    "at": 7450,
-    "ms": 374
+    "at": 6665,
+    "ms": 287
    }
   ],
   "slow": []
  },
  {
   "name": "select",
-  "ms": 157,
-  "focus": "input#[Select execution exec_01a2a0b8-7f6e-7390-892b-4480]",
+  "ms": 97,
+  "focus": "input#[Select execution exec_01a2a0ca-1cdf-7a72-ac38-934c]",
   "scroll": "1211->0",
   "toast": [],
   "alerts": [],
@@ -152,7 +152,7 @@
  },
  {
   "name": "delete-dialog",
-  "ms": 82,
+  "ms": 66,
   "focus": "button#[Cancel]",
   "scroll": "0->0",
   "toast": [],
@@ -164,8 +164,8 @@
  },
  {
   "name": "delete",
-  "ms": 472,
-  "focus": "button#bits-c651[Actions for execution exec_01a2a0b8-7f5d-72cf-b457]",
+  "ms": 441,
+  "focus": "button#bits-c651[Actions for execution exec_01a2a0ca-1cd8-7202-9e6b]",
   "scroll": "0->0",
   "toast": [
    "   2 executions deleted.   "
@@ -174,7 +174,7 @@
   "shift": 0.0284,
   "who": [
    {
-    "at": 9559,
+    "at": 8887,
     "value": 0.0284,
     "input": true,
     "who": [
@@ -188,37 +188,37 @@
   "slow": [
    {
     "type": "pointerout",
-    "at": 9492,
-    "ms": 120,
+    "at": 8823,
+    "ms": 104,
     "target": "DIV"
    },
    {
     "type": "pointerleave",
-    "at": 9492,
-    "ms": 120
+    "at": 8823,
+    "ms": 104
    },
    {
     "type": "pointerover",
-    "at": 9492,
-    "ms": 120,
+    "at": 8823,
+    "ms": 104,
     "target": "BUTTON"
    },
    {
     "type": "pointerenter",
-    "at": 9492,
-    "ms": 120
+    "at": 8823,
+    "ms": 104
    },
    {
     "type": "pointerenter",
-    "at": 9492,
-    "ms": 120
+    "at": 8823,
+    "ms": 104
    }
   ]
  },
  {
   "name": "retry-menu",
-  "ms": 111,
-  "focus": "div#bits-c748[Actions for execution exec_01a2a0b8-c9e5-7929-8a19]",
+  "ms": 101,
+  "focus": "div#bits-c748[Actions for execution exec_01a2a0ca-44b2-7163-81bf]",
   "scroll": "0->0",
   "toast": [
    "   2 executions deleted.   "
@@ -231,11 +231,11 @@
  },
  {
   "name": "retry",
-  "ms": 735,
+  "ms": 692,
   "result": {
    "skeletonFrames": 0
   },
-  "focus": "button#bits-c648[Actions for execution exec_01a2a0b8-c9e5-7929-8a19]",
+  "focus": "button#bits-c648[Actions for execution exec_01a2a0ca-44b2-7163-81bf]",
   "scroll": "0->0",
   "toast": [
    "   Retry queued.   Open the new run",
@@ -245,7 +245,7 @@
   "shift": 0.0365,
   "who": [
    {
-    "at": 11011,
+    "at": 10237,
     "value": 0.006,
     "input": true,
     "who": [
@@ -255,7 +255,7 @@
     ]
    },
    {
-    "at": 11086,
+    "at": 10284,
     "value": 0.0305,
     "input": true,
     "who": [
@@ -265,17 +265,12 @@
     ]
    }
   ],
-  "long": [
-   {
-    "at": 10952,
-    "ms": 59
-   }
-  ],
+  "long": [],
   "slow": []
  },
  {
   "name": "dates",
-  "ms": 59,
+  "ms": 55,
   "focus": "input#execution-to[]",
   "scroll": "0->0",
   "toast": [
@@ -286,7 +281,7 @@
   "shift": 0.0147,
   "who": [
    {
-    "at": 12079,
+    "at": 11264,
     "value": 0,
     "input": false,
     "who": [
@@ -294,7 +289,7 @@
     ]
    },
    {
-    "at": 12096,
+    "at": 11308,
     "value": 0.0147,
     "input": false,
     "who": [
@@ -308,7 +303,7 @@
  },
  {
   "name": "date-focus",
-  "ms": 44,
+  "ms": 32,
   "focus": "input#execution-from[]",
   "scroll": "0->0",
   "toast": [
@@ -323,7 +318,7 @@
  },
  {
   "name": "custom-bad",
-  "ms": 15,
+  "ms": 20,
   "focus": "input#execution-custom-data[]",
   "scroll": "0->0",
   "toast": [
@@ -338,17 +333,18 @@
  },
  {
   "name": "clear",
-  "ms": 58,
+  "ms": 44,
   "focus": "button#execution-status[All statuses]",
   "scroll": "0->0",
   "toast": [
-   "   Retry queued.   Open the new run"
+   "   Retry queued.   Open the new run",
+   "   2 executions deleted.   "
   ],
   "alerts": [],
   "shift": 0.1176,
   "who": [
    {
-    "at": 13422,
+    "at": 12619,
     "value": 0.0147,
     "input": true,
     "who": [
@@ -356,7 +352,7 @@
     ]
    },
    {
-    "at": 13520,
+    "at": 12693,
     "value": 0.1029,
     "input": true,
     "who": [
@@ -368,15 +364,15 @@
   ],
   "long": [
    {
-    "at": 13441,
-    "ms": 65
+    "at": 12630,
+    "ms": 52
    }
   ],
   "slow": []
  },
  {
   "name": "empty-filter",
-  "ms": 294,
+  "ms": 272,
   "focus": "input#execution-custom-data[]",
   "scroll": "0->0",
   "toast": [

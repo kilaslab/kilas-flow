@@ -1,5 +1,5 @@
 {
- "useful": 482,
+ "useful": 1306,
  "height": 900,
  "errors": [],
  "audit": {
@@ -13,13 +13,21 @@
  "perf": {
   "long": [
    {
-    "at": 270,
-    "ms": 90
+    "at": 196,
+    "ms": 70
+   },
+   {
+    "at": 392,
+    "ms": 57
+   },
+   {
+    "at": 513,
+    "ms": 253
    }
   ],
   "shift": [
    {
-    "at": 396,
+    "at": 803,
     "value": 0,
     "input": false,
     "who": [

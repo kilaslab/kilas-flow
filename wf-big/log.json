@@ -1,16 +1,16 @@
 [
  {
   "name": "type-search",
-  "ms": 666,
-  "result": "http://127.0.0.1:30960/app/workflows?q=invoices",
+  "ms": 579,
+  "result": "http://127.0.0.1:25095/app/workflows?q=invoices",
   "focus": "input#workflow-search[]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.2382,
+  "shift": 0.2907,
   "who": [
    {
-    "at": 1387,
+    "at": 1336,
     "value": 0.0538,
     "input": true,
     "who": [
@@ -20,8 +20,8 @@
     ]
    },
    {
-    "at": 1512,
-    "value": 0.1351,
+    "at": 1436,
+    "value": 0.2122,
     "input": true,
     "who": [
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->214",
@@ -30,55 +30,29 @@
     ]
    },
    {
-    "at": 1649,
-    "value": 0.0493,
+    "at": 1540,
+    "value": 0.0247,
     "input": true,
     "who": [
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->214",
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->255"
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->214"
     ]
    }
   ],
   "long": [
    {
-    "at": 1432,
-    "ms": 75
+    "at": 1378,
+    "ms": 56
    },
    {
-    "at": 1552,
-    "ms": 96
+    "at": 1478,
+    "ms": 61
    }
   ],
-  "slow": [
-   {
-    "type": "keydown",
-    "at": 1552,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 1552,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 1552,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 1553,
-    "ms": 112,
-    "target": "INPUT"
-   }
-  ]
+  "slow": []
  },
  {
   "name": "no-match",
-  "ms": 45,
+  "ms": 27,
   "focus": "input#workflow-search[]",
   "scroll": "0->0",
   "toast": [],
@@ -90,7 +64,7 @@
  },
  {
   "name": "clear-filters",
-  "ms": 195,
+  "ms": 129,
   "focus": "button#workflow-active[All]",
   "scroll": "0->0",
   "toast": [],
@@ -99,41 +73,15 @@
   "who": [],
   "long": [
    {
-    "at": 3049,
-    "ms": 131
+    "at": 2779,
+    "ms": 70
    }
   ],
-  "slow": [
-   {
-    "type": "pointerover",
-    "at": 3049,
-    "ms": 152
-   },
-   {
-    "type": "pointerenter",
-    "at": 3049,
-    "ms": 152
-   },
-   {
-    "type": "pointerenter",
-    "at": 3049,
-    "ms": 152
-   },
-   {
-    "type": "pointerenter",
-    "at": 3049,
-    "ms": 152
-   },
-   {
-    "type": "pointerenter",
-    "at": 3049,
-    "ms": 152
-   }
-  ]
+  "slow": []
  },
  {
   "name": "scroll",
-  "ms": 669,
+  "ms": 679,
   "result": {
    "count": 37,
    "worst": 33,
@@ -152,8 +100,8 @@
  },
  {
   "name": "next-page-bottom",
-  "ms": 152,
-  "result": "http://127.0.0.1:30960/app/workflows?page=2",
+  "ms": 105,
+  "result": "http://127.0.0.1:25095/app/workflows?page=2",
   "focus": "button#[Next]",
   "scroll": "403->403",
   "toast": [],
@@ -162,49 +110,23 @@
   "who": [],
   "long": [
    {
-    "at": 4830,
-    "ms": 87
+    "at": 4445,
+    "ms": 60
    }
   ],
-  "slow": [
-   {
-    "type": "pointerout",
-    "at": 4829,
-    "ms": 120
-   },
-   {
-    "type": "pointerleave",
-    "at": 4829,
-    "ms": 120
-   },
-   {
-    "type": "pointerleave",
-    "at": 4829,
-    "ms": 120
-   },
-   {
-    "type": "pointerleave",
-    "at": 4829,
-    "ms": 120
-   },
-   {
-    "type": "pointerleave",
-    "at": 4829,
-    "ms": 120
-   }
-  ]
+  "slow": []
  },
  {
   "name": "open-row",
-  "ms": 130,
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 54,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "403->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0261,
   "who": [
    {
-    "at": 5521,
+    "at": 5043,
     "value": 0.0261,
     "input": true,
     "who": [
@@ -214,24 +136,24 @@
   ],
   "long": [
    {
-    "at": 5567,
-    "ms": 90
+    "at": 5093,
+    "ms": 71
    }
   ],
   "slow": []
  },
  {
   "name": "back",
-  "ms": 76,
-  "result": "http://127.0.0.1:30960/app/workflows?page=2",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 125,
+  "result": "http://127.0.0.1:25095/app/workflows?page=2",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0008,
   "who": [
    {
-    "at": 6005,
+    "at": 5549,
     "value": 0.0008,
     "input": true,
     "who": [
@@ -239,35 +161,45 @@
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 5481,
+    "ms": 59
+   }
+  ],
   "slow": []
  },
  {
   "name": "state-draft",
-  "ms": 577,
+  "ms": 619,
   "focus": "button#workflow-active[Draft]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
-  "shift": 0.1458,
+  "shift": 0.1276,
   "who": [
    {
-    "at": 6794,
-    "value": 0.1458,
+    "at": 6422,
+    "value": 0.1276,
     "input": true,
     "who": [
-     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 214->0",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->0",
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->0",
      "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 337->0"
     ]
    }
   ],
-  "long": [],
+  "long": [
+   {
+    "at": 6359,
+    "ms": 60
+   }
+  ],
   "slow": []
  },
  {
   "name": "state-open",
-  "ms": 47,
+  "ms": 62,
   "focus": "button#workflow-sort[Recently updated]",
   "scroll": "0->0",
   "toast": [],
@@ -279,16 +211,16 @@
  },
  {
   "name": "reload",
-  "ms": 227,
-  "result": "http://127.0.0.1:30960/app/workflows?active=draft",
-  "focus": "body#[{\n\t\t\t\t\t__sveltekit_142tp4t = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "ms": 212,
+  "result": "http://127.0.0.1:25095/app/workflows?active=draft",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_ylv1sv = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t\t]",
   "scroll": "0->0",
   "toast": [],
   "alerts": [],
   "shift": 0.0008,
   "who": [
    {
-    "at": 212,
+    "at": 203,
     "value": 0.0008,
     "input": false,
     "who": [
@@ -298,8 +230,8 @@
   ],
   "long": [
    {
-    "at": 150,
-    "ms": 53
+    "at": 75,
+    "ms": 63
    }
   ],
   "slow": []

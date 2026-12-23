@@ -24,7 +24,7 @@
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/attachments/kilasflow-server-log-7d5e057893bdf9ad34837bda910f5dfa1472eec2.log
+    test-results/datastore-grid-a-sort-and--460a7-nothing-offers-the-way-back-chromium-retry2/attachments/kilasflow-server-log-0a819119704324f8f5625279676d608318c7f99b.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -59,8 +59,8 @@
 [58/83] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
 [59/83] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
 [60/83] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
-[61/83] (retries) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason (retry #2)
-[62/83] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[61/83] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[62/83] (retries) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason (retry #2)
 [63/83] [chromium] › tests/endpoint-keys.spec.ts:49:1 › a key made on the API page opens only the endpoints it names, until it is revoked
 [64/83] [chromium] › tests/endpoint-keys.spec.ts:130:1 › a key with no scope calls every endpoint that takes a key
 [65/83] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
@@ -71,6 +71,9 @@
 [70/83] [chromium] › tests/row-actions.spec.ts:58:1 › a credential is deleted through its row menu with the keyboard
 [71/83] [chromium] › tests/row-actions.spec.ts:69:1 › a data table is deleted through its row menu with the keyboard
 [72/83] [chromium] › tests/row-actions.spec.ts:77:1 › an API key is revoked through its row menu with the keyboard, and its row then has no menu
+[73/83] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
+[74/83] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
+[75/83] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
   4) [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason 
 
     Error: expect(locator).toHaveCount(expected) failed
@@ -101,7 +104,7 @@
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/attachments/kilasflow-server-log-707cb37580305192aa0f2c4b01619dfe1c8f3962.log
+    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium/attachments/kilasflow-server-log-42359429f88aed226f98267e9ae54f2e6e3f12ff.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -148,7 +151,7 @@
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/attachments/kilasflow-server-log-6eaf6ec6bd952fcb5870df93090dd297ce8f1577.log
+    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry1/attachments/kilasflow-server-log-0cdaa9651bb94acc287b65498ad98b0c7069312b.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -195,7 +198,7 @@
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/attachments/kilasflow-server-log-c83a5f6ac39afa557d94aded7b7d8e88e7048dac.log
+    test-results/datastore-grid-a-refused-v-16b21-in-its-cell-with-the-reason-chromium-retry2/attachments/kilasflow-server-log-c2d8050f5ec09b121fea3e9096389856be849b60.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -213,9 +216,6 @@
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-[73/83] [chromium] › tests/row-actions.spec.ts:89:1 › a variable is edited inline and deleted through its row menu with the keyboard
-[74/83] [chromium] › tests/row-actions.spec.ts:101:1 › a schedule is deleted through its row menu, and focus moves to the next one
-[75/83] [chromium] › tests/row-actions.spec.ts:114:1 › a schedule that cannot be deleted keeps its row and says why in the dialog
 [76/83] [chromium] › tests/row-actions.spec.ts:137:1 › ticked workflows are deleted together after the app’s own dialog, and focus moves to the next row
 [77/83] [chromium] › tests/row-actions.spec.ts:182:1 › a waiting run is stopped from its row, which then offers the menu of a finished one
 [78/83] [chromium] › tests/row-actions.spec.ts:218:1 › every list draws its row actions as 24 px icon buttons with a tooltip, and at most one filled or outlined button a row
@@ -247,4 +247,4 @@
     [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason 
     [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back 
   4 skipped
-  75 passed (3.2m)
+  75 passed (2.9m)

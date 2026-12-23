@@ -1,10 +1,10 @@
 {
- "useful": 1145,
+ "useful": 1273,
  "height": 800,
  "errors": [],
  "audit": {
   "small": [
-   "button[exec_01a2a0ba-e5b8-7850-acff-2d7cbc6fb4a9] 176x16"
+   "button[exec_01a2a0c5-fbff-777c-aa05-c51da87ef650] 176x16"
   ],
   "covered": [
    "div[Tag input main] under div[]"
@@ -13,17 +13,21 @@
  "perf": {
   "long": [
    {
-    "at": 172,
-    "ms": 59
+    "at": 266,
+    "ms": 72
    },
    {
-    "at": 425,
-    "ms": 192
+    "at": 599,
+    "ms": 378
+   },
+   {
+    "at": 1148,
+    "ms": 77
    }
   ],
   "shift": [
    {
-    "at": 649,
+    "at": 1021,
     "value": 0,
     "input": false,
     "who": [
@@ -33,7 +37,7 @@
     ]
    },
    {
-    "at": 792,
+    "at": 1145,
     "value": 0.0002,
     "input": false,
     "who": [
