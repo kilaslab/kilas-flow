@@ -2168,10 +2168,31 @@
 			replaceDraft(before === from ? laidOut : tidyDocument(before, options));
 			const box = boxOf((draft.nodes ?? []).map((node) => ({ x: node.position.x, y: node.position.y - (above[node.id] ?? 0), ...(sizes[node.id] ?? { width: TILE_CENTRE * 2, height: TILE_CENTRE * 2 }) })));
 			if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
-			const after = getViewportForBounds(box, canvasWidth, canvasHeight, MIN_ZOOM, 1, fitPadding());
+			const after = viewOf(box);
 			if (draft !== before) tidyViews.keep(draft, { from: before, before: shownView(), after });
 			showWithDocument(after);
 		});
+	}
+	/** The view that shows all of a box, at no more than its own size. */
+	function viewOf(box: Box): Viewport {
+		return getViewportForBounds(box, canvasWidth, canvasHeight, MIN_ZOOM, 1, fitPadding());
+	}
+
+	/**
+	 * Shows the whole workflow. Not with the library's fitView: one that is
+	 * interrupted, by zooming in right after it, stays pending there and moves
+	 * the view at the next edit instead.
+	 */
+	function showWhole() {
+		const box = boxOf(
+			nodes.map((node) => {
+				const drawn = flow?.getInternalNode(node.id);
+				const at = drawn?.internals?.positionAbsolute ?? node.position;
+				return { x: at.x, y: at.y, width: drawn?.measured?.width ?? TILE_CENTRE * 2, height: drawn?.measured?.height ?? TILE_CENTRE * 2 };
+			})
+		);
+		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
 	}
 	/** What a Tidy up did to the view, for the way back. */
 	const tidyViews = createTidyViews();
@@ -2576,7 +2597,7 @@
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
+				showWhole();
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -3336,7 +3357,7 @@
 			>
 				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
 				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
-				<EditorControls locked={locked} onTidy={tidyUp} />
+				<EditorControls locked={locked} onFit={showWhole} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
 				     needs and renders nothing. -->

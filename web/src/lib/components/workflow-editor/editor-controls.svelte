@@ -6,13 +6,12 @@
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { fitPadding } from '#lib/workflow-editor/canvas-chrome.js';
 	import { canvasDuration } from '#lib/workflow-editor/motion.js';
 	import { ariaKeyShortcuts, isMacPlatform, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
-	 * The canvas's zoom, fit and tidy buttons. Tidying is the editor's: it
-	 * changes the document and then fits the view, for this button as for the key.
+	 * The canvas's zoom, fit and tidy buttons. Fitting the view and tidying
+	 * are the editor's, for these buttons as for their keys.
 	 *
 	 * The zoom and fit buttons are drawn here rather than by the library's
 	 * Controls so each one can name its own key in its tooltip and in
@@ -22,9 +21,11 @@
 	 */
 	let {
 		locked = false,
+		onFit,
 		onTidy
 	}: {
 		locked?: boolean;
+		onFit: () => void;
 		onTidy: () => void;
 	} = $props();
 
@@ -68,7 +69,7 @@
 			aria-label={m.canvas_fit_view()}
 			aria-keyshortcuts={ariaKeyShortcuts('fit-view', mac)}
 			data-testid="fit-view"
-			onclick={() => void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() })}
+			onclick={onFit}
 		>
 			<Maximize aria-hidden="true" class="size-3.5" />
 		</ControlButton>
