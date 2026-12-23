@@ -35,11 +35,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
-- **A step of a cancelled run no longer goes missing from its history on
-  SQLite.** When a run was cancelled at the very moment one of its steps was
-  being stored, SQLite's driver skipped the write and reported success. A write
-  that has started is now finished, for up to a second after its run or request
-  has ended, and one that was not says so.
 - **Dates in expressions are written and read as Luxon does it**, which is what
   the patterns in imported workflows expect. Some gave a wrong value without an
   error. These answer differently now, here for a workflow in Asia/Jakarta:
