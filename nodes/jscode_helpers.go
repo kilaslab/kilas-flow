@@ -96,6 +96,9 @@ func (helpers *codeHelpers) HTTPRequest(ctx context.Context, described jsrun.HTT
 	if err := policy.CheckURL(target); err != nil {
 		return jsrun.HTTPResponse{}, nil, err
 	}
+	if err := helpers.request.Effects(ctx); err != nil {
+		return jsrun.HTTPResponse{}, nil, err
+	}
 	timeout := policy.Timeout
 	if described.TimeoutMS > 0 {
 		// The code may only tighten the deployment's ceiling, never raise it.
@@ -259,6 +262,9 @@ func staticDataKey(kind, node string) string {
 func keepStaticData(ctx context.Context, request engine.Request, node string, static map[string]string) error {
 	if len(static) == 0 || request.StaticData == nil {
 		return nil
+	}
+	if err := request.Effects(ctx); err != nil {
+		return err
 	}
 	changes := make(map[string]json.RawMessage, len(static))
 	for kind, text := range static {

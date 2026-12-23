@@ -14,6 +14,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/sqlbuild"
+	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -397,6 +398,33 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 	}
 	defer connection.Close()
 
+	// A run that was not stored yet may go on without that only while nothing
+	// is written. The server is held to it as well: it refuses a write that a
+	// view or an operator hides, and the run is stored before that is done.
+	run := runStatement
+	if request.BeforeEffects != nil {
+		reads := executor.driver == sqlnode.DriverPostgres && mode != BatchingTransaction
+		for _, entry := range statements {
+			reads = reads && (entry.err != nil || sqlguard.ReadsOnly(entry.statement.SQL))
+		}
+		if !reads {
+			if err := request.Effects(ctx); err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+		} else {
+			run = func(ctx context.Context, connection *sqlnode.Connection, statement sqlnode.Statement, limits sqlnode.Limits) (sqlnode.Result, error) {
+				result, err := connection.QueryReadOnly(ctx, statement.SQL, statement.Parameters, limits)
+				if !errors.Is(err, sqlnode.ErrWouldWrite) {
+					return result, err
+				}
+				if err := request.Effects(ctx); err != nil {
+					return sqlnode.Result{}, err
+				}
+				return runStatement(ctx, connection, statement, limits)
+			}
+		}
+	}
+
 	out := make([]workflow.Item, 0, len(statements))
 	failed := func(index int, cause error) workflow.Item {
 		// The failure takes the failing item's place, so the output still
@@ -439,7 +467,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 				out = append(out, failed(index, entry.err))
 				continue
 			}
-			result, err := runStatement(ctx, connection, entry.statement, limits)
+			result, err := run(ctx, connection, entry.statement, limits)
 			if err != nil {
 				out = append(out, failed(index, err))
 				continue
@@ -449,7 +477,7 @@ func (executor *SQLOperationExecutor) Execute(ctx context.Context, ir workflow.I
 
 	default:
 		for index, entry := range statements {
-			result, err := runStatement(ctx, connection, entry.statement, limits)
+			result, err := run(ctx, connection, entry.statement, limits)
 			if err != nil {
 				// No rollback, and none promised: this mode has no transaction,
 				// so the statements that already ran have already committed.

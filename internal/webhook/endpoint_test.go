@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/endpoints"
+	"github.com/kilaslab/kilas-flow/internal/freshcache"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -54,6 +55,13 @@ func (h harness) endpointServer(t *testing.T) (http.Handler, string) {
 		t.Fatalf("EndpointHandle() error = %v", err)
 	}
 	return endpoints.NewRouter(h.workflows, handler, webhook.ApplyCORS), "/endpoints/" + handle
+}
+
+// followingEndpointServer is endpointServer told of changes, as composition's is.
+func (h harness) followingEndpointServer(t *testing.T, changes *freshcache.Changes) (http.Handler, string) {
+	t.Helper()
+	router, base := h.endpointServer(t)
+	return router.(*endpoints.Router).Following(changes), base
 }
 
 // serveWhileDraining answers one request while a worker drains the queue

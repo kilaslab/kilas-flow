@@ -1,6 +1,9 @@
 package sqlguard
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // ReadsOnly reports whether text is one PostgreSQL query that can only read: a
 // SELECT, or a WITH that ends in one, with no clause that writes or locks and
@@ -13,6 +16,11 @@ import "regexp"
 // the server refuses the write.
 func ReadsOnly(text string) bool {
 	if qualifiedCall.MatchString(text) {
+		return false
+	}
+	// A comment can stand anywhere in such a call, where the pattern would
+	// not see it.
+	if strings.Contains(text, ".") && (strings.Contains(text, "/*") || strings.Contains(text, "--")) {
 		return false
 	}
 	for _, backslashEscapes := range Postgres.backslashReadings() {
