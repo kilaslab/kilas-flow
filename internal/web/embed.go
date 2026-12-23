@@ -350,9 +350,9 @@ type asset struct {
 }
 
 // assetCache keeps the assets that were served, so each is hashed and
-// compressed once in the process and not once per request: every visit used to
-// compress the whole application again, 150 ms of work before the last file of
-// a page could leave.
+// compressed once in the process and not once per request: compressing the
+// application's scripts takes a tenth of a second, which every new visitor
+// used to cost the server.
 //
 // It cannot outgrow the embedded tree: only a name that is in it is kept.
 type assetCache struct {
