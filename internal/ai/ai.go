@@ -105,6 +105,15 @@ func (usage *Usage) Add(other Usage) {
 	usage.TotalTokens += other.TotalTokens
 }
 
+// Since is what was spent after before, an earlier state of the same count.
+func (usage Usage) Since(before Usage) Usage {
+	return Usage{
+		PromptTokens:     usage.PromptTokens - before.PromptTokens,
+		CompletionTokens: usage.CompletionTokens - before.CompletionTokens,
+		TotalTokens:      usage.TotalTokens - before.TotalTokens,
+	}
+}
+
 // ModelRequest is one completion request.
 //
 // Every sampling knob is a pointer because absent and zero are different
@@ -223,10 +232,17 @@ const (
 	// EventModelFailed is a model request that failed without ending the run:
 	// a fallback model answers the turn instead, or a summary was skipped. A
 	// failure that does end the run is EventAgentFailed.
-	EventModelFailed    EventKind = "ai.model.failed"
-	EventToolStarted    EventKind = "ai.tool.started"
-	EventToolCompleted  EventKind = "ai.tool.completed"
-	EventToolFailed     EventKind = "ai.tool.failed"
+	EventModelFailed   EventKind = "ai.model.failed"
+	EventToolStarted   EventKind = "ai.tool.started"
+	EventToolCompleted EventKind = "ai.tool.completed"
+	EventToolFailed    EventKind = "ai.tool.failed"
+	// EventToolWaiting is a tool call whose answer has not come yet: the run
+	// is paused until it does. The call ends with EventToolCompleted or
+	// EventToolFailed once the run has gone on.
+	EventToolWaiting EventKind = "ai.tool.waiting"
+	// EventToolProgress carries the calls an agent makes while it runs as a
+	// tool, as they happen (Event.Nested).
+	EventToolProgress   EventKind = "ai.tool.progress"
 	EventAgentCompleted EventKind = "ai.agent.completed"
 	EventAgentFailed    EventKind = "ai.agent.failed"
 )
@@ -255,8 +271,9 @@ type Event struct {
 	// in on a started event, what came out on the event that ends the call.
 	// Nil when the caller keeps no log (AgentRequest.Calls).
 	Call *CallEntry `json:"call,omitempty"`
-	// Nested are the calls a tool made while it ran — a model call of its
-	// own — whole, on the event that ends the tool call.
+	// Nested are calls a tool made while it ran. A tool's own model call is
+	// here whole, on the event that ends the tool call; the calls of an agent
+	// that is a tool are here in halves, on EventToolProgress.
 	Nested []CallEntry `json:"nested,omitempty"`
 }
 
@@ -348,6 +365,10 @@ type AgentRequest struct {
 	// most MaxIterations-1 rounds of tools run, which is how n8n's OpenAI
 	// node counts its tool iterations.
 	AnswerAtBound bool
+	// Resume continues a run a tool paused (PauseError) instead of starting
+	// one. The rest of the request is what the paused run was given; the
+	// conversation comes from the pause, so Memory is not read again.
+	Resume *AgentResume
 }
 
 // AgentResult is one completed agent run.

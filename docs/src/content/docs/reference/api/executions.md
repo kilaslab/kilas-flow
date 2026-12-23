@@ -144,6 +144,7 @@ Fields of the `ExecutionResource` body:
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `waitingChatMessage` | no | `string` | The question a Respond to Chat node asked, for a run waiting on the chat's reply only |
+| `waitingQuestion` | no | `string` | What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
 
@@ -199,6 +200,7 @@ Response (skeleton — every field, placeholder values):
   "trigger": "string",
   "triggerNodeId": "string",
   "waitingChatMessage": "string",
+  "waitingQuestion": "string",
   "workflowId": "string",
   "workflowVersionId": "string"
 }
@@ -468,6 +470,7 @@ Fields of the `ExecutionResource` body:
 | `trigger` | yes | `string` | — |
 | `triggerNodeId` | no | `string` | The trigger node this run started from, when one workflow declares several |
 | `waitingChatMessage` | no | `string` | The question a Respond to Chat node asked, for a run waiting on the chat's reply only |
+| `waitingQuestion` | no | `string` | What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens |
 | `workflowId` | yes | `string` | — |
 | `workflowVersionId` | yes | `string` | — |
 
@@ -529,6 +532,7 @@ Response (skeleton — every field, placeholder values):
   "trigger": "string",
   "triggerNodeId": "string",
   "waitingChatMessage": "string",
+  "waitingQuestion": "string",
   "workflowId": "string",
   "workflowVersionId": "string"
 }

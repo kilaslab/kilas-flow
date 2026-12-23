@@ -30,6 +30,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { canTest } from '#lib/dashboard/credential-test.js';
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
 	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
@@ -97,6 +98,8 @@
 		/** The display name of the node an import placeholder's importer suggests, when this editor offers it. */
 		suggestedReplacement?: string | null;
 	} = $props();
+
+	const embedded = isEmbedded();
 
 	// Display names for credential type ids. Loaded here rather than passed
 	// down: the panel is rendered by the canvas editor owned elsewhere, and
@@ -563,7 +566,8 @@
 		     one line, cut off. -->
 		<div class="grid gap-1 border-t border-border pt-3 text-2xs leading-4 text-muted-foreground" data-testid="panel-about">
 			{#if definition.description}<p>{definition.description}</p>{/if}
-			<p class="font-mono wrap-anywhere">{definition.type}@{definition.version}</p>
+			<!-- The host's customer has no use for it. -->
+			{#if !embedded}<p class="font-mono wrap-anywhere">{definition.type}@{definition.version}</p>{/if}
 		</div>
 	</div>
 </section>

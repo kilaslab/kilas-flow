@@ -178,3 +178,18 @@ func TestCancellingAWaitingRunMarksItsWaitNodeCancelled(t *testing.T) {
 		t.Errorf("last node run = %s/%s, want hold/cancelled; runs=%s", last.NodeID, last.Status, describeRuns(reloaded))
 	}
 }
+
+// A run stopped on a hosted question says what it asks, whichever part of the
+// message holds it; a form page asks nothing of that kind.
+func TestPageQuestionReadsWhatThePersonIsAsked(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"sendAndWait":{"title":"Approval","message":"Refund 40?"}}`: "Refund 40?",
+		`{"sendAndWait":{"title":"Refund 40?"}}`:                      "Refund 40?",
+		`{"form":{"title":"Your order"}}`:                             "",
+		`not json`:                                                    "",
+	} {
+		if got := engine.PageQuestion(json.RawMessage(raw)); got != want {
+			t.Errorf("%s asks %q, want %q", raw, got, want)
+		}
+	}
+}

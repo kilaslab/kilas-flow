@@ -298,7 +298,23 @@
 		</div>
 
 		{#if status === 'waiting'}
-			{#if waiting.kind === 'approval'}
+			{#if waiting.kind === 'question'}
+				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4" data-testid="waiting-question">
+					<h2 class="text-sm font-medium">{m.executions_waiting_question()}</h2>
+					<p class="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{waiting.question}</p>
+					<p class="mt-2 text-xs leading-5 text-muted-foreground">{m.executions_waiting_question_body()}</p>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#if waiting.url}
+							<Button href={waiting.url} target="_blank" rel="noopener">{m.executions_open_review_page()}</Button>
+						{/if}
+						{#if stoppable}
+							<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+								{stopping ? m.executions_stopping() : m.executions_stop_waiting()}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else if waiting.kind === 'approval'}
 				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4">
 					<h2 class="text-sm font-medium">{m.executions_waiting_approval()}</h2>
 					<p class="mt-1 text-xs leading-5 text-muted-foreground">

@@ -658,9 +658,9 @@ exceptions: `node.started`, which only says that a node is running, and nested
 progress from inside a long-running node, which is published as it happens
 and therefore carries no state a consumer may treat as authoritative. The AI
 agent node uses this to report its model turns and tool calls, which arrive on
-the same stream under eight further names: `ai.model.started`, `ai.model.delta`,
+the same stream under eleven further names: `ai.model.started`, `ai.model.delta`,
 `ai.model.completed`, `ai.model.failed`, `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`,
-`ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
+`ai.tool.waiting`, `ai.tool.progress`, `ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
 its code printed as `code.console`, which is also kept on the node's run record.
 Together with `execution.waiting` from the suspension section above and
 `webhook.response`, each of them reaches the stream as a named frame, so an
@@ -719,8 +719,10 @@ Every node that calls a model keeps one: the AI Agent, the Basic LLM Chain,
 the five specialised chains (Information Extractor, Text Classifier,
 Summarization, Question and Answer, Sentiment Analysis) and the provider app
 nodes (OpenAI, Google Gemini). Usage metering counts model calls and tokens
-from these logs. An audio transcription is not a chat call, so it is not
-logged and its provider reports no tokens to meter.
+from these logs. What an AI Agent Tool does is in the log of the node that
+called it, under the tool call that started it, and an MCP Server Trigger keeps
+the same log for the tools it runs. An audio transcription is not a chat call,
+so it is not logged and its provider reports no tokens to meter.
 
 ## Test runs
 

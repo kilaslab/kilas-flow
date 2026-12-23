@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: What the AI Agent node can do beyond answering with tools. Tools at the same time, a fallback model, limits on tokens and cost, a plan, long conversations and many tools.
+description: What the AI Agent node can do beyond answering with tools. Tools at the same time, agents that call other agents, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
 ---
 
 The **AI Agent** node gives a model a task and a set of tools, and lets it work
@@ -71,7 +71,92 @@ model finds is loaded for the rest of that item.
 A model that calls a tool it has not loaded is shown the tool's inputs first,
 and the call does not run until it asks again.
 
+## Let one agent give work to another
+
+One agent with forty tools and a page of instructions gets confused. Split it: an
+agent that talks to the user, and specialists it can give a task to. Each
+specialist is an **AI Agent Tool** node, connected to the **Tools** input of the
+agent that may call it. It has a model, a memory, tools and an output parser of
+its own, on inputs of its own.
+
+- **The task** is written by the agent that calls it. The specialist sees only
+  that task and its own system message, not the conversation, so describe in
+  **Tool description** what it can do and what it needs to know.
+- **The answer** is all that comes back. A specialist may read twenty pages; the
+  agent that asked reads one paragraph.
+- **The model** can differ. A small, cheap model often does for a specialist,
+  with the larger one deciding what to ask.
+- With **Tools at once** on the calling agent, several specialists work at the
+  same time.
+- A specialist can have specialists too, and a **Human Review** in front of its
+  tools works as it does for any agent: the whole run waits, and goes on where
+  it was.
+
+- Only the agent that talks to the user streams its text. A specialist's words
+  stay inside the run.
+- Other nodes with a **Tools** input can call a specialist too: the
+  [Coding Agent](/guides/coding-agent/#tools), the OpenAI node, and an
+  [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger), which offers the
+  specialist to an MCP client. None of them can wait for a person, so a
+  specialist with a **Human Review** works only under an AI Agent.
+
+The run's logs show a specialist's calls inside the tool call that started them.
+Its tokens count towards the calling agent's `usage` and limits, and a limit set
+on the specialist itself stops only the specialist.
+
+## Ask a person before a tool runs
+
+Put a **Human Review** node between the agent and the tools that need a yes:
+connect the tools to Human Review, and Human Review to the agent's **Tools**
+input. Tools you connect to the agent directly keep running without asking.
+
+When the model wants one of the reviewed tools, the run stops and somebody is
+asked. The tool runs only after they approve, with exactly the values the model
+asked for. If they reject it, the tool does not run. The model reads that, with
+the reason if they gave one, and can try something else.
+
+A waiting run holds no worker, and a restart of the server loses nothing. The
+run's page shows the question and a **Review** button.
+
+| Ask | Who is asked |
+| --- | --- |
+| On the run's review page | Whoever opens the page. Nobody is notified, so somebody has to look at the run. |
+| In the chat | The person chatting, who answers yes or no in their next message. |
+| On Telegram | A chat or group, with an Approve and a Reject button that open the page. |
+| By Gmail | One address, with the same two buttons. |
+| Through another workflow | That workflow gets `message`, `tool`, `parameters`, `approveUrl`, `rejectUrl` and `reviewUrl`, and sends them any way it likes. |
+
+- **The message** is yours to write. `$tool.name` is the tool and
+  `$tool.parameters` is what the model wants to give it.
+- **Only these tools** limits the asking to some of the connected tools. A name
+  that matches none of them is an error, so a typo cannot let a tool through.
+- **Wait for** is 24 hours unless you change it, and 7 days at most. When nobody
+  answers, the tool does not run and the model is told so.
+- **The link is the permission.** Whoever has it can answer, once. Send it only
+  to people who may decide.
+- **In the chat is a confirmation, not a permission.** It asks the person who is
+  chatting whether they meant it. Use another channel when somebody else has to
+  agree. It needs a chat trigger whose response mode is *Using Respond to Chat
+  nodes*.
+- **A yes is for one call, but a crash can repeat it.** When the server dies
+  while an approved tool is at work, the run goes on from the answer and the
+  tool runs again, as any step does. A tool that moves money should send a key
+  the other side uses to refuse a repeat, such as `{{ $execution.id }}`.
+- An agent with a review cannot run where a run may not stop: in a workflow that
+  another workflow calls and waits for, or behind a fast endpoint. It says so
+  before it asks the model anything.
+
+Asking on Telegram, by mail or through another workflow needs the server's
+public address (`server.public_url`), or the links would lead nowhere.
+
 ## Coming from n8n
+
+n8n's AI Agent Tool imports as AI Agent Tool and goes back the same way.
+
+n8n's nodes that ask a person before a tool runs import as Human Review. The
+ones for Telegram, Gmail and the chat keep asking there and go back the same
+way. The others, Slack and Outlook among them, ask on the run's review page, and
+the import says so.
 
 An n8n agent or chain with a fallback model imports with both models connected,
 and goes back the same way. So does the option that forces a tool call on the

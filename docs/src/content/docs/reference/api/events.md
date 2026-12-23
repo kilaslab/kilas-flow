@@ -32,6 +32,8 @@ sidebar:
 | `ai.tool.started` | no | An agent called a tool. `data.tool` names it and `data.detail` carries the redacted arguments. |
 | `ai.tool.completed` | no | A tool call returned. `data.detail` carries the redacted result. |
 | `ai.tool.failed` | no | A tool call failed. `data.error` says why; the agent sees the error and may retry. |
+| `ai.tool.waiting` | no | A tool call waits for a person, and the run is parked until they answer. `ai.tool.completed` or `ai.tool.failed` ends the same call later. |
+| `ai.tool.progress` | no | An agent that runs as a tool started or finished a call of its own, in `nested`. |
 | `ai.agent.completed` | no | An agent produced its final answer. |
 | `ai.agent.failed` | no | An agent run ended with an error. |
 | `execution.event` | no | Any event type added after this client was built. The payload's `type` carries its real name; ignore what you do not recognise. |
