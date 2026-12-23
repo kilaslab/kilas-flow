@@ -23,8 +23,8 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 for (const [first, theme] of [
-	[80, 'light'],
-	[83, 'dark']
+	[92, 'light'],
+	[95, 'dark']
 ] as [number, KfTheme][]) {
 	test(`${first} the Execute Command node, ${theme}`, async ({ page, server: withoutSignIn }) => {
 		const open = async (baseURL: string, id: string) => {
