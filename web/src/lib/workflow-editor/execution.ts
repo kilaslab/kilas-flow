@@ -321,8 +321,31 @@ export function prettyJSON(value: unknown): string {
 	}
 }
 
-/** A wrapped error title: the message first, never a sideways-scrolling blob. */
-export function errorTitle(error: unknown): string {
+/** What the server writes before a node's own words: `node "Send": `. */
+const NODE_PREFIX = /^node "((?:[^"\\]|\\.)*)": (?=\S)/;
+
+/**
+ * What it writes before a service's own explanation of a refused call
+ * (internal/routing refusedCall): `POST /api/messages returned 409 (resource
+ * conversation, operation send): `. Only when an explanation follows; a refusal
+ * without one has nothing better to show than its status.
+ */
+const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
+
+/**
+ * A recorded failure as a reader needs it: `sentence` is what went wrong, in
+ * the words of whoever refused, and `node` is the node that failed, for a place
+ * that does not name it already. The request, its status and the error code are
+ * in the record, which RecordedError unfolds whole.
+ */
+export function describeError(error: unknown): { sentence: string; node?: string } {
+	const recorded = errorMessage(error);
+	const node = NODE_PREFIX.exec(recorded);
+	const sentence = (node ? recorded.slice(node[0].length) : recorded).replace(REFUSED_CALL_PREFIX, '');
+	return { sentence, ...(node ? { node: node[1].replace(/\\(["\\])/g, '$1') } : {}) };
+}
+
+function errorMessage(error: unknown): string {
 	if (typeof error === 'string') return error;
 	if (error !== null && typeof error === 'object') {
 		const record = error as Record<string, unknown>;
@@ -330,15 +353,6 @@ export function errorTitle(error: unknown): string {
 		if (typeof record.code === 'string' && record.code) return record.code;
 	}
 	return m.executions_run_failed();
-}
-
-/** The rest of the error record, when it carries more than the title. */
-export function errorDetail(error: unknown): string | null {
-	if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
-	const record = error as Record<string, unknown>;
-	const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
-	if (extras.length === 0) return null;
-	return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
 }
 
 /**
@@ -354,6 +368,11 @@ export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: stri
 	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
 	return { kind: 'call' };
+}
+
+/** A calendar day (2001-05-12), which has no time zone to be moved by. */
+export function formatDay(value: string, locale?: string): string {
+	return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 export function formatTimestamp(value: string | undefined, locale?: string): string {

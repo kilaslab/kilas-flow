@@ -8,6 +8,8 @@
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -44,14 +46,18 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: {
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
-				return response.data ?? [];
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: {
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.workflows_unexpected_node_catalogue());
+					return localizeDefinitions(response.data ?? [], locale);
+				}
 			}
-		}
-	}));
+		};
+	});
 
 	// The expression grammar is served rather than duplicated in the editor, so
 	// a root added in Go needs no client change. A failure here is not fatal:

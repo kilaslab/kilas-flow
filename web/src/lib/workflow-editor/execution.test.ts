@@ -25,7 +25,9 @@ import {
 	statusToken,
 	statusTone,
 	triggerLabel,
-	waitingNotice
+	waitingNotice,
+	describeError,
+	formatDay
 } from './execution';
 
 function nodeRun(overrides: Partial<ExecutionNodeRunResource> & { nodeId: string }): ExecutionNodeRunResource {
@@ -315,6 +317,35 @@ describe('formatTimestamp', () => {
 		const iso = '2026-08-05T01:02:03Z';
 		expect(formatTimestamp(iso, 'id')).toBe(new Date(iso).toLocaleString('id', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 		expect(formatTimestamp(iso, 'id')).not.toBe(formatTimestamp(iso, 'en'));
+	});
+});
+
+describe('formatDay', () => {
+	it('writes the day itself, whatever the reader\'s time zone', () => {
+		expect(formatDay('2001-05-12', 'en-US')).toBe('May 12, 2001');
+		expect(formatDay('2001-05-12', 'id')).toBe('12 Mei 2001');
+	});
+});
+
+describe('describeError', () => {
+	// The texts internal/routing/refusal_test.go holds the server to.
+	it.each([
+		['node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Send', 'This is a trial: nothing is sent.'],
+		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed']
+	])('leads with what the service said: %s', (message, node, sentence) => {
+		expect(describeError({ code: 'node.failed', message })).toEqual({ node, sentence });
+	});
+
+	it('keeps the status of a refusal the service did not explain', () => {
+		const error = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage)';
+		expect(describeError(error).sentence).toBe('POST /v1/messages returned 409 (resource conversation, operation sendMessage)');
+	});
+
+	it('leaves any other failure as it was written', () => {
+		expect(describeError({ message: 'dial tcp: connection refused' })).toEqual({ sentence: 'dial tcp: connection refused' });
+		expect(describeError({ message: 'node "Get": response is not JSON: EOF' })).toEqual({ node: 'Get', sentence: 'response is not JSON: EOF' });
+		expect(describeError({ code: 'execution.timeout' })).toEqual({ sentence: 'execution.timeout' });
+		expect(describeError(null).sentence).not.toBe('');
 	});
 });
 

@@ -3,6 +3,8 @@
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
@@ -51,9 +53,13 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: { select: (response) => (response.status === 200 ? (response.data ?? []) : []) }
-	}));
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: { select: (response) => (response.status === 200 ? localizeDefinitions(response.data ?? [], locale) : []) }
+		};
+	});
 	// The listing is paged by the server, so it is read to the end: a credential
 	// past the first page is still one this workflow may select. A failure —
 	// credential storage is optional, and an embedded session may not be allowed
@@ -523,6 +529,7 @@
 			readOnly={!canWrite}
 			hideRun={!canRun || branding.hideRun === true}
 			hideSave={branding.hideSave === true}
+			toolbarRun={false}
 			testRunsOnly={session.testRuns === true}
 			{saving}
 			{running}

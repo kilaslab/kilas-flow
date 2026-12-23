@@ -1,4 +1,5 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
+import { portWords } from '#lib/i18n/node-copy.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 import { isExpression } from './parameter';
@@ -103,7 +104,7 @@ export function hasLabelledOutputs(node: Node, definitions: Definition[]): boole
 
 /** What the editor labels a port with: its display name, else its own name. */
 export function portLabel(port: Port): string {
-	return port.displayName || port.name;
+	return portWords(port);
 }
 
 export function connectionFromCanvas(

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
 	COLUMN_TYPES,
@@ -10,6 +10,7 @@ import {
 	columnFormFields,
 	columnNameProblem,
 	columnSpec,
+	columnTitle,
 	displayType,
 	fileCell,
 	formatFileSize,
@@ -18,12 +19,14 @@ import {
 	parseAccept,
 	parseOptions,
 	rowInputKind,
+	shortCellText,
 	sortable,
 	typedCell,
 	uniqueAllowed,
 	wireType,
 	type ColumnForm
 } from './columns';
+import { setLocale } from '#lib/i18n/locale.svelte.js';
 import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 describe('isSystemColumn', () => {
@@ -477,5 +480,33 @@ describe('sortable', () => {
 		for (const type of ['', 'string', 'number', 'boolean', 'date', 'integer', 'decimal', 'dateOnly', 'options', 'reference']) {
 			expect(sortable(type), type).toBe(true);
 		}
+	});
+});
+
+describe('a table its reader did not build', () => {
+	afterEach(() => setLocale('en'));
+	const column = (name: string, type = 'string') => gridColumns([{ name, type } as never]).find((entry) => entry.name === name)!;
+
+	it('reads a column name as a title', () => {
+		expect(columnTitle({ name: 'tanggal_lahir' })).toBe('Tanggal lahir');
+		expect(columnTitle({ name: 'Email' })).toBe('Email');
+		expect(columnTitle({ name: '_' })).toBe('_');
+	});
+
+	it('names the system columns in the reader\'s language', () => {
+		expect(['id', 'createdAt', 'updatedAt'].map((name) => columnTitle({ name }))).toEqual(['ID', 'Created', 'Updated']);
+		setLocale('id');
+		expect(['id', 'createdAt', 'updatedAt'].map((name) => columnTitle({ name }))).toEqual(['ID', 'Dibuat', 'Diubah']);
+	});
+
+	it('cuts an identifier and writes a day out, and the hover keeps both whole', () => {
+		const id = '0a69f999-8fac-4e9c-a221-aab012345678';
+		setLocale('id');
+		expect(shortCellText(id, column('percakapan'))).toBe('0a69f999…');
+		expect(cellHover(id, column('percakapan'))).toBe(id);
+		expect(shortCellText('2001-05-12', column('lahir', 'dateOnly'))).toBe('12 Mei 2001');
+		expect(cellHover('2001-05-12', column('lahir', 'dateOnly'))).toBe('2001-05-12');
+		expect(shortCellText('2001-05-12', column('catatan'))).toBe('2001-05-12');
+		expect(shortCellText('REG-0001', column('nomor'))).toBe('REG-0001');
 	});
 });

@@ -1948,6 +1948,22 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The Indonesian editor speaks one language.** The names, descriptions and
+  settings of 28 common built-in nodes, the settings every node has and the
+  true/false branches are translated, where only the editor around them was. A
+  node is still found by its English name. A workflow is now called "otomasi",
+  and words that read stiffly in Indonesian (input, output, error, browser) are
+  the ones people use. English is unchanged.
+- **A failed step says what went wrong first.** The run view and the editor show
+  the sentence the service answered with; the method, path, status and error code
+  are folded under "Technical detail".
+- **An embedded editor has one Execute button**, the one on the canvas. The
+  toolbar's second one is gone there, and a session minted with `testRuns` shows
+  a "Test run" label in place of a switch that could not be switched. The
+  dashboard's editor keeps both.
+- **The embedded data table reads like a table, not a schema.** Columns have
+  titles ("Full name", "Created") without their types, dates follow the reader's
+  language and a UUID is cut to eight characters with the whole value on hover.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time

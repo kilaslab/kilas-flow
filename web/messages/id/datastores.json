@@ -1,6 +1,6 @@
 {
 	"datastores_page_title": "Tabel data · KilasFlow",
-	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh alur kerja Anda, di samping alur kerja dan kredensial yang memakainya.",
+	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh otomasi Anda, di samping otomasi dan kredensial yang memakainya.",
 	"datastores_new": "Tabel data baru",
 	"datastores_noun": "tabel data",
 	"datastores_column_count": [
@@ -19,7 +19,7 @@
 		}
 	],
 	"datastores_empty_title": "Belum ada tabel data",
-	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar alur kerja, dan melacak metrik untuk evaluasi.",
+	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar otomasi, dan melacak metrik untuk evaluasi.",
 	"datastores_rename_title": "Ganti nama tabel data",
 	"datastores_rename_description": "Nama kolom tetap; hanya tabel yang diganti namanya.",
 	"datastores_create_description": "Cukup beri nama — kolom ditambahkan setelahnya.",
@@ -78,7 +78,7 @@
 	"datastores_delete_selected": "Hapus yang dipilih",
 	"datastores_clear_selection": "Kosongkan pilihan",
 	"datastores_search_rows": "Cari baris",
-	"datastores_search_placeholder": "Cari kolom teks…",
+	"datastores_search_placeholder": "Cari di kolom teks…",
 	"datastores_rows_on_page": [
 		{
 			"declarations": [
@@ -108,6 +108,8 @@
 	"datastores_cell_readonly_title": "Kolom sistem — hanya baca",
 	"datastores_cell_empty_title": "Kosong — klik untuk mengubah",
 	"datastores_cell_value_title": "{value} — klik untuk mengubah",
+	"datastores_column_created": "Dibuat",
+	"datastores_column_updated": "Diubah",
 	"datastores_null": "Null",
 	"datastores_load_more": "Muat lebih banyak",
 	"datastores_loading_more": "Memuat…",
@@ -120,7 +122,7 @@
 	"datastores_column_name_placeholder": "mis. skor",
 	"datastores_type_label": "Tipe",
 	"datastores_unique_label": "Nilai unik",
-	"datastores_unique_note": "Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa workflow jalan bersamaan.",
+	"datastores_unique_note": "Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa otomasi jalan bersamaan.",
 	"datastores_unique_badge": "unik",
 	"datastores_unique_title": "Tidak ada dua baris dengan nilai yang sama",
 	"datastores_unique_on_aria": "Jadikan {column} unik",
@@ -244,15 +246,15 @@
 	"datastores_error_references_required": "Pilih tabel data yang dirujuk kolom ini.",
 	"datastores_choose_option": "Pilih nilai",
 	"datastores_error_accept_too_many": "Isi paling banyak {max} jenis yang diterima.",
-	"datastores_accept_label": "Jenis berkas yang diterima",
-	"datastores_accept_hint": "Media type seperti application/pdf atau image/*, satu per baris atau dipisah koma. Kosongkan untuk menerima berkas apa pun. Isi berkas menentukan jenisnya, dan wildcard tidak pernah menerima HTML, SVG, atau skrip.",
-	"datastores_row_file_note": "Kolom berkas diisi setelah baris ditambahkan: unggah berkas ke sel baris itu di grid.",
+	"datastores_accept_label": "Jenis file yang diterima",
+	"datastores_accept_hint": "Media type seperti application/pdf atau image/*, satu per baris atau dipisah koma. Kosongkan untuk menerima file apa pun. Isi file menentukan jenisnya, dan wildcard tidak pernah menerima HTML, SVG, atau skrip.",
+	"datastores_row_file_note": "Kolom file diisi setelah baris ditambahkan: unggah file ke sel baris itu di grid.",
 	"datastores_file_download_aria": "Unduh {name} dari {column} di baris {row}",
-	"datastores_file_upload": "Unggah berkas",
+	"datastores_file_upload": "Unggah file",
 	"datastores_file_uploading": "Sedang diproses…",
-	"datastores_file_upload_aria": "Unggah berkas ke {column} di baris {row}",
-	"datastores_file_clear": "Hapus berkas",
-	"datastores_file_clear_aria": "Hapus berkas dari {column} di baris {row}",
+	"datastores_file_upload_aria": "Unggah file ke {column} di baris {row}",
+	"datastores_file_clear": "Hapus file",
+	"datastores_file_clear_aria": "Hapus file dari {column} di baris {row}",
 	"datastores_rows_of_total": [
 		{
 			"declarations": ["input count", "input total", "local totalPlural = total: plural"],
