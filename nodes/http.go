@@ -621,7 +621,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	// bound: a list no longer parses, a page ends in the middle, a PDF does
 	// not open.
 	if truncated {
-		return nil, fmt.Errorf("node %q: the response is larger than %d bytes, the most this server reads of one response (outbound.max_response_bytes)", ir.Name, len(contents))
+		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response"))
 	}
 
 	format := textValue(parameters["responseFormat"], "autodetect")

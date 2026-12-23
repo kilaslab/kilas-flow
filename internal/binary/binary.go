@@ -32,7 +32,7 @@ import (
 var ErrNotFound = errors.New("binary payload not found")
 
 // ErrTooLarge reports a payload above the configured bound.
-var ErrTooLarge = errors.New("binary payload exceeds the configured limit")
+var ErrTooLarge = errors.New("the file is larger than this server stores; an operator raises binary.max_bytes (KILASFLOW_BINARY_MAX_BYTES)")
 
 // Store keeps payloads out of workflow documents, execution records and API
 // responses. Only a reference travels through those.
