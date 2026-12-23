@@ -29,7 +29,10 @@ func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink
 	if err != nil {
 		return AgentResult{}, err
 	}
-	return run.drive(ctx)
+	if request.Resume != nil {
+		return run.resume(ctx, *request.Resume)
+	}
+	return run.drive(ctx, 1)
 }
 
 // agentLoop is one run of LoopRuntime.
@@ -59,6 +62,8 @@ type agentLoop struct {
 	// transcript is the whole conversation. It is the same as messages until
 	// a summary replaces part of those.
 	transcript []Message
+	// shortened says a summary has replaced part of messages.
+	shortened bool
 	// requestIndex is where in messages the turn this run answers stands.
 	requestIndex int
 	// remembered is what this run contributes to the conversation: the human
@@ -125,6 +130,10 @@ func newAgentLoop(ctx context.Context, request AgentRequest, sink EventSink) (*a
 			return nil, fmt.Errorf("tool %q is reserved for the output parser", FormatFinalJSONResponse)
 		}
 	}
+	if request.Resume != nil {
+		// The conversation comes back with the paused run, its history included.
+		return loop, nil
+	}
 	if err := loop.open(ctx); err != nil {
 		return nil, err
 	}
@@ -183,8 +192,9 @@ func (loop *agentLoop) add(message Message) {
 	loop.transcript = append(loop.transcript, message)
 }
 
-func (loop *agentLoop) drive(ctx context.Context) (AgentResult, error) {
-	for iteration := 1; iteration <= loop.maxIterations; iteration++ {
+// drive takes the run from its turn first to its end.
+func (loop *agentLoop) drive(ctx context.Context, first int) (AgentResult, error) {
+	for iteration := first; iteration <= loop.maxIterations; iteration++ {
 		if err := ctx.Err(); err != nil {
 			loop.sink.Emit(Event{Kind: EventAgentFailed, Iteration: iteration, Error: err.Error()})
 			return loop.result, err
@@ -508,6 +518,7 @@ func (loop *agentLoop) summarize(ctx context.Context, iteration int) {
 	shortened = append(shortened, Message{Role: RoleUser, Content: summaryPrefix + strings.TrimSpace(response.Message.Content)}, turn)
 	loop.requestIndex = len(shortened) - 1
 	loop.messages = append(shortened, rest...)
+	loop.shortened = true
 	loop.counted, loop.countedTokens = 0, 0
 	loop.request.Calls.RestartConversation()
 }
@@ -544,17 +555,28 @@ func (loop *agentLoop) runCalls(ctx context.Context, iteration int, parentID str
 		}
 		if concurrency > 1 {
 			// The calls up to the next format call run together; what comes
-			// after an answer never runs, as it would not one at a time.
-			end := index + 1
-			for end < len(calls) && !(loop.outputSchema != nil && calls[end].Name == FormatFinalJSONResponse) {
+			// after an answer never runs, as it would not one at a time. A
+			// call that may pause the run is made alone, after the ones
+			// before it have ended.
+			end := index
+			for end < len(calls) && !(loop.outputSchema != nil && calls[end].Name == FormatFinalJSONResponse) && !loop.mayPause(calls[end]) {
 				end++
 			}
-			loop.runTogether(ctx, iteration, parentID, calls[index:end], concurrency)
-			index = end - 1
-			continue
+			if end > index {
+				loop.runTogether(ctx, iteration, parentID, calls[index:end], concurrency)
+				index = end - 1
+				continue
+			}
 		}
 		answer := loop.prepare(calls[index])
-		loop.answer(ctx, iteration, parentID, &answer, loop.sink)
+		if pause := loop.answer(ctx, iteration, parentID, &answer, loop.sink); pause != nil {
+			paused, err := loop.pause(iteration, parentID, calls[index:], answer, pause)
+			if err != nil {
+				loop.sink.Emit(Event{Kind: EventAgentFailed, Iteration: iteration, Error: err.Error()})
+				return true, loop.result, err
+			}
+			return true, loop.result, paused
+		}
 		loop.settle(answer)
 	}
 	return false, AgentResult{}, nil
@@ -595,6 +617,8 @@ type toolAnswer struct {
 	text    string
 	refusal string
 	usage   Usage
+	// entry is the call's row in the call log.
+	entry *CallEntry
 }
 
 // prepare decides what a call gets, before anything runs. It is where every
@@ -680,10 +704,11 @@ func (loop *agentLoop) announce(iteration int, parentID string, call ToolCall, s
 }
 
 // answer runs one prepared call and announces it. It reads the loop and never
-// writes to it.
-func (loop *agentLoop) answer(ctx context.Context, iteration int, parentID string, answer *toolAnswer, sink EventSink) {
+// writes to it. It returns the pause of a tool that cannot answer yet.
+func (loop *agentLoop) answer(ctx context.Context, iteration int, parentID string, answer *toolAnswer, sink EventSink) *PauseError {
 	call := answer.call
 	entry := loop.announce(iteration, parentID, call, sink)
+	answer.entry = entry
 	switch {
 	case answer.refusal != "":
 		answer.text = answer.refusal
@@ -691,13 +716,24 @@ func (loop *agentLoop) answer(ctx context.Context, iteration int, parentID strin
 	case answer.tool == nil:
 		sink.Emit(Event{Kind: EventToolCompleted, Iteration: iteration, Tool: call.Name, Detail: jsonString(answer.text), Call: loop.request.Calls.FinishTool(entry, answer.text, "")})
 	default:
-		output, usage, err := invokeTool(ctx, loop.request.Calls, entry, iteration, answer.tool, call, sink)
-		answer.usage = usage
-		if err != nil {
-			output = "tool failed: " + err.Error()
-		}
-		answer.text = output
+		return answer.take(invokeTool(ctx, loop.request.Calls, entry, iteration, answer.tool, call, sink))
 	}
+	return nil
+}
+
+// take keeps what a tool returned: its output, its failure as the model is
+// told it, or the pause it asks for.
+func (answer *toolAnswer) take(output string, usage Usage, err error) *PauseError {
+	answer.usage = usage
+	if err != nil {
+		var pause *PauseError
+		if errors.As(err, &pause) {
+			return pause
+		}
+		output = "tool failed: " + err.Error()
+	}
+	answer.text = output
+	return nil
 }
 
 // settle adds an answered call to the conversation.
@@ -735,7 +771,10 @@ func (loop *agentLoop) runTogether(ctx context.Context, iteration int, parentID 
 					panicked.Do(func() { failure = &toolPanic{value: value, stack: debug.Stack()} })
 				}
 			}()
-			loop.answer(ctx, iteration, parentID, &answers[index], sink)
+			if loop.answer(ctx, iteration, parentID, &answers[index], sink) != nil {
+				// Only a PausingTool may pause, and those are not run here.
+				answers[index].text = "tool failed: " + errPauseTogether.Error()
+			}
 		}()
 	}
 	running.Wait()

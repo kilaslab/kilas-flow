@@ -333,7 +333,8 @@ func (service *Service) settleDueWaits() {
 
 // SweepWaits settles every unconsumed wait past its deadline: timer waits
 // (interval, until), and a chat wait with a limit of its own, re-queue and
-// continue past the suspending node; approval, webhook and other chat waits
+// continue past the suspending node, and a node that is to run again
+// (SuspendError.Reenter) re-queues to be told nobody answered; other approval, webhook and other chat waits
 // fail by name so no execution stays suspended forever. A
 // wait another call already consumed reports settled, not failed: the sweeper
 // moves on rather than failing an execution twice.
@@ -347,7 +348,10 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 	requeued := false
 	for _, wait := range waits {
 		resolution := ExpiredResolution{FailCode: repository.WaitExpiredCode}
-		if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
+		if reenters(wait) {
+			// The node decides what no answer means; an agent tells its model.
+			resolution = ExpiredResolution{Requeue: true, ResumeOutput: json.RawMessage(`[[{"json":{"` + expiredAnswerKey + `":true}}]]`)}
+		} else if wait.Mode == WaitModeInterval || wait.Mode == WaitModeUntil || chatContinuesAtLimit(wait) {
 			output, err := timerResumeOutput(wait.Checkpoint)
 			if err != nil {
 				// A checkpoint that cannot be read cannot be continued: fail
@@ -384,6 +388,14 @@ func (service *Service) SweepWaits(ctx context.Context) (int, error) {
 		service.Wake()
 	}
 	return settled, nil
+}
+
+// reenters reports whether a wait's node runs again when the wait ends.
+func reenters(wait repository.Wait) bool {
+	var header struct {
+		Reenter json.RawMessage `json:"reenter"`
+	}
+	return json.Unmarshal(wait.Checkpoint, &header) == nil && len(header.Reenter) > 0
 }
 
 // ExpiredResolution is the service's reading of one expired wait. It mirrors
