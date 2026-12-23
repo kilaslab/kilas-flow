@@ -64,6 +64,13 @@ func InvokeTool(ctx context.Context, calls *CallRecorder, iteration int, tool To
 	return output, err
 }
 
+// FinishToolCall is InvokeTool for a caller that has announced the start itself,
+// because it checks something between the two.
+func FinishToolCall(ctx context.Context, calls *CallRecorder, started *CallEntry, tool Tool, arguments json.RawMessage, sink EventSink) (string, error) {
+	output, _, err := invokeTool(ctx, calls, started, 0, tool, ToolCall{Name: tool.Definition().Name, Arguments: arguments}, sink)
+	return output, err
+}
+
 // LoadMemory reads a conversation under a memory node's bounds, starting at a
 // turn a conversation can start with.
 func LoadMemory(ctx context.Context, memory Memory, session SessionKey, policy Retention) ([]Message, error) {

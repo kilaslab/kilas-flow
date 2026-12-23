@@ -112,6 +112,14 @@ its own, on inputs of its own.
   tools works as it does for any agent: the whole run waits, and goes on where
   it was.
 
+- Only the agent that talks to the user streams its text. A specialist's words
+  stay inside the run.
+- Other nodes with a **Tools** input can call a specialist too: the
+  [Coding Agent](/guides/coding-agent/#tools), the OpenAI node, and an
+  [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger), which offers the
+  specialist to an MCP client. None of them can wait for a person, so a
+  specialist with a **Human Review** works only under an AI Agent.
+
 The run's logs show a specialist's calls inside the tool call that started them.
 Its tokens count towards the calling agent's `usage` and limits, and a limit set
 on the specialist itself stops only the specialist.
