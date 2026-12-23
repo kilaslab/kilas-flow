@@ -489,13 +489,12 @@ func TestServiceCancelsAnActiveExecutionAndPersistsCancelledNodeRun(t *testing.T
 	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
-	if err := executors.Register("test.block", engine.ExecutorFunc(func(ctx context.Context, _ workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
-		<-ctx.Done()
-		return nil, ctx.Err()
-	})); err != nil {
+	blocker := newBlockingNode()
+	t.Cleanup(blocker.unblock)
+	if err := executors.Register("test.block", engine.ExecutorFunc(blocker.execute)); err != nil {
 		t.Fatalf("Register(block executor) error = %v", err)
 	}
-	service, err := engine.NewService(engine.ServiceDeps{Executions: executionStore, Catalog: catalog, Runner: engine.NewRunner(executors), WorkerID: "test-worker", DefaultTimeout: time.Second})
+	service, err := engine.NewService(engine.ServiceDeps{Executions: executionStore, Catalog: catalog, Runner: engine.NewRunner(executors), WorkerID: "test-worker", DefaultTimeout: time.Minute})
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
 	}
@@ -504,7 +503,9 @@ func TestServiceCancelsAnActiveExecutionAndPersistsCancelledNodeRun(t *testing.T
 		_, err := service.RunOnce(ctx)
 		done <- err
 	}()
-	awaitExecutionStatus(t, executionStore, tenant, queued.ID, execution.StatusRunning)
+	// A run is "running" before it reaches its first node, and one cancelled that
+	// early has no node to report, so wait for the block itself.
+	blocker.awaitStart(t)
 	if _, err := service.Cancel(ctx, tenant, queued.ID); err != nil {
 		t.Fatalf("Cancel() error = %v", err)
 	}
@@ -518,6 +519,9 @@ func TestServiceCancelsAnActiveExecutionAndPersistsCancelledNodeRun(t *testing.T
 	if got, want := persisted.Status, execution.StatusCancelled; got != want {
 		t.Errorf("execution status = %q, want %q", got, want)
 	}
+	if got, want := len(persisted.NodeRuns), 2; got != want {
+		t.Fatalf("node runs = %d, want %d", got, want)
+	}
 	if got, want := persisted.NodeRuns[1].Status, execution.StatusCancelled; got != want {
 		t.Errorf("block node status = %q, want %q", got, want)
 	}
@@ -525,7 +529,7 @@ func TestServiceCancelsAnActiveExecutionAndPersistsCancelledNodeRun(t *testing.T
 
 func awaitExecutionStatus(t *testing.T, store *repository.GORMExecutionStore, tenant repository.TenantScope, executionID string, want execution.Status) {
 	t.Helper()
-	deadline := time.Now().Add(500 * time.Millisecond)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		record, err := store.Get(context.Background(), tenant, executionID)
 		if err == nil && record.Status == want {
