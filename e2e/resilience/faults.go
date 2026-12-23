@@ -55,8 +55,9 @@ type bench struct {
 	disk     *smallDisk
 	clocks   []*clock
 	report   *Report
-	// shop is the customer's own database that "sale" writes to, reached the way
-	// the server reaches its own. Only the scenarios with PostgreSQL have it.
+	// shop is the address of the customer's own database that "sale" writes to,
+	// behind the same line where every process reaches its own over one. Only
+	// the scenarios with PostgreSQL have it.
 	shop string
 	// rows are the data tables the endpoints of these names write to.
 	rows map[string]string
@@ -464,7 +465,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		}
 	}
 	if scenario.postgres {
-		if bench.shop = bench.server.address(); len(bench.lines) > 0 {
+		if bench.shop = bench.server.address(); len(bench.lines) > 0 && bench.WorkerDSN == nil {
 			bench.shop = bench.lines[0].address()
 		}
 		outbound := bench.Settings["outbound"]
@@ -512,7 +513,7 @@ var endpoints = map[string]time.Duration{
 	"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
 	"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
 	"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
-	"sale": 250 * time.Millisecond, "upload": 500 * time.Millisecond,
+	"sale": 500 * time.Millisecond, "upload": 500 * time.Millisecond,
 }
 
 // asked are the endpoints this scenario has.
@@ -690,14 +691,14 @@ func sale(ctx context.Context, tenant *Tenant, stub *Stub, shop *pgx.ConnConfig,
 	transaction := withCredential(node("transaction", "kilasflow.databaseTransaction", object{"database": "postgres"}), "postgres", text(credential, "id"))
 	transaction["settings"] = object{"onError": "continueErrorOutput"}
 	parameters := "JSON.stringify([$('hook').first().json.body.key])"
-	answer := func(id string, saved bool) object { return set(id, object{"key": expr(key), "saved": saved}) }
 	return document("Sale", []object{
 		endpointNode("/sale", "POST", ""), transaction,
 		query("take", "UPDATE stock SET pieces = pieces - 1 RETURNING pieces", ""),
 		callStub("pack", stub, "sale-pack", key, 150),
 		query("order", "INSERT INTO orders (key) VALUES ($1) RETURNING key", parameters),
 		query("line", "INSERT INTO lines (key) VALUES ($1) RETURNING key", parameters),
-		answer("saved", true), answer("refused", false),
+		set("saved", object{"key": expr(key), "saved": true}),
+		set("refused", object{"key": expr(key), "saved": false, "why": expr("JSON.stringify($json)")}),
 	}, []any{
 		connect("hook", "main", "transaction"), connect("transaction", "loop", "take"), connect("take", "main", "pack"),
 		connect("pack", "main", "order"), connect("order", "main", "line"), connect("line", "main", "transaction"),
@@ -735,7 +736,7 @@ type ledger struct {
 	mended   time.Time           // when the breakage was over
 	again    map[string]int      // answers of an endpoint to requests sent after that
 	decided  map[string]decision // by the run that asked
-	unsaved  []string            // sales answered with word that nothing was saved, by run and key
+	unsaved  map[string]string   // why nothing was saved, by the run and key of a sale that was answered so
 	unsent   []string            // endpoint requests answered 200 with word that their call did not go through
 	mixedUp  []string            // endpoint requests answered with somebody else's answer
 	gaveUp   []string
@@ -743,7 +744,7 @@ type ledger struct {
 }
 
 func newLedger(bench *bench) *ledger {
-	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, again: map[string]int{}, decided: map[string]decision{}, refusals: map[string]int{}}
+	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, again: map[string]int{}, decided: map[string]decision{}, refusals: map[string]int{}, unsaved: map[string]string{}}
 }
 
 func (ledger *ledger) start(ctx context.Context) {
@@ -763,9 +764,9 @@ func (ledger *ledger) start(ctx context.Context) {
 		}
 	}
 	for name, every := range ledger.bench.asked() {
-		if ledger.bench.Split && name != "order" {
-			// All of them are queued there, like the jobs beside them. The one
-			// with two calls stays, to be in the middle of them at a kill.
+		if ledger.bench.Split && name != "order" && name != "sale" {
+			// All of them are queued there, like the jobs beside them. The two
+			// with several steps stay, to be in the middle of them at a kill.
 			every *= 3
 		}
 		ledger.pending.Go(func() { ledger.ask(ctx, name, every) })
@@ -857,20 +858,34 @@ func (ledger *ledger) checkShop(ctx context.Context, tables Tables) error {
 		return err
 	}
 	var wrong []string
-	refused := map[string]bool{}
-	for _, answered := range ledger.unsaved {
-		refused[answered] = true
+	if len(sold) == 0 {
+		wrong = append(wrong, "nothing was sold")
+	}
+	for answered, why := range ledger.unsaved {
 		execution, key, _ := strings.Cut(answered, "~")
-		if taken := tables["executions"][execution]["reclaim_count"]; !ledger.bench.scenario.starves && (taken == "" || taken == "0") {
-			wrong = append(wrong, key+" was refused for no reason")
+		taken := tables["executions"][execution]["reclaim_count"]
+		switch again := taken != "" && taken != "0"; {
+		case again: // The order may be there from the first time.
+		case !ledger.bench.scenario.starves:
+			wrong = append(wrong, key+" was refused for no reason: "+why)
+		case slices.Contains(sold, key) && !strings.Contains(why, "not known whether"):
+			wrong = append(wrong, key+" was refused and is there: "+why)
 		}
 	}
 	for _, answered := range ledger.accepted["sale"] {
-		if _, key, _ := strings.Cut(answered, "~"); !refused[answered] && !slices.Contains(sold, key) {
+		if _, key, _ := strings.Cut(answered, "~"); ledger.unsaved[answered] == "" && !slices.Contains(sold, key) {
 			wrong = append(wrong, key+" was answered as saved and is not there")
 		}
 	}
-	ledger.bench.report.Facts["salesSaved"], ledger.bench.report.Facts["salesRefused"] = len(sold), len(ledger.unsaved)
+	// The ones a kill or an outage met between their first change and the last.
+	interrupted := 0
+	for _, executions := range ledger.runs("sale-pack") {
+		for _, count := range executions {
+			interrupted += count
+		}
+	}
+	facts := ledger.bench.report.Facts
+	facts["salesSaved"], facts["salesRefused"], facts["salesInterrupted"] = len(sold), len(ledger.unsaved), interrupted-len(sold)
 	if len(wrong) > 0 {
 		return fmt.Errorf("%d of %d: %s", len(wrong), len(ledger.accepted["sale"]), strings.Join(wrong[:min(5, len(wrong))], ", "))
 	}
@@ -913,11 +928,12 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 				ledger.unsent = append(ledger.unsent, key)
 				fallthrough
 			default:
-				if name == "sale" && reply.JSON()["saved"] != true {
-					ledger.unsaved = append(ledger.unsaved, text(reply.JSON(), "key"))
+				refused := name == "sale" && reply.JSON()["saved"] != true
+				if refused {
+					ledger.unsaved[text(reply.JSON(), "key")] = text(reply.JSON(), "why")
 				}
 				ledger.accepted[name] = append(ledger.accepted[name], text(reply.JSON(), "key"))
-				if !ledger.mended.IsZero() && began.After(ledger.mended) {
+				if !refused && !ledger.mended.IsZero() && began.After(ledger.mended) {
 					ledger.again[name]++
 				}
 			}
@@ -1190,7 +1206,13 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("a fast endpoint too, but for the records a kill took along", ledger.checkEndpoint(ctx, tables, "fast"))
 	report.check("one that goes on when a step fails too", errors.Join(ledger.checkEndpoint(ctx, tables, "tolerant"), ledger.checkEndpoint(ctx, tables, "catching"), ledger.checkSent()))
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
-	report.check("one that is sent a file read that file and no other", ledger.checkEndpoint(ctx, tables, "upload"))
+	err = ledger.checkEndpoint(ctx, tables, "upload")
+	for content := range ledger.runs("upload-last") {
+		if !strings.HasPrefix(content, "upload-") {
+			err = errors.Join(err, fmt.Errorf("a run read %q from its file", content))
+		}
+	}
+	report.check("one that is sent a file read that file and no other", err)
 	if ledger.bench.shop != "" {
 		report.check("a transaction in the customer's database is there whole or not at all, and as answered", ledger.checkShop(ctx, tables))
 	}

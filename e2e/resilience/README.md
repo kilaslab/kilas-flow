@@ -56,7 +56,7 @@ as the documentation tells them to: the same request with the same
 accepted run must have reached its last step, a retried request must have
 started one run, and a step may have happened twice only in a run whose worker
 died and another one took over, which is the documented promise. API endpoints
-are called without a retry. A successful answer has to be the caller's own, and
+are called without a retry, but for the one with a key. A successful answer has to be the caller's own, and
 what it says was written has to be there. What an endpoint began in another
 system it has to finish, and so what is left to do after it has answered. One
 that only reads may lose a request with its server, and so may one that was told
@@ -79,8 +79,9 @@ it runs after a yes, and only then.
 A request with an `Idempotency-Key` to an endpoint gets one run and one answer,
 the same however often it is sent. On PostgreSQL an order takes a piece out of a
 customer's own database, writes the order and its line, all in one Database
-Transaction: whatever was killed in the middle, the three agree, and an order
-that was answered as saved is there.
+Transaction: the three agree whatever is killed, an order that was answered as
+saved is there, and one that was refused is not. `salesInterrupted` in the
+report tells how many were cut off in the middle.
 
 A file sent to an endpoint is read from storage by the run, also by the process
 that begins the run again after a kill. It has to be that request's file.
