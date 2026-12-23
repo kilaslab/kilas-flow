@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/idempotency"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
@@ -194,7 +195,15 @@ func requestText(r *http.Request, delivery Delivery) string {
 	params, _ := json.Marshal(delivery.Params)
 	media := strings.ToLower(mediaType(delivery.ContentType))
 	body := delivery.RawBody
-	if media == "multipart/form-data" {
+	if delivery.Upload != nil {
+		// The files were stored as they came, so there is no text to look at:
+		// what the other fields say, and what is in each file.
+		var files []string
+		for _, file := range delivery.Upload.Files() {
+			files = append(files, file.Property, file.Digest)
+		}
+		body, _ = json.Marshal([]any{delivery.Body, files})
+	} else if media == "multipart/form-data" {
 		if decoded, err := parseMultipart(delivery.RawBody, delivery.ContentType); err == nil {
 			body, _ = json.Marshal(decoded)
 		}
@@ -222,7 +231,7 @@ func canonicalJSON(raw []byte) ([]byte, bool) {
 
 // serveIdempotent serves a request that carries a key: with the first answer,
 // if there was one, or by running the workflow.
-func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, request idempotentRequest) {
+func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, upload *chatfiles.Upload, request idempotentRequest) {
 	if handler.refuseEnded(w, released, binding.TenantID) {
 		return
 	}
@@ -232,7 +241,7 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 		problem(w, http.StatusServiceUnavailable, "Idempotency-Key is not available on this server. Nothing was run.")
 		return
 	}
-	record, accepted := handler.acceptIdempotent(w, r, binding, kind, payload, request, runner)
+	record, accepted := handler.acceptIdempotent(w, r, binding, kind, payload, upload, request, runner)
 	if !accepted {
 		return
 	}
@@ -259,13 +268,19 @@ func (handler *Handler) serveIdempotent(w http.ResponseWriter, r, released *http
 // acceptIdempotent claims the key and queues the run. It reports false when it
 // answered the caller itself: with an answer that is there already, or with why
 // there is no run.
-func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, request idempotentRequest, runner claimedRunner) (execution.Record, bool) {
+//
+// upload's files, if the request brought any, are stored already under the ID
+// its run will have.
+func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, upload *chatfiles.Upload, request idempotentRequest, runner claimedRunner) (execution.Record, bool) {
 	// As in acceptRun: the claim and the queue go on when the caller leaves.
 	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
 	defer cancel()
 	signed, replayGuarded := signedDeliveryFrom(r)
 	signedWindow := max(handler.limits.DeliveryWindow, signed.window)
-	executionID := ""
+	executionID, withFiles := "", len(upload.Files()) > 0
+	if withFiles {
+		executionID = upload.ExecutionID()
+	}
 	for range claimAttempts {
 		kept, err := handler.endpointAnswers.Find(accept, binding.TenantID, request.key)
 		if err == nil {
@@ -316,6 +331,12 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 					handler.answerDuplicate(w, r, binding, ownerID)
 					return execution.Record{}, false
 				}
+				if withFiles {
+					// The files lie under this run's ID and no other. The first
+					// claim is free again within minutes.
+					handler.answerInFlight(w, binding)
+					return execution.Record{}, false
+				}
 				// Signed before and never queued: under the ID it was given
 				// then, only one of the two can be.
 				executionID = ownerID
@@ -323,7 +344,15 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 			}
 			claim.Route, claim.DeliveryID, claim.Window = binding.Route, signed.id, signedWindow
 		}
-		record, err := runner.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
+		var record execution.Record
+		if withFiles {
+			err = upload.Queue(accept, payload, func(ctx context.Context, executionID string, input json.RawMessage) (err error) {
+				record, err = runner.QueueWebhookClaimed(ctx, executionID, claim, binding, input)
+				return err
+			})
+		} else {
+			record, err = runner.QueueWebhookClaimed(accept, executionID, claim, binding, payload)
+		}
 		if err != nil && handler.queuedAfterAll(r, binding, request, executionID) {
 			record, err = execution.Record{ID: executionID, TenantID: binding.TenantID}, nil
 		}

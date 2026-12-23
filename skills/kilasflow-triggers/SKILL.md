@@ -116,7 +116,8 @@ a workflow did not start
 +-- the caller got 401, or 500, or 413
 |     -> 401: this trigger's own check refused the delivery
 |        500: its credential cannot verify anything — the endpoint's fault, not the caller's
-|        413: the body was larger than webhook.max_body_bytes (1 MiB by default)
+|        413: the body was larger than webhook.max_body_bytes (1 MiB by default),
+|        or a request with files larger than webhook.max_upload_bytes (32 MiB)
 |
 +-- the caller got 429
 |     -> Retry-After says when to try again; nothing ran

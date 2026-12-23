@@ -1,6 +1,7 @@
 package webhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -37,6 +38,11 @@ import (
 type Limits struct {
 	// MaxBodyBytes caps the request body read into memory.
 	MaxBodyBytes int64
+	// MaxUploadBytes caps a request that brings files to a trigger that takes
+	// them. They are stored while they arrive, so this is not held in memory;
+	// what is, the text fields beside them, stays within MaxBodyBytes. Zero
+	// means DefaultMaxUploadBytes, and it is never below MaxBodyBytes.
+	MaxUploadBytes int64
 	// ResponseTimeout bounds how long a request waits for a workflow that
 	// answers from its own graph.
 	ResponseTimeout time.Duration
@@ -118,7 +124,8 @@ type Handler struct {
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
 	// setting that is missing. A chat that takes uploads also checks for it,
-	// because the runner stores the files there before it queues their run.
+	// because the runner stores the files there before it queues their run. The
+	// files of a request to an endpoint are stored there as they arrive.
 	binaries binary.Store
 	// chatIdentity decides who may use a chat that requires a KilasFlow
 	// sign-in. Nil refuses every such chat's callers.
@@ -131,10 +138,17 @@ type Handler struct {
 	// (zero: chatHistoryReadWait).
 	chatReads    chatReadSlots
 	chatReadWait time.Duration
+	// uploads counts the uploads that are arriving, and uploadGrace is how long
+	// one may send nothing (zero: the constant of that name).
+	uploads     uploadPlaces
+	uploadGrace time.Duration
 	// publicURL is server.public_url: where browsers reach this instance.
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
 	publicURL string
+	// formFollow keeps somebody whose run pauses before a form's next page.
+	// Nil thanks them instead.
+	formFollow *FormFollow
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -239,6 +253,10 @@ func NewHandler(bindings repository.WebhookRepository, runner Runner, creds repo
 	if limits.MaxBodyBytes <= 0 {
 		limits.MaxBodyBytes = DefaultLimits().MaxBodyBytes
 	}
+	if limits.MaxUploadBytes <= 0 {
+		limits.MaxUploadBytes = DefaultMaxUploadBytes
+	}
+	limits.MaxUploadBytes = max(limits.MaxUploadBytes, limits.MaxBodyBytes)
 	if limits.ResponseTimeout <= 0 {
 		limits.ResponseTimeout = DefaultLimits().ResponseTimeout
 	}
@@ -447,6 +465,8 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		applyCORS(w, r, binding)
 	}
 
+	uploading, arrived := handler.expectUpload(w, r, released, binding)
+	defer arrived()
 	if !handler.admit(w, r, binding) {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		return
@@ -454,13 +474,19 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if !handler.allowCaller(w, r, binding, countedFirst) {
 		return
 	}
-
-	delivery, err := handler.readDelivery(r, binding, params)
-	if err != nil {
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		problem(w, http.StatusRequestEntityTooLarge, err.Error())
+	// An upload a full queue would turn away is turned away before it is read.
+	if uploading && !handler.admitQueue(w, r, binding) {
 		return
 	}
+
+	delivery, err := handler.readDelivery(r, binding, params)
+	arrived()
+	if err != nil {
+		handler.refuseUnread(w, released, binding, err)
+		return
+	}
+	// Every answer below that does not start a run leaves no file behind.
+	defer handler.discardUpload(binding, delivery.Upload)
 	idempotent, allowed := handler.idempotentRequest(w, r, binding, delivery)
 	if !allowed || !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
@@ -585,17 +611,27 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	}
 
 	if idempotent != nil {
-		handler.serveIdempotent(w, r, released, binding, kind, payload.Text, *idempotent)
+		handler.serveIdempotent(w, r, released, binding, kind, payload.Text, delivery.Upload, *idempotent)
 		return
 	}
-	if runner, fast := handler.fastRunner(binding); fast {
+	// A run in this process has no record until it has an effect, and files
+	// belong to a record. So a request with files is queued, however the
+	// endpoint runs its others.
+	withFiles := len(delivery.Upload.Files()) > 0
+	if runner, fast := handler.fastRunner(binding); fast && !withFiles {
 		handler.serveFast(w, r, released, binding, payload, runner)
 		return
 	}
-	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
+	if runner, inline := handler.inlineRunner(r, binding, kind); inline && !withFiles && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	var record execution.Record
+	var queued bool
+	if withFiles {
+		record, queued = handler.queueUpload(w, r, released, binding, payload.Text, delivery.Upload)
+	} else {
+		record, queued = handler.queueDelivery(w, r, released, binding, payload.Text, nil)
+	}
 	if !queued {
 		return
 	}
@@ -620,7 +656,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
 			var step formStep
 			if continuesIntoFormPages(binding) {
-				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+				since := handler.formFollow.submittedAt(record)
+				step = awaitFormStep(r.Context(), follower, handler.formFollow, formVisit{run: record, since: since}, handler.limits.ResponseTimeout)
+				if handler.followFormRun(w, r, step, record, since, message, attribution) {
+					return
+				}
 			} else {
 				var answer nodeResponse
 				var answered bool
@@ -629,7 +669,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 					return
 				}
 			}
-			answerFormStep(w, r, step, "", title, message, attribution)
+			answerFormStep(w, r, step, title, message, attribution)
 			return
 		}
 	}
@@ -1592,12 +1632,10 @@ func equal(got, want string) bool {
 // re-marshalled body does not hash to the same value, so HMAC verification was
 // not merely unimplemented but impossible.
 func (handler *Handler) readDelivery(r *http.Request, binding repository.WebhookBinding, params map[string]any) (Delivery, error) {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	contentType := r.Header.Get("Content-Type")
+	raw, body, upload, err := handler.readBody(r, binding, contentType)
 	if err != nil {
-		return Delivery{}, errors.New("The request body could not be read.")
-	}
-	if int64(len(raw)) > handler.limits.MaxBodyBytes {
-		return Delivery{}, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+		return Delivery{}, err
 	}
 
 	// Header names are lower-cased, which is what n8n's item carries and what
@@ -1621,19 +1659,10 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 
 	query := RequestQuery(r)
 
-	contentType := r.Header.Get("Content-Type")
-	// A chat and an MCP server read the raw body themselves, each with its
-	// own bounds (a chat's multipart reader counts its parts; the generic one
-	// does not, and would parse a form the chat refuses anyway). Decoding it
-	// here too would only spend the work the size cap above still bounds.
-	var body any
-	if kind := handler.triggers.Lookup(binding.NodeType); !kind.Chat && !kind.MCP {
-		body = decodeBody(raw, contentType)
-	}
 	return Delivery{
 		Request: r, RawBody: raw, ContentType: contentType, Binding: binding,
 		Headers: headers, Query: query, Params: params, WebhookURL: requestURL(r),
-		Body: body,
+		Body: body, Upload: upload,
 		// A verified token's payload, when this trigger's mode put one on the
 		// request context. Empty for every other mode.
 		Claims: jwtClaims(r),
@@ -1645,6 +1674,42 @@ func (handler *Handler) readDelivery(r *http.Request, binding repository.Webhook
 			return handler.credentialFields(r.Context(), binding, credentialType)
 		},
 	}, nil
+}
+
+// readBody reads the request's body and decodes it for its trigger. raw is empty
+// when the body was stored as it arrived, as an upload to a trigger that takes
+// files is.
+func (handler *Handler) readBody(r *http.Request, binding repository.WebhookBinding, contentType string) (raw []byte, body any, upload *chatfiles.Upload, err error) {
+	kind := handler.triggers.Lookup(binding.NodeType)
+	naming, takesFiles := kind.takesFiles(binding)
+	if takesFiles && isUpload(binding, contentType) {
+		body, upload, err = handler.readUpload(r, binding, naming, contentType)
+		return nil, body, upload, err
+	}
+	raw, err = io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
+	if err != nil {
+		return nil, nil, nil, errors.New("The request body could not be read.")
+	}
+	if int64(len(raw)) > handler.limits.MaxBodyBytes {
+		return nil, nil, nil, fmt.Errorf("The request body exceeds the %d byte limit.", handler.limits.MaxBodyBytes)
+	}
+	// A chat and an MCP server read the raw body themselves, each with its
+	// own bounds (a chat's multipart reader counts its parts; the generic one
+	// does not, and would parse a form the chat refuses anyway). Decoding it
+	// here too would only spend the work the size cap above still bounds.
+	if kind.Chat || kind.MCP {
+		return raw, nil, nil, nil
+	}
+	if !takesFiles {
+		return raw, decodeBody(raw, contentType), nil, nil
+	}
+	decoded, isText := decodeText(raw, contentType)
+	if isText {
+		return raw, decoded, nil, nil
+	}
+	// Whatever its type says, it is not text, so it is a file.
+	body, upload, err = handler.storeBody(r, binding, naming, bytes.NewReader(raw), contentType)
+	return raw, body, upload, err
 }
 
 // requestURL is the address the request arrived at, which n8n puts on the item
@@ -2513,18 +2578,21 @@ const formPagesParameter = "$formPages"
 // appears here either.
 func hasFormPages(catalog Catalog, document workflow.Document) bool {
 	for _, node := range document.Nodes {
-		if node.Disabled {
-			continue
-		}
-		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
-		if !found {
-			continue
-		}
-		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
+		if servesFormPage(catalog, node) {
 			return true
 		}
 	}
 	return false
+}
+
+// servesFormPage reports whether a node serves a page of a hosted multi-page
+// form, or its ending.
+func servesFormPage(catalog Catalog, node workflow.Node) bool {
+	if node.Disabled {
+		return false
+	}
+	definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+	return found && (definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)))
 }
 
 // continuesIntoFormPages reports whether a binding's workflow goes on to

@@ -222,17 +222,18 @@ func TestAKeyIsForOneRequest(t *testing.T) {
 }
 
 // A form's boundary is drawn anew for every try, and is no part of what was
-// asked for. The file in it is.
+// asked for. What the fields say is. TestAnUploadSentAgainWithItsKeyRunsOnce has
+// the files.
 func TestAFormSentAgainIsTheSameRequest(t *testing.T) {
 	s := newKeyedServer(t, newHarness(t))
 	s.orders(t, nil)
-	form := func(boundary, file string) *httptest.ResponseRecorder {
-		body := fmt.Sprintf("--%[1]s\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\n1\r\n--%[1]s\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.bin\"\r\n\r\n%[2]s\r\n--%[1]s--\r\n", boundary, file)
+	form := func(boundary, value string) *httptest.ResponseRecorder {
+		body := fmt.Sprintf("--%[1]s\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\n1\r\n--%[1]s\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\n%[2]s\r\n--%[1]s--\r\n", boundary, value)
 		return s.post("/v1/orders", "form", body, "Content-Type", "multipart/form-data; boundary="+boundary)
 	}
-	first := form("one", "\xff\x00")
-	repeats(t, "the form sent again", first, form("two", "\xff\x00"))
-	refusedWith(t, "another file", form("three", "\xff\x01"), http.StatusConflict, "idempotency_key_reused")
+	first := form("one", "a")
+	repeats(t, "the form sent again", first, form("two", "a"))
+	refusedWith(t, "another value", form("three", "b"), http.StatusConflict, "idempotency_key_reused")
 }
 
 // Two callers may well pick the same key. Neither may ever read what the other

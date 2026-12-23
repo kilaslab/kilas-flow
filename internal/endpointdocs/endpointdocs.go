@@ -196,14 +196,21 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	if bodySchema != nil {
 		// A form body is checked against the same schema, its fields
 		// converted like query values.
-		operation["requestBody"] = map[string]any{
-			"required": true,
-			"content": map[string]any{
-				"application/json":                  map[string]any{"schema": bodyDocument},
-				"application/x-www-form-urlencoded": map[string]any{"schema": bodyDocument},
-				"multipart/form-data":               map[string]any{"schema": bodyDocument},
-			},
+		content := map[string]any{
+			"application/json":                  map[string]any{"schema": bodyDocument},
+			"application/x-www-form-urlencoded": map[string]any{"schema": bodyDocument},
+			"multipart/form-data":               map[string]any{"schema": bodyDocument},
 		}
+		switch whole, fields := bodySchema.Files(); {
+		case whole:
+			// The body is the file, of whatever type its header says.
+			content = map[string]any{"*/*": map[string]any{"schema": bodyDocument}}
+		case fields:
+			// Only a multipart form can bring a file in a field.
+			delete(content, "application/json")
+			delete(content, "application/x-www-form-urlencoded")
+		}
+		operation["requestBody"] = map[string]any{"required": true, "content": content}
 	}
 
 	answer := map[string]any{"description": "The workflow's answer: the status, headers and body its Respond to Webhook node, or its last node, gives."}

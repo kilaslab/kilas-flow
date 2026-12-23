@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
@@ -100,12 +101,17 @@ func (bench *transactionBench) sql(statement string) {
 // balances is what is saved, as another client sees it.
 func (bench *transactionBench) balances() string {
 	bench.t.Helper()
+	return bench.saved("SELECT id, balance FROM " + bench.table + " ORDER BY id")
+}
+
+func (bench *transactionBench) saved(query string) string {
+	bench.t.Helper()
 	connection, err := sqlnode.Open(context.Background(), bench.driver, bench.resolver["cred-db"].Fields, bench.guard)
 	if err != nil {
 		bench.t.Fatalf("open: %v", err)
 	}
 	defer connection.Close()
-	result, err := connection.Query(context.Background(), "SELECT id, balance FROM "+bench.table+" ORDER BY id", nil, sqlnode.DefaultLimits())
+	result, err := connection.Query(context.Background(), query, nil, sqlnode.DefaultLimits())
 	if err != nil {
 		bench.t.Fatalf("read the balances: %v", err)
 	}
@@ -412,4 +418,81 @@ func TestTheCompilerRefusesATransactionThatCannotKeepItsWord(t *testing.T) {
 			t.Errorf("%s: Compile() error = %v, want %q", test.name, err, test.want)
 		}
 	}
+}
+
+// shopStep is a database step as the current version of the node has it, which
+// hands on an item also where no row matched.
+func (bench *transactionBench) shopStep(id, statement string, parameters ...any) workflow.Node {
+	switch {
+	case bench.database != "sqlite":
+		step := bench.databaseStep(id, map[string]any{"operation": "executeQuery", "query": statement, "queryParameters": parameters})
+		step.TypeVersion = workflow.V(2)
+		return step
+	case strings.HasPrefix(statement, "SELECT") || strings.Contains(statement, "RETURNING"):
+		return bench.query(id, statement, parameters...)
+	default:
+		return bench.execute(id, statement, parameters...)
+	}
+}
+
+// The guide's own example: an order for a product that is sold out, or that does
+// not exist, writes nothing, and of those who want the last piece one gets it.
+func TestAnOrderForASoldOutProductWritesNothing(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, bench *transactionBench) {
+		bench.sql("DROP TABLE IF EXISTS tx_orders")
+		bench.sql("DROP TABLE IF EXISTS tx_products")
+		bench.sql("CREATE TABLE tx_products (id int PRIMARY KEY, stock int NOT NULL)")
+		bench.sql("CREATE TABLE tx_orders (id int PRIMARY KEY, product_id int NOT NULL)")
+		field := func(name string) map[string]any {
+			return map[string]any{"mode": "expression", "value": "{{ $('start').item.json." + name + " }}"}
+		}
+		stock := func(operator string) workflow.Node {
+			condition := map[string]any{
+				"leftValue": map[string]any{"mode": "expression", "value": "{{ $json.stock }}"}, "rightValue": 0.0,
+				"operator": map[string]any{"type": "number", "operation": operator},
+			}
+			return plainNode("left", "kilasflow.if", map[string]any{"conditions": map[string]any{"combinator": "and", "conditions": []any{condition}}})
+		}
+		soldOut := plainNode("soldOut", nodes.StopAndErrorNodeType, map[string]any{"errorType": "errorMessage", "errorMessage": "sold out"})
+		order := bench.shopStep("order", "INSERT INTO tx_orders (id, product_id) VALUES ("+bench.bind(1)+", "+bench.bind(2)+")", field("order"), field("product"))
+		read := bench.shopStep("read", "SELECT stock FROM tx_products WHERE id = "+bench.bind(1)+bench.lockedRead, field("product"))
+		take := bench.shopStep("take", "UPDATE tx_products SET stock = stock - 1 WHERE id = "+bench.bind(1), field("product"))
+		takeOne := bench.shopStep("take", "UPDATE tx_products SET stock = stock - 1 WHERE id = "+bench.bind(1)+" AND stock > 0 RETURNING stock", field("product"))
+		examples := map[string]workflow.Document{
+			"read, then take": wired([]workflow.Node{trigger, bench.transaction(nil), read, stock("gt"), soldOut, take, order},
+				"start>tx", "tx.loop>read", "read>left", "left.true>take", "left.false>soldOut", "take>order", "order>tx"),
+		}
+		if bench.database != "mysql" {
+			examples["ask and take"] = wired([]workflow.Node{trigger, bench.transaction(nil), takeOne, stock("exists"), soldOut, order},
+				"start>tx", "tx.loop>take", "take>left", "left.true>order", "left.false>soldOut", "order>tx")
+		}
+		for name, document := range examples {
+			t.Run(name, func(t *testing.T) {
+				bench.sql("DELETE FROM tx_orders")
+				bench.sql("DELETE FROM tx_products")
+				bench.sql("INSERT INTO tx_products VALUES (1, 1), (2, 0)")
+				for product, number := range map[int]int{2: 100, 3: 101} {
+					if _, err := bench.run(context.Background(), document, map[string]any{"order": number, "product": product}); err == nil {
+						t.Errorf("an order for product %d was accepted", product)
+					}
+				}
+				var group sync.WaitGroup
+				var sold atomic.Int32
+				for number := range 8 {
+					group.Go(func() {
+						_, err := bench.run(context.Background(), document, map[string]any{"order": number, "product": 1})
+						if err == nil {
+							sold.Add(1)
+						} else if !strings.Contains(err.Error(), "sold out") && !strings.Contains(err.Error(), "did not come back") {
+							t.Errorf("Run() error = %v", err)
+						}
+					})
+				}
+				group.Wait()
+				if got := bench.saved("SELECT count(*) AS id, (SELECT stock FROM tx_products WHERE id = 1) AS balance FROM tx_orders"); sold.Load() != 1 || got != "1:0" {
+					t.Errorf("sold %d pieces of 1, and orders:stock is %s, want 1:0", sold.Load(), got)
+				}
+			})
+		}
+	})
 }
