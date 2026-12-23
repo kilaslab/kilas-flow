@@ -33,17 +33,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Fixed
-
-- A bug that made a node panic no longer stops the whole server, and the runs
-  of everybody else with it. The node fails with "the node stopped because of a
-  bug in KilasFlow", Continue on Error and the error workflow work as for any
-  other failure, and the details are in the server's log only. Such a node is
-  not tried again, even with Retry on Fail, since it may have sent something
-  already. A trigger that panics while it is polled fails that poll alone.
-- A sub-workflow whose output cannot be stored ends as failed. Its run stayed
-  "running" and was started again when its lease ran out.
-- An MCP client is no longer told the text of a panic in a tool.
 ### Added
 
 - The Send Email node can ask a question by mail and wait for the answer
