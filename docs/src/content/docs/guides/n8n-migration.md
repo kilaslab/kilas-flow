@@ -1664,8 +1664,8 @@ has no signing secret refuses every request. Slack's `url_verification`
 challenge is answered, but only when it is signed. The item is the event
 itself, so `$json.text` and `$json.channel` read as they do in n8n. Trigger On,
 Watch Whole Workspace, the channel and the users to ignore are applied; an
-event outside them is acknowledged and not run. So is what this Slack app posts,
-edits or reacts to itself, because a workflow that answers in the channel it
+event outside them is acknowledged and not run. So is what this Slack app itself posts,
+shares or reacts to, and a change to one of its messages, because a workflow that answers in the channel it
 watches would answer itself without end. n8n starts on it. Turn on **Include the
 App's Own Messages** where you want that. Downloading files and resolving
 IDs to names are not done, and the import names each.
@@ -1683,7 +1683,8 @@ yourself, which the import says. Each selected change in a delivery becomes one
 item: the change's value with its `field` beside it. What became of a message you
 sent (sent, delivered, read) comes from Meta with the `messages` field too, and
 starts the workflow only when **Message Status Updates** names that status. The
-import carries the option. Without it n8n starts on every status.
+import carries the option. Without it n8n starts on every status, and the import
+says so.
 
 **Airtable** imports with the parameter names of n8n's version 2 node (2, 2.1
 and 2.2), so the base and table locators, the columns mapper and the options

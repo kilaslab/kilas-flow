@@ -72,11 +72,11 @@ func Send(ctx context.Context, settings SMTPSettings) error {
 	if err != nil {
 		return fmt.Errorf("the SMTP server did not accept the message body: %w", err)
 	}
-	connection.limit.Store(int64(deliveryLimit))
 	if _, err := writer.Write(settings.Message); err != nil {
 		_ = writer.Close()
 		return fmt.Errorf("writing the message failed: %w", err)
 	}
+	connection.limit.Store(int64(deliveryLimit))
 	if err := writer.Close(); err != nil {
 		return fmt.Errorf("the SMTP server refused the message: %w", err)
 	}

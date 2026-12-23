@@ -753,6 +753,9 @@ func whatsAppTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		Severity: SeverityLossy, Field: "webhook",
 		Reason: "n8n registers this trigger's callback with Meta on activation; here you enter the workflow's webhook URL and the credential's verify token in the Meta app's WhatsApp configuration yourself",
 	}}
+	if options, _ := node.Parameters["options"].(map[string]any); options["messageStatusUpdates"] == nil {
+		issues[0].Reason += "; and what became of a message you sent (sent, delivered, read) starts it only when Message Status Updates names that status, where n8n starts on every one"
+	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		kept := map[string]any{}
 		for _, key := range sortedKeys(options) {

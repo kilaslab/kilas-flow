@@ -96,7 +96,7 @@ func slackTrigger() node.Definition {
 					{Key: "userIds", Label: "Users to Ignore", Kind: node.PropertyString,
 						Description: "Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run."},
 					{Key: "ownEvents", Label: "Include the App's Own Messages", Kind: node.PropertyBoolean, Default: false,
-						Description: "Also start for what this Slack app itself posts, edits or reacts to. A workflow that posts to the channel it watches then starts itself, again and again."},
+						Description: "Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again."},
 				},
 			},
 		},
@@ -215,24 +215,27 @@ func SlackTriggerFilter(delivery webhook.Delivery) (bool, string) {
 // the channel it watches would answer itself without end.
 //
 // A message carries the ID of the app that posted it, and one that was edited or
-// deleted carries it on the message inside. Anything else names the user who did
-// it, for an app its bot user, which the delivery lists under authorizations.
+// deleted carries it on the message inside. Otherwise the event names the user who
+// did it, for an app its bot user, which the delivery lists under authorizations.
 func slackOwnEvent(body, event map[string]any) bool {
-	app := textValue(body["api_app_id"], "")
-	for _, message := range []map[string]any{event, mapValue(event["message"]), mapValue(event["previous_message"])} {
-		if app != "" && textValue(message["app_id"], "") == app {
-			return true
-		}
-	}
-	user := textValue(event["user"], "")
+	bots := map[string]bool{}
 	authorizations, _ := body["authorizations"].([]any)
 	for _, raw := range authorizations {
 		authorization := mapValue(raw)
-		if bot, _ := authorization["is_bot"].(bool); bot && user != "" && textValue(authorization["user_id"], "") == user {
+		if bot, _ := authorization["is_bot"].(bool); bot {
+			bots[textValue(authorization["user_id"], "")] = true
+		}
+	}
+	delete(bots, "")
+	id := func(value any) string { text, _ := value.(string); return text }
+	app := id(body["api_app_id"])
+	for _, message := range []map[string]any{event, mapValue(event["message"]), mapValue(event["previous_message"])} {
+		if app != "" && (id(message["app_id"]) == app || id(mapValue(message["bot_profile"])["app_id"]) == app) || bots[id(message["user"])] {
 			return true
 		}
 	}
-	return false
+	// A shared file and a new channel name who did it elsewhere.
+	return bots[id(event["user_id"])] || bots[id(mapValue(event["channel"])["creator"])]
 }
 
 // slackEventSelected reports whether an event is one of the selected kinds.

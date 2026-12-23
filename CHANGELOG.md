@@ -2683,17 +2683,19 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **A workflow that answers what it receives no longer answers itself.** The
   Gmail Trigger started for the mail its own workflow sent and for drafts, so
   "reply to every new mail" replied to its own reply at the next poll, to the
-  customer again, without end. It leaves both out, unless its search or label
+  customer again, without end. It leaves both out, unless its search or a label
   filter asks for them; mail you send to yourself still arrives. The Slack
-  Trigger leaves out what its own app posts, edits or reacts to, and the
+  Trigger leaves out what its own app posts, shares or reacts to, and the
   WhatsApp Trigger what became of the messages you sent; each has an option that
   brings them back.
 - **A mail server that takes the connection and then says nothing is given up
   on.** Send Email waited for it past the run's time limit and past Cancel, and
   ten such runs stopped the queue. An Email Trigger (IMAP) that met one, as on
-  port 993 with SSL/TLS off, kept every other polling trigger waiting too. Both, and a credential's test, now end with the run, on Cancel
-  and after 30 seconds of silence, and the error says to check the port and the
-  encryption. A server that has the message gets ten minutes to accept it.
+  port 993 with SSL/TLS off, kept every other polling trigger waiting too. Both,
+  and a credential's test, now end with the run, on Cancel and after 30 seconds
+  of silence, and the error says to check the port and the encryption. A server
+  that has the whole message gets ten minutes to accept it. A slow mailbox hands
+  over what a poll had time to read, and the next poll goes on from there.
 - Cmd/Ctrl+Enter, a chat message or a host's `run` right after Save is no longer
   lost: it waits for the save that is on its way.
 - A run that runs out of time while it waits for another process to refresh an

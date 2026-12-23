@@ -4576,7 +4576,7 @@ Parameters:
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `options` | collection | no | — |  |
 | `options.userIds` | string | no | — | Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run. |
-| `options.ownEvents` | boolean | no | `false` | Also start for what this Slack app itself posts, edits or reacts to. A workflow that posts to the channel it watches then starts itself, again and again. |
+| `options.ownEvents` | boolean | no | `false` | Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again. |
 
 ## kilasflow.sort
 

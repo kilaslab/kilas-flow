@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	netmail "net/mail"
 	"net/url"
 	"regexp"
 	"slices"
@@ -856,23 +857,47 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 // that arrives: a workflow that answers every new mail would answer its own answer
 // at the next poll, and that one at the next. Mail somebody sends to themselves is
 // in the inbox as well, and counts as arrived.
+//
+// Filters ask for sent mail by naming it, by naming this mailbox as the sender, or
+// by one of the person's own labels: a rule of theirs can file mail they send to
+// themselves under it and out of the inbox, and what a workflow sends carries none.
 func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
-	labels := stringList(raw["labelIds"])
-	asked := func(label string) bool {
-		ids, _ := gmailFilterLabels(filters)
-		return slices.Contains(ids, label) || gmailAsksFor[label].MatchString(gmailQuery(ir, time.UTC))
+	labels, search := stringList(raw["labelIds"]), gmailQuery(ir, time.UTC)
+	ids, names := gmailFilterLabels(filters)
+	if slices.Contains(labels, "DRAFT") {
+		return !slices.Contains(ids, "DRAFT") && !boolValue(filters["includeDrafts"]) && !gmailAsksForDrafts.MatchString(search)
 	}
-	return slices.Contains(labels, "DRAFT") && !asked("DRAFT") ||
-		slices.Contains(labels, "SENT") && !slices.Contains(labels, "INBOX") && !asked("SENT")
+	if !slices.Contains(labels, "SENT") || slices.Contains(labels, "INBOX") {
+		return false
+	}
+	ownLabel := func(id string) bool { return id == "SENT" || strings.HasPrefix(id, "Label_") }
+	if len(names) > 0 || slices.ContainsFunc(ids, ownLabel) || gmailAsksForSent.MatchString(search) {
+		return false
+	}
+	payload, _ := raw["payload"].(map[string]any)
+	for _, sender := range gmailAddressList(textValue(gmailHeaderMap(payload)["from"], "")) {
+		if address, err := netmail.ParseAddress(sender); err == nil {
+			sender = address.Address
+		}
+		named := regexp.MustCompile(gmailTerm + `from:["(]*` + regexp.QuoteMeta(sender) + gmailTermEnd)
+		if sender != "" && named.MatchString(search) {
+			return false
+		}
+	}
+	return true
 }
 
-// gmailAsksFor finds the search terms that name sent mail or drafts, and not one
-// with a minus in front, which leaves them out.
-var gmailAsksFor = map[string]*regexp.Regexp{
-	"SENT":  regexp.MustCompile(`(?i)(^|[\s({])((in|is|label):"?sent\b|from:"?me\b)`),
-	"DRAFT": regexp.MustCompile(`(?i)(^|[\s({])(in|is|label):"?drafts?\b`),
-}
+// A search term, and not one with a minus in front, which leaves out what it names.
+const (
+	gmailTerm    = `(?i)(^|[\s({])`
+	gmailTermEnd = `($|[\s)}"])`
+)
+
+var (
+	gmailAsksForSent   = regexp.MustCompile(gmailTerm + `((in|is|label):["(]*sent|from:["(]*me)` + gmailTermEnd)
+	gmailAsksForDrafts = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*drafts?` + gmailTermEnd)
+)
 
 type gmailListedMessage struct {
 	ID       string

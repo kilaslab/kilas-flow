@@ -305,6 +305,13 @@ func TestGmailTriggerStartsOnSentMailWhenAsked(t *testing.T) {
 		"a search for my own":    {map[string]any{"filters": map[string]any{"q": "from:me"}}, []string{"sent"}},
 		"the label SENT":         {map[string]any{"filters": map[string]any{"labelIds": []any{"SENT"}}}, []string{"sent"}},
 		"a search for drafts":    {map[string]any{"q": "in:drafts"}, []string{"draft"}},
+		"drafts included":        {map[string]any{"filters": map[string]any{"includeDrafts": true}}, []string{"draft"}},
+		"in brackets":            {map[string]any{"q": `in:(sent) OR from:(me)`}, []string{"sent"}},
+		"this mailbox as sender": {map[string]any{"filters": map[string]any{"sender": "Ada@example.com"}}, []string{"sent"}},
+		"a label of my own":      {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, []string{"sent"}},
+		"a built-in label":       {map[string]any{"filters": map[string]any{"labelIds": []any{"IMPORTANT"}}}, nil},
+		"another sender":         {map[string]any{"q": "from:me@acme.example from:da@example.com -from:ada@example.com"}, nil},
+		"a label like it":        {map[string]any{"q": "label:sent-invoices in:draftsman"}, nil},
 		"either":                 {map[string]any{"q": "{in:sent in:draft}"}, []string{"sent", "draft"}},
 		"a word that has it":     {map[string]any{"q": "presents main:sent"}, nil},
 	} {

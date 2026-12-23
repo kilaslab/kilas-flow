@@ -565,7 +565,7 @@ changelog section that has the full entry.
   and the log names it.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **A trigger no longer starts on what you send yourself.** The Gmail Trigger
-  leaves out drafts and sent mail, the Slack Trigger what its own app posts, edits
+  leaves out drafts and sent mail, the Slack Trigger what its own app posts, shares
   or reacts to, and the WhatsApp Trigger the sent, delivered and read statuses.
   0.1.0 started on them, so a workflow that answers could answer itself without
   end. If one of yours needs them: put `in:sent` or `in:drafts` in the Gmail
