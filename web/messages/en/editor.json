@@ -305,5 +305,6 @@
 	"editor_form_test_text": "Example",
 	"editor_form_test_none": "This form has no fields yet. Add them in the node first.",
 	"editor_form_test_json_label": "Submission (JSON)",
-	"editor_form_test_choose": "Choose…"
+	"editor_form_test_choose": "Choose…",
+	"editor_issue_unknown_type": "This server does not have this node. Replace it, or install its pack."
 }

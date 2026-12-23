@@ -249,6 +249,7 @@ export function mergeRequiredIssues(
  * is of another shape, and is then shown as it came.
  */
 function plainReason(issue: CanvasValidationIssue, node: WorkflowNode): string | undefined {
+	if (issue.code === 'node.unknown_type' || issue.code === 'node.unknown_version') return m.editor_issue_unknown_type();
 	const text = issue.message;
 	if (/^workflow node "(?:[^"\\]|\\.)*" (requires an incoming "[^"]*" connection|is disconnected from the trigger)$/.test(text)) return m.editor_issue_not_connected();
 	const slot = /^node "(?:[^"\\]|\\.)*" requires a connection on port "([^"]*)"$/.exec(text)?.[1];
