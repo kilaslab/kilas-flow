@@ -54,8 +54,7 @@ var readsAsWritten = nodeTypeSet(
 	nodes.GoogleVertexEmbeddingsNodeType,
 	nodes.VectorStoreNodeType, nodes.VectorStorePGVectorNodeType, nodes.VectorStoreQdrantNodeType,
 	nodes.VectorStoreSupabaseNodeType,
-	nodes.DocumentLoaderNodeType, nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType,
-	nodes.TokenTextSplitterNodeType,
+	nodes.TextSplitterNodeType, nodes.CharacterTextSplitterNodeType, nodes.TokenTextSplitterNodeType,
 )
 
 func nodeTypeSet(types ...string) map[string]bool {
@@ -76,6 +75,8 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 		// The model is shown a tool's description before there is a call to
 		// evaluate anything for.
 		return true
+	case converted.Type == nodes.DocumentLoaderNodeType:
+		return key != "text" && key != "metadata"
 	case converted.Type == nodes.RemoveDuplicatesNodeType:
 		return key == "fieldsToCompare" || key == "fieldsToExclude"
 	}

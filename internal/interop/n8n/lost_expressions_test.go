@@ -97,10 +97,8 @@ func TestAnExpressionNobodyWouldEvaluateIsReported(t *testing.T) {
 		"model option":      {"@n8n/n8n-nodes-langchain.lmChatOpenAi", 1.2, `{"model":{"__rl":true,"mode":"id","value":"gpt-5-mini"},"options":{"temperature":"={{ $json.t }}"}}`, "options.temperature", n8n.SeverityLossy},
 		"provider model":    {"@n8n/n8n-nodes-langchain.lmChatGroq", 1, `{"model":"={{ $json.model }}","options":{}}`, "model", n8n.SeverityBlocking},
 		"webhook body":      {"n8n-nodes-base.webhook", 1, `{"path":"p","options":{"responseData":"={{ $json.b }}"}}`, "options.responseData", n8n.SeverityLossy},
-		// The loader reads one field of the item by name, and this names a
-		// text to embed.
-		"loader":           {"@n8n/n8n-nodes-langchain.documentDefaultDataLoader", 1, `{"jsonMode":"expressionData","jsonData":"={{ $json.text }}","options":{}}`, "jsonData", n8n.SeverityBlocking},
-		"tool description": {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, "description", n8n.SeverityLossy},
+		"loader option":     {"@n8n/n8n-nodes-langchain.documentDefaultDataLoader", 1, `{"jsonMode":"expressionData","jsonData":"={{ $json.text }}","options":{"pointers":"={{ $json.at }}"}}`, "options.pointers", n8n.SeverityLossy},
+		"tool description":  {"@n8n/n8n-nodes-langchain.toolCode", 1.1, `{"name":"t","description":"={{ $json.d }}","jsCode":"return 'x'"}`, "description", n8n.SeverityLossy},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
