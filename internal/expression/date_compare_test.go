@@ -90,43 +90,37 @@ func TestDatesCompareByTheirInstant(t *testing.T) {
 	}
 }
 
-// TestDatesAreEqualOnlyToThemselves is the other half of JavaScript's rule:
-// `==` between two objects asks whether they are one object, so two dates made
-// separately differ even at the same instant, while `$now` is one date for a
-// whole evaluation. Against a number or text a date is its milliseconds.
-func TestDatesAreEqualOnlyToThemselves(t *testing.T) {
+// Two dates are equal at the same instant, unlike in JavaScript, where they are
+// two objects. Beside a number a date is its milliseconds, beside text its ISO
+// text.
+func TestDatesAreEqualAtTheSameInstant(t *testing.T) {
 	t.Parallel()
 
 	for template, want := range map[string]bool{
-		"{{ $now === $now }}":                  true,
-		"{{ $now == $now }}":                   true,
-		"{{ $today === $today }}":              true,
-		"{{ $now != $now }}":                   false,
-		"{{ $now === $today }}":                false,
-		"{{ $now === $now.plus(0) }}":          false,
-		"{{ $today == $now.startOf('day') }}":  false,
-		"{{ $today !== $now.startOf('day') }}": true,
-		"{{ DateTime.fromISO('2026-01-02') == DateTime.fromISO('2026-01-02') }}": false,
-		"{{ $today.toMillis() === $now.startOf('day').toMillis() }}":             true,
-		"{{ $today <= $now.startOf('day') && $today >= $now.startOf('day') }}":   true,
+		"{{ $now === $now }}":                                                    true,
+		"{{ $now != $now }}":                                                     false,
+		"{{ $now === $today }}":                                                  false,
+		"{{ $today == $now.startOf('day') }}":                                    true,
+		"{{ $today === $now.startOf('day') }}":                                   true,
+		"{{ $today !== $now.startOf('day') }}":                                   false,
+		"{{ $now === $now.setZone('UTC') }}":                                     true,
+		"{{ $now == $now.plus(1) }}":                                             false,
+		"{{ DateTime.fromISO('2026-01-02') == DateTime.fromISO('2026-01-02') }}": true,
 		"{{ $now == $now.toMillis() }}":                                          true,
+		"{{ $now.toMillis() == $now }}":                                          true,
 		"{{ $now === $now.toMillis() }}":                                         false,
-		"{{ $now == $now.toMillis().toString() }}":                               true,
-		"{{ $today == $today.toISO() }}":                                         false,
-		"{{ $today != $today.toISO() }}":                                         true,
+		"{{ $today == $today.toISO() }}":                                         true,
+		"{{ $today != $today.toISO() }}":                                         false,
 		"{{ $today == '2026-09-05' }}":                                           false,
 		"{{ $now == null }}":                                                     false,
 		"{{ $now == true }}":                                                     false,
 		"{{ [$today, $now].includes($now) }}":                                    true,
-		"{{ [$today].includes($now.startOf('day')) }}":                           false,
+		"{{ [$today].includes($now.startOf('day')) }}":                           true,
 	} {
 		if got := evaluateOne(t, template, dateContext()); got != want {
 			t.Errorf("Evaluate(%s) = %#v, want %v", template, got, want)
 		}
 	}
-
-	// unique() is n8n's extension, not JavaScript's, and it is about values:
-	// a list of dates still loses the day that is in it twice.
 	if got := evaluateOne(t, "{{ [$today, $now.startOf('day'), $now].unique().length }}", dateContext()); got != float64(2) {
 		t.Errorf("unique() kept %#v dates, want 2", got)
 	}
@@ -184,19 +178,18 @@ func TestADateIsNotACount(t *testing.T) {
 	}
 }
 
-// `$now` is one date for the evaluation it is read in and no longer: a node
-// that kept it in an object hands on a date, not the next node's `$now`.
-func TestADateKeptInAnObjectIsNotTheNextNodesNow(t *testing.T) {
+// A date a node kept in an object is still a date to the next node.
+func TestADateKeptInAnObjectStillCompares(t *testing.T) {
 	t.Parallel()
 
 	ctx := dateContext()
 	ctx.JSON["kept"] = evaluateOne(t, "{{ {at: $now} }}", ctx)
-	ctx.Now = ctx.Now.Add(time.Hour)
+	ctx.JSON["native"] = ctx.Now
 	for template, want := range map[string]bool{
-		"{{ $json.kept.at === $now }}": false,
-		"{{ $json.kept.at == $now }}":  false,
-		"{{ $json.kept.at < $now }}":   true,
-		"{{ $json.kept.at > $today }}": true,
+		"{{ $json.kept.at === $now }}":        true,
+		"{{ $json.native === $now }}":         true,
+		"{{ $json.native == $json.kept.at }}": true,
+		"{{ $json.kept.at > $today }}":        true,
 	} {
 		if got := evaluateOne(t, template, ctx); got != want {
 			t.Errorf("Evaluate(%s) = %#v, want %v", template, got, want)

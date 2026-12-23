@@ -116,11 +116,10 @@
 //
 // To an operator a date is what it is in JavaScript. `<`, `>`, `<=`, `>=` and
 // arithmetic read its milliseconds, so `$now > $today` compares and
-// `$now - $today` is a number. `==` and `===` between two dates ask whether
-// they are one date, not one instant: `$now === $now` is true, for one
-// evaluation reads the clock once, and `$today == $now.startOf('day')` is not.
-// Against a number or text `==` compares the milliseconds. One thing differs:
-// a date joined to text by `+` is its ISO text, not its milliseconds.
+// `$now - $today` is a number. Two things differ from JavaScript, where a date
+// is an object: `==` and `===` between two dates ask whether they are the same
+// instant, so `$today == $now.startOf('day')` is true, and beside text a date is
+// its ISO text, for `==` as for `+`, not its milliseconds.
 //
 // A date never escapes as this package's own type. A lone `{{ $now }}` is a
 // time.Time — what the Set, DateTime and IF nodes accept — and a date inside an

@@ -565,7 +565,7 @@ func registerLists() {
 		for _, entry := range list {
 			duplicate := false
 			for _, seen := range unique {
-				if sameValueZero(seen, entry) || sameInstant(seen, entry) {
+				if sameValueZero(seen, entry) {
 					duplicate = true
 					break
 				}
@@ -1139,8 +1139,7 @@ func sameValueZero(left, right any) bool {
 	return leftIsNumber && rightIsNumber && math.IsNaN(leftNumber) && math.IsNaN(rightNumber)
 }
 
-// sameInstant reports two dates at one instant. They are two objects, so no
-// JavaScript comparison calls them equal, but unique() asks about values.
+// sameInstant reports two dates at one instant, whatever their time zones.
 func sameInstant(left, right any) bool {
 	if !isDate(left) || !isDate(right) {
 		return false

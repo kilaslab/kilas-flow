@@ -476,9 +476,9 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		}
 		return vars, nil
 	case "$now":
-		return dateValue{at: ctx.clock(), root: name}, nil
+		return dateValue{at: ctx.clock()}, nil
 	case "$today":
-		return dateValue{at: startOfDay(ctx.clock()), root: name}, nil
+		return dateValue{at: startOfDay(ctx.clock())}, nil
 	case "$tool":
 		if ctx.Tool == nil {
 			return nil, fmt.Errorf("$tool is only available in a Human Review node, while an agent asks to use a tool")

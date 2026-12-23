@@ -77,9 +77,10 @@ func TestNowAndTodayAreLuxonInTheWorkflowZone(t *testing.T) {
 // What the operators give for dates is JavaScript's own: valueOf in a
 // comparison and in arithmetic, identity between two dates. The expression
 // language is held to the same answers by TestDatesCompareByTheirInstant and
-// TestDatesAreEqualOnlyToThemselves in internal/expression, except that a date
-// joined to text there is its ISO text, and that `$now` is one date for a
-// whole evaluation where the Code node's is read fresh each time.
+// TestDatesAreEqualAtTheSameInstant in internal/expression, except that two
+// dates there are equal at the same instant and a date beside text is its ISO
+// text, and that `$now` is one date for a whole evaluation where the Code
+// node's is read fresh each time.
 func TestDatesCompareInTheCodeNodeAsInAnExpression(t *testing.T) {
 	comparisons := map[string]any{
 		"now > today":                              true,

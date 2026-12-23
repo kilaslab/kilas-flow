@@ -630,12 +630,11 @@ func strictlyEqual(left, right any) bool {
 	case bool:
 		rightValue, ok := right.(bool)
 		return ok && leftValue == rightValue
-	case dateValue:
-		// Two dates are one object or they differ, whatever their instants:
-		// JavaScript compares objects by identity, and Luxon's are objects.
-		// `$now` and `$today` are the dates an expression can name twice.
-		rightValue, ok := right.(dateValue)
-		return ok && leftValue.root != "" && leftValue.root == rightValue.root
+	case dateValue, time.Time:
+		// Two dates are equal at the same instant. JavaScript would ask
+		// whether they are one object, which is false for any two dates an
+		// expression makes and never what the author of a condition meant.
+		return sameInstant(left, right)
 	}
 	return false
 }
@@ -679,17 +678,15 @@ func looselyEqual(left, right any) bool {
 		return ok && leftNumber == number
 	case isObjectValue(left) && isObjectValue(right):
 		// Two objects are equal only when they are the same object, and this
-		// evaluator never hands out two references to one object but `$now`
-		// and `$today`.
+		// evaluator never hands out two references to one object. Dates are
+		// compared by their instant.
 		return strictlyEqual(left, right)
-	case isDate(left):
-		// ToPrimitive gives a date's milliseconds, never its text: beside a
-		// number or text a date is compared as that number.
-		number, _ := toNumber(left)
-		return looselyEqual(number, right)
-	case isDate(right):
-		number, _ := toNumber(right)
-		return looselyEqual(left, number)
+	case isDate(left) && rightIsNumber, leftIsNumber && isDate(right):
+		// Beside a number a date is its milliseconds. Beside text it is the
+		// ISO text it renders as, below, as `+` has it.
+		leftMillis, _ := toNumber(left)
+		rightMillis, _ := toNumber(right)
+		return leftMillis == rightMillis
 	case isObjectValue(left):
 		// ToPrimitive: a collection is compared as the text it renders as.
 		return looselyEqual(jsString(left), right)

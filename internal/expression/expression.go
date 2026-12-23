@@ -365,14 +365,9 @@ func plainValue(value any) (any, error) {
 		return nil, fmt.Errorf("a function is not a parameter value")
 	case lineageError:
 		return nil, fmt.Errorf("%s", typed.reason)
-	case dateValue:
+	case dateValue, time.Time, FromAIRequest:
 		// A date keeps its own type inside a container because it knows how to
-		// marshal as an ISO timestamp. It leaves the evaluation it was `$now`
-		// in, so a later node's `$now` is not the same date.
-		return dateValue{at: typed.at}, nil
-	case time.Time, FromAIRequest:
-		// A time.Time marshals as ISO already, and the agent's marker is a
-		// plain struct.
+		// marshal as an ISO timestamp, and the agent's marker is a plain struct.
 		return value, nil
 	case float64:
 		// JSON cannot carry NaN or Infinity. JavaScript's own encoding of them

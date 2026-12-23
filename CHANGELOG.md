@@ -33,20 +33,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Changed
-
-- `==` and `===` between two dates in an expression ask whether both are the
-  same date object, as in JavaScript and n8n, no longer whether they are the
-  same instant: `$today == $now.startOf('day')` is now false. Compare
-  `.toMillis()` on both sides. A date `==` its ISO text is false too; compare
-  text with `.toISO()`.
-
 ### Fixed
 
 - Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
   always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
   built on one took the wrong branch. They now compare by instant and subtract
-  to milliseconds, and `$now` stays the same instant for all of a node's fields.
+  to milliseconds, `==` between two dates still asks for the same instant, and `$now` stays the same instant for all of a node's fields.
 - The Sort node, and Summarize's Min and Max, put date values in time order
   when they have different offsets or fractions of a second.
 - An expression previewed against a run reads `$now`, `$today` and `DateTime` in
