@@ -447,8 +447,8 @@ the six generic HTTP types (the five above and `oAuth2Api`), a chat model node
 its provider's type. The HTTP Request node also takes exactly one more type when
 its **Authentication** is *A service's own credential*: the one its **Credential
 type** names, and only a type that can sign a request (a database, mail or
-trigger-only type cannot, nor can `googleApi`, `aws` or `supabaseOAuth2Api`,
-which only their own nodes use). A type named by an expression is not known
+trigger-only type cannot, nor can `supabaseOAuth2Api`, which only the Supabase
+node uses). A type named by an expression is not known
 until the run, so it is not admitted. The compiler refuses a node that attaches
 any other type, naming the node, the type and what the node accepts. The runtime
 resolves whatever a node attaches and checks it only against the key it was

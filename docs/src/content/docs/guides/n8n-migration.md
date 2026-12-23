@@ -1296,8 +1296,8 @@ service's own credential*.
   `cloudflareApi`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wooCommerceApi`,
   a pack's type) and signs with a credential of exactly that
   type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
-  a request (a database, mail or trigger-only type, `googleApi`, `aws`,
-  `supabaseOAuth2Api`), blocks the node and says so: switch it to a generic credential that carries the same secret.
+  a request (a database, mail or trigger-only type, or `supabaseOAuth2Api`), blocks the node and says
+  so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
 
 Only the credential the selected mode reads is asked for. n8n keeps a
