@@ -3,7 +3,9 @@ package repository_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ func newEndpointRequestStore(t *testing.T, db *database.DB, tenants ...string) *
 	t.Cleanup(func() {
 		for _, tenant := range tenants {
 			db.DB.Exec("DELETE FROM endpoint_requests WHERE tenant_id = ?", tenant)
+			db.DB.Exec("DELETE FROM endpoint_request_gaps WHERE tenant_id = ?", tenant)
 		}
 	})
 	return repository.NewEndpointRequestStore(db.DB)
@@ -214,6 +217,11 @@ func TestEndpointRequestsArePrunedPastTheCutoff(t *testing.T) {
 		if err := store.RecordEndpointRequests(ctx, calls); err != nil {
 			t.Fatal(err)
 		}
+		if err := store.RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{
+			{TenantID: acme.ID, At: old, Requests: 1}, {TenantID: acme.ID, At: old.Add(time.Hour), Requests: 2},
+		}); err != nil {
+			t.Fatal(err)
+		}
 		deleted, err := store.PruneEndpointRequests(ctx, old.Add(30*time.Minute), 3)
 		if err != nil || deleted != 7 {
 			t.Fatalf("PruneEndpointRequests() = %d, %v; want 7", deleted, err)
@@ -221,6 +229,236 @@ func TestEndpointRequestsArePrunedPastTheCutoff(t *testing.T) {
 		rows, err := store.EndpointRequests(ctx, acme, repository.EndpointRequestFilter{})
 		if err != nil || len(rows) != 1 || rows[0].Pattern != "/v1/new" {
 			t.Errorf("left = %+v, %v; want only the newer row", rows, err)
+		}
+		if gaps, err := store.EndpointRequestGaps(ctx, acme, repository.EndpointRequestSpan{}); err != nil || len(gaps) != 1 || gaps[0].Requests != 2 {
+			t.Errorf("gaps left = %+v, %v; want only the newer one", gaps, err)
+		}
+	})
+}
+
+// A batch larger than one statement is stored whole or not at all, and a row in
+// it is found again by what it holds.
+func TestEndpointRequestsAreStoredTogetherAndFoundAgain(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		acme := repository.TenantScope{ID: "drv-epr5-acme"}
+		store := newEndpointRequestStore(t, db, acme.ID)
+		// A write on SQLite keeps every other one waiting, 30 milliseconds for
+		// this many rows.
+		if most := store.EndpointRequestsPerWrite(); most <= 0 || db.DB.Name() == "sqlite" && most > 1000 {
+			t.Errorf("EndpointRequestsPerWrite() = %d", most)
+		}
+		// More digits than PostgreSQL keeps.
+		at := time.Date(2026, 12, 23, 10, 0, 0, 123456789, time.UTC)
+		calls := make([]repository.EndpointRequest, 450)
+		for i := range calls {
+			calls[i] = endpointCall(acme.ID, "GET", "/v1/a", 200, int64(i), at)
+			calls[i].ExecutionID = fmt.Sprint("exec-", i)
+		}
+		count := func() (rows int64) {
+			t.Helper()
+			if err := db.DB.Raw("SELECT COUNT(*) FROM endpoint_requests WHERE tenant_id = ?", acme.ID).Scan(&rows).Error; err != nil {
+				t.Fatal(err)
+			}
+			return rows
+		}
+		// The last row is refused, by a rule only this test has.
+		refuse := []string{"CREATE TRIGGER drv_epr5 BEFORE INSERT ON endpoint_requests WHEN NEW.execution_id = 'exec-449' AND NEW.tenant_id = 'drv-epr5-acme' BEGIN SELECT RAISE(ABORT, 'refused'); END"}
+		accept := []string{"DROP TRIGGER drv_epr5"}
+		if db.DB.Name() == "postgres" {
+			refuse = []string{"ALTER TABLE endpoint_requests ADD CONSTRAINT drv_epr5 CHECK (execution_id <> 'exec-449' OR tenant_id <> 'drv-epr5-acme') NOT VALID"}
+			accept = []string{"ALTER TABLE endpoint_requests DROP CONSTRAINT IF EXISTS drv_epr5"}
+		}
+		run := func(statements []string) {
+			t.Helper()
+			for _, statement := range statements {
+				if err := db.DB.Exec(statement).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		run(refuse)
+		err := store.RecordEndpointRequests(ctx, calls)
+		run(accept)
+		if err == nil || !database.RowRefused(err) || count() != 0 {
+			t.Fatalf("a batch with a refused row: %v, with %d rows stored; want it refused whole", err, count())
+		}
+
+		if err := store.RecordEndpointRequests(ctx, calls); err != nil || count() != 450 {
+			t.Fatalf("RecordEndpointRequests() = %v with %d rows", err, count())
+		}
+		if db.DB.Name() == "postgres" {
+			// As after a write whose answer was lost.
+			more := append(calls[:len(calls):len(calls)], endpointCall(acme.ID, "GET", "/v1/a", 200, 1, at))
+			if err := store.RecordEndpointRequests(ctx, more); err != nil || count() != 451 {
+				t.Errorf("the same requests and a new one = %v with %d rows, want 451", err, count())
+			}
+		}
+	})
+}
+
+// PostgreSQL may go on with a statement whose caller stopped waiting, when the
+// network kept back the word that it did. The requests are given again
+// meanwhile, and are stored once.
+func TestAnEndpointRequestStoredLateIsStoredOnce(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		if db.DB.Name() != "postgres" {
+			t.Skip("SQLite is in this process and stores nothing late")
+		}
+		ctx := context.Background()
+		acme := repository.TenantScope{ID: "drv-epr7-acme"}
+		store := newEndpointRequestStore(t, db, acme.ID)
+		calls := make([]repository.EndpointRequest, 300)
+		for i := range calls {
+			calls[i] = endpointCall(acme.ID, "GET", "/v1/a", 200, int64(i), time.Now())
+		}
+
+		locked := db.DB.Begin()
+		defer locked.Rollback()
+		if err := locked.Exec("LOCK TABLE endpoint_requests IN EXCLUSIVE MODE").Error; err != nil {
+			t.Fatal(err)
+		}
+		limited, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+		defer cancel()
+		if err := store.RecordEndpointRequests(limited, calls); err == nil {
+			t.Fatal("the write ended while the table was locked")
+		}
+		// The statement that was given up on, still in the database, and the
+		// next one.
+		both := make(chan error, 2)
+		for range 2 {
+			rows := slices.Clone(calls)
+			go func() { both <- store.RecordEndpointRequests(ctx, rows) }()
+		}
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			var waiting int
+			err := db.DB.Raw("SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND relation = 'endpoint_requests'::regclass").Scan(&waiting).Error
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting == 2 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d statements wait for the table, want both", waiting)
+			}
+		}
+		locked.Rollback()
+		for range 2 {
+			if err := <-both; err != nil {
+				t.Errorf("RecordEndpointRequests() error = %v", err)
+			}
+		}
+		var rows int64
+		if err := db.DB.Raw("SELECT COUNT(*) FROM endpoint_requests WHERE tenant_id = ?", acme.ID).Scan(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		if rows != 300 {
+			t.Errorf("%d rows stored, want each of the 300 once", rows)
+		}
+	})
+}
+
+// Counts that could not all be stored are stored none, because they are given
+// again whole.
+func TestEndpointRequestGapsAreCountedOnceAfterAFailure(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		acme := repository.TenantScope{ID: "drv-epr8-acme"}
+		store := newEndpointRequestStore(t, db, acme.ID)
+		// More than one statement of them, the last one refused.
+		midnight := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+		var gaps []repository.EndpointRequestGap
+		for minute := range 300 {
+			gaps = append(gaps, repository.EndpointRequestGap{TenantID: acme.ID, At: midnight.Add(time.Duration(minute) * time.Minute), Requests: 1})
+		}
+		refuse := "CREATE TRIGGER drv_epr8 BEFORE INSERT ON endpoint_request_gaps WHEN NEW.tenant_id = 'drv-epr8-acme' AND NEW.minute >= '2026-12-23 04:59' BEGIN SELECT RAISE(ABORT, 'refused'); END"
+		accept := "DROP TRIGGER drv_epr8"
+		if db.DB.Name() == "postgres" {
+			refuse = "ALTER TABLE endpoint_request_gaps ADD CONSTRAINT drv_epr8 CHECK (minute < '2026-12-23 04:59Z' OR tenant_id <> 'drv-epr8-acme') NOT VALID"
+			accept = "ALTER TABLE endpoint_request_gaps DROP CONSTRAINT IF EXISTS drv_epr8"
+		}
+		if err := db.DB.Exec(refuse).Error; err != nil {
+			t.Fatal(err)
+		}
+		var failed []error
+		for range 3 {
+			failed = append(failed, store.RecordEndpointRequestGaps(ctx, gaps))
+		}
+		if err := db.DB.Exec(accept).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, err := range failed {
+			if err == nil {
+				t.Fatal("the refused minute was taken")
+			}
+		}
+		if err := store.RecordEndpointRequestGaps(ctx, gaps); err != nil {
+			t.Fatal(err)
+		}
+		if summary, err := store.EndpointRequestStats(ctx, acme, midnight); err != nil || summary.Missing != 300 {
+			t.Errorf("missing = %d, %v; want each of the 300 once", summary.Missing, err)
+		}
+	})
+}
+
+// What several processes left out of a minute adds up, is the tenant's own, is
+// in the figures of the window and goes with the requests of its time.
+func TestEndpointRequestGapsAddUpInTheirTenant(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		acme, globex := repository.TenantScope{ID: "drv-epr6-acme"}, repository.TenantScope{ID: "drv-epr6-globex"}
+		store := newEndpointRequestStore(t, db, acme.ID, globex.ID)
+		now := time.Now().UTC().Truncate(time.Minute)
+		var processes sync.WaitGroup
+		for range 4 {
+			processes.Go(func() {
+				for range 5 {
+					if err := store.RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{
+						{TenantID: globex.ID, At: now, Requests: 1000},
+						{TenantID: acme.ID, At: now.Add(20 * time.Second), Requests: 2},
+						{TenantID: acme.ID, At: now.Add(-2 * time.Hour), Requests: 1},
+					}); err != nil {
+						t.Errorf("RecordEndpointRequestGaps() error = %v", err)
+					}
+				}
+			})
+		}
+		processes.Wait()
+
+		gapsOf := func(span repository.EndpointRequestSpan) string {
+			t.Helper()
+			gaps, err := store.EndpointRequestGaps(ctx, acme, span)
+			if err != nil {
+				t.Fatal(err)
+			}
+			said := []string{}
+			for _, gap := range gaps {
+				said = append(said, fmt.Sprint(gap.At.Sub(now), " ", gap.Requests))
+			}
+			return strings.Join(said, ", ")
+		}
+		for _, test := range []struct {
+			span repository.EndpointRequestSpan
+			want string
+		}{
+			{repository.EndpointRequestSpan{}, "0s 40, -2h0m0s 20"},
+			{repository.EndpointRequestSpan{From: now.Add(-2 * time.Hour)}, "0s 40"},
+			{repository.EndpointRequestSpan{To: now.Add(-2 * time.Hour)}, "-2h0m0s 20"},
+			{repository.EndpointRequestSpan{To: now}, "0s 40, -2h0m0s 20"},
+		} {
+			if got := gapsOf(test.span); got != test.want {
+				t.Errorf("gaps of %+v = %s, want %s", test.span, got, test.want)
+			}
+		}
+		for window, want := range map[time.Duration]int64{time.Hour: 40, 24 * time.Hour: 60} {
+			summary, err := store.EndpointRequestStats(ctx, acme, now.Add(-window))
+			if err != nil || summary.Missing != want {
+				t.Errorf("missing in %v = %d, %v; want %d", window, summary.Missing, err, want)
+			}
+		}
+		if _, err := store.EndpointRequestGaps(ctx, repository.TenantScope{}, repository.EndpointRequestSpan{}); err == nil {
+			t.Error("gaps without a tenant did not fail")
 		}
 	})
 }

@@ -45,7 +45,7 @@ func TestCarriedTakesOnlyALikelyFileList(t *testing.T) {
 		`{"$chatFiles":{"id":"bin_1"}}`:                                false,
 		`{"body":{"$chatFiles":[{"fileName":"nested","id":"bin_1"}]}}`: false,
 	} {
-		if got := chatfiles.Carried(json.RawMessage(input)); got != want {
+		if got := chatfiles.Carried(json.RawMessage(input), chatfiles.Key); got != want {
 			t.Errorf("Carried(%s) = %v, want %v", input, got, want)
 		}
 	}

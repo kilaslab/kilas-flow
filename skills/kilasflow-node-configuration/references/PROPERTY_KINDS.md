@@ -57,7 +57,8 @@ is refused at registration:
 `password` masks a field, `rows` makes a string multi-line, `minValue` and
 `maxValue` bound a number, `numberPrecision` fixes its decimals,
 `multipleValues` makes the property a list, `multipleValueButtonText` labels
-the add button, and `operations` narrows a `conditions` field to the
+the add button, `repeatedNames` lets a `keyValue` field hold one name on several
+rows (stored as a list under that name), and `operations` narrows a `conditions` field to the
 operations its reader runs (a SQL node's WHERE lists only the comparisons it
 builds).
 

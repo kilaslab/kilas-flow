@@ -37,3 +37,13 @@ func TestValidateOperations(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyNamesAndValuesMayRepeatAName(t *testing.T) {
+	repeats := &property.TypeOptions{RepeatedNames: true}
+	if err := property.ValidateRepeatedNames(property.KindKeyValue, repeats); err != nil {
+		t.Errorf("a keyValue field is refused: %v", err)
+	}
+	if err := property.ValidateRepeatedNames(property.KindString, repeats); err == nil {
+		t.Error("a string field may hold a name several times")
+	}
+}

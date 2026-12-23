@@ -40,8 +40,9 @@ func whole(t *testing.T, result jsrun.Result, err error) string {
 	return string(encoded)
 }
 
-// varying is what a clock or a random number makes of two runs.
-var varying = regexp.MustCompile(`[0-9]+`)
+// varying is what a clock or a random number makes of two runs. A time on the
+// whole second has no fraction.
+var varying = regexp.MustCompile(`[0-9]+(\.[0-9]+)?`)
 
 // apart is the part of an answer where it leaves the other one.
 func apart(answer, other string) string {

@@ -213,7 +213,7 @@ func (s *Service) steps() []step {
 		{name: "stop-triggers", run: s.stopTriggers},
 		{
 			name:   "triggers",
-			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_keys", "endpoint_requests"},
+			tables: []string{"poll_cursors", "schedules", "host_event_deliveries", "host_event_subscriptions", "tool_bindings", "rate_limit_buckets", "webhook_deliveries", "webhook_routes", "webhook_bindings", "endpoint_handles", "endpoint_keys", "endpoint_requests", "endpoint_request_gaps"},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeTriggers(ctx, tenant)
 			},
@@ -229,7 +229,7 @@ func (s *Service) steps() []step {
 			name: "definitions",
 			tables: []string{
 				"secret_bindings", "variables", "credentials", "credential_events", "workflow_versions", "workflow_publish_events",
-				"workflow_static_data", "dedupe_keys", "dedupe_marks", "workflow_tags", "workflow_metadata", "chat_memory_messages", "workflows", "outbound_events", "usage_days", "usage_day_shares", "usage_model_days",
+				"workflow_static_data", "dedupe_keys", "dedupe_marks", "workflow_tags", "workflow_metadata", "chat_memory_messages", "endpoint_answers", "workflows", "outbound_events", "usage_days", "usage_day_shares", "usage_model_days",
 			},
 			run: func(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
 				return s.rows.PurgeDefinitions(ctx, tenant)

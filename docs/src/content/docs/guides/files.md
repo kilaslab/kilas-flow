@@ -137,7 +137,7 @@ A larger file fails the node. A webhook or an API endpoint answers it with `413`
 | --- | --- | --- |
 | One stored file | 16 MiB | [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) |
 | One download by HTTP Request | 8 MiB | [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes) |
-| One request with files to an API endpoint, or to a webhook with **Receive Files** | 32 MiB | `webhook.max_upload_bytes` |
+| One request with files to an API endpoint, or to a webhook with **Receive Files** | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Any other request to a webhook, and to a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
 | One attachment of Send Email | 10 MiB | fixed |
 

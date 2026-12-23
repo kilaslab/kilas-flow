@@ -46,6 +46,7 @@ const RUN_COVERAGE = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	'kilasflow.sendEvent@1',
 	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
 	'kilasflow.sqlite@1',
@@ -1753,4 +1754,53 @@ test('an API endpoint answers at its /endpoints address from its Respond node', 
 	const wrongMethod = await fetch(`${server.baseURL}${entry.url.replace(':id', '42')}`, { method: 'DELETE' });
 	expect(wrongMethod.status).toBe(405);
 	expect(wrongMethod.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+});
+
+test('a Send Event node reaches a caller connected to an event stream', async ({ server }) => {
+	const create = async (name: string, path: string, nodes: any[]) => {
+		const all = [node('endpoint', 'Endpoint', 'kilasflow.apiEndpoint', 1, { method: 'GET', version: 'v1', path }), ...nodes];
+		const id = await createWorkflow(
+			server.baseURL,
+			name,
+			all,
+			nodes.map((next, index) => conn(`c${index}`, all[index].id, 'main', next.id, 'main'))
+		);
+		await api(server.baseURL, 'POST', `/workflows/${id}/activate`, undefined, 200);
+		const listed = await api(server.baseURL, 'GET', '/endpoints', undefined, 200);
+		return listed.items.find((item: any) => item.workflowId === id).url;
+	};
+	const channel = { mode: 'expression', value: 'orders-{{ $json.params.id }}' };
+	const listen = await create('Coverage Event Stream', '/orders/:id/events', [
+		node('open', 'Open', 'kilasflow.respondToWebhook', 1, { respondWith: 'eventStream', channel, firstEvent: 'connected' })
+	]);
+	const ship = await create('Coverage Send Event', '/orders/:id/ship', [
+		node('send', 'Send', 'kilasflow.sendEvent', 1, {
+			channel,
+			eventName: 'order',
+			send: 'json',
+			json: { mode: 'expression', value: '{{ { id: $json.params.id, status: "shipped" } }}' }
+		}),
+		node('done', 'Done', 'kilasflow.respondToWebhook', 1, { respondWith: 'noData' })
+	]);
+
+	const leave = new AbortController();
+	const stream = await fetch(server.baseURL + listen.replace(':id', '7'), { signal: leave.signal });
+	expect(stream.status).toBe(200);
+	expect(stream.headers.get('content-type')).toContain('text/event-stream');
+	const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader();
+	let heard = '';
+	const until = async (text: string) => {
+		while (!heard.includes(text)) {
+			const { value, done } = await reader.read();
+			if (done) throw new Error(`the stream ended after ${JSON.stringify(heard)}`);
+			heard += value;
+		}
+	};
+	await until('data: connected\n\n');
+	// Somebody else's order first: it must not show up here.
+	expect((await fetch(server.baseURL + ship.replace(':id', '8'))).status).toBe(200);
+	expect((await fetch(server.baseURL + ship.replace(':id', '7'))).status).toBe(200);
+	await until('event: order\ndata: {"id":"7","status":"shipped"}\n\n');
+	expect(heard).not.toContain('"8"');
+	leave.abort();
 });

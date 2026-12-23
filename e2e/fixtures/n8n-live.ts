@@ -89,6 +89,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.httpRequest@1',
 	'kilasflow.webhook@1',
 	'kilasflow.respondToWebhook@1',
+	// Sent to an open event stream by node-coverage.spec.ts.
+	'kilasflow.sendEvent@1',
 	// Activated and called at its /endpoints address by node-coverage.spec.ts.
 	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',

@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -595,6 +596,10 @@ type Request struct {
 	// the execution Execution names. Nil means this server keeps no custom
 	// execution data, and such a node fails saying so.
 	CustomData CustomDataStore
+	// SendEvents publishes to the event streams that are open in the run's own
+	// tenant, for the Send Event node. Nil means this server has none, and
+	// such a node fails saying so.
+	SendEvents func(events []eventstream.Event) error
 	// Workspace is the tenant this run belongs to, its workflows and
 	// executions, for the KilasFlow node. The runtime binds it to
 	// Execution's tenant; nil means this server lets no workflow manage its
@@ -2870,6 +2875,7 @@ func cloneRequest(request Request) Request {
 		StaticData: request.StaticData,
 		Dedupe:     request.Dedupe,
 		CustomData: request.CustomData,
+		SendEvents: request.SendEvents,
 		Workspace:  request.Workspace,
 		Env:        make(map[string]string, len(request.Env)),
 		// Shared, not copied: nothing writes the map once the run starts.

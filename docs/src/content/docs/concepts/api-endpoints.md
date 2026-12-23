@@ -112,7 +112,7 @@ To say which files you take, declare them in the *Body Schema*. `maxLength` is t
 
 | Limit | Default | Past it |
 | --- | --- | --- |
-| The whole request | 32 MiB, `webhook.max_upload_bytes` | `413` |
+| The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
 | The whole request, with an [HMAC signature](#hmac-signatures) | 16 MiB, or `webhook.max_upload_bytes` if that is lower | `413` |
 | One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
 | The text fields, with the files' names and types | 1 MiB, `webhook.max_body_bytes` | `413` |

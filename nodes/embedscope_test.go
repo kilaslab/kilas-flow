@@ -464,3 +464,22 @@ func TestDocumentReferencesGrantsThePublishedErrorWorkflow(t *testing.T) {
 		t.Errorf("the published document is outside its own confinement: %v", issues)
 	}
 }
+
+// A channel is the whole workspace's: whoever is confined to a workflow of it
+// neither listens to one nor sends to one.
+func TestEmbedScopeIssuesRefusesEventStreams(t *testing.T) {
+	expression := map[string]any{"mode": "expression", "value": "{{ $json.how }}"}
+	streams := workflow.Document{Nodes: []workflow.Node{
+		embedTestNode(SendEventNodeType, "send", map[string]any{"channel": "mine"}),
+		embedTestNode(RespondNodeType, "listen", map[string]any{"respondWith": RespondWithEventStream, "channel": "orders-7"}),
+		embedTestNode(RespondNodeType, "either", map[string]any{"respondWith": expression}),
+		embedTestNode(RespondNodeType, "text", map[string]any{"respondWith": "text", "channel": "left over"}),
+	}}
+	issues := EmbedScopeIssues(streams, DocumentReferences(streams))
+	if len(issues) != 3 || strings.Contains(strings.Join(issues, "\n"), "text") {
+		t.Errorf("issues = %v, want one for each of the three that use a channel", issues)
+	}
+	if issues := EmbedScopeIssues(streams, embed.Confinement{TenantWorkflows: true}); len(issues) != 0 {
+		t.Errorf("issues = %v, want none for a session that was given the workspace's workflows", issues)
+	}
+}

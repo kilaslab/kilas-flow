@@ -54,5 +54,25 @@ func (handler *Handler) WithChatReadWaitForTest(wait time.Duration) *Handler {
 // in flight.
 const MaxChatHistoryReadsForTest = maxChatHistoryReadsPerTenant
 
+// WithUploadTimesForTest shortens how long an upload may send nothing and how
+// long it waits for a place, so a test of either refusal does not sleep it.
+func (handler *Handler) WithUploadTimesForTest(grace, wait time.Duration) *Handler {
+	handler.uploadGrace, handler.uploads.wait = grace, wait
+	return handler
+}
+
+// MaxCallerUploadsForTest is how many uploads to one workspace may arrive from
+// one address at once, and MaxCallerSignedUploadsForTest how many signed ones.
+const (
+	MaxCallerUploadsForTest       = maxCallerUploads
+	MaxCallerSignedUploadsForTest = maxCallerSignedUploads
+)
+
 // WithoutDeliveryHeaderForTest is the chat's binding with no deliveryIdHeader.
 var WithoutDeliveryHeaderForTest = withoutDeliveryHeader
+
+// WithEventStreamTimesForTest shortens what an event stream waits for.
+func (handler *Handler) WithEventStreamTimesForTest(lifetime, keepAlive, write time.Duration) *Handler {
+	handler.streamTimes.lifetime, handler.streamTimes.keepAlive, handler.streamTimes.write = lifetime, keepAlive, write
+	return handler
+}

@@ -37,6 +37,7 @@ var batchShapedNodes = map[string]string{
 	nodes.ExecuteCommandNodeType:     "runs one command for the batch by default",
 	nodes.RespondToChatNodeType:      "sends one chat message per batch, from the first item",
 	nodes.WaitNodeType:               "waits once for the whole batch",
+	nodes.SendEventNodeType:          "sends the batch's events together, and reports each item's outcome",
 }
 
 // perItemNodes are the native nodes an item is the unit of work for: one item

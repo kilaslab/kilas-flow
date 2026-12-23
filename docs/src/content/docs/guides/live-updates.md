@@ -4,7 +4,7 @@ description: Send events from your workflows to an open web page, such as an ord
 ---
 
 A web page keeps a connection to an [API endpoint](/concepts/api-endpoints/) open, and any workflow can
-send events to it. **Respond to Webhook** opens the connection on a channel, and **Send Event** sends to
+send events to it. **Respond to Webhook** opens the connection on a channel, and [Send Event](/reference/nodes/send-event/) sends to
 that channel. The page reads the events with `EventSource`, which every browser has.
 
 ## Show when an order ships

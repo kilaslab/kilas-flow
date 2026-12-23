@@ -173,6 +173,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		JWTExecutorID:                    engine.ExecutorFunc(executeJWT),
 		XMLExecutorID:                    engine.ExecutorFunc(executeXML),
 		MarkdownExecutorID:               engine.ExecutorFunc(executeMarkdown),
+		SendEventExecutorID:              engine.ExecutorFunc(executeSendEvent),
 		CompressionExecutorID:            engine.ExecutorFunc(executeCompression),
 		HTMLExecutorID:                   engine.ExecutorFunc(executeHTML),
 		ConvertToFileExecutorID:          engine.ExecutorFunc(executeConvertToFile),

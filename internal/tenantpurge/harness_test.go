@@ -545,6 +545,11 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 	}}); err != nil {
 		env.t.Fatalf("RecordEndpointRequests(%s) error = %v", id, err)
 	}
+	if err := repository.NewEndpointRequestStore(env.db.DB).RecordEndpointRequestGaps(ctx, []repository.EndpointRequestGap{{
+		TenantID: id, At: time.Now(), Requests: 3,
+	}}); err != nil {
+		env.t.Fatalf("RecordEndpointRequestGaps(%s) error = %v", id, err)
+	}
 	// One outbound event, which the triggers step claims with the rest of
 	// the tenant's delivery rows.
 	if err := env.db.Exec(
@@ -619,6 +624,9 @@ func (env *purgeEnv) seedTenant(id string) *tenantSeed {
 
 	if _, _, err := env.workflows.ClaimDelivery(ctx, id, seed.route, "delivery-"+id, seed.executionID, repository.DefaultDeliveryWindow); err != nil {
 		env.t.Fatalf("ClaimDelivery(%s) error = %v", id, err)
+	}
+	if claimed, err := repository.NewEndpointAnswerStore(env.db.DB).Claim(ctx, id, "answer-"+id, "request", "cookies", seed.executionID, time.Hour); err != nil || !claimed {
+		env.t.Fatalf("Claim(%s) of an endpoint answer = %v, %v", id, claimed, err)
 	}
 
 	openAI, err := env.secrets.Create(ctx, tenant, credentials.Record{

@@ -237,7 +237,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
-| Request with files, with *Receive Files* on | 32 MiB | `webhook.max_upload_bytes` |
+| Request with files, with *Receive Files* on | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |

@@ -45,7 +45,7 @@ func TestWhatANodeIsAskedToDoDecidesWhetherItIsHarmless(t *testing.T) {
 			t.Errorf("%s: harmless = %v, want %v", test.name, got, test.want)
 		}
 	}
-	for _, reaches := range []string{"kilasflow.httpRequest", ExecuteWorkflowNodeType, EmailSendNodeType, WaitNodeType, JSCodeNodeType, PostgresNodeType} {
+	for _, reaches := range []string{"kilasflow.httpRequest", ExecuteWorkflowNodeType, EmailSendNodeType, WaitNodeType, JSCodeNodeType, PostgresNodeType, SendEventNodeType} {
 		if harmless[reaches] != nil {
 			t.Errorf("%s is called harmless", reaches)
 		}

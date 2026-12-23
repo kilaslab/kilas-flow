@@ -90,6 +90,7 @@ import PackageCheck from '@lucide/svelte/icons/package-check';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import Rabbit from '@lucide/svelte/icons/rabbit';
+import Radio from '@lucide/svelte/icons/radio';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Route from '@lucide/svelte/icons/route';
 import Scissors from '@lucide/svelte/icons/scissors';
@@ -377,6 +378,7 @@ const GLYPHS: Record<string, Component> = {
 	pause: Pause,
 	pencil: PencilLine,
 	rabbit: Rabbit,
+	radio: Radio,
 	reply: CornerDownLeft,
 	repeat: Repeat,
 	route: Route,

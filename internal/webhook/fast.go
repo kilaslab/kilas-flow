@@ -131,12 +131,12 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 	for {
 		select {
 		case <-run.Answered():
-			handler.answerFast(w, binding, run)
+			handler.answerFast(w, r, binding, run)
 			return
 		case <-run.Done():
 			select {
 			case <-run.Answered():
-				handler.answerFast(w, binding, run)
+				handler.answerFast(w, r, binding, run)
 				return
 			default:
 			}
@@ -154,7 +154,7 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 				problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)
 				return
 			}
-			handler.respondFromExecution(w, binding, record)
+			handler.respondFromExecution(w, r, binding, record)
 			return
 		case <-timer.C:
 			problem(w, http.StatusGatewayTimeout, "The workflow did not finish before the response timeout.")
@@ -171,7 +171,7 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 		select {
 		case <-run.Answered():
 			if shutdown.WindowClosed(ctx) {
-				handler.answerFast(w, binding, run)
+				handler.answerFast(w, r, binding, run)
 				return
 			}
 		default:
@@ -185,13 +185,13 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 	}
 }
 
-func (handler *Handler) answerFast(w http.ResponseWriter, binding repository.WebhookBinding, run *engine.FastRun) {
+func (handler *Handler) answerFast(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, run *engine.FastRun) {
 	response, ok := parseResponse(run.Answer())
 	if !ok {
 		writeWorkflowError(w)
 		return
 	}
-	writeResponse(w, handler.withFile(response, binding.TenantID, run.ID))
+	writeResponse(w, handler.bound(r, response, binding.TenantID, run.ID))
 }
 
 // notStarted reports a run that was refused before it began, which is the
