@@ -113,12 +113,14 @@ func apiEndpointTrigger() node.Definition {
 				},
 			},
 			{
-				Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionDurable,
+				Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionAutomatic,
 				Options: []node.PropertyOption{
+					{Label: "Automatic", Value: workflow.EndpointExecutionAutomatic},
 					{Label: "Durable: saved at every step", Value: workflow.EndpointExecutionDurable},
 					{Label: "Fast: saved after it answers", Value: workflow.EndpointExecutionFast},
 				},
-				Description: "Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests " +
+				Description: "Automatic lets KilasFlow choose without risking work a crash could lose; in this version it is the same as Durable. " +
+					"Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests " +
 					"in flight and the records of the last moment; Durable runs them again. Keep Durable where a lost request costs something, " +
 					"such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply.",
 				VisibleWhen: []node.VisibilityCondition{
@@ -248,9 +250,9 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		return fmt.Errorf("responseMode is not supported")
 	}
 	switch execution := n.Parameters["execution"]; execution {
-	case nil, "", workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
+	case nil, "", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
 	default:
-		return fmt.Errorf("execution must be %s or %s", workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
+		return fmt.Errorf("execution must be %s, %s or %s", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
 	}
 	if options, ok := n.Parameters["options"].(map[string]any); ok {
 		if value, present := options["streamNodes"]; present && value != nil {

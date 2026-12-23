@@ -255,3 +255,31 @@ func TestStreamingIsAnEndpointResponseMode(t *testing.T) {
 	}
 	t.Error("the endpoint offers no Stream From Nodes option")
 }
+
+// The editor writes a node's defaults into every node it adds. The default of
+// Execution is a value of its own, so that an endpoint whose author chose
+// Durable can be told from one whose author chose nothing.
+func TestAnEndpointsExecutionIsAutomaticUntilItIsChosen(t *testing.T) {
+	t.Parallel()
+	endpoint, _ := apiEndpointDefinitions(t)
+	for _, property := range endpoint.Parameters {
+		if property.Key == "execution" && property.Default != workflow.EndpointExecutionAutomatic {
+			t.Errorf("the default is %v, want %q", property.Default, workflow.EndpointExecutionAutomatic)
+		}
+	}
+	for value, fast := range map[any]bool{nil: false, "automatic": false, "durable": false, "fast": true} {
+		parameters := map[string]any{"method": "GET", "path": "/users", "authentication": "none", "responseMode": nodes.ResponseModeNode}
+		if value != nil {
+			parameters["execution"] = value
+		}
+		if err := endpoint.Validate(workflow.Node{Parameters: parameters}); err != nil {
+			t.Errorf("execution %v was refused: %v", value, err)
+		}
+		if got := workflow.EndpointRunsFast(parameters); got != fast {
+			t.Errorf("execution %v runs fast: %v, want %v", value, got, fast)
+		}
+	}
+	if err := endpoint.Validate(workflow.Node{Parameters: map[string]any{"path": "/users", "execution": "sometimes"}}); err == nil {
+		t.Error("an unknown execution was accepted")
+	}
+}

@@ -6,11 +6,15 @@ import (
 	"strings"
 )
 
-// The two ways an API Endpoint's workflow runs: queued and saved step by step,
-// or in the memory of the process that took the request.
+// The ways an API Endpoint's workflow runs: queued and saved step by step, or
+// in the memory of the process that took the request. Automatic leaves the
+// choice to the server, which always queues today. It is the default, and has a
+// value of its own, because the editor writes a node's defaults into it: an
+// author who chose Durable must stay distinguishable from one who chose nothing.
 const (
-	EndpointExecutionDurable = "durable"
-	EndpointExecutionFast    = "fast"
+	EndpointExecutionAutomatic = "automatic"
+	EndpointExecutionDurable   = "durable"
+	EndpointExecutionFast      = "fast"
 )
 
 // EndpointRunsFast reports whether an API Endpoint's author chose the fast

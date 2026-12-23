@@ -90,8 +90,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   Answers, stored runs, usage, notifications, error workflows, authentication and
   limits are the same. What it gives up is said on the node: a server that
   crashes loses the requests in flight and the records of the last moment, and a
-  run cannot be watched live or contain a node that waits. Durable stays the
-  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  run cannot be watched live or contain a node that waits. The default,
+  *Automatic*, is the same as Durable in this version. `execution.fast_concurrency` (32) bounds them; past it a request gets
   a `503` with `Retry-After`. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **A host can make every run of its embedded editor a test run.** Mint the embed
