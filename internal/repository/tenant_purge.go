@@ -55,7 +55,7 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 
 	var result TenantPurgeResult
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		nodeRuns := tx.Where("tenant_id = ?", tenant.ID).Delete(&executionNodeRunModel{})
+		nodeRuns := nodeRunsOf(tx, tenant.ID).Delete(&executionNodeRunModel{})
 		if nodeRuns.Error != nil {
 			return fmt.Errorf("purge tenant node runs: %w", nodeRuns.Error)
 		}
@@ -96,4 +96,11 @@ func (store *GORMExecutionStore) PurgeTenant(ctx context.Context, tenant TenantS
 		return TenantPurgeResult{}, err
 	}
 	return result, nil
+}
+
+// nodeRunsOf finds the node runs of a tenant through its runs: they are
+// indexed by execution alone, and the foreign key leaves none without one.
+func nodeRunsOf(tx *gorm.DB, tenantID string) *gorm.DB {
+	return tx.Where("tenant_id = ? AND execution_id IN (?)", tenantID,
+		tx.Session(&gorm.Session{NewDB: true}).Model(&executionModel{}).Select("id").Where("tenant_id = ?", tenantID))
 }

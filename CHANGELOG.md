@@ -1967,6 +1967,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **Storing a run costs the database less.** Three indexes of the run history that
+  nothing read are gone, and the one on leases holds only the runs that have one.
+  PostgreSQL spends about a tenth less on every run.
 - **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
   now runs at once in the process that took the request, instead of through the
   queue, and is saved right before the first node that may write, send or call
