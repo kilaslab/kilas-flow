@@ -1232,7 +1232,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `text` | string | no | — | The document text for each item, such as {{ $json.body.text }}. An object or a list is written as JSON. Left empty, the text comes from Text field. |
 | `textField` | string | no | `text` | JSON field holding the document text. Also accepts pageContent and content. |
+| `metadata` | fixedCollection | no | — | Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |
 | `metadataField` | string | no | `metadata` | JSON object copied onto every produced document as metadata. |
 
 ## kilasflow.editImage

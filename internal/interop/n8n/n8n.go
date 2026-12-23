@@ -933,7 +933,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1.1, toKilas: documentLoaderToKilas, toN8N: documentLoaderToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter", kilasType: TextSplitterNodeType, kilasVersion: workflow.V(1),
