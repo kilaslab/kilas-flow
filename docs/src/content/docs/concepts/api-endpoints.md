@@ -534,7 +534,7 @@ such as a `401`, has no run.
 
 Over the API these are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests`. The second filters by `method`, `pattern` and
-`outcome=success|clientError|serverError`, and pages with `before`. It also names the
+`outcome=success|clientError|serverError`, and pages with `before`, which takes the `next` of the page before. It also names the
 workflow version that answered. The SDK has `getEndpointStats()` and
 `listEndpointRequests()`.
 

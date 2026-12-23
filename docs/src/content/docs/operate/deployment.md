@@ -115,7 +115,8 @@ On `SIGTERM` a process takes no new runs. Runs in progress have until
 (15 seconds) to finish, less up to 2 seconds for writing the result. After that they are
 cancelled. A caller who still waits for a webhook's answer then gets a `503`.
 
-Set your orchestrator's grace period above that timeout. Docker's default of 10 seconds
+Set your orchestrator's grace period at least 5 seconds above that timeout, because the server then
+writes the [request log](/concepts/api-endpoints/#monitoring) for up to 4 seconds. Docker's default of 10 seconds
 is too short, so `compose.yaml` sets `stop_grace_period: 20s`. Kubernetes waits 30
 seconds.
 
