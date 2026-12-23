@@ -102,6 +102,23 @@ test('300 moved steps are undone and redone without drawing the ones out of view
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect(save).toBeDisabled();
 
+	// Tidy up shows the whole workflow; undo gives back the place it was pressed
+	// at, and redo shows the whole of it again. A step that was drawn is still drawn.
+	const view = () => page.locator('.svelte-flow__viewport').evaluate((element) => (element as HTMLElement).style.transform);
+	const seen = await view();
+	await page.getByTestId('tidy-up').click();
+	await expect(undo).toBeEnabled();
+	await expect.poll(view).not.toBe(seen);
+	const fitted = await view();
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(view).toBe(seen);
+	expect(await place(page, id)).toBe(before);
+	await expect(page.locator('.svelte-flow__edge').first()).toBeAttached();
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	await expect.poll(view).toBe(fitted);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(save).toBeDisabled();
+
 	// Undo pressed right after Tidy up takes the tidying back, however soon.
 	await page.getByTestId('tidy-up').click();
 	await page.keyboard.press('ControlOrMeta+z');
@@ -112,4 +129,22 @@ test('300 moved steps are undone and redone without drawing the ones out of view
 	await expect(save).toBeEnabled();
 	await expect(undo).toBeEnabled();
 	await expect(redo).toBeDisabled();
+
+	// Zooming in right after Fit view is the last word on the view: the fit it
+	// cut short stayed pending and came back with the next edit.
+	await page.keyboard.press('1');
+	await page.getByTestId('zoom-in').click();
+	let last = '';
+	await expect
+		.poll(async () => {
+			const now = await view();
+			const still = now === last && now !== fitted;
+			last = now;
+			return still;
+		})
+		.toBe(true);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(save).toBeDisabled();
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect(await view()).toBe(last);
 });
