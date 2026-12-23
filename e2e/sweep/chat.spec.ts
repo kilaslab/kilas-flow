@@ -37,7 +37,7 @@ for (const [scheme, width] of [['light', 1280], ['dark', 1280], ['light', 390], 
 		await page.waitForTimeout(500);
 		await shot(page, `${key}-1welcome`, { png: scheme === 'light' });
 		const out: Record<string, unknown> = { title: await page.title(), lang: await page.locator('html').getAttribute('lang'), welcomeFocus: await tabOrder(page, 3) };
-		await page.getByRole('button', { name: 'Start a conversation' }).click();
+		await page.getByRole('button', { name: 'Start chatting' }).click();
 		await page.waitForTimeout(300);
 		await shot(page, `${key}-2empty`);
 		out.audit = await audit(page);

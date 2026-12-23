@@ -1,7 +1,16 @@
-import type { Page } from '@playwright/test';
+import { test as base, type Page } from '@playwright/test';
 
-import { api, doc, link, node, text } from './hosted';
-import { audit, perf, prepare, shot, tabOrder, test, write } from './lib';
+import { startPageHost, type PageHost } from '../helpers/chat';
+import { startServer, type E2EServer } from '../helpers/server';
+import { api, doc, link, node } from './hosted';
+import { audit, prepare, shot, write } from './lib';
+
+// A real second origin: a page Playwright fulfils itself may not frame loopback.
+let pages: PageHost;
+const test = base.extend<object, { stub: PageHost; server: E2EServer }>({
+	stub: [async ({}, use) => { pages = await startPageHost(); await use(pages); await pages.close(); }, { scope: 'worker' }],
+	server: [async ({ stub }, use) => { const s = await startServer({ allowedOrigin: stub.origin }); await use(s); await s.close(); }, { scope: 'worker' }]
+});
 
 interface Embed { server: string; origin: string; path: string; session: Record<string, unknown>; width?: string; height?: string; reply?: boolean }
 
@@ -17,14 +26,13 @@ window.__send=(extra)=>f.contentWindow.postMessage({type:'kilasflow:embed-sessio
 addEventListener('message',e=>{window.__events.push(e.data);if(e.data?.type==='kilasflow:embed-ready'&&${options.reply !== false})window.__send({})});
 f.src=${JSON.stringify(options.server + options.path)};
 </script></body></html>`;
-	await page.route(`${options.origin}/lab-host`, (route) => route.fulfill({ contentType: 'text/html', body: html }));
-	await page.goto(`${options.origin}/lab-host`);
+	await page.goto(pages.serve(`/lab-${Math.random().toString(36).slice(2)}`, html));
 }
 
 const events = (page: Page) => page.evaluate(() => (window as any).__events.map((e: any) => `${e?.type} ${e?.code ?? ''}`));
 
 const flow = (name: string) =>
-	doc(name, [node('m', 'Manual Trigger', 'kilasflow.manual', 0), node('s', 'Prepare order', 'kilasflow.set', 240, { assignments: { total: '12000' } }), node('i', 'Is it big?', 'kilasflow.if', 480, {})], [link('1', 'm', 's'), link('2', 's', 'i')]);
+	doc(name, [node('m', 'Manual Trigger', 'kilasflow.manual', 0), node('s', 'Prepare order', 'kilasflow.set', 240, { assignments: { total: '12000' } }), node('i', 'Is it big?', 'kilasflow.if', 480, { conditions: { combinator: 'and', conditions: [{ leftValue: '1', operator: { type: 'string', operation: 'equals' }, rightValue: '1' }] } })], [link('1', 'm', 's'), link('2', 's', 'i')]);
 
 async function mint(base: string, body: Record<string, unknown>) {
 	return api(base, 'POST', '/embed-sessions', body);
@@ -85,7 +93,7 @@ for (const [locale, theme, size] of [['en', 'dark', 'full'], ['id', 'light', 'fu
 	});
 }
 
-test('embed errors and session end', async ({ page, server, stub, browser }) => {
+test('embed errors and session end', async ({ page, server, stub }) => {
 	await prepare(page, { width: 1000, height: 700 });
 	const made = await api(server.baseURL, 'POST', '/workflows', flow('Order check'));
 	const minted = await mint(server.baseURL, { workflowId: made.id, origin: stub.origin, scopes: ['workflow:write', 'workflow:run'] });

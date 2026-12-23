@@ -63,10 +63,23 @@ test('server down and back', async ({ page }) => {
 		await shot(page, `public/down-credentials-${at}`, { png: at === 9000 });
 		out[`credentials-${at}`] = await text(page);
 	}
-	await page.getByRole('link', { name: /workflows/i }).first().click();
-	await page.waitForTimeout(8000);
-	await shot(page, 'public/down-workflows');
-	out.workflows = await text(page);
+	// The server is back on the same port: does the page find its way?
+	const again = await startServer({ pickPort: async () => server.port });
+	await page.waitForTimeout(1500);
+	await page.getByRole('button', { name: /try again|reload|coba lagi|muat ulang/i }).first().click({ timeout: 2000 }).catch((e) => (out.retry = String(e).slice(0, 120)));
+	await page.waitForTimeout(2500);
+	await shot(page, 'public/down-back');
+	out.back = await text(page);
+	// A list page that loses the server while it is open.
+	await page.goto(`${again.baseURL}/app/workflows`);
+	await settle(page);
+	await page.getByRole('link', { name: /^executions/i }).first().click();
+	await settle(page);
+	await again.close();
+	await page.getByRole('link', { name: /^workflows/i }).first().click();
+	await page.waitForTimeout(6000);
+	await shot(page, 'public/down-loaded-chunk', { png: true });
+	out.loaded = await text(page);
 	write('public/down', { errors: errors.slice(0, 20), out });
 });
 
@@ -110,6 +123,8 @@ test('api reference', async ({ page }) => {
 		await page.getByRole('button', { name: /test request/i }).first().click().catch((e) => (out.test = String(e).slice(0, 200)));
 		await page.waitForTimeout(1200);
 		await shot(page, 'docs/test-request', { png: true });
+		await page.getByRole('dialog').getByText('Value', { exact: true }).first().click({ timeout: 2000 }).catch((e) => (out.value = String(e).slice(0, 200)));
+		await page.keyboard.type('7');
 		await page.getByRole('button', { name: /^send/i }).first().click({ timeout: 3000 }).catch((e) => (out.send = String(e).slice(0, 200)));
 		await page.waitForTimeout(1500);
 		await shot(page, 'docs/test-sent', { png: true });

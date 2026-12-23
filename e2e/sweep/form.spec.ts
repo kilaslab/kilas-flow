@@ -279,7 +279,7 @@ test('approve route', async ({ page, server }) => {
 	const hook = await api(server.baseURL, 'POST', '/workflows', doc('Hook', [node('m', 'Manual', 'kilasflow.manual', 0), node('w', 'W', 'kilasflow.wait', 240, { resume: 'webhook' })], [link('1', 'm', 'w')]));
 	const e = await waiting(server.baseURL, hook.id);
 	await prepare(page, { width: 900, height: 600 });
-	await page.goto(server.baseURL + e.approvalUrl);
+	await page.goto(server.baseURL + e.resumeUrl.replace('/resume/', '/approve/'));
 	await page.waitForTimeout(600);
 	await shot(page, 'approve/not-an-approval');
 	const r = await page.goto(server.baseURL + e.resumeUrl);
