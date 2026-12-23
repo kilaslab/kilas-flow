@@ -43,12 +43,12 @@ const session = await kilasflow.createEmbedSession({
 
 ## Operation surface
 
-One thin, typed method per API operation — all 116 under `/api/v1` that a
+One thin, typed method per API operation under `/api/v1` that a
 backend can drive (the one exception is below), grouped here the way the
 [API contract](https://github.com/kilaslab/kilas-flow/blob/main/docs/src/content/docs/reference/api-contract.md)
 groups them. Every method takes an `AbortSignal` last, resolves `Promise<void>`
 for 204 responses, and surfaces failures as `KilasFlowError` (RFC 9457) — except
-the three writes that can be retried safely, which take an
+the writes that can be retried safely, which take an
 `IdempotentWriteOptions` object instead ([Retrying safely](#retrying-safely)).
 
 | Group | Methods |
@@ -164,9 +164,10 @@ await kilasflow.addDatastoreColumn(store.id, { name: 'tier', type: 'string' });
 await kilasflow.importDatastoreRows(store.id, 'email,tier\nada@example.com,pro\n');
 ```
 
-Column types are closed — `string`, `number`, `boolean`, `date` — and the
+Column types are closed — `string`, `number`, `boolean`, `date`, `integer`,
+`decimal`, `dateOnly`, `options`, `json`, `reference` and `file` — and the
 server normalises on read (numbers arrive as numbers, booleans as booleans,
-dates as strings), so a host never branches on the driver. There is no
+dates and decimals as strings), so a host never branches on the driver. There is no
 retype: a column's type is fixed at creation; rename or drop and re-add
 instead.
 
