@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { CredentialResource, Definition } from '#lib/api/generated/models/index.js';
 
-import { credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials } from './credentials';
+import { SIGN_IN_WITH_SERVICE, credentialGate, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, signInParameters, signInWay } from './credentials';
 
 function definition(): Definition {
 	return {
@@ -195,5 +195,50 @@ describe('probeCredentials cancellation', () => {
 		const seen: (AbortSignal | undefined)[] = [];
 		await probeCredentials(['a', 'b'], async (_id, signal) => void seen.push(signal), controller.signal);
 		expect(seen).toEqual([controller.signal, controller.signal]);
+	});
+});
+
+describe('how a node that calls any service signs in', () => {
+	const http = {
+		...definition(),
+		parameters: [
+			{ key: 'authentication', label: 'Authentication', kind: 'options', default: 'genericCredentialType' },
+			{ key: 'genericAuthType', label: 'Generic auth type', kind: 'options' },
+			{ key: 'nodeCredentialType', label: 'Credential type', kind: 'options' }
+		] as Definition['parameters'],
+		credentials: ['httpBasicAuth', 'httpHeaderAuth'].map((type) => ({ type, visibleWhen: [{ key: 'authentication', equals: 'genericCredentialType' }] })),
+		credentialTypeParameter: { parameter: 'nodeCredentialType', visibleWhen: [{ key: 'authentication', equals: 'predefinedCredentialType' }] }
+	} as Definition;
+	const way = (parameters: Record<string, unknown>, attached?: Record<string, string>) => signInWay(http, parameters, attached)?.way;
+
+	it('is one answer over three parameters and an attached credential', () => {
+		expect(way({})).toBe('');
+		expect(way({ authentication: 'none', genericAuthType: 'httpBasicAuth' })).toBe('');
+		expect(way({ genericAuthType: 'httpBasicAuth' })).toBe('httpBasicAuth');
+		// Saved before the type had a parameter: the attached one signs.
+		expect(way({}, { httpHeaderAuth: 'cred_1' })).toBe('httpHeaderAuth');
+		expect(way({ authentication: 'predefinedCredentialType' })).toBe(SIGN_IN_WITH_SERVICE);
+	});
+
+	it.each(['', 'httpHeaderAuth', SIGN_IN_WITH_SERVICE])('reads back what picking %s writes', (picked) => {
+		expect(way({ authentication: 'genericCredentialType', genericAuthType: 'httpBasicAuth', ...signInParameters(picked) })).toBe(picked);
+	});
+
+	it('leaves the fields to a node whose answer is an expression, and to one without them', () => {
+		expect(signInWay(http, { genericAuthType: { mode: 'expression', value: '{{ $json.auth }}' } })).toBeNull();
+		expect(signInWay(definition(), {})).toBeNull();
+	});
+});
+
+describe('the setting that decides a node\u2019s credential', () => {
+	const gated = (credentials: unknown, parameters: unknown) => credentialGate({ ...definition(), credentials, parameters } as Definition);
+	const AUTH = [{ key: 'authentication', label: 'Authentication', kind: 'options' }];
+
+	it('is the one all its credentials follow, and none otherwise', () => {
+		const slack = [{ type: 'slackApi', visibleWhen: [{ key: 'authentication', equals: 'accessToken' }] }, { type: 'slackOAuth2Api', visibleWhen: [{ key: 'authentication', equals: 'oAuth2' }] }];
+		expect(gated(slack, AUTH)).toBe('authentication');
+		expect(gated([...slack, { type: 'openAiApi' }], AUTH)).toBeNull();
+		expect(gated([{ type: 'telegramApi' }], AUTH)).toBeNull();
+		expect(gated(slack, [])).toBeNull();
 	});
 });

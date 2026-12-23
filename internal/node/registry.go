@@ -1158,6 +1158,10 @@ func cloneProperties(properties []PropertyDefinition) []PropertyDefinition {
 		cloned[index] = declared
 		cloned[index].Default = cloneValue(declared.Default)
 		cloned[index].Options = append([]PropertyOption(nil), declared.Options...)
+		for optionIndex := range cloned[index].Options {
+			option := &cloned[index].Options[optionIndex]
+			option.VisibleWhen = append([]VisibilityCondition(nil), option.VisibleWhen...)
+		}
 		cloned[index].VisibleWhen = append([]VisibilityCondition(nil), declared.VisibleWhen...)
 		for visibilityIndex := range cloned[index].VisibleWhen {
 			cloned[index].VisibleWhen[visibilityIndex].Equals = cloneValue(cloned[index].VisibleWhen[visibilityIndex].Equals)

@@ -5795,6 +5795,15 @@
           },
           "value": {
             "type": "string"
+          },
+          "visibleWhen": {
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [

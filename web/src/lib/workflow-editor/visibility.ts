@@ -1,4 +1,4 @@
-import type { PropertyDefinition, Visibility, Condition } from '#lib/api/generated/models/index.js';
+import type { Condition, PropertyDefinition, PropertyOption, Visibility } from '#lib/api/generated/models/index.js';
 
 /**
  * Whether a property is shown, by exactly the rule the server evaluates.
@@ -204,4 +204,12 @@ function sorted(value: unknown): unknown {
 	const result: Record<string, unknown> = {};
 	for (const key of Object.keys(record).sort()) result[key] = sorted(record[key]);
 	return result;
+}
+
+/**
+ * The options that apply to these parameters: an operation another resource has
+ * is not listed. The rule reads as a property's visibleWhen does.
+ */
+export function offeredOptions(options: readonly PropertyOption[], parameters: Record<string, unknown>): PropertyOption[] {
+	return options.filter((option) => propertyVisible({ key: '', label: '', kind: 'string', required: false, visibleWhen: option.visibleWhen }, parameters));
 }

@@ -39,7 +39,6 @@
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
 import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
-import { assistKey, completionInsertion, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
 		VALUELESS_OPERATORS,
@@ -95,11 +94,13 @@ import { assistKey, completionInsertion, expressionCompletions, type CompletionC
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, expressionFromTyping, expressionTemplate, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
+	import ExpressionText from './expression-text.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
+import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let {
@@ -233,6 +234,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	};
 	// A code editor's surface is a contenteditable, which a <label for> cannot
 	// name; it carries the label as its own aria-label instead.
+	// Read through a derived: the prop is `node.id` of a node that is a new
+	// object after every edit, and an effect reading it directly runs again on
+	// each keystroke, which threw away the JSON being typed.
+	const ownerID = $derived(ownerKey);
 	const labelTarget = $derived(CONTROL_KINDS[property.kind] && !codeEditor ? `property-${fieldID}` : null);
 
 	/** The one group of a repeatable fixedCollection, when the property is one. */
@@ -249,6 +254,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	function addGroupEntry(): void {
 		if (!group) return;
 		commitEntries([...entries, newGroupEntry(group)]);
+		void focusNewRow();
 	}
 
 	function removeGroupEntry(index: number): void {
@@ -360,7 +366,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// open for one node must not greet the next, nor outlive its expression.
 	let confirmOwner = '';
 	$effect(() => {
-		const owner = ownerKey;
+		const owner = ownerID;
 		const isExpressionNow = mapperIsExpression;
 		if (!isExpressionNow || owner !== confirmOwner) confirmingFieldInputs = false;
 		confirmOwner = owner;
@@ -392,7 +398,20 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	// fetched — and discarded — when the mode changes, not only when the
 	// property does.
 	const activeLoader = $derived(locatorMode?.loadOptions ?? property.loadOptions);
-	const selectableOptions = $derived(activeLoader ? loadState.options : (property.options ?? []));
+	const declaredOptions = $derived(offeredOptions(property.options ?? [], shownWith ?? siblings));
+	const selectableOptions = $derived(activeLoader ? loadState.options : declaredOptions);
+	/** The choices last offered, to tell the resource being changed from the panel opening. */
+	let offered: { owner: string; key: string } | null = null;
+
+	$effect(() => {
+		const owner = ownerID;
+		const key = declaredOptions.map((option) => option.value).join('\n');
+		const moved = offered !== null && offered.owner === owner && offered.key !== key;
+		offered = { owner, key };
+		if (!moved || property.kind !== 'options' || untrack(() => activeLoader)) return;
+		const next = untrack(() => choiceAfterMove(value, declaredOptions));
+		if (next !== undefined) untrack(() => onChange(next));
+	});
 
 	/**
 	 * What a loader's answer depends on: the parameters it declared, and the
@@ -403,9 +422,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	 * one to the customer's own AI provider.
 	 */
 	const loaderKey = $derived(loaderSignature(activeLoader, siblings, contextKey));
+	/** The list this field last showed, to tell a setting it follows being changed from the panel opening. */
+	let listed: { owner: string; key: string } | null = null;
 
 	$effect(() => {
 		const key = loaderKey;
+		const owner = ownerID;
 		const loader = untrack(() => activeLoader);
 		if (!loader || !loadOptions) return;
 		const mode = untrack(() => (property.kind === 'resourceLocator' ? locator.mode : undefined));
@@ -414,7 +436,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			// The request itself reads the node's parameters to build its body, so
 			// the call is untracked: the key above is the whole dependency.
 			load: () => untrack(() => loadOptions(property, mode)),
-			apply: (result) => (loadState = result),
+			apply: (result) => {
+				loadState = result;
+				const moved = listed !== null && listed.owner === owner && listed.key !== key;
+				listed = { owner, key };
+				if (!moved || property.kind !== 'options' || !loader.dependsOn?.length || loader.credentialType) return;
+				const next = untrack(() => choiceAfterMove(value, result.options));
+				if (next !== undefined) untrack(() => onChange(next));
+			},
 			fail: (reason) => ({ options: [], reason }),
 			cache: optionsCache
 		});
@@ -438,62 +467,9 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	 * paraglide reads that as a variable reference of its own.
 	 */
 	const expressionExample = '{{ $json.id }}';
-	// Completions read the served grammar plus the run context the host
-	// passes down: `$json` fields from the last execution, upstream node
-	// names, and the engine's function list. Nothing here evaluates — it
-	// only names what the server will accept.
-	const assistPrefix = $derived.by(() => {
-		const cursor = template.match(/(\$[A-Za-z0-9_.(']*)$/);
-		return cursor?.[1] ?? '';
-	});
-	const assistCandidates = $derived<CompletionCandidate[]>(
-		expressionCompletions(assistPrefix, { nodeNames: upstreamNodeNames, fieldPaths: upstreamFieldPaths })
-	);
-	let assistOpen = $state(false);
-	// Only the first screen of candidates is offered, and the highlight is kept
-	// as a raw index so a narrower prefix cannot leave it past the end: what is
-	// shown is derived and clamped, the keystroke moves the raw value.
-	const assistOptions = $derived(assistCandidates.slice(0, 8));
-	const assistVisible = $derived(assistOpen && assistPrefix !== '' && assistOptions.length > 0);
-	let assistIndex = $state(0);
-	const assistActive = $derived(Math.min(Math.max(assistIndex, 0), Math.max(assistOptions.length - 1, 0)));
-	let assistList = $state<HTMLElement>();
-	const assistOptionID = (index: number) => `property-${fieldID}-suggestion-${index}`;
-
-	/** Inserts a candidate, closing the braces the prefix left open. */
-	function acceptSuggestion(candidate: CompletionCandidate) {
-		assistOpen = false;
-		const body = completionInsertion(template, assistPrefix, candidate.insert);
-		onChange({ mode: 'expression', value: `${body} }}` });
-	}
-
-	/**
-	 * The keyboard path for the suggestion list. The textarea keeps focus — it
-	 * is where the user is typing — and the arrows move the highlight that
-	 * aria-activedescendant points at, so this stops the caret moving instead
-	 * and, for Enter, stops the newline the textarea would otherwise insert.
-	 */
-	function onAssistKeydown(event: KeyboardEvent) {
-		if (!assistVisible) return;
-		const decision = assistKey(assistIndex, assistOptions.length, event.key);
-		if (decision.action === null) return;
-		event.preventDefault();
-		assistIndex = decision.index;
-		if (decision.action === 'move') return;
-		if (decision.action === 'dismiss') {
-			assistOpen = false;
-			return;
-		}
-		acceptSuggestion(assistOptions[decision.index]);
-	}
-
-	// The list scrolls, and eight candidates do not fit in it: without this the
-	// arrows could walk the highlight off the bottom with nothing on screen
-	// moving to say which row Enter would insert.
-	$effect(() => {
-		if (!assistVisible) return;
-		assistList?.querySelector(`#${assistOptionID(assistActive)}`)?.scrollIntoView({ block: 'nearest' });
-	});
+	// The field was fixed text until a typed {{ turned it into an expression:
+	// the box that takes its place opens its suggestions as it takes focus.
+	let justTurned = $state(false);
 
 	// The live Result line. The template is evaluated by the server against
 	// one item of the node's last run; a new keystroke or item cancels the
@@ -539,7 +515,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		scheduler.request(text, item);
 		return () => scheduler.cancel();
 	});
-	const stringValue = $derived(typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
+	const stringValue = $derived(shownText(value));
+	// Said while the text is there, not refused: "-" and "1." are on their way
+	// to being numbers, and a stored word is what the field holds.
+	const numberInvalid = $derived(property.kind === 'number' && typeof value === 'string' && !['', '-', '.', '-.'].includes(value.trim()) && Number.isNaN(Number(value)));
 	/** A notice's own text, when the server stored one with the node. */
 	const noticeText = $derived(property.kind === 'notice' && typeof value === 'string' ? value.trim() : '');
 
@@ -562,17 +541,68 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		}
 	}
 
-	let jsonError = $state<string | null>(null);
+	// JSON as it is being typed. It is stored on every keystroke, parsed once it
+	// parses and as text until then, so that Save has it and leaving the node
+	// does not lose it; the draft only keeps the reader's own spacing while the
+	// box has focus.
+	let jsonDraft = $state<string | null>(null);
+	const jsonShown = $derived(jsonDraft ?? jsonText(value));
+	const jsonInvalid = $derived(property.kind === 'json' && jsonDraft === null && !isExpression(value) && !tryParseJson(jsonShown).ok);
+	$effect(() => {
+		void ownerID;
+		jsonDraft = null;
+	});
+
+	function typeJson(text: string) {
+		jsonDraft = text;
+		const parsed = tryParseJson(text);
+		onChange(parsed.ok ? parsed.value : text);
+	}
+
+	/** Laid out once it is left. Saving from the keyboard lets go and takes focus back at once, which is not leaving. */
+	function leaveJson(event: FocusEvent) {
+		const box = event.currentTarget;
+		queueMicrotask(() => {
+			if (document.activeElement !== box) jsonDraft = null;
+		});
+	}
 
 	// What the parameter is for, in the node's own words. It opens under the
 	// label, where it can be read on a phone and by keyboard. A notice is its
 	// description already.
 	let helpShown = $state(false);
+	let root = $state<HTMLElement>();
+
+	/**
+	 * Puts the keyboard in the row that was just added, on its first box: adding
+	 * one is how a name or a value starts to be typed. `key` names the row where
+	 * the list keeps an order of its own (an options collection); the last row
+	 * otherwise. Text a new row starts with is selected, to be typed over.
+	 */
+	async function focusNewRow(key?: string) {
+		await tick();
+		const rows = [...(root?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].filter((row) => row.closest('[data-field]') === root);
+		const row = key === undefined ? rows.at(-1) : rows.find((candidate) => candidate.dataset.row === key);
+		const control = [...(row?.querySelectorAll<HTMLElement>('input, textarea, [role="combobox"], [role="switch"], [contenteditable="true"]') ?? [])].find((candidate) => !('modeToggle' in candidate.dataset));
+		control?.focus();
+		if (control instanceof HTMLInputElement && control.type === 'text') control.select();
+	}
 	const help = $derived(property.kind === 'notice' ? '' : (property.description ?? '').trim());
 	$effect(() => {
 		void help;
 		helpShown = false;
 	});
+
+	/** A reason the server gives is a Go error, which starts small and ends open. */
+	function asSentence(reason: string): string {
+		const text = reason.trim();
+		return text === '' ? '' : text[0].toUpperCase() + text.slice(1) + (/[.!?…]$/.test(text) ? '' : '.');
+	}
+
+	/** How many rows a text area shows: what the field asks for, more as its text grows. */
+	function boxRows(text: string, least: number): number {
+		return Math.min(16, Math.max(least, text.split('\n').length));
+	}
 
 	function tryParseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 		const trimmed = text.trim();
@@ -603,6 +633,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 
 	function addAssignment() {
 		onChange(writeAssignments([...assignments, { id: newAssignmentID(assignments), name: '', type: 'string', value: '' }]));
+		void focusNewRow();
 	}
 
 	/** What a row's value editor shows: the template text for expressions. */
@@ -712,6 +743,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			candidate = `field${suffix}`;
 		}
 		onChange({ ...objectValue, [candidate]: '' });
+		void focusNewRow();
+	}
+
+	function addCondition() {
+		writeFilter({ conditions: [...conditionFilter.conditions, newCondition()] });
+		void focusNewRow();
 	}
 
 	const conditionFilter = $derived(readFilterValue(value));
@@ -769,7 +806,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		// A stored value the list does not hold is a choice of its own, shown
 		// first, so a saved node, a pending loader or a failed one never reads
 		// as the first option and a silent change.
-		...(stringValue !== '' && !selectableOptions.some((option) => option.value === stringValue) ? [{ value: stringValue, label: stringValue }] : []),
+		// With nothing stored, that choice says there is one to make.
+		...(!selectableOptions.some((option) => option.value === stringValue)
+			? [{ value: stringValue, label: stringValue === '' ? m.properties_choose() : (property.options?.find((option) => option.value === stringValue)?.label ?? stringValue) }]
+			: []),
 		...selectableOptions.map((option) => ({ value: option.value, label: option.label }))
 	]);
 	const addChoices = $derived<OptionSelectOption[]>([
@@ -834,6 +874,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		if (next.caret !== undefined) void placeCaretIn(control, next.caret);
 	}
 
+	function pickOperand(index: number, side: ConditionOperand, template: string) {
+		writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { [side]: { mode: 'expression', value: template } }) });
+	}
+
 	function toggleConditionOperand(index: number, side: ConditionOperand) {
 		const row = conditionFilter.conditions[index];
 		if (!row) return;
@@ -859,6 +903,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			onChange(text);
 			return;
 		}
+		justTurned = true;
 		onChange(turned.value);
 		void placeCaret(`property-${fieldID}`, turned.caret);
 	}
@@ -878,8 +923,22 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		control.setSelectionRange(caret, caret);
 	}
 
+	// What the field held before it was switched to Expression. Switching back
+	// without having written one puts it back as it was.
+	let beforeFlip: { owner: string; fixed: unknown; template: string } | null = null;
+
 	function toggleExpression() {
-		onChange(expressionMode ? asFixed(value) : asExpression(value));
+		justTurned = false;
+		if (expressionMode) {
+			if (beforeFlip?.owner === ownerKey && beforeFlip.template === template) onChange(beforeFlip.fixed);
+			else if (property.kind === 'resourceLocator') onChange(writeLocator({ mode: (property.modes ?? []).find((mode) => mode.kind === 'string')?.name ?? readLocator(property, undefined).mode, value: template }));
+			else onChange(flipMode(property.kind, value));
+			return;
+		}
+		// A locator goes over as what it names, not as the object that names it.
+		const next = asExpression(property.kind === 'resourceLocator' ? displayValue(readLocator(property, value).value) : value);
+		beforeFlip = { owner: ownerKey, fixed: value, template: next.value };
+		onChange(next);
 	}
 
 	/**
@@ -933,12 +992,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      expression, and the Fixed/Expression switch beside it. A multi-line value
      gets a textarea, never an input that would flatten it. -->
 {#snippet conditionOperand(index: number, side: ConditionOperand, operand: unknown, label: string, modeLabel: string, placeholder?: string)}
-	{@const text = operandText(operand)}
-	{#if text.includes('\n')}
-		<textarea aria-label={label} value={text} rows={Math.min(8, Math.max(2, text.split('\n').length))} class="min-w-0 flex-1 rounded border border-input bg-background px-1 py-1 {isExpression(operand) ? 'font-mono' : 'font-sans'} text-2xs" oninput={(event) => conditionOperandInput(index, side, event)}></textarea>
-	{:else}
-		<input aria-label={label} value={text} {placeholder} class="h-7 min-w-0 flex-1 rounded border border-input bg-background px-1 {isExpression(operand) ? 'font-mono' : 'font-sans'} text-2xs" oninput={(event) => conditionOperandInput(index, side, event)} />
-	{/if}
+	<ExpressionText {label} value={operandText(operand)} expression={isExpression(operand)} {placeholder} maxRows={8} class={isExpression(operand) ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => conditionOperandInput(index, side, event)} onpick={(next) => pickOperand(index, side, next)} />
 	{@render modeToggle(isExpression(operand), modeLabel, m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleConditionOperand(index, side), true)}
 {/snippet}
 
@@ -980,8 +1034,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 <!-- The help button only shows itself to a pointer over the field, to the
      keyboard that reaches it, and where there is no pointer to hover with: a
      panel of twenty fields is not twenty question marks. -->
-<div class="group/field grid grid-cols-1 gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
-	<div class="flex items-baseline justify-between gap-2">
+<div bind:this={root} data-field={property.key} class="group/field grid grid-cols-[minmax(0,1fr)] gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
+	<div class="flex justify-between gap-2 {property.kind === 'boolean' && !expressionMode ? 'items-center' : 'items-baseline'}">
 		<div class="flex min-w-0 items-baseline gap-1">
 			{#if labelTarget}
 				<label class="text-xs font-medium leading-tight" for={labelTarget}>{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</label>
@@ -1000,50 +1054,42 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				><CircleHelp aria-hidden="true" class="size-3.5" /></button>
 			{/if}
 		</div>
-		{#if expressionCapable}
-			{@render modeToggle(expressionMode, m.properties_expression_mode_aria({ label: property.label }), m.properties_mode_fixed(), m.properties_mode_expr(), toggleExpression)}
+		{#if property.kind === 'boolean' && !expressionMode}
+			<!-- An on/off setting is one line: its name, and its switch. -->
+			<Switch id={`property-${fieldID}`} class="after:-inset-x-2" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
+		{:else if expressionCapable}
+			<!-- At rest a fixed field shows no switch: every field is fixed until
+			     it is not. It comes with the pointer or the keyboard, and stays
+			     where there is no pointer and while the field is an expression. -->
+			<span class="shrink-0 transition-opacity {expressionMode ? '' : 'opacity-0 group-focus-within/field:opacity-100 group-hover/field:opacity-100 pointer-coarse:opacity-100'}">
+				{@render modeToggle(expressionMode, m.properties_expression_mode_aria({ label: property.label }), m.properties_mode_fixed(), m.properties_mode_expr(), toggleExpression)}
+			</span>
 		{/if}
 	</div>
 	{#if helpShown && help}
 		<p id={`property-${fieldID}-help`} class="text-2xs leading-4 whitespace-pre-line text-muted-foreground wrap-anywhere">{help}</p>
 	{/if}
 	{#if expressionMode}
-		<textarea id={`property-${fieldID}`} value={template} spellcheck="false" rows={Math.min(12, Math.max(3, template.split('\n').length))} class="rounded-md border border-(--kf-selection) bg-(--kf-selection-row) px-2 py-1 font-mono text-xs" aria-describedby={`property-${fieldID}-hint`} role="combobox" aria-expanded={assistVisible} aria-controls={`property-${fieldID}-suggestions`} aria-autocomplete="list" aria-activedescendant={assistVisible ? assistOptionID(assistActive) : undefined} onkeydown={onAssistKeydown} oninput={(event) => {
-			const next = event.currentTarget.value;
-			// A new prefix is a new list: the old highlight pointed into the
-			// candidates that are about to be replaced.
-			assistIndex = 0;
-			assistOpen = true;
-			onChange(next.includes('{{') ? { mode: 'expression', value: next } : next);
-		}} onfocus={() => (assistOpen = true)} onblur={() => setTimeout(() => (assistOpen = false), 120)}></textarea>
-		{#if assistVisible}
-			<div
-				id={`property-${fieldID}-suggestions`}
-				bind:this={assistList}
-				role="listbox"
-				aria-label={m.properties_expression_suggestions_aria({ label: property.label })}
-				class="max-h-36 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-(--kf-shadow-2)"
-			>
-				{#each assistOptions as candidate, index (candidate.insert)}
-					<button
-						type="button"
-						id={assistOptionID(index)}
-						role="option"
-						tabindex="-1"
-						aria-selected={index === assistActive}
-						class="flex w-full items-center gap-2 rounded px-1 py-1 text-left font-mono text-2xs hover:bg-muted aria-selected:bg-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-						onmousedown={(event) => {
-							event.preventDefault();
-							acceptSuggestion(candidate);
-						}}
-						onmousemove={() => (assistIndex = index)}
-					>
-						<span class="min-w-0 flex-1 truncate">{candidate.insert.trim()}</span>
-						<span class="shrink-0 text-muted-foreground">{candidate.detail}</span>
-					</button>
-				{/each}
-			</div>
-		{/if}
+		<ExpressionText
+			id={`property-${fieldID}`}
+			label={labelTarget ? undefined : property.label}
+			listLabel={property.label}
+			value={template}
+			expression
+			combobox
+			rows={Math.max(2, typeOptions.rows ?? 2)}
+			class="rounded-md border-(--kf-selection) bg-(--kf-selection-row) px-2 font-mono text-xs"
+			describedBy={`property-${fieldID}-hint`}
+			nodeNames={upstreamNodeNames}
+			fieldPaths={upstreamFieldPaths}
+			suggestOnFocus={justTurned}
+			oninput={(event) => {
+				justTurned = false;
+				const next = event.currentTarget.value;
+				onChange(next.includes('{{') ? { mode: 'expression', value: next } : next);
+			}}
+			onpick={(next) => onChange({ mode: 'expression', value: next })}
+		/>
 		{#if previewTotal > 0}
 			<div class="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2 py-1" data-testid="expression-result">
 				<span class="shrink-0 text-2xs leading-4 text-muted-foreground">{previewTotal > 1 ? m.properties_result_position({ position: `${previewAt + 1}/${previewTotal}` }) : m.properties_result()}</span>
@@ -1067,20 +1113,16 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{@render wholeExpressionNotice()}
 		{/if}
 	{:else if property.kind === 'boolean'}
-		<!-- A switch, as an on/off setting is drawn everywhere else in the
-		     product; the property's label above names it (for=). -->
-		<div class="flex h-7 items-center gap-2 text-xs">
-			<Switch id={`property-${fieldID}`} checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
-			<span>{Boolean(value) ? m.properties_enabled() : m.properties_disabled()}</span>
-		</div>
+		<!-- Its switch is beside the label, above. -->
 {:else if property.kind === 'number'}
 	<!-- Raw text while typing, coerced on blur: Number() on every keystroke
 	     turns a leading '-' into NaN (cloned to null), clearing the field
 	     before a negative value can be finished. -->
-	<input id={`property-${fieldID}`} type="text" inputmode="decimal" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => {
+	<input id={`property-${fieldID}`} type="text" inputmode="decimal" value={stringValue} aria-invalid={numberInvalid || missing || undefined} aria-describedby={numberInvalid ? `property-${fieldID}-number-error` : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" oninput={(event) => {
 		const text = event.currentTarget.value;
 		const turned = expressionFromTyping(stringValue, text, event.currentTarget.selectionStart ?? text.length);
 		if (turned) {
+			justTurned = true;
 			onChange(turned.value);
 			void placeCaret(`property-${fieldID}`, turned.caret);
 			return;
@@ -1101,6 +1143,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			if (!Number.isNaN(numeric) && typeof value !== 'string') onChange(numeric);
 		}
 	}} />
+	{#if numberInvalid}<p id={`property-${fieldID}-number-error`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_error_not_a_number()}</p>{/if}
 	{:else if property.kind === 'notice'}
 		<!-- A notice never sends an onChange: the user never edits it, and one
 		     that round-tripped into the document would fail validation on the
@@ -1114,18 +1157,8 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
 	{:else if property.kind === 'json'}
-		<textarea id={`property-${fieldID}`} value={jsonText(value)} spellcheck="false" rows={typeOptions.rows || 4} class="h-7 rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs" aria-describedby={jsonError ? `property-${fieldID}-json-error` : undefined} oninput={(event) => {
-			jsonError = null;
-		}} onblur={(event) => {
-			const parsed = tryParseJson(event.currentTarget.value);
-			if (parsed.ok) {
-				jsonError = null;
-				onChange(parsed.value);
-			} else {
-				jsonError = m.properties_error_invalid_json();
-			}
-		}}></textarea>
-		{#if jsonError}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{jsonError}</p>{/if}
+		<textarea id={`property-${fieldID}`} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={jsonInvalid ? `property-${fieldID}-json-error` : undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
+		{#if jsonInvalid}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_error_invalid_json()}</p>{/if}
 	{:else if property.kind === 'options'}
 		<!-- A property whose valid values are declared (or fetched) is a
 		     choice, not free text: 40cc8db dropped this branch, so every one
@@ -1136,7 +1169,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     option and read back as a silent change. -->
 		<OptionSelect id={`property-${fieldID}`} value={stringValue} options={optionChoices} class="w-full" onchange={(next) => onChange(next)} />
 		{#if loadState.reason}
-			<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
+			<p class="text-2xs leading-4 text-muted-foreground">{asSentence(loadState.reason)}</p>
 		{/if}
 	{:else if property.kind === 'multiOptions'}
 		<div class="grid gap-1">
@@ -1148,18 +1181,18 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			     only a reason. -->
 			{#each selected.filter((value) => !selectableOptions.some((option) => option.value === value)) as value (value)}
 				<label class="flex items-center gap-2 text-2xs">
-					<input type="checkbox" class="size-3.5" checked onchange={(event) => toggleOption(value, event.currentTarget.checked)} />
+					<input type="checkbox" class="size-3.5 accent-primary" checked onchange={(event) => toggleOption(value, event.currentTarget.checked)} />
 					<span>{value}</span>
 				</label>
 			{/each}
 			{#each selectableOptions as option (option.value)}
 				<label class="flex items-center gap-2 text-2xs">
-					<input type="checkbox" class="size-3.5" checked={selected.includes(option.value)} onchange={(event) => toggleOption(option.value, event.currentTarget.checked)} />
+					<input type="checkbox" class="size-3.5 accent-primary" checked={selected.includes(option.value)} onchange={(event) => toggleOption(option.value, event.currentTarget.checked)} />
 					<span>{option.label}</span>
 				</label>
 			{/each}
 			{#if activeLoader && loadState.reason}
-				<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{asSentence(loadState.reason)}</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'fixedCollection' && group}
@@ -1171,7 +1204,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     of conditions would run off the panel. -->
 		<div class="grid grid-cols-1 gap-2">
 			{#each entries as entry, index (index)}
-				<div class="grid grid-cols-1 gap-1 rounded border border-border/70 p-1">
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border border-border/70 p-2" data-row>
 					<div class="flex items-center justify-between">
 						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
 						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
@@ -1205,7 +1238,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		<!-- One set of named fields: the repeatable group's fields, without the
 		     rows. -->
 		{@const stored = groupFields(fieldsGroup, value)}
-		<div class="grid gap-1">
+		<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 			{#each visibleGroupFields(fieldsGroup, stored) as field (field.key)}
 				<PropertyField
 					property={field}
@@ -1241,7 +1274,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</div>
 			{/if}
 			{#each chosenOptions as field (field.key)}
-				<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-input p-1">
+				<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-md border border-border/70 p-2 pr-1" data-row={field.key}>
 					<PropertyField
 						property={field}
 						value={collectionValue(value)[field.key]}
@@ -1286,7 +1319,11 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					class="justify-self-start"
 					onchange={(key) => {
 						const field = addable.find((candidate) => candidate.key === key);
-						if (field) onChange(addOption(value, field));
+						if (!field) return;
+						onChange(addOption(value, field));
+						// The list hands focus back to its trigger as it closes, so
+						// this waits for that.
+						setTimeout(() => void focusNewRow(field.key), 60);
 					}}
 				/>
 			{:else if chosenOptions.length === 0 && strandedKeys.length === 0}
@@ -1300,7 +1337,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		     edit a shape there is no control for. -->
 		<div class="grid gap-1 rounded-md border border-dashed border-input p-1 text-2xs text-muted-foreground">
 			<span>{m.properties_nested_fields({ count: (property.fields ?? []).length || (property.groups ?? []).length })}</span>
-			<textarea aria-label={m.properties_property_value_aria({ label: property.label })} value={jsonText(value)} spellcheck="false" rows={3} class="h-7 rounded border border-input bg-background px-1 py-1 font-mono text-2xs" onblur={(event) => {
+			<textarea aria-label={m.properties_property_value_aria({ label: property.label })} value={jsonText(value)} spellcheck="false" rows={boxRows(jsonText(value), 3)} class="min-h-7 resize-y rounded border border-input bg-background px-1 py-1 font-mono text-2xs" onblur={(event) => {
 				const parsed = tryParseJson(event.currentTarget.value);
 				if (parsed.ok) onChange(parsed.value);
 			}}></textarea>
@@ -1308,17 +1345,13 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'keyValue'}
 		<div class="grid gap-2">
 			{#each Object.entries(objectValue) as [key, item] (key)}
-				<div class="grid gap-1 rounded border border-border/70 p-1">
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
 						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(key, event.currentTarget.value)} />
 						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
-						{#if keyValueText(item).includes('\n')}
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} rows={Math.min(8, Math.max(2, keyValueText(item).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 {isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} text-2xs" oninput={(event) => keyValueInput(key, item, event)}></textarea>
-						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} class="h-7 min-w-0 rounded border border-input bg-background px-1 {isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} text-2xs" oninput={(event) => keyValueInput(key, item, event)} />
-						{/if}
+						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(key, item, event)} onpick={(next) => onChange({ ...objectValue, [key]: { mode: 'expression', value: next } })} />
 						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(key)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
@@ -1334,7 +1367,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			{#each assignments as row, index (row.id)}
 				{@const rowProblem = assignmentProblem(row)}
 				{@const problemID = `property-${fieldID}-row-${index}-problem`}
-				<div class="grid gap-1 rounded border border-border/70 p-1">
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
 					<!-- Name and type on one line, the value with its Fixed/Expression
 					     switch on the next: the switch belongs to the value it changes,
 					     and the type reads in full. -->
@@ -1346,12 +1379,10 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						<span class="sr-only">{m.properties_value_label()}</span>
 						{#if row.type === 'boolean' && !assignmentIsExpression(row)}
 							<OptionSelect aria-label={m.properties_field_value_aria({ label: property.label })} value={row.value === true ? 'true' : 'false'} options={BOOLEAN_CHOICES} class="w-full text-2xs" onchange={(next) => updateAssignment(index, { value: next === 'true' })} />
-						{:else if assignmentText(row).includes('\n')}
+						{:else}
 							<!-- Same rule as top-level strings: a multi-line row value
 							     gets a textarea, never an input that would flatten it. -->
-							<textarea aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} rows={Math.min(8, Math.max(2, assignmentText(row).split('\n').length))} class="h-7 min-w-0 rounded border border-input bg-background px-1 py-1 {assignmentIsExpression(row) || row.type === 'array' || row.type === 'object' ? 'font-mono' : 'font-sans'} text-2xs aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)}></textarea>
-						{:else}
-							<input aria-label={m.properties_field_value_aria({ label: property.label })} aria-describedby={rowProblem ? problemID : undefined} aria-invalid={rowProblem ? true : undefined} value={assignmentText(row)} class="h-7 min-w-0 rounded border border-input bg-background px-1 {assignmentIsExpression(row) || row.type === 'array' || row.type === 'object' ? 'font-mono' : 'font-sans'} text-2xs aria-invalid:border-destructive" oninput={(event) => assignmentInput(index, row, event)} />
+							<ExpressionText label={m.properties_field_value_aria({ label: property.label })} describedBy={rowProblem ? problemID : undefined} invalid={rowProblem !== null} value={assignmentText(row)} expression={assignmentIsExpression(row)} maxRows={8} class={assignmentIsExpression(row) || row.type === 'array' || row.type === 'object' ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => assignmentInput(index, row, event)} onpick={(next) => updateAssignment(index, { value: { mode: 'expression', value: next } })} />
 						{/if}
 						{@render modeToggle(assignmentIsExpression(row), m.properties_key_expression_mode_aria({ label: property.label, key: row.name || m.properties_field_fallback() }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleAssignmentExpression(index), true)}
 						<button type="button" aria-label={m.properties_remove_property({ label: row.name || m.properties_field_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeAssignment(index)}>
@@ -1391,7 +1422,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<p class="text-2xs leading-4 text-muted-foreground">{locatorMode.hint}</p>
 			{/if}
 			{#if loadState.reason && locatorMode?.kind === 'options'}
-				<p class="text-2xs leading-4 text-muted-foreground">{loadState.reason}</p>
+				<p class="text-2xs leading-4 text-muted-foreground">{asSentence(loadState.reason)}</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'resourceMapper'}
@@ -1415,7 +1446,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 					<div class="grid gap-1 rounded border border-input p-1">
 						{#each matchableColumns(schemaColumns) as column (column.id)}
 							<label class="flex items-center gap-2">
-								<input type="checkbox" class="size-3.5" checked={mapping.matchingColumns.includes(column.id)} onchange={(event) => onChange(writeMapping({ ...mapping, matchingColumns: toggleMatch(column.id, event.currentTarget.checked) }, schemaColumns))} />
+								<input type="checkbox" class="size-3.5 accent-primary" checked={mapping.matchingColumns.includes(column.id)} onchange={(event) => onChange(writeMapping({ ...mapping, matchingColumns: toggleMatch(column.id, event.currentTarget.checked) }, schemaColumns))} />
 								<span>{column.displayName}{column.required ? ' *' : ''}</span>
 							</label>
 						{/each}
@@ -1429,7 +1460,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				     never sent as an explicit null. -->
 				<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">
 					{#if schemaColumns.length === 0}
-						{schemaState.reason || m.properties_columns_not_loaded()}
+						{asSentence(schemaState.reason) || m.properties_columns_not_loaded()}
 					{:else}
 						{@const matched = writableColumns(schemaColumns, mapping).map((column) => column.displayName).join(', ')}
 						{matched ? m.properties_automap_summary({ columns: matched }) : m.properties_automap_summary_none()}
@@ -1437,7 +1468,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				</p>
 			{:else if schemaColumns.length === 0}
 				<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">
-					{schemaState.reason || m.properties_columns_not_loaded()}
+					{asSentence(schemaState.reason) || m.properties_columns_not_loaded()}
 				</p>
 			{:else}
 				{#each writableColumns(schemaColumns, mapping) as column (column.id)}
@@ -1499,19 +1530,22 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
 			</div>
 			{#each conditionFilter.conditions as row, index (index)}
-				<div class="grid grid-cols-1 gap-1 rounded border border-border/70 p-1">
-					<div class="flex items-center gap-1">
-						{@render conditionOperand(index, 'leftValue', row.leftValue, m.properties_condition_left_aria({ label: property.label, index: index + 1 }), m.properties_condition_left_mode_aria({ label: property.label, index: index + 1 }), '{{ $json.field }}')}
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
+					<div class="flex items-center">
+						<span class="min-w-0 flex-1 truncate text-2xs font-medium text-muted-foreground">{m.properties_condition_heading({ index: index + 1 })}</span>
 						<!-- Order is meaningful: the rules read top to bottom. -->
-						<button type="button" aria-label={m.properties_move_condition_up({ index: index + 1 })} disabled={index === 0} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40" onclick={() => writeFilter({ conditions: moveCondition(conditionFilter.conditions, index, -1) })}>
+						<button type="button" aria-label={m.properties_move_condition_up({ index: index + 1 })} disabled={index === 0} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40" onclick={() => writeFilter({ conditions: moveCondition(conditionFilter.conditions, index, -1) })}>
 							<ChevronUp aria-hidden="true" class="size-3.5" />
 						</button>
-						<button type="button" aria-label={m.properties_move_condition_down({ index: index + 1 })} disabled={index === conditionFilter.conditions.length - 1} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40" onclick={() => writeFilter({ conditions: moveCondition(conditionFilter.conditions, index, 1) })}>
+						<button type="button" aria-label={m.properties_move_condition_down({ index: index + 1 })} disabled={index === conditionFilter.conditions.length - 1} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted disabled:opacity-40" onclick={() => writeFilter({ conditions: moveCondition(conditionFilter.conditions, index, 1) })}>
 							<ChevronDown aria-hidden="true" class="size-3.5" />
 						</button>
-						<button type="button" aria-label={m.properties_remove_condition({ index: index + 1 })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => writeFilter({ conditions: removeCondition(conditionFilter.conditions, index) })}>
+						<button type="button" aria-label={m.properties_remove_condition({ index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => writeFilter({ conditions: removeCondition(conditionFilter.conditions, index) })}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
+					</div>
+					<div class="flex items-start gap-1">
+						{@render conditionOperand(index, 'leftValue', row.leftValue, m.properties_condition_left_aria({ label: property.label, index: index + 1 }), m.properties_condition_left_mode_aria({ label: property.label, index: index + 1 }), '{{ $json.field }}')}
 					</div>
 					<div class={declaredOperations ? 'grid gap-1' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1'}>
 						{#if !declaredOperations}
@@ -1520,13 +1554,13 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 						<OptionSelect aria-label={m.properties_condition_operator_aria({ label: property.label, index: index + 1 })} value={row.operator.operation} options={operatorChoices(row.operator.type, row.operator.operation)} class="w-full text-2xs" onchange={(operation) => writeFilter({ conditions: updateCondition(conditionFilter.conditions, index, { operator: { type: row.operator.type, operation } }) })} />
 					</div>
 					{#if !VALUELESS_OPERATORS.includes(row.operator.operation)}
-						<div class="flex items-center gap-1">
+						<div class="flex items-start gap-1">
 							{@render conditionOperand(index, 'rightValue', row.rightValue, m.properties_condition_right_aria({ label: property.label, index: index + 1 }), m.properties_condition_right_mode_aria({ label: property.label, index: index + 1 }))}
 						</div>
 					{/if}
 				</div>
 			{/each}
-			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={() => writeFilter({ conditions: [...conditionFilter.conditions, newCondition()] })}>
+			<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={addCondition}>
 				<Plus aria-hidden="true" class="size-3.5" />{m.properties_add_condition()}
 			</button>
 		</div>
@@ -1538,7 +1572,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	<!-- Multi-line is a different element, not an attribute: rows has no
 	     meaning on an input, and an input strips the newlines of a value
 	     that arrived multi-line. -->
-	<textarea id={`property-${fieldID}`} value={stringValue} rows={Math.max(typeOptions.rows ?? 3, stringValue.split('\n').length)} aria-invalid={missing || undefined} aria-describedby={missing ? `property-${fieldID}-required` : undefined} class="h-7 rounded-md border border-input bg-background px-2 py-1 text-xs aria-invalid:border-destructive" ondrop={dropMapping} oninput={typeFixedText}></textarea>
+	<textarea id={`property-${fieldID}`} value={stringValue} rows={boxRows(stringValue, typeOptions.rows ?? 3)} aria-invalid={missing || undefined} aria-describedby={missing ? `property-${fieldID}-required` : undefined} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 text-xs aria-invalid:border-destructive" ondrop={dropMapping} oninput={typeFixedText}></textarea>
 	{:else if RENDERED.has(property.kind)}
 		<input id={`property-${fieldID}`} value={stringValue} type={typeOptions.password ? 'password' : 'text'} aria-invalid={missing || undefined} aria-describedby={missing ? `property-${fieldID}-required` : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" ondrop={dropMapping} oninput={typeFixedText} />
 	{:else}

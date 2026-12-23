@@ -407,6 +407,12 @@ func ValidateEditor(kind Kind, options *TypeOptions) error {
 type PropertyOption struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
+	// VisibleWhen offers this value only for some other settings, by the same
+	// rule a property's VisibleWhen follows: an operation that one resource has
+	// and another does not. It is what a form offers, not what a node accepts;
+	// the executor still answers for a pair it cannot run. Empty offers the
+	// value always.
+	VisibleWhen []VisibilityCondition `json:"visibleWhen,omitempty"`
 }
 
 // VisibilityCondition lets a dynamic property form hide a field until one

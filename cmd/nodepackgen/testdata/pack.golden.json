@@ -123,6 +123,9 @@
       "kind": "string",
       "required": true,
       "default": "Hi there!",
+      "typeOptions": {
+        "rows": 4
+      },
       "resources": [
         "Chatting"
       ],

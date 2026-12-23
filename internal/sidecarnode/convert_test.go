@@ -158,7 +158,7 @@ func TestConvertMapsDescriptionToDefinition(t *testing.T) {
 	}
 
 	mode := propertyNamed(t, definition, "mode")
-	if mode.Kind != property.KindOptions || len(mode.Options) != 2 || mode.Options[0] != (node.PropertyOption{Label: "Plain", Value: "plain"}) {
+	if mode.Kind != property.KindOptions || len(mode.Options) != 2 || mode.Options[0].Label != "Plain" || mode.Options[0].Value != "plain" {
 		t.Errorf("mode = %+v, want two static options", mode)
 	}
 	if mode.Default != "plain" {

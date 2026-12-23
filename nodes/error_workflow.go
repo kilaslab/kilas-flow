@@ -81,7 +81,7 @@ func stopAndErrorNode() node.Definition {
 		Outputs:     []workflow.Port{},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "errorMessage", Label: "Error Message", Kind: node.PropertyString,
+				Key: "errorMessage", Label: "Error Message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "The message the execution fails with. Expressions are resolved per item.",
 			},
 			{

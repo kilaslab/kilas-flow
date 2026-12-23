@@ -103,8 +103,8 @@ func waitNode() node.Definition {
 					{Label: "On form submitted", Value: waitResumeForm},
 				},
 				Description: "How the wait ends. A webhook call resumes when something posts to the run's " +
-					"$execution.resumeUrl, and the call becomes one item of headers, params, query and body, as " +
-					"n8n's Wait emits; the body is whatever was posted. A form submission resumes when someone submits the form at " +
+					"$execution.resumeUrl, and the call becomes one item of headers, params, query and body; " +
+					"the body is whatever was posted. A form submission resumes when someone submits the form at " +
 					"$execution.resumeFormUrl, and its fields become the items; a form with no fields resumes " +
 					"from this installation's approval page instead, where a human approves or rejects. All of " +
 					"them park the execution in storage, so nothing holds a worker while they wait.",
@@ -114,7 +114,7 @@ func waitNode() node.Definition {
 				VisibleWhen: shownFor(waitResumeForm),
 			},
 			{
-				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString,
+				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page. Supports expressions.",
 				VisibleWhen: shownFor(waitResumeForm),
 			},

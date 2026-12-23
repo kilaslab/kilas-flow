@@ -299,43 +299,8 @@ func sendAndWaitLimit(options map[string]any, now time.Time) (time.Time, string,
 	return limit, mode, nil
 }
 
-// sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime, for
-// a node whose options are declared field by field.
-func sendAndWaitLimitFields() []node.PropertyDefinition {
-	shownFor := func(limitType string) []node.VisibilityCondition {
-		return []node.VisibilityCondition{{Key: "limitType", Equals: limitType}}
-	}
-	return []node.PropertyDefinition{
-		{
-			Key: "limitType", Label: "Limit type", Kind: node.PropertyOptions, Default: waitLimitAfterInterval,
-			Options: []node.PropertyOption{
-				{Label: "After time interval", Value: waitLimitAfterInterval},
-				{Label: "At specified time", Value: waitLimitAtTime},
-			},
-		},
-		{
-			Key: "resumeAmount", Label: "Limit amount", Kind: node.PropertyNumber, Default: 1,
-			Description: "How long to wait for the answer. Supports expressions.",
-			VisibleWhen: shownFor(waitLimitAfterInterval),
-		},
-		{
-			Key: "resumeUnit", Label: "Limit unit", Kind: node.PropertyOptions, Default: "hours",
-			Options: []node.PropertyOption{
-				{Label: "Seconds", Value: "seconds"},
-				{Label: "Minutes", Value: "minutes"},
-				{Label: "Hours", Value: "hours"},
-				{Label: "Days", Value: "days"},
-			},
-			VisibleWhen: shownFor(waitLimitAfterInterval),
-		},
-		{
-			Key: "maxDateAndTime", Label: "Limit at", Kind: node.PropertyString,
-			Description: "When the limit passes. Write the offset (2027-01-01T09:00:00+07:00) so the instant is " +
-				"unambiguous; without one it is UTC. A time already past fails the node before it asks. Supports expressions.",
-			VisibleWhen: shownFor(waitLimitAtTime),
-		},
-	}
-}
+// sendAndWaitLimitFields are the settings of n8n's options.limitWaitTime.
+func sendAndWaitLimitFields() []node.PropertyDefinition { return webhook.SendAndWaitLimitFields() }
 
 // sendAndWaitLimitAmount is n8n's resumeAmount, whose default is 1. An
 // expression often gives a number as text, which counts; anything else that

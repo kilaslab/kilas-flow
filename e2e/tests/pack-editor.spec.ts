@@ -184,16 +184,11 @@ test('the cascade narrows operations to the selected resource in the editor', as
 		const operation = panel.getByRole('combobox', { name: 'Operation', exact: true });
 		await expectSelectValue(operation, 'send');
 		await pickOption(page, panel.getByRole('combobox', { name: 'Resource', exact: true }), 'mailbox');
-		// The settled state, not the loader's pre-response window: the resource
-		// change makes the loader fetch the mailbox operations, and the saved
-		// operation ("send") — not one of them — stays selectable as its own
-		// option rather than being silently read back as the first one
-		// (property-field.svelte renders an out-of-list value that way). A
-		// count asserted before the loader answers passes on the stale list and
-		// then fails once it arrives.
-		await expect(async () => expect(await listedOptions(page, operation)).toEqual(['send', 'list'])).toPass();
-		await pickOption(page, operation, 'list');
+		// The saved operation ("send") is not one a mailbox has. Changing the
+		// resource by hand settles on the first one it does have, once the
+		// loader has answered; a node that is only opened is left as saved.
 		await expectSelectValue(operation, 'list');
+		expect(await listedOptions(page, operation)).toEqual(['list']);
 
 		const save = page.getByRole('button', { name: 'Save', exact: true });
 		await expect(save).toBeEnabled();

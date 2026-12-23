@@ -104,7 +104,7 @@ func slackNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "post",
-				Options: []node.PropertyOption{
+				Options: offeredBy(operationLists(slackOperations), []node.PropertyOption{
 					{Label: "Send", Value: "post"},
 					{Label: "Update", Value: "update"},
 					{Label: "Search", Value: "search"},
@@ -114,8 +114,7 @@ func slackNode() node.Definition {
 					{Label: "Get Many", Value: "getAll"},
 					{Label: "Get Status", Value: "getPresence"},
 					{Label: "Get Profile", Value: "getProfile"},
-				},
-				Description: "Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User.",
+				}),
 			},
 			{
 				Key: "select", Label: "Send Message To", Kind: node.PropertyOptions, Default: "channel",

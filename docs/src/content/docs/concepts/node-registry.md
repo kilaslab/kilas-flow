@@ -204,6 +204,11 @@ which wins. The shorthand is kept because it is genuinely the common case, and
 the older single-value form it replaced could not express "one of these", could
 not hide, and could not gate on version.
 
+An entry of `options` takes `visibleWhen` too, by the same rule. It is how one
+Operation list serves every resource: *Trash* is offered for a thread and not
+for a label. It says what a form offers, not what the node accepts, so a stored
+value that is no longer offered still shows and still runs.
+
 Visibility is always evaluated against parameters *with defaults filled in*. A
 rule reading `mode` on a node whose `mode` was never written would otherwise see
 nothing and hide a field the user is looking at. That is how a Set node saved
