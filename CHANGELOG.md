@@ -2689,8 +2689,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   the embeddings API and write to the collection, and clear it first where
   **Clear Store** is on. A run that read succeeded can now fail at the store, and
   a webhook that answers with the last node answers with the store's output. A
-  Default Data Loader that is switched off hands over nothing. Two loaders on
-  one store inside a loop still store the first batch only. 0.1.0 had this too.
+  Default Data Loader that is switched off hands over nothing. With
+  two loaders on a store inside a loop, the store runs once and the loop can
+  stop there, so the steps after it are skipped. 0.1.0 had this too.
 - **Files work after a pause.** Once a run had gone on after a Wait, a Send and
   Wait for Response, a form page or a review, the nodes that open or make a file
   failed, saying the run or the install had no binary storage: approve a

@@ -74,7 +74,7 @@ func ranNodes(result engine.Result) []string {
 // storedTexts is what a collection holds, sorted.
 func storedTexts(t *testing.T, store nodes.VectorStore, collection string) []string {
 	t.Helper()
-	matches, err := store.Search(context.Background(), "tenant-rag", collection, []float64{1, 1, 1, 1}, 50, nil)
+	matches, err := store.Search(context.Background(), "tenant-rag", collection, ragEmbedding(""), 50, nil)
 	if err != nil {
 		t.Fatalf("Search() error = %v", err)
 	}
