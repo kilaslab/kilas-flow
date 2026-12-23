@@ -1855,8 +1855,8 @@ func httpOptionsToKilas(node Node, parameters map[string]any) []Unsupported {
 		consumed["batching"] = true
 		issues = append(issues, Unsupported{
 			Field: "options.batching",
-			Reason: "n8n splits a batched request into several; this server sends one request with " +
-				"every item, so split the items with a loop node instead",
+			Reason: "n8n pauses between batches of requests; this server sends one request per item, one after another " +
+				"with no pause between them, so add a loop and a wait if the service limits how fast it is called",
 		})
 	}
 
@@ -3242,18 +3242,30 @@ func executeWorkflowTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 func scheduleToKilas(node Node) (map[string]any, []Unsupported) {
 	rule, _ := node.Parameters["rule"].(map[string]any)
 	entries, _ := rule["interval"].([]any)
-	intervals := scheduler.ReadRule(rule)
-	if len(intervals) == 0 {
-		// A trigger with no rule at all is n8n's default, which is every day.
-		return map[string]any{"rule": map[string]any{"interval": []any{
-			map[string]any{"field": scheduler.FieldDays, "daysInterval": float64(1),
-				"triggerAtHour": float64(0), "triggerAtMinute": float64(0)},
-		}}}, nil
+	issues := make([]Unsupported, 0)
+	for field, value := range map[string]any{"rule": node.Parameters["rule"], "rule.interval": rule["interval"]} {
+		if isMarkedExpression(value) {
+			// Every day at midnight, the default below, is not what it says.
+			return map[string]any{"rule": map[string]any{"interval": []any{}}},
+				append(issues, unfixedTime(field, "this schedule", value))
+		}
 	}
 
-	issues := make([]Unsupported, 0)
-	kept := make([]any, 0, len(intervals))
-	for index, interval := range intervals {
+	kept := make([]any, 0, len(entries))
+	read := 0
+	for index, entry := range entries {
+		written, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		read++
+		fields, unfixed := fixedTrigger(written, fmt.Sprintf("rule.interval[%d]", index),
+			fmt.Sprintf("trigger rule %d", index+1), "field", scheduleRuleFields)
+		if len(unfixed) > 0 {
+			issues = append(issues, unfixed...)
+			continue
+		}
+		interval := scheduler.ReadRule(map[string]any{"interval": []any{fields}})[0]
 		if err := interval.Validate(); err != nil {
 			issues = append(issues, Unsupported{
 				Field:  "rule.interval",
@@ -3271,22 +3283,20 @@ func scheduleToKilas(node Node) (map[string]any, []Unsupported) {
 				Reason: fmt.Sprintf("trigger rule %d: %s", index+1, note),
 			})
 		}
-		if index < len(entries) {
-			if fields, ok := entries[index].(map[string]any); ok {
-				kept = append(kept, fields)
-				continue
-			}
-		}
-		kept = append(kept, intervalToMap(interval))
+		kept = append(kept, fields)
 	}
-	if len(kept) == 0 {
-		return map[string]any{"rule": map[string]any{"interval": []any{}}}, issues
+	if read == 0 {
+		// A trigger with no rule at all is n8n's default, which is every day.
+		return map[string]any{"rule": map[string]any{"interval": []any{
+			map[string]any{"field": scheduler.FieldDays, "daysInterval": float64(1),
+				"triggerAtHour": float64(0), "triggerAtMinute": float64(0)},
+		}}}, nil
 	}
 	return map[string]any{"rule": map[string]any{"interval": kept}}, issues
 }
 
 // intervalToMap renders a decoded interval back into the stored shape, for the
-// case where the incoming entry was not a map this importer could keep.
+// legacy triggers, whose own shape is another one.
 func intervalToMap(interval scheduler.Interval) map[string]any {
 	fields := map[string]any{"field": interval.Field}
 	for key, value := range map[string]int{
@@ -3377,6 +3387,12 @@ func cronToKilas(node Node) (map[string]any, []Unsupported) {
 		if !ok {
 			continue
 		}
+		fields, unfixed := fixedTrigger(fields, fmt.Sprintf("triggerTimes.item[%d]", index),
+			fmt.Sprintf("trigger time %d", index+1), "mode", cronTimeFields)
+		if len(unfixed) > 0 {
+			issues = append(issues, unfixed...)
+			continue
+		}
 		interval, note, err := cronInterval(fields)
 		if err == nil {
 			err = interval.Validate()
@@ -3429,11 +3445,23 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
 // minutes, every 2 hours), and a value outside the range would otherwise be
 // scheduled as something its author never wrote.
 func intervalToKilas(node Node) (map[string]any, []Unsupported) {
-	value := schedulerWhole(node.Parameters["interval"])
+	empty := map[string]any{"rule": map[string]any{"interval": []any{}}}
+	amount, unitValue := settledValue(node.Parameters["interval"]), settledValue(node.Parameters["unit"])
+	var unfixed []Unsupported
+	if !fixedTime("interval", amount) {
+		unfixed = append(unfixed, unfixedTime("interval", "this trigger", node.Parameters["interval"]))
+	}
+	if !fixedTime("unit", unitValue) {
+		unfixed = append(unfixed, unfixedTime("unit", "this trigger", node.Parameters["unit"]))
+	}
+	if len(unfixed) > 0 {
+		return empty, unfixed
+	}
+	value := schedulerWhole(amount)
 	if value <= 0 {
 		value = 1
 	}
-	unit := defaultString(stringParameter(node.Parameters, "unit"), "seconds")
+	unit := defaultString(textOf(unitValue), "seconds")
 	interval := scheduler.Interval{}
 	switch unit {
 	case "minutes":
@@ -3444,7 +3472,7 @@ func intervalToKilas(node Node) (map[string]any, []Unsupported) {
 		interval = scheduler.Interval{Field: scheduler.FieldSeconds, SecondsInterval: value}
 	}
 	if err := interval.Validate(); err != nil {
-		return map[string]any{"rule": map[string]any{"interval": []any{}}}, []Unsupported{{
+		return empty, []Unsupported{{
 			Severity: SeverityBlocking, Field: "interval",
 			Reason: fmt.Sprintf("this node triggered every %d %s, which the scheduler cannot express (each unit runs up to one below the next one: %v); "+
 				"the rule was imported empty and the workflow cannot run until it is rescheduled", value, unit, err),
@@ -7481,7 +7509,57 @@ func httpToolToKilas(node Node) (map[string]any, []Unsupported) {
 				"so rewrite the URL that way before activating.",
 		})
 	}
+	if issue, cut := toolResponseIssue(node); cut {
+		issues = append(issues, issue)
+	}
 	return parameters, issues
+}
+
+// toolResponseFields are where n8n's HTTP tool keeps how it cuts a response
+// down before the model reads it. It reads them only with Optimize Response on.
+var toolResponseFields = []string{
+	"responseType", "dataField", "fieldsToInclude", "fields", "cssSelector", "onlyContent", "elementsToOmit", "truncateResponse", "maxLength",
+}
+
+// toolResponseIssue names what Optimize Response did to a tool's answer. The
+// tool here hands the model the whole response: nothing it asked for is
+// missing, but a long page or list costs the tokens the author saved.
+func toolResponseIssue(node Node) (Unsupported, bool) {
+	optimize := constantOrMarker(node.Parameters["optimizeResponse"])
+	if optimize == nil || optimize == false || optimize == "" || optimize == "false" {
+		return Unsupported{}, false
+	}
+	set := func(key string) string { return shownText(textOf(node.Parameters[key])) }
+	var did []string
+	switch kind := defaultString(stringParameter(node.Parameters, "responseType"), "json"); kind {
+	case "json":
+		if textOf(node.Parameters["dataField"]) != "" {
+			did = append(did, "only the part under "+set("dataField"))
+		}
+		switch stringParameter(node.Parameters, "fieldsToInclude") {
+		case "selected":
+			did = append(did, "only the fields "+set("fields"))
+		case "except":
+			did = append(did, "every field but "+set("fields"))
+		}
+	case "html":
+		did = append(did, "only the elements "+shownText(defaultString(stringParameter(node.Parameters, "cssSelector"), "body")))
+	case "text":
+		did = append(did, "the page as plain text")
+	}
+	if node.Parameters["truncateResponse"] == true {
+		did = append(did, "cut to a maximum length")
+	}
+	what := ""
+	if len(did) > 0 {
+		what = " (" + strings.Join(did, ", ") + ")"
+	}
+	return Unsupported{
+		Severity: SeverityLossy, Field: "optimizeResponse",
+		Reason: "n8n's Optimize Response made this tool's answer shorter before the model read it" + what + ". The tool here gives the " +
+			"model the whole response, which uses more tokens: if it is long, ask the service for less, or do the request in a " +
+			"workflow the agent calls as a tool",
+	}, true
 }
 
 func httpToolToN8N(node workflow.Node) (map[string]any, []Lossy) {
@@ -7683,6 +7761,13 @@ func workflowReferenceToN8N(value any) string {
 // activation instead.
 const n8nStructuredParserExample = `{"example":"value"}`
 
+// parserExampleNote says that a parser runs on that example.
+var parserExampleNote = Unsupported{
+	Severity: SeverityLossy, Field: "jsonSchemaExample",
+	Reason: "this parser used n8n's built-in example, which was not stored in the export; " +
+		"n8n's own default example was applied, so edit it to the shape this parser should return",
+}
+
 func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 	issues := make([]Unsupported, 0)
 	parameters := map[string]any{}
@@ -7699,6 +7784,12 @@ func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 		parameters["schemaType"] = "jsonSchema"
 		if hasManual && manual != nil && manual != "" {
 			parameters["jsonSchema"] = fromN8NValue(manual)
+		} else {
+			issues = append(issues, Unsupported{
+				Severity: SeverityBlocking, Field: "inputSchema",
+				Reason: "this parser used n8n's built-in JSON schema, which the file does not hold: write the schema of the answer on " +
+					"the node before activating",
+			})
 		}
 	case "fromJson":
 		parameters["schemaType"] = "exampleJson"
@@ -7711,11 +7802,7 @@ func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 			// as empty failed activation with "exampleJson is required when the
 			// schema type is example JSON" for a node that worked in n8n.
 			parameters["exampleJson"] = n8nStructuredParserExample
-			issues = append(issues, Unsupported{
-				Severity: SeverityLossy, Field: "jsonSchemaExample",
-				Reason: "this parser used n8n's built-in example, which was not stored in the export; " +
-					"n8n's own default example was applied, so edit it to the shape this parser should return",
-			})
+			issues = append(issues, parserExampleNote)
 		}
 	case "":
 		// No selector: either a pre-1.2 document, or a mode the author
@@ -7729,6 +7816,7 @@ func outputParserToKilas(node Node) (map[string]any, []Unsupported) {
 				parameters["exampleJson"] = fromN8NValue(example)
 			} else {
 				parameters["exampleJson"] = n8nStructuredParserExample
+				issues = append(issues, parserExampleNote)
 			}
 		}
 	default:
@@ -9125,7 +9213,23 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 			converted[key] = fromN8NValue(value)
 		}
 	}
-	if attributes, present := node.Parameters["attributes"]; present {
+	switch mode := stringParameter(node.Parameters, "schemaType"); mode {
+	case "", "fromAttributes":
+	case "fromJson", "manual":
+		rows, reported := extractorAttributeRows(node, mode)
+		issues = append(issues, reported...)
+		if len(rows) > 0 {
+			converted["attributes"] = map[string]any{"values": rows}
+		}
+	default:
+		issues = append(issues, Unsupported{
+			Severity: SeverityBlocking, Field: "schemaType",
+			Reason: fmt.Sprintf("this extractor took its attributes from %s, which this server does not implement: add the attributes on "+
+				"the node before activating", shownText(mode)),
+		})
+	}
+	// n8n does not read the list while another source is chosen.
+	if attributes, present := node.Parameters["attributes"]; present && extractorReadsAttributes(node) {
 		converted["attributes"] = fixedCollectionUnder(attributes, "attributes", "values", func(row map[string]any) map[string]any {
 			copied := map[string]any{}
 			for key, value := range row {
@@ -9136,14 +9240,14 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, Field: "attributes",
 					Reason: fmt.Sprintf("the attribute %q was typed date, which this server's extractor does not declare: "+
-						"it is read as a string, so edit the attribute if the shape must be stricter", copied["name"]),
+						"it is read as a string, so edit the attribute if the shape must be stricter", textOf(row["name"])),
 				})
 			}
 			if required, present := copied["required"]; present && required == false {
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, Field: "attributes",
 					Reason: fmt.Sprintf("the attribute %q was optional in n8n; every attribute is required in this server's "+
-						"output schema, so the model is asked for it too", copied["name"]),
+						"output schema, so the model is asked for it too", textOf(row["name"])),
 				})
 			}
 			delete(copied, "required")
@@ -9154,6 +9258,13 @@ func informationExtractorToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["options"] = fromN8NValue(options)
 	}
 	return converted, issues
+}
+
+// extractorReadsAttributes reports an extractor that takes what it extracts
+// from its attribute list, n8n's default.
+func extractorReadsAttributes(node Node) bool {
+	mode := stringParameter(node.Parameters, "schemaType")
+	return mode == "" || mode == "fromAttributes"
 }
 
 // informationExtractorToN8N writes the extractor back in n8n's spelling.
@@ -9205,7 +9316,13 @@ func textClassifierToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["inputText"] = fromN8NValue(value)
 	}
 	if categories, present := node.Parameters["categories"]; present {
-		converted["categories"] = fixedCollectionUnder(categories, "categories", "values", nil)
+		converted["categories"] = fixedCollectionUnder(categories, "categories", "values", func(row map[string]any) map[string]any {
+			copied := make(map[string]any, len(row))
+			for key, value := range row {
+				copied[key] = fromN8NValue(value)
+			}
+			return copied
+		})
 	}
 	if options, present := node.Parameters["options"]; present {
 		carried := map[string]any{}
