@@ -792,7 +792,7 @@ func TestHTTPRequestRefusesToStoreATruncatedResponse(t *testing.T) {
 	_, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(), httpNode(map[string]any{
 		"method": "GET", "url": server.URL + "/big.bin", "responseFormat": "file",
 	}), workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
-	if err == nil || !strings.Contains(err.Error(), "size limit") {
+	if err == nil || !strings.Contains(err.Error(), "16 bytes this server reads") {
 		t.Fatalf("Execute() error = %v, want a refusal naming the bound", err)
 	}
 

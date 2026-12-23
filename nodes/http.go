@@ -629,7 +629,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 	// reports success is worse than a failure naming the bound, and the item
 	// carries no length a downstream node could check against.
 	if truncated {
-		return nil, fmt.Errorf("node %q: response exceeds the configured size limit and cannot be stored as a file", ir.Name)
+		return nil, fmt.Errorf("node %q: %w", ir.Name, executor.policy.TooLarge("the response, which would be stored as a file,"))
 	}
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
