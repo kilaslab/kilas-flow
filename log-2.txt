@@ -1,0 +1,31 @@
+
+Running 3 tests using 3 workers, shard 2 of 2
+
+[1/3] sweep/first.spec.ts:72:1 › picker and braces
+[2/3] sweep/first.spec.ts:28:1 › table states
+[3/3] sweep/first.spec.ts:63:1 › phone panel
+  1) sweep/first.spec.ts:72:1 › picker and braces ──────────────────────────────────────────────────
+
+    TimeoutError: locator.screenshot: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByTestId('node-picker')
+
+
+       at lib.ts:129
+
+      127 | 	const common = { path, animations: 'disabled' as const, ...(options.png ? { type: 'png' as const } : { type: 'jpeg' as const, quality: 70 }) };
+      128 | 	if ('goto' in target) await target.screenshot({ ...common, fullPage: options.fullPage });
+    > 129 | 	else await target.screenshot(common);
+          | 	                  ^
+      130 | }
+      131 |
+      132 | export function write(name: string, value: unknown): void {
+        at shot (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/lib.ts:129:20)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/first.spec.ts:94:8
+
+    Error Context: sweep/test-results/first-picker-and-braces/error-context.md
+
+
+  1 failed
+    sweep/first.spec.ts:72:1 › picker and braces ───────────────────────────────────────────────────
+  2 passed (18.0s)

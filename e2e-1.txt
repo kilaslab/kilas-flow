@@ -1,0 +1,41 @@
+
+Running 37 tests using 2 workers, shard 1 of 2
+
+[1/37] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
+[2/37] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[3/37] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[4/37] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[5/37] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[6/37] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[7/37] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[8/37] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
+[9/37] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[10/37] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
+[11/37] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[12/37] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[13/37] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[14/37] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[15/37] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[16/37] [chromium] › tests/datastore.spec.ts:43:1 › a datastore is created through the name-only dialog
+[17/37] [chromium] › tests/datastore.spec.ts:70:1 › columns are added with the verbatim n8n types
+[18/37] [chromium] › tests/datastore.spec.ts:110:1 › a column is made unique in the editor and toggled from its header
+[19/37] [chromium] › tests/datastore.spec.ts:147:1 › the Add column dialog shows the name rule and refuses a bad name under the field
+[20/37] [chromium] › tests/datastore.spec.ts:181:1 › a workflow node writes rows and reads them with a filter
+[21/37] [chromium] › tests/datastore.spec.ts:217:1 › the editor grid shows the rows a workflow wrote
+[22/37] [chromium] › tests/datastore.spec.ts:246:1 › a column header sorts the whole table on the server, not only the loaded page
+[23/37] [chromium] › tests/datastore.spec.ts:273:1 › rows import from an n8n-style CSV export and re-export byte-identical
+[24/37] [chromium] › tests/datastore.spec.ts:328:1 › an n8n Data Table workflow binds to a datastore and runs
+[25/37] [chromium] › tests/datastore.spec.ts:369:1 › a second tenant cannot read, write or enumerate the first tenant datastore
+[26/37] [chromium] › tests/datastore.spec.ts:441:1 › a datastore is renamed through the editor and by the node
+[27/37] [chromium] › tests/datastore.spec.ts:494:1 › typing into row search is debounced and never loops (BUG-rytwy7)
+[28/37] [chromium] › tests/datastore.spec.ts:536:1 › a client-side navigation between two datastores loads the new one once and drops the old one (BUG-rytwy7)
+[29/37] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[30/37] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[31/37] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[32/37] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[33/37] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[34/37] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[35/37] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[36/37] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[37/37] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+  37 passed (47.9s)
