@@ -354,6 +354,53 @@ func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository
 	}
 }
 
+// awaitFormAnswer is awaitFormStep for a form that a Respond to Webhook node
+// may answer, which it does the moment it runs, whatever the run does after.
+//
+// The answer is read off the node's run too, once the watching ends: an event
+// from another process carries no body (see respondFromExecution).
+func (handler *Handler) awaitFormAnswer(ctx context.Context, follower FormFollower, binding repository.WebhookBinding, executionID string) (formStep, nodeResponse, bool) {
+	tenant := repository.TenantScope{ID: binding.TenantID}
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	published := make(chan nodeResponse, 1)
+	if handler.events != nil {
+		// Subscribing replays the events already retained for this run, so an
+		// answer published before this line is not missed.
+		subscription := handler.events.Subscribe(binding.TenantID, executionID, 0)
+		defer subscription.Close()
+		go func() {
+			for {
+				select {
+				case event, open := <-subscription.Events():
+					if !open {
+						return
+					}
+					if response, found := responseFromEvent(event); found {
+						published <- response
+						stop()
+						return
+					}
+				case <-watching.Done():
+					return
+				}
+			}
+		}()
+	}
+	step := awaitFormStep(watching, follower, tenant, executionID, handler.limits.ResponseTimeout)
+	select {
+	case response := <-published:
+		return step, handler.withFile(response, binding.TenantID, executionID), true
+	default:
+	}
+	if record, err := handler.runner.Get(ctx, tenant, executionID); err == nil {
+		if response, found := findResponse(record.NodeRuns); found {
+			return step, handler.withFile(response, binding.TenantID, executionID), true
+		}
+	}
+	return step, nodeResponse{}, false
+}
+
 // answerFormStep writes the answer for where the run stood. A next page is a
 // 303 to its own address, so a reload never re-posts the page just submitted.
 // follow is the spent token the browser can reload from while the run is still

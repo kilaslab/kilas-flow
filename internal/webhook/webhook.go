@@ -600,16 +600,26 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// So is a form that answers "when the last node finishes": the person who
 	// submitted it waits for the run and reads that it went through, or that it
 	// did not, rather than the last node's data as JSON. A program that posts
-	// the form still gets that data.
-	lastNodePage := kind.Page != nil && wantsPage(r) && responseMode(binding) == modeLastNode
-	if kind.Page != nil && (continuesIntoFormPages(binding) || lastNodePage) {
+	// the form still gets that data. What a Respond to Webhook node answers, a
+	// page of its own or an address to go on to, is the author's word to either.
+	if kind.Page != nil && (continuesIntoFormPages(binding) || (wantsPage(r) && responseMode(binding) == modeLastNode)) {
 		if follower, ok := handler.runner.(FormFollower); ok {
 			title, message := "Form submitted", "Your response has been recorded."
 			if kind.Page.Message != nil {
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
-			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			var step formStep
+			if continuesIntoFormPages(binding) {
+				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			} else {
+				var answer nodeResponse
+				var answered bool
+				if step, answer, answered = handler.awaitFormAnswer(r.Context(), follower, binding, record.ID); answered {
+					writeResponse(w, answer)
+					return
+				}
+			}
 			answerFormStep(w, r, step, "", title, message, attribution)
 			return
 		}
@@ -725,6 +735,7 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	var record execution.Record
 	var err error
 	var settled bool
+	retries := 0
 	for attempt := 1; ; attempt++ {
 		var claim repository.QueuedClaim
 		if deliveryID != "" {
@@ -744,6 +755,15 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// The request that claimed this delivery never queued its run,
 				// or is about to: whoever stores the execution first has it.
 				claimed, executionID = true, ownerID
+			}
+			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
+				// Claimed by the run that failed as well, so of two that
+				// send it again at once one is the repeat of the other.
+				retries++
+				attempt = 0
+				deliveryID = formSendID(deliveryID, ownerID)
+				executionID, _ = repository.DeliveryExecution(pending)
+				continue
 			}
 			if claimErr == nil && !claimed {
 				// Consumed without a second run, which is what the sender wanted:
