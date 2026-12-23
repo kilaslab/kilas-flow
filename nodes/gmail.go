@@ -458,14 +458,11 @@ func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
 		parts = append(parts, "from:"+sender)
 	}
-	// A list of label IDs goes on the request's labelIds; a name is a search
-	// term, and Gmail writes the spaces in one as dashes.
-	if _, isList := filters["labelIds"].([]any); !isList {
-		for _, label := range strings.Split(textValue(filters["labelIds"], textValue(filters["label"], "")), ",") {
-			if label = strings.TrimSpace(label); label != "" {
-				parts = append(parts, "label:"+strings.ReplaceAll(label, " ", "-"))
-			}
-		}
+	// A label's ID goes on the request's labelIds; a name is a search term, and
+	// Gmail writes the spaces in one as dashes.
+	_, names := gmailFilterLabels(filters)
+	for _, name := range names {
+		parts = append(parts, "label:"+strings.ReplaceAll(name, " ", "-"))
 	}
 	if read := strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))); read == "unread" {
 		parts = append(parts, "is:unread")

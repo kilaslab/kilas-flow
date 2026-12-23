@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -100,18 +101,42 @@ func gmailListParams(ir workflow.IRNode, request engine.Request) url.Values {
 	return params
 }
 
-// gmailLabelFilter puts a list of label IDs on the request, where Gmail
+// gmailLabelFilter puts the label IDs of a filter on the request, where Gmail
 // matches them exactly.
 func gmailLabelFilter(params url.Values, filters map[string]any) {
-	list, isList := filters["labelIds"].([]any)
-	if !isList {
-		return
+	ids, _ := gmailFilterLabels(filters)
+	for _, id := range ids {
+		params.Add("labelIds", id)
 	}
-	for _, label := range list {
-		if id := strings.TrimSpace(textValue(label, "")); id != "" {
-			params.Add("labelIds", id)
+}
+
+// gmailLabelID is how Gmail writes the ID of a label: a person's own label by
+// number, and its built-in ones in capitals.
+var gmailLabelID = regexp.MustCompile(`^(Label_\d+|INBOX|SPAM|TRASH|UNREAD|STARRED|IMPORTANT|SENT|DRAFT|CHAT|CATEGORY_[A-Z]+)$`)
+
+// gmailFilterLabels reads a filter's labels as IDs and names. A list, which an
+// import brings, holds IDs. The form shows it as text and stores text once
+// somebody edits it, so in text an ID is told by how it is written: a search
+// for label:Label_12 finds nothing, and says nothing about it.
+func gmailFilterLabels(filters map[string]any) (ids, names []string) {
+	if list, isList := filters["labelIds"].([]any); isList {
+		for _, label := range list {
+			if id := strings.TrimSpace(textValue(label, "")); id != "" {
+				ids = append(ids, id)
+			}
+		}
+		return ids, nil
+	}
+	for _, label := range strings.Split(textValue(filters["labelIds"], textValue(filters["label"], "")), ",") {
+		switch label = strings.TrimSpace(label); {
+		case label == "":
+		case gmailLabelID.MatchString(label):
+			ids = append(ids, label)
+		default:
+			names = append(names, label)
 		}
 	}
+	return ids, names
 }
 
 // gmailFilterTime reads n8n's receivedAfter/receivedBefore (a date or a

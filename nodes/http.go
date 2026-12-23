@@ -992,9 +992,10 @@ func requestBody(parameters map[string]any) (io.Reader, string, error) {
 	// function as the item's id, and the wire sees the value rather than the
 	// template that produced it.
 	fields, present := objectValue(parameters["bodyFields"])
-	if kind == "raw" && textValue(parameters["body"], "") != "" {
+	if _, written := parameters["body"]; kind == "raw" && written {
 		// Rows left from when the body was JSON are not on show for raw text,
-		// and must not go out in place of the text that is.
+		// and must not go out in its place, also not for an item whose text
+		// is empty. Only a step with no text at all is read by its rows.
 		present = false
 	}
 	if present && len(fields) > 0 {

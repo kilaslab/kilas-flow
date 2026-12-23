@@ -50,8 +50,12 @@ func TestEveryResourceOffersAnOperation(t *testing.T) {
 			if len(offered) < len(operation.Options) {
 				limited++
 			}
-			if choice.Value == resource.Default && !slices.Contains(offered, operation.Default.(string)) {
-				t.Errorf("%s starts on %s, which has no %v", definition.Type, choice.Value, operation.Default)
+			start := operation.Default
+			if operation.Initial != nil {
+				start = operation.Initial
+			}
+			if choice.Value == resource.Default && !slices.Contains(offered, start.(string)) {
+				t.Errorf("%s starts on %s, which has no %v", definition.Type, choice.Value, start)
 			}
 		}
 	}

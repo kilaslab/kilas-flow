@@ -2213,6 +2213,7 @@ Parameters:
 | `folderNoRootId` | string | no | — | The folder an imported workflow deletes. It is used instead of Folder ID. |
 | `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
 | `binaryPropertyName` | string | no | `data` | The name of the item's file: the one to upload, or the one a download makes. |
+| `permissions` | json | no | — | The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
 | `type` | options | no | `user` |  Options: `user`, `group`, `domain`, `anyone`. |
 | `emailAddress` | string | no | — | The person's or the group's address. |
 | `domain` | string | no | — | The Google Workspace domain, such as example.com. |
@@ -3585,7 +3586,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | `message` | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Options: `message`, `analyze`, `transcribe`, `translate`, `generate`. |
+| `operation` | options | no | — | What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Options: `message`, `analyze`, `transcribe`, `translate`, `generate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
