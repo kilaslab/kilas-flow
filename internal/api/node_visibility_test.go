@@ -144,7 +144,7 @@ func newVisibilityAPI(t *testing.T) (*authenticatedAPI, map[string]string) {
 	}
 
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 
 	handler := newTestServer(t, api.Deps{
 		Config:              cfg,

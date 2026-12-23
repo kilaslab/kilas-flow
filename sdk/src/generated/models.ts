@@ -826,6 +826,34 @@ export interface CreateDatastoreInputBody {
   name: string;
 }
 
+export interface CreateOwnerInputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /**
+     * The one-time code from the server's log, where GET /setup says it is required
+     * @maxLength 64
+     */
+  code?: string;
+  /**
+     * The address to sign in with. On a server that has accounts already it may be one of theirs, with its password
+     * @minLength 3
+     * @maxLength 255
+     * @pattern ^[^@\s]+@[^@\s]+$
+     */
+  email: string;
+  /**
+     * The owner's name, as the dashboard shows it
+     * @maxLength 255
+     */
+  name?: string;
+  /**
+     * At least 8 characters. Hashed with PBKDF2 before it reaches the database
+     * @minLength 8
+     * @maxLength 1024
+     */
+  password: string;
+}
+
 export interface CreateStreamTicketInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
@@ -2075,7 +2103,7 @@ export interface ExpressionGrammar {
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled */
+  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
   status: string;
@@ -2816,6 +2844,29 @@ export interface SetWorkflowMetadataInputBody {
   readonly $schema?: string;
   /** The workflow's whole host metadata after this request: keys absent here are removed, and an empty object clears it. */
   metadata: SetWorkflowMetadataInputBodyMetadata;
+}
+
+/**
+ * new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up
+ */
+export type SetupOutputBodyState = typeof SetupOutputBodyState[keyof typeof SetupOutputBodyState];
+
+
+export const SetupOutputBodyState = {
+  new: 'new',
+  open: 'open',
+  done: 'done',
+} as const;
+
+export interface SetupOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Whether creating the owner takes the one-time code from the server's log. Not in the first hour of a new server that only this computer can reach */
+  codeRequired: boolean;
+  /** Whether the server knows that it runs in a container whose port is published, so its log is the container's */
+  container: boolean;
+  /** new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up */
+  state: SetupOutputBodyState;
 }
 
 export interface StreamTicketResource {
@@ -8520,6 +8571,106 @@ export const updateSchedule = async (id: string,
 
   const data: updateScheduleResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as updateScheduleResponse
+}
+
+
+
+export type getSetupResponse200 = {
+  data: SetupOutputBody
+  status: 200
+}
+
+export type getSetupResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getSetupResponseSuccess = (getSetupResponse200) & {
+  headers: Headers;
+};
+export type getSetupResponseError = (getSetupResponseDefault) & {
+  headers: Headers;
+};
+
+export type getSetupResponse = (getSetupResponseSuccess | getSetupResponseError)
+
+export const getGetSetupUrl = () => {
+
+
+
+
+  return `/api/v1/setup`
+}
+
+/**
+ * Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.
+ * @summary Say whether this server still needs an owner
+ */
+export const getSetup = async ( options?: RequestInit): Promise<getSetupResponse> => {
+
+  const res = await fetch(getGetSetupUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getSetupResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getSetupResponse
+}
+
+
+
+export type createOwnerResponse200 = {
+  data: PrincipalResource
+  status: 200
+}
+
+export type createOwnerResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type createOwnerResponseSuccess = (createOwnerResponse200) & {
+  headers: Headers;
+};
+export type createOwnerResponseError = (createOwnerResponseDefault) & {
+  headers: Headers;
+};
+
+export type createOwnerResponse = (createOwnerResponseSuccess | createOwnerResponseError)
+
+export const getCreateOwnerUrl = () => {
+
+
+
+
+  return `/api/v1/setup/owner`
+}
+
+/**
+ * Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.
+ * @summary Create the owner account
+ */
+export const createOwner = async (createOwnerInputBody: NonReadonly<CreateOwnerInputBody>, options?: RequestInit): Promise<createOwnerResponse> => {
+
+  const res = await fetch(getCreateOwnerUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', createOwnerInputBody, options?.headers)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createOwnerResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createOwnerResponse
 }
 
 

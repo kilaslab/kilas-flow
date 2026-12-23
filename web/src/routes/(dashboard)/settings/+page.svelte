@@ -5,17 +5,19 @@
 	import Check from '@lucide/svelte/icons/check';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
 
 	import { message } from '#lib/api/http.js';
 	import {
 		createApiKey,
 		createGetMe,
+		createGetSetup,
 		listApiKeys,
 		logout,
 		revokeApiKey
 	} from '#lib/api/generated/auth/auth.js';
 	import { createGetHealth } from '#lib/api/generated/system/system.js';
-	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource } from '#lib/api/generated/models/index.js';
+	import type { APIKeyResource, CreatedAPIKeyResource, HealthOutputBody, PrincipalResource, SetupOutputBody } from '#lib/api/generated/models/index.js';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
@@ -93,6 +95,19 @@
 			enabled: health.isSuccess ? health.data.authEnabled : health.isError,
 			select: (response) => {
 				if (response.status !== 200) throw new Error(m.settings_error_unexpected_identity());
+				return response.data;
+			}
+		}
+	}));
+
+	// A server that runs without a sign-in only because it always did invites
+	// its operator to create the owner; one with sign-in switched off does not.
+	const setup = createGetSetup<SetupOutputBody>(() => ({
+		query: {
+			retry: false,
+			enabled: health.data?.authEnabled === false,
+			select: (response) => {
+				if (response.status !== 200) throw new Error(m.setup_error_unexpected_response());
 				return response.data;
 			}
 		}
@@ -207,6 +222,12 @@
 				<p class="mt-1 text-xs leading-5 text-muted-foreground">
 					{m.settings_account_auth_off()}
 				</p>
+				{#if setup.data?.state === 'open'}
+					<Button href="/setup" variant="outline" class="mt-3">
+						<UserRoundPlus aria-hidden="true" />
+						{m.setup_invite_action()}
+					</Button>
+				{/if}
 			{:else if identity.isPending}
 				<p class="mt-1 text-xs text-muted-foreground">{m.settings_account_loading()}</p>
 			{:else if identity.isError}

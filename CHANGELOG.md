@@ -76,6 +76,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+- A server that ran without a sign-in still does, and now invites you to create its owner account.
+- A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
+- A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
@@ -94,11 +97,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Data table write with automatic mapping fails when no field matches a column.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
-- Gmail's Search and Filters both apply; Filters were ignored beside a Search.
-- Gmail dates without an offset use the workflow's time zone, no longer UTC.
-- An HTTP Request's Raw body wins over Body fields, also when it is empty.
-- Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
-- Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
 - `--skills-used` is accepted only by verbs that write to the server.
 - `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.
@@ -109,29 +107,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
-- **The editor works without a mouse.** Tab goes through nodes and
-  connections, and "Connect to…" in a node's menu joins two steps without
-  dragging. Screen readers hear what a node is, whether it is off or pinned,
-  and how its last run ended; one-key shortcuts can be turned off; every
-  dashboard page starts with "Skip to content". A browser test in CI checks
-  accessibility in both themes. See the
-  [guide](docs/src/content/docs/guides/accessibility.md).
-- **Try a form from the editor by filling it in.** Testing a Form trigger asks
-  the form's own questions, prefilled, with JSON as an option.
-- Search in the credential type list, a language choice in Settings, and the
-  browser's language on the first visit.
-- A data table column name with spaces comes with one that works ("Full name"
-  becomes `full_name`).
-- **Stop a run from the canvas.** The run button becomes Stop while a run
-  goes.
-- **Move a wire by its end.** Drag either end to another step, or drop a wire
-  anywhere on a node to connect it. The canvas, wires and selections have
-  their own right-click menus, and a double click writes on a sticky note in
-  place.
-- **Forms, approvals and the hosted chat speak the visitor's language**,
-  English or Indonesian, and have light and dark looks.
-- **Tables, rules, struck-through text and plain links in chat replies**, in
-  the hosted chat, the widget and the editor.
 - **Choose the model per item.** Put the new **Model Selector** node between
   several chat models and an agent or a chain, and its rules decide which model
   answers each item: a cheap one for short questions, a strong one for the rest.
@@ -2045,45 +2020,31 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
-- **The app opens with less.** The first page loads fewer files, all asked for
-  at once, and the editor's files load while you name a workflow.
-- **What stops a workflow from running or being switched on is listed once**,
-  over the canvas, and each line opens its node.
-- The Form trigger starts with title, description and fields, a new form has a
-  first field, and its thank-you text is in view.
-- A Data table step's automatic mapping matches names that differ only in
-  case, spaces, underscores and hyphens, and its panel shows which columns get
-  nothing.
-- New Postgres Chat Memory nodes use the table `kilasflow_chat_histories`;
-  stored and imported ones keep theirs.
-- The step panel says when there are unsaved changes and saves them, and on
-  phones it uses the full height under a toolbar of two rows.
-- Tab from a newly added step goes into its panel, and N adds the next step.
-- The node picker finds nodes by everyday words in English and Indonesian, and
-  offers Simple Memory first.
-- **The dashboard keeps its place.** The executions list keeps its rows while
-  it filters or refreshes, says when it is not being updated, and Back returns
-  to the same rows. A run is titled by its workflow and its canvas fits the
-  window.
-- **Editing a data table keeps your place.** A cell opens with its value
-  selected, yes or no and options are picked from a list, times are edited in
-  a date field, a column has one menu, and a page holds 50 rows.
-- **The canvas reads whole and stays still.** Agent slot labels and step names
-  are shown whole, messages float over the canvas instead of pushing it down,
-  and dropping a node in a large workflow no longer redraws every node.
-- **Node forms show only what the chosen operation uses.** Switch rules,
-  Summarize fields and reminders are rows instead of JSON,
-  and the HTTP Request asks once how it signs in.
-- **The node panel keeps what you type** and suggests fields where the caret
-  is, and the node picker opens with the steps most workflows need.
-- **Hosted forms and dead ends are pages a person can read.** A form sent with
-  something missing comes back filled in with the field named, and a form or
-  chat address with no active workflow shows a page in a browser; programs
-  still get JSON.
-- **The API reference follows the reader's theme** and no longer links to
-  Scalar's hosted client.
-- **Dates in the dashboard follow the app's language**, and a new schedule
-  starts in your own time zone.
+- **A new server has an owner, and asks everybody to sign in.** The first visit
+  creates the owner account with an email address and a password, and until then the
+  server answers its health and that page alone. There is no setting to turn on and
+  no signing key to make. When anybody but the server's own computer can reach it,
+  creating the owner takes a one-time code from its log, as a link that fills it in.
+  `kilasflow -create-owner` does the same without a browser, and
+  `kilasflow -reset-password` is the way back in for an owner who lost the password.
+  See [Who can use the server](docs/src/content/docs/operate/security.md#who-can-use-the-server).
+  - **A server that ran without a sign-in keeps working as it did.** Its dashboard
+    invites you to create the owner account, which turns sign-in on. Clients that
+    call the API without a key need one from then on; webhooks, API endpoints, forms
+    and chats answer as before. The page says so before you press the button, and
+    [the upgrade guide](docs/src/content/docs/operate/upgrades.md#a-server-that-ran-without-a-sign-in)
+    has the steps.
+  - **A server that asked for a sign-in goes on asking** when `auth.enabled: true` is
+    missing after the upgrade: an account, or an API key that has signed a request
+    in, is enough. The log says so, and `auth.enabled: false` still opens it.
+  - `auth.enabled` takes `auto` (the default), `true` and `false`. The two old values
+    mean what they meant. A script that starts a new server and calls its API without
+    a key needs `KILASFLOW_AUTH_ENABLED=false`.
+  - Signing in works over plain HTTP without `auth.cookie_insecure`, and over HTTPS
+    still gets the protected cookie. `auth.signing_key_env` is optional.
+  - `.env.example` publishes a new Compose stack on `127.0.0.1`
+    (`KILASFLOW_HOST_ADDRESS`). A stack whose `.env` does not name it is published as
+    before.
 - **Workflows with much data take half the memory on PostgreSQL.** Finished runs
   are saved together, and large ones all went out in one statement. It holds 2 MB
   at a time now, which also lets a quarter more such runs through.
@@ -2625,36 +2586,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
-- Sending a hosted form twice, or reloading its thank-you page, no longer
-  starts a second run; the button says "Sending…".
-- A data table made while a step was open shows in the step's list at once.
-- Typing the closing braces of an expression no longer doubles them.
-- A chat shows its address as soon as it is made public and saved.
-- Wires of Switch and Text Classifier stay on their own rule when rules are
-  added or removed.
-- An agent's Memory and Tools "+", and the "+" of the last step, are no longer
-  covered by a toolbar or the panel.
-- A refused data table cell keeps what was typed, and Ctrl+S saves a sticky
-  note while it is being written.
-- An API's error in a run names the field that was wrong.
-- While the server restarts, the app keeps its navigation and opens the page
-  you asked for once it is back; an embedded editor can load again after an
-  error and recovers when its host renews the session.
-- The dialog that shows a new key once cut off its Copy button, and one long
-  variable made Settings wider than the window.
-- An edit in a data table went back to the first page, and a search without a
-  match said the table had no rows.
-- JSON typed in a node's field is saved by Ctrl+S from inside the field.
-- Google Drive's Share and Delete act on the folder named in the step, not on
-  the incoming item's `id`.
-- Gmail's Search and Filters work together, and dates without an offset use
-  the workflow's time zone.
-- Forms accept decimals in number fields, and turning off the attribution also
-  applies to the thank-you page.
-- Focus returns to where it was after dialogs, renames and the shortcut list,
-  which now closes on Escape.
-- A refused activation lists each problem once, and pasted or added steps land
-  clear of others and in view.
 - **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
   refused as an empty prompt, so a chat could not talk to the agent.
   `examples/workflows/coding-agent-chat.json` is a chat with one.

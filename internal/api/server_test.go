@@ -27,6 +27,10 @@ func newTestServer(t *testing.T, db api.Deps) http.Handler {
 	if db.Config.Server.Port == 0 {
 		db.Config = config.Default()
 	}
+	// Unless a test says otherwise its server asks nobody to sign in.
+	if db.SignIn == nil && db.Config.Auth.Enabled != config.AuthOn {
+		db.Config.Auth.Enabled = config.AuthOff
+	}
 	if db.Logger == nil {
 		db.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}

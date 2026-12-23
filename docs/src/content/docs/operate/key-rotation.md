@@ -30,6 +30,8 @@ format](#after-upgrading-from-before-010).
   route. A payload copied into another row does not open there.
 - The Google Connect state and its PKCE verifier are signed with another key
   derived from the master key, never with the master key itself.
+- So are dashboard sessions, unless `KILASFLOW_AUTH_SIGNING_KEY` gives them a key of
+  their own. Rotating the master key then signs everybody out once.
 
 Payloads written before this format existed have no header and no binding.
 They still open: the server reads both formats. Because they carry no binding,

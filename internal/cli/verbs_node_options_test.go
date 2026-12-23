@@ -20,6 +20,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -197,6 +198,7 @@ func bootOptionsServer(t *testing.T) *httptest.Server {
 	}
 
 	handler := api.NewServer(api.Deps{
+		SignIn: signin.Fixed(config.AuthOff),
 		Config: config.Default(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: stubPinger{}, Version: "0.0.0-test",
 		NodeRegistry: registry, OptionLoader: resolver,
 		CredentialResolverFor: func(repository.TenantScope) loadoptions.CredentialResolver { return nil },

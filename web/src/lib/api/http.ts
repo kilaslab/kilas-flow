@@ -155,7 +155,7 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 	// Auth-enabled deployments answer 401 to every unauthenticated call.
 	// The SPA owns a sign-in route, so a 401 redirects there with the
 	// current location as `next` and the existing error block still throws.
-	// Skipped for auth calls themselves, the login page, embeds (which tell
+	// Skipped for auth calls themselves, the login and setup pages, embeds (which tell
 	// the host the token is dead instead of navigating the iframe), and
 	// while an embed token is attached — approved shape per WebEditorCore.
 	if (response.status === 401 && currentEmbedToken()) {
@@ -166,7 +166,7 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 	}
 	if (response.status === 401 && typeof window !== 'undefined' && !currentEmbedToken()) {
 		const pathname = window.location.pathname;
-		const onLoginPage = pathname === '/login' || pathname.startsWith('/login/');
+		const onLoginPage = ['/login', '/setup'].some((page) => pathname === page || pathname.startsWith(`${page}/`));
 		const isEmbed = pathname.startsWith('/embed/');
 		const isAuthCall = url.includes('/auth/');
 		if (!isAuthCall && !onLoginPage && !isEmbed) {

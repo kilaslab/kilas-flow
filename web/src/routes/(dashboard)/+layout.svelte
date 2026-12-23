@@ -12,6 +12,7 @@
 	import type { PrincipalResource } from '#lib/api/generated/models/index.js';
 	import DashboardNav from '#lib/components/dashboard/dashboard-nav.svelte';
 	import HelpMenu from '#lib/components/dashboard/help-menu.svelte';
+	import OwnerInvite from '#lib/components/dashboard/owner-invite.svelte';
 	import LocaleSwitcher from '#lib/components/dashboard/locale-switcher.svelte';
 	import ThemeMenu from '#lib/components/dashboard/theme-menu.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -201,6 +202,7 @@
 				</Button>
 			{/if}
 		</header>
+		{#if !editorRoute}<OwnerInvite />{/if}
 
 		<main id="dashboard-content" tabindex="-1" class:min-h-0={editorRoute} class={editorRoute ? 'focus-region h-[calc(100dvh-2.75rem)] overflow-hidden lg:h-dvh' : 'focus-region min-w-0 px-4 py-5 sm:px-5'}>
 			{@render children()}
