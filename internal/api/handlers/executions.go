@@ -70,6 +70,7 @@ type (
 	AIModelStartedEvent     ExecutionEvent
 	AIModelDeltaEvent       ExecutionEvent
 	AIModelCompletedEvent   ExecutionEvent
+	AIModelFailedEvent      ExecutionEvent
 	AIToolStartedEvent      ExecutionEvent
 	AIToolCompletedEvent    ExecutionEvent
 	AIToolFailedEvent       ExecutionEvent
@@ -123,6 +124,8 @@ func typedEvent(event ExecutionEvent, eventType events.Type) any {
 		return AIModelDeltaEvent(event)
 	case events.Type(ai.EventModelCompleted):
 		return AIModelCompletedEvent(event)
+	case events.Type(ai.EventModelFailed):
+		return AIModelFailedEvent(event)
 	case events.Type(ai.EventToolStarted):
 		return AIToolStartedEvent(event)
 	case events.Type(ai.EventToolCompleted):
@@ -160,6 +163,7 @@ func executionEventSchemas() map[string]any {
 		string(ai.EventModelStarted):         AIModelStartedEvent{},
 		string(ai.EventModelDelta):           AIModelDeltaEvent{},
 		string(ai.EventModelCompleted):       AIModelCompletedEvent{},
+		string(ai.EventModelFailed):          AIModelFailedEvent{},
 		string(ai.EventToolStarted):          AIToolStartedEvent{},
 		string(ai.EventToolCompleted):        AIToolCompletedEvent{},
 		string(ai.EventToolFailed):           AIToolFailedEvent{},

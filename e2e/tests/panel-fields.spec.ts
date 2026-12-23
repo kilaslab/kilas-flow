@@ -52,7 +52,7 @@ test('typed braces suggest the step’s own fields, in a field and in a row', as
 	await page.keyboard.type('$json.tot');
 	await expect(list.getByRole('option')).toHaveCount(1);
 	await page.keyboard.press('Enter');
-	const markdown = render.getByRole('combobox', { name: 'Markdown', exact: true });
+	const markdown = render.getByRole('textbox', { name: 'Markdown', exact: true });
 	await expect(markdown).toHaveValue('Hi {{ $json.total }}');
 	await expect(list).toHaveCount(0);
 	await expect(render.getByTestId('expression-result').locator('output')).toHaveText('Hi 12');
@@ -90,6 +90,7 @@ test('JSON is kept as it is typed, finished or not', async ({ page, server }) =>
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
 	await expect(claims).toHaveValue('{"sub": 7}');
+	await expect(claims).toBeFocused();
 
 	// Left half-written, it is still there to finish, and says what it lacks.
 	await claims.fill('{"sub": 7, "scope": ');
@@ -134,7 +135,7 @@ test('a condition fits the panel, and a new row is ready to type in', async ({ p
 	// "[object Object]" in their place.
 	const mode = http.getByRole('switch', { name: 'Headers: expression mode', exact: true });
 	await mode.click();
-	await expect(http.getByRole('combobox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
+	await expect(http.getByRole('textbox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
 	await mode.click();
 	await save(page);
 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.headers).toEqual({ Accept: 'text/csv', 'X-Shop': '' });
@@ -169,4 +170,26 @@ test('HTTP Request asks once how it signs in', async ({ page, server }) => {
 	await expectSelectValue(way, '');
 	await save(page);
 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.authentication).toBe('none');
+});
+
+test('an operation follows its resource', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		schemaVersion: 1,
+		name: 'Resource and operation',
+		nodes: [at('chat', 'Tell', 'pack.telegram', 0, { resource: 'message', operation: 'sendMessage' })],
+		connections: [],
+		settings: {}
+	});
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await node(page, 'chat').click();
+	const panel = page.getByRole('region', { name: 'Tell properties' });
+	const resource = panel.locator('[data-field="resource"]').getByRole('combobox');
+	const operation = panel.locator('[data-field="operation"]').getByRole('combobox');
+	await expectSelectValue(operation, 'sendMessage');
+
+	// Message's own operation means nothing to a file.
+	await pickOption(page, resource, 'file');
+	await expect(operation).not.toHaveAttribute('data-value', 'sendMessage');
+	const picked = await operation.textContent();
+	expect(await listedOptions(page, operation)).toContain(picked?.trim());
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asExpression, asFixed, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline, parameterMode } from './parameter';
 
 
 describe('parameter mode', () => {
@@ -127,5 +127,18 @@ describe('flipMode', () => {
 	it('leaves a list empty, not full of text, when its expression is no JSON', () => {
 		expect(flipMode('keyValue', { mode: 'expression', value: '{{ $json.headers }}' })).toBeUndefined();
 		expect(flipMode('string', { mode: 'expression', value: '{{ $json.name }}' })).toBe('{{ $json.name }}');
+	});
+});
+
+describe('choiceAfterMove', () => {
+	const chat = [{ value: 'getChat' }, { value: 'leave' }];
+	it('settles on the first of a list that no longer has the choice', () => {
+		expect(choiceAfterMove('sendMessage', chat)).toBe('getChat');
+	});
+	it('leaves a choice the list has, an empty one, an expression, and any choice while there is no list', () => {
+		expect(choiceAfterMove('leave', chat)).toBeUndefined();
+		expect(choiceAfterMove('', chat)).toBeUndefined();
+		expect(choiceAfterMove({ mode: 'expression', value: '{{ $json.op }}' }, chat)).toBeUndefined();
+		expect(choiceAfterMove('sendMessage', [])).toBeUndefined();
 	});
 });

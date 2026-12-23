@@ -116,3 +116,14 @@ export function expressionFromTyping(previous: string, next: string, caret: numb
 	}
 	return { value: { mode: 'expression', value: next }, caret };
 }
+
+/**
+ * What a choice becomes when the setting its list follows has moved on: the
+ * first of the new list, or undefined to leave it. A Telegram step taken from
+ * Message to Chat kept "sendMessage", which Chat does not have, and could not
+ * run. An expression is the author's own, and an empty list proves nothing.
+ */
+export function choiceAfterMove(value: unknown, options: readonly { value: string }[]): string | undefined {
+	if (typeof value !== 'string' || value === '' || options.length === 0) return undefined;
+	return options.some((option) => option.value === value) ? undefined : options[0].value;
+}

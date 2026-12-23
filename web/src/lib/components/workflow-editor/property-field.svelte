@@ -94,7 +94,7 @@ import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } 
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
@@ -404,9 +404,12 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	 * one to the customer's own AI provider.
 	 */
 	const loaderKey = $derived(loaderSignature(activeLoader, siblings, contextKey));
+	/** The list this field last showed, to tell a setting it follows being changed from the panel opening. */
+	let listed: { owner: string; key: string } | null = null;
 
 	$effect(() => {
 		const key = loaderKey;
+		const owner = ownerKey;
 		const loader = untrack(() => activeLoader);
 		if (!loader || !loadOptions) return;
 		const mode = untrack(() => (property.kind === 'resourceLocator' ? locator.mode : undefined));
@@ -415,7 +418,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 			// The request itself reads the node's parameters to build its body, so
 			// the call is untracked: the key above is the whole dependency.
 			load: () => untrack(() => loadOptions(property, mode)),
-			apply: (result) => (loadState = result),
+			apply: (result) => {
+				loadState = result;
+				const moved = listed !== null && listed.owner === owner && listed.key !== key;
+				listed = { owner, key };
+				if (!moved || property.kind !== 'options' || !loader.dependsOn?.length || loader.credentialType) return;
+				const next = untrack(() => choiceAfterMove(value, result.options));
+				if (next !== undefined) untrack(() => onChange(next));
+			},
 			fail: (reason) => ({ options: [], reason }),
 			cache: optionsCache
 		});
@@ -529,6 +539,14 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		jsonDraft = text;
 		const parsed = tryParseJson(text);
 		onChange(parsed.ok ? parsed.value : text);
+	}
+
+	/** Laid out once it is left. Saving from the keyboard lets go and takes focus back at once, which is not leaving. */
+	function leaveJson(event: FocusEvent) {
+		const box = event.currentTarget;
+		queueMicrotask(() => {
+			if (document.activeElement !== box) jsonDraft = null;
+		});
 	}
 
 	// What the parameter is for, in the node's own words. It opens under the
@@ -996,7 +1014,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
      keyboard that reaches it, and where there is no pointer to hover with: a
      panel of twenty fields is not twenty question marks. -->
 <div bind:this={root} data-field={property.key} class="group/field grid grid-cols-[minmax(0,1fr)] gap-1" role={labelTarget ? undefined : 'group'} aria-labelledby={labelTarget ? undefined : `property-label-${fieldID}`}>
-	<div class="flex items-baseline justify-between gap-2">
+	<div class="flex justify-between gap-2 {property.kind === 'boolean' && !expressionMode ? 'items-center' : 'items-baseline'}">
 		<div class="flex min-w-0 items-baseline gap-1">
 			{#if labelTarget}
 				<label class="text-xs font-medium leading-tight" for={labelTarget}>{property.label}{#if property.required}<span aria-hidden="true" class="text-destructive"> *</span>{/if}</label>
@@ -1017,7 +1035,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 		</div>
 		{#if property.kind === 'boolean' && !expressionMode}
 			<!-- An on/off setting is one line: its name, and its switch. -->
-			<Switch id={`property-${fieldID}`} class="self-center" checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
+			<Switch id={`property-${fieldID}`} checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)} />
 		{:else if expressionCapable}
 			<!-- At rest a fixed field shows no switch: every field is fixed until
 			     it is not. It comes with the pointer or the keyboard, and stays
@@ -1116,7 +1134,7 @@ import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js'
 	{:else if property.kind === 'dateTime'}
 		<input id={`property-${fieldID}`} type="datetime-local" value={stringValue} class="h-7 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(event.currentTarget.value)} />
 	{:else if property.kind === 'json'}
-		<textarea id={`property-${fieldID}`} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={jsonInvalid ? `property-${fieldID}-json-error` : undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={() => (jsonDraft = null)}></textarea>
+		<textarea id={`property-${fieldID}`} value={jsonShown} spellcheck="false" rows={boxRows(jsonShown, typeOptions.rows || 4)} class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive" aria-invalid={jsonInvalid || missing || undefined} aria-describedby={jsonInvalid ? `property-${fieldID}-json-error` : undefined} oninput={(event) => typeJson(event.currentTarget.value)} onblur={leaveJson}></textarea>
 		{#if jsonInvalid}<p id={`property-${fieldID}-json-error`} role="alert" class="text-2xs leading-4 text-destructive">{m.properties_error_invalid_json()}</p>{/if}
 	{:else if property.kind === 'options'}
 		<!-- A property whose valid values are declared (or fetched) is a

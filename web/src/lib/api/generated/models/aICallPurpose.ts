@@ -7,7 +7,7 @@
  */
 
 /**
- * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.
+ * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.
  */
 export type AICallPurpose = typeof AICallPurpose[keyof typeof AICallPurpose];
 
@@ -16,4 +16,5 @@ export const AICallPurpose = {
   step: 'step',
   answer: 'answer',
   repair: 'repair',
+  summary: 'summary',
 } as const;

@@ -25,6 +25,7 @@ export * from './aICallTruncated';
 export * from './aICallUsage';
 export * from './aIModelCompletedEvent';
 export * from './aIModelDeltaEvent';
+export * from './aIModelFailedEvent';
 export * from './aIModelStartedEvent';
 export * from './aIToolCompletedEvent';
 export * from './aIToolFailedEvent';
