@@ -4162,7 +4162,7 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 	  "nodes": [
 	    {"id":"a","name":"Manual","type":"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}},
 	    {"id":"b","name":"Summarise","type":"@n8n/n8n-nodes-langchain.chainLlm","typeVersion":1.9,"position":[220,0],"parameters":{
-	      "promptType":"auto","hasOutputParser":true,"needsFallback":true,
+	      "promptType":"auto","hasOutputParser":true,
 	      "batching":{"batchSize":5}
 	    }}
 	  ],
@@ -4178,7 +4178,6 @@ func TestImportCarriesTheChainNode(t *testing.T) {
 	for field, severity := range map[string]n8n.IssueSeverity{
 		// No parser was connected, so n8n answered unparsed too.
 		"hasOutputParser": n8n.SeverityDropped,
-		"needsFallback":   n8n.SeverityBlocking,
 		"batching":        n8n.SeverityDropped,
 	} {
 		if fields[field] != severity {

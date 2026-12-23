@@ -1,0 +1,21 @@
+package database
+
+import (
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// OutOfSpace reports whether a write failed because the disk under the
+// database is full. Reads still work then, and the same write succeeds once
+// there is room, so it is not a write the database refuses.
+func OutOfSpace(err error) bool {
+	var postgres *pgconn.PgError
+	if errors.As(err, &postgres) {
+		return postgres.Code == "53100" // disk_full
+	}
+	// The SQLite driver's error, whose extended codes keep the primary one in
+	// the low byte: SQLITE_FULL.
+	var sqlite interface{ Code() int }
+	return errors.As(err, &sqlite) && sqlite.Code()&0xff == 13
+}

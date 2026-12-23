@@ -11,6 +11,7 @@
 	import CanvasSkeleton from '#lib/components/workflow-editor/canvas-skeleton.svelte';
 	import ExecutionCanvas from '#lib/components/workflow-editor/execution-canvas.svelte';
 	import NodeConsole from '#lib/components/workflow-editor/node-console.svelte';
+	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
 	import NodeRunData from '#lib/components/workflow-editor/node-run-data.svelte';
 	import RailGrip from '#lib/components/workflow-editor/rail-grip.svelte';
 	import RunSelector from '#lib/components/workflow-editor/run-selector.svelte';
@@ -19,7 +20,7 @@
 	import { cn } from '#lib/utils.js';
 	import { AiLog, callIdsOfSubNode, hasAiNodes, subNodeCalls } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { applyEvents, liveConsole, type ExecutionEvent } from '#lib/workflow-editor/event-stream.svelte.js';
-	import { errorDetail, errorTitle, latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, printsToConsole, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
+	import { latestNodeRuns, nodeRunsByNode, parseConsole, preferredNodeRun, prettyJSON, printsToConsole, selectableNodeRuns } from '#lib/workflow-editor/execution.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
 	/**
@@ -164,14 +165,7 @@
 {#if execution.error}
 	<div role="alert" class="rounded-xl border border-destructive/25 bg-destructive/5 p-4">
 		<h2 class="text-sm font-medium text-destructive">{m.executions_error_heading()}</h2>
-		<p class="mt-1 text-xs font-medium break-words text-destructive">{errorTitle(execution.error)}</p>
-		{#if errorDetail(execution.error)}
-			<p class="mt-1 text-xs leading-5 break-words text-muted-foreground">{errorDetail(execution.error)}</p>
-		{/if}
-		<details class="mt-2">
-			<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-			<pre class="mt-2 max-h-40 overflow-auto rounded-lg bg-background p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap text-muted-foreground">{prettyJSON(execution.error)}</pre>
-		</details>
+		<div class="mt-1"><RecordedError error={execution.error} nameNode recordClass="max-h-40 bg-background" /></div>
 		<Button class="mt-2" variant="outline" onclick={() => copyToClipboard(prettyJSON(execution.error))}>{m.executions_copy_error()}</Button>
 	</div>
 {/if}

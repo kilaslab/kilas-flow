@@ -1,4 +1,5 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
+import { portWords } from '#lib/i18n/node-copy.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 import { isExpression } from './parameter';
@@ -29,6 +30,8 @@ const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
 const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
+const AGENT_NODE_TYPE = 'kilasflow.agent';
+const CHAIN_LLM_NODE_TYPE = 'kilasflow.chainLlm';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -103,7 +106,7 @@ export function hasLabelledOutputs(node: Node, definitions: Definition[]): boole
 
 /** What the editor labels a port with: its display name, else its own name. */
 export function portLabel(port: Port): string {
-	return port.displayName || port.name;
+	return portWords(port);
 }
 
 export function connectionFromCanvas(
@@ -352,9 +355,30 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
 		case OPEN_AI_NODE_TYPE:
 			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case AGENT_NODE_TYPE:
+		case CHAIN_LLM_NODE_TYPE:
+			return { inputs: modelRootInputs(node.parameters, inputs), outputs: withErrorPort(outputs, node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
+}
+
+const FALLBACK_MODEL_PORT: Port = {
+	name: 'fallbackModel',
+	displayName: 'Fallback Model',
+	kind: 'ai_languageModel',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The inputs of a node that takes one chat model and, with its fallback switch
+ * on, a second: nodes/agent_options.go `withFallbackPort`. Only the stored
+ * boolean true turns it on, as Go reads it.
+ */
+function modelRootInputs(parameters: Node['parameters'], declared: Port[]): Port[] {
+	if (parameters?.['needsFallback'] !== true) return declared;
+	return declared.flatMap((port) => (port.kind === 'ai_languageModel' ? [port, FALLBACK_MODEL_PORT] : [port]));
 }
 
 /**
