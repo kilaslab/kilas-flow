@@ -1949,6 +1949,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The PostgreSQL node costs your database less.** A Select, or an Execute Query
+  that can only read, is sent as one READ ONLY transaction in one round trip, and
+  its connection needs no clean-up afterwards. After any other statement the
+  clean-up is one statement in place of eight. In our benchmark an endpoint that
+  reads one row answers about 80% more requests a second, and one that writes about
+  30% more. Results, errors and the isolation between runs are the same.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time

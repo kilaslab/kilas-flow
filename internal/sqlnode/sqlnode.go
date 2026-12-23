@@ -348,6 +348,11 @@ type Connection struct {
 	session *pgx.Conn
 	// unclean says the run left something no reset removes.
 	unclean bool
+	// used says the run sent something the session may have to be reset for,
+	// which is everything but readInOneTrip's queries.
+	used bool
+	// described is what the server said about the queries readInOneTrip sent.
+	described map[string]*pgconn.StatementDescription
 }
 
 // Close ends the run's use of the connection: it is closed, or cleaned and
@@ -948,6 +953,9 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	queryCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
+	if result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows); err == nil || queryCtx.Err() != nil {
+		return result, err
+	}
 	connection.sends(statement)
 	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
 	if err != nil {
@@ -967,6 +975,7 @@ var unresettable = regexp.MustCompile(`(?i)set_config|setseed`)
 // that Close ends the connection. A function that makes the same call inside
 // is not seen: what it set is then reset, to empty text.
 func (connection *Connection) sends(statement string) {
+	connection.used = true
 	if connection.pool != nil && unresettable.MatchString(statement) {
 		connection.unclean = true
 	}
