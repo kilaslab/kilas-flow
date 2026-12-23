@@ -337,7 +337,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   back. Built from the providers' documentation and tested against local
   stand-ins that check the signature and the token; not yet run against a real
   AWS or Google account.
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
@@ -384,7 +384,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   n8n's private chat has none. Until now every chat setting was dropped and an
   imported chat arrived private. The Chat Trigger now also refuses its options
   given as one expression, which it used to read as no options at all. See
-  [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+  [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick

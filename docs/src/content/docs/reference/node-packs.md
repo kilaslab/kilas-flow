@@ -1,341 +1,380 @@
 ---
 title: Node pack format
-description: Every field of a node pack manifest, what the loader does with it, and what each refusal means.
+description: Every field of a node pack’s pack.json, its limits, and what the errors mean.
 sidebar:
   order: 3
 ---
 
-A pack is a JSON manifest plus a checksum sidecar, laid out as one directory
-per pack. The manifest is what `nodepack.Decode` reads with unknown fields
-rejected; the sidecar is what the loader verifies before anything else. The
-tutorial that builds one from nothing is
-[Authoring a community node pack](/guides/node-authoring/); this page is the
-reference it points at.
-
-The on-disk unit:
+A node pack is one directory with a JSON manifest. To build one step by step, read
+[Nodes as a JSON pack](/guides/node-authoring/).
 
 ```text
-<packs dir>/<name>/pack.json    the manifest Decode reads
-<packs dir>/<name>/pack.sha256  the hex SHA-256 of pack.json
-<packs dir>/<name>/<file>.wasm  only for a module pack: the compiled module
+<packs dir>/<name>/pack.json    the manifest
+<packs dir>/<name>/pack.sha256  the SHA-256 of pack.json, written by nodepackgen pack
+<packs dir>/<name>/<file>.wasm  the module, for a module pack only
 ```
 
-A pack is one of three kinds, and the manifest says which: a **resource pack**
-(`resources`), a **trigger pack** (`trigger`), or a **module pack** (`module`).
-Exactly one of the three, because they are three different ways of being a
-node rather than three features of one.
+A pack has exactly one of three blocks, which says what kind it is:
+
+- `resources`: a node that calls your API
+- `trigger`: a node that starts a workflow
+- `module`: a node that runs a WebAssembly module
+
+[Publishing and installation](/guides/build-nodes-for-your-api/#publishing-and-installation)
+says how a pack gets onto a server.
 
 ## Manifest fields
 
-The top-level object accepts exactly these fields — anything else fails the
-strict decoder. Required unless marked optional.
+An unknown field is an error.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `type` | yes | Node type string. Must not claim the reserved `kilasflow.` namespace. |
-| `version` | yes | Positive type version. The registry resolves downward: requesting a version with no exact registration gets the nearest lower one. |
-| `displayName` | yes | Picker name. |
-| `description` | no | Picker description. |
-| `category` | yes | Top-level picker section. |
-| `icon` | no | `builtin:<name>` glyph, or shipped artwork. |
-| `iconColor` | no | Picker accent. |
-| `subtitle` | no | Template over the node's own parameters only — `{{ $parameter.<key> }}`. Anything else is refused. |
-| `documentationUrl` | no | Link shown in the editor. |
-| `aliases` | no | Other words the picker's search finds this node by, in any language: the service's other names, or what people call the task. At most 30, each up to 60 characters. The picker shows the one that matched. A node is also found by the labels of its operations. |
-| `credentialType` | no | Credential type this pack authenticates with, named by string. The operator binds a real credential after installation; the pack never carries one. |
-| `credentialTypes` | no | Credential types this pack declares for itself, each with `id`, `displayName`, `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Directory packs only. See [Credential types](#credential-types). |
-| `visibleTo` | no | Tenant IDs this pack's node type is visible to. Absent means every tenant; an empty list is refused. See [Tenant-scoped nodes](/guides/tenant-scoped-nodes/). |
-| `module` | no | Makes this a module pack: a WebAssembly module beside the manifest. See [Module packs](#module-packs). Mutually exclusive with `resources` and `trigger`. |
-| `sourcePackage`, `sourceNode` | no | The npm package and node name of the n8n community node this pack stands in for. An imported n8n workflow that uses `<package>.<node>` then lands on this pack. |
-| `requestDefaults` | no | `baseURL`, plus `headers`/`qs`/`body`/`path` shared by every operation. Templates over non-secret `$credentials` fields. An operation whose `url` is a full address ignores the `baseURL`. `idempotencyHeader` names a header, such as `Idempotency-Key`, that every request but a GET or HEAD carries a key in. The key stands for the step, so a retried node sends the same one and your API can answer with the first outcome. A call by an AI agent carries none. |
-| `trigger` | no | When set, this is a trigger node: events instead of resources, no routing description. |
-| `parameters` | no | The node's properties, one per key (duplicates refused). A trigger with a webhook needs at least the one its `pathParameter` names. |
-| `resources` | no | Required for action nodes; absent for triggers. |
-| `generator` | no | Provenance block: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Hand-written packs carry `{"tool": "nodepackgen", "source": "scaffold"}`. Do not copy a generated pack's provenance. |
+| `type` | yes | The node type, such as `pack.acme`. It can't start with `kilasflow.`. |
+| `version` | yes | A positive number. A workflow that asks for a version you don't have gets the nearest lower one. |
+| `displayName` | yes | The name in the node picker. |
+| `category` | yes | The section of the picker. |
+| `description` | no | The text in the picker. |
+| `icon`, `iconColor` | no | `builtin:<name>`, or your own [artwork](#icons). |
+| `subtitle` | no | The line under the node's name. It can only read `{{ $parameter.<key> }}`. |
+| `documentationUrl` | no | A link shown in the editor. |
+| `aliases` | no | Other words that find the node in the picker, in any language. At most 30, each up to 60 characters. |
+| `credentialType` | no | The [credential type](/guides/build-nodes-for-your-api/#credentials-for-your-api) that signs the requests. |
+| `credentialTypes` | no | [Credential types](#credential-types) that this pack adds. |
+| `visibleTo` | no | The tenants that may use the node. See [Nodes for one tenant](/guides/tenant-scoped-nodes/). |
+| `requestDefaults` | no | What every request shares. See [below](#requestdefaults). |
+| `parameters` | no | The node's fields. See [Parameters](#parameters). |
+| `resources` | one of the three | The operations. See [Resources and operations](#resources-and-operations). |
+| `trigger` | one of the three | See [Triggers](#triggers). |
+| `module` | one of the three | See [Module packs](#module-packs). |
+| `sourcePackage`, `sourceNode` | no | The npm package and node of the n8n community node that this pack replaces. An imported workflow that uses that node gets this one. |
+| `generator` | no | Where the pack came from: `tool`, `source`, `sourceTitle`, `sourceVersion`, `sourceDigest`. Don't copy it from a generated pack. |
 
-A resource accepts `name`, `label`, `description`, `operations`. An operation
-accepts `name`, `label`, `description`, `method`, `url`, `sends`, `output`,
-`pagination`, `wait`. The pickers show `label` and store `name`, so a label can
-be in your users' language and change later; without one the name is shown.
-`url` is appended to the request defaults' base URL; `{name}` placeholders are
-filled from `path` parameters, one escaped segment each. (`native` is also a key
-of an operation, for packs compiled into the server only; in any other pack it is
-refused.)
+### `requestDefaults`
+
+| Key | Meaning |
+|---|---|
+| `baseURL` | Goes in front of each operation's `url`. An operation whose `url` is a full address ignores it. |
+| `headers`, `qs`, `body`, `path` | Sent with every request. |
+| `idempotencyHeader` | A header, such as `Idempotency-Key`, that [makes retries safe](/guides/node-authoring/). |
+
+Values can be templates. They can read `$credentials`, but only fields that are not
+secret.
+
+## Resources and operations
+
+A resource has `name`, `label`, `description` and `operations`. An operation has:
+
+| Key | Meaning |
+|---|---|
+| `name` | What a workflow stores. Never change it. |
+| `label` | What the picker shows, in your users' language. Without it, the picker shows `name`. |
+| `description` | The text in the picker. |
+| `method`, `url` | The request. `{name}` in the `url` is filled from a `path` entry of `sends`. |
+| `sends` | Which parameter goes where. |
+| `output`, `pagination` | What becomes of the answer. |
+| `wait` | Makes the operation ask, then wait. |
+
+`native` is refused in a pack that you install. Only packs inside the server have it.
 
 ### `sends`
 
-Each entry of `sends` places one parameter into the request. A parameter that is
-not shown for the chosen resource and operation is not sent.
+Each entry puts one parameter into the request. A parameter that the author can't see for
+this operation is not sent.
 
 | Key | Meaning |
 |---|---|
 | `from` | The parameter to read. Required. |
-| `type` | `body` (when absent), `query`, `path` or `binary`. `binary` reads the parameter as the name of a file on the item and uploads it, which makes the request multipart. |
-| `property` | Where it goes: the body or query key, the `{name}` in `url`, or the form field of the file. Required. |
+| `type` | `body` (default), `query`, `path` or `binary`. `binary` reads the name of a file on the item and uploads it in a multipart form. |
+| `property` | The key in the body or the query, the `{name}` in `url`, or the form field of the file. Required. |
 | `propertyInDotNotation` | `true` by default, so `message.text` nests. `false` keeps the dot in the key. |
-| `value` | A template that rewrites what is sent, with the parameter as `$value`: `{{ $value.trim() }}`. |
+| `value` | A template that changes what is sent. The parameter is `$value`: `{{ $value.trim() }}`. |
+
+A `path` value fills one segment and is escaped, so a slash in it can't change the
+address.
 
 ### `output` and `pagination`
 
-A response that is a list becomes one item per element, and anything else one
-item. The body has to be JSON or empty. `output` takes `maxResults`, the most items
-the operation returns, and `postReceive`, a list of steps that run in order:
+An answer that is a list becomes one item for each element. Anything else becomes one
+item. The body has to be JSON or empty.
+
+`output.maxResults` is the most items the operation returns. `output.postReceive` lists
+steps that run in order:
 
 | `type` | `properties` | What it does |
 |---|---|---|
-| `rootProperty` | `{"property": "data.items"}` | Continues with what is at that path. A missing path is an empty list. |
+| `rootProperty` | `{"property": "data.items"}` | Goes on with what is at that path. A missing path is an empty list. |
 | `setKeyValue` | `{"id": "{{ $json.id }}"}` | Rewrites each element to these fields. `$json` is the element. |
-| `limit` | `{"maxResults": 50}` | Keeps the first elements of each response. |
-| `binaryData` | `{"url": "…", "property": "data"}` | Downloads that address for each item, with the node's credential, and attaches the file. `property` is `data` when absent. |
+| `limit` | `{"maxResults": 50}` | Keeps the first elements of each answer. |
+| `binaryData` | `{"url": "…", "property": "data"}` | Downloads that address for each item, with the node's credential, and attaches the file. `property` is `data` if you leave it out. |
 
-`pagination` has one `type`, `offset`. Its `properties` are `offsetParameter`,
-`pageSize` (both required), `limitParameter`, and `type`, which is `query` or
-`body`: where the two parameters go. The node asks for the next page until one has
-fewer than `pageSize` items after `postReceive`, `maxResults` is reached, or it has
-read 1000 pages.
+`pagination.type` is `offset`, the only kind. Its `properties`:
+
+| Key | Meaning |
+|---|---|
+| `offsetParameter` | The name of the offset. Required. |
+| `pageSize` | How many items to ask for. Required. |
+| `limitParameter` | The name of the page size. |
+| `type` | Where both go: `query` or `body`. |
+
+The node stops at a page with fewer than `pageSize` items after `postReceive`, at
+`maxResults`, or after 1000 pages.
 
 ### `wait`
 
-`wait` makes an operation that asks and then waits
-([guide](/guides/node-authoring/#an-operation-that-waits-for-the-answer)):
-`resumeUrl` names the body property a resume URL is sent in, and `seconds` is how
-long to wait, as a number or a `{{ $parameter.<key> }}` template (one day when
-absent, seven at most). It needs a method with a body and excludes `output` and
-`pagination`.
+An operation with `wait` sends its request and waits until your service answers. See
+[An operation that waits](/guides/node-authoring/#an-operation-that-waits-for-the-answer).
 
-### Parameters
-
-A parameter accepts `key`, `label`, `description`, `kind`, `required`,
-`default`, `options`, `typeOptions`, `loadOptions`, `modes`, `groups`,
-`resources`, `operations`. `resources` and `operations` say where it is shown; give
-both, because operation names repeat across resources. Without either, the
-parameter is shown everywhere. `options` entries are `value`/`label` pairs. `key` must not
-be `resource` or `operation` — those are reserved for the pack's own cascade.
-A `fixedCollection` takes `groups`, the shape of its rows: each has a `key`, a
-`label` and `fields`, and a field has `key`, `label`, `description`, `kind`
-(`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`),
-`required`, `default`, `options`, `typeOptions` and `visibleWhen` (`[{"key",
-"equals"}]` over the fields of the same row). With
-`"typeOptions": {"multipleValues": true}` the author adds rows, and the value is
-`{"<group>": [{"<field>": …}]}`, which a `sends` template can reshape:
-`{{ $value.questions.map(q => q.text) }}`.
-`loadOptions` fills the picker from the customer's own service at edit time
-(an `http` source: `method`, `endpoint`, `baseUrlParameter` or
-`baseUrlCredentialField`, `credentialType`, `credentialOptional`, `itemsPath`,
-`labelTemplate`, `valueField`, `dependsOn`), on `options` and `multiOptions`
-parameters. A `resourceLocator` declares its loader on the list mode of its `modes`
-instead. A mode has `name`, `label`, `kind` (`string` or `options`), and
-optionally `loadOptions`, `placeholder`, `hint`, `pattern` and `patternHint`
-([guide](/guides/node-authoring/#loading-options-from-the-customers-service)).
-
-### Triggers
-
-A trigger accepts `events`, `catchAll`, `eventPath`, `shape`, `webhook`,
-`hmac`, `lifecycle`, `media`, `notice`, `hostEvents`, and `sourceNode`, the n8n
-trigger it stands in for, paired with the pack's `sourcePackage`. Events are in
-output-index order with the catch-all last; `hostEvents` opts the trigger's
-events into host-event delivery — the host publishes an event through
-`POST /api/v1/events` and every active workflow carrying the trigger runs
-from the port matching the event — and its `catalogue` describes each event
-(`type`, `title`, `schema`, `sample`) for the editor, each entry naming one
-of the trigger's own events. With `hostEvents` and no `webhook` the trigger
-hears host events only: it has one output and a required `events` picker made
-from the catalogue, named by the block's `label` and `description`, and every
-key that describes a delivery is refused. `hmac` names a signature scheme (`algorithm`
-`sha256` or
-`sha512`, `encoding` `hex` or `base64`, `prefix`, a `signingString` template
-over `{{ .body }}`, `{{ .timestamp }}` and `{{ .header.<name> }}`,
-`timestampHeader` with `toleranceSeconds`, or the `standardWebhooks` preset in
-one word); `lifecycle.set` is the
-method/URL/headers/body/credentialType request the server sends on
-activation, with the method the pack declares (`check` and `remove` are
-declared the same way).
-`hmac` takes the secret from `secretParameter`, from `secretCapture`, or from
-a `secretCredential` field, never more than one;
-`lifecycle.set.capture` keeps values from the service's answer for
-`check` and `remove` to read as `{{ .Captured.<key> }}`, and a lifecycle body
-sends a list or an object as `{{ .ParameterJSON.<key> }}`
-([guide](/guides/node-authoring/#step-5-triggers)).
-
-The other blocks:
-
-| Block | Keys |
+| Key | Meaning |
 |---|---|
-| `shape` | How a delivery becomes the item. `bodyAsItem`: the parsed body is the item. `n8nCore`: `body`, `headers`, `params`, `query`, `webhookUrl` and `executionMode`. `envelope` (when absent): `method`, `path`, `headers`, `query`, `body` and `contentType`. |
-| `webhook` | `name`, `pathParameter` (the parameter that holds the author's label for the route), and `method`, or `methodParameter` when the author picks it. |
-| `lifecycle` | `id`, `enabledParameter` (the boolean that turns registration on), and the requests `check`, `set` and `remove`, each with `method`, `url`, `headers`, `body` and `credentialType`. `check` also takes `successJsonPath`, the path in the answer that holds this route's URL when it is registered. `set` also takes `capture`. |
-| `media` | `enabledParameter` (a boolean, off by default), `urlPath`, `mimeTypePath` and `fileNamePath` (paths in the item), and `property`, the name the file is attached under. |
+| `resumeUrl` | The body field in which your service gets the address to answer to. |
+| `seconds` | How long to wait, as a number or a `{{ $parameter.<key> }}` template. One day by default, seven at most. |
 
-`triggerFilter` is a reserved parameter key on every trigger: it is the **Only run
-when** condition the server adds. `events` is reserved on a trigger without a
-webhook.
+It needs a method with a body, and can't be used with `output` or `pagination`.
 
-### Property kinds and `typeOptions`
+## Parameters
 
-Property kinds are a closed set: `string`, `number`, `boolean`, `options`,
-`multiOptions`, `collection`, `fixedCollection`, `notice`, `json`, `dateTime`,
-`resourceLocator`, `resourceMapper`, `keyValue`, `conditions`,
-`assignmentCollection`.
+| Key | Meaning |
+|---|---|
+| `key` | The name in the workflow, once in a pack. `resource`, `operation` and `triggerFilter` are taken. `events` is taken in a trigger without a webhook. |
+| `label`, `description` | What the editor shows. |
+| `kind` | One of the [kinds](#kinds-and-typeoptions). |
+| `required`, `default` | Whether the author has to fill it in, and its first value. |
+| `options` | `value` and `label` pairs, for `options` and `multiOptions`. |
+| `loadOptions` | Fills `options` or `multiOptions` from your service. See the [guide](/guides/node-authoring/#loading-options-from-the-customers-service). |
+| `modes` | The ways to fill a `resourceLocator`. |
+| `groups` | The rows of a `fixedCollection`. |
+| `typeOptions` | See [below](#kinds-and-typeoptions). |
+| `resources`, `operations` | Where the parameter is shown. Give both. Without them it is shown everywhere. |
 
-`typeOptions` accepts `password`, `rows`, `minValue`, `maxValue`,
-`numberPrecision`, `multipleValues`, `multipleValueButtonText`, `editor`,
-`editorLanguage` and `operations`; any other key is refused. `"editor": "code"` renders a
-`string` parameter as a source editor with line numbers, indentation and
-highlighting, and needs `editorLanguage`: one of `javaScript`, `go`,
-`python` or `json`. A code parameter never switches to expression mode,
-because a `{{ }}` or a leading `=` in a program is part of the program.
-`operations` narrows a `conditions` parameter to the operations your node can
-run (for example `["equals", "gt", "like"]`), in the order the editor lists
-them; its rows then offer only those and no value type. Without it, each row
-lists the operations of the type it picks.
+**`loadOptions`** has `source` (`http`), `method`, `endpoint`, `baseUrlParameter` or
+`baseUrlCredentialField`, `credentialType`, `credentialOptional`, `itemsPath`,
+`valueField`, `labelTemplate` and `dependsOn`.
+
+**A mode** has `name`, `label` and `kind` (`string` or `options`). It can have
+`loadOptions`, `placeholder`, `hint`, `pattern` and `patternHint`.
+
+**A group** has `key`, `label` and `fields`. A field has `key`, `label`, `description`,
+`kind`, `required`, `default`, `options`, `typeOptions` and `visibleWhen`. Its `kind` is
+`string`, `number`, `boolean`, `options`, `multiOptions`, `dateTime` or `json`.
+`visibleWhen` is a list of `{"key", "equals"}` about other fields of the same row.
+
+### Kinds and `typeOptions`
+
+The kinds are `string`, `number`, `boolean`, `options`, `multiOptions`, `collection`,
+`fixedCollection`, `notice`, `json`, `dateTime`, `resourceLocator`, `resourceMapper`,
+`keyValue`, `conditions` and `assignmentCollection`.
+
+| `typeOptions` key | Meaning |
+|---|---|
+| `password` | Hides what is typed. |
+| `rows` | The height of a text field. |
+| `minValue`, `maxValue`, `numberPrecision` | Limits of a number. |
+| `multipleValues`, `multipleValueButtonText` | The author can add rows, with this text on the button. |
+| `editor`, `editorLanguage` | `"code"` shows a `string` as a code editor. It needs a language: `javaScript`, `go`, `python` or `json`. Such a field never holds an expression. |
+| `operations` | The comparisons a `conditions` field offers, such as `["equals", "gt", "like"]`, in that order. |
+
+## Triggers
+
+| Key | Meaning |
+|---|---|
+| `events` | The event names. Each is an output, in this order. |
+| `catchAll` | The last output, for any other event. |
+| `eventPath` | Where the event's name is in the body. |
+| `shape` | `bodyAsItem`: the item is the body. `n8nCore`: `body`, `headers`, `params`, `query`, `webhookUrl` and `executionMode`. `envelope` (default): `method`, `path`, `headers`, `query`, `body` and `contentType`. |
+| `webhook` | `name`, `pathParameter` (the parameter with the author's label for the address), and `method`, or `methodParameter` if the author picks it. A webhook needs the parameter that `pathParameter` names. |
+| `hmac` | How a request is signed. See [below](#hmac). |
+| `lifecycle` | How to register the address in your service. See [below](#lifecycle). |
+| `notice` | What the editor tells the author if the address still has to be pasted by hand. `{{ url }}` is the address. |
+| `media` | Downloads a linked file when the event arrives: `enabledParameter` (a boolean, off by default), `urlPath`, `mimeTypePath`, `fileNamePath`, and `property`, the name it gets on the item. |
+| `hostEvents` | Lets the trigger start from [host events](#hostevents). |
+| `sourceNode` | The n8n trigger that this one replaces, with the pack's `sourcePackage`. |
+
+Never rename or remove an event, because workflows are connected to it by name. The order
+matters only if the pack has a `sourceNode`. An n8n workflow stores the number of an output,
+so keep the order of the n8n trigger.
+
+### `hmac`
+
+| Field | Meaning |
+|---|---|
+| `header` | The header with the signature. It may hold several, separated by commas, and one has to match. |
+| `algorithm` | `sha256` or `sha512`. |
+| `encoding` | `hex` (default) or `base64`. |
+| `prefix` | The text before the signature, such as `sha256=` or `v1,`. |
+| `signingString` | What is signed. Empty means the raw body. It can use `{{ .body }}`, `{{ .timestamp }}` and `{{ .header.X-Request-Id }}`. |
+| `timestampHeader` | The header with the time of signing. |
+| `toleranceSeconds` | How far that time may be from now. Older requests are refused. |
+| `preset` | `standardWebhooks` sets all of the above to what KilasFlow's own [notifications](/operate/notifications/) use, with 300 seconds. Beside it, give only the secret. |
+
+For example, GitHub signs the body alone, and Slack signs `v0:{{ .timestamp }}:{{ .body }}`.
+
+Despite its name, the preset can't check a service that follows the Standard Webhooks
+specification. Such a service also signs the event's id, and the preset does not.
+
+The secret comes from one of three places. Two of them together are refused.
+
+| Field | The secret is | Without a secret |
+|---|---|---|
+| `secretParameter` | in a parameter that the author fills in. It is stored in the workflow, so exports show it. | Requests are not checked. |
+| `secretCredential` | in a secret field of the node's credential: `{"type": "httpHeaderAuth", "field": "value"}`. `type` is the pack's `credentialType`. | Requests are not checked if the node has no credential. All are refused if it can't be read. |
+| `secretCapture` | in your service's answer to `lifecycle.set`, under this [captured](#keep-values-from-the-answer) key. | All requests are refused while registration is on. With registration off, they are not checked. |
+
+:::caution[A trigger without a secret accepts any request]
+Prefer `secretCredential`. A server with `webhook.require_auth` refuses a trigger that
+checks nothing.
+:::
+
+### `lifecycle`
+
+`lifecycle` calls your service when a workflow is switched on or off, so nobody has to
+paste an address.
+
+| Key | Meaning |
+|---|---|
+| `id` | A name for this registration. |
+| `enabledParameter` | The boolean parameter that turns it on. |
+| `set` | The request that registers the address. |
+| `check` | Asks whether it is registered. `successJsonPath` is the path in the answer that holds the address. |
+| `remove` | Takes the registration down. |
+
+`set`, `check` and `remove` each have `method`, `url`, `headers`, `body` and
+`credentialType`. The server's outbound policy and the credential's domains apply. They
+can use these templates:
+
+| Template | Value |
+|---|---|
+| `{{ .PublicURL }}` | The trigger's address |
+| `{{ .Route }}` | Its last part |
+| `{{ .Parameter.<key> }}` | A parameter as text |
+| `{{ .ParameterJSON.<key> }}` | Any parameter as JSON. Use it for a list or an object. |
+| `{{ .Captured.<key> }}` | A value kept from the answer to `set` |
+| `{{ .<field> }}` | A field of the credential, also a secret one |
+
+Check the spelling, because a name the server does not know is sent as it stands.
+Parameters and captured values are escaped as one part of the path, a query value or text
+in a JSON string. In a JSON body outside quotes, use `ParameterJSON`:
+
+```text
+"events": {{ .ParameterJSON.subscribedEvents }}
+→ "events": ["message.created","message.updated"]
+```
+
+A body that is not valid JSON after that is not sent. In a header or a form body the
+value goes in unescaped, so keep captured values out of those.
+
+#### Keep values from the answer
+
+Your service may answer `set` with an id or a signing secret. `capture` keeps them, so
+`check`, `remove` and `hmac` can use them:
+
+```json
+"hmac": {"header": "X-Acme-Signature", "algorithm": "sha512", "secretCapture": "secret"},
+"lifecycle": {
+  "id": "acme.subscription",
+  "enabledParameter": "autoRegister",
+  "check": {
+    "method": "GET",
+    "url": "https://api.acme.example/api/subscriptions/{{ .Captured.id }}",
+    "credentialType": "httpHeaderAuth"
+  },
+  "set": {
+    "method": "POST",
+    "url": "https://api.acme.example/api/subscriptions",
+    "headers": {"Content-Type": "application/json"},
+    "body": "{\"url\":\"{{ .PublicURL }}\",\"events\":{{ .ParameterJSON.subscribedEvents }}}",
+    "credentialType": "httpHeaderAuth",
+    "capture": {"id": "data.id", "secret": "data.secret"}
+  },
+  "remove": {
+    "method": "DELETE",
+    "url": "https://api.acme.example/api/subscriptions/{{ .Captured.id }}",
+    "credentialType": "httpHeaderAuth"
+  }
+}
+```
+
+- Each entry of `capture` is a key and the path of a value in the answer. A key has
+  letters, digits and underscores.
+- The value has to be text, a number or a boolean, and not empty. If one is missing, the
+  registration fails and nothing is kept. The server then calls `remove` if it can. If it
+  can't, the error says that you may have to remove the registration by hand.
+- Only `set` can capture, and only `check` and `remove` can read a captured value.
+- The values are stored encrypted, so the server needs its encryption key. They are
+  deleted after `remove`.
+
+### `hostEvents`
+
+`hostEvents` lets a trigger start from the events your backend
+[publishes](/guides/trigger-workflows/#publish-a-host-event).
+
+| Key | Meaning |
+|---|---|
+| `catalogue` | The events the editor offers, each with `type`, `title`, `schema` (of the payload) and `sample` (a whole event). |
+| `label`, `description` | The name and text of the picker. Only without `webhook`. |
+
+**Without `webhook`,** the trigger has a required `events` picker made from the catalogue,
+and one output. `events`, `catchAll`, `eventPath`, `shape`, `hmac`, `lifecycle`, `media`
+and `notice` are refused. See [a trigger for your own
+product](/guides/node-authoring/#a-trigger-for-your-own-product).
+
+**With `webhook`,** the trigger takes both. A published event leaves through the output of
+its type, as a request would. The item is `{type, payload, occurredAt, eventId}`, with the
+type also at `eventPath`, so `"eventPath": "type"` fits best. Each catalogue entry has to
+name one of the trigger's `events`:
+
+```json
+"trigger": {
+  "events": ["message.received", "contact.tagged"],
+  "catchAll": "other",
+  "eventPath": "type",
+  "shape": "bodyAsItem",
+  "webhook": {"name": "default", "pathParameter": "path", "method": "POST"},
+  "hostEvents": {
+    "catalogue": [
+      {
+        "type": "message.received",
+        "title": "Message received",
+        "schema": {"type": "object", "properties": {"contactId": {"type": "string"}}},
+        "sample": {"type": "message.received", "payload": {"contactId": "c_812", "channel": "email"}}
+      },
+      {
+        "type": "contact.tagged",
+        "title": "Contact tagged",
+        "sample": {"type": "contact.tagged", "payload": {"contactId": "c_812", "tag": "vip"}}
+      }
+    ]
+  }
+}
+```
 
 ## Credential types
 
-A pack may declare credential types of its own in `credentialTypes`. Each entry:
+Each entry of `credentialTypes`:
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | `<pack type>.<word>`, letters and digits after the dot, at most 64 characters. Immutable once released. |
-| `displayName` | yes | The form's title in the credential picker. |
-| `description` | no | Shown under the title. |
-| `fields` | yes | At least one field: `key`, `label`, `kind` (`string`, `number`, `boolean`, `options`), and optionally `description`, `required`, `default` (a string), `options` (options fields only), `typeOptions` (`password` masks a readable field), `secret` (never returned by the API; implies masked). `kind` and `options` are validated and stored, but the editor renders every field as a text input today and option membership is not enforced. |
-| `authenticate` | no | `placement` (`header`, `query`, `basicAuth`, `bearer`, `path`, `custom`) with `name`/`value` templates over the type's own fields as `{{ key }}`, or `user`/`password` field names for `basicAuth`. Absent means the type does not sign requests. |
-| `test` | no | `method`, `url` (a `{{ key }}` template), `expectStatusBelow` (0–599), `forbiddenNote`. |
-| `defaultDomains` / `defaultDomainsFrom` | no | The host scope when the owner saved none: a fixed host list, or the name of a non-secret field holding a URL. Not both. |
+| `id` | yes | The pack's type and one word, such as `pack.acme.api`. Letters and digits after the dot, 64 characters at most. |
+| `displayName`, `description` | name only | The title and text of the form. |
+| `fields` | yes | At least one. |
+| `authenticate` | no | How the credential signs a request. Without it, it doesn't. |
+| `test` | no | What the **Test** button calls: `method`, `url` (a `{{ key }}` template), `expectStatusBelow` (0 to 599) and `forbiddenNote`. |
+| `defaultDomains` or `defaultDomainsFrom` | no | Where the credential may be sent if its owner sets nothing: a list of hosts, or the name of a field with a URL. |
 
-The loader registers every directory pack's types before it installs any pack,
-so one pack may name another's type. Two installed packs declaring the same ID
-must declare it identically; a differing declaration and an ID the deployment
-already registered refuse the boot. An embedded (compiled-in) pack's
-`credentialTypes` are ignored rather than refused: only the directory loader
-registers them. The semantics, the immutability contract and the boot-refusal
-matrix are in [Credential types from node
-packs](/concepts/credentials/#credential-types-from-node-packs).
+**A field** has `key`, `label` and `kind` (`string`, `number`, `boolean` or `options`). It
+can have `description`, `required`, `default` (as text), `options` and `typeOptions`.
+`secret` keeps it out of every API answer. The editor shows every kind as a text field and
+does not check a value against `options`.
 
-## Install and distribution
+**`authenticate`** has a `placement`: `header`, `query`, `basicAuth`, `bearer`, `path` or
+`custom`. `basicAuth` takes the names of the `user` and `password` fields. The others take
+`name` and `value`, which read fields as `{{ key }}`.
 
-Each immediate subdirectory of the packs directory (`packs.dir`,
-`KILASFLOW_PACKS_DIR`) is one pack. Loading happens at composition, before
-the registry is shared; an absent or empty directory is a normal, silent
-condition.
-
-On the server's machine, [`kilasflow pack
-install`](/reference/cli/#kilasflow-pack-install-uninstall-and-list) puts a pack
-there and `pack uninstall` takes it out: it holds the pack to the digest you
-approve, runs the loader over the packs that would result, and changes the
-directory only when the server would start. Copying the files by hand works too,
-and is checked at the next startup instead. Either way each process needs the
-directory and a restart. The loader ignores entries that start with
-`.kilasflow-pack-`, which an install works with.
-
-The checksum sidecar is generated by the tooling
-(`nodepackgen pack -dir <pack dir>` writes it in `sha256sum`-compatible
-shape), never by hand — the check is against something a human approved
-rather than against the file's own claim about itself.
-
-Every failure names the pack and the reason and refuses the whole boot: an
-unreadable manifest, a missing sidecar, a digest mismatch, a malformed pack,
-or a duplicate registration. The server never runs with a half-registered
-catalogue. Hot reload and remote installation are out of scope: the registry
-is read-only once serving begins, and boot never fetches over the network.
-
-A pack serves every tenant (or the ones its scope names) with code and requests
-its author wrote, so installing one is the operator's act on the server's
-machine. There is no HTTP endpoint for it and no MCP tool, whoever's key is used.
-
-Licence position, matching the executable-sidecar rule: packs are
-operator-installed, never KilasFlow-distributed. You distribute your JSON; an
-operator places it and approves its checksum. Keep the format-versus-code line
-while writing — parameter shapes and routing metadata are interoperability
-facts, implementation source is not.
-
-### Per-tenant visibility
-
-A pack can be scoped to a set of tenants so that only they see or run its node
-type: give the manifest a `visibleTo` array of tenant IDs. The scope belongs to
-the node *type*, so every version of the type shares it, and an absent field
-keeps the type visible to every tenant. An operator can also override the list
-at startup with `packs.visible_to`, which replaces the manifest's set for a
-type and applies to packs embedded in the binary as well as directory packs.
-Editing `pack.json` changes its bytes, so regenerate the `pack.sha256` sidecar
-before restarting. The declaration, the override, and what a scoped-away tenant
-sees are in [Tenant-scoped nodes](/guides/tenant-scoped-nodes/).
-
-## Troubleshooting
-
-`nodepackgen validate` collects every problem at once with file and JSON path.
-These are the errors authors actually hit, with the diagnostics verbatim:
-
-Unknown field — usually `properties` where the schema wants `parameters`, or
-a routing block at the wrong depth:
-
-```text
-pack.json: $.: unknown field "properties": want one of type, version, displayName, description, category, icon, iconColor, subtitle, documentationUrl, aliases, credentialType, credentialTypes, visibleTo, requestDefaults, trigger, parameters, resources, generator, module, sourcePackage, sourceNode
-```
-
-Reserved type namespace — only built-in nodes may use it:
-
-```text
-pack.json: $.type: node type "kilasflow.evil" claims the reserved "kilasflow." namespace, which only built-in nodes may use
-```
-
-Reserved cascade key — `resource` and `operation` belong to the generated
-cascade:
-
-```text
-pack.json: $.parameters[2].key: "resource" is reserved for the pack's own cascade
-```
-
-Duplicate parameter — one property per key:
-
-```text
-pack.json: $.parameters[2].key: node pack "pack.example" declares parameter "chatId" twice
-```
-
-Unknown property kind — the closed set is listed:
-
-```text
-pack.json: $.parameters[0].kind: parameter "chatId" has unknown kind "fancy": want one of string, number, boolean, options, multiOptions, collection, fixedCollection, notice, json, dateTime, resourceLocator, resourceMapper, keyValue, conditions, assignmentCollection
-```
-
-Refused routing hook — JavaScript closures have no data representation:
-
-```text
-pack.json: $: routing for pack.example: resource "message" operation "sendMessage": preSend hooks are JavaScript and are not supported; remove scrub
-```
-
-Unsupported post-receive action — only `rootProperty`, `setKeyValue`,
-`limit` and `binaryData` are implemented:
-
-```text
-pack.json: $: routing for pack.example: resource "message" operation "sendMessage": postReceive action "" is not supported; use rootProperty, setKeyValue, limit or binaryData
-```
-
-Subtitle reading anything but parameters:
-
-```text
-pack.json: $: node definition "pack.example" subtitle may only read $parameter.<key>, got "$json.foo"
-```
-
-Checksum mismatch — the manifest changed after approval:
-
-```text
-pack.sha256: $: pack "acme": pack.json no longer matches its recorded digest: regenerate it or restore the approved manifest
-```
-
-Icon artwork is refused at registration for containing a script element, a
-`foreignObject`, an event handler attribute, or an external or `javascript:`
-URL. Prefer `builtin:<name>` glyphs, which ship no bytes at all.
+[Credential types from node packs](/concepts/credentials/#credential-types-from-node-packs)
+has the rules, and what you may never change after a release.
 
 ## Module packs
 
-A module pack is a wasip1 module the repository did not write, plus the
-manifest that says what it may do. The tutorial that builds one, from
-`sdk.MainCall` to installation and tests, is
-[Build a WASM module pack](/guides/wasm-module-pack/). It is the only pack kind that runs code, so
-every rule below is enforced twice: once by `nodepackgen validate` while the
-author is writing it, and once by the loader at boot. A manifest the tool
-accepts is one the server accepts.
+A module pack runs your own code as [WebAssembly](/guides/wasm-module-pack/).
 
 ```json
 {
@@ -359,35 +398,53 @@ accepts is one the server accepts.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `file` | yes | The module's filename beside the manifest. A bare name ending `.wasm`: no directory separators, no `..`. |
-| `sha256` | yes | Lowercase hex SHA-256 of that file. The loader refuses a module whose bytes do not match: the operator approves a digest, not a filename. |
-| `abi` | yes | The host ABI the module was built against. Must equal the SDK's `ABIVersion`; a module built against another one is refused rather than run against an interface it was not compiled for. |
-| `mode` | no | `item` (default) calls the module once per input item; `batch` calls it once with every item. |
-| `outputs` | no | Output ports, at most 16, names `lowerCamelCase` and unique. Defaults to one `main` port. A module that writes to more ports than are declared is refused. |
-| `capabilities` | no | What the module may call: `http`, `binary.read`, `binary.write`. Empty means it can reshape items and nothing else. |
-| `credentials` | no | Credential types the module may name and read non-secret fields from. Each must exist in this build **and** sign an HTTP request — a module's only way out is an authenticated request, so a database credential is refused with that reason. |
-| `limits` | no | Bounds for one run, each at or below its ceiling (`Ceilings()` in `internal/wasmpack`): wall clock, memory pages, output bytes, host calls. A field left out takes the shipped default. |
+| `file` | yes | The module's file name, ending in `.wasm`, without a directory. |
+| `sha256` | yes | The SHA-256 of that file, in lowercase hex. |
+| `abi` | yes | `v1`, the `ABIVersion` of the SDK it was built with. |
+| `mode` | no | `item` (default) calls the module once for each item. `batch` calls it once with all of them. |
+| `outputs` | no | At most 16 outputs, with unique `lowerCamelCase` names. One output, `main`, by default. |
+| `capabilities` | no | What the module may do: `http`, `binary.read`, `binary.write`. Without any, it can only change items. |
+| `credentials` | no | The credential types it may sign requests with. Each has to sign HTTP requests, so a database credential is refused. `required: true` means that the node needs one. |
+| `limits` | no | See below. |
 
-A module reads one JSON document from stdin and writes one to stdout:
-`{"items": [...]}`, or `{"outputs": [[...], [...]]}` with a list per port. One
-that fails writes `{"error": "message"}` and exits with a code other than 0.
-`pkg/sdk` does all of this for you.
+| Limit of one run | Default | At most |
+|---|---|---|
+| `timeoutSeconds` | 30 | 600 |
+| `memoryPages` (64 KiB each) | 512, or 32 MiB | 4096, or 256 MiB |
+| `maxOutputBytes` | 8 MiB | 64 MiB |
+| `maxHostCalls` | 100 | 10000 |
 
-### What the loader does with a module
+Give a module pack a whole `version`. One such as `4.2` loads, but fails when it runs. A
+parameter of a module pack can't have `resources` or `operations`.
 
-1. Reads the manifest and its checksum, then the module file.
-2. Checks the module's SHA-256 against `module.sha256`.
-3. Compiles it once through the deployment's translation cache and reads its
-   imports: every host function it reaches must be one its `capabilities`
-   grant. A module that imports `kilasflow_v1.http_request` without `http` is
-   refused **at boot**, naming the pack and the missing capability — not at run
-   time, where the failure would be a workflow error.
-4. Registers the node bound to the pack executor. A pack cannot name its own
-   executor, and `Register` refuses a module pack outside the loader, because
-   the bytes live beside the manifest and only the loader reads a directory.
+At startup the server checks the file against `sha256`, and refuses a module that needs a
+capability its manifest does not ask for. Saving a workflow never runs the module.
 
-Validation at save time is the declarative one — required parameters, kinds,
-options, credential requirements — and the module is **not invoked**: a save
-never runs third-party code. What a run may do is bounded by the capabilities,
-the limits and the credential list above, and the host applies the credential
-and the egress policy itself rather than handing either to the module.
+`pkg/sdk` reads the input and writes the output for you. Without it, a module reads one
+JSON document from stdin. It writes `{"items": [...]}`, or `{"outputs": [[...], [...]]}`
+with a list for each output. To fail, it writes `{"error": "message"}` and exits with a
+code other than 0.
+
+## Icons
+
+Use `builtin:<name>`, an icon that the editor already has. Your own artwork is refused if
+it has a script, a `foreignObject`, an event handler, or a link to an external or
+`javascript:` address.
+
+## Errors
+
+`nodepackgen validate` lists every problem, with the file and the place in it. The server
+does not start with a broken pack, and names the pack and the reason. The common ones:
+
+| The message says | What to do |
+|---|---|
+| `unknown field "properties": want one of type, version, …` | The fields of a node go in `parameters`. For another name, check that it is at the right depth. |
+| `claims the reserved "kilasflow." namespace` | Choose another `type`. |
+| `"resource" is reserved for the pack's own cascade` | Rename the parameter. `resource` and `operation` are taken. |
+| `declares parameter "chatId" twice` | Keep one, and list all its operations. |
+| `has unknown kind "fancy"` | Use one of the [kinds](#kinds-and-typeoptions). |
+| `preSend hooks are JavaScript and are not supported` | Write a [module](/guides/wasm-module-pack/), or do without. |
+| `postReceive action "" is not supported` | Use `rootProperty`, `setKeyValue`, `limit` or `binaryData`. |
+| `subtitle may only read $parameter.<key>` | Take the other expression out. |
+| `pack.json no longer matches its recorded digest` | You changed `pack.json`. Run `nodepackgen pack` again. |
+| `a pack loaded from a directory cannot declare a native operation` | Remove the operation with `native`. |

@@ -1,262 +1,64 @@
 ---
-title: Host SDK
-description: The @kilaslab/flow-sdk API reference, generated from the SDK's own source — every export of the server and browser entry points, with the JSDoc that documents them.
-sidebar:
-  order: 6
+title: SDK reference
+description: "Every method, function and type of @kilaslab/flow-sdk."
 ---
 
-<!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs — do not edit by hand. -->
+<!-- Generated from sdk/src and sdk/package.json by scripts/generate-sdk-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — `@kilaslab/flow-sdk` `0.2.0`.** Produced from the SDK's committed source (JSDoc included), not hand-written. To regenerate, run `make generate-sdk-reference`. The guide is [Using the host SDK](/guides/sdk/).
+This is version 0.2.0. The [JavaScript SDK guide](/guides/sdk/) shows how to install and use it.
 
-The SDK is ESM-only, with no runtime dependencies. Install it with `npm install @kilaslab/flow-sdk`; the [install instructions](/guides/sdk/#install) cover the other paths.
-
-## Entry points
-
-The `exports` map in `sdk/package.json` is the authority; both current subpaths, as this page was generated:
-
-| Import | Module |
+| Import | For |
 | --- | --- |
-| `@kilaslab/flow-sdk` | `./dist/index.js` |
-| `@kilaslab/flow-sdk/server` | `./dist/server.js` |
-| `@kilaslab/flow-sdk/browser` | `./dist/browser.js` |
+| `@kilaslab/flow-sdk` | Everything, and the types of the API. Not for a browser. |
+| `@kilaslab/flow-sdk/server` | Your server: the client for the API. |
+| `@kilaslab/flow-sdk/browser` | Your page: the embedded editor and the events of a run. |
 
-## Server entry point (`@kilaslab/flow-sdk/server`)
+A method that sends a request also takes an `AbortSignal` as its last argument. The signatures below leave it out.
 
-The backend client. It carries the host's API credentials, so it must never be bundled into a browser. Construct once per credential: `new KilasFlowClient({ baseUrl, apiKey })`.
+## Server
 
+Import from `@kilaslab/flow-sdk/server`. The client holds your API key, so never send this module to a browser. Make one client for each key.
 
-### Exports
-
-#### `EmbedScope`
-
-```ts
-export type EmbedScope = | 'workflow:read' | 'workflow:write' | 'workflow:run' | 'workflow:publish' | 'workflow:activate' | 'datastore:read' | 'datastore:write'
-```
-
-Scopes an embed session may carry.
-
-#### `EmbedSessionRequest`
-
-```ts
-export interface EmbedSessionRequest
-```
-
-#### `EmbedAllowList`
-
-```ts
-export type EmbedAllowList = string[] | 'tenant'
-```
-
-One kind of an embed session's `allow` set: ids, or the whole tenant.
-
-#### `EmbedAllowSet`
-
-```ts
-export interface EmbedAllowSet
-```
-
-The host-declared half of an embed session's confinement.
-
-#### `ExecutionListQuery`
-
-```ts
-export interface ExecutionListQuery
-```
-
-#### `RetryExecutionOptions`
-
-```ts
-export interface RetryExecutionOptions
-```
-
-Options for retrying an execution.
-
-#### `WorkflowVersionListQuery`
-
-```ts
-export interface WorkflowVersionListQuery
-```
-
-#### `WorkflowListQuery`
-
-```ts
-export interface WorkflowListQuery
-```
-
-What `listWorkflows` keeps. `metadata` filters by the host's own labels: a string value keeps workflows whose key holds exactly that value, `true` keeps any workflow that has the key at all, and several keys must all match.
-
-#### `DatastoreColumnType`
-
-```ts
-export type DatastoreColumnType = | 'string' | 'number' | 'boolean' | 'date' | 'integer' | 'decimal' | 'dateOnly' | 'options' | 'json' | 'reference' | 'file'
-```
-
-A datastore column's declared type: n8n's four wire values, then the seven typed columns KilasFlow adds.
-
-#### `DatastoreColumn`
-
-```ts
-export interface DatastoreColumn
-```
-
-One column of a datastore create or add-column call.
-
-#### `DatastoreRow`
-
-```ts
-export type DatastoreRow = Record<string, unknown>
-```
-
-One datastore row as the API returns it: the system `id`, `createdAt` and `updatedAt` beside one entry per user column.
-
-#### `DatastoreFilterOperator`
-
-```ts
-export type DatastoreFilterOperator = | 'eq' | 'neq' | 'like' | 'ilike' | 'gt' | 'gte' | 'lt' | 'lte' | 'isEmpty' | 'isNotEmpty'
-```
-
-Closed operator set for row filters, matching the server's ten supported conditions.
-
-#### `DatastoreFilterCondition`
-
-```ts
-export type DatastoreFilterCondition = | { columnName: string; condition: 'isEmpty' | 'isNotEmpty' } | { columnName: string; condition: Exclude<DatastoreFilterOperator, 'isEmpty' | 'isNotEmpty'>; value: unknown }
-```
-
-One filter predicate. `isEmpty` and `isNotEmpty` take no value — they test for the absence of one — so the union withholds the slot rather than leaving a caller to guess what to put in it.
+### Functions
 
 #### `datastoreFilter`
 
 ```ts
-export function datastoreFilter( type: 'and' | 'or', conditions: DatastoreFilterCondition[], groups: Filter[] = [] ): Filter
+function datastoreFilter(type: 'and' | 'or', conditions: DatastoreFilterCondition[], groups: Filter[] = []): Filter
 ```
 
 Builds the wire filter `{type, filters: [{columnName, condition, value}]}` verbatim — the server is the authority on the shape, so the builder produces it rather than inventing a friendlier dialect.
 
-#### `DatastoreImportFormat`
-
-```ts
-export type DatastoreImportFormat = 'csv' | 'json' | 'ndjson'
-```
-
-The formats importDatastoreRows sends, by the media type the server reads.
-
-#### `DatastoreImportOptions`
-
-```ts
-export interface DatastoreImportOptions
-```
-
-Options for {@link KilasFlowClient.importDatastoreRows}.
-
-#### `CursorPage`
-
-```ts
-export interface CursorPage<T>
-```
-
-One page of a cursor-paged listing: items plus the cursor for the next.
-
 #### `paginateCursor`
 
 ```ts
-export async function* paginateCursor<T>( fetchPage: (cursor?: string) => Promise<CursorPage<T>> ): AsyncGenerator<T, void, void>
+function* paginateCursor<T>(fetchPage: (cursor?: string) => Promise<CursorPage<T>>): AsyncGenerator<T, void, void>
 ```
 
 Pages a cursor listing to exhaustion, yielding items across every page.
 
-#### `MAX_IDEMPOTENCY_KEY_LENGTH`
-
-```ts
-export const MAX_IDEMPOTENCY_KEY_LENGTH = 255
-```
-
-The longest key the `Idempotency-Key` header accepts: 255 characters, the column width the server stores it in.
-
-#### `IdempotentWriteOptions`
-
-```ts
-export interface IdempotentWriteOptions
-```
-
-Options for the writes that can be made idempotent: a manual run and the two datastore row writes.
-
-#### `RunWorkflowOptions`
-
-```ts
-export interface RunWorkflowOptions extends IdempotentWriteOptions
-```
-
-Options for a manual run: the idempotency key every retryable write takes, and the revision to run.
-
-#### `RunWorkflowDraftOptions`
-
-```ts
-export interface RunWorkflowDraftOptions
-```
-
-What a run of an unsaved draft may name beside the document itself.
-
-#### `ToolCall`
-
-```ts
-export interface ToolCall
-```
-
-One call of a tool a workflow publishes.
-
-#### `PublishEvent`
-
-```ts
-export interface PublishEvent
-```
-
-One host event to publish: the recommended host → workflow path.
-
-#### `TenantClientPoolOptions`
-
-```ts
-export interface TenantClientPoolOptions
-```
-
-Shared configuration for every tenant client a host builds.
-
 #### `tenantClientFactory`
 
 ```ts
-export function tenantClientFactory(shared: TenantClientPoolOptions): (tenantApiKey: string) => KilasFlowClient
+function tenantClientFactory(shared: TenantClientPoolOptions): (tenantApiKey: string) => KilasFlowClient
 ```
 
 Builds one fixed-credential client per tenant.
 
-
-### Classes
-
-#### `KilasFlowClient`
+### KilasFlowClient
 
 ```ts
-export class KilasFlowClient
+new KilasFlowClient(options: TransportOptions)
 ```
 
 The host-facing client.
-
-
-### Methods
-
-#### `constructor`
-
-```ts
-constructor(options: TransportOptions)
-```
-
 
 ### Workflows
 
 #### `listWorkflows`
 
 ```ts
-listWorkflows(query?: WorkflowListQuery | AbortSignal, signal?: AbortSignal): Promise<WorkflowSummary[]>
+listWorkflows(query?: WorkflowListQuery | AbortSignal): Promise<WorkflowSummary[]>
 ```
 
 Lists the tenant's workflows, newest first.
@@ -264,13 +66,13 @@ Lists the tenant's workflows, newest first.
 #### `getWorkflow`
 
 ```ts
-getWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource>
+getWorkflow(workflowId: string): Promise<WorkflowResource>
 ```
 
 #### `createWorkflow`
 
 ```ts
-createWorkflow(document: WorkflowCreateInput, signal?: AbortSignal): Promise<WorkflowResource>
+createWorkflow(document: WorkflowCreateInput): Promise<WorkflowResource>
 ```
 
 Creates a workflow. `document.metadata` is optional host metadata the workflow starts with; only the tenant's own key may set it (an agent token is refused with 403).
@@ -278,13 +80,13 @@ Creates a workflow. `document.metadata` is optional host metadata the workflow s
 #### `updateWorkflow`
 
 ```ts
-updateWorkflow(workflowId: string, document: WorkflowDocumentInput, signal?: AbortSignal): Promise<WorkflowResource>
+updateWorkflow(workflowId: string, document: WorkflowDocumentInput): Promise<WorkflowResource>
 ```
 
 #### `setWorkflowMetadata`
 
 ```ts
-setWorkflowMetadata( workflowId: string, metadata: Record<string, string>, signal?: AbortSignal ): Promise<WorkflowResource>
+setWorkflowMetadata(workflowId: string, metadata: Record<string, string>): Promise<WorkflowResource>
 ```
 
 Replaces a workflow's host metadata — the host's own key/value labels, such as an external reference or a folder — with `metadata`; `{}` clears it.
@@ -292,13 +94,13 @@ Replaces a workflow's host metadata — the host's own key/value labels, such as
 #### `deleteWorkflow`
 
 ```ts
-deleteWorkflow(workflowId: string, signal?: AbortSignal): Promise<void>
+deleteWorkflow(workflowId: string): Promise<void>
 ```
 
 #### `getWorkflowVersion`
 
 ```ts
-getWorkflowVersion(workflowId: string, versionId: string, signal?: AbortSignal): Promise<WorkflowVersionResource>
+getWorkflowVersion(workflowId: string, versionId: string): Promise<WorkflowVersionResource>
 ```
 
 Reads one immutable revision, such as the one an execution pinned.
@@ -306,7 +108,7 @@ Reads one immutable revision, such as the one an execution pinned.
 #### `listWorkflowVersions`
 
 ```ts
-listWorkflowVersions( workflowId: string, query: WorkflowVersionListQuery = {}, signal?: AbortSignal ): Promise<WorkflowVersionListResource>
+listWorkflowVersions(workflowId: string, query: WorkflowVersionListQuery = {}): Promise<WorkflowVersionListResource>
 ```
 
 Lists one workflow's revisions, newest first.
@@ -314,7 +116,7 @@ Lists one workflow's revisions, newest first.
 #### `publishWorkflowVersion`
 
 ```ts
-publishWorkflowVersion( workflowId: string, versionId: string, reason?: string, signal?: AbortSignal ): Promise<WorkflowResource>
+publishWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<WorkflowResource>
 ```
 
 Publishes a revision so production traffic runs it.
@@ -322,7 +124,7 @@ Publishes a revision so production traffic runs it.
 #### `restoreWorkflowVersion`
 
 ```ts
-restoreWorkflowVersion( workflowId: string, versionId: string, reason?: string, signal?: AbortSignal ): Promise<WorkflowResource>
+restoreWorkflowVersion(workflowId: string, versionId: string, reason?: string): Promise<WorkflowResource>
 ```
 
 Restores a revision's document into a new draft.
@@ -330,7 +132,7 @@ Restores a revision's document into a new draft.
 #### `listWorkflowPublishEvents`
 
 ```ts
-listWorkflowPublishEvents(workflowId: string, signal?: AbortSignal): Promise<WorkflowPublishEventResource[]>
+listWorkflowPublishEvents(workflowId: string): Promise<WorkflowPublishEventResource[]>
 ```
 
 Reads a workflow's publish audit trail: what was published, unpublished, or restored.
@@ -338,7 +140,7 @@ Reads a workflow's publish audit trail: what was published, unpublished, or rest
 #### `getWorkflowDiagnostics`
 
 ```ts
-getWorkflowDiagnostics( workflowId: string, options: { versionId?: string } = {}, signal?: AbortSignal ): Promise<WorkflowDiagnosticsResource>
+getWorkflowDiagnostics(workflowId: string, options: { versionId?: string } = {}): Promise<WorkflowDiagnosticsResource>
 ```
 
 Reads the import report stored with a revision: what the n8n translation could not carry faithfully, per node and per field.
@@ -346,7 +148,7 @@ Reads the import report stored with a revision: what the n8n translation could n
 #### `listWorkflowWebhooks`
 
 ```ts
-listWorkflowWebhooks(workflowId: string, signal?: AbortSignal): Promise<WebhookRouteResource[]>
+listWorkflowWebhooks(workflowId: string): Promise<WebhookRouteResource[]>
 ```
 
 Lists every webhook trigger's public address: the URL a sender is configured with, minted on the first read (or the first import) and reused forever, so it is known before activation and unchanged by it.
@@ -354,7 +156,7 @@ Lists every webhook trigger's public address: the URL a sender is configured wit
 #### `getWorkflowContract`
 
 ```ts
-getWorkflowContract(workflowId: string, signal?: AbortSignal): Promise<WorkflowContract>
+getWorkflowContract(workflowId: string): Promise<WorkflowContract>
 ```
 
 Describes the workflow as something to call: the JSON Schema of the input its sub-workflow trigger declares and of the output in `settings.outputSchema`, for the revision a call would run (the active one, or the latest draft).
@@ -362,19 +164,19 @@ Describes the workflow as something to call: the JSON Schema of the input its su
 #### `activateWorkflow`
 
 ```ts
-activateWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource>
+activateWorkflow(workflowId: string): Promise<WorkflowResource>
 ```
 
 #### `deactivateWorkflow`
 
 ```ts
-deactivateWorkflow(workflowId: string, signal?: AbortSignal): Promise<WorkflowResource>
+deactivateWorkflow(workflowId: string): Promise<WorkflowResource>
 ```
 
 #### `runWorkflow`
 
 ```ts
-async runWorkflow( workflowId: string, input?: unknown, options?: AbortSignal | RunWorkflowOptions ): Promise<{ id: string; status: string }>
+runWorkflow(workflowId: string, input?: unknown, options?: AbortSignal | RunWorkflowOptions): Promise<{ id: string; status: string }>
 ```
 
 Queues a manual run and returns immediately with the execution record.
@@ -382,7 +184,7 @@ Queues a manual run and returns immediately with the execution record.
 #### `runWorkflowDraft`
 
 ```ts
-runWorkflowDraft( workflowId: string, document: WorkflowDocumentInput, options: RunWorkflowDraftOptions = {} ): Promise<ExecutionRequestResource>
+runWorkflowDraft(workflowId: string, document: WorkflowDocumentInput, options: RunWorkflowDraftOptions = {}): Promise<ExecutionRequestResource>
 ```
 
 Queues a manual run of a document that is not saved: the workflow as an editor holds it, with its unsaved edits.
@@ -390,7 +192,7 @@ Queues a manual run of a document that is not saved: the workflow as an editor h
 #### `validateWorkflowDocument`
 
 ```ts
-validateWorkflowDocument(document: WorkflowDocumentInput, signal?: AbortSignal): Promise<ValidateWorkflowResource>
+validateWorkflowDocument(document: WorkflowDocumentInput): Promise<ValidateWorkflowResource>
 ```
 
 Compiles a document without saving it.
@@ -398,18 +200,17 @@ Compiles a document without saving it.
 #### `duplicateWorkflow`
 
 ```ts
-duplicateWorkflow( workflowId: string, options: { name?: string } = {}, signal?: AbortSignal ): Promise<WorkflowResource>
+duplicateWorkflow(workflowId: string, options: { name?: string } = {}): Promise<WorkflowResource>
 ```
 
 Copies a workflow's newest revision into a new workflow under the same tenant, named `<name> (copy)` unless one is given.
-
 
 ### Host events
 
 #### `publishEvent`
 
 ```ts
-async publishEvent( event: PublishEvent, options?: AbortSignal | IdempotentWriteOptions ): Promise<PublishEventResult>
+publishEvent(event: PublishEvent, options?: AbortSignal | IdempotentWriteOptions): Promise<PublishEventResult>
 ```
 
 Publishes one host event: the recommended host → workflow path.
@@ -417,18 +218,17 @@ Publishes one host event: the recommended host → workflow path.
 #### `listEventSubscriptions`
 
 ```ts
-async listEventSubscriptions(signal?: AbortSignal): Promise<string[]>
+listEventSubscriptions(): Promise<string[]>
 ```
 
 Lists the event types at least one active workflow of the tenant listens for.
-
 
 ### Tools
 
 #### `listTools`
 
 ```ts
-async listTools(signal?: AbortSignal): Promise<ToolResource[]>
+listTools(): Promise<ToolResource[]>
 ```
 
 Lists the tools the tenant's active workflows publish with a Tool Trigger. `name`, `description` and `inputSchema` are what a model API takes as a tool definition.
@@ -436,30 +236,29 @@ Lists the tools the tenant's active workflows publish with a Tool Trigger. `name
 #### `callTool`
 
 ```ts
-async callTool( name: string, call: ToolCall = {}, options?: AbortSignal | IdempotentWriteOptions ): Promise<ToolCallResource>
+callTool(name: string, call: ToolCall = {}, options?: AbortSignal | IdempotentWriteOptions): Promise<ToolCallResource>
 ```
 
 Calls a tool and waits for its answer: `succeeded` with the `result`, `failed`, or `running` when the workflow has not answered within 25 seconds.
-
 
 ### Executions
 
 #### `listExecutions`
 
 ```ts
-async listExecutions(query: ExecutionListQuery = {}, signal?: AbortSignal): Promise<ExecutionListResource>
+listExecutions(query: ExecutionListQuery = {}): Promise<ExecutionListResource>
 ```
 
 #### `getExecution`
 
 ```ts
-getExecution(executionId: string, signal?: AbortSignal): Promise<ExecutionResource>
+getExecution(executionId: string): Promise<ExecutionResource>
 ```
 
 #### `getExecutionDocument`
 
 ```ts
-getExecutionDocument(executionId: string, signal?: AbortSignal): Promise<ExecutionDocumentResource>
+getExecutionDocument(executionId: string): Promise<ExecutionDocumentResource>
 ```
 
 Reads the workflow document an execution ran: the revision its `workflowVersionId` names, or, for a run of an unsaved draft (`draft: true`), the draft itself, which no revision holds.
@@ -467,7 +266,7 @@ Reads the workflow document an execution ran: the revision its `workflowVersionI
 #### `cancelExecution`
 
 ```ts
-cancelExecution(executionId: string, signal?: AbortSignal): Promise<{ id: string; status: string }>
+cancelExecution(executionId: string): Promise<{ id: string; status: string }>
 ```
 
 #### `retryExecution`
@@ -481,7 +280,7 @@ Queues a finished execution again, carrying its workflow, its revision and its i
 #### `deleteExecution`
 
 ```ts
-deleteExecution(executionId: string, signal?: AbortSignal): Promise<void>
+deleteExecution(executionId: string): Promise<void>
 ```
 
 Permanently deletes a finished execution, with its node-run trace and the binary payloads it stored.
@@ -489,7 +288,7 @@ Permanently deletes a finished execution, with its node-run trace and the binary
 #### `evalExpression`
 
 ```ts
-evalExpression( executionId: string, expression: string, options: { nodeId?: string } = {}, signal?: AbortSignal ): Promise<EvalExpressionResource>
+evalExpression(executionId: string, expression: string, options: { nodeId?: string } = {}): Promise<EvalExpressionResource>
 ```
 
 Evaluates one expression against a finished execution's stored node outputs, exactly as the runtime would have evaluated it during the run.
@@ -497,7 +296,7 @@ Evaluates one expression against a finished execution's stored node outputs, exa
 #### `getExecutionBinary`
 
 ```ts
-getExecutionBinary( executionId: string, binaryId: string, options: { download?: boolean } = {}, signal?: AbortSignal ): Promise<Blob>
+getExecutionBinary(executionId: string, binaryId: string, options: { download?: boolean } = {}): Promise<Blob>
 ```
 
 Downloads a file a node produced or received during an execution, by the id on the item's `binary` reference.
@@ -510,13 +309,12 @@ executionEventsUrl(executionId: string): string
 
 Absolute URL of an execution's live event stream.
 
-
 ### Credentials
 
 #### `listCredentialTypes`
 
 ```ts
-listCredentialTypes(signal?: AbortSignal): Promise<CredentialTypeResource[]>
+listCredentialTypes(): Promise<CredentialTypeResource[]>
 ```
 
 Lists the credential types a host can render a form for.
@@ -524,37 +322,37 @@ Lists the credential types a host can render a form for.
 #### `listCredentials`
 
 ```ts
-listCredentials(signal?: AbortSignal): Promise<CredentialResource[]>
+listCredentials(): Promise<CredentialResource[]>
 ```
 
 #### `createCredential`
 
 ```ts
-createCredential(body: CredentialBody, signal?: AbortSignal): Promise<CredentialResource>
+createCredential(body: CredentialBody): Promise<CredentialResource>
 ```
 
 #### `getCredential`
 
 ```ts
-getCredential(credentialId: string, signal?: AbortSignal): Promise<CredentialResource>
+getCredential(credentialId: string): Promise<CredentialResource>
 ```
 
 #### `updateCredential`
 
 ```ts
-updateCredential(credentialId: string, body: CredentialBody, signal?: AbortSignal): Promise<CredentialResource>
+updateCredential(credentialId: string, body: CredentialBody): Promise<CredentialResource>
 ```
 
 #### `deleteCredential`
 
 ```ts
-deleteCredential(credentialId: string, signal?: AbortSignal): Promise<void>
+deleteCredential(credentialId: string): Promise<void>
 ```
 
 #### `testCredential`
 
 ```ts
-testCredential(credentialId: string, signal?: AbortSignal): Promise<TestCredentialResource>
+testCredential(credentialId: string): Promise<TestCredentialResource>
 ```
 
 Probes a stored credential and reports whether it actually works.
@@ -562,18 +360,17 @@ Probes a stored credential and reports whether it actually works.
 #### `testCredentialPayload`
 
 ```ts
-testCredentialPayload(type: string, body: TestPayloadBody, signal?: AbortSignal): Promise<TestCredentialResource>
+testCredentialPayload(type: string, body: TestPayloadBody): Promise<TestCredentialResource>
 ```
 
 Probes an unsaved credential payload, e.g. to validate a form before storing it.
-
 
 ### Authentication and keys
 
 #### `login`
 
 ```ts
-login(credentials: LoginInputBody, signal?: AbortSignal): Promise<PrincipalResource>
+login(credentials: LoginInputBody): Promise<PrincipalResource>
 ```
 
 Signs in with email and password.
@@ -581,13 +378,13 @@ Signs in with email and password.
 #### `logout`
 
 ```ts
-logout(signal?: AbortSignal): Promise<void>
+logout(): Promise<void>
 ```
 
 #### `getMe`
 
 ```ts
-getMe(signal?: AbortSignal): Promise<PrincipalResource>
+getMe(): Promise<PrincipalResource>
 ```
 
 Describes the tenant and identity this request authenticated as.
@@ -595,7 +392,7 @@ Describes the tenant and identity this request authenticated as.
 #### `listApiKeys`
 
 ```ts
-listApiKeys(signal?: AbortSignal): Promise<ListAPIKeysOutputBody>
+listApiKeys(): Promise<ListAPIKeysOutputBody>
 ```
 
 Lists this tenant's keys.
@@ -603,7 +400,7 @@ Lists this tenant's keys.
 #### `createApiKey`
 
 ```ts
-createApiKey(label: string, signal?: AbortSignal): Promise<CreatedAPIKeyResource>
+createApiKey(label: string): Promise<CreatedAPIKeyResource>
 ```
 
 Mints a key and returns it in full exactly once.
@@ -611,7 +408,7 @@ Mints a key and returns it in full exactly once.
 #### `revokeApiKey`
 
 ```ts
-revokeApiKey(keyId: string, signal?: AbortSignal): Promise<APIKeyResource>
+revokeApiKey(keyId: string): Promise<APIKeyResource>
 ```
 
 Revokes a key immediately and permanently, keeping the row for audit.
@@ -619,18 +416,17 @@ Revokes a key immediately and permanently, keeping the row for audit.
 #### `createStreamTicket`
 
 ```ts
-createStreamTicket(executionId: string, signal?: AbortSignal): Promise<StreamTicketResource>
+createStreamTicket(executionId: string): Promise<StreamTicketResource>
 ```
 
 Mints a single-use ticket for one execution's event stream.
-
 
 ### Tenants (operator surface)
 
 #### `listTenants`
 
 ```ts
-listTenants(signal?: AbortSignal): Promise<ListTenantsOutputBody>
+listTenants(): Promise<ListTenantsOutputBody>
 ```
 
 Lists every tenant in the deployment, oldest first, with its account count.
@@ -638,7 +434,7 @@ Lists every tenant in the deployment, oldest first, with its account count.
 #### `createTenant`
 
 ```ts
-createTenant(input: CreateTenantInputBody, signal?: AbortSignal): Promise<TenantResource>
+createTenant(input: CreateTenantInputBody): Promise<TenantResource>
 ```
 
 Adds a tenant.
@@ -646,7 +442,7 @@ Adds a tenant.
 #### `getTenant`
 
 ```ts
-getTenant(tenantId: string, signal?: AbortSignal): Promise<TenantResource>
+getTenant(tenantId: string): Promise<TenantResource>
 ```
 
 Reads one tenant, such as the resource a create answered with.
@@ -654,7 +450,7 @@ Reads one tenant, such as the resource a create answered with.
 #### `getTenantUsage`
 
 ```ts
-getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+getTenantUsage(tenantId: string, params: GetTenantUsageParams = {}): Promise<UsageResource>
 ```
 
 One tenant's metered usage, the same report as `getUsage`, so a host can bill every customer from the operator key.
@@ -662,7 +458,7 @@ One tenant's metered usage, the same report as `getUsage`, so a host can bill ev
 #### `updateTenant`
 
 ```ts
-updateTenant(tenantId: string, input: UpdateTenantInputBody, signal?: AbortSignal): Promise<TenantResource>
+updateTenant(tenantId: string, input: UpdateTenantInputBody): Promise<TenantResource>
 ```
 
 Changes a tenant's settings and answers with the tenant as stored.
@@ -670,7 +466,7 @@ Changes a tenant's settings and answers with the tenant as stored.
 #### `deleteTenant`
 
 ```ts
-deleteTenant(tenantId: string, signal?: AbortSignal): Promise<TenantDeletionResource>
+deleteTenant(tenantId: string): Promise<TenantDeletionResource>
 ```
 
 Deletes a tenant and everything it owns — executions and their payload files, workflows and versions, credentials, schedules, webhook deliveries, datastores and their physical tables, accounts, keys, and finally the tenant row — and answers with what was removed, per table.
@@ -678,7 +474,7 @@ Deletes a tenant and everything it owns — executions and their payload files, 
 #### `createTenantApiKey`
 
 ```ts
-createTenantApiKey( tenantId: string, input: CreateTenantAPIKeyInputBody, signal?: AbortSignal ): Promise<CreatedAPIKeyResource>
+createTenantApiKey(tenantId: string, input: CreateTenantAPIKeyInputBody): Promise<CreatedAPIKeyResource>
 ```
 
 Mints a key on another tenant's behalf and returns it in full exactly once.
@@ -686,7 +482,7 @@ Mints a key on another tenant's behalf and returns it in full exactly once.
 #### `listTenantUsers`
 
 ```ts
-listTenantUsers(tenantId: string, signal?: AbortSignal): Promise<ListTenantUsersOutputBody>
+listTenantUsers(tenantId: string): Promise<ListTenantUsersOutputBody>
 ```
 
 Lists one tenant's accounts.
@@ -694,7 +490,7 @@ Lists one tenant's accounts.
 #### `createTenantUser`
 
 ```ts
-createTenantUser(tenantId: string, input: CreateTenantUserInputBody, signal?: AbortSignal): Promise<UserResource>
+createTenantUser(tenantId: string, input: CreateTenantUserInputBody): Promise<UserResource>
 ```
 
 Creates an account that can sign in immediately with the password it was given.
@@ -702,7 +498,7 @@ Creates an account that can sign in immediately with the password it was given.
 #### `disableTenantUser`
 
 ```ts
-disableTenantUser(tenantId: string, userId: string, signal?: AbortSignal): Promise<UserResource>
+disableTenantUser(tenantId: string, userId: string): Promise<UserResource>
 ```
 
 Stops an account signing in from the next request onwards.
@@ -710,7 +506,7 @@ Stops an account signing in from the next request onwards.
 #### `enableTenantUser`
 
 ```ts
-enableTenantUser(tenantId: string, userId: string, signal?: AbortSignal): Promise<UserResource>
+enableTenantUser(tenantId: string, userId: string): Promise<UserResource>
 ```
 
 Clears the offboarding marker, so the account signs in with the password it already had.
@@ -718,42 +514,41 @@ Clears the offboarding marker, so the account signs in with the password it alre
 #### `setTenantUserPassword`
 
 ```ts
-setTenantUserPassword( tenantId: string, userId: string, input: SetUserPasswordInputBody, signal?: AbortSignal ): Promise<UserResource>
+setTenantUserPassword(tenantId: string, userId: string, input: SetUserPasswordInputBody): Promise<UserResource>
 ```
 
 Sets a new password: the operator's reset.
-
 
 ### Schedules
 
 #### `listSchedules`
 
 ```ts
-listSchedules(signal?: AbortSignal): Promise<ScheduleResource[]>
+listSchedules(): Promise<ScheduleResource[]>
 ```
 
 #### `createSchedule`
 
 ```ts
-createSchedule(schedule: ScheduleBody, signal?: AbortSignal): Promise<ScheduleResource>
+createSchedule(schedule: ScheduleBody): Promise<ScheduleResource>
 ```
 
 #### `updateSchedule`
 
 ```ts
-updateSchedule(scheduleId: string, schedule: ScheduleBody, signal?: AbortSignal): Promise<ScheduleResource>
+updateSchedule(scheduleId: string, schedule: ScheduleBody): Promise<ScheduleResource>
 ```
 
 #### `deleteSchedule`
 
 ```ts
-deleteSchedule(scheduleId: string, signal?: AbortSignal): Promise<void>
+deleteSchedule(scheduleId: string): Promise<void>
 ```
 
 #### `previewSchedule`
 
 ```ts
-previewSchedule(params: PreviewScheduleParams, signal?: AbortSignal): Promise<SchedulePreviewResource>
+previewSchedule(params: PreviewScheduleParams): Promise<SchedulePreviewResource>
 ```
 
 Reads a cron expression the way the scheduler will, without storing anything: its zone, its plain-language description and its next fire times.
@@ -761,40 +556,37 @@ Reads a cron expression the way the scheduler will, without storing anything: it
 #### `listScheduleTimezones`
 
 ```ts
-listScheduleTimezones(signal?: AbortSignal): Promise<ScheduleTimezonesResource>
+listScheduleTimezones(): Promise<ScheduleTimezonesResource>
 ```
 
 The IANA zones a `TZ=` prefix may name on this instance, UTC first.
-
 
 ### Overview
 
 #### `getOverview`
 
 ```ts
-getOverview(signal?: AbortSignal): Promise<OverviewResource>
+getOverview(): Promise<OverviewResource>
 ```
 
 The tenant in counts: workflows and schedules with how many are active, credentials, and the last 24 hours of executions by outcome with the five newest failures.
-
 
 ### Usage
 
 #### `getUsage`
 
 ```ts
-getUsage(params: GetUsageParams = {}, signal?: AbortSignal): Promise<UsageResource>
+getUsage(params: GetUsageParams = {}): Promise<UsageResource>
 ```
 
 The caller's tenant's metered usage over a range of UTC days: executions by trigger and final status, their run time and node runs, and model calls and tokens per model. `from` defaults to the first day of the current month and `to` to today; `granularity` groups by `day`, `month` or into one `total`.
-
 
 ### Endpoints
 
 #### `listEndpoints`
 
 ```ts
-listEndpoints(signal?: AbortSignal): Promise<EndpointListResource>
+listEndpoints(): Promise<EndpointListResource>
 ```
 
 Lists every API Endpoint the caller's tenant has published, sorted by path and method, with the public URL each answers at.
@@ -802,7 +594,7 @@ Lists every API Endpoint the caller's tenant has published, sorted by path and m
 #### `getEndpointsOpenAPI`
 
 ```ts
-getEndpointsOpenAPI(signal?: AbortSignal): Promise<Record<string, unknown>>
+getEndpointsOpenAPI(): Promise<Record<string, unknown>>
 ```
 
 Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its parameters and request schemas, how callers authenticate, and the answers given before a run.
@@ -810,7 +602,7 @@ Returns the tenant's API as an OpenAPI 3.1 document: every endpoint, its paramet
 #### `getEndpointStats`
 
 ```ts
-getEndpointStats(params: GetEndpointStatsParams = {}, signal?: AbortSignal): Promise<EndpointStatsListResource>
+getEndpointStats(params: GetEndpointStatsParams = {}): Promise<EndpointStatsListResource>
 ```
 
 Counts each route's requests over a window (`1h`, `24h` or `7d`, default `24h`): how many, how many got a 4xx or a 5xx, and the median and 95th percentile time to answer.
@@ -818,7 +610,7 @@ Counts each route's requests over a window (`1h`, `24h` or `7d`, default `24h`):
 #### `listEndpointRequests`
 
 ```ts
-listEndpointRequests(params: ListEndpointRequestsParams = {}, signal?: AbortSignal): Promise<EndpointRequestListResource>
+listEndpointRequests(params: ListEndpointRequestsParams = {}): Promise<EndpointRequestListResource>
 ```
 
 Lists requests the tenant's endpoints answered, newest first: route, status, time to answer, key prefix and run.
@@ -826,7 +618,7 @@ Lists requests the tenant's endpoints answered, newest first: route, status, tim
 #### `listEndpointKeys`
 
 ```ts
-listEndpointKeys(signal?: AbortSignal): Promise<EndpointKeyResource[]>
+listEndpointKeys(): Promise<EndpointKeyResource[]>
 ```
 
 Lists the keys the tenant's endpoints accept, newest first, without their secrets.
@@ -834,7 +626,7 @@ Lists the keys the tenant's endpoints accept, newest first, without their secret
 #### `createEndpointKey`
 
 ```ts
-createEndpointKey(key: EndpointKeyBody, signal?: AbortSignal): Promise<CreatedEndpointKeyResource>
+createEndpointKey(key: EndpointKeyBody): Promise<CreatedEndpointKeyResource>
 ```
 
 Mints a key for the callers of the tenant's API endpoints.
@@ -842,24 +634,23 @@ Mints a key for the callers of the tenant's API endpoints.
 #### `deleteEndpointKey`
 
 ```ts
-deleteEndpointKey(keyId: string, signal?: AbortSignal): Promise<void>
+deleteEndpointKey(keyId: string): Promise<void>
 ```
 
 Revokes a key: its holder is refused from the next request on.
-
 
 ### Variables
 
 #### `listVariables`
 
 ```ts
-listVariables(signal?: AbortSignal): Promise<VariableResource[]>
+listVariables(): Promise<VariableResource[]>
 ```
 
 #### `createVariable`
 
 ```ts
-createVariable(variable: VariableBody, signal?: AbortSignal): Promise<VariableResource>
+createVariable(variable: VariableBody): Promise<VariableResource>
 ```
 
 Adds a variable.
@@ -867,7 +658,7 @@ Adds a variable.
 #### `updateVariable`
 
 ```ts
-updateVariable(variableId: string, variable: VariableBody, signal?: AbortSignal): Promise<VariableResource>
+updateVariable(variableId: string, variable: VariableBody): Promise<VariableResource>
 ```
 
 Replaces a variable's key and value.
@@ -875,27 +666,25 @@ Replaces a variable's key and value.
 #### `deleteVariable`
 
 ```ts
-deleteVariable(variableId: string, signal?: AbortSignal): Promise<void>
+deleteVariable(variableId: string): Promise<void>
 ```
-
 
 ### Notifications
 
 #### `listNotificationDeliveries`
 
 ```ts
-listNotificationDeliveries( query: ListNotificationDeliveriesParams = {}, signal?: AbortSignal ): Promise<NotificationDeliveryResource[]>
+listNotificationDeliveries(query: ListNotificationDeliveriesParams = {}): Promise<NotificationDeliveryResource[]>
 ```
 
 The caller's tenant's notification delivery log, newest first: each signed event with its attempts, the last response status and error, and when the next attempt is due. `status` narrows it to `pending`, `delivered` or `dead`; `limit` bounds it (1 to 200, default 50).
-
 
 ### Node catalogue
 
 #### `listNodeTypes`
 
 ```ts
-listNodeTypes(signal?: AbortSignal): Promise<Definition[]>
+listNodeTypes(): Promise<Definition[]>
 ```
 
 Lists the registered node types.
@@ -911,7 +700,7 @@ Absolute URL of a node's artwork, for an `<img src>`.
 #### `loadNodePropertyOptions`
 
 ```ts
-loadNodePropertyOptions( nodeType: string, input: LoadOptionsInputBody, signal?: AbortSignal ): Promise<LoadOptionsResource>
+loadNodePropertyOptions(nodeType: string, input: LoadOptionsInputBody): Promise<LoadOptionsResource>
 ```
 
 Resolves a node's dynamic property options against its current configuration.
@@ -919,7 +708,7 @@ Resolves a node's dynamic property options against its current configuration.
 #### `loadNodePropertySchema`
 
 ```ts
-loadNodePropertySchema( nodeType: string, input: LoadOptionsInputBody, signal?: AbortSignal ): Promise<LoadSchemaResource>
+loadNodePropertySchema(nodeType: string, input: LoadOptionsInputBody): Promise<LoadSchemaResource>
 ```
 
 Resolves a resource mapper's columns.
@@ -927,18 +716,17 @@ Resolves a resource mapper's columns.
 #### `getExpressionGrammar`
 
 ```ts
-getExpressionGrammar(signal?: AbortSignal): Promise<ExpressionGrammar>
+getExpressionGrammar(): Promise<ExpressionGrammar>
 ```
 
 Reads the expression surface the editor validates against, served rather than duplicated.
-
 
 ### Interop
 
 #### `importWorkflow`
 
 ```ts
-importWorkflow(document: ImportWorkflowInputBody, signal?: AbortSignal): Promise<ImportedWorkflowResource>
+importWorkflow(document: ImportWorkflowInputBody): Promise<ImportedWorkflowResource>
 ```
 
 Imports an n8n workflow as a KilasFlow draft.
@@ -946,7 +734,7 @@ Imports an n8n workflow as a KilasFlow draft.
 #### `convertWorkflowFragment`
 
 ```ts
-convertWorkflowFragment(input: ConvertFragmentInputBody, signal?: AbortSignal): Promise<ConvertedFragmentResource>
+convertWorkflowFragment(input: ConvertFragmentInputBody): Promise<ConvertedFragmentResource>
 ```
 
 Translates n8n JSON — nodes copied from an n8n canvas, or a whole export — into KilasFlow nodes and connections, with the same translator `importWorkflow` uses, and saves nothing.
@@ -954,18 +742,17 @@ Translates n8n JSON — nodes copied from an n8n canvas, or a whole export — i
 #### `exportWorkflow`
 
 ```ts
-exportWorkflow(workflowId: string, signal?: AbortSignal): Promise<ExportedWorkflowResource>
+exportWorkflow(workflowId: string): Promise<ExportedWorkflowResource>
 ```
 
 Exports a workflow as n8n-compatible JSON plus what the format could not carry.
-
 
 ### System
 
 #### `getHealth`
 
 ```ts
-getHealth(signal?: AbortSignal): Promise<HealthOutputBody>
+getHealth(): Promise<HealthOutputBody>
 ```
 
 Liveness: the process is up.
@@ -973,18 +760,17 @@ Liveness: the process is up.
 #### `getReady`
 
 ```ts
-getReady(signal?: AbortSignal): Promise<ReadyOutputBody>
+getReady(): Promise<ReadyOutputBody>
 ```
 
 Readiness: the instance can serve requests, including database reachability.
-
 
 ### Datastores
 
 #### `getDatastore`
 
 ```ts
-getDatastore(datastoreId: string, signal?: AbortSignal): Promise<DatastoreResource>
+getDatastore(datastoreId: string): Promise<DatastoreResource>
 ```
 
 Reads one datastore with its live columns in definition order.
@@ -992,7 +778,7 @@ Reads one datastore with its live columns in definition order.
 #### `getDatastoreEndpointWorkflow`
 
 ```ts
-getDatastoreEndpointWorkflow( datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}, signal?: AbortSignal, ): Promise<DatastoreEndpointWorkflowOutputBody>
+getDatastoreEndpointWorkflow(datastoreId: string, params: GetDatastoreEndpointWorkflowParams = {}): Promise<DatastoreEndpointWorkflowOutputBody>
 ```
 
 Drafts a workflow that serves the datastore as a REST resource: list (keyset pages), get, create, update and delete, each an API Endpoint with a request schema built from the columns.
@@ -1000,7 +786,7 @@ Drafts a workflow that serves the datastore as a REST resource: list (keyset pag
 #### `listDatastoreRows`
 
 ```ts
-listDatastoreRows( datastoreId: string, query: WithFilterObject<ListDatastoreRowsParams> = {}, signal?: AbortSignal ): Promise<RowListOutputBody>
+listDatastoreRows(datastoreId: string, query: WithFilterObject<ListDatastoreRowsParams> = {}): Promise<RowListOutputBody>
 ```
 
 Lists one datastore's rows with the cursor for the next page, in id order or in the order of `sort` (`'column'`, `'column:asc'` or `'column:desc'`, at most 5 keys; id breaks ties, NULL sorts first ascending and last descending).
@@ -1008,26 +794,25 @@ Lists one datastore's rows with the cursor for the next page, in id order or in 
 #### `countDatastoreRows`
 
 ```ts
-countDatastoreRows( datastoreId: string, query: WithFilterObject<CountDatastoreRowsParams> = {}, signal?: AbortSignal ): Promise<RowCountOutputBody>
+countDatastoreRows(datastoreId: string, query: WithFilterObject<CountDatastoreRowsParams> = {}): Promise<RowCountOutputBody>
 ```
 
-Counts the rows that match the same flat filter triples {@link listDatastoreRows} takes; with no filter it counts the whole table.
+Counts the rows that match the same flat filter triples `listDatastoreRows` takes; with no filter it counts the whole table.
 
 #### `getDatastoreRow`
 
 ```ts
-getDatastoreRow(datastoreId: string, rowId: number, signal?: AbortSignal): Promise<GetDatastoreRow200>
+getDatastoreRow(datastoreId: string, rowId: number): Promise<GetDatastoreRow200>
 ```
 
 Returns one row by id.
-
 
 ### Datastore management
 
 #### `listDatastores`
 
 ```ts
-listDatastores(signal?: AbortSignal): Promise<DatastoreListOutputBody>
+listDatastores(): Promise<DatastoreListOutputBody>
 ```
 
 Lists every datastore in the workspace.
@@ -1035,15 +820,15 @@ Lists every datastore in the workspace.
 #### `createDatastore`
 
 ```ts
-createDatastore(input: { name: string; columns?: DatastoreColumn[] }, signal?: AbortSignal): Promise<DatastoreResource>
+createDatastore(input: { name: string; columns?: DatastoreColumn[] }): Promise<DatastoreResource>
 ```
 
-Creates a datastore; columns may arrive with it or be added afterwards through {@link addDatastoreColumn}.
+Creates a datastore; columns may arrive with it or be added afterwards through `addDatastoreColumn`.
 
 #### `renameDatastore`
 
 ```ts
-renameDatastore(datastoreId: string, name: string, signal?: AbortSignal): Promise<DatastoreResource>
+renameDatastore(datastoreId: string, name: string): Promise<DatastoreResource>
 ```
 
 Renames a datastore; columns change through the column methods.
@@ -1051,7 +836,7 @@ Renames a datastore; columns change through the column methods.
 #### `deleteDatastore`
 
 ```ts
-deleteDatastore(datastoreId: string, signal?: AbortSignal): Promise<void>
+deleteDatastore(datastoreId: string): Promise<void>
 ```
 
 Deletes a datastore and every row it holds.
@@ -1059,7 +844,7 @@ Deletes a datastore and every row it holds.
 #### `clearDatastore`
 
 ```ts
-clearDatastore(datastoreId: string, signal?: AbortSignal): Promise<ClearedDatastoreOutputBody>
+clearDatastore(datastoreId: string): Promise<ClearedDatastoreOutputBody>
 ```
 
 Deletes every row and keeps the schema.
@@ -1067,7 +852,7 @@ Deletes every row and keeps the schema.
 #### `addDatastoreColumn`
 
 ```ts
-addDatastoreColumn(datastoreId: string, column: DatastoreColumn, signal?: AbortSignal): Promise<DatastoreColumnResource>
+addDatastoreColumn(datastoreId: string, column: DatastoreColumn): Promise<DatastoreColumnResource>
 ```
 
 Appends one user column to a datastore.
@@ -1075,7 +860,7 @@ Appends one user column to a datastore.
 #### `renameDatastoreColumn`
 
 ```ts
-renameDatastoreColumn( datastoreId: string, columnName: string, newName: string, signal?: AbortSignal ): Promise<DatastoreColumnResource>
+renameDatastoreColumn(datastoreId: string, columnName: string, newName: string): Promise<DatastoreColumnResource>
 ```
 
 Renames one user column.
@@ -1083,7 +868,7 @@ Renames one user column.
 #### `setDatastoreColumnUnique`
 
 ```ts
-setDatastoreColumnUnique( datastoreId: string, columnName: string, unique: boolean, signal?: AbortSignal ): Promise<DatastoreColumnResource>
+setDatastoreColumnUnique(datastoreId: string, columnName: string, unique: boolean): Promise<DatastoreColumnResource>
 ```
 
 Makes one user column refuse repeated values, or allow them again.
@@ -1091,7 +876,7 @@ Makes one user column refuse repeated values, or allow them again.
 #### `deleteDatastoreColumn`
 
 ```ts
-deleteDatastoreColumn(datastoreId: string, columnName: string, signal?: AbortSignal): Promise<void>
+deleteDatastoreColumn(datastoreId: string, columnName: string): Promise<void>
 ```
 
 Removes one user column.
@@ -1099,7 +884,7 @@ Removes one user column.
 #### `updateDatastoreRows`
 
 ```ts
-async updateDatastoreRows( datastoreId: string, filter: Filter, values: UpdateRowsInputBody['values'], signal?: AbortSignal ): Promise<UpdateRowsOutputBody>
+updateDatastoreRows(datastoreId: string, filter: Filter, values: UpdateRowsInputBody['values']): Promise<UpdateRowsOutputBody>
 ```
 
 Sets columns on every row matching the filter and reads the touched rows back with the match count.
@@ -1107,7 +892,7 @@ Sets columns on every row matching the filter and reads the touched rows back wi
 #### `deleteDatastoreRows`
 
 ```ts
-async deleteDatastoreRows(datastoreId: string, filter: Filter, signal?: AbortSignal): Promise<DeleteRowsOutputBody>
+deleteDatastoreRows(datastoreId: string, filter: Filter): Promise<DeleteRowsOutputBody>
 ```
 
 Removes every row matching the filter and reads the removed rows back with the count.
@@ -1115,7 +900,7 @@ Removes every row matching the filter and reads the removed rows back with the c
 #### `upsertDatastoreRow`
 
 ```ts
-async upsertDatastoreRow( datastoreId: string, filter: Filter, values: UpsertRowInputBody['values'], options?: AbortSignal | IdempotentWriteOptions ): Promise<UpsertRowOutputBody>
+upsertDatastoreRow(datastoreId: string, filter: Filter, values: UpsertRowInputBody['values'], options?: AbortSignal | IdempotentWriteOptions): Promise<UpsertRowOutputBody>
 ```
 
 Updates every row matching the filter, or inserts one row from the values when nothing matches.
@@ -1123,7 +908,7 @@ Updates every row matching the filter, or inserts one row from the values when n
 #### `incrementDatastoreRows`
 
 ```ts
-async incrementDatastoreRows( datastoreId: string, filter: Filter, column: string, amount = 1, signal?: AbortSignal ): Promise<IncrementRowsOutputBody>
+incrementDatastoreRows(datastoreId: string, filter: Filter, column: string, amount = 1): Promise<IncrementRowsOutputBody>
 ```
 
 Adds to a number column on every row matching the filter, in one statement, and resolves the rows as that statement left them.
@@ -1131,7 +916,7 @@ Adds to a number column on every row matching the filter, in one statement, and 
 #### `exportDatastoreRows`
 
 ```ts
-exportDatastoreRows( datastoreId: string, options: { includeSystemColumns?: boolean } = {}, signal?: AbortSignal ): Promise<string>
+exportDatastoreRows(datastoreId: string, options: { includeSystemColumns?: boolean } = {}): Promise<string>
 ```
 
 Streams the datastore's rows as RFC 4180 CSV in id order — one header row plus one record per row — and resolves the file as text.
@@ -1139,27 +924,16 @@ Streams the datastore's rows as RFC 4180 CSV in id order — one header row plus
 #### `importDatastoreRows`
 
 ```ts
-importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: DatastoreImportOptions & { async: true } ): Promise<DatastoreImportJobResource>
+importDatastoreRows(datastoreId: string, file: string | readonly Record<string, unknown>[], options: DatastoreImportOptions & { async: true }): Promise<DatastoreImportJobResource>
+importDatastoreRows(datastoreId: string, file: string | readonly Record<string, unknown>[], options?: AbortSignal | (DatastoreImportOptions & { async?: false })): Promise<CSVImportReport>
 ```
 
 Imports rows from a CSV file with a header row naming user columns, a JSON array of row objects, or NDJSON with one row object per line.
 
-#### `importDatastoreRows`
-
-```ts
-importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options?: AbortSignal | (DatastoreImportOptions & { async?: false }) ): Promise<CSVImportReport>
-```
-
-#### `importDatastoreRows`
-
-```ts
-importDatastoreRows( datastoreId: string, file: string | readonly Record<string, unknown>[], options: AbortSignal | DatastoreImportOptions = {} ): Promise<CSVImportReport | DatastoreImportJobResource>
-```
-
 #### `getDatastoreImport`
 
 ```ts
-getDatastoreImport(datastoreId: string, jobId: string, signal?: AbortSignal): Promise<DatastoreImportJobResource>
+getDatastoreImport(datastoreId: string, jobId: string): Promise<DatastoreImportJobResource>
 ```
 
 Reads an asynchronous import's job: `state` is `queued` or `running` while it is pending, `succeeded` once every row is written, and `failed` when none was — with the same per-row report in `failed` a synchronous import would have answered with.
@@ -1167,7 +941,7 @@ Reads an asynchronous import's job: `state` is `queued` or `running` while it is
 #### `uploadDatastoreFile`
 
 ```ts
-uploadDatastoreFile( datastoreId: string, rowId: number, column: string, file: Blob | ArrayBuffer | ArrayBufferView, options: { name?: string; contentType?: string; signal?: AbortSignal } = {} ): Promise<GetDatastoreRow200>
+uploadDatastoreFile(datastoreId: string, rowId: number, column: string, file: Blob | ArrayBuffer | ArrayBufferView, options: { name?: string; contentType?: string; signal?: AbortSignal } = {}): Promise<GetDatastoreRow200>
 ```
 
 Uploads a file into one row's `file` cell, replacing (and deleting) any file it held, and resolves the row with the cell's new metadata.
@@ -1175,7 +949,7 @@ Uploads a file into one row's `file` cell, replacing (and deleting) any file it 
 #### `downloadDatastoreFile`
 
 ```ts
-downloadDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<Blob>
+downloadDatastoreFile(datastoreId: string, rowId: number, column: string): Promise<Blob>
 ```
 
 Downloads the file a row's `file` cell holds, as a Blob.
@@ -1183,7 +957,7 @@ Downloads the file a row's `file` cell holds, as a Blob.
 #### `clearDatastoreFile`
 
 ```ts
-clearDatastoreFile(datastoreId: string, rowId: number, column: string, signal?: AbortSignal): Promise<GetDatastoreRow200>
+clearDatastoreFile(datastoreId: string, rowId: number, column: string): Promise<GetDatastoreRow200>
 ```
 
 Empties a row's `file` cell and deletes its file, resolving the row.
@@ -1191,214 +965,344 @@ Empties a row's `file` cell and deletes its file, resolving the row.
 #### `insertDatastoreRow`
 
 ```ts
-async insertDatastoreRow( datastoreId: string, values: InsertRowInputBody['values'], options?: AbortSignal | IdempotentWriteOptions ): Promise<InsertDatastoreRow201>
+insertDatastoreRow(datastoreId: string, values: InsertRowInputBody['values'], options?: AbortSignal | IdempotentWriteOptions): Promise<InsertDatastoreRow201>
 ```
 
 Writes one row and reads it back.
-
 
 ### Embedding
 
 #### `createEmbedSession`
 
 ```ts
-async createEmbedSession(request: EmbedSessionRequest, signal?: AbortSignal): Promise<EmbedSessionResource>
+createEmbedSession(request: EmbedSessionRequest): Promise<EmbedSessionResource>
 ```
 
 Mints a short-lived session for one host origin, scoped to one workflow, one datastore, or one workspace folder (`workspace`).
 
-
-## Browser entry point (`@kilaslab/flow-sdk/browser`)
-
-The page half: mount the embedded editor, drive it, and watch a run. Nothing here needs or accepts a privileged API key.
-
-
-### Exports
-
-#### `EmbedSessionHandle`
+### KilasFlowError
 
 ```ts
-export interface EmbedSessionHandle
+new KilasFlowError(status: number, message: string, problem?: ProblemDetail, retryAfterSeconds?: number)
 ```
 
-What `createEmbedSession` returned, as the browser receives it.
+Every non-success response becomes one of these.
 
-#### `EMBED_PROTOCOL_VERSION`
+### Types
+
+#### `EmbedScope`
 
 ```ts
-export const EMBED_PROTOCOL_VERSION = 2
+type EmbedScope =
+  | 'workflow:read'
+  | 'workflow:write'
+  | 'workflow:run'
+  | 'workflow:publish'
+  | 'workflow:activate'
+  | 'datastore:read'
+  | 'datastore:write'
 ```
 
-The postMessage protocol this SDK speaks with the embedded editor.
+Scopes an embed session may carry.
 
-#### `MountOptions`
+#### `EmbedSessionRequest`
 
 ```ts
-export interface MountOptions
+interface EmbedSessionRequest {
+  workflowId?: string;
+  datastoreId?: string;
+  workspace?: { key: string; value: string };
+  scopes: EmbedScope[];
+  origin: string;
+  ttlSeconds?: number;
+  branding?: {
+    name?: string;
+    logoUrl?: string;
+    accent?: string;
+    hideRun?: boolean;
+    hideSave?: boolean;
+    theme?: 'light' | 'dark' | 'system';
+    fontFamily?: 'default' | 'system' | 'serif';
+    radius?: number;
+  };
+  actor?: {
+    id: string;
+    displayName?: string;
+  };
+  allow?: EmbedAllowSet;
+  testRuns?: boolean;
+}
 ```
 
-#### `EditorEvent`
+#### `EmbedAllowList`
 
 ```ts
-export type EditorEvent = | { type: 'ready'; workflowId: string; /** The frame's protocol version; 1 when the frame did not say. */ protocol: number } | { type: 'workflow-saved'; workflowId: string; revision: number } /** A revision was pinned as the one production traffic runs. */ | { type: 'workflow-published'; workflowId: string; versionId: string; revision: number } | { type: 'execution-started'; workflowId: string; executionId: string } | { type: 'execution-finished'; workflowId: string; executionId: string; status: string } /** The canvas gained or lost unsaved edits (`dirty` is the new state). */ | { type: 'dirty-changed'; workflowId: string; dirty: boolean } /** * The session token is sixty seconds from expiring (or already past it). * Mint a fresh session and hand it over with `setSession` — the editor is * not reloaded and the user's work survives. */ | { type: 'session-expiring'; workflowId: string; expiresAt: string } /** * The server refused the token outright. Nothing this frame can do will * recover it: mint a new session and `setSession` it, or unmount. */ | { type: 'unauthorized'; workflowId: string }
+type EmbedAllowList = string[] | 'tenant'
 ```
 
-Messages the embedded editor sends to its host.
+One kind of an embed session's `allow` set: ids, or the whole tenant.
 
-#### `CommandFailure`
+#### `EmbedAllowSet`
 
 ```ts
-export type CommandFailure = { ok: false; code: string; message?: string; dirty?: boolean }
+interface EmbedAllowSet {
+  credentials?: EmbedAllowList;
+  datastores?: EmbedAllowList;
+  workflows?: EmbedAllowList;
+  nodeTypes?: string[];
+}
 ```
 
-A command the host sent was refused; `code` names the refusal.
+The host-declared half of an embed session's confinement.
 
-#### `SaveResult`
+#### `ExecutionListQuery`
 
 ```ts
-export type SaveResult = { ok: true; saved: boolean; dirty: boolean; revision?: number } | CommandFailure
+interface ExecutionListQuery {
+  workflowId?: string;
+  status?: string[];
+  trigger?: string;
+  startedAfter?: string;
+  startedBefore?: string;
+  limit?: number;
+  cursor?: string;
+  customData?: Record<string, string | true>;
+}
 ```
 
-#### `RunResult`
+#### `RetryExecutionOptions`
 
 ```ts
-export type RunResult = { ok: true; executionId: string | null; status?: string } | CommandFailure
+interface RetryExecutionOptions {
+  useCurrentRevision?: boolean;
+  signal?: AbortSignal;
+}
 ```
 
-#### `FocusResult`
+Options for retrying an execution.
+
+#### `WorkflowVersionListQuery`
 
 ```ts
-export type FocusResult = { ok: true } | CommandFailure
+interface WorkflowVersionListQuery {
+  limit?: number;
+  cursor?: string;
+}
 ```
 
-#### `MountedEditor`
+#### `WorkflowListQuery`
 
 ```ts
-export interface MountedEditor
+interface WorkflowListQuery {
+  limit?: number;
+  cursor?: string;
+  tag?: string;
+  metadata?: Record<string, string | true>;
+}
 ```
 
-#### `mountWorkflowEditor`
+What `listWorkflows` keeps. `metadata` filters by the host's own labels: a string value keeps workflows whose key holds exactly that value, `true` keeps any workflow that has the key at all, and several keys must all match.
+
+#### `DatastoreColumnType`
 
 ```ts
-export function mountWorkflowEditor(options: MountOptions): MountedEditor
+type DatastoreColumnType =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'date'
+  | 'integer'
+  | 'decimal'
+  | 'dateOnly'
+  | 'options'
+  | 'json'
+  | 'reference'
+  | 'file'
 ```
 
-Mounts the embedded editor in an iframe and performs the session handshake.
+A datastore column's declared type: n8n's four wire values, then the seven typed columns KilasFlow adds.
 
-#### `ExecutionListFilters`
+#### `DatastoreColumn`
 
 ```ts
-export interface ExecutionListFilters
+interface DatastoreColumn {
+  name: string;
+  type: DatastoreColumnType;
+  unique?: boolean;
+  required?: boolean;
+  default?: unknown;
+  options?: string[];
+  references?: string;
+  accept?: string[];
+}
 ```
 
-The filters an embedded run list opens with.
+One column of a datastore create or add-column call.
 
-#### `MountExecutionsOptions`
+#### `DatastoreRow`
 
 ```ts
-export interface MountExecutionsOptions
+type DatastoreRow = Record<string, unknown>
 ```
 
-What `mountExecutions` takes: the editor's mount options without the commands, plus the list's opening filters.
+One datastore row as the API returns it: the system `id`, `createdAt` and `updatedAt` beside one entry per user column.
 
-#### `MountedExecutions`
+#### `DatastoreFilterOperator`
 
 ```ts
-export interface MountedExecutions
+type DatastoreFilterOperator =
+  | 'eq'
+  | 'neq'
+  | 'like'
+  | 'ilike'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'isEmpty'
+  | 'isNotEmpty'
 ```
 
-The mounted run list: no commands, because the list and its traces change nothing.
+Closed operator set for row filters, matching the server's ten supported conditions.
 
-#### `mountExecutions`
+#### `DatastoreFilterCondition`
 
 ```ts
-export function mountExecutions(options: MountExecutionsOptions): MountedExecutions
+type DatastoreFilterCondition =
+  | { columnName: string; condition: 'isEmpty'
+  | 'isNotEmpty' }
+  | { columnName: string; condition: Exclude<DatastoreFilterOperator, 'isEmpty'
+  | 'isNotEmpty'>; value: unknown }
 ```
 
-Mounts the session workflow's run history in an iframe.
+One filter predicate. `isEmpty` and `isNotEmpty` take no value — they test for the absence of one — so the union withholds the slot rather than leaving a caller to guess what to put in it.
 
-#### `DatastoreRowsChange`
+#### `DatastoreImportFormat`
 
 ```ts
-export type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported'
+type DatastoreImportFormat = 'csv' | 'json' | 'ndjson'
 ```
 
-How a row change in the embedded grid came about.
+The formats importDatastoreRows sends, by the media type the server reads.
 
-#### `DatastoreEvent`
+#### `DatastoreImportOptions`
 
 ```ts
-export type DatastoreEvent = | { type: 'ready'; datastoreId: string; protocol: number } | { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number } | { type: 'session-expiring'; datastoreId: string; expiresAt: string } | { type: 'unauthorized'; datastoreId: string } | { type: 'error'; datastoreId: string; code: string; message?: string }
+interface DatastoreImportOptions {
+  upsertOn?: string;
+  format?: DatastoreImportFormat;
+  async?: boolean;
+  signal?: AbortSignal;
+}
 ```
 
-Messages the embedded data table grid sends to its host.
+Options for `importDatastoreRows`.
 
-#### `RefreshResult`
+#### `CursorPage`
 
 ```ts
-export type RefreshResult = { ok: true } | CommandFailure
+interface CursorPage<T> {
+  items: T[] | null;
+  nextCursor?: string;
+}
 ```
 
-What `refresh()` answers.
+One page of a cursor-paged listing: items plus the cursor for the next.
 
-#### `MountDatastoreOptions`
+#### `MAX_IDEMPOTENCY_KEY_LENGTH`
 
 ```ts
-export interface MountDatastoreOptions
+const MAX_IDEMPOTENCY_KEY_LENGTH = 255
 ```
 
-What `mountDatastore` takes.
+The longest key the `Idempotency-Key` header accepts: 255 characters, the column width the server stores it in.
 
-#### `MountedDatastore`
+#### `IdempotentWriteOptions`
 
 ```ts
-export interface MountedDatastore
+interface IdempotentWriteOptions {
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
 ```
 
-The mounted data table grid.
+Options for the writes that can be made idempotent: a manual run and the two datastore row writes.
 
-#### `mountDatastore`
+#### `RunWorkflowOptions`
 
 ```ts
-export function mountDatastore(options: MountDatastoreOptions): MountedDatastore
+interface RunWorkflowOptions extends IdempotentWriteOptions {
+  workflowVersionId?: string;
+  destinationNodeId?: string;
+  destinationMode?: 'inclusive' | 'exclusive';
+  test?: boolean;
+}
 ```
 
-Mounts one data table as a grid in an iframe (FEAT-9ep5pw).
+Options for a manual run: the idempotency key every retryable write takes, and the revision to run.
 
-#### `ExecutionEvent`
+#### `RunWorkflowDraftOptions`
 
 ```ts
-export interface ExecutionEvent
+interface RunWorkflowDraftOptions {
+  input?: unknown;
+  triggerNodeId?: string;
+  destinationNodeId?: string;
+  destinationMode?: 'inclusive' | 'exclusive';
+  test?: boolean;
+  signal?: AbortSignal;
+}
 ```
 
-One standardized execution event, as the live feed sends it.
+What a run of an unsaved draft may name beside the document itself.
 
-#### `ExecutionEventOptions`
+#### `ToolCall`
 
 ```ts
-export interface ExecutionEventOptions
+interface ToolCall {
+  input?: Record<string, unknown>;
+  context?: Record<string, unknown>;
+}
 ```
 
-#### `subscribeExecutionEvents`
+One call of a tool a workflow publishes.
+
+#### `PublishEvent`
 
 ```ts
-export function subscribeExecutionEvents(options: ExecutionEventOptions): () => void
+interface PublishEvent {
+  eventId?: string;
+  type: string;
+  payload?: unknown;
+  occurredAt?: string;
+}
 ```
 
-Subscribes to an execution's live events.
+One host event to publish: the recommended host → workflow path.
 
+#### `TenantClientPoolOptions`
 
-## Shared (`@kilaslab/flow-sdk`)
+```ts
+interface TenantClientPoolOptions {
+  baseUrl: string;
+  headers?: Record<string, string>;
+  fetch?: typeof globalThis.fetch;
+  timeoutMs?: number;
+}
+```
 
-What both halves use. The root entry point re-exports the server and browser modules plus the generated model types, so a non-browser-restricted bundle imports `@kilaslab/flow-sdk` once.
-
-
-### Exports
+Shared configuration for every tenant client a host builds.
 
 #### `ProblemDetail`
 
 ```ts
-export interface ProblemDetail
+interface ProblemDetail {
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  errors?: Array<{ message: string; location?: string; value?: unknown }>;
+}
 ```
 
 RFC 9457 problem document, as the API returns it.
@@ -1406,46 +1310,289 @@ RFC 9457 problem document, as the API returns it.
 #### `TransportOptions`
 
 ```ts
-export interface TransportOptions
+interface TransportOptions {
+  baseUrl: string;
+  apiKey?: string;
+  headers?: Record<string, string>;
+  fetch?: typeof globalThis.fetch;
+  timeoutMs?: number;
+}
 ```
 
+## Browser
 
-### Classes
+Import from `@kilaslab/flow-sdk/browser`. It opens the editor in your page, controls it and follows a run. It needs no API key.
 
-#### `KilasFlowError`
+### Functions
+
+#### `mountWorkflowEditor`
 
 ```ts
-export class KilasFlowError
+function mountWorkflowEditor(options: MountOptions): MountedEditor
 ```
 
-Every non-success response becomes one of these.
+Mounts the embedded editor in an iframe and performs the session handshake.
 
-#### `Transport`
+#### `mountExecutions`
 
 ```ts
-export class Transport
+function mountExecutions(options: MountExecutionsOptions): MountedExecutions
 ```
 
+Mounts the session workflow's run history in an iframe.
 
-### Methods
-
-#### `constructor`
+#### `mountDatastore`
 
 ```ts
-constructor(status: number, message: string, problem?: ProblemDetail, retryAfterSeconds?: number)
+function mountDatastore(options: MountDatastoreOptions): MountedDatastore
 ```
 
-#### `constructor`
+Mounts one data table as a grid in an iframe.
+
+#### `subscribeExecutionEvents`
 
 ```ts
-constructor(options: TransportOptions)
+function subscribeExecutionEvents(options: ExecutionEventOptions): () => void
 ```
 
-#### `url`
+Subscribes to an execution's live events.
+
+### Types
+
+#### `EmbedSessionHandle`
 
 ```ts
-url(path: string, query?: Record<string, string | number | boolean | string[] | undefined>): string
+interface EmbedSessionHandle {
+  token: string;
+  embedUrl: string;
+  expiresAt: string;
+  scopes: string[];
+  origin: string;
+  branding?: Record<string, unknown>;
+  datastoreId?: string;
+  workspace?: { key: string; value: string };
+  testRuns?: boolean;
+}
 ```
 
-Builds an absolute API URL with encoded query parameters.
+What `createEmbedSession` returned, as the browser receives it.
 
+#### `EMBED_PROTOCOL_VERSION`
+
+```ts
+const EMBED_PROTOCOL_VERSION = 2
+```
+
+The postMessage protocol this SDK speaks with the embedded editor.
+
+#### `MountOptions`
+
+```ts
+interface MountOptions {
+  container: HTMLElement;
+  baseUrl: string;
+  session: EmbedSessionHandle;
+  workflowId?: string;
+  executionId?: string;
+  locale?: string;
+  title?: string;
+  className?: string;
+  onEvent?: (event: EditorEvent) => void;
+  onError?: (error: Error) => void;
+  handshakeTimeoutMs?: number;
+  commandTimeoutMs?: number;
+}
+```
+
+#### `EditorEvent`
+
+```ts
+type EditorEvent =
+  | { type: 'ready'; workflowId: string; protocol: number }
+  | { type: 'workflow-saved'; workflowId: string; revision: number }
+  | { type: 'workflow-published'; workflowId: string; versionId: string; revision: number }
+  | { type: 'execution-started'; workflowId: string; executionId: string }
+  | { type: 'execution-finished'; workflowId: string; executionId: string; status: string }
+  | { type: 'dirty-changed'; workflowId: string; dirty: boolean }
+  | { type: 'session-expiring'; workflowId: string; expiresAt: string }
+  | { type: 'unauthorized'; workflowId: string }
+  | { type: 'execution-selected'; workflowId: string; executionId: string }
+  | { type: 'error'; workflowId: string; code: string; message?: string }
+```
+
+Messages the embedded editor sends to its host.
+
+#### `CommandFailure`
+
+```ts
+type CommandFailure = { ok: false; code: string; message?: string; dirty?: boolean }
+```
+
+A command the host sent was refused; `code` names the refusal.
+
+#### `SaveResult`
+
+```ts
+type SaveResult = { ok: true; saved: boolean; dirty: boolean; revision?: number } | CommandFailure
+```
+
+#### `RunResult`
+
+```ts
+type RunResult = { ok: true; executionId: string | null; status?: string } | CommandFailure
+```
+
+#### `FocusResult`
+
+```ts
+type FocusResult = { ok: true } | CommandFailure
+```
+
+#### `MountedEditor`
+
+```ts
+interface MountedEditor {
+  iframe: HTMLIFrameElement;
+  setSession(session: EmbedSessionHandle): void;
+  save(): Promise<SaveResult>;
+  run(): Promise<RunResult>;
+  focusNode(nodeId: string): Promise<FocusResult>;
+  unmount(): void;
+}
+```
+
+#### `ExecutionListFilters`
+
+```ts
+interface ExecutionListFilters {
+  status?: string;
+  trigger?: string;
+}
+```
+
+The filters an embedded run list opens with.
+
+#### `MountExecutionsOptions`
+
+```ts
+interface MountExecutionsOptions {
+  container: HTMLElement;
+  baseUrl: string;
+  session: EmbedSessionHandle;
+  workflowId?: string;
+  locale?: string;
+  title?: string;
+  className?: string;
+  filters?: ExecutionListFilters;
+  onEvent?: (event: EditorEvent) => void;
+  onError?: (error: Error) => void;
+  handshakeTimeoutMs?: number;
+}
+```
+
+What `mountExecutions` takes: the editor's mount options without the commands, plus the list's opening filters.
+
+#### `MountedExecutions`
+
+```ts
+interface MountedExecutions {
+  iframe: HTMLIFrameElement;
+  setSession(session: EmbedSessionHandle): void;
+  unmount(): void;
+}
+```
+
+The mounted run list: no commands, because the list and its traces change nothing.
+
+#### `DatastoreRowsChange`
+
+```ts
+type DatastoreRowsChange = 'inserted' | 'updated' | 'deleted' | 'imported'
+```
+
+How a row change in the embedded grid came about.
+
+#### `DatastoreEvent`
+
+```ts
+type DatastoreEvent =
+  | { type: 'ready'; datastoreId: string; protocol: number }
+  | { type: 'rows-changed'; datastoreId: string; change: DatastoreRowsChange; count: number }
+  | { type: 'session-expiring'; datastoreId: string; expiresAt: string }
+  | { type: 'unauthorized'; datastoreId: string }
+  | { type: 'error'; datastoreId: string; code: string; message?: string }
+```
+
+Messages the embedded data table grid sends to its host.
+
+#### `RefreshResult`
+
+```ts
+type RefreshResult = { ok: true } | CommandFailure
+```
+
+What `refresh()` answers.
+
+#### `MountDatastoreOptions`
+
+```ts
+interface MountDatastoreOptions {
+  container: HTMLElement;
+  baseUrl: string;
+  session: EmbedSessionHandle;
+  datastoreId?: string;
+  locale?: string;
+  title?: string;
+  className?: string;
+  onEvent?: (event: DatastoreEvent) => void;
+  onError?: (error: Error) => void;
+  handshakeTimeoutMs?: number;
+  commandTimeoutMs?: number;
+}
+```
+
+What `mountDatastore` takes.
+
+#### `MountedDatastore`
+
+```ts
+interface MountedDatastore {
+  iframe: HTMLIFrameElement;
+  setSession(session: EmbedSessionHandle): void;
+  refresh(): Promise<RefreshResult>;
+  unmount(): void;
+}
+```
+
+The mounted data table grid.
+
+#### `ExecutionEvent`
+
+```ts
+interface ExecutionEvent {
+  id: number;
+  type: string;
+  executionId: string;
+  workflowId?: string;
+  nodeId?: string;
+  status?: string;
+  sequence?: number;
+  at: string;
+  data?: unknown;
+}
+```
+
+One standardized execution event, as the live feed sends it.
+
+#### `ExecutionEventOptions`
+
+```ts
+interface ExecutionEventOptions {
+  baseUrl: string;
+  executionId: string;
+  onEvent: (event: ExecutionEvent) => void;
+  onError?: (error: Event) => void;
+  onClose?: () => void;
+  ticket?: string | (() => Promise<string>);
+}
+```
