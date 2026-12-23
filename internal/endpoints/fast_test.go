@@ -14,7 +14,7 @@ import (
 func TestTheRouterLooksUpOnlyDurableEndpointsEveryTime(t *testing.T) {
 	store := &honouringStore{fakeStore: usersStore()}
 	fast := 1 // GET /v1/users/:id
-	store.bindings["tenant-a"][fast].Parameters = map[string]any{"execution": "fast"}
+	store.bindings["tenant-a"][fast].Parameters = map[string]any{"options": map[string]any{"execution": "fast"}}
 	pipeline := &recorder{}
 	router := endpoints.NewRouter(store, pipeline, nil)
 	serve := func(method, path, workflow string) (looked int) {
