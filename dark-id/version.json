@@ -1,0 +1,13 @@
+{
+ "axe": [],
+ "audit": {
+  "small": [
+   "button[Kembali ke draf] 104x18"
+  ],
+  "covered": [
+   "button[Pintasan keyboard] under svg[]",
+   "button[Kembali ke draf] under div[Riwayat versi Belum ada yang diterbitkan.]",
+   "a[Svelte Flow attribution] under div[Konfirmasi penerbitan]"
+  ]
+ }
+}

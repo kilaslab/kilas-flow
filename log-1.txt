@@ -1,7 +1,12 @@
 
-Running 3 tests using 3 workers, shard 1 of 3
+Running 8 tests using 3 workers, shard 1 of 1
 
-[1/3] sweep/owner.spec.ts:25:2 › owner dark-id
-[2/3] sweep/owner.spec.ts:76:2 › upgraded light-en
-[3/3] sweep/owner.spec.ts:25:2 › owner light-en
-  3 passed (13.4s)
+[1/8] sweep/late.spec.ts:8:2 › refused publish light-en
+[2/8] sweep/late.spec.ts:24:2 › poll times light-en
+[3/8] sweep/late.spec.ts:8:2 › refused publish dark-id
+[4/8] sweep/late.spec.ts:24:2 › poll times dark-id
+[5/8] sweep/late.spec.ts:8:2 › refused publish phone-id
+[6/8] sweep/late.spec.ts:24:2 › poll times phone-id
+[7/8] sweep/late.spec.ts:8:2 › refused publish phone-en
+[8/8] sweep/late.spec.ts:24:2 › poll times phone-en
+  8 passed (26.8s)

@@ -1,0 +1,21 @@
+{
+ "axe": [],
+ "audit": {
+  "cut": [
+   "span[Pratinjau revisi 1. Draf Anda yang belum disimpan ] 330>232"
+  ],
+  "small": [
+   "button[Kembali ke draf] 104x18"
+  ],
+  "covered": [
+   "button[Ekspor sebagai n8n JSON] under div[Riwayat versi Belum ada yang diterbitkan.]",
+   "a[open-editor] under div[Versi Lini masa penerbitan Draf saat ini Sama deng]",
+   "a[open-executions] under div[Versi Lini masa penerbitan Draf saat ini Sama deng]",
+   "button[Riwayat] under div[Versi Lini masa penerbitan Draf saat ini Sama deng]",
+   "button[Kembali ke draf] under span[Draf saat ini]",
+   "div[Manual Trigger port output main] under p[Identik dengan yang ada di kanvas.]",
+   "a[Svelte Flow attribution] under div[Konfirmasi penerbitan]",
+   "button[canvas-execute] under div[Batal Terbitkan]"
+  ]
+ }
+}

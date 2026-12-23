@@ -1,0 +1,26 @@
+{
+ "axe": [],
+ "audit": {
+  "small": [
+   "button[Ubah nama otomasi: Feed] 128x16",
+   "button[Otomasi aktif] 24x14",
+   "input[] 316x18"
+  ],
+  "covered": [
+   "div[Feed port output main] under div[Poll Time 2]",
+   "button[Tambah langkah setelah Feed] under div[Poll Time 2]",
+   "div[All times port output main] under div[Poll Time 2 Mode Fixed Expression Every Hour Minut]",
+   "a[Svelte Flow attribution] under span[Expression]",
+   "button[Perbesar] under div[Hour Fixed Expression]",
+   "button[Perkecil] under div[Hour Fixed Expression]",
+   "button[Sesuaikan tampilan] under input[]",
+   "button[Rapikan] under label[Minute]",
+   "button[Jalankan langkah All times] under button[Every Minute]",
+   "button[Pin data All times] under button[Every Minute]",
+   "button[Ganti nama All times] under button[Every Minute]",
+   "button[Nonaktifkan All times] under div[Poll Time 1 Mode Fixed Expression Every Minute]",
+   "button[canvas-execute] under div[Minute Fixed Expression]"
+  ]
+ },
+ "text": ""
+}

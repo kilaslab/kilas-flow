@@ -1,0 +1,14 @@
+{
+ "axe": [],
+ "audit": {
+  "small": [
+   "button[Back to draft] 88x18"
+  ],
+  "covered": [
+   "button[History] under div[Version history Nothing has been published yet.]",
+   "button[Keyboard shortcuts] under div[Version history]",
+   "button[Back to draft] under div[Version history Nothing has been published yet.]",
+   "a[Svelte Flow attribution] under div[Confirm publish]"
+  ]
+ }
+}
