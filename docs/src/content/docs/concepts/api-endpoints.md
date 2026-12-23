@@ -168,9 +168,9 @@ Automatic runs share
 with the workers.
 
 Some requests go through the queue whatever you choose: streams, Fast endpoints that
-answer immediately, and all requests to a server process without workers. So do Automatic
-requests with an HMAC signature, in a workflow that may wait, or of a tenant with a limit
-on concurrent runs.
+answer immediately, requests with an [`Idempotency-Key`](#idempotent-requests), and all
+requests to a server process without workers. So do Automatic requests with an HMAC
+signature, in a workflow that may wait, or of a tenant with a limit on concurrent runs.
 
 ### Streaming AI output
 
@@ -207,6 +207,75 @@ data: {"text":"Halo, apa kabar?"}
   hour by default. If the caller leaves, the run goes on.
 
 A Webhook trigger does not have this mode.
+
+## Idempotent requests
+
+A caller that got no answer can send the same request again without running the workflow
+twice. It sends an `Idempotency-Key` header, with the same value for every retry:
+
+```bash
+curl -i -X POST "$KILASFLOW/endpoints/$HANDLE/v1/orders" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: 7a1c9f0e-2f5b-4c3d-9e10-4b2f8d6a1c33' \
+  -d '{"productId": 1, "email": "ada@example.com"}'
+```
+
+The retry gets the first status, headers and body, and `Idempotent-Replayed: true`. This also
+holds for a run that failed or was cancelled, so send a new key to try again after an error. A
+request that was refused before its run started has not used its key.
+
+*Idempotency Key*, under the node's *Options*, applies to `POST`, `PUT`, `PATCH` and `DELETE`. A
+`GET` ignores the header.
+
+| Choice | What it does |
+| --- | --- |
+| **Accept** (the default) | Uses a key when the caller sends one |
+| **Require** | Refuses a request without a key |
+| **Ignore** | Leaves the header to the workflow: `{{ $json.headers['idempotency-key'] }}` |
+
+A key belongs to one request: the method, path parameters, query and body have to be the same. The
+order of JSON fields and query parameters does not matter.
+
+| Answer | `code` | Meaning | What the caller does |
+| --- | --- | --- | --- |
+| `400` | `idempotency_key_required` | The endpoint requires a key. | Send one. |
+| `409` | `idempotency_key_reused` | The key was used for another request. | Send a new key. |
+| `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running, also after a `504`. | Send the same key again later. |
+| `409` | `idempotency_key_other_cookies` | The first request had other cookies. Only without *Authentication*. | Nothing ran again. |
+| `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer kept. | Nothing ran again. |
+| `422` | `idempotency_key_invalid` | A key has 1 to 255 printable ASCII characters and no spaces. | Correct the key. |
+| `503` | none | The key could not be checked. Nothing ran. | Send the same key again. |
+
+- **A key lasts 24 hours**
+  ([`idempotency.retention`](/operate/configuration-reference/#idempotencyretention)), or until its run
+  ends if that is later. After that it counts as new.
+- **Answers are kept in the database** as the caller got them, tokens and cookies included, even if the
+  workflow saves no runs. Choose **Ignore** if you don't want that. An answer over 1 MiB is read from
+  the run instead, and is a `410` once the run is deleted.
+- **A [stream](#streaming-ai-output)** is repeated as its `done` or `error` event only.
+- **A [signed](#hmac-signatures) request** needs a new timestamp and signature for the retry, with the same
+  key.
+
+### Who gets the first answer
+
+Callers that pick the same key don't get each other's answers. What counts as one caller depends on
+*Authentication*:
+
+| Authentication | One caller is |
+| --- | --- |
+| API key | One endpoint key |
+| JWT auth | One `sub` of one issuer |
+| Basic auth, Header auth, HMAC signature | Everybody who uses the credential |
+| None | Everybody with the same `Authorization` header, or without one |
+
+:::caution[Callers that share a credential]
+Whoever sends the same key and the same request as another user of the credential gets that user's
+answer. The workflow does not run, so it cannot check them. Use random keys such as a UUID, never an
+order number. Put what tells users apart, such as a user id, in the path, query or body.
+
+With *Authentication* **None**, a workflow that checks its callers by a header other than
+`Authorization` or `Cookie` needs **Ignore**.
+:::
 
 ## Authentication, origins and addresses
 

@@ -113,7 +113,7 @@ full.
 
 Plan for some downtime. With a large run history the first start takes longer, because it
 builds indexes on it. If you start 0.1.0 on the upgraded database, it exits with this error:
-`database is at schema version 60 but this build of kilasflow knows
+`database is at schema version 61 but this build of kilasflow knows
 migrations only up to 38`.
 
 ### A server that ran without a sign-in
@@ -317,6 +317,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Embed sessions and keys for one workflow act on that workflow's runs only.** Retry, cancel and
   delete answer `404` for the runs of a sub-workflow. Lists of options for another workflow answer
   `403`, and an error workflow has to be one the session may use. Use the tenant's key for more.
+- [ ] **API endpoints act on an `Idempotency-Key`.** This matters only if you built endpoints on `main`
+  before 0.2.0. A caller that sends one constant key now gets `409` for its second request. Set
+  *Idempotency Key* to **Ignore** [to leave the header to the
+  workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
 - [ ] **Data table filters repeat.** `GET /datastores/{id}/rows` no longer splits at commas: send
@@ -362,6 +366,7 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`. |
 | `000059_installations` | Adds `installations`, which says whether the server [asks for a sign-in](#a-server-that-asked-for-a-sign-in). |
 | `000060_run_history_indexes` | Drops three unused indexes of `executions` and `execution_node_runs`, and makes the one on `lease_expires_at` smaller. |
+| `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 
