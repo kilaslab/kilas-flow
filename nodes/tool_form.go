@@ -196,6 +196,7 @@ func toolFormDefinition(base node.Definition, form toolForm) node.Definition {
 	definition.LoopEntry = false
 	definition.ReentryPoint = false
 	definition.WholeBatch = false
+	definition.WholeBatchFor = nil
 	definition.ErrorAsMessage = false
 	definition.Webhook = nil
 	definition.LifecycleID = ""

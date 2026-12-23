@@ -186,8 +186,8 @@ func TestSendEmailResumesOnTheAnswer(t *testing.T) {
 	}
 }
 
-// What the node does not do must not activate as a send: the mail would go
-// without its question, and the workflow on as if somebody had approved.
+// What the node does not do must not activate as a send: that fails on its
+// first run, or mails a body the node still holds from an earlier setting.
 func TestSendEmailRefusesWhatItCannotRun(t *testing.T) {
 	t.Parallel()
 

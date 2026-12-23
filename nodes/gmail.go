@@ -131,6 +131,7 @@ func gmailNode() node.Definition {
 		}),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		WholeBatchFor:  gmailIsSendAndWait,
 		Validate:       validateGmailConfiguration,
 	}
 }

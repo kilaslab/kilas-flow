@@ -30,8 +30,10 @@ import (
 	"io"
 	"mime"
 	"mime/quotedprintable"
+	netmail "net/mail"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -186,6 +188,7 @@ func emailSendNode() node.Definition {
 		}, sendAndWaitAnswerProperties()...),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     EmailSendExecutorID,
+		WholeBatchFor:  emailIsSendAndWait,
 		Validate:       validateEmailSend,
 	}
 }
@@ -232,10 +235,10 @@ func validateEmailSend(n workflow.Node) error {
 	if strings.TrimSpace(n.Credentials[SMTPCredentialType]) == "" {
 		return fmt.Errorf("a %s credential holding the server and login is required", SMTPCredentialType)
 	}
-	// Anything but these is refused rather than run as a send: a question
-	// mailed as one goes without its links, and the workflow carries on as if
-	// somebody had approved. An expression is refused with it, because the
-	// operation is read as it is stored.
+	// Anything but these is refused rather than run as a send, which would fail
+	// for want of a body or mail one the node still holds from an earlier
+	// setting. An expression is refused with it, because the operation is read
+	// as it is stored.
 	if resource := n.Parameters["resource"]; resource != nil && resource != "" && resource != "email" {
 		return fmt.Errorf("resource %v is not supported: this node sends mail and nothing else", resource)
 	}
@@ -280,6 +283,12 @@ func validateEmailSend(n workflow.Node) error {
 	return nil
 }
 
+// emailIsSendAndWait reports whether the node asks a question and waits, once
+// for its whole input, rather than sending a mail for each item.
+func emailIsSendAndWait(parameters map[string]any) bool {
+	return parameters["operation"] == emailSendAndWaitOperation
+}
+
 // EmailSendExecutor sends one message per item through internal/mail.
 type EmailSendExecutor struct {
 	policy safehttp.Policy
@@ -294,7 +303,7 @@ func (executor *EmailSendExecutor) Execute(ctx context.Context, ir workflow.IRNo
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if ir.Parameters["operation"] == emailSendAndWaitOperation {
+	if emailIsSendAndWait(ir.Parameters) {
 		return executor.sendAndWait(ctx, ir, input, request)
 	}
 	credential, err := resolveMailCredential(ctx, ir, request, SMTPCredentialType)
@@ -356,16 +365,17 @@ func (executor *EmailSendExecutor) sendItem(ctx context.Context, ir workflow.IRN
 		return workflow.Item{}, err
 	}
 	return workflow.Item{JSON: map[string]any{
-		"accepted":  toAny(recipients),
+		"accepted":  toAny(envelopeRecipients(recipients)),
 		"rejected":  []any{},
 		"messageId": messageID,
-		"envelope":  map[string]any{"from": envelopeAddress(from), "to": toAny(recipients)},
+		"envelope":  map[string]any{"from": envelopeAddress(from), "to": toAny(envelopeRecipients(recipients))},
 		"response":  "accepted by the server",
 	}, Paired: item.Paired}, nil
 }
 
 // deliver hands one message to the credential's server for every recipient,
-// the blind copies among them, which no header names.
+// the blind copies among them, which no header names. The recipients are as the
+// author wrote them, names included: a line break in a name reaches a header.
 func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNode, credential engine.Credential, options map[string]any,
 	recipients []string, outgoing emailMessage) error {
 	for _, header := range append(
@@ -385,7 +395,7 @@ func (executor *EmailSendExecutor) deliver(ctx context.Context, ir workflow.IRNo
 		User:   credential.Fields["user"], Password: credential.Fields["password"],
 		DisableStartTLS: credentialBool(credential.Fields["disableStartTls"], false),
 		InsecureCerts:   credentialBool(textValue(options["allowUnauthorizedCerts"], ""), false),
-		From:            envelopeAddress(outgoing.from), Recipients: recipients,
+		From:            envelopeAddress(outgoing.from), Recipients: envelopeRecipients(recipients),
 		Message: message, Policy: executor.policy, AllowedHost: credential.AllowsHost,
 	}); err != nil {
 		return fmt.Errorf("node %q: %w", ir.Name, err)
@@ -492,15 +502,76 @@ func credentialBool(value string, fallback bool) bool {
 	return fallback
 }
 
-// emailAddresses splits a comma-separated recipient list, dropping empties.
+// emailAddresses splits a comma-separated recipient list, dropping empties. A
+// comma inside a quoted name or a comment belongs to its entry: "Doe, Jane"
+// <jane@example.test> is one recipient. A list whose quotes or parentheses do
+// not close has no such inside, and splits at every comma.
 func emailAddresses(value string) []string {
+	quoted, escaped, comments, start := false, false, 0, 0
+	entries := []string{}
+	for index, char := range value {
+		switch {
+		case escaped:
+			escaped = false
+		case char == '\\' && (quoted || comments > 0):
+			escaped = true
+		case char == '"' && comments == 0:
+			quoted = !quoted
+		case quoted:
+		case char == '(':
+			comments++
+		case char == ')' && comments > 0:
+			comments--
+		case char == ',' && comments == 0:
+			entries = append(entries, value[start:index])
+			start = index + 1
+		}
+	}
+	entries = append(entries, value[start:])
+	if quoted || comments > 0 {
+		entries = strings.Split(value, ",")
+	}
 	addresses := []string{}
-	for _, entry := range strings.Split(value, ",") {
+	for _, entry := range entries {
 		if trimmed := strings.TrimSpace(entry); trimmed != "" {
 			addresses = append(addresses, trimmed)
 		}
 	}
 	return addresses
+}
+
+// envelopeRecipients are the bare addresses of a recipient list, which is what
+// a mail server is told: a name with one belongs in the header alone. An entry
+// with neither a name nor a comment is passed on as it is written.
+func envelopeRecipients(recipients []string) []string {
+	addresses := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		address := envelopeAddress(recipient)
+		if strings.ContainsAny(recipient, "<(") {
+			if parsed, err := netmail.ParseAddress(recipient); err == nil {
+				// Written back rather than taken as it is, which would lose
+				// the quotes of a quoted local part.
+				address = strings.Trim((&netmail.Address{Address: parsed.Address}).String(), "<>")
+			}
+		}
+		addresses = append(addresses, address)
+	}
+	return addresses
+}
+
+// headerRecipients is a recipient list as a header carries it: as written, but
+// for a name that is not plain ASCII, which a header has to encode.
+func headerRecipients(recipients []string) string {
+	written := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		if strings.ContainsFunc(recipient, func(char rune) bool { return char > unicode.MaxASCII }) {
+			if parsed, err := netmail.ParseAddress(recipient); err == nil && parsed.Name != "" {
+				recipient = parsed.String()
+			}
+		}
+		written = append(written, recipient)
+	}
+	return strings.Join(written, ", ")
 }
 
 // envelopeAddress extracts the bare address from a value that may carry a
@@ -634,9 +705,9 @@ func buildEmailMessage(message emailMessage) ([]byte, error) {
 		_, _ = fmt.Fprintf(&out, format+"\r\n", arguments...)
 	}
 	write("From: %s", message.from)
-	write("To: %s", strings.Join(message.to, ", "))
+	write("To: %s", headerRecipients(message.to))
 	if len(message.cc) > 0 {
-		write("Cc: %s", strings.Join(message.cc, ", "))
+		write("Cc: %s", headerRecipients(message.cc))
 	}
 	// Bcc recipients are on the envelope only: a header naming them is the
 	// leak the field exists to prevent.
