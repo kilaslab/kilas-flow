@@ -70,7 +70,16 @@ type SendAndWaitPage struct {
 	DisapproveLabel string `json:"disapproveLabel,omitempty"`
 	Disapprove      bool   `json:"disapprove,omitempty"`
 	Attribution     bool   `json:"attribution"`
+	// AskReason adds a text box to the disapprove choice, whose text is
+	// recorded as the answer's note.
+	AskReason bool `json:"askReason,omitempty"`
 }
+
+// sendAndWaitNote is the disapprove form's text box, and the answer's key.
+const sendAndWaitNote = "note"
+
+// sendAndWaitNoteMax bounds what a note keeps.
+const sendAndWaitNoteMax = 2000
 
 func (page SendAndWaitPage) approveLabel() string {
 	if label := strings.TrimSpace(page.ApproveLabel); label != "" {
@@ -119,6 +128,10 @@ func RenderSendAndWaitApproval(page SendAndWaitPage, choice string) []byte {
 		// Posts to the page's own address: the token is all it needs.
 		builder.WriteString("<form method=\"post\" action=\"\">\n")
 		builder.WriteString("<input type=\"hidden\" name=\"approved\" value=\"" + approved + "\">\n")
+		if page.AskReason && approved == "false" {
+			builder.WriteString("<label for=\"" + sendAndWaitNote + "\">Reason (optional)</label>\n")
+			builder.WriteString("<textarea id=\"" + sendAndWaitNote + "\" name=\"" + sendAndWaitNote + "\" rows=\"3\" maxlength=\"" + strconv.Itoa(sendAndWaitNoteMax) + "\"></textarea>\n")
+		}
 		builder.WriteString("<button type=\"submit\">" + html.EscapeString(label) + "</button>\n</form>\n")
 	}
 	switch {
@@ -201,6 +214,12 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			data = map[string]any{"approved": true, "respondedAt": respondedAt}
 		case choice == "false" && sendAndWait.Disapprove:
 			data = map[string]any{"approved": false, "respondedAt": respondedAt}
+			if note, _ := body[sendAndWaitNote].(string); sendAndWait.AskReason && strings.TrimSpace(note) != "" {
+				if runes := []rune(note); len(runes) > sendAndWaitNoteMax {
+					note = string(runes[:sendAndWaitNoteMax])
+				}
+				data[sendAndWaitNote] = strings.TrimSpace(note)
+			}
 		default:
 			writePage(w, http.StatusBadRequest, RenderFormMessage("Response rejected",
 				"This page does not offer that choice.", sendAndWait.Attribution))

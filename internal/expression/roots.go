@@ -395,7 +395,7 @@ func Roots() []string {
 		"$itemIndex", "$runIndex", "$vars", "$now", "$today",
 	}
 	roots = append(roots, fromAISpellings...)
-	return append(roots, "$items", "$(")
+	return append(roots, "$tool", "$items", "$(")
 }
 
 // IsCallableRoot reports a root that is a function rather than a value, so a
@@ -450,6 +450,11 @@ func resolveRoot(name string, ctx Context) (any, error) {
 		return dateValue{at: ctx.clock()}, nil
 	case "$today":
 		return dateValue{at: startOfDay(ctx.clock())}, nil
+	case "$tool":
+		if ctx.Tool == nil {
+			return nil, fmt.Errorf("$tool is only available in a Human Review node, while an agent asks to use a tool")
+		}
+		return ctx.Tool, nil
 	case "$parameter":
 		if !ctx.AllowRouting {
 			return nil, fmt.Errorf("expression root %q is only available in a node pack's routing templates", name)

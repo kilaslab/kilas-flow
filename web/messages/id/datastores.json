@@ -51,8 +51,8 @@
 				"countPlural"
 			],
 			"match": {
-				"countPlural=one": "{count} kolom pengguna · 20 baris per halaman",
-				"countPlural=other": "{count} kolom pengguna · 20 baris per halaman"
+				"countPlural=one": "{count} kolom · 20 baris per halaman",
+				"countPlural=other": "{count} kolom · 20 baris per halaman"
 			}
 		}
 	],

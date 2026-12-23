@@ -30,6 +30,7 @@ export * from './aIModelStartedEvent';
 export * from './aIToolCompletedEvent';
 export * from './aIToolFailedEvent';
 export * from './aIToolStartedEvent';
+export * from './aIToolWaitingEvent';
 export * from './aPIKeyResource';
 export * from './assignment';
 export * from './binaryRef';

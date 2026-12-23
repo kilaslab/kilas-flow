@@ -310,6 +310,10 @@ func SupportedMappings() []string {
 			names = append(names, base.n8nType+"Tool ↔ "+toolVariants[baseType].kilasType)
 		}
 	}
+	// The nodes that ask a person before an agent's tool runs.
+	for _, nodeType := range humanReviewSourceTypes() {
+		names = append(names, nodeType+" ↔ "+humanReviewNodeType)
+	}
 	sort.Strings(names)
 	return names
 }
@@ -1486,6 +1490,9 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
@@ -3402,6 +3409,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 			// An imported provider model goes back as its provider's node.
 			entry, supported = providerModelMapping(node)
 		}
+		if !supported {
+			entry, supported = humanReviewExportMapping(node)
+		}
 		if supported && node.Type == ForeignCodeNodeType {
 			// A Function node's placeholder is the same type as a Code node's;
 			// only the parameters say which n8n node it must go back to.
@@ -4373,6 +4383,9 @@ func staticN8NMapping(nodeType string) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	return toolVariantMapping(nodeType)
 }

@@ -73,3 +73,6 @@ func (service *Service) AgeLeasesForTest(age time.Duration) {
 		beat.mu.Unlock()
 	}
 }
+
+// PageQuestion is what a hosted page asks, as a waiting run reports it.
+var PageQuestion = pageQuestion

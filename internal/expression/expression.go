@@ -83,6 +83,10 @@ type Context struct {
 	// runs as code, and `$execution`, `$env` and every upstream node's output
 	// are one argument away.
 	FromAIArguments map[string]any
+	// Tool is the tool call a person is being asked about, `$tool`: its name
+	// and the parameters the agent wants to give it. Nil anywhere else, where
+	// the root is an error.
+	Tool map[string]any
 
 	// --- Declarative routing ------------------------------------------------
 	//

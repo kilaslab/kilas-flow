@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -11,9 +12,25 @@ import (
 // invokeTool runs a tool call whose start is already announced, and announces
 // how it ended.
 func invokeTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, tool Tool, call ToolCall, sink EventSink) (string, Usage, error) {
+	return finishTool(ctx, calls, started, iteration, call, sink, func(ctx context.Context) (string, error) {
+		return tool.Invoke(ctx, call.Arguments)
+	})
+}
+
+// finishTool runs the work of an announced tool call and announces how it
+// ended, or that it waits.
+func finishTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, call ToolCall, sink EventSink, work func(context.Context) (string, error)) (string, Usage, error) {
 	ctx, spent := withToolUsage(ctx)
 	ctx, scope := withCallScope(ctx, calls, started)
-	output, err := tool.Invoke(ctx, call.Arguments)
+	output, err := work(ctx)
+	var pause *PauseError
+	if errors.As(err, &pause) {
+		sink.Emit(Event{
+			Kind: EventToolWaiting, Iteration: iteration, Tool: call.Name,
+			Call: calls.WaitTool(started), Nested: scope.calls(),
+		})
+		return "", spent.total(), err
+	}
 	if err != nil {
 		sink.Emit(Event{
 			Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),

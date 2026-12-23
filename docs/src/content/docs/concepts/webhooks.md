@@ -404,7 +404,8 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool.
+page. A Send and Wait cannot run as an agent's tool; to have a person approve
+what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
 
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one

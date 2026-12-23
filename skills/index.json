@@ -33,6 +33,7 @@
         "kilasflow.chatTrigger",
         "kilasflow.documentLoader",
         "kilasflow.embeddings",
+        "kilasflow.humanReview",
         "kilasflow.lmChatAnthropic",
         "kilasflow.lmChatAzureOpenAi",
         "kilasflow.lmChatOpenAi",
@@ -45,7 +46,8 @@
         "kilasflow.vectorStoreTool"
       ],
       "expressionRoots": [
-        "$json"
+        "$json",
+        "$tool"
       ],
       "notShipped": [],
       "references": [

@@ -278,6 +278,7 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 	var limit time.Time
 	if waits {
 		// Refused before anything is said or stored: nobody could answer.
+		// chatCanAnswer holds Human Review to the same.
 		if request.Execution.CalledWorkflow() {
 			return nil, engine.SuspendInCalledWorkflowError(request.Workflow.Name, ir.Name)
 		}
@@ -324,6 +325,22 @@ func (executor *RespondToChatExecutor) Execute(ctx context.Context, ir workflow.
 		items = []workflow.Item{}
 	}
 	return workflow.NodeOutput{items}, nil
+}
+
+// chatCanAnswer refuses a run whose questions the chat's next message could
+// not answer.
+func chatCanAnswer(request engine.Request) error {
+	if err := respondToChatTrigger(request); err != nil {
+		return err
+	}
+	if anonymousEmbedChat(request) {
+		return fmt.Errorf("the embed session that started this run names no actor, so a reply could not be told from another user's: " +
+			"the host has to create the embed session with an actor")
+	}
+	if request.Execution.Mode != string(execution.TriggerWebhook) && !editorChatRun(request) {
+		return fmt.Errorf("only a chat can answer: send the message from the editor's chat or the public chat")
+	}
+	return respondToChatAnswerable(request)
 }
 
 // respondToChatTrigger refuses a run this node cannot answer: one not started
