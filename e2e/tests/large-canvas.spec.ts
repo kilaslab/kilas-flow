@@ -1,0 +1,115 @@
+import type { Page } from '@playwright/test';
+
+import { expect, test } from '../fixtures';
+import { createWorkflow } from '../helpers/seed';
+
+// Undo, redo and Tidy up of 300 steps used to stop the page for a quarter of a
+// second: every step that had moved was drawn anew, in view or not, and
+// measured again. The test counts tiles instead of milliseconds, so a slow
+// machine can't fail it.
+
+const STEPS = 300;
+const chain = () => {
+	const id = (index: number) => `n${index}`;
+	return {
+		schemaVersion: 1,
+		name: 'Three hundred steps',
+		nodes: Array.from({ length: STEPS }, (_, index) => ({
+			id: id(index),
+			name: index === 0 ? 'Manual Trigger' : `Step ${index}`,
+			type: index === 0 ? 'kilasflow.manual' : 'kilasflow.noOp',
+			typeVersion: 1,
+			position: { x: (index % 20) * 200, y: Math.floor(index / 20) * 180 },
+			parameters: {}
+		})),
+		connections: Array.from({ length: STEPS - 1 }, (_, index) => ({ id: `c${index}`, kind: 'main', source: { nodeId: id(index), port: 'main' }, target: { nodeId: id(index + 1), port: 'main' } })),
+		settings: {}
+	};
+};
+
+const tiles = (page: Page) => page.getByTestId('workflow-canvas').locator('.svelte-flow__node');
+const place = (page: Page, id: string) => tiles(page).and(page.locator(`[data-id="${id}"]`)).evaluate((tile) => (tile as HTMLElement).style.transform);
+
+/** How many tiles are put on the page from here on, whether they stay or not. */
+async function countNewTiles(page: Page): Promise<() => Promise<number>> {
+	await page.evaluate(() => {
+		const layer = document.querySelector('.svelte-flow__nodes')!;
+		const seen = { count: 0 };
+		(window as unknown as { newTiles: typeof seen }).newTiles = seen;
+		new MutationObserver((changes) => {
+			for (const change of changes) for (const node of change.addedNodes) if (node instanceof HTMLElement && node.matches('.svelte-flow__node')) seen.count += 1;
+		}).observe(layer, { childList: true });
+	});
+	return () =>
+		page.evaluate(() => {
+			const { newTiles } = window as unknown as { newTiles: { count: number } };
+			const { count } = newTiles;
+			newTiles.count = 0;
+			return count;
+		});
+}
+
+test('300 moved steps are undone and redone without drawing the ones out of view, and Tidy up is one step back', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, chain());
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(tiles(page).first()).toBeVisible();
+	const undo = page.getByTestId('undo-toolbar');
+	const redo = page.getByTestId('redo-toolbar');
+	const save = page.getByTestId('toolbar-save');
+
+	// Close enough that most of the workflow is out of view.
+	await expect(async () => {
+		await page.getByTestId('zoom-in').click();
+		expect(await tiles(page).count()).toBeLessThan(STEPS / 2);
+	}).toPass();
+	const id = await page.evaluate(() => {
+		const area = document.querySelector('[data-testid="workflow-canvas"]')!.getBoundingClientRect();
+		const away = (tile: Element) => {
+			const box = tile.getBoundingClientRect();
+			return Math.hypot(box.x + box.width / 2 - area.x - area.width / 2, box.y + box.height / 2 - area.y - area.height / 2);
+		};
+		return [...document.querySelectorAll<HTMLElement>('.svelte-flow__node')].sort((left, right) => away(left) - away(right))[0].dataset.id!;
+	});
+	const tile = tiles(page).and(page.locator(`[data-id="${id}"]`));
+
+	// Every step at once, a little to the right.
+	await tile.click();
+	await page.keyboard.press('ControlOrMeta+a');
+	await expect(page.locator('.svelte-flow__node:not(.selected)')).toHaveCount(0);
+	const before = await place(page, id);
+	const box = (await tile.locator('.kf-node-tile').boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2 + 6, { steps: 4 });
+	await page.mouse.up();
+	await expect(save).toBeEnabled();
+	const after = await place(page, id);
+	expect(after).not.toBe(before);
+
+	const drawn = await countNewTiles(page);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => place(page, id)).toBe(before);
+	await expect(save).toBeDisabled();
+	await expect(undo).toBeDisabled();
+	// A row or a column at the edge may come into view; the workflow doesn't.
+	expect(await drawn()).toBeLessThan(STEPS / 4);
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	await expect.poll(() => place(page, id)).toBe(after);
+	await expect(save).toBeEnabled();
+	await expect(redo).toBeDisabled();
+	expect(await drawn()).toBeLessThan(STEPS / 4);
+	await expect(page.locator('.svelte-flow__node:not(.selected)')).toHaveCount(0);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(save).toBeDisabled();
+
+	// Undo pressed right after Tidy up takes the tidying back, however soon.
+	await page.getByTestId('tidy-up').click();
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(redo).toBeEnabled();
+	await expect(undo).toBeDisabled();
+	await expect(save).toBeDisabled();
+	await page.keyboard.press('ControlOrMeta+Shift+z');
+	await expect(save).toBeEnabled();
+	await expect(undo).toBeEnabled();
+	await expect(redo).toBeDisabled();
+});
