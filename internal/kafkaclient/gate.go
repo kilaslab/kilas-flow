@@ -396,6 +396,11 @@ func (conn *gatedConn) messages(size int64, version int16) ([]byte, error) {
 	response := kmsg.NewPtrFetchResponse()
 	response.SetVersion(version)
 	header, body, ok := splitAnswer(answer[4:], response.IsFlexible())
+	if topics := topicsOf(body, version, response.IsFlexible()); ok && topics > 1 {
+		err := fmt.Errorf("the kafka cluster answers with messages of %d topics, and was asked for one", topics)
+		g.refuse(misconfigured{err})
+		return nil, err
+	}
 	if ok && response.ReadFrom(body) == nil {
 		cost, expanded, changed := g.measure(response)
 		if cost+expanded > 0 {
@@ -420,6 +425,30 @@ func (conn *gatedConn) messages(size int64, version int16) ([]byte, error) {
 	conn.paid = append(conn.paid, paid)
 	paid = nil
 	return answer, nil
+}
+
+// topicsOf is how many topics an answer with messages says it holds, 0 when that
+// cannot be read. Read whole, an answer of nothing but empty topics takes thirty
+// times its size.
+func topicsOf(body []byte, version int16, flexible bool) int32 {
+	reader := kbin.Reader{Src: body}
+	if version >= 1 {
+		reader.Int32() // how long to wait
+	}
+	if version >= 7 {
+		reader.Int16() // an error
+		reader.Int32() // the session
+	}
+	topics := int32(0)
+	if flexible {
+		topics = reader.CompactArrayLen()
+	} else {
+		topics = reader.ArrayLen()
+	}
+	if !reader.Ok() {
+		return 0
+	}
+	return topics
 }
 
 // measure returns what the library will allocate for the records of an answer and

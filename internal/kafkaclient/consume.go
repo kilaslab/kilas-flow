@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
@@ -436,7 +437,8 @@ func (m *member) storeRound(ctx context.Context) {
 			defer func() { <-turns }()
 			for len(queues[place]) > 0 && !failed.Load() && !m.moving.Load() && ctx.Err() == nil && time.Now().Before(until) {
 				record := queues[place][0]
-				if err := m.storeOne(ctx, record); err != nil {
+				// This goroutine is not the one whose panics the consumer catches.
+				if err := panics.Catch(m.logger, "storing a kafka message", func() error { return m.storeOne(ctx, record) }); err != nil {
 					failed.Store(true)
 					m.end(err)
 					return

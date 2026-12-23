@@ -98,7 +98,7 @@ func TestAKafkaMessageBecomesAnItem(t *testing.T) {
 			`{"key":null,"message":"m","offset":0,"partition":0,"timestamp":null,"topic":"t"}`},
 	} {
 		message := test.trigger.message(test.record)
-		got, err := json.Marshal(message.JSON)
+		got, err := json.Marshal(message.Item())
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue

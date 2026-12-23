@@ -279,15 +279,9 @@ func (trigger kafkaTrigger) message(record *kgo.Record) consumer.Message {
 		}
 	}
 	if trigger.onlyMessage {
-		if raw, isJSON := content.(json.RawMessage); isJSON {
-			var object map[string]json.RawMessage
-			if json.Unmarshal(raw, &object) == nil && object != nil {
-				message.JSON = make(map[string]any, len(object))
-				for key, value := range object {
-					message.JSON[key] = value
-				}
-				return message
-			}
+		if raw, isJSON := content.(json.RawMessage); isJSON && raw[0] == '{' {
+			message.Object = raw
+			return message
 		}
 	}
 	message.JSON = map[string]any{"message": content}

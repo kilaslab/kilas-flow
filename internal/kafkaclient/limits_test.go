@@ -24,6 +24,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kmsg"
 
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient/kafkatest"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 const (
@@ -415,6 +416,53 @@ func TestAClusterOfAbsurdSizeIsRefused(t *testing.T) {
 				t.Errorf("prepare = %v, want %q", err, test.says)
 			}
 		})
+	}
+}
+
+// Read whole, an answer of nothing but empty topics takes many times its size.
+func TestAnAnswerAboutManyTopicsIsRefusedBeforeItIsRead(t *testing.T) {
+	t.Parallel()
+	fake := startFake(t, kfake.NumBrokers(1), kfake.SeedTopics(1, "orders"))
+	fake.ControlKey(int16(kmsg.Fetch), func(request kmsg.Request) (kmsg.Response, error, bool) {
+		fake.KeepControl()
+		response := request.(*kmsg.FetchRequest).ResponseKind().(*kmsg.FetchResponse)
+		response.Topics = make([]kmsg.FetchResponseTopic, 100_000)
+		return response, nil, true
+	})
+	err := begin(t, settingsFor(fake.ListenAddrs()[0]), Subscription{Topic: "orders", Group: "g", FromBeginning: true}, newTaker().store).failed()
+	if err == nil || !strings.Contains(err.Error(), "100000 topics, and was asked for one") {
+		t.Errorf("Consume = %v, want it refused for its topics", err)
+	}
+}
+
+func TestTopicsAreCountedInEveryVersionOfAnAnswer(t *testing.T) {
+	t.Parallel()
+	for version := int16(0); version <= kmsg.NewPtrFetchResponse().MaxVersion(); version++ {
+		response := kmsg.NewPtrFetchResponse()
+		response.SetVersion(version)
+		response.ThrottleMillis, response.ErrorCode, response.SessionID = 7, 8, 9
+		response.Topics = make([]kmsg.FetchResponseTopic, 3)
+		if got := topicsOf(response.AppendTo(nil), version, response.IsFlexible()); got != 3 {
+			t.Errorf("version %d: %d topics, want 3", version, got)
+		}
+	}
+}
+
+// Records are stored in goroutines of their own, where a panic nobody catches
+// would end the process.
+func TestAPanicWhileARecordIsStoredEndsOnlyTheSubscription(t *testing.T) {
+	t.Parallel()
+	on := fakeCluster(t)
+	topic := on.Topic(1)
+	on.Produce(&kgo.Record{Topic: topic, Value: []byte("one")})
+	err := begin(t, on.settings(), Subscription{Topic: topic, Group: "g", FromBeginning: true}, func(context.Context, *kgo.Record) error {
+		panic("a mistake")
+	}).failed()
+	if !errors.Is(err, panics.ErrStopped) {
+		t.Errorf("Consume = %v, want %v", err, panics.ErrStopped)
+	}
+	if got := on.Committed("g", topic, 0); got > 0 {
+		t.Errorf("committed %d, want the record kept", got)
 	}
 }
 
