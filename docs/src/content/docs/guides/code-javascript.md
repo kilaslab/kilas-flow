@@ -22,6 +22,25 @@ was written.
 What an import does to a Code node is in the [migration
 guide](/guides/n8n-migration/#the-code-node).
 
+This body groups orders by customer. It reads every item and returns one for each
+customer:
+
+```js
+const totals = {};
+for (const item of $input.all()) {
+  const { customer, amount } = item.json;
+  totals[customer] = (totals[customer] ?? 0) + amount;
+}
+return Object.entries(totals).map(([customer, total]) => ({ json: { customer, total } }));
+```
+
+To work on one item at a time, set **Mode** to *Run once for each item* and
+return one object:
+
+```js
+return { json: { ...$json, tax: Math.round($json.amount * 0.11) } };
+```
+
 ## What the code sees
 
 The node keeps n8n's two modes and n8n's names for them. The body is the body
@@ -61,7 +80,10 @@ The rest of n8n's Code-node globals are there, reading the same data an
   run is kept, numbered as `$runIndex` numbers runs: a run argument may name
   it by its number (so `$items('Name', 0, $runIndex)` in a loop that runs in
   step works) or as `-1`, and naming an earlier run is refused.
-- `$workflow`, `$execution` (`id`, `mode`, `resumeUrl`), `$runIndex`,
+- `$workflow`, `$execution` (`id`, `mode`, `resumeUrl`, `approvalUrl`,
+  `resumeFormUrl`, but not `test`: to know whether this is a [test
+  run](/guides/test-runs/), put `{{ $execution.test }}` in a field of an Edit
+  Fields node before this one), `$runIndex`,
   `$nodeVersion`, and `$env`, which holds only the variables an expression's
   `$env` holds. `$vars` holds the tenant's
   [variables](/reference/expression-grammar/#variables), the same object an
@@ -75,7 +97,7 @@ The rest of n8n's Code-node globals are there, reading the same data an
 - `Buffer`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`,
   `btoa`, `structuredClone`, `queueMicrotask`, `Intl`, `crypto`, and timers
   that end with the run.
-- `require()` returns the modules the runtime ships: `lodash` (4.17), `luxon`
+- `require()` returns the modules the runtime ships: `lodash` (4.18), `luxon`
   (3.7), `crypto`, `util`, `buffer` and `url`. `crypto` is Node's API for
   hashes, HMACs, random values, `timingSafeEqual`, PBKDF2, scrypt and AES in
   the CBC, CTR and GCM modes; the rest of Node's crypto is refused by name.
@@ -156,7 +178,7 @@ it anyway would mean a workflow that succeeds with the wrong answer. So
 each such construct is refused by name, in the same sentence a Python Code node
 gets:
 
-> this node's code uses the regular-expression flag "v" (line 3), which this
+> this node's code uses the regular-expression flag 'v' (line 3), which this
 > server does not run. Rewrite that part of the code, or do the same work with
 > native nodes.
 
@@ -521,7 +543,7 @@ quarter of a millisecond to a worker's cold start. Past one execution per CPU,
 executions queue for a worker, so throughput holds and latency grows with the
 queue.
 
-Of the JavaScript Code nodes in the 500 most-viewed n8n templates, 99.4% pass
-parsing and analysis, and their median run takes about half a millisecond. The
+Of the JavaScript Code nodes in the 500 most-viewed n8n templates, 99.8% pass
+parsing and analysis, and their median run takes about 1.6 milliseconds. The
 scoreboard, rescored whenever the runtime changes, is
 `internal/jsrun/corpus/BASELINE.md` in the repository.

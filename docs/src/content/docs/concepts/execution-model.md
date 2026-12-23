@@ -770,7 +770,7 @@ logged and its provider reports no tokens to meter.
 
 A run queued with `test: true` is a test run: every request a node pack makes
 for it carries `X-KilasFlow-Execution-Test: true`, and `$execution.test` reads
-true. The mark is stored with the run, so a retry of it, a sub-workflow run it
+true in an expression. The mark is stored with the run, so a retry of it, a sub-workflow run it
 calls, the error workflow it starts and its own resume after a wait are test
 runs too. What a test run may do is the host API's decision, not the engine's;
 see [Test runs and the dry-run contract](/guides/test-runs/).
