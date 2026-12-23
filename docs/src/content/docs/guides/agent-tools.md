@@ -100,6 +100,12 @@ const answer = await client.callTool(
 );
 ```
 
+To try a tool from a terminal before your agent calls it:
+
+```sh
+kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' --context '{"contact":{"phone":"62811"}}'
+```
+
 | Answer | Meaning |
 | --- | --- |
 | `200` with `status: "succeeded"` | `result` is the workflow's answer: any JSON value, or text when the Respond node answered with text. It is absent when no Respond node ran. |

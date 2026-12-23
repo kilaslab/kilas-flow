@@ -145,6 +145,12 @@ export type NodeVisual = {
 	icon: Component;
 	/** Set when the node ships its own artwork, which is rendered instead. */
 	iconURL: string | null;
+	/**
+	 * Whether that artwork is one of ours, a one-colour line drawing that takes
+	 * the node's colour. An image has no colour to inherit: it was drawn black,
+	 * which on the dark canvas is no picture at all.
+	 */
+	ownArtwork: boolean;
 	/** The service's own logo, drawn instead of the glyph when the node has no artwork of its own. */
 	brand: BrandMark | null;
 	/** A colour or CSS custom property reference, applied as `--node-accent`. */
@@ -487,7 +493,7 @@ export function nodeIconHasBadge(shape: NodeShape): boolean {
 }
 
 /** What NodeGlyph draws for a node. */
-export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
+export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'artwork-mono' | 'glyph';
 
 /**
  * Which picture a node draws, in order: the service's own logo, then artwork
@@ -498,10 +504,10 @@ export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
  * serve a hand-drawn stand-in for the logo they could not ship before. A
  * pack's own type is never in the table, so its artwork is untouched.
  */
-export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL'>): NodeGlyphKind {
+export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL' | 'ownArtwork'>): NodeGlyphKind {
 	if (visual.brand?.kind === 'mono') return 'brand-mono';
 	if (visual.brand?.kind === 'color') return 'brand-color';
-	if (visual.iconURL) return 'artwork';
+	if (visual.iconURL) return visual.ownArtwork ? 'artwork-mono' : 'artwork';
 	return 'glyph';
 }
 
@@ -594,6 +600,7 @@ export function nodeVisual(definition: Definition, ports?: ResolvedPorts): NodeV
 	return {
 		icon: builtinGlyph(definition),
 		iconURL: servedIconURL(definition),
+		ownArtwork: definition.type.startsWith('kilasflow.'),
 		brand: brandMark(definition),
 		accent: glyphAccent(definition, category),
 		category,

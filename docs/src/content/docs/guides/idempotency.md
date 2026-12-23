@@ -11,7 +11,7 @@ To make a retry safe, send an `Idempotency-Key` header: a value you make up for
 the operation, and send again unchanged with every retry. KilasFlow does the
 work once and answers a retry with the first outcome ([a few cases are not
 covered](#what-is-not-guaranteed)). You can send the header when you run a
-workflow, insert a row or upsert a row.
+workflow, publish an event, call a tool, insert a row or upsert a row.
 
 The key is claimed before the work runs and is kept in the database. So a retry
 may reach any replica, and still works after a restart.
@@ -26,11 +26,12 @@ curl -sS -X POST "https://your-host/api/v1/workflows/$WORKFLOW_ID/run" \
   -d '{"input": {"rows": 3}}'
 ```
 
-The header is declared on [`run-workflow`](/reference/api/workflows/) and on
-`insert-datastore-row` and `upsert-datastore-row`
-([datastores](/reference/api/datastores/)), and it is optional everywhere.
-Publishing an [event](/reference/api/events/) takes it too, and without it uses the
-event's `eventId`. A header that is present must be 1-255 printable ASCII characters with no spaces;
+The header is declared on [`run-workflow`](/reference/api/workflows/),
+[`publish-event`](/reference/api/host-events/),
+[`call-tool`](/reference/api/tools/) and on `insert-datastore-row` and
+`upsert-datastore-row` ([datastores](/reference/api/datastores/)), and it is
+optional everywhere. Publishing an event without it uses the event's `eventId`. A
+header that is present must be 1-255 printable ASCII characters with no spaces;
 anything else is a `422`. The same key may be sent as `Idempotency-Key` on any
 of them, but a key belongs to the request it was first used for (see
 [What counts as the same request](#what-counts-as-the-same-request)).
@@ -40,7 +41,8 @@ cannot tell an empty header from no header. A client that computes its key must
 therefore never let one come out empty: an empty key gives no retry protection
 at all.
 
-In the host SDK the key is an option on the same three methods:
+In the host SDK the key is an option on the same methods, `publishEvent` and
+`callTool` included:
 
 ```ts
 // One key per logical operation, persisted BEFORE the first attempt. A key
@@ -72,12 +74,17 @@ A retry that matches the first request is answered from the recorded outcome:
   and no worker is woken,
 - the same `Location` on an inserted row.
 
-Two details are worth knowing before you depend on byte-identical replays:
+Three details are worth knowing before you depend on byte-identical replays:
 
 - A **run replay does not repeat the input echo**. The recorded outcome drops
   the redacted `input` the first response carried, so a caller's payload does
   not outlive `execution.retention` in a second table. Everything else about the
   execution record is the same.
+- A **tool call replays the run, not a stored answer**. The key remembers the
+  run's id, and the repeat waits for that run and reads its answer, so repeating a
+  call that answered `running` is how you get the result later. Once the run is no
+  longer kept, the repeat gets `410`
+  ([Workflows as tools](/guides/agent-tools/#retries-and-slow-workflows)).
 - A recorded outcome is capped at 1 MiB. A larger one is replayed in its
   compact form: an inserted row replays its id and `Location` rebuilt from it,
   and an upsert replays its `inserted` and `matched` counts with an empty `rows`

@@ -18,6 +18,83 @@ If several writers change the same row at once, read what a table guarantees in
 [Datastore concurrency](/concepts/datastore-concurrency/). Every endpoint is in
 the [datastores reference](/reference/api/datastores/).
 
+## Make a table
+
+In the dashboard, open **Data tables** and press **New data table**, then **Add
+column** for each column. A column's name starts with a letter and holds letters,
+digits and underscores, at most 63. Every table also has `id`, `createdAt` and
+`updatedAt`, which KilasFlow fills in. **Add row** and a click on a cell edit the
+rows; **Import** and **Export** take and give CSV.
+
+Over the API, one request makes the table with its columns, and another adds a
+row:
+
+```bash
+curl -X POST "$KILASFLOW_HOST/api/v1/datastores" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "orders", "columns": [
+        {"name": "email", "type": "string", "required": true},
+        {"name": "status", "type": "options", "options": ["open", "paid"], "default": "open"},
+        {"name": "total", "type": "decimal"},
+        {"name": "seats", "type": "integer"}]}'
+
+curl -X POST "$KILASFLOW_HOST/api/v1/datastores/$ID/rows" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"values": {"email": "ada@example.com", "total": "12.50", "seats": 3}}'
+```
+
+The same work has verbs in the [CLI](/reference/cli/) (`kilasflow datastore …`)
+and methods in the [SDK](/guides/sdk/). How many tables, columns and rows a
+workspace may have is up to the operator: see
+[`datastore.*`](/operate/configuration-reference/#datastore).
+
+## Use it in a workflow
+
+The **Data table** node does one operation on one table, once for each item it
+receives:
+
+| Operation | What it does | What it puts out |
+| --- | --- | --- |
+| **Insert** | Adds a row. | The new row. |
+| **Get** | Reads the rows that match the conditions, or any row when there are none. At most 50 for each incoming item (**Limit Per Input Row**), unless **Return All** is on. **Order By** sorts them, by up to five columns. | One item per row. |
+| **Update** | Changes the matching rows. | The changed rows. |
+| **Upsert** | Changes the matching rows, or adds one when none matches. | The changed or new rows. |
+| **Increment** | Adds an amount to a number column of the matching rows. A negative amount subtracts, and an empty cell counts as zero. | The rows with their new value. |
+| **Delete** | Deletes the matching rows. | The deleted rows. |
+| **If Exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
+| **If Not Exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
+
+Every operation but Insert and Get needs at least one condition, so a forgotten
+filter never touches the whole table. With **Must Match** left at *Any
+Condition*, one matching condition is enough; set it to *All Conditions* when a
+row has to meet all of them.
+
+**Columns** fills the row for Insert, Update and Upsert. Automatic takes the
+incoming fields whose names are columns; manual sets each column, by a value or an
+expression. The operations of the **Table** resource make, list, rename, clear and
+delete whole tables.
+
+An operation that finds nothing puts out no item, and the nodes after it are
+skipped. Turn on **Always Output Data** in the node's settings if they should run
+anyway. In the run history the node shows how many rows it touched and their ids,
+not their contents.
+
+For a counter or a stock level, use Increment, never Get followed by Update:
+[Writing to one table at once](/concepts/datastore-concurrency/) says why, and how
+to make an Upsert safe.
+
+To let an AI agent read or write a table, connect a **Data table Tool** to it. You
+choose the table and the one operation it may do, and the model fills in the rest.
+
+## Serve it as an API
+
+**Create REST API**, on the table's page, makes a workflow that lists, reads,
+creates, changes and deletes the rows at `/v1/<path>`, and checks each request
+against the columns. It asks for the path and whether callers need an endpoint
+key. Open the workflow, change what you like, and activate it: nothing is live
+before that. [A REST API from a data
+table](/concepts/api-endpoints/#a-rest-api-from-a-data-table) has the details.
+
 ## Column types
 
 The first four types are n8n's, so a table imported from n8n keeps its
@@ -196,6 +273,29 @@ are written literally; only values take expressions. An item arriving from a
 webhook supplies what a condition compares against, never which rows a
 write addresses.
 
+### Reading rows over the API
+
+`GET /datastores/{id}/rows` takes these query parameters, all optional:
+
+| Parameter | Meaning |
+| --- | --- |
+| `filter` | The filter as JSON, as above. |
+| `columnName`, `condition`, `value`, `match` | The short form for flat conditions: repeat the first three together, once per condition, with `value=null` for the two that take none. `match` is `Any Condition`, the default, or `All Conditions`. Not together with `filter`. |
+| `sort` | `column`, `column:asc` or `column:desc`, repeated for more keys, at most 5. Rows that tie come in id order. An empty cell comes first ascending and last descending. |
+| `select` | A column to return, repeated, at most 100. `id`, `createdAt` and `updatedAt` always come back. |
+| `limit`, `cursor` | The page size, at most 100, and the `nextCursor` of the page before. A cursor belongs to the sort it was made with. |
+
+```bash
+curl -G "$KILASFLOW_HOST/api/v1/datastores/$ID/rows" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  --data-urlencode 'filter={"type": "and", "filters": [{"columnName": "status", "condition": "eq", "value": "open"}]}' \
+  -d sort=total:desc -d select=email -d select=total
+```
+
+`GET /datastores/{id}/rows/count` takes the same filter and answers with the number
+of rows. The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`,
+`isEmpty` and `isNotEmpty`; the last two take no value in a filter.
+
 ### Exporting to n8n
 
 n8n's Data table node takes one flat list of conditions. A filter with groups
@@ -272,8 +372,8 @@ drops its tables together, references included.
 ## Refusals name the column and the row
 
 A value that does not fit is refused before anything is written. A single-row
-write answers 422 with the column in the error's location (`body.<column>`).
-An import, in any format, reports every refused row with its line number, the
+write answers 422, or 409 for a value that a unique column already holds, and
+`detail` names the column. An import, in any format, answers `200` and reports every refused row with its line number, the
 column and the reason, and writes nothing.
 
 ## CSV cells by type
@@ -344,8 +444,8 @@ up to 16 MiB: the request checks that the body can be read, then answers
 background.
 
 ```bash
-curl -X POST "$KILASFLOW_URL/api/v1/datastores/$ID/rows/import?async=true&upsertOn=externalId" \
-  -H "Authorization: Bearer $KILASFLOW_KEY" \
+curl -X POST "$KILASFLOW_HOST/api/v1/datastores/$ID/rows/import?async=true&upsertOn=externalId" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "Content-Type: application/x-ndjson" \
   --data-binary @contacts.ndjson
 ```

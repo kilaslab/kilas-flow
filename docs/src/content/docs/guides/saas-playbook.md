@@ -37,7 +37,7 @@ Four credentials exist. Each lives in exactly one place:
 | --- | --- | --- | --- |
 | Operator key | `kfa1_<hex>_<secret>` | your control plane only | create and delete tenants, mint a tenant's first key |
 | Tenant key | `kfa1_<hex>_<secret>` | your backend only, one per customer | everything inside that one tenant |
-| Embed session token | `kfe1.…` | the browser, for 15 minutes | one workflow (or one data table), the scopes you chose, one origin |
+| Embed session token | `kfe1.…` | the browser, for 15 minutes | one workflow, one data table or one folder of workflows, the scopes you chose, one origin |
 | Webhook secret | whatever the trigger checks | the system that sends the delivery | start one workflow |
 
 Your users never hold a key. They hold a token that your backend minted after
@@ -121,8 +121,19 @@ KilasFlow dashboard for that tenant.
 
 Keep the mapping from your customer to the tenant id in your own database, and
 make the provisioning job safe to re-run. A `409` on the tenant means it exists.
-Mint another key only if you did not store the first. The operator key itself
-is registered at boot and has its own rotation; see
+Mint another key only if you did not store the first.
+
+If your plans have limits, set them in the same job. This customer may have 25
+active workflows, and four runs at once; more runs wait in the queue
+([every limit](/operate/tenants/#tenant-settings)):
+
+```ts
+await operator.updateTenant('acme', {
+  settings: { limits: { maxActiveWorkflows: 25, maxConcurrentExecutions: 4 } }
+});
+```
+
+The operator key itself is registered at boot and has its own rotation; see
 [Tenants, provisioning and identity](/operate/tenants/#the-operator-credential).
 
 ## 2. Store and rotate the tenant key
@@ -175,7 +186,7 @@ code. This is a mapping you decide. One that works:
 
 | Your role | Embed session scopes | The user can |
 | --- | --- | --- |
-| Viewer | `workflow:read` | open the workflow |
+| Viewer | `workflow:read` | open the workflow and its past runs |
 | Editor | `workflow:read`, `workflow:write`, `workflow:run` | edit drafts and test-run them |
 | Publisher | the editor's, plus `workflow:publish` | pin a revision as the version production runs |
 | Admin | the publisher's, plus `workflow:activate` | switch the workflow on and off |
@@ -201,8 +212,8 @@ that workflow and its runs, and every other workflow answers `404`. See
 
 ## 4. Build the list and create UI with the tenant key
 
-An embed session is confined to one workflow. It cannot list the tenant's
-workflows, because that would enumerate them. So your workflow list and your
+The session that opens the editor is confined to one workflow. It cannot list the
+tenant's workflows, because that would enumerate them. So your workflow list and your
 "New automation" button are your own pages, backed by your own routes, which call
 KilasFlow with the tenant key after your authorization check:
 
@@ -230,6 +241,14 @@ create the workflow from your own document, or import an n8n document with
 `importWorkflow`, which also reports the webhook address it minted. Listings
 use two cursor conventions, so read [Pagination](/reference/api/pagination/)
 before you page through a long list.
+
+Two things help when a customer has many workflows. Put your own labels on them,
+such as a folder or the id of the rule they implement: that is [host
+metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow), and
+`listWorkflows({ metadata: { folder: 'sales' } })` filters by it. And when the page
+should list and create the workflows of one folder without a round trip through
+your backend, mint a [workspace session](/guides/embed-sessions/#workspace-sessions)
+for that folder.
 
 Your "Edit" button is the next step. It sends the user to a page of yours that
 mints a session for that one workflow.
@@ -265,13 +284,20 @@ The editor swaps it in without reloading, so no work is lost.
 
 Return the whole response to your page, including `branding`, and add the
 KilasFlow address as `baseUrl` the way the reference host does. Then mount the
-editor with the SDK's `mountWorkflowEditor`. The handshake, the
+editor with the SDK's `mountWorkflowEditor`, or the [React, Vue or Svelte
+component](/guides/embedding/#react-vue-and-svelte-components), which also renews
+the token. The handshake, the
 refresh and the page-side events are in
 [Embedding and multi-tenancy](/guides/embedding/#4-mount-the-editor-watch-the-run).
 Three settings must be right or the editor fails silently: the origin is
 exact (`scheme://host:port`, no wildcards), it must be in
 `KILASFLOW_EMBED_ALLOWED_ORIGINS`, and `KILASFLOW_SERVER_PUBLIC_URL` must be set
 behind a proxy.
+
+Your users will press Execute to try things out. If your API sends messages or
+moves money, add `testRuns: true` to the mint: every run the editor starts then
+reaches your node pack's API with `X-KilasFlow-Execution-Test: true`, and you decide
+what a trial may do ([Test runs](/guides/test-runs/)).
 
 ### Seed the confinement before you mint
 
@@ -369,7 +395,9 @@ const outcome = await client.publishEvent(
 
 The workflows listen with the Host Event trigger. Which path to use when, the
 trigger's item shape and the webhook alternative are in
-[Trigger workflows from your app](/guides/trigger-workflows/).
+[Trigger workflows from your app](/guides/trigger-workflows/). If your product has
+many events, ask `client.listEventSubscriptions()` which types a workflow listens
+for and publish only those.
 
 ## 9. Make every write idempotent
 
@@ -408,12 +436,13 @@ data. The tenant's keys stop working at the start (they answer `401` afterwards)
 The deletion is idempotent and runs in steps. To confirm it finished, send it
 again. `tenantRemoved: false` with every count at zero means nothing is left. A
 non-zero count means rows were still arriving, so repeat. An unknown id answers
-`200` with zero counts. Then delete the key from your secret manager. The steps
+`200` with zero counts. The customer's metered usage goes too, so read it for the
+last bill first. Then delete the key from your secret manager. The steps
 and what is not removed are on [Tenant deletion](/operate/tenant-deletion/).
 
 ## 11. Watch it in production
 
-Four views, from your customer's run up to the whole deployment:
+Five views, from your customer's run up to the whole deployment:
 
 - **One run.** `GET /api/v1/executions/{id}` has the node-by-node trace, and
   `…/events` streams it live. Your backend sends the API key. A browser needs a
@@ -423,6 +452,10 @@ Four views, from your customer's run up to the whole deployment:
   and KilasFlow posts a signed event to it when a run fails
   ([Notifications](/operate/notifications/)).
   [Get notified of results](/guides/get-notified/) compares the options.
+- **A customer's usage, for billing.** `client.getUsage()` with the tenant's key,
+  or `operator.getTenantUsage('acme')`, returns runs, run time, node runs, and model
+  calls and tokens over a range of UTC days, the current month when you name none.
+  Deleting runs or workflows does not lower the numbers.
 - **The deployment's logs.** Every run that ends writes one `execution finished`
   line, at `WARN` for a failure, with the tenant, workflow, failing node and
   error. Alert on it. `log.execution_level` tunes it.
@@ -475,6 +508,12 @@ Each tenant's ingress is rate limited. An over-limit caller gets `429` with
 Your product has its own AI agent. You want it to call a KilasFlow workflow as
 a tool, wait for the answer and carry on. KilasFlow is the tool's body. The agent
 stays in your product.
+
+If your customers build the tools themselves, start with the [Tool
+Trigger](/guides/agent-tools/) instead. It gives a workflow a name, a description
+and typed inputs, `listTools()` returns them as definitions for your model, and
+`callTool()` checks the input, waits for the answer and hands a retry the first
+one. The recipe below is for a fixed tool of your own, called over plain HTTP.
 
 The shape is a Webhook trigger that answers from the graph:
 

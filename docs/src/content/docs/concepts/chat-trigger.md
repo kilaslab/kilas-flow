@@ -183,12 +183,6 @@ that the file is not in the worker's binary storage. Two installations with
 different databases must not share it: see
 [roles and sizing](/operate/deploy-for-saas/#roles-and-sizing).
 
-Executions recorded by a build from before this change keep the base64 copy
-their input was stored with until they are deleted or pruned. The executions
-API no longer serves that copy, and a retry of such a run holds none. When you
-upgrade a split deployment to this version, upgrade the workers first: an
-older worker reads the files of a message taken by a newer server as empty.
-
 **Allowed file types** is a comma-separated list of exact types and
 `type/*` families (`image/*, application/pdf`); `*` takes anything. A file is
 held to the list by the type its sender declared *and* by the type its bytes
@@ -297,7 +291,12 @@ n8n's first version spelled waiting as `waitUserReply: true`, and a workflow
 that carries it waits too; importing from n8n writes it as the matching
 `operation`, the setting the editor shows. Only a free-text reply is supported: a node set to
 wait for an approval or a form (`responseType` other than `freeText`) is
-refused when the workflow is saved.
+refused when the workflow is activated.
+
+An AI Agent can ask the visitor too, before it uses a tool: put a [Human
+Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs) node between the
+agent and the tool, with *Ask* set to **In the chat**. It needs the same response
+mode, and the visitor's next message, a yes or a no, continues the run.
 
 ### How the messages reach the chat
 
@@ -318,7 +317,7 @@ run pauses or finishes. Each message is sent once. A workflow with a Respond
 to Chat node saves its progress as it goes even when its settings turn
 **Save execution progress** (`saveExecutionProgress`) off, because these
 reads are of the saved node runs.
-If the run outlasts the chat timeout (`webhook.chat_timeout`), the messages it
+If the run outlasts the chat's [time limit](#limits), the messages it
 sent by then are streamed before the timeout's `error` chunk.
 
 ### Waiting for the visitor's reply
@@ -360,11 +359,11 @@ messages then stream back as the answer to that message.
   know.
 - A message while the session's run is still answering the previous one
   (queued, running, or waiting on a Wait node or a form) and less than the
-  chat timeout (`webhook.chat_timeout`) after that message is refused with
+  chat's [time limit](#limits) after that message is refused with
   `409` (`The previous message is still being answered`): it does not start a
   second run beside the first. Send it again once the answer arrives. Two
   messages racing for one wait resume it once, and the loser gets the same
-  `409`. The timeout counts from the previous message, which is as long as
+  `409`. The limit counts from the previous message, which is as long as
   its answer is streamed: once the chat has answered it with the timeout's
   `error` chunk, the next message starts a new run, and the earlier run is
   left to finish on its own (a run waiting on a Wait node or a form included).
@@ -372,7 +371,7 @@ messages then stream back as the answer to that message.
   at least an hour past the end of a question its run waits on, whether or not
   the visitor was still connected when the run asked it.
 - A run that finished or failed is not resumed either, nor is a run waiting
-  on something else (a Wait node, a form) once the chat timeout after the
+  on something else (a Wait node, a form) once the chat's time limit after the
   previous message has passed: the message starts a new run, which the
   session then remembers.
 - A reply is admitted like a new message: refused with `503` while the server

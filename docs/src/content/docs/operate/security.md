@@ -60,6 +60,29 @@ encrypted connection. A proxy that ends HTTPS should send `X-Forwarded-Proto`, o
 `server.public_url` should hold the `https://` address, so that KilasFlow knows and
 reads no other cookie.
 
+## Before anyone else can reach it
+
+1. **Create the owner account** ([how](/start/install/)), so that everybody has to
+   sign in, and serve the port over HTTPS.
+2. **Set `KILASFLOW_ENCRYPTION_KEY`** and keep a copy away from the server and
+   its backups: with the key beside it, a backup gives away every credential.
+3. **Set `server.public_url`** to the address people use.
+4. **Keep the network guard on.** Leave `outbound.allow_private_networks` off,
+   and list the internal services workflows may reach in
+   `outbound.allowed_private_endpoints`.
+5. **Decide who may call your webhooks.** `webhook.require_auth: true` refuses
+   any trigger that does not check its callers.
+6. **Take away what your tenants must not have.** `nodes.deny` hides built-in
+   node types ([how](/guides/tenant-scoped-nodes/#allowing-or-denying-built-in-nodes)).
+   The nodes that read the server's files (`files.root`) and run coding agents
+   (`codingagent.mode`) are off until you set those. Read the
+   [Coding Agent](/guides/coding-agent/) page before you do.
+7. **Use PostgreSQL privileges, not a prefix,** when the database is shared with
+   another application ([below](#what-isolates-and-what-does-not)).
+
+[Safety boundaries](/concepts/safety-boundaries/) says what confines the code
+your workflows run, and what does not.
+
 ## What is defended today
 
 **Outbound requests refuse internal infrastructure by default.** The egress
@@ -67,7 +90,8 @@ policy in the `outbound` section governs every workflow HTTP request (nodes,
 option loaders and trigger executors alike): private networks are refused
 unless `allow_private_networks` is turned on, which is what stops a
 tenant-authored URL probing the cloud metadata service or a neighbouring
-internal service. `allowed_hosts` narrows further when set, and
+internal service. `allowed_hosts` narrows further when set: it then has to name
+every host workflows reach, mail servers and OAuth token addresses included. And
 `allowed_private_endpoints` admits one `host:port` at a time (a loopback model
 server, a test stub) without handing every request the whole internal network.
 Redirects, response size and timeout are all bounded. A self-hosted operator

@@ -110,7 +110,20 @@ can pull.
 - Node packs for your own product: triggers for the events your host publishes,
   and workflows your product's AI agent can call as tools.
 
-**Nodes and n8n import**: 157 node types in a default install
+**AI agents**
+- An agent can hand work to other agents, run several tools at once, plan a long
+  task, and switch to a fallback model when the first one fails.
+- Human Review holds a tool until a person says yes, on a page, in the chat, on
+  Telegram or by mail.
+- Limits on tool calls, tokens and cost for each item, a summary of long
+  conversations, and rules that choose the model.
+
+**Nodes and n8n import**
+
+<!-- generated:node-types -->
+A default install has 160 node types.
+<!-- /generated:node-types -->
+
 - New apps include Notion, Microsoft Excel 365, Google Calendar, Docs, Tasks and
   Analytics, GitHub, Airtable, Supabase, Reddit, Hacker News, WordPress, YouTube
   and LinkedIn; Slack also signs in with OAuth2.
@@ -120,8 +133,11 @@ can pull.
 - A Coding Agent node runs Claude Code or OpenCode on a folder, with memory,
   tools and skills. It is off until you turn it on.
 - Code nodes can run on your own Node.js instead of the built-in engine.
-- Gmail and Telegram can send a message and wait for the person's answer, and a
-  loop can go back through an If, with no Loop Over Items node (at most 100 passes).
+- Gmail, Telegram and any SMTP mailbox can send a message and wait for the
+  person's answer.
+- Mail, Google and RSS triggers look for new items on the days and hours you set.
+- A loop can go back through an If, with no Loop Over Items node (at most 100
+  passes).
 - The import dialog maps the sub-workflows a file calls, and the import report
   attaches missing credentials in place.
 
