@@ -1142,8 +1142,8 @@ anything that is not a regular file, stay refused either way.
 - Environment: `KILASFLOW_SQL_POOL_CONNECTIONS`
 - Required: no
 
-PoolConnections is how many connections the PostgreSQL and Redis nodes
-keep open between runs, for each credential. The next node run with the
+PoolConnections is how many connections the PostgreSQL, MySQL and Redis
+nodes keep open between runs, for each credential. The next node run with the
 same credential takes one instead of connecting again, which for a short
 query is most of its time.
 
@@ -1152,10 +1152,10 @@ tenth of a second for one to come back before it opens one more, which is
 closed again after it. So this is what a credential settles at, and not a
 limit on slow statements. Idle connections count toward the database's own
 connection limit; when it has none left, they are closed to make room. A
-PostgreSQL session is wiped between two runs (settings, roles, locks,
-temporary tables), so nothing one run set reaches the next. Workspaces
-never share a connection. Zero closes every connection after its run.
-MySQL connections are always closed.
+PostgreSQL or MySQL session is wiped between two runs (settings, roles,
+locks, temporary tables), so nothing one run set reaches the next.
+Workspaces never share a connection. Zero closes every connection after
+its run.
 
 ### sql.pool_idle_time
 

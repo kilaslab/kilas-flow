@@ -5,15 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/idleconn"
 	"github.com/kilaslab/kilas-flow/internal/panics"
 )
@@ -48,20 +44,22 @@ const (
 	poolRefusalTime = 10 * time.Minute
 )
 
-// Pool keeps PostgreSQL connections open from one node run to the next.
+// Pool keeps PostgreSQL and MySQL connections open from one node run to the
+// next.
 //
-// Opening one costs the database a new process and a password check, several
-// milliseconds of its time, which for a workflow that reads one row was more
-// than everything else it did.
+// Opening one costs the database a new process or thread and a password check,
+// several milliseconds of its time, which for a workflow that reads one row was
+// more than everything else it did.
 //
 // What a run may assume of a connection does not change:
 //
 //   - It has the connection to itself, from Open to Close.
 //   - It starts with a clean session. Everything a statement can leave behind
 //     (settings, roles, temporary tables, advisory locks, prepared statements,
-//     cursors, LISTEN) is discarded when the run before it closes, and a
-//     connection that cannot be cleaned, or was left inside a transaction, or
-//     whose run called set_config or setseed, is closed. This is a security property and not tidiness: a workflow that
+//     cursors, LISTEN, user variables) is discarded when the run before it
+//     closes, and a connection that cannot be cleaned, or was left inside a
+//     PostgreSQL transaction, or whose run called set_config or setseed, is
+//     closed. This is a security property and not tidiness: a workflow that
 //     sets the current user for row-level security must not hand that user to
 //     the next caller.
 //   - It is reached only with the same tenant, the same credential fields and
@@ -70,9 +68,8 @@ const (
 //     again, and it is closed when its idle time is up.
 //
 // The address was checked when the connection was dialled, and an open socket
-// cannot move, so reusing one resolves nothing again.
-//
-// MySQL is left out: its driver offers no way to reset a session.
+// cannot move, so reusing one resolves nothing again. How each server's session
+// is cleaned is in pool_session.go.
 type Pool struct {
 	perCredential int
 	idleTime      time.Duration
@@ -161,7 +158,7 @@ func (pool *Pool) take(ctx context.Context, key poolKey) *Connection {
 			return nil
 		}
 		connection := waiting.connection
-		open := idleconn.Quiet(connection.session.PgConn().Conn())
+		open := idleconn.Quiet(connection.session.socket())
 		if open && (pool.now().Sub(waiting.since) <= poolCheckAfter || connection.answers(ctx)) {
 			return connection
 		}
@@ -218,7 +215,7 @@ func (pool *Pool) pop(key poolKey) (idleConnection, bool) {
 func (connection *Connection) answers(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, poolCheckTimeout)
 	defer cancel()
-	return connection.session.Ping(ctx) == nil
+	return connection.session.ping(ctx) == nil
 }
 
 // remove takes one idle connection off the books. The caller holds the lock.
@@ -247,7 +244,7 @@ func (pool *Pool) give(connection *Connection) {
 	}
 	if !connection.used {
 		pool.mu.Unlock()
-		if connection.session.IsClosed() || connection.session.PgConn().TxStatus() != 'I' {
+		if !connection.session.rests() {
 			_ = connection.db.Close()
 		} else {
 			pool.keep(connection)
@@ -262,11 +259,11 @@ func (pool *Pool) give(connection *Connection) {
 		defer pool.leave(connection.key)
 		ctx, cancel := context.WithTimeout(context.Background(), poolResetTimeout)
 		defer cancel()
-		if err := panics.Catch(nil, "cleaning a database connection", func() error { return connection.reset(ctx) }); err != nil {
+		if err := panics.Catch(nil, "cleaning a database connection", func() error { return connection.session.reset(ctx) }); err != nil {
 			_ = connection.db.Close()
 			// database/sql does not close a connection it takes to be in use,
 			// which is how a panic in the driver leaves it, its transaction open.
-			_ = connection.session.PgConn().Conn().Close()
+			_ = connection.session.socket().Close()
 			if errors.Is(err, errResetRefused) {
 				// The server answered and will not do it, now or next time.
 				pool.mu.Lock()
@@ -350,60 +347,4 @@ func (pool *Pool) Close() {
 		}
 	}
 	pool.resets.Wait()
-}
-
-// resetSession also throws away the server's plans of the functions the run
-// called, which the next run makes again. Leaving them would take seven
-// statements in place of one, and five times as long.
-const resetSession = "DISCARD ALL"
-
-var (
-	errInTransaction = errors.New("the connection was left inside a transaction")
-	errReplaced      = errors.New("the connection ended during its run")
-	errResetRefused  = errors.New("the server does not reset sessions")
-)
-
-// withSession hands over the driver's connection.
-func (connection *Connection) withSession(ctx context.Context, use func(*pgx.Conn) error) error {
-	handle, err := connection.db.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer handle.Close()
-	return handle.Raw(func(driverConnection any) error {
-		wrapped, ok := driverConnection.(*stdlib.Conn)
-		if !ok {
-			return errors.New("not a PostgreSQL connection")
-		}
-		return use(wrapped.Conn())
-	})
-}
-
-// reset returns the session to the state a new connection starts in, on the
-// server and in the driver: what the driver remembers of a statement's types
-// belongs to the tables and search path of the run that sent it, and used for
-// the next run it would write a value as the wrong type.
-func (connection *Connection) reset(ctx context.Context) error {
-	session := connection.session
-	switch {
-	case session.IsClosed():
-		return errReplaced
-	case session.PgConn().TxStatus() != 'I':
-		return errInTransaction
-	}
-	// Through the handle, so nothing else is using the connection.
-	return connection.withSession(ctx, func(current *pgx.Conn) error {
-		if current != session {
-			return errReplaced
-		}
-		err := session.PgConn().Exec(ctx, resetSession).Close()
-		if err == nil {
-			err = session.DeallocateAll(ctx)
-		}
-		var refusal *pgconn.PgError
-		if errors.As(err, &refusal) && refusal.Severity == "ERROR" {
-			return fmt.Errorf("%w: %w", errResetRefused, err)
-		}
-		return err
-	})
 }

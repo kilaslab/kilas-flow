@@ -253,7 +253,7 @@ credential spells its target. What this is not is a defence against the *host
 application* that shares the database: it stops KilasFlow's own SQL nodes, and a
 shared-database deployment still needs a dedicated schema.
 
-PostgreSQL and Redis connections stay open between node runs
+PostgreSQL, MySQL and Redis connections stay open between node runs
 (`sql.pool_connections`, 10 for each credential). A kept connection goes only to
 a run of the same workspace with the same credential values and allowed domains,
 so a changed or deleted credential is never used again, and it is never in two
@@ -264,9 +264,20 @@ cannot be wiped is closed, and so is one whose run called `set_config` or
 back to the unset state a row-level security policy may look for. A function
 that calls either inside is not noticed: what it set is empty text in the next
 run. Behind a pooler in transaction mode the session belongs to the pooler, so
-keep to `SET LOCAL`-style settings inside one statement there. Every connection ends after five minutes. A password changed on the
-database itself, and not in the credential, is therefore noticed within five
-minutes; `sql.pool_connections: 0` opens a connection for every node run.
+keep to `SET LOCAL`-style settings inside one statement there.
+
+A MySQL or MariaDB session is wiped the same way, by the server's own reset
+command: user variables, temporary tables, locks, prepared statements and an
+open transaction are gone. The reset leaves the chosen database and the active
+role alone, so those are compared with what they were when the connection was
+opened, together with the server's `sql_mode` and time zone, and a session that
+differs is closed. A server older than MySQL 5.7.3 or MariaDB 10.2 has no such
+command, and one with `init_connect` set prepares only new connections: both are
+connected to afresh for every node run.
+
+Every connection ends after five minutes. A password changed on the database
+itself, and not in the credential, is therefore noticed within five minutes;
+`sql.pool_connections: 0` opens a connection for every node run.
 
 **Query ceilings clamp rather than refuse.** A deployment sets `sql.max_rows`
 (default 50,000) and `sql.max_statement_timeout` (default 5 minutes); a node's own
