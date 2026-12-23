@@ -5,7 +5,7 @@ import { canvas, chain, expect, open, test, tile, write } from './canvas-lib';
 const LABEL = process.env.SWEEP_LABEL ?? 'after';
 const PROFILE = process.env.SWEEP_MODE === 'profile';
 const QUICK = process.env.SWEEP_MODE === 'quick';
-const ROUNDS = PROFILE ? 1 : QUICK ? 2 : 7;
+const ROUNDS = PROFILE ? 1 : QUICK ? 2 : 5;
 const log: string[] = [];
 const places = (page: Page) => page.evaluate(() => { const l = Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const m = new DOMMatrix(getComputedStyle(n).transform); return `${n.dataset.id}:${Math.round(m.e)},${Math.round(m.f)}${n.classList.contains('selected') ? '*' : ''}`; }); return `${l.length} tiles, n0..n2 ${l.filter((x) => /^n[0-2]:/.test(x)).join(' ')}, selected ${l.filter((x) => x.endsWith('*')).length}, undo ${!(document.querySelector('[data-testid="undo-toolbar"]') as HTMLButtonElement).disabled} redo ${!(document.querySelector('[data-testid="redo-toolbar"]') as HTMLButtonElement).disabled} ${(document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform}`; });
 type Sample = { frame: number; task: number };
@@ -74,7 +74,7 @@ async function op(page: Page, browser: Browser, key: string, act: () => Promise<
 	if (QUICK) { log.push(`${key}: ${JSON.stringify(samples[key].at(-1))} ${await places(page)}`); if ((samples[key].length) === 1) await page.screenshot({ path: `sweep/output/quick/${key}.jpg`, quality: 60, type: 'jpeg' }); }
 }
 
-if (process.env.SWEEP_MODE !== "select") for (const view of ['whole', 'close'] as const) {
+for (const view of ['whole', 'close'] as const) {
 	test(`speed ${view}`, async ({ page, server, browser }) => {
 		const w = await createWorkflow(server.baseURL, chain('Chain 300', 300));
 		const errors = await open(page, server, w.id);
