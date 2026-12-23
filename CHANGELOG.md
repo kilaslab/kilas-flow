@@ -85,14 +85,14 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **Redis Set can store only if the key does not exist,** or only if it does,
   and tells the item which happened. That is a lock, or a guard against doing a
   thing twice, decided by Redis in one command.
-- **An API Endpoint can run its workflow in memory.** Set the node's *Execution*
-  to **Fast** and the server runs the workflow as soon as the request arrives and
+- **An API Endpoint can run its workflow in memory.** Set *Execution* under the
+  node's *Options* to **Fast** and the server runs the workflow as soon as the request arrives and
   saves the run after answering, instead of queueing it and saving every step.
   Answers, stored runs, usage, notifications, error workflows, authentication and
   limits are the same. What it gives up is said on the node: a server that
   crashes loses the requests in flight and the records of the last moment, and a
-  run cannot be watched live or contain a node that waits. Durable stays the
-  default. `execution.fast_concurrency` (32) bounds them; past it a request gets
+  run cannot be watched live or contain a node that waits. Without the
+  option, or with *Automatic*, an endpoint currently works like Durable. `execution.fast_concurrency` (32) bounds them; past it a request gets
   a `503` with `Retry-After`. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
 - **A host can make every run of its embedded editor a test run.** Mint the embed
@@ -1966,6 +1966,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   titles ("Full name", "Created") without their types, dates and yes or no follow
   the reader's language, and a UUID is cut to eight characters with the whole
   value on hover.
+- **The PostgreSQL node costs your database less.** A Select, or an Execute Query
+  that can only read, is sent as one READ ONLY transaction in one round trip, and
+  its connection needs no clean-up afterwards. After any other statement the
+  clean-up is one statement in place of eight. In our benchmark an endpoint that
+  reads one row answers about 80% more requests a second, and one that writes about
+  30% more. Results, errors and the isolation between runs are the same.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time
