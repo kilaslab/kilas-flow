@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -547,14 +549,118 @@ func serviceDescription(contents []byte) string {
 	if err := json.Unmarshal(bytes.TrimSpace(contents), &body); err != nil {
 		return ""
 	}
-	text := descriptionIn(body)
-	if nested, ok := body["error"].(map[string]any); text == "" && ok {
-		text = descriptionIn(nested)
+	text, details := descriptionIn(body), detailsIn(body)
+	if nested, ok := body["error"].(map[string]any); ok {
+		if text == "" {
+			text = descriptionIn(nested)
+		}
+		if details == "" {
+			details = detailsIn(nested)
+		}
+	}
+	switch {
+	case details == "" || strings.Contains(text, details):
+	case text == "":
+		text = details
+	default:
+		text += " (" + details + ")"
 	}
 	if text == "" {
 		return ""
 	}
 	return ": " + text
+}
+
+const (
+	maxErrorDetails     = 5
+	maxErrorDetailRunes = 200
+)
+
+// detailsIn is what a refusal says about the parts of the request, in one
+// line: `{"message":"Invalid row","details":{"tanggal":"must be a date"}}` is
+// only useful with the second half. It reads a sentence, a map from the field
+// to what is wrong with it, and a list of either, under the two names APIs use
+// for it. A longer list is cut, and says so.
+func detailsIn(body map[string]any) string {
+	for _, key := range []string{"details", "errors"} {
+		var parts []string
+		switch details := body[key].(type) {
+		case string:
+			parts = append(parts, strings.TrimSpace(details))
+		case map[string]any:
+			if part := fieldDetail(details); part != "" {
+				parts = append(parts, part)
+				break
+			}
+			for _, field := range slices.Sorted(maps.Keys(details)) {
+				if text := detailText(details[field]); text != "" {
+					parts = append(parts, field+": "+text)
+				}
+			}
+		case []any:
+			for _, entry := range details {
+				text := detailText(entry)
+				if row, ok := entry.(map[string]any); ok {
+					text = fieldDetail(row)
+				}
+				if text != "" {
+					parts = append(parts, text)
+				}
+			}
+		}
+		parts = slices.DeleteFunc(parts, func(part string) bool { return part == "" })
+		if len(parts) == 0 {
+			continue
+		}
+		more := ""
+		if len(parts) > maxErrorDetails {
+			parts, more = parts[:maxErrorDetails], "; …"
+		}
+		for index, part := range parts {
+			if runes := []rune(part); len(runes) > maxErrorDetailRunes {
+				parts[index] = string(runes[:maxErrorDetailRunes]) + "…"
+			}
+		}
+		return strings.Join(parts, "; ") + more
+	}
+	return ""
+}
+
+// fieldDetail is one entry that says what is wrong in a member of its own,
+// and where, when it says that too.
+func fieldDetail(entry map[string]any) string {
+	text := descriptionIn(entry)
+	if text == "" {
+		text = detailText(entry["msg"])
+	}
+	if text == "" {
+		return ""
+	}
+	for _, key := range []string{"column", "field", "path", "location", "loc", "param", "name"} {
+		if where := detailText(entry[key]); where != "" {
+			return where + ": " + text
+		}
+	}
+	return text
+}
+
+// detailText is a plain value, or a list of them (a path, or several
+// complaints about one field). Anything nested deeper says nothing in a line.
+func detailText(value any) string {
+	switch typed := value.(type) {
+	case string, float64, bool:
+		return strings.TrimSpace(stringOf(typed))
+	case []any:
+		parts := make([]string, 0, len(typed))
+		for _, entry := range typed {
+			switch entry.(type) {
+			case string, float64, bool:
+				parts = append(parts, strings.TrimSpace(stringOf(entry)))
+			}
+		}
+		return strings.Join(parts, ", ")
+	}
+	return ""
 }
 
 func descriptionIn(body map[string]any) string {

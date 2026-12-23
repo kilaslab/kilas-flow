@@ -224,10 +224,13 @@ What is left open, and yours to weigh:
   and not the server.
 - **Processes and threads.** A command that starts very many at once is ended within
   a fraction of a second. Until then it can take the places other commands need: one
-  that starts in that moment, yours included, can be refused a process, or fail with
-  "too many processes run beside KilasFlow". Run it again. The server keeps places
-  for itself. Give the container a `pids_limit`, as `compose.commands.yaml` does.
-  With 4096 each customer's command may have about 450 threads, with 1024 about 100.
+  that starts in that moment, yours included, waits up to two seconds, and then fails
+  with "too many processes run beside KilasFlow", or is refused a process. Run it
+  again. The server keeps places for itself. Linux counts these for each user, also
+  outside the container, so run KilasFlow as a user that nothing else on the machine
+  has, another KilasFlow container included. Give the container a `pids_limit`, as `compose.commands.yaml` does.
+  With 4096 each customer's command may have about 450 threads, with 1024 about 100;
+  less than 1024 is too small for customers.
   FFmpeg starts a few for every core it sees, so on a machine with many cores raise
   the limit, or give FFmpeg `-threads 4`.
 - **The kernel.** A command runs on the same kernel as the server. For customers

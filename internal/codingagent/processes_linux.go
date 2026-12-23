@@ -100,16 +100,12 @@ func placesShort() bool {
 	return around.bounded && around.free < around.most/2
 }
 
-var errNoPlaces = errors.New("too many processes run beside KilasFlow for one more command; try again when some have ended, or raise the limit of its container or service (pids_limit, TasksMax)")
+var errNeighbours = errors.New("too many processes of KilasFlow's user run outside the container KilasFlow is in; run it as a user that nothing else on the machine has")
 
 // limitProcesses holds the calling process, which is about to become a program, to
 // threads of its own, where the kernel counts it alone. Where it counts all of the
-// user's, the limit is the same for whoever comes: what all programs together may
-// take beside what there is now, short of the server's reserve. A customer's is
-// lower by half of the rest, so that the owner's still start something when customers
-// took all of theirs. So is the owner's where customers are apart, each counted alone:
-// no limit of the owner's holds their half back.
-func limitProcesses(threads, beside int, alone, customer, apart bool) error {
+// user's, the limit is what ceiling says.
+func limitProcesses(threads, beside int, alone, customer, apart bool, held int) error {
 	if threads <= 0 {
 		return nil
 	}
@@ -126,20 +122,8 @@ func limitProcesses(threads, beside int, alone, customer, apart bool) error {
 		if own.Cur != unix.RLIM_INFINITY {
 			around.limit(own.Cur, counted)
 		}
-		together := uint64(threads) * uint64(max(beside, 1))
-		if !customer {
-			together *= 2
-		}
-		kept := around.reserve(beside)
-		if customer || apart {
-			kept += around.half(beside)
-		}
-		limit = counted + together + otherThreads
-		if around.bounded {
-			if around.free < kept+noRoom {
-				return errNoPlaces
-			}
-			limit = min(limit, counted+around.free-kept)
+		if limit, err = around.ceiling(counted, threads, beside, customer, apart, held); err != nil {
+			return err
 		}
 	}
 	limit = min(limit, own.Max)
@@ -147,6 +131,43 @@ func limitProcesses(threads, beside int, alone, customer, apart bool) error {
 		return fmt.Errorf("its number of processes could not be limited (%w)", err)
 	}
 	return nil
+}
+
+// ceiling is the limit on all processes of the user while counted run, the same for
+// whoever comes: what all programs together may take beside what there is now, short
+// of the server's reserve. A customer's is lower by half of the rest, so that the
+// owner's still start something when customers took all of theirs. So is the owner's
+// where customers are apart, each counted alone, less what customers have already
+// (held): no limit of the owner's keeps the rest of their half for them.
+//
+// The kernel counts a user's processes outside the container too. A customer's limit
+// never goes above what the container has, so it is no higher when those end.
+func (around places) ceiling(counted uint64, threads, beside int, customer, apart bool, held int) (uint64, error) {
+	together := uint64(threads) * uint64(max(beside, 1))
+	if !customer {
+		together *= 2
+	}
+	limit := counted + together + otherThreads
+	if !around.bounded {
+		return limit, nil
+	}
+	kept, half := around.reserve(beside), around.half(beside)
+	if customer {
+		kept += half
+	} else if apart && half >= noRoom*uint64(max(beside, 1)) { // Else no customer's program starts.
+		kept += half - min(half, uint64(max(held, 0)))
+	}
+	if around.free < kept+noRoom {
+		return 0, errNoPlaces
+	}
+	limit = min(limit, counted+around.free-kept)
+	if customer {
+		limit = min(limit, around.most-kept)
+		if limit < counted+noRoom {
+			return 0, errNeighbours
+		}
+	}
+	return limit, nil
 }
 
 // countedAndFree is the count of the user's processes and the places around them at

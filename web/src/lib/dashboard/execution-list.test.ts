@@ -6,7 +6,6 @@ import {
 	buildListExecutionsParams,
 	customDataConditionProblem,
 	executionListSummary,
-	filterWorkflowOptions,
 	hasActiveFilters,
 	deletableSelection,
 	isBackwardsDateRange,
@@ -177,26 +176,6 @@ describe('marking executions of deleted workflows', () => {
 	});
 });
 
-describe('searching the workflow filter', () => {
-	const options = [
-		{ id: 'wf_1', name: 'Orders' },
-		{ id: 'wf_2', name: 'Order refunds' },
-		{ id: 'wf_3', name: 'Billing' }
-	];
-
-	it('matches names case-insensitively', () => {
-		expect(filterWorkflowOptions(options, 'order').map((option) => option.id)).toEqual(['wf_1', 'wf_2']);
-	});
-
-	it('keeps every option when the search is blank', () => {
-		expect(filterWorkflowOptions(options, '  ')).toHaveLength(3);
-	});
-
-	it('matches nothing the workspace does not hold', () => {
-		expect(filterWorkflowOptions(options, 'zzz')).toEqual([]);
-	});
-});
-
 describe('separating "nothing yet" from "no match"', () => {
 	it('reports no active filters on a fresh page', () => {
 		expect(hasActiveFilters({ status: '', workflowId: '', from: '', to: '', customData: '' })).toBe(false);
@@ -305,6 +284,7 @@ describe('deciding whether the newest page should be polled', () => {
 	it('does not poll while a first-load failure owns the surface', () => {
 		expect(shouldPollHead({ ...idle, failedFirstLoad: true })).toBe(false);
 	});
+
 });
 
 describe('saying what the executions list holds', () => {

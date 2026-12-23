@@ -27,10 +27,10 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.chatTrigger":            {"chat trigger", "chat", "message", "conversation", "bot"},
 	"kilasflow.webhook":                {"http", "api", "callback", "endpoint", "url", "hook", "listen", "incoming request"},
 	"kilasflow.apiEndpoint":            {"api", "rest", "endpoint", "route", "http", "backend", "crud", "request"},
-	"kilasflow.formTrigger":            {"form trigger", "on form submission", "survey", "submit", "input"},
+	"kilasflow.formTrigger":            {"form trigger", "on form submission", "survey", "submit", "input", "questionnaire", "contact form", "lead form", "sign-up"},
 	"kilasflow.mcpTrigger":             {"mcp server trigger", "mcp", "model context protocol", "server", "expose tools", "publish tools"},
 	"kilasflow.errorTrigger":           {"error workflow", "failure", "failed", "catch", "on error", "alert"},
-	"kilasflow.schedule":               {"schedule trigger", "cron", "interval", "timer", "every", "daily", "hourly", "weekly", "recurring", "time"},
+	"kilasflow.schedule":               {"schedule trigger", "cron", "interval", "timer", "every", "daily", "hourly", "weekly", "recurring", "time", "every day", "every hour", "monthly"},
 	"kilasflow.hostEvent":              {"event", "app event", "embed", "sdk"},
 	"kilasflow.toolTrigger":            {"tool", "ai agent", "agent tool", "function", "function calling", "app agent", "embed", "sdk"},
 	"kilasflow.executeWorkflowTrigger": {"execute workflow trigger", "execute sub-workflow trigger", "sub-workflow", "subworkflow", "called", "input"},
@@ -45,8 +45,8 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.rssFeedReadTrigger":     {"rss", "atom", "feed", "news", "blog", "new post"},
 
 	// Core and flow
-	"kilasflow.set":              {"edit fields", "edit fields (set)", "assign", "fields", "variable", "map", "mapping", "add field"},
-	"kilasflow.if":               {"condition", "conditional", "branch", "else", "true false", "check"},
+	"kilasflow.set":              {"edit fields", "edit fields (set)", "assign", "fields", "variable", "map", "mapping", "add field", "set value", "edit data"},
+	"kilasflow.if":               {"condition", "conditional", "branch", "else", "true false", "check", "if else", "compare"},
 	"kilasflow.switch":           {"router", "route", "case", "branch", "condition", "rules"},
 	"kilasflow.merge":            {"join", "combine", "append", "concatenate", "union"},
 	"kilasflow.filter":           {"condition", "where", "keep", "remove items", "exclude"},
@@ -56,13 +56,13 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.form":             {"n8n form", "next form page", "form ending", "multi-page form", "multi-step form", "survey"},
 	"kilasflow.loop":             {"loop over items (split in batches)", "split in batches", "loop", "batch", "iterate", "for each", "foreach", "repeat"},
 	"kilasflow.executeWorkflow":  {"execute workflow", "sub-workflow", "subworkflow", "call workflow", "child workflow", "reuse"},
-	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception"},
+	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception", "stop"},
 	"kilasflow.executeCommand":   {"shell", "bash", "terminal", "command line", "cli", "script", "program", "ffmpeg", "run command"},
 	"kilasflow.executionData":    {"save custom execution data", "custom data", "execution metadata", "tag execution", "label run", "annotate"},
 	"kilasflow.kilasflow":        {"n8n", "n8n api", "workflows", "executions", "list workflows", "activate workflow", "deactivate workflow", "delete execution", "manage workflows", "workspace"},
 	"kilasflow.respondToWebhook": {"response", "reply", "return", "http response"},
 	"kilasflow.respondToChat":    {"chat reply", "send message", "ask and wait", "respond to chat"},
-	"kilasflow.httpRequest":      {"api", "rest", "curl", "fetch", "url", "get", "post", "call"},
+	"kilasflow.httpRequest":      {"api", "rest", "curl", "fetch", "url", "get", "post", "call", "call api", "webhook out", "request"},
 	"kilasflow.code":             {"go", "golang", "script", "function", "custom code"},
 	"kilasflow.jsCode":           {"javascript", "js", "script", "function", "custom code"},
 	"kilasflow.calculator":       {"math", "arithmetic", "formula", "compute", "sum"},
@@ -89,7 +89,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.dateTime":         {"format date", "timezone", "calendar", "now", "duration", "timestamp"},
 
 	// Data
-	"kilasflow.datastore": {"database", "storage", "store", "rows", "key value", "counter", "save", "persist"},
+	"kilasflow.datastore": {"database", "storage", "store", "rows", "key value", "counter", "save", "persist", "table", "data store", "leads", "records", "internal database"},
 	"kilasflow.postgres":  {"postgres", "sql", "database", "db", "query", "psql"},
 	"kilasflow.mysql":     {"sql", "database", "db", "query", "mariadb"},
 	"kilasflow.sqlite":    {"sql", "database", "db", "query"},
@@ -103,7 +103,7 @@ var catalogueAliases = map[string][]string{
 
 	// Apps
 	"kilasflow.gmail":            {"email", "mail", "google mail", "send email", "inbox"},
-	"kilasflow.emailSend":        {"email", "mail", "smtp", "message", "notify"},
+	"kilasflow.emailSend":        {"email", "mail", "smtp", "message", "notify", "send email"},
 	"kilasflow.googleDrive":      {"gdrive", "files", "folder", "upload", "download", "storage"},
 	"kilasflow.googleSheets":     {"spreadsheet", "sheet", "gsheets", "excel", "rows", "table"},
 	"kilasflow.googleCalendar":   {"gcal", "calendar", "event", "meeting", "schedule meeting", "availability", "free busy"},

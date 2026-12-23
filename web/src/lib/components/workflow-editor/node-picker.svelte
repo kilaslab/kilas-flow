@@ -6,8 +6,8 @@
 	import type { Definition } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
-	import { buildPickerRows, firstPickerRows, movePickerCursor, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
+	import { catalogEntries, entryLabel, fallbackEntry, kindSearchHint, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
+	import { buildPickerRows, firstPickerRows, movePickerCursor, pickerGroupKey, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
 	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 
@@ -123,6 +123,18 @@
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
 			void tick().then(() => searchInput?.focus());
+			// Opened with a key from a "+" on the canvas, the button takes the
+			// focus back as the press ends, and the typing went nowhere. The
+			// search holds it until the press is over.
+			const opener = returnFocus;
+			const until = performance.now() + 400;
+			const hold = () => {
+				if (!open) return;
+				const focused = globalThis.document.activeElement;
+				if (focused === opener || focused === globalThis.document.body) searchInput?.focus();
+				if (performance.now() < until) requestAnimationFrame(hold);
+			};
+			requestAnimationFrame(hold);
 			// Reopened while it was leaving, the list is where it was scrolled to.
 			void revealActive();
 		}
@@ -178,6 +190,14 @@
 		void tick().then(() => returnFocus?.focus());
 	}
 
+	/** Escape closes the picker wherever the focus is: the canvas behind it stays reachable. */
+	function closeFromOutside(event: KeyboardEvent) {
+		if (!open || event.key !== 'Escape' || (event.target instanceof Node && dialogElement?.contains(event.target))) return;
+		event.preventDefault();
+		event.stopPropagation();
+		close();
+	}
+
 	function choose(definition: CatalogEntry) {
 		open = false;
 		// Deliberately not `onDismiss`: that is the parent's "nothing was chosen"
@@ -231,6 +251,8 @@
 	}
 </script>
 
+<svelte:window onkeydowncapture={closeFromOutside} />
+
 {#if present}
 	<!-- A panel on the right edge, over the canvas but not hiding it: the
 	     step being added is placed next to what the user is looking at, so the
@@ -263,7 +285,7 @@
 					bind:this={searchInput}
 					bind:value={query}
 					class="focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground"
-					placeholder={triggersOnly ? m.canvas_picker_search_triggers() : providesKind ? m.canvas_picker_search_kind({ kind: providesKind }) : m.canvas_picker_search_placeholder()}
+					placeholder={triggersOnly ? m.canvas_picker_search_triggers() : providesKind ? kindSearchHint(providesKind) : m.canvas_picker_search_placeholder()}
 					role="combobox"
 					aria-expanded="true"
 					aria-controls="node-picker-list"
@@ -300,12 +322,13 @@
 						</button>
 					</div>
 				{:else}
-					{#each shownGroups as group (group.suggested ? '\u0000suggested' : group.category)}
-						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-category-${group.category}`}
+					{#each shownGroups as group (pickerGroupKey(group))}
+						{@const headingID = group.suggested ? 'node-picker-suggested' : `node-${pickerGroupKey(group)}`}
 						<div role="group" aria-labelledby={headingID}>
 							<!-- Sticky, so a long group still says which category the rows under
 							     the pointer belong to. -->
-							<h3 id={headingID} class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.category}</h3>
+							<!-- It names the group; a list box may hold no heading. -->
+							<h3 id={headingID} role="presentation" class="sticky -top-1 z-10 bg-popover px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{group.suggested ? m.canvas_picker_suggested() : group.parts ? m.canvas_picker_parts({ category: group.category }) : group.category}</h3>
 							{#each group.rows as row (row.id)}
 								{@const alias = matchedAlias(row.definition, query)}
 								<button

@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"time"
@@ -99,3 +100,6 @@ func readEnd(stream io.Reader, limit int64) (string, bool) {
 // RemoveTree deletes a folder a confined program may have closed to the user it
 // ran as, after the program ended.
 func RemoveTree(root string) error { return removeTree(root) }
+
+// errNoPlaces is why a program did not start that may start a moment later.
+var errNoPlaces = errors.New("too many processes run beside KilasFlow for one more command; try again when some have ended, or raise the limit of its container or service (pids_limit, TasksMax)")

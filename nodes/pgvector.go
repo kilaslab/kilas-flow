@@ -739,8 +739,10 @@ func VectorStoreNode(unavailable string) node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions,
-				Description: "n8n cluster mode. Leave empty on native sequential graphs that use Operation.",
+				Default:     "",
+				Description: "What the step does when an embeddings model or an agent is connected to it. By operation runs the Operation below on each item.",
 				Options: []node.PropertyOption{
+					{Label: "By operation", Value: ""},
 					{Label: "Insert Documents", Value: VectorModeInsert},
 					{Label: "Get Many", Value: VectorModeGetMany},
 					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
@@ -761,7 +763,7 @@ func VectorStoreNode(unavailable string) node.Definition {
 				Description: "Name the agent calls when mode is retrieve-as-tool.",
 			},
 			{
-				Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString,
+				Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "What the vector store tool retrieves, written for the model.",
 			},
 			{

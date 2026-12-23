@@ -3,6 +3,7 @@ import { portWords } from '#lib/i18n/node-copy.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 import { isExpression } from './parameter';
+import { rowOutputCount } from './row-outputs';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -132,6 +133,57 @@ export function connectionFromCanvas(
 }
 
 /**
+ * The connection a wire dropped on a node's body makes: to the first port of
+ * the other side that can take it. A tile is a far easier thing to hit than
+ * the 12px port on its edge, and dropping on it can only mean that node. Null
+ * when no port fits.
+ */
+export function connectionToNode(
+	from: { nodeID: string; port: string; type: 'source' | 'target' },
+	nodeID: string,
+	nodes: Node[],
+	definitions: Definition[],
+	existing: Connection[]
+): CanvasConnection | null {
+	const node = nodes.find((candidate) => candidate.id === nodeID);
+	const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+	if (!node || !definition) return null;
+	const ports = resolvedPorts(node, definition);
+	for (const port of from.type === 'source' ? ports.inputs : ports.outputs) {
+		const connection =
+			from.type === 'source'
+				? { source: from.nodeID, sourceHandle: from.port, target: nodeID, targetHandle: port.name }
+				: { source: nodeID, sourceHandle: port.name, target: from.nodeID, targetHandle: from.port };
+		if (canConnect(connection, nodes, definitions, existing)) return connection;
+	}
+	return null;
+}
+
+/** One wire a step could be given: from which of its outputs, to which step. */
+export type ConnectTarget = { nodeID: string; name: string; output: Port; connection: CanvasConnection };
+
+/**
+ * Every wire that can still be drawn out of a node, for the menu that draws
+ * one without a drag: the outputs in their order, and for each the steps that
+ * would take it, the nearest first.
+ */
+export function connectTargets(nodeID: string, nodes: Node[], definitions: Definition[], existing: Connection[]): ConnectTarget[] {
+	const from = nodes.find((candidate) => candidate.id === nodeID);
+	const definition = from ? resolveDefinition(from.type, from.typeVersion, definitions) : undefined;
+	if (!from || !definition) return [];
+	const distance = (node: Node) => Math.hypot(node.position.x - from.position.x, node.position.y - from.position.y);
+	const others = nodes.filter((node) => node.id !== nodeID).sort((a, b) => distance(a) - distance(b));
+	return resolvedPorts(from, definition).outputs.flatMap((output) =>
+		others.flatMap((node) => {
+			// A second wire between the same two ports is refused, so a step that
+			// is connected already is only offered by a port it has left.
+			const connection = connectionToNode({ nodeID, port: output.name, type: 'source' }, node.id, nodes, definitions, existing);
+			return connection ? [{ nodeID: node.id, name: node.name, output, connection }] : [];
+		})
+	);
+}
+
+/**
  * The connection a node picked from the picker gets, when the picker was opened
  * from a port of an existing node.
  *
@@ -198,9 +250,14 @@ export function staleConnections(document: Document, nodeID: string, definitions
 	if (!definition) return [];
 
 	const ports = resolvedPorts(node, definition);
+	// A category still without a name leaves one placeholder port, until the
+	// name is typed: the rows are what says which outputs there are.
+	const rows = rowOutputCount(node);
+	const outputs = new Set(ports.outputs.map((port) => port.name));
+	for (let index = 0; index < (rows ?? 0); index += 1) outputs.add(String(index));
 	return (document.connections ?? []).filter(
 		(connection) =>
-			(connection.source.nodeId === nodeID && !ports.outputs.some((port) => port.name === connection.source.port)) ||
+			(connection.source.nodeId === nodeID && !outputs.has(connection.source.port)) ||
 			(connection.target.nodeId === nodeID && !ports.inputs.some((port) => port.name === connection.target.port))
 	);
 }

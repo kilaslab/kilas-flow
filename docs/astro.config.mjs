@@ -79,6 +79,7 @@ const sidebar = [
 			{ label: 'Test and debug', slug: 'guides/test-and-debug' },
 			{ label: 'Build with a coding agent', slug: 'guides/build-with-a-coding-agent' },
 			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },
+			{ label: 'Accessibility', slug: 'guides/accessibility' },
 		],
 	},
 	{

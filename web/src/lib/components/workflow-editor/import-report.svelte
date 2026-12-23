@@ -27,7 +27,6 @@
 		workflowName,
 		webhooks = null,
 		nodeNames = null,
-		onOpenWorkflow = null,
 		onSelectNode = null,
 		canSelectNode = () => true,
 		credentialHost = null
@@ -38,7 +37,6 @@
 		webhooks?: WebhookRouteResource[] | null;
 		/** Node names for the addresses' labels, when the caller has a document to read them from. */
 		nodeNames?: Map<string, string> | null;
-		onOpenWorkflow?: (() => void) | null;
 		/** Shows a node on the canvas; given only where the report sits beside its workflow. */
 		onSelectNode?: ((nodeID: string) => void) | null;
 		canSelectNode?: (nodeID: string) => boolean;
@@ -135,10 +133,4 @@
 		{canSelectNode}
 		{credentialHost}
 	/>
-
-	{#if onOpenWorkflow}
-		<div class="flex justify-end">
-			<Button type="button" onclick={onOpenWorkflow}>{m.workflows_open_named_in_editor({ name: workflowName })}</Button>
-		</div>
-	{/if}
 </div>

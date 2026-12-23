@@ -374,6 +374,32 @@ describe('a node that can sign in more than one way', () => {
 		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
 	});
 
+	it('asks the HTTP Request once, where its Authentication setting is', () => {
+		const generic = [{ key: 'authentication', equals: 'genericCredentialType' }];
+		const choice = (key: string, values: string[], visibleWhen?: typeof generic) => ({ key, label: key, kind: 'options' as const, required: false, options: values.map((value) => ({ label: value, value })), default: values[0], visibleWhen });
+		const real: Definition = {
+			...HTTP_DEFINITION,
+			credentials: ['httpBasicAuth', 'httpHeaderAuth'].map((type) => ({ type, visibleWhen: generic })),
+			credentialTypeParameter: { parameter: 'nodeCredentialType', visibleWhen: [{ key: 'authentication', equals: 'predefinedCredentialType' }] },
+			parameters: [
+				...(HTTP_DEFINITION.parameters ?? []),
+				choice('authentication', ['none', 'genericCredentialType', 'predefinedCredentialType']),
+				choice('genericAuthType', ['httpBasicAuth', 'httpHeaderAuth'], generic),
+				choice('nodeCredentialType', ['openAiApi'], [{ key: 'authentication', equals: 'predefinedCredentialType' }]),
+				{ key: 'last', label: 'Last', kind: 'string', required: false }
+			]
+		};
+		const markup = html({ client: probed({}), definition: real, node: bare, credentials: [LISTED] });
+		expect(markup.match(/data-testid="credential-auth-type"/g)).toHaveLength(1);
+		for (const replaced of ['authentication', 'genericAuthType', 'nodeCredentialType']) expect(markup).not.toContain(`data-field="${replaced}"`);
+		expect(markup.indexOf('data-field="url"')).toBeLessThan(markup.indexOf('credential-auth-type'));
+		expect(markup.indexOf('credential-auth-type')).toBeLessThan(markup.indexOf('data-field="last"'));
+
+		const chosen = html({ client: probed({ cred_live: 'present' }), definition: real, node: { ...httpNode('cred_live'), parameters: { authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' } }, credentials: [LISTED] });
+		expect(chosen).toMatch(/id="credential-httpHeaderAuth"/);
+		expect(chosen).not.toMatch(/id="credential-httpBasicAuth"/);
+	});
+
 	it('keeps a single-way node as it was, with no way to choose', () => {
 		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED] });
 		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);
@@ -403,14 +429,14 @@ describe('making a credential from the picker', () => {
 	it('turns the empty hint into a button that makes one here', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [], onCreateCredential() {} });
 		expect(markup).toMatch(/data-testid="credential-create-here"/);
-		expect(markup).not.toContain('add one under Credentials');
+		expect(markup).not.toMatch(/Add a credential for .* under Credentials/);
 	});
 
 	it('keeps pointing at the Credentials page when the host cannot make one', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [] });
 		expect(markup).not.toMatch(/data-testid="credential-new-option"/);
 		expect(markup).not.toMatch(/data-testid="credential-create-here"/);
-		expect(markup).toContain('add one under Credentials');
+		expect(markup).toMatch(/Add a credential for .* under Credentials/);
 	});
 });
 
@@ -511,5 +537,25 @@ describe('an API endpoint node', () => {
 		const markup = html({ client: seededClient(BOUND) });
 		expect(markup).toContain('Webhook URL');
 		expect(markup).not.toContain('Endpoint URL');
+	});
+});
+
+describe('what the node is', () => {
+	const DESCRIBED: Definition = { ...HTTP_DEFINITION, description: 'Calls an external HTTP API and returns its response as one item, or one per element of a list.' };
+
+	it('is said in full at the end of the panel, with the type id', () => {
+		const markup = html({ client: probed({}), definition: DESCRIBED, node: httpNode('') });
+		const about = markup.slice(markup.indexOf('data-testid="panel-about"'));
+
+		expect(about).toContain(DESCRIBED.description);
+		expect(about).not.toContain('truncate');
+		expect(about).toContain('kilasflow.http@1');
+		expect(markup.slice(0, markup.indexOf('role="tablist"'))).not.toContain('kilasflow.http');
+	});
+
+	it('is said under a name of its own, and its category under its default name', () => {
+		const kind = (name: string) => html({ client: probed({}), definition: DESCRIBED, node: { ...httpNode(''), name } }).match(/data-testid="panel-node-kind">([^<]*)</)?.[1];
+		expect(kind('Call API')).toBe('HTTP Request');
+		expect(kind('HTTP Request 2')).toBe('action');
 	});
 });

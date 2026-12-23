@@ -56,8 +56,14 @@ const (
 	memoryBackendRedisChat    = "redisChat"
 )
 
-// DefaultChatHistoryTable is n8n's own table name for Postgres Chat Memory.
+// DefaultChatHistoryTable is the table a Postgres Chat Memory that names none
+// keeps its conversations in, which is n8n's own name for it. It cannot change:
+// a stored or imported node without the value has conversations there.
 const DefaultChatHistoryTable = "n8n_chat_histories"
+
+// newChatHistoryTable is the table a newly added node is given. It is stored
+// in the node, so what a node that stores nothing reads is unaffected.
+const newChatHistoryTable = "kilasflow_chat_histories"
 
 // defaultChatMemoryWindow is n8n's contextWindowLength default: five
 // interactions, a human turn and an AI turn each.
@@ -107,8 +113,8 @@ func contextWindowParameter() node.PropertyDefinition {
 func memoryPostgresChatNode() node.Definition {
 	parameters := append(memorySessionParameters(),
 		node.PropertyDefinition{
-			Key: "tableName", Label: "Table name", Kind: node.PropertyString, Default: DefaultChatHistoryTable,
-			Description: "Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses.",
+			Key: "tableName", Label: "Table name", Kind: node.PropertyString, Default: DefaultChatHistoryTable, Initial: newChatHistoryTable,
+			Description: "Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name.",
 		},
 		contextWindowParameter(),
 	)
@@ -230,7 +236,7 @@ func memoryManagerNode() node.Definition {
 								{Label: "User", Value: "user"},
 							},
 						},
-						{Key: "message", Label: "Message", Kind: node.PropertyString, Required: true},
+						{Key: "message", Label: "Message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, Required: true},
 						{
 							Key: "hideFromUI", Label: "Hide message in chat", Kind: node.PropertyBoolean, Default: false,
 							Description: "Kept for n8n workflows. This server stores the message either way.",

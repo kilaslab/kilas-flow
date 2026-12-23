@@ -27,9 +27,13 @@ async function pick(page: Page, trigger: Locator, option: string): Promise<void>
 	await expect(trigger).toHaveText(option);
 }
 
-/** The dialog's credential Type select: a combobox named exactly "Type", not "Key Type". */
-function typeSelect(dialog: Locator): Locator {
-	return dialog.getByRole('combobox', { name: 'Type', exact: true });
+/** Finds a credential type by typing: a combobox named exactly "Type", not "Key Type". */
+async function pickType(page: Page, dialog: Locator, type: string): Promise<void> {
+	const field = dialog.getByRole('combobox', { name: 'Type', exact: true });
+	await field.fill(type.toLowerCase());
+	await page.getByRole('option', { name: type, exact: true }).click();
+	await expect(page.getByRole('listbox')).toBeHidden();
+	await expect(field).toHaveValue(type);
 }
 
 // FEAT-wcr6en: the form renders the control each field's kind names, and what
@@ -39,7 +43,7 @@ test('the credential form renders selects, number inputs and switches', async ({
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
 
-	await pick(page, typeSelect(dialog), 'PostgreSQL');
+	await pickType(page, dialog, 'PostgreSQL');
 	// A styled select (FEAT-f3hx3a): a combobox the label names, its value on
 	// data-value, its options in a list that opens from it.
 	const sslMode = dialog.getByRole('combobox', { name: 'SSL mode', exact: true });
@@ -83,7 +87,7 @@ test('the credential form renders selects, number inputs and switches', async ({
 
 	// A boolean field is a switch that stores "true" or "false".
 	await page.getByRole('button', { name: 'New credential' }).click();
-	await pick(page, typeSelect(dialog), 'Redis');
+	await pickType(page, dialog, 'Redis');
 	const ssl = dialog.getByRole('switch', { name: 'SSL', exact: true });
 	await expect(ssl).toHaveAttribute('aria-checked', 'false');
 	await ssl.click();
@@ -101,7 +105,7 @@ test('HTTP Custom Auth JSON is a readable editor that refuses invalid JSON', asy
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await pick(page, typeSelect(dialog), 'HTTP Custom Auth');
+	await pickType(page, dialog, 'HTTP Custom Auth');
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('E2E Custom');
 
 	// A multi-line code editor, not a masked single line.
@@ -142,7 +146,7 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await pick(page, typeSelect(dialog), 'HTTP Header Auth');
+	await pickType(page, dialog, 'HTTP Header Auth');
 	const save = dialog.getByRole('button', { name: 'Save credential' });
 	const name = dialog.getByRole('textbox', { name: 'Name', exact: true });
 	const headerName = dialog.getByRole('textbox', { name: 'Header name', exact: true });
@@ -185,7 +189,7 @@ test('a refusal sits under its field, names it by its label, and goes when the f
 
 	// A refusal only the server can make, about a field that is not one of
 	// the type's own: a SQLite credential names a file and takes no hosts.
-	await pick(page, typeSelect(dialog), 'SQLite file');
+	await pickType(page, dialog, 'SQLite file');
 	await dialog.getByRole('textbox', { name: 'File path', exact: true }).fill('e2e.db');
 	const hosts = dialog.getByRole('textbox', { name: 'Allowed hosts', exact: true });
 	await hosts.fill('db.partner.test');
@@ -205,7 +209,7 @@ test('the JWT form shows the key fields of the chosen key type only', async ({ p
 	await page.goto(`${server.baseURL}/credentials`);
 	await page.getByRole('button', { name: 'New credential' }).click();
 	const dialog = page.getByRole('dialog');
-	await pick(page, typeSelect(dialog), 'JWT Auth');
+	await pickType(page, dialog, 'JWT Auth');
 	const field = (key: string) => dialog.locator(`[data-credential-field="${key}"]`);
 	const keyType = dialog.getByRole('combobox', { name: 'Key Type', exact: true });
 

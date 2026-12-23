@@ -1,6 +1,7 @@
 package codingagent
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -133,6 +134,34 @@ func TestTheCustomersPartsLeaveRoom(t *testing.T) {
 		}
 		if c.around > 0 && uint64(each*c.beside)*2+around.reserve(c.beside) > c.around {
 			t.Errorf("%+v: %d of them leave no room", c, each)
+		}
+	}
+}
+
+func TestTheCeilingKeepsWhatOthersNeed(t *testing.T) {
+	// 1024 places: 224 for the server and 400 for each kind.
+	for name, c := range map[string]struct {
+		most, now, counted uint64
+		customer, apart    bool
+		held               int
+		want               uint64
+		refused            error
+	}{
+		"a customer's leaves the owner's half":     {1024, 24, 20, true, false, 0, 396, nil},
+		"an owner's may take both":                 {1024, 24, 20, false, false, 0, 796, nil},
+		"an owner's leaves customers apart theirs": {1024, 24, 20, false, true, 0, 396, nil},
+		"what customers hold is not kept again":    {1024, 424, 420, false, true, 400, 796, nil},
+		"customers took theirs":                    {1024, 424, 420, true, false, 0, 0, errNoPlaces},
+		"a neighbour of the same user":             {1024, 24, 320, true, false, 0, 400, nil},
+		"too many neighbours":                      {1024, 24, 600, true, false, 0, 0, errNeighbours},
+		"neighbours are not the owner's trouble":   {1024, 24, 600, false, false, 0, 1376, nil},
+		"too small for customers":                  {200, 30, 25, false, true, 0, 95, nil},
+	} {
+		around := places{}
+		around.limit(c.most, c.now)
+		got, err := around.ceiling(c.counted, 100, 4, c.customer, c.apart, c.held)
+		if got != c.want || !errors.Is(err, c.refused) {
+			t.Errorf("%s: %d, %v; want %d, %v", name, got, err, c.want, c.refused)
 		}
 	}
 }

@@ -485,19 +485,34 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// is the trigger item.
 	if kind.Page != nil {
 		page := kind.Page.Form(delivery)
+		// Taken off before anything reads the answers: it is the page's own
+		// and no field of the form.
+		repeat := takeSendKey(&delivery)
+		page.SendKey = newSendKey()
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
-			writePage(w, http.StatusOK, RenderForm(page, requestURL(r)))
+			writePage(w, http.StatusOK, renderForm(pageLanguage(r), page, requestURL(r), nil, nil))
 			return
 		default:
 			submission, err := kind.Page.Submission(delivery)
 			if err != nil {
 				handler.count(binding.TenantID, metrics.WebhookRefused)
-				writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", err.Error(), page.Attribution))
+				submitted, _ := delivery.Body.(map[string]any)
+				if missing := MissingRequiredFields(page, delivery.Body); len(missing) > 0 {
+					if submitted == nil {
+						submitted = map[string]any{}
+					}
+					writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page, requestURL(r), submitted, missing))
+					return
+				}
+				writeMessage(w, r, http.StatusBadRequest, "Submission rejected", err.Error(), page.Attribution)
 				return
 			}
 			delivery.Body = submission
+			if repeat != "" {
+				withFormSend(r, repeat)
+			}
 		}
 	}
 	if kind.Verify != nil {
@@ -581,14 +596,30 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// browser session from the first page to the ending, as on n8n. This
 	// takes precedence over the response mode, because a run that stops at a
 	// page never reaches a terminal state a held response could answer from.
-	if kind.Page != nil && continuesIntoFormPages(binding) {
+	//
+	// So is a form that answers "when the last node finishes": the person who
+	// submitted it waits for the run and reads that it went through, or that it
+	// did not, rather than the last node's data as JSON. A program that posts
+	// the form still gets that data. What a Respond to Webhook node answers, a
+	// page of its own or an address to go on to, is the author's word to either.
+	if kind.Page != nil && (continuesIntoFormPages(binding) || (wantsPage(r) && responseMode(binding) == modeLastNode)) {
 		if follower, ok := handler.runner.(FormFollower); ok {
 			title, message := "Form submitted", "Your response has been recorded."
 			if kind.Page.Message != nil {
 				title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 			}
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
-			step := awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			var step formStep
+			if continuesIntoFormPages(binding) {
+				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+			} else {
+				var answer nodeResponse
+				var answered bool
+				if step, answer, answered = handler.awaitFormAnswer(r.Context(), follower, binding, record.ID); answered {
+					writeResponse(w, answer)
+					return
+				}
+			}
 			answerFormStep(w, r, step, "", title, message, attribution)
 			return
 		}
@@ -678,8 +709,12 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	// change without the secret.
 	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
 	signed, replayGuarded := signedDeliveryFrom(r)
-	if replayGuarded {
+	formSend, fromPage := formSendFrom(r)
+	switch {
+	case replayGuarded:
 		deliveryID, window = signed.id, max(window, signed.window)
+	case fromPage:
+		deliveryID, window = formSend, max(window, formSendWindow)
 	}
 	// The claim names the execution before it exists, so a server that dies
 	// between the two leaves a claim the retry can finish: it queues under the
@@ -700,6 +735,7 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	var record execution.Record
 	var err error
 	var settled bool
+	retries := 0
 	for attempt := 1; ; attempt++ {
 		var claim repository.QueuedClaim
 		if deliveryID != "" {
@@ -720,11 +756,23 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// or is about to: whoever stores the execution first has it.
 				claimed, executionID = true, ownerID
 			}
+			if claimErr == nil && !claimed && fromPage && !replayGuarded && retries < formSendRetries && handler.sendsAgain(r, binding, ownerID) {
+				// Claimed by the run that failed as well, so of two that
+				// send it again at once one is the repeat of the other.
+				retries++
+				attempt = 0
+				deliveryID = formSendID(deliveryID, ownerID)
+				executionID, _ = repository.DeliveryExecution(pending)
+				continue
+			}
 			if claimErr == nil && !claimed {
 				// Consumed without a second run, which is what the sender wanted:
 				// counted as accepted rather than filtered, because a filter is a
 				// choice the trigger made and this is the dedupe doing its job.
 				handler.count(binding.TenantID, metrics.WebhookAccepted)
+				if fromPage && !replayGuarded {
+					return handler.sentBefore(w, r, binding, ownerID)
+				}
 				handler.answerDuplicate(w, r, binding, ownerID)
 				return execution.Record{}, false
 			}
@@ -932,7 +980,8 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
-			return binding, RenderForm(form, requestURL(r)), true, nil
+			form.SendKey = newSendKey()
+			return binding, renderForm(pageLanguage(r), form, requestURL(r), nil, nil), true, nil
 		}
 	}
 	return repository.WebhookBinding{}, nil, false, nil
@@ -1053,7 +1102,26 @@ func (handler *Handler) unroutable(w http.ResponseWriter, r *http.Request, path 
 		handler.logger.Error("a webhook delivery could not be routed", "route", route, "error", err)
 	}
 	if errors.Is(err, repository.ErrUnavailable) {
-		routingUnavailable(w)
+		routingUnavailable(w, r)
+		return
+	}
+	nothingHere(w, r)
+}
+
+// opensPage reports whether a person is looking at the answer: a browser
+// opening the address, not a program calling it.
+func opensPage(r *http.Request) bool {
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && wantsPage(r)
+}
+
+// nothingHere answers an address no active workflow is bound to: a problem
+// document for a caller, and a page for the person who followed a form's or a
+// chat's link after its workflow was switched off.
+func nothingHere(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Vary", "Accept")
+	if opensPage(r) {
+		writeMessage(w, r, http.StatusNotFound, "Nothing here right now",
+			"No active workflow answers this address. The link may be wrong, or the workflow behind it is switched off.", false)
 		return
 	}
 	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
@@ -1061,8 +1129,12 @@ func (handler *Handler) unroutable(w http.ResponseWriter, r *http.Request, path 
 
 // routingUnavailable answers a request whose route could not be looked up. It
 // asks for the request again, because nothing was accepted.
-func routingUnavailable(w http.ResponseWriter) {
+func routingUnavailable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
+	if opensPage(r) {
+		writeMessage(w, r, http.StatusServiceUnavailable, "Not available just now", "This page could not be opened. Try again in a moment.", false)
+		return
+	}
 	problem(w, http.StatusServiceUnavailable, "The request could not be routed. Try again.")
 }
 
@@ -1113,7 +1185,7 @@ func (handler *Handler) servePreflight(w http.ResponseWriter, r *http.Request, p
 	route, _, _ := strings.Cut(path, "/")
 	bindings, err := handler.bindings.ResolveRoute(r.Context(), route)
 	if errors.Is(err, repository.ErrUnavailable) {
-		routingUnavailable(w)
+		routingUnavailable(w, r)
 		return
 	}
 	if err != nil || len(bindings) == 0 || bindings[0].Endpoint != nil {
@@ -1868,7 +1940,7 @@ func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request,
 		if kind.Page.Message != nil {
 			title, message = kind.Page.Message(deliveryOf(r, binding, kind))
 		}
-		writePage(w, status, RenderFormMessage(title, message, true))
+		writeMessage(w, r, status, title, message, kind.Page.Form(deliveryOf(r, binding, kind)).Attribution)
 		return
 	}
 	if body, ok := options["responseData"].(string); ok && strings.TrimSpace(body) != "" {

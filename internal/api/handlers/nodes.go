@@ -285,9 +285,14 @@ func (handler *NodeTypes) LoadOptions(ctx context.Context, input *loadOptionsInp
 	if result.Options == nil {
 		result.Options = []loadoptions.Option{}
 	}
+	// So the browser does not refetch on every focus, except for a list of this
+	// server's own tables and workflows, which may have grown since.
+	cacheControl := "private, max-age=30"
+	if loader.Source == property.LoaderInternal && loader.CredentialType == "" {
+		cacheControl = "no-store"
+	}
 	return &loadOptionsOutput{
-		// So the browser does not refetch on every focus.
-		CacheControl: "private, max-age=30",
+		CacheControl: cacheControl,
 		Body:         LoadOptionsResource{Options: result.Options, Reason: result.Reason},
 	}, nil
 }

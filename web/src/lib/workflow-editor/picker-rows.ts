@@ -1,13 +1,14 @@
-import type { CatalogEntry } from './catalog';
+import { isPart, type CatalogEntry } from './catalog';
 
 export type PickerRow = { definition: CatalogEntry; id: string; index: number };
 /**
  * One heading's rows. `suggested` marks the group drawn above the categories
  * for the node the picker was opened to suggest; its `category` is still the
  * row's own, which is not a key: a suggested group and a category group can
- * name the same category.
+ * name the same category. `parts` marks what only attaches to another step
+ * (models, memory, tools), listed apart from the steps of its category.
  */
-export type PickerGroup = { category: string; rows: PickerRow[]; suggested?: true };
+export type PickerGroup = { category: string; rows: PickerRow[]; suggested?: true; parts?: true };
 
 /**
  * Lay the ranked entries out for the picker list: one flat row list the
@@ -38,13 +39,18 @@ export function buildPickerRows(entries: CatalogEntry[], suggestedType: string |
 	const suggested = suggestedType ? entries.find((definition) => definition.type === suggestedType && !definition.variant) : undefined;
 	const lifted: PickerGroup[] = suggested ? [{ category: suggested.category, rows: [{ definition: suggested, id: pickerRowID(suggested), index: 0 }], suggested: true }] : [];
 	const byCategory = new Map<string, PickerGroup>();
+	// Where only parts fit, as in an agent's slot, setting them apart from
+	// steps says nothing.
+	const mixed = entries.some((definition) => !isPart(definition));
 	for (const definition of entries) {
 		if (definition === suggested) continue;
 		const row: PickerRow = { definition, id: pickerRowID(definition), index: 0 };
-		let group = byCategory.get(definition.category);
+		const part = mixed && isPart(definition);
+		const key = pickerGroupKey({ category: definition.category, parts: part });
+		let group = byCategory.get(key);
 		if (!group) {
-			group = { category: definition.category, rows: [] };
-			byCategory.set(definition.category, group);
+			group = { category: definition.category, rows: [], ...(part ? { parts: true as const } : {}) };
+			byCategory.set(key, group);
 		}
 		group.rows.push(row);
 	}
@@ -52,6 +58,12 @@ export function buildPickerRows(entries: CatalogEntry[], suggestedType: string |
 	const flat = groups.flatMap((group) => group.rows);
 	flat.forEach((row, index) => (row.index = index));
 	return { flat, groups };
+}
+
+/** What tells one group from another: a category can head its steps and its parts. */
+export function pickerGroupKey(group: { category: string; suggested?: boolean; parts?: boolean }): string {
+	if (group.suggested) return 'suggested';
+	return `${group.parts ? 'parts' : 'category'}-${group.category}`;
 }
 
 /** A picker row's least height in CSS pixels (its `min-h-10`). */

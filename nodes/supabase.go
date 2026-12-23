@@ -234,9 +234,10 @@ func supabaseNode() node.Definition {
 					},
 					{
 						Key: "searchFunction", Label: "Search Function", Kind: node.PropertyOptions, Default: "fts", Required: true,
+						Description: "In order: PostgreSQL's to_tsquery, plainto_tsquery, phraseto_tsquery and websearch_to_tsquery.",
 						Options: []node.PropertyOption{
-							{Label: "to_tsquery", Value: "fts"}, {Label: "plainto_tsquery", Value: "plfts"},
-							{Label: "phraseto_tsquery", Value: "phfts"}, {Label: "websearch_to_tsquery", Value: "wfts"},
+							{Label: "Search terms with operators", Value: "fts"}, {Label: "Every word", Value: "plfts"},
+							{Label: "Exact phrase", Value: "phfts"}, {Label: "As a web search", Value: "wfts"},
 						},
 						DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "condition", Values: []any{"fullText"}}}},
 					},

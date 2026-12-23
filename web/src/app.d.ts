@@ -6,7 +6,10 @@ declare global {
 	const __KF_CHANGELOG__: import('#lib/dashboard/changelog.js').ChangelogRelease | null;
 
 	namespace App {
-		// interface Error {}
+		interface Error {
+			/** Part of the app could not be fetched: the server is away or restarting. */
+			unreachable?: boolean;
+		}
 		// interface Locals {}
 		// interface PageData {}
 		// interface Platform {}

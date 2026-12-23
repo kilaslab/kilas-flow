@@ -623,3 +623,35 @@ func TestOpenAIAppModelErrorsFailTheNode(t *testing.T) {
 		t.Fatalf("events = %v, want the model start and failure published", published)
 	}
 }
+
+// A stored step without an operation runs the one of its resource. The form
+// must not name another: Message a Model is no choice of Image or Audio.
+func TestAppNodesShowNoOperationTheyWouldNotRun(t *testing.T) {
+	for _, nodeType := range []string{nodes.OpenAIAppNodeType, nodes.GoogleGeminiAppNodeType} {
+		definition, found := aiRegistry(t).Get(nodeType, workflow.V(1))
+		if !found {
+			t.Fatalf("no node %q", nodeType)
+		}
+		declared := map[string]node.PropertyDefinition{}
+		for _, parameter := range definition.Parameters {
+			declared[parameter.Key] = parameter
+		}
+		operation := declared["operation"]
+		for _, resource := range declared["resource"].Options {
+			offered := operation.Default == nil
+			for _, option := range operation.Options {
+				for _, condition := range option.VisibleWhen {
+					offered = offered || option.Value == operation.Default && condition.Equals == resource.Value
+				}
+				offered = offered || option.Value == operation.Default && len(option.VisibleWhen) == 0
+			}
+			if !offered {
+				t.Errorf("%s: %v without an operation is shown as %v, which it does not have", nodeType, resource.Value, operation.Default)
+			}
+		}
+		// A new step still starts out as Message a Model.
+		if operation.Default != "message" && operation.Initial != "message" {
+			t.Errorf("%s: a new step starts with operation %v/%v", nodeType, operation.Default, operation.Initial)
+		}
+	}
+}

@@ -66,9 +66,15 @@ export function writeGroupField(group: PropertyGroup, value: unknown, key: strin
 	return { ...existing, [group.key]: { ...groupFields(group, value), [key]: next } };
 }
 
-/** The stored entries of a repeatable group, always an array to render. */
+/**
+ * The stored entries of a repeatable group, always an array to render.
+ *
+ * A bare list is read as the group's entries: a Switch's rules and a
+ * Summarize's fields were a JSON list before they were rows, and an import
+ * still writes them so.
+ */
 export function groupEntries(group: PropertyGroup, value: unknown): Record<string, unknown>[] {
-	const stored = (value as Record<string, unknown> | null | undefined)?.[group.key];
+	const stored = Array.isArray(value) ? value : (value as Record<string, unknown> | null | undefined)?.[group.key];
 	if (!Array.isArray(stored)) return [];
 	return stored.filter(
 		(entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry)
@@ -109,6 +115,6 @@ export function writeGroupEntries(
 	value: unknown,
 	entries: Record<string, unknown>[]
 ): Record<string, unknown> {
-	const existing = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+	const existing = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 	return { ...existing, [group.key]: entries };
 }

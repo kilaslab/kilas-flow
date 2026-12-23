@@ -174,7 +174,7 @@ func TestDocsUIHasNoExternalDependencies(t *testing.T) {
 // document to Scalar's servers, a "Generate MCP" link out, and a registry it
 // fetches from api.scalar.com. None of it can work under the page's CSP, so it
 // logged four violations per load and offered a chat that could never answer.
-// The page also stays dark like the app instead of opening light.
+// Nor does it link out to Scalar's hosted API client.
 func TestDocsUIOffersNoThirdPartyFeatures(t *testing.T) {
 	h := newTestServer(t, api.Deps{DB: stubPinger{}})
 
@@ -190,7 +190,7 @@ func TestDocsUIOffersNoThirdPartyFeatures(t *testing.T) {
 		Agent              struct{ Disabled bool } `json:"agent"`
 		MCP                struct{ Disabled bool } `json:"mcp"`
 		ShowDeveloperTools string                  `json:"showDeveloperTools"`
-		DarkMode           bool                    `json:"darkMode"`
+		HideClientButton   bool                    `json:"hideClientButton"`
 	}
 	if err := json.Unmarshal([]byte(html.UnescapeString(raw)), &configuration); err != nil {
 		t.Fatalf("configuration %q is not JSON: %v", raw, err)
@@ -204,8 +204,8 @@ func TestDocsUIOffersNoThirdPartyFeatures(t *testing.T) {
 	if configuration.ShowDeveloperTools != "never" {
 		t.Errorf("showDeveloperTools = %q, want never; its Share and Deploy menus publish to Scalar", configuration.ShowDeveloperTools)
 	}
-	if !configuration.DarkMode {
-		t.Error("the docs page opens light while the app is dark")
+	if !configuration.HideClientButton {
+		t.Error("the page offers Scalar's hosted API client; it gets the document's address")
 	}
 }
 

@@ -445,7 +445,7 @@ Parameters:
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
 | `limit` | number | no | `100` | The most records to return. |
 | `sort` | fixedCollection | no | — |  |
-| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
+| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
 | `options` | collection | no | — |  |
 | `options.typecast` | boolean | no | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
 | `options.ignoreFields` | string | no | — | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
@@ -485,7 +485,7 @@ Parameters:
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
 | `limit` | number | no | `100` | The most records to return. |
 | `sort` | fixedCollection | no | — |  |
-| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
+| `outputLayout` | options | no | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. Options: `nested`, `flattened`. |
 | `options` | collection | no | — |  |
 | `options.typecast` | boolean | no | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
 | `options.ignoreFields` | string | no | — | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
@@ -728,7 +728,7 @@ Here is the next part of the text:
 Rewrite the summary so that it also covers the next part. If the next part adds nothing, return the summary unchanged.
 
 Summary:` | The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk. |
-| `outputKey` | options | no | `response` | The field the summary lands in: response as n8n's version 2 writes it, or output as its version 2.1 does. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
+| `outputKey` | options | no | `response` | The field the summary lands in. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
 | `options.binaryDataKey` | string | no | `data` | The binary property that holds each item's file. Left at data, an item with no file there is read from its only file, if it has one. |
 | `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map Reduce; Refine makes one per chunk and Stuff one in all). |
@@ -1068,7 +1068,7 @@ Parameters:
 | `operation` | options | yes | `insert` |  Options: `insert`, `get`, `update`, `upsert`, `increment`, `delete`, `ifExists`, `ifNotExists`, `create`, `list`, `rename`, `deleteTable`, …. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -1104,7 +1104,7 @@ Parameters:
 | `legacyInsertNotice` | notice | no | — | An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -1141,7 +1141,7 @@ Parameters:
 | `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
 | `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
 | `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
-| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
 | `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
 
@@ -1174,7 +1174,7 @@ Parameters:
 | `roundTo` | options | no | `days` |  Options: `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds`, `milliseconds`. |
 | `roundMode` | options | no | `roundDown` |  Options: `roundDown`, `roundUp`. |
 | `part` | options | no | `year` |  Options: `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute`, `second`. |
-| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| `format` | string | no | `yyyy-MM-dd'T'HH:mm:ssZZ` | Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
 | `timezone` | string | no | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
 | `outputField` | string | no | `date` | Which field on the outgoing item the result is written to. |
 
@@ -1355,7 +1355,7 @@ Parameters:
 | `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
 | `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
 
 ## kilasflow.embeddings
 
@@ -1401,7 +1401,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | yes | — | The ID of a Titan or Cohere embedding model, such as amazon.titan-embed-text-v2:0, or of an inference profile, such as us.cohere.embed-v4:0. The model has to be available in the credential's region. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.additionalModelRequestFields` | json | no | `{}` | A JSON object added to each request, such as {"dimensions": 512} for Titan v2 or {"output_dimension": 512} for Cohere v4. |
 | `options.maxRetries` | number | no | `2` | How many more times a throttled or failed request is sent, 10 at most. |
 | `options.timeout` | number | no | `60000` | How long one request may take, in milliseconds. 0 allows this deployment's model ceiling; more than that is refused. |
@@ -1427,9 +1427,9 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | yes | — | The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.batchSize` | number | no | `512` | How many texts one request carries, at most 2048. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
+| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded. |
 | `options.timeout` | number | no | `-1` | How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
 | `options.dimensions` | number | no | `1536` | How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. |
 
@@ -1500,7 +1500,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `modelName` | string | no | `sentence-transformers/distilbert-base-nli-mean-tokens` | A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.endpointUrl` | string | no | — | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
 | `options.provider` | options | no | `auto` | Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. Options: `auto`, `hf-inference`. |
 
@@ -1525,9 +1525,9 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `notice` | notice | no | — | An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input. |
 | `model` | string | no | `mistral-embed` | The Mistral embeddings model, such as mistral-embed. |
-| `options` | collection | no | — | An option you do not add keeps n8n's default. |
+| `options` | collection | no | — | An option you do not add keeps the provider's usual setting. |
 | `options.batchSize` | number | no | `512` | How many texts one request carries, at most 512. |
-| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded, as n8n does. |
+| `options.stripNewLines` | boolean | no | `true` | Replace every line break with a space before the text is embedded. |
 
 ## kilasflow.errorTrigger
 
@@ -1597,7 +1597,7 @@ Parameters:
 | `workflowId` | resourceLocator | yes | — | The workflow to run. It must belong to this tenant and be active: a run is pinned to an immutable revision, and the active one is the only revision this server treats as the one that runs. Modes: `list`, `id`. |
 | `mode` | options | no | `each` | Waiting gives you its items and its failure. In the background it is a run of its own: the incoming items pass through at once, and a failure shows on that run only. Options: `each`, `fireAndForget`, `background`. |
 | `itemsPerCall` | options | no | `allItems` |  Options: `allItems`, `eachItem`. |
-| `inputFields` | keyValue | no | — | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged, which is what an n8n call that defines no fields sends too. |
+| `inputFields` | keyValue | no | — | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged. |
 
 ## kilasflow.executeWorkflowTrigger
 
@@ -1665,7 +1665,7 @@ Parameters:
 | `binaryPropertyName` | string | no | `data` | The binary property on the incoming item that holds the file. |
 | `destinationKey` | string | no | `text` | JSON field the extracted text is written to. |
 | `delimiter` | string | no | — | The character that separates a CSV file's columns: one character, or \t for a tab. Empty reads commas, or tabs for a tab-separated file (.tsv) when the format is detected. CSV and detect-per-file operations only. |
-| `rawData` | boolean | no | `false` | Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction), as n8n's RAW Data option does. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only. |
+| `rawData` | boolean | no | `false` | Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction). A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only. |
 | `replaceJson` | boolean | no | `false` | Make the JSON object in the file the item's whole data, in place of the data the item had, instead of writing it to the destination key. The file must hold a JSON object: an array, a string, a number, true, false or null fails the node, because an item's data is an object. A byte order mark at the start of the file is skipped. JSON operation only. |
 
 ## kilasflow.facebookGraphApi
@@ -1799,18 +1799,18 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 | `formTitle` | string | yes | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `responseMode` | options | yes | `immediate` |  Options: `immediate`, `lastNode`, `responseNode`. |
 | `appendAttribution` | boolean | no | `true` | Add a line naming KilasFlow under the form. |
-| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
 | `options` | collection | no | — |  |
-| `options.responseData` | string | no | — | The thank-you text shown after a submission. |
+| `options.responseData` | string | no | — | What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
 | `options.allowedOrigins` | string | no | `*` |  |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
+| `path` | string | yes | — | A label of your own. It is not part of the form's address, which is at the top of this panel. |
+| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 
 ## kilasflow.github
 
@@ -1833,7 +1833,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. Options: `accessToken`. |
 | `resource` | options | no | `issue` |  Options: `file`, `issue`, `organization`, `release`, `repository`, `review`, `user`. |
-| `operation` | options | no | `create` | What to do. Each resource offers some of these; the resource in brackets says which. Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
+| `operation` | options | no | `create` |  Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
 | `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
 | `repository` | resourceLocator | yes | — | The repository's name, without its owner. Modes: `name`, `url`. |
 | `filePath` | string | no | — | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
@@ -1914,14 +1914,13 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
+| `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
+| `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
+| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
@@ -1929,12 +1928,41 @@ Parameters:
 | `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
 | `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
-| `q` | string | no | — |  |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
+| `simple` | boolean | no | `true` | On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `q` | string | no | — | A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.attachmentsUi` | fixedCollection | no | — |  |
+| `options.ccList` | string | no | — | Copies go to these addresses, separated by commas. |
+| `options.bccList` | string | no | — | Hidden copies go to these addresses, separated by commas. |
+| `options.senderName` | string | no | — | The name shown beside your address. |
+| `options.fromAlias` | string | no | — | Send as this address, one of the account's own aliases. |
+| `options.replyTo` | string | no | — | Where answers go, when not to the sender. |
+| `options.replyToSenderOnly` | boolean | no | `true` | Answer the sender alone. Off: everyone the mail went to. |
+| `options.sendTo` | string | no | — | The draft's recipient, used when To above is empty. |
+| `options.threadId` | string | no | — | Files the draft in this conversation. |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
+| `options.returnOnlyMessages` | boolean | no | `true` | One item for each message, instead of one for the thread. |
+| `options.includeSpamTrash` | boolean | no | `true` |  |
+| `options.labelListVisibility` | options | no | `labelShow` | Whether the label shows in Gmail's list of labels. Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `options.messageListVisibility` | options | no | `show` | Whether the label shows on messages in the list. Options: `show`, `hide`. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button in the mail that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. The mail's subject unless set. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The mail's message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
 
 ## kilasflow.gmailTool
 
@@ -1958,14 +1986,13 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `message` |  Options: `message`, `thread`, `draft`, `label`. |
-| `operation` | options | no | `get` | Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. Draft: create, get, getAll, delete. Label: create, get, getAll, delete. Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
-| `messageId` | string | no | — | The message's ID; for a draft, the draft's ID. |
-| `threadId` | string | no | — |  |
-| `labelId` | string | no | — |  |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
+| `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
+| `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
+| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
-| `simple` | boolean | no | `true` |  |
-| `to` | string | no | — |  |
+| `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
 | `subject` | string | no | — |  |
 | `message` | string | no | — |  |
 | `emailType` | options | no | `text` |  Options: `text`, `html`. |
@@ -1973,12 +2000,41 @@ Parameters:
 | `defineForm` | options | no | `fields` |  Options: `fields`, `json`. |
 | `jsonOutput` | json | no | — | An array of fields in the same shape as the rows below, such as [{"fieldLabel": "Name", "requiredField": true}]. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
-| `approvalOptions` | collection | no | — | values.approvalType (single: approve only; double: approve and disapprove), values.approveLabel, values.disapproveLabel, values.buttonApprovalStyle, values.buttonDisapprovalStyle (primary or secondary). |
-| `q` | string | no | — |  |
+| `approvalOptions` | fixedCollection | no | — | The buttons in the mail. Without this there is one, Approve. |
+| `simple` | boolean | no | `true` | On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
 | `returnAll` | boolean | no | `false` | Follow every page, up to 500 results. |
 | `limit` | number | no | `50` |  |
-| `filters` | collection | no | — | q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash. |
-| `options` | collection | no | — | ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
+| `q` | string | no | — | A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
+| `filters` | collection | no | — |  |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.attachmentsUi` | fixedCollection | no | — |  |
+| `options.ccList` | string | no | — | Copies go to these addresses, separated by commas. |
+| `options.bccList` | string | no | — | Hidden copies go to these addresses, separated by commas. |
+| `options.senderName` | string | no | — | The name shown beside your address. |
+| `options.fromAlias` | string | no | — | Send as this address, one of the account's own aliases. |
+| `options.replyTo` | string | no | — | Where answers go, when not to the sender. |
+| `options.replyToSenderOnly` | boolean | no | `true` | Answer the sender alone. Off: everyone the mail went to. |
+| `options.sendTo` | string | no | — | The draft's recipient, used when To above is empty. |
+| `options.threadId` | string | no | — | Files the draft in this conversation. |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
+| `options.returnOnlyMessages` | boolean | no | `true` | One item for each message, instead of one for the thread. |
+| `options.includeSpamTrash` | boolean | no | `true` |  |
+| `options.labelListVisibility` | options | no | `labelShow` | Whether the label shows in Gmail's list of labels. Options: `labelShow`, `labelShowIfUnread`, `labelHide`. |
+| `options.messageListVisibility` | options | no | `show` | Whether the label shows on messages in the list. Options: `show`, `hide`. |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button in the mail that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. The mail's subject unless set. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The mail's message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
 
 ## kilasflow.gmailTrigger
 
@@ -2000,9 +2056,18 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
+| `q` | string | no | — | Only mail this search finds, as in Gmail's own search box. |
 | `filters` | collection | no | — |  |
-| `q` | string | no | — |  |
-| `options` | collection | no | — | downloadAttachments (each attachment as a binary property when the run starts), dataPropertyAttachmentsPrefixName (default attachment_). |
+| `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
+| `filters.sender` | string | no | — | Only mail from this address or name. |
+| `filters.labelIds` | string | no | — | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| `filters.readStatus` | options | no | `unread` |  Options: `unread`, `read`, `both`. |
+| `filters.receivedAfter` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.receivedBefore` | dateTime | no | — | A time without an offset is read in the workflow's time zone. |
+| `filters.includeSpamTrash` | boolean | no | `false` |  |
+| `options` | collection | no | — |  |
+| `options.downloadAttachments` | boolean | no | `true` | Each attachment becomes a file on the item. |
+| `options.dataPropertyAttachmentsPrefixName` | string | no | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
 | `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleAnalytics
@@ -2065,21 +2130,21 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `event` |  Options: `event`, `calendar`. |
-| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
 | `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
 | `eventId` | string | yes | — |  |
 | `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
 | `end` | dateTime | yes | — | When the event ends. |
 | `useDefaultReminders` | boolean | no | `true` |  |
-| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `remindersUi` | fixedCollection | no | — |  |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.summary` | string | no | — | The event's title. |
 | `additionalFields.description` | string | no | — |  |
 | `additionalFields.location` | string | no | — |  |
-| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `additionalFields.guestsCanModify` | boolean | no | `false` |  |
 | `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -2098,10 +2163,10 @@ Parameters:
 | `updateFields.summary` | string | no | — | The event's title. |
 | `updateFields.description` | string | no | — |  |
 | `updateFields.location` | string | no | — |  |
-| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `updateFields.guestsCanModify` | boolean | no | `false` |  |
 | `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -2116,7 +2181,7 @@ Parameters:
 | `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `updateFields.start` | dateTime | no | — |  |
 | `updateFields.end` | dateTime | no | — |  |
-| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `50` |  |
 | `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
@@ -2157,21 +2222,21 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `resource` | options | no | `event` |  Options: `event`, `calendar`. |
-| `operation` | options | no | `create` | Availability belongs to the Calendar resource; the others to Event. Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`, `availability`. |
 | `calendar` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":"primary"}` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Modes: `id`. |
 | `eventId` | string | yes | — |  |
 | `start` | dateTime | yes | — | When the event starts. A time without an offset is read in the workflow's time zone. |
 | `end` | dateTime | yes | — | When the event ends. |
 | `useDefaultReminders` | boolean | no | `true` |  |
-| `remindersUi` | json | no | — | `{"remindersValues": [{"method": "popup", "minutes": 15}]}`, used when Use Default Reminders is off. |
+| `remindersUi` | fixedCollection | no | — |  |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.summary` | string | no | — | The event's title. |
 | `additionalFields.description` | string | no | — |  |
 | `additionalFields.location` | string | no | — |  |
-| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `additionalFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `additionalFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `additionalFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `additionalFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `additionalFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `additionalFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `additionalFields.guestsCanModify` | boolean | no | `false` |  |
 | `additionalFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -2190,10 +2255,10 @@ Parameters:
 | `updateFields.summary` | string | no | — | The event's title. |
 | `updateFields.description` | string | no | — |  |
 | `updateFields.location` | string | no | — |  |
-| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar and n8n; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
+| `updateFields.allday` | options | no | `no` | An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. Options: `yes`, `no`. |
 | `updateFields.attendees` | string | no | — | Email addresses of the people to invite; one per entry, or several separated by commas. |
 | `updateFields.color` | string | no | — | One of Google Calendar's event colour IDs, 1 to 11. |
-| `updateFields.conferenceDataUi` | json | no | — | `{"conferenceDataValues": {"conferenceSolution": "hangoutsMeet"}}` adds a Google Meet link to the event. |
+| `updateFields.conferenceDataUi` | fixedCollection | no | — | Adds a link to a video call to the event. |
 | `updateFields.guestsCanInviteOthers` | boolean | no | `true` |  |
 | `updateFields.guestsCanModify` | boolean | no | `false` |  |
 | `updateFields.guestsCanSeeOtherGuests` | boolean | no | `true` |  |
@@ -2208,7 +2273,7 @@ Parameters:
 | `updateFields.timezone` | string | no | — | The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | `updateFields.start` | dateTime | no | — |  |
 | `updateFields.end` | dateTime | no | — |  |
-| `updateFields.attendeesUi` | json | no | — | `{"values": {"mode": "add", "attendees": ["ada@example.com"]}}`: add to the invited people, or replace them with mode replace. |
+| `updateFields.attendeesUi` | fixedCollection | no | — |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `50` |  |
 | `timeMin` | dateTime | no | — | Events that end after this moment. For Availability, the start of the window checked. |
@@ -2334,19 +2399,34 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
-| `operation` | options | no | `search` |  Options: `search`, `download`, `move`, `copy`, `create`, `createFromText`, `delete`, `share`, `update`, `upload`, `get`, `list`, …. |
-| `fileId` | string | no | — |  |
-| `folderId` | string | no | — |  |
+| `operation` | options | no | `search` | Delete Permanently skips the trash: what it deletes cannot be brought back. Options: `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, …. |
+| `fileId` | string | no | — | The file to act on: the long code in its link. Empty takes the id of the incoming item. |
+| `name` | string | no | — | What the result is called. Empty keeps the name it has, or the incoming item's. |
+| `content` | string | no | — | The text the file holds. |
+| `folderId` | string | no | — | To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
+| `folderNoRootId` | string | no | — | The folder an imported workflow deletes. It is used instead of Folder ID. |
 | `driveId` | string | no | — | A shared drive's ID. Empty, root or My Drive work in My Drive. |
-| `corpora` | options | no | — | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
-| `searchMethod` | options | no | — |  Options: `query`, `name`. |
-| `queryString` | string | no | — |  |
-| `filter` | collection | no | — | driveId, folderId, whatToSearch (files, folders or all) and includeTrashed, as n8n names them. |
-| `name` | string | no | — |  |
-| `content` | string | no | — |  |
-| `binaryPropertyName` | string | no | `data` |  |
+| `binaryPropertyName` | string | no | `data` | The name of the item's file: the one to upload, or the one a download makes. |
+| `permissions` | json | no | — | The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
+| `type` | options | no | `user` |  Options: `user`, `group`, `domain`, `anyone`. |
+| `emailAddress` | string | no | — | The person's or the group's address. |
+| `domain` | string | no | — | The Google Workspace domain, such as example.com. |
+| `role` | options | no | `reader` |  Options: `reader`, `commenter`, `writer`. |
+| `searchMethod` | options | no | `query` |  Options: `name`, `query`. |
+| `queryString` | string | no | — | Part of the name, or a Drive search query such as name contains 'invoice' and mimeType = 'application/pdf'. |
+| `corpora` | options | no | `user` | Which files a search covers. A shared drive in Drive searches that drive alone. Options: `user`, `domain`, `drive`, `allDrives`. |
+| `filter` | collection | no | — |  |
+| `filter.folderId` | string | no | — | Only what is directly in this folder. |
+| `filter.driveId` | string | no | — | Only this shared drive, when Drive above is empty. |
+| `filter.whatToSearch` | options | no | `files` |  Options: `files`, `folders`, `all`. |
+| `filter.fileTypes` | string | no | — | Only these MIME types, such as application/pdf. |
+| `filter.includeTrashed` | boolean | no | `true` |  |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `100` |  |
+| `options` | collection | no | — |  |
+| `options.deletePermanently` | boolean | no | `false` | Skip the trash. What is deleted this way cannot be brought back. |
+| `options.q` | string | no | — | Only shared drives this query finds, such as name contains 'Team'. |
+| `options.colorRgb` | string | no | — | The shared drive's colour, such as #4285f4. |
 
 ## kilasflow.googleDriveTrigger
 
@@ -2369,10 +2449,11 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `triggerOn` | options | no | `specificFolder` |  Options: `specificFile`, `specificFolder`, `anyFileFolder`. |
 | `event` | options | no | `fileUpdated` |  Options: `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated`, `watchFolderUpdated`. |
-| `fileToWatch` | string | no | — |  |
-| `folderToWatch` | string | no | — |  |
+| `fileToWatch` | string | no | — | The file's ID: the long code in its link. |
+| `folderToWatch` | string | no | — | The folder's ID: the long code in its link. |
 | `driveToWatch` | string | no | — | A shared drive's ID; empty or My Drive watches My Drive. |
-| `options` | collection | no | — | fileType: a MIME type to watch, or all. |
+| `options` | collection | no | — |  |
+| `options.fileType` | string | no | `all` | Only files of this MIME type, such as application/pdf, or all. |
 | `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.googleGemini
@@ -2430,7 +2511,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
-| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
 | `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
 | `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
@@ -2485,7 +2566,7 @@ Parameters:
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `oAuth2` | OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. Options: `serviceAccount`, `oAuth2`. |
 | `resource` | options | no | `sheet` |  Options: `spreadsheet`, `sheet`. |
-| `operation` | options | no | `read` | Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet. Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
+| `operation` | options | no | `read` |  Options: `append`, `appendOrUpdate`, `clear`, `create`, `delete`, `deleteSpreadsheet`, `remove`, `read`, `update`. |
 | `documentId` | resourceLocator | no | — | Which spreadsheet this acts on. Every operation needs one but creating a spreadsheet, which ignores it. Modes: `list`, `url`, `id`. |
 | `sheetName` | resourceLocator | yes | — | Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id`, `name`. |
 | `title` | string | no | — | The new spreadsheet's or tab's title. A tab with no title gets Google's next free name (Sheet2, Sheet3…), and a spreadsheet with none is Untitled spreadsheet. |
@@ -2672,7 +2753,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `article` | Search across every item, read one item by its ID, or read one user's profile. Options: `all`, `article`, `user`. |
-| `operation` | options | no | `get` | All runs Get Many; Article and User run Get. Left empty, the resource's own operation runs. Options: `get`, `getAll`. |
+| `operation` | options | no | `get` |  Options: `get`, `getAll`. |
 | `articleId` | string | yes | — | The item's numeric ID: the number after id= in its address on news.ycombinator.com. Comments are items too. |
 | `username` | string | yes | — | The user's Hacker News name, as on their profile page. |
 | `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. The search API stops paging on its own after its first thousand results; a search also stops after 50 pages. |
@@ -2988,7 +3069,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `workflow` |  Options: `execution`, `workflow`. |
-| `operation` | options | no | `getAll` | Workflow: getAll, get, activate, deactivate. Execution: getAll, get, delete. Options: `activate`, `deactivate`, `delete`, `get`, `getAll`. |
+| `operation` | options | no | `getAll` |  Options: `activate`, `deactivate`, `delete`, `get`, `getAll`. |
 | `workflowId` | resourceLocator | yes | — | A workflow of this workspace. Activating pins its latest revision, as the dashboard's Activate does; deactivating keeps the pinned revision. A workflow may deactivate itself: the run carries on to its end, and no new run starts. Modes: `list`, `id`. |
 | `executionId` | string | yes | — | An execution of this workspace. Only a finished execution (succeeded, failed or cancelled) can be deleted, so a run cannot delete itself or a run that called it. |
 | `returnAll` | boolean | no | `false` | Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
@@ -3420,7 +3501,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
-| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `tableName` | string | no | `n8n_chat_histories` | Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.memoryRedisChat
@@ -3492,7 +3573,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `workbook` |  Options: `table`, `workbook`, `worksheet`. |
-| `operation` | options | no | `getAll` | Workbook: getAll, addWorksheet. Sheet: getAll, readRows, append. Table: append, getRows, getColumns, lookup. Options: `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows`, `lookup`. |
+| `operation` | options | no | `getAll` |  Options: `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows`, `lookup`. |
 | `workbook` | resourceLocator | no | — | The workbook's drive item ID, as Microsoft Graph gives it. Listing workbooks ignores it. Modes: `id`. |
 | `worksheet` | resourceLocator | yes | — | The sheet's ID or its name. Modes: `id`. |
 | `table` | resourceLocator | yes | — | The table's ID or its name. Modes: `id`. |
@@ -3541,7 +3622,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `draft`, `folder`, `folderMessage`. |
-| `operation` | options | no | `send` | Message: get, getAll, update, move, delete, reply, send. Draft: create, send. Folder and Folder Message: getAll. Options: `create`, `delete`, `get`, `getAll`, `move`, `reply`, `send`, `update`. |
+| `operation` | options | no | `send` |  Options: `create`, `delete`, `get`, `getAll`, `move`, `reply`, `send`, `update`. |
 | `messageId` | resourceLocator | yes | — | The message's ID, as Microsoft Graph gives it. Modes: `id`. |
 | `draftId` | resourceLocator | yes | — | The draft's ID, as Microsoft Graph gives it. Modes: `id`. |
 | `folderId` | resourceLocator | no | — | The folder's ID, as Microsoft Graph gives it. Modes: `id`, `url`. |
@@ -3696,7 +3777,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `page` |  Options: `block`, `database`, `databasePage`, `page`. |
-| `operation` | options | no | `create` | Block: append, getAll. Database: get, getAll, search. Database Page: create, get, getAll, update. Page: create, get, archive, search. Options: `append`, `archive`, `create`, `get`, `getAll`, `search`, `update`. |
+| `operation` | options | no | `create` |  Options: `append`, `archive`, `create`, `get`, `getAll`, `search`, `update`. |
 | `blockId` | resourceLocator | yes | — | The block or page whose children are read or added to: its ID, or a link to it (a link to a block names it after the #). Modes: `url`, `id`. |
 | `databaseId` | resourceLocator | yes | — | The database: its ID, a link to it, or the ID of one of its data sources. Modes: `url`, `id`. |
 | `pageId` | resourceLocator | yes | — | The page: its ID or a link to it. For Page Create, the parent page the new page goes under. Modes: `url`, `id`. |
@@ -3741,7 +3822,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | yes | `text` | Which kind of call to make. Options: `text`, `image`, `audio`. |
-| `operation` | options | no | — | What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Left unset, an image is analyzed and audio is transcribed. Options: `message`, `analyze`, `generate`, `transcribe`, `translate`. |
+| `operation` | options | no | — | What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. Options: `message`, `analyze`, `transcribe`, `translate`, `generate`. |
 | `modelId` | resourceLocator | yes | `{"__rl":true,"mode":"list","value":"gpt-4o-mini"}` | Choose from the provider's catalogue, or type a model name. Modes: `list`, `id`. |
 | `baseUrl` | string | no | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
 | `messages` | fixedCollection | yes | — | The conversation sent to the model, in order. Each row's content supports expressions. |
@@ -3945,7 +4026,7 @@ Parameters:
 | `options.mimeType` | string | no | — | The file's media type. Empty detects it from the name and the bytes. |
 | `options.dataPropertyName` | string | no | `data` | The binary field each file is read into. |
 | `options.literalBrackets` | boolean | no | `true` | Match [ ] and ( ) as the characters themselves. Off, [abc] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
-| `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. n8n's version 1 of this node behaves this way. |
+| `options.allowNoMatch` | boolean | no | `false` | Return no items for a selector that matches no file, instead of failing the item. |
 | `options.append` | boolean | no | `false` | Add to the end of an existing file instead of replacing it. |
 
 ## kilasflow.reddit
@@ -3968,7 +4049,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `post` |  Options: `post`, `postComment`, `profile`, `subreddit`, `user`. |
-| `operation` | options | no | `create` | Post: create, delete, get, getAll, search. Post Comment: create, getAll, delete, reply. Profile and User: get. Subreddit: get, getAll. Options: `create`, `delete`, `get`, `getAll`, `reply`, `search`. |
+| `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `reply`, `search`. |
 | `location` | options | no | `subreddit` | Search one subreddit, or the whole of Reddit. Options: `allReddit`, `subreddit`. |
 | `subreddit` | string | no | — | The subreddit's name, without r/. A search of All Reddit ignores it. |
 | `kind` | options | no | `self` |  Options: `self`, `link`. |
@@ -4247,7 +4328,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `feedUrl` | string | yes | `https://blog.n8n.io/rss/` | The feed to poll. Supports expressions. |
+| `feedUrl` | string | yes | — | The feed to watch, such as https://example.com/feed.xml. |
 | `pollTimes` | fixedCollection | no | — | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is {"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
 
 ## kilasflow.schedule
@@ -4382,7 +4463,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
 | `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
-| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
@@ -4437,7 +4518,7 @@ Parameters:
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `accessToken` | An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. Options: `accessToken`, `oAuth2`. |
 | `resource` | options | no | `message` |  Options: `message`, `channel`, `user`. |
-| `operation` | options | no | `post` | Send, Update and Search belong to the Message resource; History and Replies to Channel; Get, Get Many, Get Status and Get Profile to User. Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
+| `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
@@ -4523,7 +4604,7 @@ const field = 'myField';
 if (a.json[field] < b.json[field]) return -1;
 if (a.json[field] > b.json[field]) return 1;
 return 0;
-` | The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, 0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. Left out, the default sorts by `myField`, as n8n's does. |
+` | The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, 0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. Left out, items are sorted by `myField`. |
 
 ## kilasflow.splitOut
 
@@ -4641,8 +4722,9 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `fieldsToSummarize` | json | yes | — | A list of `{aggregation, field, includeEmpty}` rows, one per summary column. |
+| `fieldsToSummarize` | fixedCollection | yes | — | Each one is a column of the summary. |
 | `fieldsToSplitBy` | string | no | — | Comma-separated field names to group on. Empty summarises everything into one row. |
+| `separator` | string | no | — | What stands between the values a Concatenate joins. A comma unless set. |
 
 ## kilasflow.supabase
 
@@ -4739,8 +4821,8 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rules` | json | yes | — | One rule per output, each `{conditions, outputKey}`. The first match wins unless Send to All Matching Outputs is on. |
-| `fallbackOutput` | options | no | `none` | Where an item that matched no rule goes. Without one it is dropped, which is what n8n does. Options: `none`, `extra`. |
+| `rules` | fixedCollection | yes | — | Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on. |
+| `fallbackOutput` | options | no | `none` | Where an item that matched no rule goes. Without one it is dropped. Options: `none`, `extra`. |
 | `allMatchingOutputs` | boolean | no | `false` | Send an item to every rule it matches rather than only the first. |
 
 ## kilasflow.telegramTrigger
@@ -4797,7 +4879,7 @@ Parameters:
 | `categories` | fixedCollection | yes | — | The categories to classify into. Each is one output of this node. |
 | `options` | collection | no | — |  |
 | `options.systemPromptTemplate` | string | no | `You are an expert text classifier. You read text and name the one category it belongs to, with no commentary.` | The system turn sent before the text. Supports expressions. |
-| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories, as n8n's option does. Options: `discard`, `other`. |
+| `options.fallback` | options | no | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories. Options: `discard`, `other`. |
 | `options.fallbackCategory` | string | no | — | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 ## kilasflow.textSplitter
@@ -4936,7 +5018,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `mode` | options | no | — | n8n cluster mode. Leave empty on native sequential graphs that use Operation. Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
+| `mode` | options | no | — | What the step does when an embeddings model or an agent is connected to it. By operation runs the Operation below on each item. Options: ``, `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
 | `operation` | options | yes | `insert` |  Options: `insert`, `search`, `delete`. |
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
@@ -5120,7 +5202,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body, as n8n's Wait emits; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
+| `resume` | options | yes | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. Options: `timeInterval`, `specificTime`, `webhook`, `form`. |
 | `formTitle` | string | no | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. Supports expressions. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
@@ -5158,7 +5240,7 @@ Parameters:
 | `path` | string | yes | — | A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
 | `deliveryIdHeader` | string | no | — | Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | `httpMethod` | options | yes | `GET` |  Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
-| `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint, which is how n8n's v2.1 webhook works. |
+| `multipleMethods` | boolean | no | `false` | Answer several methods on one endpoint. |
 | `httpMethods` | multiOptions | no | `["GET"]` | Every method this endpoint answers. One binding is created per method. Options: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`. |
 | `authentication` | options | yes | `none` | An authenticated endpoint needs a credential of the matching type attached to the node before the workflow can be activated. Options: `none`, `basicAuth`, `headerAuth`, `jwtAuth`. |
 | `responseMode` | options | yes | `immediate` |  Options: `immediate`, `lastNode`, `responseNode`. |
@@ -5195,7 +5277,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `media`. |
-| `operation` | options | no | `sendTemplate` | Message: Send or Send Template. Media: Upload, Get Media URL (Meta's short-lived address and details, which is what n8n's Download returns), Download (the file itself, as binary data) or Delete. A template can start a conversation; a free-form message is only delivered inside the 24 hours after the recipient last wrote. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
+| `operation` | options | no | `sendTemplate` | A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get Media URL gives Meta's short-lived address of a file, Download Media the file itself. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
 | `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
 | `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
 | `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
@@ -5428,7 +5510,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `channel` |  Options: `channel`, `playlist`, `playlistItem`, `video`, `videoCategory`. |
-| `operation` | options | no | `getAll` | Channel: Get, Get Many. Playlist: Create, Get, Get Many, Update, Delete. Playlist Item: Add, Get, Get Many, Delete. Video: Get, Get Many, Update, Upload, Rate, Delete. Video Category: Get Many. Options: `add`, `create`, `delete`, `get`, `getAll`, `rate`, `update`, `upload`. |
+| `operation` | options | no | `getAll` |  Options: `add`, `create`, `delete`, `get`, `getAll`, `rate`, `update`, `upload`. |
 | `channelId` | string | yes | — |  |
 | `playlistId` | string | yes | — | The playlist to read, change or delete, or to add an item to or list the items of. |
 | `playlistItemId` | string | yes | — |  |
@@ -5437,7 +5519,7 @@ Parameters:
 | `regionCode` | string | no | — | A two-letter country code such as US. Video Category: the region whose categories are listed (required). Video Upload and Update: only which region's categories the editor offers; it is not sent. |
 | `categoryId` | string | no | — | The video's category, such as 22 for People & Blogs. YouTube needs it to update a video's title and description. |
 | `binaryProperty` | string | yes | `data` | The item's binary field that holds the video file. |
-| `rating` | options | yes | — | None removes the signed-in account's rating. Options: `dislike`, `like`, `none`. |
+| `rating` | options | yes | `like` | None removes the signed-in account's rating. Options: `dislike`, `like`, `none`. |
 | `part` | multiOptions | no | `["*"]` | The parts of each resource the answer holds; * is every part the resource has. Not used by a video Get Many, which searches. Options: `*`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `liveStreamingDetails`, `localizations`, `player`, `recordingDetails`, `snippet`, `statistics`, `status`, …. |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `25` | How many to return at most. More than 50 are read a page at a time. |
@@ -5467,7 +5549,7 @@ Parameters:
 | `options.recordingDate` | dateTime | no | — |  |
 | `options.selfDeclaredMadeForKids` | boolean | no | `false` |  |
 | `options.tags` | string | no | — | Keyword tags, separated by commas. |
-| `options.notifySubscribers` | boolean | no | `false` | Whether the channel's subscribers are told about the new video. Off unless set, as in n8n. |
+| `options.notifySubscribers` | boolean | no | `false` | Whether the channel's subscribers are told about the new video. Off unless set. |
 | `options.endAt` | string | no | — | Playlist item: when the video stops playing in the playlist. |
 | `options.hl` | string | no | — | Channel Get Many: the language localized metadata is answered in. |
 | `options.note` | string | no | — | Playlist item: a note of up to 280 characters. |
@@ -5488,7 +5570,7 @@ Parameters:
 | `updateFields.recordingDate` | dateTime | no | — |  |
 | `updateFields.selfDeclaredMadeForKids` | boolean | no | `false` |  |
 | `updateFields.tags` | string | no | — | Keyword tags, separated by commas. |
-| `updateFields.notifySubscribers` | boolean | no | `false` | Kept for n8n's parameter shape: YouTube notifies subscribers only of an upload, so an update sends nothing for it. |
+| `updateFields.notifySubscribers` | boolean | no | `false` | YouTube tells subscribers only about an upload, so this changes nothing for an update. |
 | `updateFields.onBehalfOfContentOwner` | string | no | — |  |
 
 ## pack.telegram
@@ -5534,11 +5616,17 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
-| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
-| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
-| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
+| `approvalOptions` | fixedCollection | no | — | The buttons under an approval. Without this there is one, Approve. |
+| `options` | collection | no | — |  |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the message ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button under the message that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
+| `chatApproval` | boolean | no | `false` | Kept from an imported workflow. Approving inside the chat is not supported here, and the step does not run while this is on. Off, it approves through link buttons, which anyone in the chat can press. |
 
 ## pack.telegramTool
 
@@ -5585,11 +5673,17 @@ Parameters:
 | `queryId` | string | no | — | The callback or inline query to answer. |
 | `results` | json | no | — | The inline query results, as the Bot API's JSON array. |
 | `fileId` | string | no | — | The file to resolve and download. |
-| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, as n8n sends it, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
+| `message` | string | yes | — | The question to send. Sent in Telegram's Markdown, with the response buttons under it; a message Telegram cannot parse as Markdown (an unpaired _, *, ` or [) is resent once as plain text. |
 | `responseType` | options | no | `approval` | How the chat answers: approval buttons (approve, or approve and decline), or a link to a page with a text box. The run waits until someone answers, then continues with {data: {approved}} or {data: {text}}. Options: `approval`, `freeText`. |
-| `approvalOptions` | collection | no | — | For an approval: values.approvalType (single: approve only; double: approve and decline), values.approveLabel, values.disapproveLabel. |
-| `options` | collection | no | — | limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or atSpecifiedTime with maxDateAndTime: at the limit the run goes on with this node's input), appendAttribution, messageButtonLabel, responseFormTitle, responseFormDescription, responseFormButtonLabel. |
-| `chatApproval` | boolean | no | `false` | n8n's in-chat approval, which only named approvers could answer. Not supported here: the node is refused while it is on. Switch it off to approve through link buttons, which anyone in the chat can press. |
+| `approvalOptions` | fixedCollection | no | — | The buttons under an approval. Without this there is one, Approve. |
+| `options` | collection | no | — |  |
+| `options.limitWaitTime` | fixedCollection | no | — | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| `options.appendAttribution` | boolean | no | `false` | Whether the message ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| `options.messageButtonLabel` | string | no | `Respond` | The button under the message that opens the page. |
+| `options.responseFormTitle` | string | no | — | The title of the page the button opens. |
+| `options.responseFormDescription` | string | no | — | The text on the page. The message unless set. |
+| `options.responseFormButtonLabel` | string | no | `Submit` |  |
+| `chatApproval` | boolean | no | `false` | Kept from an imported workflow. Approving inside the chat is not supported here, and the step does not run while this is on. Off, it approves through link buttons, which anyone in the chat can press. |
 
 ## pack.waha
 

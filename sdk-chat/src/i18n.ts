@@ -42,6 +42,61 @@ export const defaultI18n: Readonly<ChatI18n> = Object.freeze({
 });
 
 /**
+ * The same strings in Indonesian: pass them as `i18n`, with your own title and
+ * subtitle over them. The hosted page uses them for a visitor whose browser
+ * asks for Indonesian.
+ */
+export const indonesianI18n: Readonly<ChatI18n> = Object.freeze({
+	title: 'Chat',
+	subtitle: 'Tulis pertanyaan Anda, jawabannya muncul di sini.',
+	inputPlaceholder: 'Tulis pesan…',
+	getStarted: 'Mulai chat',
+	send: 'Kirim pesan',
+	openChat: 'Buka chat',
+	closeChat: 'Tutup chat',
+	newConversation: 'Percakapan baru',
+	copy: 'Salin',
+	copyReply: 'Salin jawaban',
+	copied: 'Tersalin',
+	copyFailed: 'Gagal menyalin',
+	retry: 'Coba lagi',
+	attachFiles: 'Lampirkan file',
+	removeFile: 'Hapus {name}',
+	fileTypeNotAllowed: '{name} bukan jenis file yang diterima di sini.',
+	fileTooLarge: '{name} lebih besar dari {size}.',
+	attachedFiles: 'File terlampir',
+	typing: 'Sedang menulis jawaban…',
+	replyReceived: 'Jawaban sudah masuk',
+	noReply: 'Tidak ada jawaban.',
+	loadingConversation: 'Memuat percakapan…',
+	messagesLabel: 'Percakapan',
+	youSaid: 'Anda:',
+	botSaid: 'Jawaban:',
+	poweredBy: 'Dibuat dengan KilasFlow',
+	errorNetwork: 'Chat tidak bisa dihubungi. Periksa koneksi Anda, lalu coba lagi.',
+	errorUnauthorized: 'Anda perlu masuk dulu sebelum memakai chat ini.',
+	errorForbidden: 'Anda tidak punya akses ke chat ini.',
+	errorNotFound: 'Chat ini sedang tidak tersedia.',
+	errorTooLarge: 'Pesan atau filenya terlalu besar untuk dikirim.',
+	errorUnsupportedMedia: 'Salah satu file Anda tidak diterima di chat ini.',
+	errorRateLimited: 'Terlalu banyak pesan dalam waktu singkat. Tunggu sebentar, lalu coba lagi.',
+	errorServer: 'Ada masalah di sisi kami. Coba lagi sebentar lagi.',
+	errorInvalidResponse: 'Jawabannya tidak bisa dibaca.',
+	errorReply: 'Jawabannya berhenti karena ada kesalahan.',
+	errorGeneric: 'Ada yang salah. Coba lagi.'
+});
+
+/** The strings for the first language of `languages` there is a set for, else English. */
+export function stringsFor(languages: readonly string[]): { language: 'en' | 'id'; strings: Readonly<ChatI18n> } {
+	for (const tag of languages) {
+		const primary = tag.toLowerCase().split('-')[0];
+		if (primary === 'id' || primary === 'in') return { language: 'id', strings: indonesianI18n };
+		if (primary === 'en') break;
+	}
+	return { language: 'en', strings: defaultI18n };
+}
+
+/**
  * The strings in effect: the defaults with every string-valued override on
  * top. A non-string override (a number, `null` from a hand-written JSON
  * config) is ignored rather than shown as "null".

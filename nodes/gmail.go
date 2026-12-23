@@ -35,103 +35,19 @@ const (
 
 func gmailNode() node.Definition {
 	return node.Definition{
-		Type:        GmailNodeType,
-		Version:     workflow.V(1),
-		DisplayName: "Gmail",
-		Description: "Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.",
-		Category:    "Communication",
-		Group:       []node.NodeGroup{node.GroupOutput},
-		Icon:        &node.NodeIcon{Light: "builtin:mail"},
-		IconColor:   "#ea4335",
-		Subtitle:    "{{ $parameter.operation }}",
-		Inputs:      mainInput(),
-		Outputs:     mainOutput(),
-		Credentials: []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
-		Parameters: slices.Concat([]node.PropertyDefinition{
-			{
-				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "message",
-				Options: []node.PropertyOption{
-					{Label: "Message", Value: "message"},
-					{Label: "Thread", Value: "thread"},
-					{Label: "Draft", Value: "draft"},
-					{Label: "Label", Value: "label"},
-				},
-			},
-			{
-				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
-				Description: "Message: get, getAll, send, sendAndWait, reply, addLabels, removeLabels, markAsRead, markAsUnread, delete. " +
-					"Thread: get, getAll, reply, addLabels, removeLabels, trash, untrash, delete. " +
-					"Draft: create, get, getAll, delete. Label: create, get, getAll, delete.",
-				Options: []node.PropertyOption{
-					{Label: "Get", Value: "get"},
-					{Label: "Get Many", Value: "getAll"},
-					{Label: "Send", Value: "send"},
-					{Label: "Send and Wait for Response", Value: "sendAndWait"},
-					{Label: "Reply", Value: "reply"},
-					{Label: "Create", Value: "create"},
-					{Label: "Add Labels", Value: "addLabels"},
-					{Label: "Remove Labels", Value: "removeLabels"},
-					{Label: "Mark as Read", Value: "markAsRead"},
-					{Label: "Mark as Unread", Value: "markAsUnread"},
-					{Label: "Trash", Value: "trash"},
-					{Label: "Untrash", Value: "untrash"},
-					{Label: "Delete", Value: "delete"},
-				},
-			},
-			{Key: "messageId", Label: "Message ID", Kind: node.PropertyString, Description: "The message's ID; for a draft, the draft's ID."},
-			{
-				Key: "threadId", Label: "Thread ID", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "thread"}},
-			},
-			{
-				Key: "labelId", Label: "Label ID", Kind: node.PropertyString,
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
-			},
-			{
-				Key: "labelIds", Label: "Label IDs", Kind: node.PropertyString,
-				Description: "Label IDs to add or remove, as a list or separated by commas.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "addLabels"}, {Key: "operation", Equals: "removeLabels"}},
-			},
-			{
-				Key: "name", Label: "Name", Kind: node.PropertyString, Description: "The new label's name.",
-				VisibleWhen: []node.VisibilityCondition{{Key: "resource", Equals: "label"}},
-			},
-			{Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true},
-			{Key: "to", Label: "To", Kind: node.PropertyString},
-			{Key: "subject", Label: "Subject", Kind: node.PropertyString},
-			{Key: "message", Label: "Message", Kind: node.PropertyString},
-			{
-				Key: "emailType", Label: "Email Type", Kind: node.PropertyOptions, Default: "text",
-				Options: []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "operation", Equals: "send"}, {Key: "operation", Equals: "reply"}, {Key: "operation", Equals: "create"},
-				},
-			},
-		}, sendAndWaitAnswerProperties(), []node.PropertyDefinition{
-			{Key: "q", Label: "Search", Kind: node.PropertyString},
-			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
-				Description: fmt.Sprintf("Follow every page, up to %d results.", gmailMaxListed),
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
-			},
-			{
-				Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: float64(gmailDefaultLimit),
-				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "getAll"}},
-			},
-			{
-				Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
-				Description: "q, sender, labelIds, readStatus (read or unread), receivedAfter, receivedBefore, includeSpamTrash.",
-			},
-			{
-				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "ccList, bccList, replyTo, senderName, fromAlias, sendTo and threadId (drafts), replyToSenderOnly, " +
-					"attachmentsUi.attachmentsBinary[].property (binary properties to attach), downloadAttachments, " +
-					"dataPropertyAttachmentsPrefixName, includeSpamTrash, returnOnlyMessages, labelListVisibility, messageListVisibility. " +
-					"Send and wait: limitWaitTime.values (limitType afterTimeInterval with resumeAmount and resumeUnit, or " +
-					"atSpecifiedTime with maxDateAndTime), appendAttribution, messageButtonLabel, responseFormTitle, " +
-					"responseFormDescription, responseFormButtonLabel.",
-			},
-		}),
+		Type:           GmailNodeType,
+		Version:        workflow.V(1),
+		DisplayName:    "Gmail",
+		Description:    "Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels.",
+		Category:       "Communication",
+		Group:          []node.NodeGroup{node.GroupOutput},
+		Icon:           &node.NodeIcon{Light: "builtin:mail"},
+		IconColor:      "#ea4335",
+		Subtitle:       "{{ $parameter.operation }}",
+		Inputs:         mainInput(),
+		Outputs:        mainOutput(),
+		Credentials:    []node.CredentialRequirement{{Type: GmailCredentialType, Required: true}},
+		Parameters:     gmailParameters(),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
 		WholeBatchFor:  gmailIsSendAndWait,
@@ -214,13 +130,10 @@ func gmailTrigger() node.Definition {
 				Description: "On: the message's id, threadId, labels, headers, subject, text and html. " +
 					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
-			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection},
-			{Key: "q", Label: "Search", Kind: node.PropertyString},
-			{
-				Key: "options", Label: "Options", Kind: node.PropertyCollection,
-				Description: "downloadAttachments (each attachment as a binary property when the run starts), " +
-					"dataPropertyAttachmentsPrefixName (default attachment_).",
-			},
+			{Key: "q", Label: "Search", Kind: node.PropertyString,
+				Description: "Only mail this search finds, as in Gmail's own search box."},
+			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
+			{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailDownloadFields(nil)},
 			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
@@ -362,7 +275,7 @@ func (executor *GmailExecutor) get(ctx context.Context, ir workflow.IRNode, item
 }
 
 func (executor *GmailExecutor) list(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	params := gmailListParams(ir)
+	params := gmailListParams(ir, request)
 	listed, err := executor.collect(ctx, ir, request, "/users/me/messages", params, "messages")
 	if err != nil {
 		return nil, err
@@ -545,37 +458,35 @@ func gmailSearch(raw any) string {
 	return q
 }
 
-func gmailQuery(ir workflow.IRNode) string {
-	if q := gmailSearch(ir.Parameters["q"]); q != "" {
-		return q
-	}
+// gmailQuery is the search a list or a poll runs: Search, and every filter
+// that is a search term. A date without an offset is read in location.
+func gmailQuery(ir workflow.IRNode, location *time.Location) string {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
-	if filters == nil {
-		return ""
-	}
 	parts := make([]string, 0, 4)
+	if q := gmailSearch(ir.Parameters["q"]); q != "" {
+		parts = append(parts, q)
+	}
 	if q := gmailSearch(textValue(filters["q"], textValue(filters["search"], ""))); q != "" {
 		parts = append(parts, q)
 	}
 	if sender := strings.TrimSpace(textValue(filters["sender"], "")); sender != "" {
 		parts = append(parts, "from:"+sender)
 	}
-	// A list of label IDs goes on the request's labelIds; a single name is a
-	// search term.
-	if _, isList := filters["labelIds"].([]any); !isList {
-		if label := strings.TrimSpace(textValue(filters["labelIds"], textValue(filters["label"], ""))); label != "" {
-			parts = append(parts, "label:"+label)
-		}
+	// A label's ID goes on the request's labelIds; a name is a search term, and
+	// Gmail writes the spaces in one as dashes.
+	_, names := gmailFilterLabels(filters)
+	for _, name := range names {
+		parts = append(parts, "label:"+strings.ReplaceAll(name, " ", "-"))
 	}
 	if read := strings.ToLower(strings.TrimSpace(textValue(filters["readStatus"], ""))); read == "unread" {
 		parts = append(parts, "is:unread")
 	} else if read == "read" {
 		parts = append(parts, "is:read")
 	}
-	if after, ok := gmailFilterTime(filters["receivedAfter"]); ok {
+	if after, ok := gmailFilterTime(filters["receivedAfter"], location); ok {
 		parts = append(parts, fmt.Sprintf("after:%d", after))
 	}
-	if before, ok := gmailFilterTime(filters["receivedBefore"]); ok {
+	if before, ok := gmailFilterTime(filters["receivedBefore"], location); ok {
 		parts = append(parts, fmt.Sprintf("before:%d", before))
 	}
 	return strings.Join(parts, " ")
@@ -739,7 +650,8 @@ func gmailFilterKey(ir workflow.IRNode) string {
 	asked := url.Values{}
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	gmailLabelFilter(asked, filters)
-	if q := gmailQuery(ir); q != "" {
+	// Only to tell one set of filters from another, so any zone will do.
+	if q := gmailQuery(ir, time.UTC); q != "" {
 		asked.Set("q", q)
 	}
 	return asked.Encode()
@@ -944,7 +856,11 @@ type gmailListedMessage struct {
 // 25, or everything from a moment on when one is given.
 func (pollerHandler *GmailPoller) listMessages(ctx context.Context, claim poller.Claim, ir workflow.IRNode, from int64) ([]gmailListedMessage, error) {
 	params := url.Values{}
-	q, limit := gmailQuery(ir), 25
+	location, _, err := workflowLocation("", textValue(claim.Document.Settings["timezone"], ""))
+	if err != nil {
+		location = time.UTC
+	}
+	q, limit := gmailQuery(ir, location), 25
 	if from > 0 {
 		// The bound comes first, where nothing the user wrote can reach it.
 		after := fmt.Sprintf("after:%d", from)

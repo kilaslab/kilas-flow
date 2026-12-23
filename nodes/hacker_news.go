@@ -147,7 +147,7 @@ func hackerNewsNode() node.Definition {
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: HackerNewsDefaultResource,
 				Options: []node.PropertyOption{
-					{Label: "All (search)", Value: HackerNewsResourceAll},
+					{Label: "All", Value: HackerNewsResourceAll},
 					{Label: "Article", Value: HackerNewsResourceArticle},
 					{Label: "User", Value: HackerNewsResourceUser},
 				},
@@ -155,11 +155,14 @@ func hackerNewsNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: HackerNewsOperationGet,
-				Options: []node.PropertyOption{
-					{Label: "Get (article, user)", Value: HackerNewsOperationGet},
-					{Label: "Get Many (all)", Value: HackerNewsOperationGetAll},
-				},
-				Description: "All runs Get Many; Article and User run Get. Left empty, the resource's own operation runs.",
+				Options: offeredBy(map[string][]string{
+					HackerNewsResourceAll:     {HackerNewsOperationGetAll},
+					HackerNewsResourceArticle: {HackerNewsOperationGet},
+					HackerNewsResourceUser:    {HackerNewsOperationGet},
+				}, []node.PropertyOption{
+					{Label: "Get", Value: HackerNewsOperationGet},
+					{Label: "Get Many", Value: HackerNewsOperationGetAll},
+				}),
 			},
 			{
 				Key: "articleId", Label: "Article ID", Kind: node.PropertyString, Required: true,

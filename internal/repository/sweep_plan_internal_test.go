@@ -51,6 +51,12 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 		{"the waits that point at a run", "idx_execution_waits_execution_id", func(tx *gorm.DB) *gorm.DB {
 			return tx.Model(&executionWaitModel{}).Where("execution_id = ?", ids[0]).Pluck("execution_id", &[]string{})
 		}},
+		{"the node runs of a run", "uidx_node_runs_", func(tx *gorm.DB) *gorm.DB {
+			return tx.Model(&executionNodeRunModel{}).Where("tenant_id = ? AND execution_id = ?", "tenant", ids[0]).Pluck("id", &[]string{})
+		}},
+		{"the node runs of a tenant", "uidx_node_runs_", func(tx *gorm.DB) *gorm.DB {
+			return nodeRunsOf(tx, "tenant").Delete(&executionNodeRunModel{})
+		}},
 	} {
 		t.Run(statement.name, func(t *testing.T) {
 			sql := db.DB.ToSQL(statement.build)
@@ -60,7 +66,7 @@ func TestSweepsReadOnlyWhatTheyDeleteOnSQLite(t *testing.T) {
 			}
 			for _, step := range steps {
 				t.Log(step.Detail)
-				if strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "idx_executions_status_started") {
+				if strings.Contains(step.Detail, "SCAN executions") || strings.Contains(step.Detail, "SCAN execution_waits") || strings.Contains(step.Detail, "SCAN execution_node_runs") || strings.Contains(step.Detail, "idx_executions_status_started") {
 					t.Errorf("the plan reads the whole history: %s", step.Detail)
 				}
 			}

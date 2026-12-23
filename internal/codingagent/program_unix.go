@@ -6,16 +6,40 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
+// customersThreads is how many threads the confined programs of this server have had
+// all through the last second. What comes and goes faster is not in it: a limit that
+// counts on those would be too high once they are gone.
+var customersThreads atomic.Int64
+
+// placesWait is how long a program waits for others to end where they took all
+// places. One that starts too many is ended much faster than that.
+const placesWait = 2 * time.Second
+
 // RunProgram runs a program under a supervisor and returns once it and everything
 // it started have ended. The end of ctx ends them. It fails when the program did
 // not start.
 func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
+	for began := time.Now(); ; {
+		result, err := runProgram(ctx, program)
+		if err == nil || !strings.Contains(err.Error(), errNoPlaces.Error()) || time.Since(began) > placesWait {
+			return result, err
+		}
+		select {
+		case <-ctx.Done():
+			return result, err
+		case <-time.After(watchEvery / 2):
+		}
+	}
+}
+
+func runProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 	size := len(program.Stdin)
 	for _, text := range append(append([]string{program.Path, program.Dir}, program.Args...), program.Env...) {
 		if strings.ContainsRune(text, 0) {
@@ -44,6 +68,7 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 	if program.MaxProcesses > 0 {
 		run.Threads, run.Beside = each, program.Beside
 		run.Apart = ProgramConfinement() == nil && isolates()
+		run.Held = int(customersThreads.Load())
 	}
 	if err := ctx.Err(); err != nil {
 		return ProgramEnd{}, err
@@ -81,6 +106,8 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 	go func() {
 		ticker := time.NewTicker(watchEvery)
 		defer ticker.Stop()
+		held, seen, last := int64(0), [time.Second / watchEvery]int64{}, 0
+		defer func() { customersThreads.Add(-held) }()
 		for {
 			select {
 			case <-watched:
@@ -88,6 +115,13 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 			case <-ticker.C:
 			}
 			memory, processes, threads, known := treeUse(child.cmd.Process.Pid)
+			if program.Folders != nil {
+				seen[last%len(seen)] = int64(min(threads, each))
+				last++
+				now := slices.Min(seen[:])
+				customersThreads.Add(now - held)
+				held = now
+			}
 			switch {
 			case !known:
 				return

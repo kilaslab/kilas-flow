@@ -3,12 +3,13 @@
  *
  * They live here rather than in `+page.svelte` so they are unit-testable
  * without a browser: URL parsing, the stoppable and finished sets, the
- * deleted-workflow marker rule, the workflow-filter search, the start-date
+ * deleted-workflow marker rule, the start-date
  * range, the listing request (page size and filters), which selected rows a
  * bulk delete may remove, the auto-refresh poll decision and the "what this
  * list holds" line. The page owns fetching, polling and navigation; this module owns the
  * decisions.
  */
+import * as m from '#lib/paraglide/messages.js';
 import type { ListExecutionsParams } from '#lib/api/generated/models/index.js';
 
 /** Statuses the list can filter by. Mirrors the page's STATUSES. */
@@ -229,25 +230,6 @@ export function isDeletedWorkflow(
 	return !names.has(workflowId);
 }
 
-export interface WorkflowOption {
-	id: string;
-	name: string;
-}
-
-/**
- * Narrows the workflow filter options by a free-text query, so a workspace
- * with hundreds of workflows stays usable without a combobox dependency.
- * Matches case-insensitively on the name; an empty query keeps everything.
- */
-export function filterWorkflowOptions(
-	workflows: readonly WorkflowOption[],
-	query: string
-): WorkflowOption[] {
-	const needle = query.trim().toLowerCase();
-	if (!needle) return [...workflows];
-	return workflows.filter((workflow) => workflow.name.toLowerCase().includes(needle));
-}
-
 /** Whether any filter is set — what separates "nothing yet" from "no match". */
 export function hasActiveFilters(filters: ExecutionFilters): boolean {
 	return (
@@ -301,7 +283,7 @@ export interface HeadPollSignals {
 	loadingMore: boolean;
 	/** The tab is in the background. */
 	hidden: boolean;
-	/** A first-load failure is on screen, so there is no list to refresh. */
+	/** A first-load failure is on screen that only the reader's retry may clear. */
 	failedFirstLoad: boolean;
 }
 
@@ -328,8 +310,8 @@ export function shouldPollHead(signals: HeadPollSignals): boolean {
  *
  * It counts the rows that are loaded and nothing else: the listing is read page
  * by page, so the page holds no total and printing one would be a number the
- * server never sent. All of this copy lives here (FEAT-15k49d will move it into
- * the strings catalog) so the page renders one expression.
+ * server never sent. Choosing the sentence lives here, so the page renders one
+ * expression.
  */
 export function executionListSummary(input: {
 	count: number;
@@ -337,15 +319,11 @@ export function executionListSummary(input: {
 	filtered: boolean;
 }): string {
 	const { count, hasMore, filtered } = input;
-	const scope = filtered ? ' matching these filters' : '';
-	if (count === 0) return `Showing no executions${scope}.`;
+	if (count === 0) return filtered ? m.executions_showing_none_matching() : m.executions_showing_none();
 	// The singular cases drop the count rather than pluralise it: "the newest 1
 	// executions" reads wrong, and there is only one way to say it right.
-	if (count === 1) {
-		return hasMore
-			? `Showing the newest execution${scope}. More are available.`
-			: `Showing the only execution${scope}.`;
-	}
-	const head = hasMore ? `the newest ${count} executions` : `all ${count} executions`;
-	return `Showing ${head}${scope}.${hasMore ? ' More are available.' : ''}`;
+	if (count === 1 && hasMore) return filtered ? m.executions_showing_newest_one_matching() : m.executions_showing_newest_one();
+	if (count === 1) return filtered ? m.executions_showing_only_matching() : m.executions_showing_only();
+	if (hasMore) return filtered ? m.executions_showing_newest_matching({ count }) : m.executions_showing_newest({ count });
+	return filtered ? m.executions_showing_all_matching({ count }) : m.executions_showing_all({ count });
 }

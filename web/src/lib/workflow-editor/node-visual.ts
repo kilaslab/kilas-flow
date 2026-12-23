@@ -146,6 +146,12 @@ export type NodeVisual = {
 	icon: Component;
 	/** Set when the node ships its own artwork, which is rendered instead. */
 	iconURL: string | null;
+	/**
+	 * Whether that artwork is one of ours, a one-colour line drawing that takes
+	 * the node's colour. An image has no colour to inherit: it was drawn black,
+	 * which on the dark canvas is no picture at all.
+	 */
+	ownArtwork: boolean;
 	/** The service's own logo, drawn instead of the glyph when the node has no artwork of its own. */
 	brand: BrandMark | null;
 	/** A colour or CSS custom property reference, applied as `--node-accent`. */
@@ -489,7 +495,7 @@ export function nodeIconHasBadge(shape: NodeShape): boolean {
 }
 
 /** What NodeGlyph draws for a node. */
-export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
+export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'artwork-mono' | 'glyph';
 
 /**
  * Which picture a node draws, in order: the service's own logo, then artwork
@@ -500,10 +506,10 @@ export type NodeGlyphKind = 'brand-mono' | 'brand-color' | 'artwork' | 'glyph';
  * serve a hand-drawn stand-in for the logo they could not ship before. A
  * pack's own type is never in the table, so its artwork is untouched.
  */
-export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL'>): NodeGlyphKind {
+export function nodeGlyphKind(visual: Pick<NodeVisual, 'brand' | 'iconURL' | 'ownArtwork'>): NodeGlyphKind {
 	if (visual.brand?.kind === 'mono') return 'brand-mono';
 	if (visual.brand?.kind === 'color') return 'brand-color';
-	if (visual.iconURL) return 'artwork';
+	if (visual.iconURL) return visual.ownArtwork ? 'artwork-mono' : 'artwork';
 	return 'glyph';
 }
 
@@ -513,29 +519,46 @@ export function glyphClass(shape: NodeShape): string {
 	return 'size-5';
 }
 
-/** Even spacing for `count` ports along one edge of a tile, as a percentage. */
+/** The side of the `+` an unconnected output carries, which is also the least a target may be (WCAG 2.5.8). */
+const PORT_PITCH = 24;
+
+/**
+ * Where a port sits along one edge of a tile: spread evenly, and two or three
+ * of them a `+` apart around the middle. Spread evenly over a 68px tile those
+ * are 23px and 17px apart, and the `+` of one output lay over the next one's.
+ */
 export function portOffset(index: number, count: number): string {
+	if (count === 2 || count === 3) return `calc(50% + ${(index - (count - 1) / 2) * PORT_PITCH}px)`;
 	return `${((index + 1) / (count + 1)) * 100}%`;
 }
 
 /**
- * How many label rows the attachment ports under a hub need, or null when
- * there are too many to label at all.
- *
- * The labels sit in rows under the tile, one row per `index % rows`; two labels
- * in the same row are `rows` slots apart, so a row fits a label when
- * `rows * slot >= labelWidth`. Sized against the narrowest hub (144px) because a
- * wider hub only adds room. The common cases — a model, a model and a memory —
- * stay on one row; four attachments would otherwise print "Chat Mode|Tools"
- * with the two labels colliding. Past six rows the stack is taller than the
- * tile it describes, so the labels drop (the handles keep their aria labels
- * and tooltips) rather than turn the hub into a wall of text.
+ * The width one attachment slot gets under a hub: its label, on up to two
+ * lines ("Output / Parser"), clear of the ones beside it.
  */
-export function attachmentLabelRows(count: number, tileWidth = 144, labelWidth = 48): number | null {
-	if (count <= 1) return 1;
-	const slot = tileWidth / (count + 1);
-	const rows = Math.ceil(labelWidth / slot);
-	return rows > 6 ? null : rows;
+export const ATTACHMENT_SLOT = 48;
+/** The narrowest hub there is (`min-w-36`). */
+const HUB_MIN_WIDTH = 144;
+/** Past this many slots a hub would be wider than what it is attached to. */
+const LABELLED_SLOTS_MAX = 8;
+
+/** Whether the slots under a hub print their names, or are too many to. */
+export function labelsAttachments(count: number): boolean {
+	return count <= LABELLED_SLOTS_MAX;
+}
+
+/**
+ * How wide a hub is at least, so every slot's label has a slot's width to
+ * itself. The labels used to be cut ("Chat Mo…", "Output …") and stacked in
+ * rows to fit a tile that did not know how many it carried.
+ */
+export function hubMinWidth(count: number): number {
+	return labelsAttachments(count) ? Math.max(HUB_MIN_WIDTH, count * ATTACHMENT_SLOT) : HUB_MIN_WIDTH;
+}
+
+/** The middle of slot `index` of `count` equal slots along a hub's lower edge, as a percentage. */
+export function slotOffset(index: number, count: number): string {
+	return `${((index + 0.5) / count) * 100}%`;
 }
 
 /**
@@ -579,6 +602,7 @@ export function nodeVisual(definition: Definition, ports?: ResolvedPorts): NodeV
 	return {
 		icon: builtinGlyph(definition),
 		iconURL: servedIconURL(definition),
+		ownArtwork: definition.type.startsWith('kilasflow.'),
 		brand: brandMark(definition),
 		accent: glyphAccent(definition, category),
 		category,

@@ -42,7 +42,10 @@ describe('the editor skeleton', () => {
 		expect(canvas).toEqual(expect.arrayContaining(['min-h-0', 'flex-1']));
 		// The same row the editor draws: workflow-editor.svelte's header carries these classes.
 		const editor = source('./workflow-editor.svelte');
-		expect(editor).toContain('<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2">');
+		expect(editor).toContain('<header class="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-card px-2');
+		// On a phone both are two rows high.
+		expect(toolbar).toContain('max-sm:h-19');
+		expect(editor).toContain("{header ? 'max-sm:h-19 ");
 	});
 
 	it('draws its toolbar controls at the controls’ own sizes, in the one skeleton style', () => {
@@ -64,7 +67,7 @@ describe('the editor skeleton', () => {
 
 	it('replaces the editor page’s loading text', () => {
 		const page = source('../../../routes/(dashboard)/app/workflows/[id]/+page.svelte');
-		const pending = page.slice(page.indexOf('{#if nodeTypes.isPending'), page.indexOf('{:else if (workflow.isError'));
+		const pending = page.slice(page.indexOf('{#if !(workflow.isError'), page.indexOf('{:else if !WorkflowEditor'));
 		expect(pending).toContain('<EditorSkeleton />');
 		expect(pending).not.toContain('m.workflows_editor_loading()');
 	});

@@ -25,6 +25,9 @@ func TestNodeCopyCoversTheTypesItNames(t *testing.T) {
 		Shared map[string]string `json:"shared"`
 		Types  []string          `json:"types"`
 		Nodes  map[string]string `json:"nodes"`
+		// The search words of a type, which packs have too: this registry
+		// does not load those.
+		Words map[string][]string `json:"words"`
 	}
 	if err := json.Unmarshal(contents, &words); err != nil {
 		t.Fatal(err)
@@ -70,6 +73,14 @@ func TestNodeCopyCoversTheTypesItNames(t *testing.T) {
 	for _, name := range words.Types {
 		if !found[name] {
 			t.Errorf("the file names %s, which is not a registered type", name)
+		}
+	}
+	for name, list := range words.Words {
+		if !found[name] && !strings.HasPrefix(name, "pack.") {
+			t.Errorf("there are search words for %s, which is not a registered type", name)
+		}
+		if len(list) == 0 {
+			t.Errorf("%s has an empty list of search words", name)
 		}
 	}
 	// Said by packs, which this registry does not load: the category of the

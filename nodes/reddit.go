@@ -133,16 +133,14 @@ func redditNode() node.Definition {
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: RedditOperationCreate,
-			Description: "Post: create, delete, get, getAll, search. Post Comment: create, getAll, delete, reply. " +
-				"Profile and User: get. Subreddit: get, getAll.",
-			Options: []node.PropertyOption{
+			Options: offeredBy(operationLists(redditOperations), []node.PropertyOption{
 				{Label: "Create", Value: RedditOperationCreate},
 				{Label: "Delete", Value: RedditOperationDelete},
 				{Label: "Get", Value: RedditOperationGet},
 				{Label: "Get Many", Value: RedditOperationGetAll},
 				{Label: "Reply", Value: RedditOperationReply},
 				{Label: "Search", Value: RedditOperationSearch},
-			},
+			}),
 		},
 		// --- Posts -----------------------------------------------------------
 		{
@@ -182,7 +180,7 @@ func redditNode() node.Definition {
 			}},
 		},
 		{
-			Key: "text", Label: "Text", Kind: node.PropertyString, Default: "",
+			Key: "text", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5}, Default: "",
 			Description: "The body of a text post, in Markdown.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{RedditResourcePost}}, {Key: "operation", Values: []any{RedditOperationCreate}},
@@ -211,7 +209,7 @@ func redditNode() node.Definition {
 		},
 		// --- Comments --------------------------------------------------------
 		{
-			Key: "commentText", Label: "Comment Text", Kind: node.PropertyString, Default: "",
+			Key: "commentText", Label: "Comment Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
 			Description: "The comment, in Markdown.", DisplayOptions: outlookShown(comments, RedditOperationCreate),
 		},
 		{
@@ -220,7 +218,7 @@ func redditNode() node.Definition {
 			DisplayOptions: outlookShown(comments, RedditOperationDelete, RedditOperationReply),
 		},
 		{
-			Key: "replyText", Label: "Reply Text", Kind: node.PropertyString, Default: "",
+			Key: "replyText", Label: "Reply Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Default: "",
 			Description: "The reply, in Markdown.", DisplayOptions: outlookShown(comments, RedditOperationReply),
 		},
 		// --- Profile, subreddits and users ------------------------------------

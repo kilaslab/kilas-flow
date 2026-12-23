@@ -13,6 +13,7 @@
 	"embed_workflow_load_failed": "This workflow could not be loaded",
 	"embed_loading_workflow": "Loading workflow…",
 	"embed_run_abandoned": "The editor stopped watching a run that is still going.",
+	"embed_save_session_ended": "your session has ended. Your changes are still here; save again in a moment.",
 	"embed_executions_page_title": "Workflow runs",
 	"embed_executions_page_title_branded": "{brand} runs",
 	"embed_executions_heading": "Runs",

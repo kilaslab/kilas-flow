@@ -104,13 +104,13 @@ export function parseLatestRelease(markdown: string, perSection = ENTRIES_PER_SE
 
 /** A run of an entry's text, as the changelog's inline Markdown marks it. */
 export type InlinePart =
-	| { kind: 'text' | 'code' | 'strong'; text: string }
+	| { kind: 'text' | 'code' | 'strong' | 'em'; text: string }
 	| { kind: 'link'; text: string; href: string };
 
-const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|(?<![\w*])\*([^*\s](?:[^*]*[^*\s])?)\*(?![\w*])/g;
 
 /**
- * Splits an entry into plain text, `code`, **strong** and [links](…), the only
+ * Splits an entry into plain text, `code`, **strong**, *emphasis* and [links](…), the only
  * inline Markdown the changelog uses, so the dialog renders them as elements
  * and never as HTML. A link that is not an absolute http(s) address (the file
  * links to repository paths) keeps its text and loses its target.
@@ -122,6 +122,7 @@ export function inlineParts(text: string): InlinePart[] {
 		if (match.index > last) parts.push({ kind: 'text', text: text.slice(last, match.index) });
 		if (match[1] !== undefined) parts.push({ kind: 'code', text: match[1] });
 		else if (match[2] !== undefined) parts.push({ kind: 'strong', text: match[2] });
+		else if (match[5] !== undefined) parts.push({ kind: 'em', text: match[5] });
 		else if (/^https?:\/\//.test(match[4])) parts.push({ kind: 'link', text: match[3], href: match[4] });
 		else parts.push({ kind: 'text', text: match[3] });
 		last = match.index + match[0].length;

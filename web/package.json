@@ -11,7 +11,7 @@
     "postinstall": "node scripts/vendor-docs.mjs",
     "vendor-docs": "node scripts/vendor-docs.mjs",
     "dev": "node scripts/vendor-docs.mjs && vite dev",
-    "build": "node scripts/vendor-docs.mjs && vite build",
+    "build": "node scripts/vendor-docs.mjs && vite build && node scripts/preload-routes.mjs",
     "preview": "vite preview",
     "i18n:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy baseLocale --emit-ts-declarations",
     "check": "pnpm i18n:compile && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",

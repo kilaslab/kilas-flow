@@ -31,7 +31,7 @@ test('a person allows or refuses an agent’s tool from the run', async ({ page 
 
 			const [review] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: 'Review' }).click()]);
 			await expect(review.locator('body')).toContainText('250000');
-			if (note) await review.getByLabel('Reason (optional)').fill(note);
+			if (note) await review.getByLabel('Reason, if you say no (optional)').fill(note);
 			await review.getByRole('button', { name: button }).click();
 			await expect(review.getByRole('button', { name: button })).toHaveCount(0);
 			await review.close();

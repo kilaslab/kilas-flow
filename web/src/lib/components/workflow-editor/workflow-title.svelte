@@ -28,6 +28,7 @@
 	let value = $state('');
 	let problem = $state<RenameProblem | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
+	let title = $state<HTMLButtonElement | null>(null);
 
 	const problemText = $derived(
 		problem === 'required' ? m.editor_title_error_required() : problem === 'too_long' ? m.editor_title_error_too_long() : ''
@@ -61,7 +62,10 @@
 			event.preventDefault();
 			event.stopPropagation();
 			cancel();
-		}
+		} else return;
+		// The field is gone with the key that ended it: focus goes back to the
+		// name it was opened from rather than to nowhere.
+		if (!editing) void tick().then(() => title?.focus());
 	}
 
 	// Leaving the field keeps a name that is valid and drops one that is not,
@@ -84,20 +88,24 @@
 		aria-label={m.editor_title_input_aria()}
 		aria-invalid={problem !== null}
 		data-testid="workflow-title-input"
-		class="h-6 w-32 min-w-0 shrink rounded-md border border-input bg-background px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:w-44"
+		class="h-6 w-32 min-w-20 shrink rounded-md border border-input bg-background px-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:w-44 xl:w-72"
 	/>
 	{#if problem}<span role="alert" class="shrink-0 whitespace-nowrap text-xs text-destructive">{problemText}</span>{/if}
 {:else if editable}
+	<!-- The editor's one page heading; the box is the button's. -->
+	<h1 class="contents">
 	<button
+		bind:this={title}
 		type="button"
-		title={m.editor_title_rename()}
+		title={`${m.editor_title_rename()}: ${name}`}
 		aria-label={`${m.editor_title_rename()}: ${name}`}
 		data-testid="workflow-title"
-		class="min-w-0 max-w-32 flex-1 truncate rounded-md px-1 text-left text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:max-w-44"
+		class="min-w-24 max-w-32 flex-1 truncate rounded-md px-1 text-left text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring sm:max-w-44 xl:max-w-72"
 		onclick={() => void start()}
 	>
 		{name}
 	</button>
+	</h1>
 {:else}
-	<p class="min-w-0 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44" data-testid="workflow-title">{name}</p>
+	<h1 class="min-w-24 max-w-32 flex-1 truncate text-xs font-medium sm:max-w-44 xl:max-w-72" title={name} data-testid="workflow-title">{name}</h1>
 {/if}

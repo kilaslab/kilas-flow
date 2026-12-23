@@ -35,14 +35,16 @@ func probe(target string) {
 		return
 	}
 	if text, found := strings.CutPrefix(target, manyThreads); found {
-		number, _ := strconv.Atoi(text)
+		many, hold, _ := strings.Cut(text, " ")
+		number, _ := strconv.Atoi(many)
+		wait, _ := time.ParseDuration(hold)
 		for range number {
 			go func() {
 				runtime.LockOSThread()
-				_ = unix.Nanosleep(&unix.Timespec{Sec: 5}, nil)
+				_ = unix.Nanosleep(&unix.Timespec{Sec: 30}, nil)
 			}()
 		}
-		time.Sleep(700 * time.Millisecond)
+		time.Sleep(700*time.Millisecond + wait)
 		fmt.Println("held them all")
 		return
 	}
@@ -294,6 +296,30 @@ func TestForkBombsTogetherLeaveTheServerRoom(t *testing.T) {
 			s.must(t, "acme", "true")
 		})
 	}
+}
+
+// Customers that only hold on to all their threads leave the owner's commands be,
+// for as long as they last.
+func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	var holding sync.WaitGroup
+	for index := range 4 {
+		tenant := fmt.Sprintf("customer%d", index)
+		probeIn(t, s, tenant)
+		holding.Go(func() {
+			result, err := s.Run(t.Context(), hostcommand.Command{Tenant: tenant, Program: "./probe",
+				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "80 5s"}}})
+			if err != nil || result.ExitCode != 0 {
+				t.Errorf("a customer's own threads: %v, %.300s", err, result.Stderr)
+			}
+		})
+	}
+	time.Sleep(2 * time.Second)
+	for range 20 {
+		s.must(t, "home", "/bin/true | /bin/true")
+	}
+	holding.Wait()
 }
 
 // The walls leave a customer what the node is mostly for. The image for commands

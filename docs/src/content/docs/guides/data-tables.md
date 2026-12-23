@@ -132,6 +132,28 @@ naming the column, because PostgreSQL does not pattern-match those types.
 A `file` column takes only `isEmpty` and `isNotEmpty`, and cannot be sorted
 on.
 
+## Which field fills which column
+
+A Data table node that inserts, updates or upserts maps automatically by
+default: each incoming field goes into the column of the same name. A name that
+differs only in case, spaces, underscores and hyphens counts as the same, so a
+form's "Full name" fills `full_name` and "E-mail" fills `email`.
+
+- An exact name comes first. With both `email` and `Email` coming in, the
+  column `email` takes `email`.
+- A near match is made only when it is the one possible one. Two fields that
+  could fill the same column, or one field that could fill two, are left out:
+  map those manually.
+- A field with no column is left out, and a column with no field keeps its
+  default, or its value on an update.
+
+Once the incoming fields are known, from the last run or from the form in front
+of it, the node's panel says which columns are filled and which get nothing.
+When no incoming field matches any column the step fails and names the fields,
+instead of saving an empty row. When some match, the run succeeds and says
+which fields it did not save. Only the Data table node matches near names: a database
+or spreadsheet node takes exact ones.
+
 ## File columns
 
 A `file` column holds one file per row: an invoice, a scan, a photo. The

@@ -9,6 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
 	import type { Definition, ExecutionResource, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { AiLog } from '#lib/workflow-editor/ai-log.svelte.js';
 	import type { ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -64,6 +65,7 @@
 		onReplyChat,
 		onAbandonChat,
 		onFocusIssue,
+		readIssues,
 		aiLog,
 		runLog,
 		nodes,
@@ -88,6 +90,8 @@
 		/** Cancels a run left waiting for the chat's answer: the session is reset, or the editor left (`leaving`). */
 		onAbandonChat?: (executionId: string, leaving?: boolean) => Promise<void>;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** The server's issues in the words the canvas uses for them, those fixed since left out. */
+		readIssues?: (issues: CanvasValidationIssue[]) => CanvasValidationIssue[];
 		/** The editor's latest run: its calls and its steps. */
 		aiLog: AiLog;
 		runLog: RunLog;
@@ -332,7 +336,7 @@
 		<Logs aria-hidden="true" class="size-3.5 shrink-0 text-muted-foreground" />
 		<span class="truncate">{hasChat ? m.editor_logs() : m.executions_ai_logs()}</span>
 		{#if calls > 0}
-			<span class="shrink-0 font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: calls.toLocaleString() })}</span>
+			<span class="shrink-0 font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: calls.toLocaleString(dateLocale()) })}</span>
 		{/if}
 	</button>
 {/snippet}
@@ -467,7 +471,7 @@
 					onfocusin={() => (pane = 'chat')}
 					onpointerdown={() => (pane = 'chat')}
 				>
-					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onShowRun={showPickedRun} onEscape={collapseFromChat} />
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
