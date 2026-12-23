@@ -196,12 +196,12 @@ func compare(where string, before, after any) []Difference {
 }
 
 // firedSince reports whether a schedule's last run moved forward, as it does
-// when the schedule fires between the two reads. One that went back or away is
-// a value the upgrade lost.
+// when the schedule fires between the two reads. One that went back or away, or
+// lies ahead, is a value the upgrade changed.
 func firedSince(before, after any) bool {
 	last, _ := after.(string)
 	now, err := time.Parse(time.RFC3339Nano, last)
-	if err != nil {
+	if err != nil || now.After(time.Now()) {
 		return false
 	}
 	first, _ := before.(string)
