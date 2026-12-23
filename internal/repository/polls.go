@@ -35,7 +35,12 @@ type PollCursor struct {
 type PollTrigger struct {
 	NodeID   string
 	NodeType string
+	// Interval is how soon the poller looks again when it cannot read the
+	// node's own poll times.
 	Interval time.Duration
+	// Reschedule answers when a trigger that has polled before polls next,
+	// given when it was planned to. Nil keeps the plan.
+	Reschedule func(planned, now time.Time) time.Time
 }
 
 // PollExtractor reads poll triggers from a document.
@@ -201,11 +206,19 @@ func syncPolls(tx *gorm.DB, tenantID, workflowID string, triggers []PollTrigger)
 		if interval <= 0 {
 			interval = time.Minute
 		}
-		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(map[string]any{
+		updates := map[string]any{
 			"node_type":   trigger.NodeType,
 			"interval_ns": int64(interval),
 			"updated_at":  now,
-		}).Error; err != nil {
+		}
+		// The published version may poll at other times, and the stored time
+		// comes from the old ones: a trigger moved from every month to every
+		// minute would not look again until next month. A trigger without a
+		// cursor still owes its baseline, which stays due as planned.
+		if trigger.Reschedule != nil && row.Cursor != "" && row.NextPollAt != nil {
+			updates["next_poll_at"] = trigger.Reschedule(*row.NextPollAt, now)
+		}
+		if err := tx.Model(&pollCursorModel{}).Where("id = ?", row.ID).Updates(updates).Error; err != nil {
 			return fmt.Errorf("update poll cursor for node %q: %w", row.NodeID, err)
 		}
 	}

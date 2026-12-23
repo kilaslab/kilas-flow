@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -21,6 +23,19 @@ const DefaultLease = 3 * time.Minute
 
 // DefaultBudget is how long one poll may spend fetching remote items.
 const DefaultBudget = 2 * time.Minute
+
+// How soon a poll runs again when it is not finished, whatever its poll times
+// say. A trigger that polls once a day must not lose a day to one failed
+// request, nor take a batch a day out of a full mailbox.
+const (
+	// retryDelay follows a poll that failed.
+	retryDelay = 5 * time.Minute
+	// baselineRetryDelay follows a first poll that failed: until it succeeds,
+	// what arrives is not recorded as new.
+	baselineRetryDelay = time.Minute
+	// backlogDelay follows a poll that stopped at its handler's batch limit.
+	backlogDelay = time.Minute
+)
 
 // Handler fetches new items for one poll trigger.
 type Handler interface {
@@ -35,6 +50,17 @@ type Claim struct {
 	VersionID string
 	Now       time.Time
 	Request   engine.Request
+
+	backlog *bool
+}
+
+// LeaveBacklog says this poll stopped at the handler's batch limit with items
+// still to fetch from the cursor it returns, so the next one follows shortly
+// instead of at the trigger's next poll time.
+func (claim Claim) LeaveBacklog() {
+	if claim.backlog != nil {
+		*claim.backlog = true
+	}
 }
 
 // QueueFunc starts one polled execution.
@@ -58,6 +84,10 @@ type Service struct {
 	interval time.Duration
 	clock    func() time.Time
 	logger   *slog.Logger
+	zone     string
+	// warned holds the version each poll's unusable poll times were last
+	// reported for, so a trigger polling every minute says it once.
+	warned sync.Map
 }
 
 // Options configures the poller.
@@ -73,6 +103,9 @@ type Options struct {
 	Interval time.Duration
 	Clock    func() time.Time
 	Logger   *slog.Logger
+	// DefaultTimezone is the zone poll times are read in when a workflow
+	// names none. Empty is UTC.
+	DefaultTimezone string
 }
 
 // New constructs the poller.
@@ -105,7 +138,7 @@ func New(options Options) (*Service, error) {
 		cursors: options.Cursors, versions: options.Versions, handlers: options.Handlers,
 		queue: options.Queue, request: options.Request, workerID: options.WorkerID,
 		lease: options.Lease, budget: options.Budget, interval: options.Interval,
-		clock: options.Clock, logger: options.Logger,
+		clock: options.Clock, logger: options.Logger, zone: options.DefaultTimezone,
 	}, nil
 }
 
@@ -160,15 +193,25 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
 		return 0, fmt.Errorf("poll node %s is no longer in the document", due.Cursor.NodeID)
 	}
+	// The rules are read from the version that polls, not from the cursor row,
+	// so the next time always belongs to what is published. Only that time is
+	// stored: a restart finds it as it was.
+	next = service.pollTimes(due, version.Document, node).Next(dueAt(due, now), now)
+	retry := sooner(next, now.Add(retryDelay))
+	if due.Cursor.Cursor == "" {
+		retry = sooner(next, now.Add(baselineRetryDelay))
+	}
 	budget, cancel := context.WithTimeout(ctx, service.budget)
 	defer cancel()
+	backlog := false
 	items, cursor, err := handler.Poll(budget, Claim{
 		Cursor: due.Cursor, Node: node, Document: version.Document,
 		VersionID: due.WorkflowVersionID, Now: now,
 		Request: service.request(due.Cursor.TenantID),
+		backlog: &backlog,
 	})
 	if err != nil {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+		_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
 		return 0, err
 	}
 	if cursor == "" {
@@ -178,21 +221,54 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	for _, payloadItem := range items {
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
-			_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+			_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
 			return queued, fmt.Errorf("encode poll item: %w", marshalErr)
 		}
 		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
-			_ = service.complete(ctx, due, due.Cursor.Cursor, next)
+			_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
 			return queued, fmt.Errorf("queue polled execution: %w", err)
 		}
 		queued++
+	}
+	if backlog {
+		next = sooner(next, now.Add(backlogDelay))
 	}
 	if err := service.complete(ctx, due, cursor, next); err != nil {
 		return queued, err
 	}
 	return queued, nil
+}
+
+// pollTimes reads when a claimed trigger polls. Rules that cannot run are
+// refused at activation now, but a workflow activated before that may still
+// hold some. It goes on polling with the rules that are valid, or every minute
+// as it did, and the log names it.
+func (service *Service) pollTimes(due repository.DuePoll, document workflow.Document, node workflow.Node) scheduler.PollTimes {
+	times, err := scheduler.ReadPollTimes(node.Parameters, scheduler.WorkflowZone(document, service.zone))
+	if err != nil {
+		if previous, _ := service.warned.Swap(due.Cursor.ID, due.WorkflowVersionID); previous != due.WorkflowVersionID {
+			service.logger.Warn("an active workflow has poll times that cannot run; it keeps polling with its valid ones, or every minute without any, "+
+				"and its next activation is refused until they are fixed",
+				"tenant", due.Cursor.TenantID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID, "error", err)
+		}
+	}
+	return times
+}
+
+func dueAt(due repository.DuePoll, now time.Time) time.Time {
+	if due.Cursor.NextPollAt == nil {
+		return now
+	}
+	return *due.Cursor.NextPollAt
+}
+
+func sooner(left, right time.Time) time.Time {
+	if right.Before(left) {
+		return right
+	}
+	return left
 }
 
 func (service *Service) complete(ctx context.Context, due repository.DuePoll, cursor string, next time.Time) error {

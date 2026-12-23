@@ -3134,9 +3134,9 @@ func scheduleToN8N(node workflow.Node) (map[string]any, []Lossy) {
 // this server cannot schedule is dropped and named rather than silently
 // mis-scheduled.
 //
-// Every default is n8n's own, transcribed from cronNodeOptions: a mode the
-// item leaves out is everyDay, an hour left out is 14, and an everyX without
-// a unit or value means every 2 hours. Applying them here is what makes the
+// Every default is n8n's own (scheduler.ReadTriggerTime holds them): a mode
+// the item leaves out is everyDay, an hour left out is 14, and an everyX
+// without a unit or value means every 2 hours. Applying them is what makes the
 // import match what n8n actually ran, because n8n omits a parameter held at
 // its default when it saves the workflow.
 func cronToKilas(node Node) (map[string]any, []Unsupported) {
@@ -3155,8 +3155,11 @@ func cronToKilas(node Node) (map[string]any, []Unsupported) {
 		if !ok {
 			continue
 		}
-		interval, note := cronInterval(fields)
-		if err := interval.Validate(); err != nil {
+		interval, note, err := cronInterval(fields)
+		if err == nil {
+			err = interval.Validate()
+		}
+		if err != nil {
 			issues = append(issues, Unsupported{
 				Field:  "triggerTimes",
 				Reason: fmt.Sprintf("trigger time %d is out of range and was dropped: %v", index+1, err),
@@ -3174,66 +3177,14 @@ func cronToKilas(node Node) (map[string]any, []Unsupported) {
 	return map[string]any{"rule": map[string]any{"interval": intervals}}, issues
 }
 
-// cronInterval decodes one Cron trigger time into a schedule interval,
-// applying n8n's own defaults, and reports how the two schedulers differ.
-func cronInterval(fields map[string]any) (scheduler.Interval, string) {
-	// The values may arrive as strings or numbers; the scheduler reads both,
-	// so they are passed through exactly as the file wrote them.
-	hour := fields["hour"]
-	minute := fields["minute"]
-	interval := scheduler.Interval{TriggerAtHour: schedulerWhole(hour), TriggerAtMinute: schedulerWhole(minute)}
-	switch mode := strings.TrimSpace(stringText(fields["mode"])); mode {
-	case "everyMinute":
-		interval.Field = scheduler.FieldMinutes
-		interval.MinutesInterval = 1
-	case "everyHour":
-		interval.Field = scheduler.FieldHours
-		interval.HoursInterval = 1
-	case "everyX":
-		unit := defaultString(stringText(fields["unit"]), "hours")
-		value := schedulerWhole(fields["value"])
-		// Absent means n8n's default of 2; a value the file does name is kept
-		// as written, so the scheduler's ranges can judge it below.
-		if fields["value"] == nil && value <= 0 {
-			value = 2
-		}
-		if unit == "minutes" {
-			interval.Field = scheduler.FieldMinutes
-			interval.MinutesInterval = value
-		} else {
-			interval.Field = scheduler.FieldHours
-			interval.HoursInterval = value
-		}
-	case "everyWeek":
-		interval.Field = scheduler.FieldWeeks
-		interval.WeeksInterval = 1
-		// n8n's editor stores the weekday as its option's string and defaults
-		// to Monday; the scheduler reads either spelling.
-		day := 1
-		if weekday := fields["weekday"]; weekday != nil {
-			day = schedulerWhole(weekday)
-		}
-		interval.TriggerAtDay = []int{day}
-	case "everyMonth":
-		interval.Field = scheduler.FieldMonths
-		interval.MonthsInterval = 1
-		interval.TriggerAtDayOfMonth = schedulerWhole(fields["dayOfMonth"])
-		if interval.TriggerAtDayOfMonth <= 0 {
-			interval.TriggerAtDayOfMonth = 1
-		}
-	case "custom":
-		interval.Field = scheduler.FieldCronExpression
-		interval.Expression = strings.TrimSpace(stringText(fields["cronExpression"]))
-		// n8n's cron expressions carry a seconds field; this server's parser
-		// accepts five- and six-field expressions alike, so it crosses as-is.
-	default:
-		// n8n's own default mode, including the one an item with no mode at
-		// all means: every day.
-		interval.Field = scheduler.FieldDays
-		interval.DaysInterval = 1
-		if interval.TriggerAtHour == 0 && hour == nil {
-			interval.TriggerAtHour = 14
-		}
+// cronInterval decodes one Cron trigger time into a schedule interval and
+// reports how the two schedulers differ. The reader, n8n's defaults included,
+// is the one a polling trigger's Poll Times go through: n8n keeps both in the
+// same shape.
+func cronInterval(fields map[string]any) (scheduler.Interval, string, error) {
+	interval, err := scheduler.ReadTriggerTime(fields)
+	if err != nil {
+		return interval, "", err
 	}
 
 	// Every non-custom cron n8n builds from these items starts at a randomly
@@ -3245,7 +3196,7 @@ func cronInterval(fields map[string]any) (scheduler.Interval, string) {
 	if interval.Field != scheduler.FieldCronExpression {
 		note = "n8n offset this time by a randomly chosen second so instances do not fire together; the imported schedule fires exactly on the calendar instead"
 	}
-	return interval, note
+	return interval, note, nil
 }
 
 // intervalToKilas carries the legacy Interval node onto a Schedule rule.

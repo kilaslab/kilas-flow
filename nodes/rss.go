@@ -45,7 +45,8 @@ const (
 
 // rssPollSeen caps the GUID watermark's memory: a feed that turns over fast
 // keeps the newest entries' identities and forgets the rest, which is the
-// same bound the Gmail poller's seen-list works to.
+// same bound the Gmail poller's seen-list works to. A feed that holds more
+// than half as many entries gets twice its size; see cap.
 const rssPollSeen = 200
 
 // rssPollBatch caps how many entries one tick emits.
@@ -102,10 +103,11 @@ func rssFeedReadTriggerNode() node.Definition {
 				Default:     "https://blog.n8n.io/rss/",
 				Description: "The feed to poll. Supports expressions.",
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RssFeedReadTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 	}
 }
 
@@ -197,7 +199,7 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 		for _, entry := range entries {
 			next.Seen = append(next.Seen, entryGUID(entry))
 		}
-		next.cap()
+		next.cap(len(entries))
 		encoded, _ := json.Marshal(next)
 		return nil, string(encoded), nil
 	}
@@ -209,13 +211,16 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 		if guid == "" || seen[guid] {
 			continue
 		}
-		if len(items) < rssPollBatch {
-			items = append(items, workflow.Item{JSON: entry})
+		if len(items) == rssPollBatch {
+			// The rest are not marked as seen, so the next poll emits them.
+			claim.LeaveBacklog()
+			break
 		}
+		items = append(items, workflow.Item{JSON: entry})
 		next.Seen = append(next.Seen, guid)
 		seen[guid] = true
 	}
-	next.cap()
+	next.cap(len(entries))
 	encoded, _ := json.Marshal(next)
 	return items, string(encoded), nil
 }
@@ -231,9 +236,13 @@ func entryGUID(entry map[string]any) string {
 	return ""
 }
 
-func (cursor *rssPollCursor) cap() {
-	if len(cursor.Seen) > rssPollSeen {
-		cursor.Seen = cursor.Seen[len(cursor.Seen)-rssPollSeen:]
+// cap forgets the oldest identities, but never one of an entry the feed may
+// still hold: forgotten, it would be emitted as new. By the time a feed has
+// published as many entries again as it holds, the first ones have left it.
+func (cursor *rssPollCursor) cap(feedSize int) {
+	limit := max(rssPollSeen, 2*feedSize)
+	if len(cursor.Seen) > limit {
+		cursor.Seen = cursor.Seen[len(cursor.Seen)-limit:]
 	}
 }
 

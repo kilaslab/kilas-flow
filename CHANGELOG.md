@@ -33,6 +33,36 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Changed
+
+- **Poll times that cannot run are refused.** A workflow whose polling trigger
+  has an unknown mode, an hour of 25 or a cron expression that never fires no
+  longer activates, and the message names the rule. A workflow that is already
+  active with such a rule goes on polling, every minute if it has no valid rule,
+  and the server log names it.
+- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
+  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
+  as in n8n; it was every minute, or that many minutes.
+- A poll that fails is tried again within 5 minutes, or at its next poll time if
+  that is sooner.
+
+### Fixed
+
+- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
+  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
+  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
+  of several poll times. They now follow all of them, in the workflow's timezone
+  or the server's default. The first look still comes right after activation, so
+  what arrives before the first poll time is not missed. The editor shows Poll
+  Times as a form instead of JSON.
+- **A poll that finds many items emits all of them.** The RSS trigger lost every
+  new entry past the 20th in one poll, the Gmail trigger every message past the
+  first 100 changes, or past the newest 25 after a long pause. The rest now
+  follow a minute later. An RSS feed with more than 200 entries no longer emits
+  its old ones over and over.
+- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
+  runs at 14:00, n8n's default, instead of midnight.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
