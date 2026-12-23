@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -12,10 +13,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -730,11 +733,14 @@ func TestAKeyIsForgottenAfterItsTime(t *testing.T) {
 			time.Until(until[0].ExpiresAt) < 23*time.Hour || time.Until(until[0].ExpiresAt) > 24*time.Hour {
 			t.Errorf("the answer is kept until %+v (%v), want a day", until, err)
 		}
+		// The answer comes before the run has ended, and the key stands until then.
+		settled()
 		s.expireAnswers(t)
 		second := s.post("/v1/orders", "k", `{}`)
 		if second.Code != http.StatusCreated || second.Body.String() == first.Body.String() || s.step.calls.Load() != 2 {
 			t.Errorf("a day later = %d %s, want a new run", second.Code, second.Body)
 		}
+		settled()
 		s.expireAnswers(t)
 		kept := s.post("/v1/orders", "other", `{}`)
 		ctx, stop := context.WithCancel(context.Background())
@@ -949,5 +955,256 @@ func TestABrowserMaySendAKey(t *testing.T) {
 	s.post("/v1/orders", "k", `{}`, "Origin", "https://shop.example")
 	if again := s.post("/v1/orders", "k", `{}`, "Origin", "https://admin.example"); again.Header().Get("Access-Control-Allow-Origin") != "https://admin.example" {
 		t.Errorf("the repeat allows %q, want the origin it came from", again.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+// A run that somebody cancelled may have done half of its work, so its request
+// is not run again either.
+func TestACancelledRunIsAnsweredAgain(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.orders(t, nil)
+		entered, _ := s.blocked(t)
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answered <- s.post("/v1/orders", "k", `{}`) }()
+		reached(t, "the run goes on", entered)
+		var id string
+		if err := s.db.Raw("SELECT id FROM executions WHERE tenant_id = ?", s.tenant.ID).Scan(&id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.runtime.Cancel(context.Background(), s.tenant, id); err != nil {
+			t.Fatal(err)
+		}
+		first := <-answered
+		if first.Code != http.StatusInternalServerError {
+			t.Errorf("the caller of the cancelled run got %d %s", first.Code, first.Body)
+		}
+		repeats(t, "the retry", first, s.post("/v1/orders", "k", `{}`))
+		if calls := s.step.calls.Load(); calls != 1 {
+			t.Errorf("the workflow ran %d times", calls)
+		}
+	})
+}
+
+// signedOrders activates POST /v1/orders for signed requests and returns what
+// sends one.
+func (s keyedServer) signedOrders(t *testing.T) func(stamp int64, key, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	const secret = "signed-and-keyed-secret-2"
+	document := endpointDocument("Orders", keyedEndpoint("/orders", map[string]any{"authentication": nodes.WebhookAuthHMAC}),
+		s.step.node("charge"), respondNode(`{{ JSON.stringify({ order: $execution.id, token: "s3cret-token" }) }}`, 201))
+	document.Nodes[0].Credentials = map[string]string{"hmacAuth": s.hmacCredential(t, s.tenant, secret)}
+	s.activate(t, document)
+	return func(stamp int64, key, body string) *httptest.ResponseRecorder {
+		signedAt := strconv.FormatInt(stamp, 10)
+		return s.post("/v1/orders", key, body, "X-Signature", signBody(secret, signedAt, body), "X-Signature-Timestamp", signedAt)
+	}
+}
+
+func duplicateWithoutAnswer(t *testing.T, label string, answer *httptest.ResponseRecorder) {
+	t.Helper()
+	if executionID, duplicate := duplicateOf(t, answer); !duplicate || !strings.HasPrefix(executionID, "exec_") || strings.Contains(answer.Body.String(), "s3cret") {
+		t.Errorf("%s = %d %s, want a duplicate of the run, without its answer", label, answer.Code, answer.Body)
+	}
+}
+
+// A signed retry that is told to come back, or to take another key, can do so
+// with the bytes it has: what was refused has not used the signature up.
+func TestARefusedRepeatLeavesItsSignatureUnused(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		send := s.signedOrders(t)
+		now := time.Now().Unix()
+
+		s.runner.panics = "the server died"
+		func() {
+			defer func() { _ = recover() }()
+			send(now, "died", `{"n":1}`)
+		}()
+		refusedWith(t, "a retry while the claim stands", send(now+1, "died", `{"n":1}`), http.StatusConflict, "idempotency_key_in_flight")
+		s.expireAnswers(t)
+		first := send(now+1, "died", `{"n":1}`)
+		if first.Code != http.StatusCreated || s.step.calls.Load() != 1 {
+			t.Fatalf("the same bytes once the claim is over = %d %s, want the run that never was", first.Code, first.Body)
+		}
+
+		refusedWith(t, "the key for another request", send(now+2, "died", `{"n":2}`), http.StatusConflict, "idempotency_key_reused")
+		if fresh := send(now+2, "fresh", `{"n":2}`); fresh.Code != http.StatusCreated || s.step.calls.Load() != 2 {
+			t.Errorf("the same bytes under a key of their own = %d %s, want them to run", fresh.Code, fresh.Body)
+		}
+
+		entered, release := s.blocked(t)
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answered <- send(now+3, "slow", `{"n":3}`) }()
+		reached(t, "the run goes on", entered)
+		refusedWith(t, "a retry while the run goes on", send(now+4, "slow", `{"n":3}`), http.StatusConflict, "idempotency_key_in_flight")
+		refusedWith(t, "the same bytes a moment later", send(now+4, "slow", `{"n":3}`), http.StatusConflict, "idempotency_key_in_flight")
+		// Whoever caught that retry has no second run from it.
+		duplicateWithoutAnswer(t, "the caught retry under another key", send(now+4, "mine", `{"n":3}`))
+		duplicateWithoutAnswer(t, "the caught retry without its key", send(now+4, "", `{"n":3}`))
+		release()
+		slow := <-answered
+		repeats(t, "the same bytes once the run has answered", slow, send(now+4, "slow", `{"n":3}`))
+		duplicateWithoutAnswer(t, "and once more", send(now+4, "slow", `{"n":3}`))
+		if calls := s.step.calls.Load(); calls != 3 {
+			t.Errorf("the workflow ran %d times, want 3", calls)
+		}
+	})
+}
+
+// One signed request sent twice at the same moment, under two keys, is one run.
+// The one that comes second is a duplicate, and its key is still unused.
+func TestOneSignatureUnderTwoKeysIsOneRun(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		send := s.signedOrders(t)
+		now := time.Now().Unix()
+		var inner *httptest.ResponseRecorder
+		s.runner.before = func() { inner = send(now, "b", `{}`) }
+		outer := send(now, "a", `{}`)
+		if inner == nil || inner.Code != http.StatusCreated {
+			t.Fatalf("the request that was quicker = %+v, want it to run", inner)
+		}
+		duplicateWithoutAnswer(t, "the other one", outer)
+		if fresh := send(now+1, "a", `{}`); fresh.Code != http.StatusCreated || fresh.Header().Get("Idempotent-Replayed") != "" || s.step.calls.Load() != 2 {
+			t.Errorf("a new request under its key = %d %s after %d runs, want it to run", fresh.Code, fresh.Body, s.step.calls.Load())
+		}
+	})
+}
+
+// An endpoint without authentication may still have a workflow that looks at a
+// token or a cookie, so an answer is never given to a request with another one.
+func TestAnOpenEndpointTellsItsCallersApart(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.activate(t, endpointDocument("Me", keyedEndpoint("/me", nil), s.step.node("charge"),
+			respondNode(`{{ $execution.id + " for " + $json.headers['authorization'] + $json.headers['cookie'] }}`, 200)))
+		as := func(key string, headers ...string) *httptest.ResponseRecorder {
+			return s.post("/v1/me", key, `{}`, headers...)
+		}
+
+		ana := as("1", "Authorization", "Bearer ana")
+		for label, other := range map[string]*httptest.ResponseRecorder{
+			"another token": as("1", "Authorization", "Bearer ben"), "no token": as("1"),
+		} {
+			if other.Code != http.StatusOK || other.Header().Get("Idempotent-Replayed") != "" || strings.Contains(other.Body.String(), "ana") {
+				t.Errorf("%s = %d %s, want a run of its own", label, other.Code, other.Body)
+			}
+		}
+		repeats(t, "the same token", ana, as("1", "Authorization", "Bearer ana"))
+
+		cookies := as("2", "Cookie", "sid=ana; theme=dark")
+		calls := s.step.calls.Load()
+		const code = "idempotency_key_other_cookies"
+		refusedWith(t, "another cookie", as("2", "Cookie", "sid=ben; theme=dark"), http.StatusConflict, code)
+		refusedWith(t, "no cookie", as("2"), http.StatusConflict, code)
+		refusedWith(t, "a cookie where there was none", as("1", "Cookie", "sid=ben", "Authorization", "Bearer ana"), http.StatusConflict, code)
+		refusedWith(t, "another request with another cookie", s.post("/v1/me", "2", `{"n":1}`, "Cookie", "sid=ben"), http.StatusConflict, "idempotency_key_reused")
+		repeats(t, "the same cookies", cookies, as("2", "Cookie", "sid=ana; theme=dark"))
+		if ran := s.step.calls.Load() - calls; ran != 0 {
+			t.Errorf("the repeats ran the workflow %d times", ran)
+		}
+		var kept []string
+		if err := s.db.Raw("SELECT cookies_hash FROM endpoint_answers WHERE tenant_id = ?", s.tenant.ID).Scan(&kept).Error; err != nil || len(kept) == 0 || strings.Contains(strings.Join(kept, " "), "sid") {
+			t.Errorf("the cookies are kept as %q (%v), want digests", kept, err)
+		}
+	})
+}
+
+// Where the endpoint checks its callers itself, a cookie says nothing about
+// who they are.
+func TestCookiesDoNotMatterWhereTheEndpointKnowsItsCallers(t *testing.T) {
+	s := newKeyedServer(t, newHarness(t))
+	keys := s.withEndpointKeys(t)
+	s.orders(t, map[string]any{"authentication": nodes.EndpointAuthAPIKey})
+	token := s.mintKey(t, keys, s.tenant, repository.EndpointKeySpec{Name: "A"})
+	first := s.post("/v1/orders", "k", `{}`, "X-API-Key", token, "Cookie", "seen=1")
+	repeats(t, "with another cookie", first, s.post("/v1/orders", "k", `{}`, "X-API-Key", token, "Cookie", "seen=2"))
+}
+
+// A run may take longer than its key is remembered. Until it ends, no second
+// one starts under the key, and the sweep leaves the key alone.
+func TestAKeyStandsForAsLongAsItsRunGoesOn(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		s := newKeyedServer(t, h)
+		s.orders(t, nil)
+		over := s.post("/v1/orders", "over", `{}`)
+		if over.Code != http.StatusCreated {
+			t.Fatalf("a request = %d %s", over.Code, over.Body)
+		}
+		entered, release := s.blocked(t)
+		first := make(chan *httptest.ResponseRecorder, 1)
+		go func() { first <- s.post("/v1/orders", "k", `{}`) }()
+		reached(t, "the run goes on", entered)
+
+		s.expireAnswers(t)
+		refusedWith(t, "a retry after the key's time", s.post("/v1/orders", "k", `{}`), http.StatusConflict, "idempotency_key_in_flight")
+		s.expireAnswers(t)
+		store := repository.NewEndpointAnswerStore(s.db.DB)
+		// One at a time, so that a key that stays is not met again and again.
+		if _, err := store.PruneExpired(context.Background(), time.Now(), 1); err != nil {
+			t.Fatal(err)
+		}
+		if rows := countRows(t, s.harness, "endpoint_answers"); rows != 1 {
+			t.Errorf("%d keys are left after the sweep, want that of the run that goes on", rows)
+		}
+		refusedWith(t, "a retry after the sweep", s.post("/v1/orders", "k", `{}`), http.StatusConflict, "idempotency_key_in_flight")
+		release()
+		repeats(t, "a retry once the run ended", <-first, s.post("/v1/orders", "k", `{}`))
+		if calls := s.step.calls.Load(); calls != 2 {
+			t.Errorf("two requests ran %d times", calls)
+		}
+		// Then it is forgotten like any other.
+		settled()
+		s.expireAnswers(t)
+		if swept, err := store.PruneExpired(context.Background(), time.Now(), 1); err != nil || swept == 0 || countRows(t, s.harness, "endpoint_answers") != 0 {
+			t.Errorf("PruneExpired() after the run = %d, %v, want the key gone", swept, err)
+		}
+	})
+}
+
+// cuttingStore gives only the start of a file while cut is set, as a disk that
+// fails does.
+type cuttingStore struct {
+	binary.Store
+	cut bool
+}
+
+type cutFile struct {
+	io.Reader
+	io.Closer
+}
+
+func (store *cuttingStore) Get(scope binary.Scope, id string) (io.ReadCloser, workflow.BinaryRef, error) {
+	contents, reference, err := store.Store.Get(scope, id)
+	if err != nil || !store.cut {
+		return contents, reference, err
+	}
+	return cutFile{io.MultiReader(io.LimitReader(contents, 10), iotest.ErrReader(errors.New("the disk failed"))), contents}, reference, nil
+}
+
+// A file that broke off on its way is not the answer, and a retry gets all of
+// it.
+func TestAFileThatBrokeOffIsNotKept(t *testing.T) {
+	h, files := harnessWithFiles(t)
+	store := &cuttingStore{Store: files, cut: true}
+	h.handler.(*webhook.Handler).WithBinaries(store)
+	payload := filePayload()
+	document := fileResponder(t, "file", upstreamFile(t, payload), map[string]any{"respondWith": "binary", "responseCode": float64(201)})
+	document.Nodes[0] = workflow.Node{ID: "trigger", Name: "API Endpoint", Type: nodes.APIEndpointNodeType, TypeVersion: workflow.V(1), Parameters: keyedEndpoint("/report", nil)}
+	s := newKeyedServer(t, h)
+	s.activate(t, document)
+	if first := s.post("/v1/report", "k", `{}`); first.Body.Len() >= len(payload) {
+		t.Fatalf("the first request = %d with %d bytes, want it cut off", first.Code, first.Body.Len())
+	}
+	settled()
+	store.cut = false
+	for range 2 {
+		again := s.post("/v1/report", "k", `{}`)
+		if again.Code != http.StatusCreated || again.Header().Get("Idempotent-Replayed") != "true" || !bytes.Equal(again.Body.Bytes(), payload) {
+			t.Errorf("the retry = %d with %d bytes, want the file's %d", again.Code, again.Body.Len(), len(payload))
+		}
+		// The second time from what the first repeat kept.
+		s.deleteRuns(t)
 	}
 }

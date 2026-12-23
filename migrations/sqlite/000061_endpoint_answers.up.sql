@@ -9,6 +9,7 @@ CREATE TABLE `endpoint_answers` (
   `key_hash` text NOT NULL,
   `tenant_id` text NOT NULL,
   `request_hash` text NOT NULL,
+  `cookies_hash` text NOT NULL,
   `execution_id` text NOT NULL,
   `status_code` integer NOT NULL DEFAULT 0,
   `headers` blob,

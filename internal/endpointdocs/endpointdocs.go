@@ -229,6 +229,10 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 	if checks {
 		responses["400"] = problemResponse("The request does not match the endpoint's schema. Every failing field is listed.", "ValidationProblem")
 	}
+	authentication, _ := binding.Parameters["authentication"].(string)
+	if authentication == "" {
+		authentication = authNone
+	}
 	if idempotency != workflow.EndpointIdempotencyIgnore {
 		// What a repeat gets is the first answer, so the header is one of the
 		// answer's own.
@@ -236,8 +240,12 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 			"description": "`true` on an answer that was given before to the same request with the same Idempotency-Key.",
 			"schema":      map[string]any{"type": "string", "const": "true"},
 		}}
-		responses["409"] = problemResponse("The Idempotency-Key belongs to a different request (`code` is `idempotency_key_reused`), or its first request "+
-			"is still being processed (`idempotency_key_in_flight`); Retry-After says when to ask again. The workflow may answer 409 too, in its own words.", "Problem")
+		conflict := "The Idempotency-Key belongs to a different request (`code` is `idempotency_key_reused`), or its first request " +
+			"is still being processed (`idempotency_key_in_flight`); Retry-After says when to ask again. The workflow may answer 409 too, in its own words."
+		if authentication == authNone {
+			conflict += " It is also the answer to a repeat that comes with other cookies than the first request (`idempotency_key_other_cookies`); nothing runs again."
+		}
+		responses["409"] = problemResponse(conflict, "Problem")
 		responses["default"] = problemResponse(otherAnswers+" An Idempotency-Key that is not 1-255 printable ASCII characters is answered 422, "+
 			"and one whose answer is no longer kept 410, with nothing run again.", "Problem")
 		if idempotency == workflow.EndpointIdempotencyRequire {
@@ -247,10 +255,6 @@ func describe(binding repository.WebhookBinding, pattern apiroute.Pattern, names
 				responses["400"] = problemResponse("The request has no Idempotency-Key.", "Problem")
 			}
 		}
-	}
-	authentication, _ := binding.Parameters["authentication"].(string)
-	if authentication == "" {
-		authentication = authNone
 	}
 	switch authentication {
 	case authAPIKey:

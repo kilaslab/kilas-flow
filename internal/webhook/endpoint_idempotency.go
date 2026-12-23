@@ -46,6 +46,7 @@ const (
 	idempotencyRequiredCode   = "idempotency_key_required"
 	idempotencyInvalidCode    = "idempotency_key_invalid"
 	idempotencyAnswerGoneCode = "idempotency_answer_gone"
+	idempotencyCookiesCode    = "idempotency_key_other_cookies"
 
 	// maxKeptAnswer is the largest answer that is kept, its headers included.
 	// It is what the management API keeps of one (idempotency.MaxOutcomeBytes).
@@ -64,7 +65,7 @@ const (
 // request. repository.GORMEndpointAnswerStore is the implementation.
 type EndpointAnswers interface {
 	Find(ctx context.Context, tenantID, key string) (repository.EndpointAnswer, error)
-	Claim(ctx context.Context, tenantID, key, requestHash, executionID string, lease time.Duration) (bool, error)
+	Claim(ctx context.Context, tenantID, key, requestHash, cookiesHash, executionID string, lease time.Duration) (bool, error)
 	Release(ctx context.Context, tenantID, key, executionID string) error
 	Keep(ctx context.Context, tenantID, key, executionID string, status int, headers http.Header, body []byte, window time.Duration) (bool, error)
 }
@@ -85,6 +86,9 @@ type idempotentRequest struct {
 	// key is a digest over the endpoint, the caller and the key it sent, and
 	// request one over what it asked for.
 	key, request string
+	// cookies is a digest over the cookies it came with, where the endpoint
+	// does not know its callers. See idempotencyCaller.
+	cookies string
 }
 
 // idempotentRequest reads the key of a request to an API endpoint. It answers
@@ -115,7 +119,11 @@ func (handler *Handler) idempotentRequest(w http.ResponseWriter, r *http.Request
 		return nil, false
 	}
 	named := digest(binding.TenantID, binding.Method, binding.Endpoint.Key, idempotencyCaller(r, binding), key)
-	return &idempotentRequest{key: named, request: digest(named, requestText(r, delivery))}, true
+	request := &idempotentRequest{key: named, request: digest(named, requestText(r, delivery))}
+	if cookies := r.Header.Values("Cookie"); len(cookies) > 0 && unauthenticated(binding) {
+		request.cookies = digest(named, strings.Join(cookies, "; "))
+	}
+	return request, true
 }
 
 // digest hashes fields so that none can pass for part of the one beside it.
@@ -127,17 +135,28 @@ func digest(fields ...string) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
+// unauthenticated reports whether an endpoint lets everybody in, and leaves it
+// to its workflow to look closer.
+func unauthenticated(binding repository.WebhookBinding) bool {
+	authentication, _ := binding.Parameters["authentication"].(string)
+	return authentication == "" || authentication == "none"
+}
+
 // idempotencyCaller names who sent a request that passed the endpoint's check.
 // Two callers who pick the same key must not get each other's answers.
 //
 // An endpoint key and a token's subject are one caller. A basic, header or
-// HMAC credential is one too, whoever shares it. An open endpoint does not know
-// its callers.
+// HMAC credential is one too, whoever shares it.
+//
+// An open endpoint does not know its callers, and its workflow may: by a token
+// or a cookie it checks itself. Another token is therefore another caller. A
+// browser's cookies change between a request and its retry, so another cookie
+// is not, or the retry would run: it is refused instead (see answerRepeat).
 func idempotencyCaller(r *http.Request, binding repository.WebhookBinding) string {
 	authentication, _ := binding.Parameters["authentication"].(string)
 	switch authentication {
 	case "", "none":
-		return "open"
+		return "open\n" + strings.Join(r.Header.Values("Authorization"), "\n")
 	case AuthAPIKey:
 		verified, _ := endpointKeyFrom(r)
 		return "key\n" + verified.key.ID
@@ -250,9 +269,9 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 	for range claimAttempts {
 		kept, err := handler.endpointAnswers.Find(accept, binding.TenantID, request.key)
 		if err == nil {
-			if !replayGuarded || handler.freshSignature(accept, w, r, binding, signed.id, kept.ExecutionID, signedWindow) {
-				handler.answerRepeat(accept, w, r, binding, kind, request, kept)
-			}
+			handler.answerRepeat(accept, w, r, binding, kind, request, kept, func(answered bool) bool {
+				return !replayGuarded || handler.freshSignature(accept, w, r, binding, signed.id, kept.ExecutionID, signedWindow, answered)
+			})
 			return execution.Record{}, false
 		}
 		if !errors.Is(err, repository.ErrNotFound) {
@@ -270,7 +289,7 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 				return execution.Record{}, false
 			}
 		}
-		claimed, err := handler.endpointAnswers.Claim(accept, binding.TenantID, request.key, request.request, executionID, idempotencyLease)
+		claimed, err := handler.endpointAnswers.Claim(accept, binding.TenantID, request.key, request.request, request.cookies, executionID, idempotencyLease)
 		if err != nil {
 			handler.releaseKey(r, binding, request, executionID)
 			handler.idempotencyFailed(w, binding, "claim", err)
@@ -318,6 +337,15 @@ func (handler *Handler) acceptIdempotent(w http.ResponseWriter, r *http.Request,
 		if errors.Is(err, repository.ErrClaimLost) {
 			continue
 		}
+		if replayGuarded {
+			// The same bytes at the same moment under another key: both were to
+			// queue the run the signature is claimed for, and the other did.
+			if stored, getErr := handler.storedRun(r, binding, executionID); getErr == nil {
+				handler.count(binding.TenantID, metrics.WebhookAccepted)
+				handler.answerDuplicate(w, r, binding, stored.ID)
+				return execution.Record{}, false
+			}
+		}
 		if errors.Is(err, repository.ErrNotFound) {
 			err = fmt.Errorf("%w: %w", errRouteChanged, err)
 		}
@@ -349,8 +377,23 @@ func (handler *Handler) releaseKey(r *http.Request, binding repository.WebhookBi
 // freshSignature keeps the replay guard on a repeat: a signature that was seen
 // before gets the duplicate answer it always got, and never what the workflow
 // told its caller. A sender that retries signs its retry anew.
-func (handler *Handler) freshSignature(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, signature, executionID string, window time.Duration) bool {
-	owner, first, err := handler.bindings.ClaimDelivery(ctx, binding.TenantID, binding.Route, signature, executionID, window)
+//
+// answered says that the repeat is about to get the answer. Where it is told to
+// come back instead, its signature is claimed all the same, so that whoever
+// caught it cannot have the workflow run by it under another key, and marked, so
+// that its sender can come back with the bytes it has.
+func (handler *Handler) freshSignature(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, signature, executionID string, window time.Duration, answered bool) bool {
+	claim, deferred := executionID, repository.DeferredDelivery(executionID)
+	if !answered {
+		claim = deferred
+	}
+	owner, first, err := handler.bindings.ClaimDelivery(ctx, binding.TenantID, binding.Route, signature, claim, window)
+	if err == nil && !first && owner == deferred {
+		if answered {
+			err = handler.bindings.RecordDeliveryExecution(ctx, binding.TenantID, binding.Route, signature, executionID)
+		}
+		first = err == nil
+	}
 	if err != nil {
 		handler.replayUnchecked(w, binding, err)
 		return false
@@ -364,12 +407,20 @@ func (handler *Handler) freshSignature(ctx context.Context, w http.ResponseWrite
 	return false
 }
 
-// answerRepeat answers a request whose key was used before.
-func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, request idempotentRequest, kept repository.EndpointAnswer) {
+// answerRepeat answers a request whose key was used before. fresh is
+// freshSignature for it, and is asked only where a run stands behind the key: a
+// request that is refused for its key has not used its signature.
+func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, request idempotentRequest, kept repository.EndpointAnswer, fresh func(answered bool) bool) {
 	if kept.RequestHash != request.request {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		codedProblem(w, http.StatusConflict, idempotencyKeyReusedCode,
 			"This Idempotency-Key was already used for a different request. Send a new key for a new request.")
+		return
+	}
+	if kept.CookiesHash != request.cookies {
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		codedProblem(w, http.StatusConflict, idempotencyCookiesCode,
+			"This Idempotency-Key was already used for this request, with other cookies. Nothing was run again, and the answer is only given to a request with the same cookies.")
 		return
 	}
 	if kept.Pending {
@@ -380,9 +431,12 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer := newKeptAnswer(w)
 	answer.replayed = true
 	if kept.Status == 0 {
-		found, err := handler.answerFromRun(ctx, answer, r, binding, kind, kept.ExecutionID)
+		write, err := handler.answerFromRun(ctx, r, binding, kind, kept.ExecutionID)
 		switch {
 		case errors.Is(err, repository.ErrNotFound):
+			if !fresh(false) {
+				return
+			}
 			handler.count(binding.TenantID, metrics.WebhookRefused)
 			codedProblem(w, http.StatusGone, idempotencyAnswerGoneCode,
 				"This request was handled before, and its answer is no longer kept. Nothing was run again.")
@@ -390,12 +444,21 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 		case err != nil:
 			handler.idempotencyFailed(w, binding, "read the answer of", err)
 			return
-		case !found:
-			handler.answerInFlight(w, binding)
+		case write == nil:
+			if fresh(false) {
+				handler.answerInFlight(w, binding)
+			}
 			return
 		}
+		if !fresh(true) {
+			return
+		}
+		write(answer)
 		handler.keepAnswer(r, binding, request, kept.ExecutionID, answer)
 	} else {
+		if !fresh(true) {
+			return
+		}
 		for name, values := range kept.Headers {
 			answer.Header()[name] = values
 		}
@@ -406,44 +469,42 @@ func (handler *Handler) answerRepeat(ctx context.Context, w http.ResponseWriter,
 	answer.send()
 }
 
-// answerFromRun writes what a run has to say to its caller, for a repeat of the
-// request that started it. It reports false while the run has not answered, and
-// ErrNotFound when it is not kept.
-func (handler *Handler) answerFromRun(ctx context.Context, w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (bool, error) {
+// answerFromRun returns what writes a run's answer to its caller, for a repeat of
+// the request that started it. That is nil while the run has not answered, and
+// the error ErrNotFound when it is not kept.
+func (handler *Handler) answerFromRun(ctx context.Context, r *http.Request, binding repository.WebhookBinding, kind TriggerKind, executionID string) (func(http.ResponseWriter), error) {
 	mode := responseMode(binding)
 	if mode == modeImmediate {
-		handler.respondImmediate(w, r, binding, kind)
-		return true, nil
+		return func(w http.ResponseWriter) { handler.respondImmediate(w, r, binding, kind) }, nil
 	}
 	tenant := repository.TenantScope{ID: binding.TenantID}
 	status, err := handler.executionStatus(ctx, tenant, executionID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if terminal(status) {
 		finished, err := handler.runner.Get(ctx, tenant, executionID)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if mode == modeStreaming {
-			streamAgain(w, binding, finished)
-		} else {
-			handler.respondFromExecution(w, binding, finished)
+			return func(w http.ResponseWriter) { streamAgain(w, binding, finished) }, nil
 		}
-		return true, nil
+		return func(w http.ResponseWriter) { handler.respondFromExecution(w, binding, finished) }, nil
 	}
 	// A Respond node answers while the run goes on, which may be for days.
 	if runs, ok := handler.runner.(RunReader); ok && mode != modeStreaming {
 		answered, err := runs.ChatMessagesAfter(ctx, tenant, executionID, 0)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if response, found := findResponse(answered); found {
-			writeResponse(w, handler.withFile(response, binding.TenantID, executionID))
-			return true, nil
+			return func(w http.ResponseWriter) {
+				writeResponse(w, handler.withFile(response, binding.TenantID, executionID))
+			}, nil
 		}
 	}
-	return false, nil
+	return nil, nil
 }
 
 // keepAnswer stores an answer for the retries of its request. One that could
@@ -547,12 +608,16 @@ func (answer *keptAnswer) Write(body []byte) (int, error) {
 }
 
 // whole is the answer as it is to be stored, if there is one: the caller may
-// have left before the workflow answered.
+// have left before the workflow answered, and a file may have broken off after
+// its length was announced.
 func (answer *keptAnswer) whole() (int, http.Header, []byte, bool) {
 	if answer.status == 0 || answer.passing || answer.refusal {
 		return 0, nil, nil, false
 	}
 	size := answer.body.Len()
+	if announced := answer.to.Header().Get("Content-Length"); announced != "" && announced != strconv.Itoa(size) {
+		return 0, nil, nil, false
+	}
 	headers := http.Header{}
 	for name, values := range answer.to.Header() {
 		if slices.Equal(values, answer.before[name]) {

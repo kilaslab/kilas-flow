@@ -14,6 +14,11 @@
 -- record only shows redacted, such as a token the workflow handed out, so
 -- nothing but the endpoint itself reads this table.
 --
+-- "cookies_hash" is a digest over the cookies of a request to an endpoint without
+-- authentication, whose workflow may tell its callers apart by them. It is not
+-- part of the key: cookies change between a request and its retry, and that must
+-- not make the workflow run twice.
+--
 -- "tenant_id" is spelled and typed as in every tenant-scoped table: the tenant
 -- purge finds tables by that column.
 --
@@ -23,6 +28,7 @@ CREATE TABLE "endpoint_answers" (
   "key_hash" varchar(64) NOT NULL,
   "tenant_id" varchar(64) NOT NULL,
   "request_hash" varchar(64) NOT NULL,
+  "cookies_hash" varchar(64) NOT NULL,
   "execution_id" varchar(64) NOT NULL,
   "status_code" bigint NOT NULL DEFAULT 0,
   "headers" bytea,

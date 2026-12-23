@@ -681,6 +681,24 @@ changelog section that has the full entry.
   ignored repeats, so a caller that sends `columnName=a,b` must now repeat them.
   Check callers that relied on either. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 
+### If you already use API endpoints
+
+0.1.0 has no API endpoints. If you built some on a version between 0.1.0 and
+0.2.0, look for callers that already send an `Idempotency-Key` with a `POST`,
+`PUT`, `PATCH` or `DELETE`. The header used to do nothing. Now
+[the endpoint acts on it](/concepts/api-endpoints/#idempotent-requests):
+
+- A repeated request gets the first answer and does not run again. That goes for
+  a failure the workflow answered and for a run that was cancelled too.
+- A caller that sends the same key with every request gets a `409` from the second
+  different request on.
+- A key with a space, or over 255 characters, gets a `422`.
+- The request goes through the queue, so it takes a little longer.
+
+To leave the header to the workflow as before, set *Idempotency Key* to **Ignore**
+under the node's *Options*. Answers take
+[disk space](/operate/configuration-reference/#idempotencyretention).
+
 ### Embedding hosts and the SDK
 
 - **`@kilaslab/flow-sdk` 0.2.0** has no breaking entry since 0.1.0: every

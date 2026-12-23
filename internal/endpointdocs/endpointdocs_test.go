@@ -373,7 +373,15 @@ func TestTheDocumentShowsTheIdempotencyKeyWhereItCounts(t *testing.T) {
 		endpoint("PUT", "v1", "/v1/checked", schema),
 		endpoint("PATCH", "v1", "/v1/ignored", option("ignore")),
 		endpoint("GET", "v1", "/v1/read", option("require")),
+		endpoint("POST", "v1", "/v1/keyed", map[string]any{"authentication": "apiKey"}),
 	)
+	// Cookies are looked at only where the endpoint does not check its callers.
+	for path, looks := range map[string]bool{"/v1/default": true, "/v1/keyed": false} {
+		conflict := at(t, document, "paths", path, "post", "responses", "409", "description").(string)
+		if strings.Contains(conflict, "idempotency_key_other_cookies") != looks {
+			t.Errorf("%s: the 409 is described as %q", path, conflict)
+		}
+	}
 	for route, want := range map[string]struct {
 		shown, required bool
 		refusal         any

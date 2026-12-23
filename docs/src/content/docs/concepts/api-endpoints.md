@@ -358,9 +358,9 @@ curl -i -X POST "$KILASFLOW/endpoints/$HANDLE/v1/orders" \
 
 Send it a second time and the status, headers and body are the same, with
 `Idempotent-Replayed: true` added. The caller makes up one key for each thing it
-wants done, stores it before the first try, and uses it for every retry. A random
-UUID is a good key: on an endpoint without authentication, whoever knows the key
-and the request can read the answer.
+wants done, stores it before the first try, and uses it for every retry. Make keys
+random, such as a UUID: a key that others can guess, like an order number, may
+get them the answer ([who gets it](#who-gets-the-answer)).
 
 *Idempotency Key*, under the node's *Options*, says what the endpoint does with
 the header:
@@ -373,21 +373,21 @@ the header:
 
 It works for `POST`, `PUT`, `PATCH` and `DELETE`. `GET` ignores the header.
 
-**What is given again.** Whatever the workflow answered, a failure too: a run that
-failed halfway may already have sent or written something. To try once more after
+**What is given again.** Whatever the workflow answered, also when the run failed or
+was cancelled: it may already have sent or written something. To try once more after
 an error, send a new key. A request refused before its run started (`400`, `401`,
 `429`, `503`) has not used its key.
 
 **What makes a request the same.** The method, path parameters, query and body
 have to match. The order of JSON fields and query parameters does not matter.
-Headers are not compared. A key belongs to one endpoint and one caller: the
-endpoint key, the subject (`sub`) of the token, or the credential that basic,
-header and HMAC authentication share.
+Headers are not compared, except those that say
+[who is calling](#who-gets-the-answer).
 
 | Answer | `code` | When |
 | --- | --- | --- |
 | `409` | `idempotency_key_reused` | The key was used for a different request. Send a new one. |
 | `409` with `Retry-After` | `idempotency_key_in_flight` | The first request is still running. Ask again with the same key. |
+| `409` | `idempotency_key_other_cookies` | On an endpoint without authentication: the first request came with other cookies. Nothing runs again. |
 | `410` | `idempotency_answer_gone` | The request was handled, and its answer is no longer there. Nothing runs again. |
 | `422` | `idempotency_key_invalid` | A key is 1 to 255 printable ASCII characters, without spaces. |
 | `400` | `idempotency_key_required` | The endpoint requires a key. |
@@ -400,7 +400,8 @@ again from the start, as it does with any run, which can be a few minutes later.
 
 **How long and how much.** An answer is kept for 24 hours
 ([`idempotency.retention`](/operate/configuration-reference/#idempotencyretention)),
-after which the key counts as new. One larger than 1 MiB is not kept. A retry
+after which the key counts as new, unless its run is still going: then the key
+stands until the run ends. An answer larger than 1 MiB is not kept. A retry
 reads it from the run instead, and gets the `410` once that run is deleted. The
 same goes for an answer the first caller never got. Answers are kept in the
 database as the caller got them, tokens and cookies included, also when the
@@ -413,10 +414,42 @@ them. Choose **Ignore** where that is not wanted.
 
 **Signed requests.** The key does not replace the
 [replay guard](#hmac-signatures). Sign a retry again with a new timestamp to get
-the first answer; the same signature twice is answered as a duplicate.
+the first answer. A signature that ran the workflow or got its answer is
+answered as a duplicate from then on; one that got a `409` can be sent again
+as it is.
 
 A request with a key goes through the queue, as with *Execution* **Durable**, so
 it takes a little longer. That is how it runs once even if the server dies.
+
+### Who gets the answer
+
+A key belongs to one endpoint and one caller. Two callers that pick the same key
+each get a run of their own. Who the caller is depends on *Authentication*:
+
+| *Authentication* | One caller is |
+| --- | --- |
+| **API key** | The endpoint key. |
+| **JWT auth** | The subject (`sub`) of the token, at its issuer. |
+| **Basic**, **Header**, **HMAC signature** | The credential. **Everybody who uses it is the same caller.** |
+| **None** | The `Authorization` header, if there is one. Everybody without it is the same caller. |
+
+Where many people are one caller, whoever sends the same key and the same request
+gets the first answer, and the workflow does not run, so it cannot check them
+either. That matters if one app calls the endpoint for all its users with one
+credential or endpoint key. Use random keys there, and put what tells the users
+apart, such as a user ID, in the path, query or body. Otherwise choose **Ignore**.
+
+If your workflow checks its callers itself, on an endpoint with **None**:
+
+- By the `Authorization` header: a request with another token is another caller.
+  A token that is renewed between the request and its retry makes the retry run
+  again.
+- By a cookie: a repeat with other cookies gets the `409`
+  `idempotency_key_other_cookies`. It is never run again and never gets the
+  answer. That can also happen to an honest retry, for example when the first
+  answer set a cookie or the browser got a new one from another page.
+- By any other header, such as `X-Api-Key`: the endpoint does not look at it. Use
+  the endpoint's own *Authentication*, or choose **Ignore**.
 
 ## Authentication, origins and addresses
 

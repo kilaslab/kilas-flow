@@ -41,11 +41,11 @@ func TestAnEndpointAnswerBelongsToItsRunAndTenant(t *testing.T) {
 		if _, err := store.Find(ctx, mine, key); !errors.Is(err, repository.ErrNotFound) {
 			t.Fatalf("Find() of a new key = %v, want not found", err)
 		}
-		if claimed, err := store.Claim(ctx, mine, key, request, "exec_1", time.Minute); err != nil || !claimed {
+		if claimed, err := store.Claim(ctx, mine, key, request, "", "exec_1", time.Minute); err != nil || !claimed {
 			t.Fatalf("Claim() = %v, %v", claimed, err)
 		}
 		for name, tenant := range map[string]string{"again": mine, "by another tenant": theirs} {
-			if claimed, err := store.Claim(ctx, tenant, key, request, "exec_2", time.Minute); err != nil || claimed {
+			if claimed, err := store.Claim(ctx, tenant, key, request, "", "exec_2", time.Minute); err != nil || claimed {
 				t.Errorf("Claim() %s = %v, %v, want it refused", name, claimed, err)
 			}
 		}
@@ -87,7 +87,7 @@ func TestAnEndpointAnswerBelongsToItsRunAndTenant(t *testing.T) {
 		}
 		for name, try := range map[string]func() error{
 			"Find":    func() error { _, err := store.Find(ctx, "", key); return err },
-			"Claim":   func() error { _, err := store.Claim(ctx, "", key, request, "exec_3", time.Minute); return err },
+			"Claim":   func() error { _, err := store.Claim(ctx, "", key, request, "", "exec_3", time.Minute); return err },
 			"Release": func() error { return store.Release(ctx, "", key, "exec_1") },
 			"Keep":    func() error { _, err := store.Keep(ctx, "", key, "exec_1", 200, nil, nil, time.Hour); return err },
 		} {
@@ -107,7 +107,7 @@ func TestAnEndpointAnswerIsClaimedOnceAndSweptWhenItsTimeIsOver(t *testing.T) {
 		var claims sync.WaitGroup
 		for index := range 16 {
 			claims.Go(func() {
-				claimed, err := store.Claim(ctx, tenant, answerKey("race"), answerKey("r"), "exec_"+string(rune('a'+index)), time.Minute)
+				claimed, err := store.Claim(ctx, tenant, answerKey("race"), answerKey("r"), "", "exec_"+string(rune('a'+index)), time.Minute)
 				if err != nil {
 					t.Errorf("Claim() error = %v", err)
 				}
@@ -121,14 +121,14 @@ func TestAnEndpointAnswerIsClaimedOnceAndSweptWhenItsTimeIsOver(t *testing.T) {
 			t.Errorf("%d requests have the key, want 1", winners.Load())
 		}
 		for _, name := range []string{"x", "y", "z"} {
-			if claimed, err := store.Claim(ctx, tenant, answerKey(name), answerKey("r"), "exec_"+name, -time.Second); err != nil || !claimed {
+			if claimed, err := store.Claim(ctx, tenant, answerKey(name), answerKey("r"), "", "exec_"+name, -time.Second); err != nil || !claimed {
 				t.Fatalf("Claim(%s) = %v, %v", name, claimed, err)
 			}
 		}
 		if _, err := store.Find(ctx, tenant, answerKey("x")); !errors.Is(err, repository.ErrNotFound) {
 			t.Errorf("Find() of an expired key = %v, want not found", err)
 		}
-		if claimed, err := store.Claim(ctx, tenant, answerKey("x"), answerKey("r"), "exec_new", time.Minute); err != nil || !claimed {
+		if claimed, err := store.Claim(ctx, tenant, answerKey("x"), answerKey("r"), "", "exec_new", time.Minute); err != nil || !claimed {
 			t.Errorf("Claim() of an expired key = %v, %v, want it", claimed, err)
 		}
 		if swept, err := store.PruneExpired(ctx, time.Now(), 1); err != nil || swept < 2 {

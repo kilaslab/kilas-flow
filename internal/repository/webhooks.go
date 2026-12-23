@@ -508,9 +508,21 @@ const pendingDelivery = "pending:"
 // no two requests can do.
 func PendingDelivery(executionID string) string { return pendingDelivery + executionID }
 
+// deferredDelivery marks a claim whose sender was told to come back.
+const deferredDelivery = "deferred:"
+
+// DeferredDelivery is what the claim of a signed request holds when an API
+// endpoint knew it for a repeat by its Idempotency-Key, and could not answer it
+// yet. The same bytes sent again may still have the answer, once, and are
+// otherwise a duplicate of the execution like any other.
+func DeferredDelivery(executionID string) string { return deferredDelivery + executionID }
+
 // DeliveryExecution reads a claim's owner: the execution's ID, and whether it
 // is still to be queued.
 func DeliveryExecution(owner string) (executionID string, pending bool) {
+	if executionID, deferred := strings.CutPrefix(owner, deferredDelivery); deferred {
+		return executionID, false
+	}
 	return strings.CutPrefix(owner, pendingDelivery)
 }
 
