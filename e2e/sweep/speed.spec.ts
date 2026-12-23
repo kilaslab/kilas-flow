@@ -61,13 +61,14 @@ async function op(page: Page, browser: Browser, key: string, act: () => Promise<
 		await act(); await page.waitForTimeout(900);
 		const { profile } = await cdp.send('Profiler.stop');
 		write(`profile/${LABEL}-${key}`, summarise(profile));
+		write(`raw/${LABEL}-${key}`, profile);
 		await cdp.detach();
 		return;
 	}
 	if (PROFILE) {
 		await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] });
 		await act(); await page.waitForTimeout(900);
-		write(`trace/${LABEL}-${key}`, timeline(JSON.parse((await browser.stopTracing()).toString())));
+		const raw = JSON.parse((await browser.stopTracing()).toString()); write(`trace/${LABEL}-${key}`, timeline(raw)); write(`rawtrace/${LABEL}-${key}`, raw.traceEvents.filter((e: any) => e.ph === 'X' && e.dur > 300));
 		return;
 	}
 	(samples[key] ??= []).push(await measure(page, act));
@@ -81,6 +82,7 @@ const branched = () => {
 	return d;
 };
 for (const view of ['whole', 'close', 'branched'] as const) {
+	if (PROFILE && view === 'branched') continue;
 	test(`speed ${view}`, async ({ page, server, browser }) => {
 		const w = await createWorkflow(server.baseURL, view === 'branched' ? branched() : chain('Chain 300', 300));
 		const errors = await open(page, server, w.id);
