@@ -429,6 +429,12 @@ type Request struct {
 	// the single place tenant scoping is enforced.
 	Binaries    BinaryStore
 	Credentials CredentialResolver
+	// BeforeEffects is called before the run does anything a crash must not
+	// make it forget; see Request.Effects. Nil for a run that is stored
+	// already, which is every one but an inline run.
+	BeforeEffects func(context.Context) error
+	// ReportsFailure says that the run starts an error workflow if it fails.
+	ReportsFailure bool
 	// Workflows runs another workflow of the same tenant.
 	//
 	// Threaded here beside the credential resolver and for the same reason: an
@@ -555,6 +561,22 @@ type Request struct {
 	// tool call, even one with no arguments, so an executor can tell it is
 	// running as a tool (the Gmail node then skips its item fallbacks).
 	FromAIArguments map[string]any
+	// Resumed is set for the one execution that continues a wait the node
+	// asked for with SuspendError.Reenter. The executor goes on from the state
+	// it left instead of starting its work over. Nil for every other one.
+	Resumed *ResumedCall
+}
+
+// ResumedCall is what a node that asked to be run again after its wait is
+// given.
+type ResumedCall struct {
+	// State is SuspendError.Reenter as the node left it.
+	State json.RawMessage
+	// Answer is what ended the wait: the fields a hosted page recorded, or the
+	// call the resume URL received.
+	Answer map[string]any
+	// Expired says the deadline passed and nobody answered; Answer is empty.
+	Expired bool
 }
 
 // BinaryStore is the slice of the payload store an executor may use.
@@ -895,6 +917,16 @@ type runState struct {
 	pending []pendingInvocation
 	// branches caches connectedOutputs by node ID.
 	branches map[string]map[string]int
+	// resumed is handed to the next execution of a node, which is the one a
+	// resume runs again (Checkpoint.Reenter), and to no other.
+	resumed *resumedInvocation
+}
+
+// resumedInvocation is one execution a resume continues.
+type resumedInvocation struct {
+	call ResumedCall
+	// attempt is the one the wait interrupted.
+	attempt int
 }
 
 // newRunState allocates the live state of one pass and seeds the execution
@@ -1389,9 +1421,15 @@ func snapshotCheckpoint(nodeID, mode string, input workflow.NodeInput, attempt i
 // still owes the items after the one that waited and holds what the items
 // before it produced; partial carries both, and without it they would vanish
 // from the run silently. Nil for a node that runs its items as one invocation.
-func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput) (*SuspendError, error) {
+func suspendWithCheckpoint(suspended *SuspendError, nodeID string, input workflow.NodeInput, attempt int, state *runState, request *Request, partial *PartialOutput, capture *responseCapture) (*SuspendError, error) {
 	checkpoint := snapshotCheckpoint(nodeID, suspended.Mode, input, attempt, state, request)
 	checkpoint.Partial = partial
+	if len(suspended.Reenter) > 0 {
+		checkpoint.Reenter = suspended.Reenter
+		if partial == nil {
+			checkpoint.Captured = &CapturedRun{Response: capture.response, Console: capture.consoleOutput(), AILog: capture.aiLogOutput()}
+		}
+	}
 	checkpoint.Page = suspended.Page
 	checkpoint.ChatMessage = suspended.ChatMessage
 	checkpoint.ContinueAtLimit = suspended.ContinueAtLimit
@@ -1504,7 +1542,15 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	if attempt < 1 {
 		attempt = 1
 	}
-	if partial := checkpoint.Partial; partial != nil {
+	if len(checkpoint.Reenter) > 0 {
+		suspended, err := runner.reenter(ctx, graph, &request, state, node, checkpoint, resumeOutput, attempt)
+		if err != nil {
+			return *state.result, err
+		}
+		if suspended != nil {
+			return *state.result, suspended
+		}
+	} else if partial := checkpoint.Partial; partial != nil {
 		// A per-item run: the resumed item takes its place among the items
 		// before it, and the run goes on to the items after it. The node
 		// completes once, when its last item is resolved — here, on a later
@@ -1535,6 +1581,66 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 	return *state.result, nil
 }
 
+// reenter executes a suspended node again with the answer to its wait, on the
+// input it had and under the settings it has. The row the node writes when it
+// ends shows what it did before the wait as well as after.
+func (runner *Runner) reenter(ctx context.Context, graph preparedGraph, request *Request, state *runState, node workflow.IRNode, checkpoint Checkpoint, answer workflow.NodeOutput, attempt int) (*SuspendError, error) {
+	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
+		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
+	}
+	call := ResumedCall{State: checkpoint.Reenter, Answer: map[string]any{}}
+	if item, found := firstItem(answer); found {
+		if expired, _ := item[expiredAnswerKey].(bool); expired && len(item) == 1 {
+			call.Expired = true
+		} else {
+			call.Answer = item
+		}
+	}
+	state.resumed = &resumedInvocation{call: call, attempt: attempt}
+	started := request.clock()
+	if request.NodeStartSink != nil {
+		request.NodeStartSink(node.ID)
+	}
+	policy := retryPolicy(node.Settings)
+	if partial := checkpoint.Partial; partial != nil {
+		progress := perItemProgress{
+			next: partial.Position, failed: partial.Failed, started: started,
+			assembled: withErrorPort(node, cloneOutput(partial.Output)),
+			capture:   restoredCapture(partial.Response, partial.Console, partial.AILog),
+		}
+		if partial.Error != "" {
+			progress.firstCause = errors.New(partial.Error)
+		}
+		return runner.resolveItems(ctx, graph, request, state, node, partial.Input, policy, progress)
+	}
+	captured := checkpoint.Captured
+	if captured == nil {
+		captured = &CapturedRun{}
+	}
+	return runner.runInvocation(ctx, graph, request, state, node, cloneInput(checkpoint.Input), policy, started,
+		restoredCapture(captured.Response, captured.Console, captured.AILog))
+}
+
+// expiredAnswerKey marks the answer the sweep gives a wait nobody answered in
+// time (SuspendError.Reenter), where it is the only key. An answer from
+// outside never is: a hosted page answers under `data`, a resume URL under
+// `body`, and a chat's reply arrives on the item the node was given, which may
+// hold a field of this name, beside the reply's own fields.
+const expiredAnswerKey = "expired"
+
+// restoredCapture is a capture that starts with what a node run had collected
+// before it was suspended.
+func restoredCapture(response, console, aiLog json.RawMessage) *responseCapture {
+	capture := &responseCapture{response: response}
+	if len(console) > 0 && json.Unmarshal(console, &capture.console) == nil {
+		capture.printed = true
+	}
+	if len(aiLog) > 0 && json.Unmarshal(aiLog, &capture.calls) == nil {
+		capture.called = true
+	}
+	return capture
+}
+
 // resumedProgress is where a per-item run stands once its suspended item is
 // resumed: the items before it, then the resumed item's output, port by port
 // and in the order the items were given, and the next item after it to
@@ -1544,16 +1650,10 @@ func (runner *Runner) Resume(ctx context.Context, ir workflow.IR, request Reques
 // it appends: its lineage names its position after the items before it, not
 // position 0 of an output of its own.
 func resumedProgress(state *runState, graph preparedGraph, node workflow.IRNode, checkpoint Checkpoint, partial *PartialOutput, resumed workflow.NodeOutput) perItemProgress {
-	progress := perItemProgress{next: partial.Position + 1, failed: partial.Failed, capture: &responseCapture{response: partial.Response}}
+	// What the items before the suspension printed stays on the run's row.
+	progress := perItemProgress{next: partial.Position + 1, failed: partial.Failed, capture: restoredCapture(partial.Response, partial.Console, partial.AILog)}
 	if partial.Error != "" {
 		progress.firstCause = errors.New(partial.Error)
-	}
-	// What the items before the suspension printed stays on the run's row.
-	if len(partial.Console) > 0 && json.Unmarshal(partial.Console, &progress.capture.console) == nil {
-		progress.capture.printed = true
-	}
-	if len(partial.AILog) > 0 && json.Unmarshal(partial.AILog, &progress.capture.calls) == nil {
-		progress.capture.called = true
 	}
 	assembled := withErrorPort(node, cloneOutput(partial.Output))
 	for len(assembled) < len(resumed) {
@@ -1682,6 +1782,11 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
+	if request.BeforeEffects != nil && state.mustBeStored(graph, node, request.ReportsFailure) {
+		if err := request.Effects(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// The node starts here, and every row this invocation writes keeps the
 	// moment: a retried success reads the time its retries took with it, as
 	// n8n counts a node's execution time.
@@ -1695,21 +1800,26 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		// Execute Once means the node sees the first item, not the batch.
 		input = firstItemOnly(input)
 	}
+	return runner.runInvocation(ctx, graph, request, state, node, input, policy, started, &responseCapture{})
+}
 
+// runInvocation executes one node on its input and completes it. capture holds
+// what a resumed node had collected for its row before it was suspended, and
+// is empty for every other.
+func (runner *Runner) runInvocation(ctx context.Context, graph preparedGraph, request *Request, state *runState, node workflow.IRNode, input workflow.NodeInput, policy retry, started time.Time, capture *responseCapture) (*SuspendError, error) {
 	// A node that tolerates failures is resolved one item at a time, because
 	// n8n resolves continueOnFail inside the item loop: one failing item must
 	// not discard the items that already succeeded or skip the ones after it.
 	if perItemTolerance(node, policy) && len(input[mainPortName]) > 0 {
-		return runner.runPerItem(ctx, graph, request, state, node, input, policy, started)
+		return runner.runPerItem(ctx, graph, request, state, node, input, policy, started, capture)
 	}
 
-	capture := &responseCapture{}
 	output, cause, code, attempt, suspended, err := runner.invoke(ctx, graph, node, input, request, state, policy, capture)
 	if err != nil {
 		return nil, err
 	}
 	if suspended != nil {
-		return suspendWithCheckpoint(suspended, node.ID, input, attempt, state, request, nil)
+		return suspendWithCheckpoint(suspended, node.ID, input, attempt, state, request, nil, capture)
 	}
 	if cause != nil {
 		// A whole-batch node that ran its items one at a time and says which
@@ -1788,7 +1898,15 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		code    string
 		attempt int
 	)
-	for attempt = 1; attempt <= policy.attempts; attempt++ {
+	// A resumed execution is one attempt. The answer it was given stands for
+	// one try: retried, a payment a person allowed once could be made twice.
+	resumed := state.resumed
+	state.resumed = nil
+	first := 1
+	if resumed != nil {
+		first, policy.attempts = resumed.attempt, resumed.attempt
+	}
+	for attempt = first; attempt <= policy.attempts; attempt++ {
 		// A failed attempt's row is timed from its own start, so a reader
 		// sees what each try took rather than each one reading the same
 		// start as the first.
@@ -1812,6 +1930,9 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// node's, so it is set here rather than kept on the shared request.
 		execution.NodeBranches = state.connectedOutputsFor(graph, node.ID)
 		execution.ParameterLabel = parameterLabeller(node)
+		if resumed != nil {
+			execution.Resumed = &resumed.call
+		}
 		// The node's events are wrapped so an answer it produces is captured
 		// for its trace row. A nil capture (a caller that wants none) leaves
 		// the sink exactly as it was.
@@ -1878,12 +1999,12 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 
 // runPerItem runs a node once per input item, so a tolerated failure costs the
 // failing item and nothing else.
-func (runner *Runner) runPerItem(ctx context.Context, graph preparedGraph, request *Request, state *runState, node workflow.IRNode, input workflow.NodeInput, policy retry, started time.Time) (*SuspendError, error) {
+func (runner *Runner) runPerItem(ctx context.Context, graph preparedGraph, request *Request, state *runState, node workflow.IRNode, input workflow.NodeInput, policy retry, started time.Time, capture *responseCapture) (*SuspendError, error) {
 	assembled := make(workflow.NodeOutput, len(node.Definition.Outputs))
 	for index := range assembled {
 		assembled[index] = []workflow.Item{}
 	}
-	return runner.resolveItems(ctx, graph, request, state, node, input, policy, perItemProgress{assembled: assembled, capture: &responseCapture{}, started: started})
+	return runner.resolveItems(ctx, graph, request, state, node, input, policy, perItemProgress{assembled: assembled, capture: capture, started: started})
 }
 
 // perItemProgress is how far one per-item run has got: the next item to
@@ -1954,7 +2075,7 @@ func (runner *Runner) resolveItems(ctx context.Context, graph preparedGraph, req
 					partial.Error = firstCause.Error()
 				}
 			}
-			return suspendWithCheckpoint(suspended, node.ID, itemInput, attempt, state, request, partial)
+			return suspendWithCheckpoint(suspended, node.ID, itemInput, attempt, state, request, partial, capture)
 		}
 		if cause != nil {
 			failed++
@@ -2551,6 +2672,7 @@ func cloneRequest(request Request) Request {
 		Input:         request.Input,
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
+		BeforeEffects: request.BeforeEffects, ReportsFailure: request.ReportsFailure,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
 		Partial:  request.Partial,
 		Workflow: request.Workflow,

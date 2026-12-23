@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Activity from '@lucide/svelte/icons/activity';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Square from '@lucide/svelte/icons/square';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	import { message } from '#lib/api/http.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { cancelExecution, listExecutions } from '#lib/api/generated/executions/executions.js';
 	import { listWorkflows } from '#lib/api/generated/workflows/workflows.js';
 	import type { ExecutionSummary, WorkflowSummary } from '#lib/api/generated/models/index.js';
@@ -17,11 +18,13 @@
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import ListStates from '#lib/components/dashboard/list-states.svelte';
 	import RowActions from '#lib/components/dashboard/row-actions.svelte';
+	import SearchSelect from '#lib/components/dashboard/search-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PageHeader } from '#lib/components/ui/page-header/index.js';
 	import { StatusBadge } from '#lib/components/ui/status-badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import {
+		appendPage,
 		appendPageIfCurrent,
 		canLoadMore,
 		DRAIN_PAGE_LIMIT,
@@ -41,7 +44,6 @@
 		customDataConditionProblem,
 		deletableSelection,
 		executionListSummary,
-		filterWorkflowOptions,
 		hasActiveFilters,
 		isBackwardsDateRange,
 		isDeletedWorkflow,
@@ -56,10 +58,14 @@
 	import { deleteRuns, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { failedBesideRows } from '#lib/dashboard/list-state.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
+	import { holdExecutions, rememberExecutionsList, takeExecutions } from '#lib/dashboard/list-return.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
+	import { exactly, when } from '#lib/dashboard/when.js';
 	import { workflowRunsHref } from '#lib/dashboard/workflow-runs.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { formatDuration, formatTimestamp, statusLabel } from '#lib/workflow-editor/execution.js';
+	import { toast } from 'svelte-sonner';
+	import type { Snapshot } from './$types';
+	import { formatDuration, statusLabel } from '#lib/workflow-editor/execution.js';
 
 	// Names, the filter's options and the "deleted" badge all come from the
 	// workflow listing, which the server pages: reading one page would put every
@@ -126,7 +132,6 @@
 	// A range that ends before it begins is said under the field and not sent:
 	// the API would refuse it, and the list would trade its rows for an error.
 	const rangeBackwards = $derived(isBackwardsDateRange({ from, to }));
-	let workflowSearch = $state('');
 	let autoRefresh = $state(true);
 	// Whether the tab is in the background, as reactive state: a poll effect
 	// that reads document.hidden directly never re-runs when the tab comes
@@ -146,12 +151,14 @@
 	let stoppingID = $state<string | null>(null);
 	let stopError = $state<string | null>(null);
 	let retryingID = $state<string | null>(null);
-	// A retry or delete that failed, already worded; and the last one that
-	// worked, which the rows alone cannot show.
+	// Why the newest rows could not be read while older ones are on screen: a
+	// poll or a Refresh that got no answer. Cleared by the next one that does.
+	let staleReason = $state<string | null>(null);
+	// Which filters the rows on screen answer. A failed read under the same ones
+	// keeps the rows; under other ones they would be the wrong rows.
+	let loadedSearch: string | null = null;
+	// A retry or delete that failed, already worded.
 	let actionError = $state<string | null>(null);
-	// Keyed by which field is set rather than by a tag: the new run's id after
-	// a retry, or how many runs a delete removed.
-	let notice = $state<{ retryId: string } | { count: number } | null>(null);
 	// Ticked rows, by id. A row that leaves the list (deleted, or filtered
 	// away) may linger here; everything that reads the selection goes through
 	// the loaded rows, so a lingering id selects nothing.
@@ -168,28 +175,24 @@
 	// tenant-bounded lists drain every page instead (drainPages in
 	// cursor-page.ts has the reasoning).
 	const guard = new RequestGuard();
+	const MAX_RELOADED_ROWS = 500;
 	const rowFocus = new RowFocus();
 
 	const workflowNames = $derived(new Map(workflowRows.map((workflow) => [workflow.id, workflow.name])));
 	// "Loaded" is what licenses the deleted badge: only a list that was read to
 	// the end can say an id is not in it.
 	const workflowsLoaded = $derived(!workflowsLoading && !workflowsFailed);
-	const workflowFilterOptions = $derived(filterWorkflowOptions(workflowRows, workflowSearch));
 	const statusOptions = $derived<OptionSelectOption<ExecutionStatusFilter>[]>([
 		{ value: '', label: m.executions_all_statuses() },
 		...EXECUTION_STATUSES.map((option) => ({ value: option, label: statusLabel(option) }))
 	]);
-	// The chosen workflow stays listed when the search leaves it out, so
-	// narrowing the list never blanks the field that says what is filtered.
-	const workflowSelectOptions = $derived.by<OptionSelectOption[]>(() => {
-		const shown = workflowFilterOptions.some((workflow) => workflow.id === workflowID)
-			? workflowFilterOptions
-			: [...workflowFilterOptions, ...workflowRows.filter((workflow) => workflow.id === workflowID)];
-		return [
-			{ value: '', label: m.executions_all_workflows() },
-			...shown.map((workflow) => ({ value: workflow.id, label: workflow.name }))
-		];
-	});
+	// The search field needs a value of its own for "no filter": an empty one
+	// means nothing is chosen.
+	const ANY_WORKFLOW = 'any';
+	const workflowSelectOptions = $derived([
+		{ value: ANY_WORKFLOW, label: m.executions_all_workflows() },
+		...workflowRows.map((workflow) => ({ value: workflow.id, label: workflow.name }))
+	]);
 
 	// A failure with rows behind it came from "Load more" — load() empties the
 	// page before it records one, so a first-load failure never reaches here.
@@ -208,14 +211,13 @@
 		const active = filters;
 		const search = buildExecutionSearch(active);
 		const current = route.url.search.startsWith('?') ? route.url.search.slice(1) : route.url.search;
+		rememberExecutionsList(search);
 		if (search !== current) {
 			void goto(`/executions${search ? `?${search}` : ''}`, { replace: true, reset: false });
 		}
 		// A different filter is a different list: rows ticked in the old one
-		// are not on screen to be seen before they are deleted, and the result
-		// of the last action is about a list that is no longer shown.
+		// are not on screen to be seen before they are deleted.
 		selected = new Set();
-		notice = null;
 		if (isBackwardsDateRange(active)) return;
 		void load(active);
 	});
@@ -229,7 +231,8 @@
 			loading,
 			loadingMore,
 			hidden: tabHidden,
-			failedFirstLoad: failure !== null && page.items.length === 0
+			// Here the poll is what brings the list back after a failure.
+			failedFirstLoad: false
 		};
 	}
 
@@ -238,9 +241,9 @@
 		// (mergeHead), so a poll keeps the tail the user loaded and the cursor
 		// "Load more" resumes from instead of cutting the list back to the
 		// first page. Watching production runs without pressing Refresh is the
-		// reason this page exists; it pauses on a manual load, on a first-load
-		// failure and while the tab is hidden, where a fetch would either
-		// discard loaded rows or burn a laptop.
+		// reason this page exists; it pauses on a manual load and while the tab is
+		// hidden. After a failure it goes on, so the list comes back by itself
+		// when the server does.
 		//
 		// `pollTurn` is read so the chain keeps going: a poll that finds
 		// nothing new changes no other reactive value this effect reads (the
@@ -255,28 +258,46 @@
 		return () => clearTimeout(timer);
 	});
 
+	/**
+	 * Reads the list from the top. Rows on screen stay until the answer is in,
+	 * and as many are read again as were loaded, so a Refresh, a retry or a
+	 * stop neither blanks the list nor cuts it back to its first page.
+	 */
 	async function load(active: ExecutionFilters) {
 		const token = guard.start();
+		const search = buildExecutionSearch(active);
+		const sameList = search === loadedSearch;
+		const wanted = sameList ? Math.min(page.items.length, MAX_RELOADED_ROWS) : 0;
 		loading = true;
-		failure = null;
 		try {
-			const response = await listExecutions(buildListExecutionsParams(active));
-			if (response.status !== 200) throw new Error(m.executions_unexpected_execution_list());
-			if (!guard.holds(token)) return;
-			page = readPage(response.data);
+			let next = emptyPage<ExecutionSummary>();
+			do {
+				const response = await listExecutions(buildListExecutionsParams(active, next.nextCursor || undefined));
+				if (response.status !== 200) throw new Error(m.executions_unexpected_execution_list());
+				if (!guard.holds(token)) return;
+				next = appendPage(next, response.data);
+			} while (canLoadMore(next) && next.items.length < wanted);
+			page = next;
+			loadedSearch = search;
+			failure = null;
+			staleReason = null;
 		} catch (cause) {
 			if (!guard.holds(token)) return;
+			if (sameList && page.items.length > 0) {
+				staleReason = message(cause);
+				return;
+			}
 			failure = cause;
 			page = emptyPage();
+			loadedSearch = null;
 		} finally {
 			if (guard.holds(token)) loading = false;
 		}
 	}
 
 	async function refreshHead(active: ExecutionFilters) {
-		// A poll that finds nothing new must never surface as a failure: the
-		// rows on screen arrived intact, and a transient poll error is news
-		// about nothing. It rewrites the rows the head covers and leaves a
+		// A failed poll takes nothing away: the rows on screen arrived intact, so
+		// it only says that they are not being updated. It rewrites the rows the head covers and leaves a
 		// Load more tail where it was, but it can move the list's cursor: when
 		// the head falls back to the newest page alone, the cursor it carries
 		// replaces the loaded one, which is why loadMore re-checks the cursor
@@ -292,10 +313,13 @@
 			// this merge folds the new page into, and a copy taken earlier
 			// would overwrite it.
 			page = mergeHead(page, readPage(response.data), (row) => row.id);
-		} catch {
-			// Deliberately swallowed: see above.
+			loadedSearch = buildExecutionSearch(active);
+			failure = null;
+			staleReason = null;
+		} catch (cause) {
+			if (guard.holds(token) && page.items.length > 0) staleReason = message(cause);
 		} finally {
-			// Bumped even after a swallowed failure: the chain has to keep
+			// Bumped even after a failure: the chain has to keep
 			// going, or one bad poll would end auto-refresh for good.
 			pollTurn += 1;
 		}
@@ -324,7 +348,15 @@
 			// Drop the page instead of splicing it on when the cursor moved:
 			// appending it anyway would leave a hole the user never sees.
 			// appendPageIfCurrent reads `page` when the response resolves.
+			const first = page.items.length;
 			page = appendPageIfCurrent(page, asked, response.data);
+			// After the last page the button goes, so focus moves on to the first
+			// of the rows it brought.
+			if (!canLoadMore(page)) {
+				void tick().then(() => {
+					if (document.activeElement === document.body) rowFocus.list?.children[first]?.querySelector('a')?.focus();
+				});
+			}
 		} catch (cause) {
 			// `page` is deliberately left alone: the cursor only moves on
 			// success, so a retry asks for the page that failed rather than
@@ -355,10 +387,11 @@
 		if (retryingID) return;
 		retryingID = id;
 		actionError = null;
-		notice = null;
 		try {
 			const queued = await retryRun(id, useCurrentRevision);
-			notice = { retryId: queued.id };
+			toast.success(m.executions_retry_queued(), {
+				action: { label: m.executions_open_retry(), onClick: () => void goto(`/executions/${queued.id}`) }
+			});
 			// The new run is the newest row of this workflow; re-reading is
 			// what puts it on screen without waiting for the next poll.
 			await load(filters);
@@ -380,7 +413,6 @@
 		deleting = true;
 		deleteError = null;
 		actionError = null;
-		notice = null;
 		const result = await deleteRuns(deleteTarget.ids);
 		deleting = false;
 		// The rows go from what is loaded rather than through a re-read: a
@@ -393,7 +425,8 @@
 		if (result.deleted.length > 0) focusNext(deleteOpen);
 		if (result.failed === 0) {
 			deleteOpen = false;
-			notice = { count: result.deleted.length };
+			const count = result.deleted.length;
+			toast.success(count === 1 ? m.executions_deleted_one() : m.executions_deleted_many({ count }));
 		} else if (result.deleted.length === 0) {
 			// Nothing went, so the dialog still describes what would: it keeps
 			// the reason and stays for another try.
@@ -403,6 +436,8 @@
 			actionError = m.executions_delete_partial({ deleted: result.deleted.length, failed: result.failed, message: result.firstFailure ?? '' });
 		}
 	}
+
+	const copyIdAction = (id: string) => ({ label: m.executions_copy_id(), onSelect: () => void copyToClipboard(id) });
 
 	function toggleSelected(id: string, on: boolean) {
 		selected = new Set(on ? [...selected, id] : [...selected].filter((entry) => entry !== id));
@@ -415,7 +450,7 @@
 	/**
 	 * Opens the run a row stands for, for a click that was not aimed at
 	 * something in the row: its checkbox, its links and its menu keep their own
-	 * meaning, and a drag that selected text (to copy the id) is not a click.
+	 * meaning, and a drag that selected text is not a click.
 	 */
 	function openRow(event: MouseEvent, id: string) {
 		const target = event.target as HTMLElement | null;
@@ -424,20 +459,35 @@
 		void goto(`/executions/${id}`);
 	}
 
-	/** The end of an id, which is the part that differs between two runs. */
-	function tailOf(id: string): string {
-		return id.length > 8 ? `…${id.slice(-8)}` : id;
-	}
-
 	function clearFilters() {
 		status = '';
 		workflowID = '';
-		workflowSearch = '';
 		from = '';
 		to = '';
 		customData = '';
 		customDataText = '';
+		// The button that was pressed goes away with the filters.
+		document.getElementById('execution-status')?.focus();
 	}
+
+	// Back from a run lands on the same rows at the same place, with whatever
+	// was loaded by Load more; the poll then brings the newest rows in. The
+	// rows are held in memory, so a reload of the tab reads the list afresh.
+	export const snapshot: Snapshot<number | null> = {
+		capture: () => (loadedSearch === null || page.items.length > MAX_RELOADED_ROWS ? null : holdExecutions({ page, search: loadedSearch, y: window.scrollY })),
+		restore: (key) => {
+			const held = takeExecutions(key);
+			if (!held || held.search !== buildExecutionSearch(filters)) return;
+			guard.start();
+			page = held.page;
+			loadedSearch = held.search;
+			loading = false;
+			void tick().then(() => {
+				window.scrollTo(0, held.y);
+				void refreshHead(filters);
+			});
+		}
+	};
 
 	function applyCustomData() {
 		const condition = normalizeCustomDataCondition(customDataText);
@@ -469,8 +519,8 @@
 					<input type="checkbox" bind:checked={autoRefresh} class="size-3.5 accent-primary" />
 					{m.executions_auto_refresh()}
 				</label>
-				<Button variant="outline" onclick={() => void load(filters)} disabled={loading || rangeBackwards}>
-					<RefreshCw aria-hidden="true" />
+				<Button variant="outline" onclick={() => { if (!loading && !rangeBackwards) void load(filters); }} aria-disabled={loading || rangeBackwards}>
+					<RefreshCw aria-hidden="true" class={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
 					{m.executions_refresh()}
 				</Button>
 			</div>
@@ -482,46 +532,37 @@
 	{#if actionError}
 		<p role="alert" class="mt-4 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{actionError}</p>
 	{/if}
-	{#if notice}
-		<!-- The result of a retry or a delete, said where the list is: the rows
-		     alone cannot show that a run was queued somewhere above the fold, or
-		     which rows used to be there. -->
-		<p role="status" class="mt-4 flex min-h-7 flex-wrap items-center gap-x-2 rounded-lg border border-border bg-muted/40 px-3 py-1 text-xs">
-			{#if 'retryId' in notice}
-				<span>{m.executions_retry_queued()}</span>
-				<a href={`/executions/${notice.retryId}`} class="rounded font-medium text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">{m.executions_open_retry()}</a>
-			{:else}
-				<span>{notice.count === 1 ? m.executions_deleted_one() : m.executions_deleted_many({ count: notice.count })}</span>
-			{/if}
-			<Button variant="ghost" size="xs" class="ml-auto" onclick={() => (notice = null)}>{m.executions_dismiss()}</Button>
-		</p>
-	{/if}
 
-	<div class="mt-6 flex flex-wrap items-end gap-x-3 gap-y-1">
+	<div class="mt-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
 		<div class="grid gap-1">
 			<label for="execution-status" class="text-xs font-medium text-muted-foreground">{m.executions_status()}</label>
-			<OptionSelect id="execution-status" bind:value={status} options={statusOptions} class="min-w-36" />
+			<OptionSelect id="execution-status" bind:value={status} options={statusOptions} class="w-full sm:w-auto sm:min-w-36" />
 		</div>
-		<div class="grid gap-1">
+		<!-- The field shows what is chosen: a click selects it, so typing starts a
+		     search instead of adding to the name. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="grid gap-1 sm:w-60 [&_input]:text-xs" onclick={(event) => { if (event.target instanceof HTMLInputElement) event.target.select(); }}>
 			<label for="execution-workflow" class="text-xs font-medium text-muted-foreground">{m.executions_workflow()}</label>
-			<OptionSelect id="execution-workflow" bind:value={workflowID} options={workflowSelectOptions} class="min-w-44 max-w-64" contentClass="max-w-96" />
+			<SearchSelect
+				id="execution-workflow"
+				value={workflowID || ANY_WORKFLOW}
+				options={workflowSelectOptions}
+				placeholder={m.executions_all_workflows()}
+				emptyText={m.executions_no_workflow_match()}
+				toggleLabel={m.executions_workflow_toggle()}
+				onchange={(next) => (workflowID = next === ANY_WORKFLOW ? '' : next)}
+			/>
 		</div>
-		{#if workflowRows.length > 8}
-			<div class="grid gap-1">
-				<label for="execution-workflow-search" class="text-xs font-medium text-muted-foreground">{m.executions_find_workflow()}</label>
-				<input id="execution-workflow-search" type="search" bind:value={workflowSearch} placeholder={m.executions_type_to_narrow()} class="h-7 w-44 rounded-md border border-input bg-background px-2 text-xs" />
-			</div>
-		{/if}
 		<!-- Each end offers only the days the other end leaves, so the picker
 		     cannot build a range that runs backwards; a typed one is caught
 		     below and said under the field it is about. -->
 		<div class="grid gap-1">
 			<label for="execution-from" class="text-xs font-medium text-muted-foreground">{m.executions_started_from()}</label>
-			<input id="execution-from" type="date" bind:value={from} max={to || undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs" />
+			<input id="execution-from" type="date" bind:value={from} max={to || undefined} class="h-7 w-full rounded-lg border border-input bg-transparent px-2 text-xs transition-colors hover:border-(--kf-border-hover) sm:w-32 dark:bg-input/30" />
 		</div>
 		<div class="grid gap-1">
 			<label for="execution-to" class="text-xs font-medium text-muted-foreground">{m.executions_started_to()}</label>
-			<input id="execution-to" type="date" bind:value={to} min={from || undefined} aria-invalid={rangeBackwards ? 'true' : undefined} aria-describedby={rangeBackwards ? 'execution-to-error' : undefined} class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive" />
+			<input id="execution-to" type="date" bind:value={to} min={from || undefined} aria-invalid={rangeBackwards ? 'true' : undefined} aria-describedby={rangeBackwards ? 'execution-to-error' : undefined} class="h-7 w-full rounded-lg border border-input bg-transparent px-2 text-xs transition-colors hover:border-(--kf-border-hover) sm:w-32 dark:bg-input/30 aria-invalid:border-destructive" />
 		</div>
 		<div class="grid gap-1">
 			<label for="execution-custom-data" class="text-xs font-medium text-muted-foreground">{m.executions_custom_data()}</label>
@@ -536,7 +577,7 @@
 				autocomplete="off"
 				aria-invalid={customDataProblem ? 'true' : undefined}
 				aria-describedby={customDataProblem ? 'execution-custom-data-error' : undefined}
-				class="h-7 w-44 rounded-md border border-input bg-background px-2 font-mono text-xs aria-invalid:border-destructive"
+				class="h-7 w-full rounded-lg border border-input bg-transparent px-2 text-xs transition-colors hover:border-(--kf-border-hover) sm:w-40 aria-invalid:border-destructive dark:bg-input/30"
 				data-testid="execution-custom-data-filter"
 			/>
 		</div>
@@ -547,10 +588,10 @@
 		     sentence is wider than a date input, and would widen the field and
 		     push its neighbours along the row. -->
 		{#if rangeBackwards}
-			<div class="basis-full"><FieldError id="execution-to-error" text={m.executions_date_range_backwards()} /></div>
+			<div class="col-span-full basis-full"><FieldError id="execution-to-error" text={m.executions_date_range_backwards()} /></div>
 		{/if}
 		{#if customDataProblem}
-			<div class="basis-full">
+			<div class="col-span-full basis-full">
 				<FieldError
 					id="execution-custom-data-error"
 					text={customDataProblem === 'key' ? m.executions_custom_data_invalid_key() : m.executions_custom_data_invalid_value()}
@@ -559,10 +600,10 @@
 		{/if}
 	</div>
 
-	<div class="mt-6">
+	<div class="mt-4">
 		<ListStates
 			label={m.nav_executions()}
-			{loading}
+			loading={loading && page.items.length === 0}
 			failed={failure !== null}
 			error={failure}
 			count={page.items.length}
@@ -593,9 +634,10 @@
 					<Button variant="ghost" onclick={() => (selected = new Set())}>{m.executions_clear_selection()}</Button>
 				{:else}
 					<p class="text-xs text-muted-foreground">{executionListSummary({ count: page.items.length, hasMore: canLoadMore(page), filtered: filtersActive })}</p>
+					{#if staleReason}<p role="status" class="text-xs text-warning" data-testid="executions-stale">{m.executions_not_updating({ message: staleReason })}</p>{/if}
 				{/if}
 			</div>
-			<div class="overflow-hidden rounded-xl border border-border bg-card">
+			<div class="overflow-hidden rounded-xl border border-border bg-card transition-opacity duration-(--kf-dur-fast) {loading ? 'opacity-60' : ''}" aria-busy={loading}>
 				<Table.Root class="min-w-[40rem]">
 					<Table.Caption class="sr-only">{m.executions_table_caption()}</Table.Caption>
 					<Table.Header class="[&_th]:h-7 [&_th]:px-3 [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
@@ -628,22 +670,20 @@
 									<StatusBadge status={item.status} />
 								</Table.Cell>
 								<Table.Cell class="w-full max-w-0 px-3 py-0">
-									<!-- One dense line: the name leads and keeps its width
-									     longest; the id is the secondary text beside it and
-									     is the first thing to give way when the row is tight. -->
+									<!-- One dense line, led by the name. The run's id is on its own page
+									     and in the row's menu: 41 characters here told no two runs apart. -->
 									<span class="flex min-w-0 items-baseline gap-2">
 										<a href={`/executions/${item.id}`} title={name} class="min-w-0 truncate rounded text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" data-testid="open-execution">{name}</a>
 										{#if isDeletedWorkflow(item.workflowId, workflowsLoaded, workflowNames)}
 											<span class="shrink-0 rounded border border-border bg-muted px-1 py-0 text-2xs font-medium text-muted-foreground">{m.executions_deleted()}</span>
 										{/if}
-										<span class="min-w-10 shrink-[9999] truncate font-mono text-2xs text-muted-foreground" title={item.id}>{item.id}</span>
 										<span class="hidden min-w-0 shrink sm:flex"><ExecutionCustomData data={item.customData} limit={2} /></span>
 										{#if item.retryOf}
-											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_of()} <span class="hidden font-mono xl:inline">{tailOf(item.retryOf)}</span></a>
+											<a href={`/executions/${item.retryOf}`} class="shrink-0 rounded text-2xs text-muted-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.executions_open_original({ id: item.retryOf })} data-testid="retry-of">{m.executions_retry_run()}</a>
 										{/if}
 									</span>
 								</Table.Cell>
-								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums">{formatTimestamp(item.startedAt)}</Table.Cell>
+								<Table.Cell class="px-3 py-0 text-muted-foreground tabular-nums" title={exactly(item.startedAt)}>{when(item.startedAt)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-right tabular-nums text-muted-foreground" data-testid="execution-duration">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 								<Table.Cell class="px-3 py-0 text-muted-foreground">{statusLabel(item.trigger)}</Table.Cell>
 								<!-- Sticky, so the row's controls stay in the frame when
@@ -657,6 +697,7 @@
 											<RowActions
 												label={m.executions_actions_for({ id: item.id })}
 												primary={{ icon: Square, label: m.executions_stop_execution({ id: item.id }), disabled: stoppingID !== null, onclick: () => void stop(item) }}
+												actions={[copyIdAction(item.id)]}
 											/>
 										{:else if isFinishedStatus(item.status)}
 											{#if retryingID === item.id}<span class="text-2xs text-muted-foreground" role="status">{m.executions_retrying()}</span>{/if}
@@ -666,6 +707,7 @@
 												actions={[
 													{ label: m.executions_retry_original(), disabled: retryingID !== null, onSelect: () => void retry(item.id, false) },
 													{ label: m.executions_retry_current(), disabled: retryingID !== null, onSelect: () => void retry(item.id, true) },
+													copyIdAction(item.id),
 													{ label: m.executions_delete(), destructive: true, onSelect: () => askDelete([item.id], 0) }
 												]}
 											/>
@@ -679,7 +721,7 @@
 			</div>
 			{#if canLoadMore(page) && !pagingFailure}
 				<div class="mt-4 flex justify-center">
-					<Button variant="outline" onclick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? m.executions_loading() : m.executions_load_more()}</Button>
+					<Button variant="outline" onclick={() => void loadMore()} aria-disabled={loadingMore}>{loadingMore ? m.executions_loading() : m.executions_load_more()}</Button>
 				</div>
 			{/if}
 		</ListStates>

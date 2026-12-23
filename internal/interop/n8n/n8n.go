@@ -310,6 +310,10 @@ func SupportedMappings() []string {
 			names = append(names, base.n8nType+"Tool ↔ "+toolVariants[baseType].kilasType)
 		}
 	}
+	// The nodes that ask a person before an agent's tool runs.
+	for _, nodeType := range humanReviewSourceTypes() {
+		names = append(names, nodeType+" ↔ "+humanReviewNodeType)
+	}
 	sort.Strings(names)
 	return names
 }
@@ -693,6 +697,16 @@ var mappings = []mapping{
 		n8nType: "@n8n/n8n-nodes-langchain.agent", kilasType: "kilasflow.agent", kilasVersion: workflow.V(1),
 		exportTypeVersion: 3.1, toKilas: agentToKilas, toN8N: agentToN8N,
 		refuseKilas: refuseNonToolsAgent,
+	},
+	{
+		// The same agent offered to another agent as a tool. Its versions are
+		// its own: n8n's agent has a 3.1 this one does not.
+		n8nType: "@n8n/n8n-nodes-langchain.agentTool", kilasType: "kilasflow.agentTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 3, publishedVersions: []float64{2.2, 3}, toKilas: agentToolToKilas, toN8N: agentToolToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.modelSelector", kilasType: "kilasflow.modelSelector", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: modelSelectorToKilas, toN8N: modelSelectorToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainLlm", kilasType: "kilasflow.chainLlm", kilasVersion: workflow.V(1),
@@ -1486,6 +1500,9 @@ func byN8NType(nodeType string, catalog workflow.Catalog) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	if entry, ok := toolVariantMapping(nodeType); ok {
 		return entry, true
@@ -2810,6 +2827,18 @@ func importConnections(source Connections, listed []string, idByName, typeByID m
 						})
 						continue
 					}
+					if sourceOK && !targetOK && kind == workflow.ConnectionLanguageModel && target.Index > 0 &&
+						takesFallbackModel(typeByID[targetID]) {
+						// n8n keeps the wire when the fallback model is
+						// switched off again, and does not use it either.
+						issues = append(issues, Unsupported{
+							Severity: SeverityDropped,
+							NodeName: target.Node, NodeID: targetID, Field: "connections",
+							Reason: fmt.Sprintf("the model %q was connected as a fallback, but the fallback model is switched off on this node, "+
+								"so n8n did not use it either; the connection was not carried", sourceName),
+						})
+						continue
+					}
 					if !sourceOK || !targetOK {
 						// Held back rather than dropped silently: recording an
 						// edge onto a port that does not exist would fail
@@ -3223,8 +3252,7 @@ func resolvePort(catalog workflow.Catalog, nodeType string, version workflow.Typ
 	if len(matching) == 0 {
 		return "", false
 	}
-	if kind != workflow.ConnectionMain {
-		// One port per AI kind; n8n always writes index 0.
+	if kind != workflow.ConnectionMain && len(matching) == 1 && index == 0 {
 		return matching[0].Name, true
 	}
 	if index < 0 || index >= len(matching) {
@@ -3343,12 +3371,16 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 
 	nameByID := make(map[string]string, len(document.Nodes))
 	typeByID := make(map[string]string, len(document.Nodes))
+	versionByID := make(map[string]workflow.TypeVersion, len(document.Nodes))
+	parametersByID := make(map[string]map[string]any, len(document.Nodes))
 	portIndex := make(map[string]map[string]int, len(document.Nodes))
 	inputIndex := make(map[string]map[string]int, len(document.Nodes))
 
 	for _, node := range document.Nodes {
 		nameByID[node.ID] = node.Name
 		typeByID[node.ID] = node.Type
+		versionByID[node.ID] = node.TypeVersion
+		parametersByID[node.ID] = node.Parameters
 
 		if node.Type == UnsupportedNodeType {
 			// Round-tripping the placeholder back to its original n8n identity
@@ -3386,6 +3418,9 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		if !supported {
 			// An imported provider model goes back as its provider's node.
 			entry, supported = providerModelMapping(node)
+		}
+		if !supported {
+			entry, supported = humanReviewExportMapping(node)
 		}
 		if supported && node.Type == ForeignCodeNodeType {
 			// A Function node's placeholder is the same type as a Code node's;
@@ -3504,7 +3539,7 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 	// exported agent with an ai_outputParser edge but no flag offers no input
 	// for that edge, and n8n drops the parser on open. The import side already
 	// reports the flag; this is the other half.
-	result.Document.Nodes = applySubnodeFlags(result.Document.Nodes, document.Connections)
+	applySubnodeFlags(result.Document.Nodes, typeByID, document.Connections)
 
 	// The inverse of the import's ingest re-route: n8n's data loader has no
 	// main input, so items KilasFlow feeds the loader go back onto the store
@@ -3551,10 +3586,11 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		}
 
 		channel := string(connection.Kind)
-		// A typed AI channel carries exactly one port per kind and n8n always
-		// writes slot zero, so only the item channel is positional.
+		// A typed AI channel leaves its sub-node by its one output, so only
+		// the item channel has output positions. It can arrive at one of
+		// several inputs: an agent's fallback model is its second.
 		index := 0
-		targetIndex := 0
+		targetIndex := typedInputIndex(catalog, connection, typeByID, versionByID, parametersByID)
 		if connection.Kind == workflow.ConnectionMain {
 			if indexes, known := portIndex[connection.Source.NodeID]; known {
 				if position, found := indexes[connection.Source.Port]; found {
@@ -3598,44 +3634,35 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 // from.
 //
 // An n8n agent or chain declares its Output Parser input only when
-// hasOutputParser is true, and its fallback model input only when needsFallback
-// is. Both default to false, so a node exported with the wired-up sub-node but
-// without the flag comes back in n8n with an edge onto an input that does not
-// exist — and structured output silently stops working.
-func applySubnodeFlags(nodes []Node, connections []workflow.Connection) []Node {
+// hasOutputParser is true. It defaults to false, so a node exported with the
+// wired-up sub-node but without the flag comes back in n8n with an edge onto an
+// input that does not exist — and structured output silently stops working.
+// (needsFallback, which does the same for the second model, is a setting of the
+// node itself on both sides and crosses with its parameters.)
+//
+// The nodes are the exported ones, already carrying n8n's types, so what a
+// node is here is read from typeByID.
+func applySubnodeFlags(nodes []Node, typeByID map[string]string, connections []workflow.Connection) {
 	parsers := map[string]bool{}
-	models := map[string]int{}
 	for _, connection := range connections {
-		switch connection.Kind {
-		case workflow.ConnectionOutputParser:
+		if connection.Kind == workflow.ConnectionOutputParser {
 			parsers[connection.Target.NodeID] = true
-		case workflow.ConnectionLanguageModel:
-			models[connection.Target.NodeID]++
 		}
-	}
-	if len(parsers) == 0 && len(models) == 0 {
-		return nodes
 	}
 	for index := range nodes {
 		parameters := nodes[index].Parameters
 		if parameters == nil {
 			continue
 		}
-		switch nodes[index].Type {
-		case "kilasflow.agent", "kilasflow.chainLlm":
+		switch typeByID[nodes[index].ID] {
+		case "kilasflow.agent", agentToolNodeType, "kilasflow.chainLlm":
 		default:
 			continue
 		}
 		if parsers[nodes[index].ID] {
 			parameters["hasOutputParser"] = true
 		}
-		// A second model is the fallback one: n8n's needsFallback is exactly
-		// "there is more than one model attached".
-		if models[nodes[index].ID] > 1 {
-			parameters["needsFallback"] = true
-		}
 	}
-	return nodes
 }
 
 // exportVersion is the typeVersion written back out.
@@ -3772,6 +3799,39 @@ func inputIndexesFor(catalog workflow.Catalog, nodeType string, version workflow
 		indexes[port] = index
 	}
 	return indexes
+}
+
+// takesFallbackModel reports a node type that can be given a second model.
+func takesFallbackModel(kilasType string) bool {
+	return kilasType == "kilasflow.agent" || kilasType == agentToolNodeType || kilasType == "kilasflow.chainLlm"
+}
+
+// typedInputIndex is the position of a typed connection's target port among the
+// target's inputs of the same kind, which is how n8n numbers them. The item
+// channel has its own reading and is answered zero here.
+func typedInputIndex(catalog workflow.Catalog, connection workflow.Connection, typeByID map[string]string, versionByID map[string]workflow.TypeVersion, parametersByID map[string]map[string]any) int {
+	if catalog == nil || connection.Kind == workflow.ConnectionMain {
+		return 0
+	}
+	target := connection.Target.NodeID
+	definition, found := catalog.Lookup(typeByID[target], versionByID[target])
+	if !found {
+		return 0
+	}
+	if definition.PortsFor != nil {
+		definition.Inputs, _ = definition.PortsFor(parametersByID[target], versionByID[target])
+	}
+	position := 0
+	for _, port := range definition.Inputs {
+		if port.Kind != connection.Kind {
+			continue
+		}
+		if port.Name == connection.Target.Port {
+			return position
+		}
+		position++
+	}
+	return 0
 }
 
 func inputIndexFor(nodeType, port string) int {
@@ -4333,6 +4393,9 @@ func staticN8NMapping(nodeType string) (mapping, bool) {
 		if entry.n8nType == nodeType && !entry.exportOnly {
 			return entry, true
 		}
+	}
+	if entry, ok := humanReviewMapping(nodeType); ok {
+		return entry, true
 	}
 	return toolVariantMapping(nodeType)
 }

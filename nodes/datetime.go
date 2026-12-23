@@ -136,7 +136,7 @@ func dateTimeNode() node.Definition {
 			},
 			{
 				Key: "format", Label: "Format", Kind: node.PropertyString, Default: "yyyy-MM-dd'T'HH:mm:ssZZ",
-				Description: "Luxon format tokens, which is what n8n writes: yyyy-MM-dd, cccc for the weekday, " +
+				Description: "Format tokens: yyyy-MM-dd for the date, cccc for the weekday, " +
 					"HH:mm for the time. Text inside single quotes is kept as written.",
 				VisibleWhen: shownFor(dateOperationFormat),
 			},

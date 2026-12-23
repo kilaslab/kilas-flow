@@ -252,6 +252,15 @@ type inputView struct {
 	mu    sync.Mutex
 	from  workflow.NodeInput
 	ports map[string][]map[string]any
+	lists expression.Lists
+}
+
+// shared is the lists the items' expressions make, for all of them.
+func (view *inputView) shared() *expression.Lists {
+	if view == nil {
+		return nil
+	}
+	return &view.lists
 }
 
 // of returns the view of input, which is nearly always the one it has. It is
@@ -294,6 +303,7 @@ func (request Request) ExpressionContext(item workflow.Item, input workflow.Node
 	return expression.Context{
 		JSON:  item.JSON,
 		Input: request.inputs.of(input),
+		Lists: request.inputs.shared(),
 		Nodes: request.NodeOutputs,
 		// Pairing is done here rather than left to each node, because this is
 		// the one place every executor's expression context is built: an

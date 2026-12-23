@@ -1,4 +1,5 @@
 import type { Connection, Definition, Document, Node, Port } from '#lib/api/generated/models/index.js';
+import { portWords } from '#lib/i18n/node-copy.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 import { isExpression } from './parameter';
@@ -29,6 +30,10 @@ const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
 const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
+const AGENT_NODE_TYPE = 'kilasflow.agent';
+const AGENT_TOOL_NODE_TYPE = 'kilasflow.agentTool';
+const CHAIN_LLM_NODE_TYPE = 'kilasflow.chainLlm';
+const MODEL_SELECTOR_NODE_TYPE = 'kilasflow.modelSelector';
 
 // Both numbers come from a document rather than from the user, so both are
 // bounded before anything builds a port for them.
@@ -103,7 +108,7 @@ export function hasLabelledOutputs(node: Node, definitions: Definition[]): boole
 
 /** What the editor labels a port with: its display name, else its own name. */
 export function portLabel(port: Port): string {
-	return port.displayName || port.name;
+	return portWords(port);
 }
 
 export function connectionFromCanvas(
@@ -124,6 +129,33 @@ export function connectionFromCanvas(
 		source: { nodeId: connection.source!, port: connection.sourceHandle! },
 		target: { nodeId: connection.target!, port: connection.targetHandle! }
 	};
+}
+
+/**
+ * The connection a wire dropped on a node's body makes: to the first port of
+ * the other side that can take it. A tile is a far easier thing to hit than
+ * the 12px port on its edge, and dropping on it can only mean that node. Null
+ * when no port fits.
+ */
+export function connectionToNode(
+	from: { nodeID: string; port: string; type: 'source' | 'target' },
+	nodeID: string,
+	nodes: Node[],
+	definitions: Definition[],
+	existing: Connection[]
+): CanvasConnection | null {
+	const node = nodes.find((candidate) => candidate.id === nodeID);
+	const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+	if (!node || !definition) return null;
+	const ports = resolvedPorts(node, definition);
+	for (const port of from.type === 'source' ? ports.inputs : ports.outputs) {
+		const connection =
+			from.type === 'source'
+				? { source: from.nodeID, sourceHandle: from.port, target: nodeID, targetHandle: port.name }
+				: { source: nodeID, sourceHandle: port.name, target: from.nodeID, targetHandle: from.port };
+		if (canConnect(connection, nodes, definitions, existing)) return connection;
+	}
+	return null;
 }
 
 /**
@@ -352,9 +384,49 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 			return { inputs, outputs: withErrorPort(classifierOutputs(node.parameters), node.settings) };
 		case OPEN_AI_NODE_TYPE:
 			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case MODEL_SELECTOR_NODE_TYPE:
+			return { inputs: modelSelectorInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
+		case AGENT_NODE_TYPE:
+		case AGENT_TOOL_NODE_TYPE:
+		case CHAIN_LLM_NODE_TYPE:
+			return { inputs: modelRootInputs(node.parameters, inputs), outputs: withErrorPort(outputs, node.settings) };
 		default:
 			return { inputs, outputs: withErrorPort(outputs, node.settings) };
 	}
+}
+
+const FALLBACK_MODEL_PORT: Port = {
+	name: 'fallbackModel',
+	displayName: 'Fallback Model',
+	kind: 'ai_languageModel',
+	required: true,
+	maxConnections: 1
+};
+
+/**
+ * The inputs of a node that takes one chat model and, with its fallback switch
+ * on, a second: nodes/agent_options.go `withFallbackPort`. Only the stored
+ * boolean true turns it on, as Go reads it.
+ */
+function modelRootInputs(parameters: Node['parameters'], declared: Port[]): Port[] {
+	if (parameters?.['needsFallback'] !== true) return declared;
+	return declared.flatMap((port) => (port.kind === 'ai_languageModel' ? [port, FALLBACK_MODEL_PORT] : [port]));
+}
+
+/** nodes/model_selector.go MaxSelectorModels. */
+const MAX_SELECTOR_MODELS = 10;
+
+/** One model input for each of a Model Selector's models: nodes/model_selector.go `modelSelectorPorts`. */
+function modelSelectorInputs(parameters: Node['parameters']): Port[] {
+	const declared = parameters?.['numberInputs'];
+	const count = typeof declared === 'number' && declared >= 2 ? Math.min(Math.trunc(declared), MAX_SELECTOR_MODELS) : 2;
+	return Array.from({ length: count }, (_, index) => ({
+		name: `model${index + 1}`,
+		displayName: `Model ${index + 1}`,
+		kind: 'ai_languageModel',
+		required: true,
+		maxConnections: 1
+	}));
 }
 
 /**

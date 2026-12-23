@@ -15,9 +15,8 @@
 > Section 48's Dockerfile, to take one measured example, specifies Node 22, Go
 > 1.25 and `distroless/static-debian12`; the `Dockerfile` in this repository
 > uses Node 24.16, Go 1.27 and `distroless/static-debian12:nonroot`. Section 25
-> plans the AI loop on Microsoft Agent Framework for Go, which is not
-> implemented — `internal/ai/maf/` is a reserved package containing only a
-> `doc.go`, and the runtime in use is `ai.LoopRuntime`. Assume every concrete
+> plans the AI loop on Microsoft Agent Framework for Go, which was tried and
+> left out; the runtime in use is `ai.LoopRuntime`. Assume every concrete
 > detail here has drifted the same way. **Where this document and the code
 > disagree, the code is right.**
 >

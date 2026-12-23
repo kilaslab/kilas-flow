@@ -26,6 +26,9 @@
 	// above every route so the embedded editor follows it too, unless its
 	// host named a theme (see holdTheme).
 	onMount(followSystemTheme);
+
+	// The loading mark app.html shows until there is something to look at.
+	onMount(() => document.getElementById('kf-boot')?.remove());
 </script>
 
 <QueryClientProvider client={queryClient}>

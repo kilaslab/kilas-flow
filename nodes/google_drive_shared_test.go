@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -347,5 +348,38 @@ func TestGoogleDriveTriggerComparesTimesAsTimes(t *testing.T) {
 	// Past that cursor the same change does not fire again.
 	if again, _ := fake.poll(t, map[string]any{"triggerOn": "specificFile", "event": "fileUpdated", "fileToWatch": "file-1"}, next); len(again) != 0 {
 		t.Fatalf("fired twice: %#v", again)
+	}
+}
+
+// An item from the step before often has an id of its own. The folder somebody
+// wrote down is the one to delete.
+func TestGoogleDriveActsOnTheFolderNamed(t *testing.T) {
+	fake := newFakeDrive(t, map[string]string{
+		"DELETE /drive/v3/files/folder-1":           ``,
+		"PATCH /drive/v3/files/folder-1":            `{"id":"folder-1","trashed":true}`,
+		"POST /drive/v3/files/folder-1/permissions": `{"id":"p"}`,
+	})
+	item := workflow.Item{JSON: map[string]any{"id": "customer-7"}}
+	for _, operation := range []string{"delete", "deleteFolder"} {
+		fake.run(t, map[string]any{"resource": "folder", "operation": operation, "folderId": "folder-1"}, item, nil)
+	}
+	for _, test := range []struct {
+		with map[string]any
+		want map[string]any
+	}{
+		{map[string]any{"type": "user", "emailAddress": "ayu@example.test", "role": "writer"},
+			map[string]any{"type": "user", "emailAddress": "ayu@example.test", "role": "writer"}},
+		// An address left from before the choice was the whole domain is not sent.
+		{map[string]any{"type": "domain", "emailAddress": "ayu@example.test", "domain": "example.test"},
+			map[string]any{"type": "domain", "domain": "example.test", "role": "reader"}},
+	} {
+		parameters := map[string]any{"resource": "folder", "operation": "share", "folderId": "folder-1"}
+		for key, value := range test.with {
+			parameters[key] = value
+		}
+		fake.run(t, parameters, item, nil)
+		if call := fake.lastCall(t); !reflect.DeepEqual(call.body, test.want) {
+			t.Errorf("shared with %#v, want %#v", call.body, test.want)
+		}
 	}
 }

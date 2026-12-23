@@ -91,21 +91,21 @@ func datastoreNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true, Default: DatastoreOperationInsert,
-				Options: []node.PropertyOption{
-					{Label: "Row: Insert", Value: DatastoreOperationInsert},
-					{Label: "Row: Get", Value: DatastoreOperationGet},
-					{Label: "Row: Update", Value: DatastoreOperationUpdate},
-					{Label: "Row: Upsert", Value: DatastoreOperationUpsert},
-					{Label: "Row: Increment", Value: DatastoreOperationIncrement},
-					{Label: "Row: Delete", Value: DatastoreOperationDelete},
-					{Label: "Row: If Exists", Value: DatastoreOperationIfExists},
-					{Label: "Row: If Not Exists", Value: DatastoreOperationIfNotExists},
-					{Label: "Table: Create", Value: DatastoreOperationCreateTable},
-					{Label: "Table: List", Value: DatastoreOperationListTables},
-					{Label: "Table: Rename", Value: DatastoreOperationRenameTable},
-					{Label: "Table: Delete", Value: DatastoreOperationDeleteTable},
-					{Label: "Table: Clear", Value: DatastoreOperationClearTable},
-				},
+				Options: offeredBy(operationLists(datastoreOperations), []node.PropertyOption{
+					{Label: "Insert", Value: DatastoreOperationInsert},
+					{Label: "Get", Value: DatastoreOperationGet},
+					{Label: "Update", Value: DatastoreOperationUpdate},
+					{Label: "Upsert", Value: DatastoreOperationUpsert},
+					{Label: "Increment", Value: DatastoreOperationIncrement},
+					{Label: "Delete", Value: DatastoreOperationDelete},
+					{Label: "If Exists", Value: DatastoreOperationIfExists},
+					{Label: "If Not Exists", Value: DatastoreOperationIfNotExists},
+					{Label: "Create", Value: DatastoreOperationCreateTable},
+					{Label: "List", Value: DatastoreOperationListTables},
+					{Label: "Rename", Value: DatastoreOperationRenameTable},
+					{Label: "Delete", Value: DatastoreOperationDeleteTable},
+					{Label: "Clear", Value: DatastoreOperationClearTable},
+				}),
 			},
 			{
 				Key: "dataTableId", Label: "Data table", Kind: node.PropertyResourceLocator, Required: true,
@@ -325,6 +325,11 @@ var datastoreTableOperations = map[string]bool{
 	DatastoreOperationCreateTable: true, DatastoreOperationListTables: true,
 	DatastoreOperationRenameTable: true, DatastoreOperationDeleteTable: true,
 	DatastoreOperationClearTable: true,
+}
+
+// datastoreOperations are the operations of each resource.
+var datastoreOperations = map[string]map[string]bool{
+	datastoreResourceRow: datastoreRowOperations, datastoreResourceTable: datastoreTableOperations,
 }
 
 // datastoreMatchingOperations need at least one condition: without one the

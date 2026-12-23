@@ -56,3 +56,33 @@ func TestATenantsReferenceIsSandboxedAndStillHasStorage(t *testing.T) {
 		t.Fatal("a tenant reference offers a YAML document that does not exist")
 	}
 }
+
+// The reference opened dark for everyone, on a white page until the bundle
+// arrived. It takes the app's theme where it shares its origin and the device's
+// where it cannot, and it has to decide before the bundle reads the
+// configuration.
+func TestTheReferenceOpensInTheReadersColours(t *testing.T) {
+	for name, page := range map[string]struct {
+		handler http.Handler
+		follows string
+	}{
+		"own":       {docspage.Handler("API", "/openapi.json", ""), `stored("kilasflow.theme") || "dark"`},
+		"sandboxed": {docspage.SandboxedHandler("API", "/openapi.json"), `stored("colorMode") || "system"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, body := render(t, page.handler)
+			mount := strings.Index(body, `id="api-reference"`)
+			theme := strings.Index(body, page.follows)
+			bundle := strings.Index(body, `src="`+docspage.BundlePath+`"`)
+			if theme < 0 {
+				t.Fatalf("the page does not follow %s", page.follows)
+			}
+			if mount > theme || theme > bundle {
+				t.Fatalf("order of mount, theme and bundle = %d, %d, %d; the theme must be set between them", mount, theme, bundle)
+			}
+			if !strings.Contains(body, `html[data-theme="dark"]`) {
+				t.Fatal("the page has no colour of its own until the bundle is there")
+			}
+		})
+	}
+}

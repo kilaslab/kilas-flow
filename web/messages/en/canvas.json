@@ -26,6 +26,7 @@
 	"canvas_picker_title_connected": "Add a connected step",
 	"canvas_picker_title_replace": "Replace node",
 	"canvas_picker_suggested": "Suggested",
+	"canvas_picker_parts": "{category} parts",
 	"canvas_picker_close_aria": "Close node picker",
 	"canvas_picker_list_aria": "Nodes",
 	"canvas_picker_no_match": "No node matches “{query}”.",
@@ -104,5 +105,9 @@
 	"canvas_node_unpin_aria": "Unpin data of {name}",
 	"canvas_node_edit_pinned_aria": "Edit pinned data of {name}",
 	"canvas_run_reused": "from the last run",
-	"canvas_run_stale": "from before your last edit"
+	"canvas_edge_move_end": "Drag to another step",
+	"canvas_menu_aria_wire": "Connection actions",
+	"canvas_menu_aria_canvas": "Canvas actions",
+	"canvas_run_stale": "from before your last edit",
+	"canvas_note_text": "Note text"
 }

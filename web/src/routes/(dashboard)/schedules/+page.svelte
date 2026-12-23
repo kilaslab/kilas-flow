@@ -31,6 +31,7 @@
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { toast } from 'svelte-sonner';
 	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	// Both lists are paged by the server, so one request is only the first page
@@ -181,13 +182,18 @@
 		return formatRunTime(value);
 	}
 
+	/** The reader's own zone: "at 9" means nine where they are, not in UTC. */
+	function readerZone(): string {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_CRON_ZONE;
+	}
+
 	function openCreate() {
 		editing = null;
 		// With one activated workflow there is nothing to choose; with several,
 		// the choice is the reader's, not whichever happens to sort first.
 		workflowID = activeWorkflows.length === 1 ? activeWorkflows[0].id : '';
 		cron = '0 * * * *';
-		zone = DEFAULT_CRON_ZONE;
+		zone = readerZone();
 		active = true;
 		errors.reset();
 		editorOpen = true;
@@ -247,6 +253,7 @@
 			if (response.status !== 200 && response.status !== 201) throw new Error(m.schedules_error_save());
 			await loadSchedules();
 			editorOpen = false;
+			toast.success(m.schedules_saved_toast());
 		} catch (error) {
 			errors.fail(error);
 		} finally {
@@ -274,6 +281,7 @@
 			await loadSchedules();
 			focusNext(deleteOpen);
 			deleteOpen = false;
+			toast.success(m.schedules_deleted_toast());
 		} catch (error) {
 			deleteError = message(error);
 		} finally {
@@ -321,11 +329,12 @@
 		>
 			<ul bind:this={rowFocus.list} aria-label={m.nav_schedules()} class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 				{#each rows as schedule (schedule.id)}
+					{@const expression = splitCronZone(schedule.cron)}
 					<li class="flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1">
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium" title={workflowName(schedule)}>{workflowName(schedule)}</p>
 							<p class="truncate text-xs text-muted-foreground" title={`${schedule.cron} ${m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}`}>
-								<code class="font-mono">{schedule.cron}</code>
+								<code class="font-mono">{expression.fields}</code> {expression.zone}
 								{m.schedules_row_timing({ next: rowTime(schedule.nextRunAt), last: rowTime(schedule.lastRunAt) })}
 							</p>
 							{#if triggerOwned(schedule)}

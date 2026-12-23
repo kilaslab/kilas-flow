@@ -180,3 +180,17 @@ describe('a single group of fields', () => {
 		});
 	});
 });
+
+// A Switch's rules were a JSON list before they were rows, and an import still
+// writes them as one.
+describe('a repeatable group stored as a bare list', () => {
+	const group = rule.groups![0];
+
+	it('is read as the group\'s entries', () => {
+		expect(groupEntries(group, [{ field: 'seconds' }, 'text', { field: 'days' }])).toEqual([{ field: 'seconds' }, { field: 'days' }]);
+	});
+
+	it('is stored under the group once it is edited, with nothing left of the list', () => {
+		expect(writeGroupEntries(group, [{ field: 'seconds' }], [{ field: 'days' }])).toEqual({ interval: [{ field: 'days' }] });
+	});
+});

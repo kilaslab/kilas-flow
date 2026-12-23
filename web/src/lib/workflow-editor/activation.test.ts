@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ActivationNotice, Node } from '#lib/api/generated/models/index.js';
-import { ApiError } from '#lib/api/http.js';
+import { ApiError, ServerUnreachableError } from '#lib/api/http.js';
 import {
 	activationFailure,
 	activationNotices,
@@ -124,6 +124,8 @@ describe('activationFailure', () => {
 	});
 
 	it('reports a failure that never reached the server', () => {
-		expect(activationFailure(new TypeError('Failed to fetch'))).toBe('Failed to fetch');
+		expect(activationFailure(new ServerUnreachableError(new TypeError('Failed to fetch')))).toBe(
+			'The server could not be reached. Check your connection and try again.'
+		);
 	});
 });

@@ -89,7 +89,7 @@ test('a run refused for an empty required field lists it once, by its label, and
 	await page.getByTestId('toolbar-run').click();
 	const list = page.getByRole('list', { name: 'Workflow validation issues' });
 	await expect(list.getByRole('listitem')).toHaveCount(1);
-	await expect(list.getByRole('listitem')).toHaveText('Call API: URL is required (node)');
+	await expect(list.getByRole('listitem')).toHaveText('Call API: URL is required');
 	await expect(httpNode(page)).toHaveAttribute('aria-label', 'Call API: URL is required');
 
 	// Filling the field clears the list and the badge at once, before any save or run.

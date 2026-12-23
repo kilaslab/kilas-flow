@@ -28,6 +28,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/nodepack"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/routing"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -49,7 +50,40 @@ func Pack() (*nodepack.Pack, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telegram pack: %w", err)
 	}
+	for index := range pack.Parameters {
+		if pack.Parameters[index].Key == "options" {
+			pack.Parameters[index].Fields = sendAndWaitOptions()
+		}
+	}
 	return pack, nil
+}
+
+// sendAndWaitOptions are the settings of Send and Wait for Response, which the
+// server's own Go runs. They are declared here because one of them holds a
+// group of its own, which a pack file has no way to say.
+func sendAndWaitOptions() []property.PropertyDefinition {
+	page := []property.VisibilityCondition{{Key: "responseType", Equals: "freeText"}}
+	return []property.PropertyDefinition{
+		{
+			Key: "limitWaitTime", Label: "Limit Wait Time", Kind: property.KindFixedCollection,
+			Description: "How long to wait for the answer. When the limit passes, the workflow goes on with this node's items.",
+			Groups:      []property.PropertyGroup{{Key: "values", Label: "Limit", Fields: webhook.SendAndWaitLimitFields()}},
+		},
+		{
+			Key: "appendAttribution", Label: "Add Attribution", Kind: property.KindBoolean, Default: false,
+			Description: "Whether the message ends by saying it was sent automatically with KilasFlow. It does unless this is off.",
+		},
+		{
+			Key: "messageButtonLabel", Label: "Message Button Label", Kind: property.KindString, Default: "Respond",
+			Description: "The button under the message that opens the page.", VisibleWhen: page,
+		},
+		{Key: "responseFormTitle", Label: "Page Title", Kind: property.KindString, Description: "The title of the page the button opens.", VisibleWhen: page},
+		{
+			Key: "responseFormDescription", Label: "Page Description", Kind: property.KindString,
+			TypeOptions: &property.TypeOptions{Rows: 2}, Description: "The text on the page. The message unless set.", VisibleWhen: page,
+		},
+		{Key: "responseFormButtonLabel", Label: "Page Button Label", Kind: property.KindString, Default: "Submit", VisibleWhen: page},
+	}
 }
 
 // Register installs the node.

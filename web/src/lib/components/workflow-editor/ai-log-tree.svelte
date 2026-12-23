@@ -2,6 +2,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Wrench from '@lucide/svelte/icons/wrench';
@@ -121,6 +122,7 @@
 
 	const statusLabels: Record<string, () => string> = {
 		running: m.executions_ai_status_running,
+		waiting: m.executions_status_waiting,
 		completed: m.executions_ai_status_completed,
 		failed: m.executions_ai_status_failed
 	};
@@ -172,13 +174,17 @@
 				<span class="shrink-0 text-muted-foreground">{m.executions_ai_item({ n: call.item + 1 })}</span>
 			{/if}
 			{#if tag}
-				<span data-testid="ai-call-tag" class="shrink-0 text-muted-foreground">{tag.kind === 'step' ? m.executions_ai_step({ n: tag.n }) : m.executions_ai_repair({ n: tag.n })}</span>
+				<span data-testid="ai-call-tag" class="shrink-0 text-muted-foreground">{tag.kind === 'step' ? m.executions_ai_step({ n: tag.n }) : tag.kind === 'summary' ? m.executions_ai_summary() : m.executions_ai_repair({ n: tag.n })}</span>
 			{/if}
 			<span class="ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-foreground tabular-nums">
-				{#if tokens !== null}<span>{m.executions_ai_tokens({ count: tokens.toLocaleString() })}</span>{/if}
+				<!-- In a narrow list the name comes first: "s." beside its tokens said
+				     nothing, and the call's detail has them. -->
+				{#if tokens !== null}<span class="hidden @3xs:inline">{m.executions_ai_tokens({ count: tokens.toLocaleString() })}</span>{/if}
 				{#if call.durationMs !== undefined}<span>{formatDuration(call.durationMs)}</span>{/if}
 				{#if call.status === 'running'}
 					<LoaderCircle aria-hidden="true" class="size-3.5 animate-spin text-(--kf-info) motion-reduce:animate-none" />
+				{:else if call.status === 'waiting'}
+					<Clock aria-hidden="true" class="size-3.5 text-(--kf-info)" />
 				{:else if call.status === 'failed'}
 					<X aria-hidden="true" class="size-3.5 text-(--kf-danger)" />
 				{:else}
@@ -196,7 +202,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div bind:this={tree} role="tree" aria-label={label} onkeydown={onKeydown}>
+<div bind:this={tree} class="@container" role="tree" aria-label={label} onkeydown={onKeydown}>
 	{#each roots as id, index (id)}
 		{@render row(id, 1, '', index + 1, roots.length)}
 	{/each}

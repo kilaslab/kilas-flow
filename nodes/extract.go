@@ -85,7 +85,7 @@ func extractFromFileNode() node.Definition {
 			{
 				Key: "rawData", Label: "RAW data", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: ExtractOperationXLSX}, {Key: "operation", Equals: ExtractOperationODS}, {Key: "operation", Equals: ExtractOperationAuto}, {Key: "operation", Equals: ExtractOperationCSV}},
-				Description: "Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction), as n8n's RAW Data option does. A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only.",
+				Description: "Return each workbook cell's stored value typed, instead of as text: a number as a number, a boolean as true or false, and a date as its spreadsheet serial number (days since 30 December 1899, the time as a fraction). A CSV file has no types, so its text is read as it is either way. XLSX, ODS, detect-per-file and CSV operations only.",
 			},
 			{
 				Key: "replaceJson", Label: "Replace item data", Kind: node.PropertyBoolean, Default: false,

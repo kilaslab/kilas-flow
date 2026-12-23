@@ -105,6 +105,15 @@ func (usage *Usage) Add(other Usage) {
 	usage.TotalTokens += other.TotalTokens
 }
 
+// Since is what was spent after before, an earlier state of the same count.
+func (usage Usage) Since(before Usage) Usage {
+	return Usage{
+		PromptTokens:     usage.PromptTokens - before.PromptTokens,
+		CompletionTokens: usage.CompletionTokens - before.CompletionTokens,
+		TotalTokens:      usage.TotalTokens - before.TotalTokens,
+	}
+}
+
 // ModelRequest is one completion request.
 //
 // Every sampling knob is a pointer because absent and zero are different
@@ -138,6 +147,9 @@ type ModelRequest struct {
 	// sampling knob, which is why it is a word rather than a pointer: there
 	// is no meaningful zero to preserve.
 	ResponseFormat string
+	// ToolChoice says whether this turn may, must or must not call a tool.
+	// Empty sends nothing, which is every provider's "may".
+	ToolChoice ToolChoice
 	// Timeout bounds one attempt, the way a provider's own timeout option
 	// does. It is a transport concern the adapter applies, not a bound on
 	// the whole conversation: an agent that takes three tool turns is three
@@ -145,6 +157,18 @@ type ModelRequest struct {
 	// adapter's own default.
 	Timeout time.Duration
 }
+
+// ToolChoice is how much say a model has over calling a tool on one turn.
+type ToolChoice string
+
+const (
+	// ToolChoiceRequired makes the model call at least one tool.
+	ToolChoiceRequired ToolChoice = "required"
+	// ToolChoiceNone makes the model answer without calling one. The tools
+	// still travel with the request: a provider refuses a conversation that
+	// holds tool calls when the request defines no tools.
+	ToolChoiceNone ToolChoice = "none"
+)
 
 // ModelResponse is one completion.
 type ModelResponse struct {
@@ -205,9 +229,20 @@ const (
 	EventModelStarted   EventKind = "ai.model.started"
 	EventModelDelta     EventKind = "ai.model.delta"
 	EventModelCompleted EventKind = "ai.model.completed"
-	EventToolStarted    EventKind = "ai.tool.started"
-	EventToolCompleted  EventKind = "ai.tool.completed"
-	EventToolFailed     EventKind = "ai.tool.failed"
+	// EventModelFailed is a model request that failed without ending the run:
+	// a fallback model answers the turn instead, or a summary was skipped. A
+	// failure that does end the run is EventAgentFailed.
+	EventModelFailed   EventKind = "ai.model.failed"
+	EventToolStarted   EventKind = "ai.tool.started"
+	EventToolCompleted EventKind = "ai.tool.completed"
+	EventToolFailed    EventKind = "ai.tool.failed"
+	// EventToolWaiting is a tool call whose answer has not come yet: the run
+	// is paused until it does. The call ends with EventToolCompleted or
+	// EventToolFailed once the run has gone on.
+	EventToolWaiting EventKind = "ai.tool.waiting"
+	// EventToolProgress carries the calls an agent makes while it runs as a
+	// tool, as they happen (Event.Nested).
+	EventToolProgress   EventKind = "ai.tool.progress"
 	EventAgentCompleted EventKind = "ai.agent.completed"
 	EventAgentFailed    EventKind = "ai.agent.failed"
 )
@@ -236,8 +271,9 @@ type Event struct {
 	// in on a started event, what came out on the event that ends the call.
 	// Nil when the caller keeps no log (AgentRequest.Calls).
 	Call *CallEntry `json:"call,omitempty"`
-	// Nested are the calls a tool made while it ran — a model call of its
-	// own — whole, on the event that ends the tool call.
+	// Nested are calls a tool made while it ran. A tool's own model call is
+	// here whole, on the event that ends the tool call; the calls of an agent
+	// that is a tool are here in halves, on EventToolProgress.
 	Nested []CallEntry `json:"nested,omitempty"`
 }
 
@@ -318,6 +354,9 @@ type AgentRequest struct {
 	// ResponseFormat goes to every model request of the run; see
 	// ModelRequest.ResponseFormat. Empty sends nothing.
 	ResponseFormat string
+	// Controls are the loop's opt-in abilities. The zero value is the loop
+	// without any of them.
+	Controls Controls
 	// AnswerAtBound changes what reaching MaxIterations means. Off, the last
 	// turn's tool calls still run and the run answers with
 	// MaxIterationsMessage, as an agent does. On, the run ends on the last
@@ -326,6 +365,10 @@ type AgentRequest struct {
 	// most MaxIterations-1 rounds of tools run, which is how n8n's OpenAI
 	// node counts its tool iterations.
 	AnswerAtBound bool
+	// Resume continues a run a tool paused (PauseError) instead of starting
+	// one. The rest of the request is what the paused run was given; the
+	// conversation comes from the pause, so Memory is not read again.
+	Resume *AgentResume
 }
 
 // AgentResult is one completed agent run.
@@ -339,8 +382,19 @@ type AgentResult struct {
 	// apart, and matching the fallback text to find out would break the moment
 	// the wording changed.
 	MaxIterationsReached bool `json:"maxIterationsReached"`
-	Iterations           int  `json:"iterations"`
-	ToolCalls            int  `json:"toolCalls"`
+	// StoppedBy names the limit in Controls.Limits that ended the run, in
+	// which case Output is that limit's stated message, as it is when
+	// MaxIterationsReached. Empty when the model answered.
+	StoppedBy StopReason `json:"stoppedBy,omitempty"`
+	// Cost is what the run's tokens cost at Controls.Limits' prices, and zero
+	// when no price was given.
+	Cost float64 `json:"cost,omitempty"`
+	// Plan is the agent's own plan as it last wrote it; see Controls.Plan.
+	Plan []PlanStep `json:"plan,omitempty"`
+	// UsedFallback says the fallback model answered at least one turn.
+	UsedFallback bool `json:"usedFallback,omitempty"`
+	Iterations   int  `json:"iterations"`
+	ToolCalls    int  `json:"toolCalls"`
 	// FinishReason is the provider's reason for ending the last model call
 	// of the run, as it reported it.
 	FinishReason string `json:"finishReason,omitempty"`
@@ -362,6 +416,9 @@ const DefaultMaxIterations = 10
 func (request AgentRequest) Validate() error {
 	if request.Model == nil {
 		return fmt.Errorf("an agent needs a language model")
+	}
+	if err := request.Controls.validate(); err != nil {
+		return err
 	}
 	if len(request.Conversation) > 0 {
 		if request.Memory != nil {

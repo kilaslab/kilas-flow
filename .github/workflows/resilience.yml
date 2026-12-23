@@ -110,6 +110,7 @@ jobs:
       matrix:
         include:
           - { name: processes, only: kill- }
+          - { name: restart, only: restart- }
           - { name: database, only: -database }
           - { name: worker, only: cut-off-worker }
           - { name: clock, only: clock- }
@@ -145,6 +146,8 @@ jobs:
       matrix:
         include:
           - { name: SQLite, args: '' }
+          # One process: only there does a fast endpoint run beside the queue.
+          - { name: PostgreSQL, args: '-driver postgres' }
           - { name: 'PostgreSQL, API and workers', args: '-driver postgres -split' }
     services:
       postgres:

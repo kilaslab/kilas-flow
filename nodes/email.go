@@ -179,7 +179,7 @@ func emailReadImapNode() node.Definition {
 				},
 				Description: "Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded.",
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     EmailReadImapExecutorID,

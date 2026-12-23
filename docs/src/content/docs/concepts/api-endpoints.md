@@ -174,12 +174,47 @@ answer too, as part of the request's own run.
 
 ### Durable or fast
 
-*Execution* decides what happens between the request and the answer.
+*Execution*, under the node's *Options*, decides what happens between the request
+and the answer. Most endpoints need no choice.
 
-**Durable**, the default, queues the run and saves it after every node. If the
-server dies half way, another worker picks the run up. That safety is a few
-dozen database statements around a workflow that may send one, and it is most of
-the time a small endpoint takes.
+**Automatic**, which is also what an endpoint without the option gets, runs the
+workflow at once in the process that took the request, and saves the run right
+before the first node that may change something outside it: send a request, write
+to a database, store a file, call another workflow. From there on the run is as
+safe as a durable one. If the server dies, another worker picks it up and runs it
+again. A workflow that only reads and computes is saved after its answer. All a
+crash can lose of it is an answer the caller asks for again, and the record of
+the last 0.2 seconds.
+
+Whoever opens Executions, or asks the API for the run once the answer is there,
+finds it: the server writes down what it has answered before it shows the
+history. Of several servers over one database each does that for its own answers,
+so a run that another one answered can appear up to 0.2 seconds later.
+
+Which nodes only read is a fixed list, and a node that is not on it counts as one
+that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are on
+it when they read. Code has the run saved when it calls a helper, and PostgreSQL
+before anything but a plain `SELECT` from tables: one that calls a function the
+server does not know to be harmless, or reads a view, a foreign table or a table
+whose row-level security applies to the credential's user, counts as writing. So
+does one that names a function defined in your database, unless that function is
+marked `STABLE` or `IMMUTABLE`.
+
+A caller that has its answer does not ask again. So if a node that is not on the
+list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is saved
+before the answer goes out. In a workflow with an error workflow, any node after
+the answer has that effect, because it may fail.
+
+When the database cannot take the run at that point, because it is away, full or
+too slow, the run ends there: nothing was sent or written, no run is left behind,
+and the caller gets a `503` with `Retry-After`. A node that is set to continue on
+an error does not change that. A run is not saved either once its workflow has
+been switched off or replaced by a newer version.
+
+**Durable** queues the run before anything happens, and saves it after every
+node. That is a few dozen database statements around a workflow that may send
+one, and most of the time a small endpoint takes. Choose it to have a record of
+every request that arrived, whatever became of it.
 
 **Fast** runs the workflow at once, in the memory of the process that took the
 request, and saves the run after the answer has gone out, together with the
@@ -188,19 +223,19 @@ every node's input and output, usage, notifications, the error workflow and the
 save settings are the same. Authentication, validation, rate limits and the
 nodes' own limits are too.
 
-What you give up:
+What each one does:
 
-| | Durable | Fast |
-| --- | --- | --- |
-| The server crashes or is killed | Another worker runs the request again | The requests in flight are lost and leave no record; so are the records of runs that ended about 0.2 seconds before. A file or a sub-workflow run that a lost run had stored stays behind |
-| The server is stopped or updated | The run finishes or is picked up again | The run finishes within the shutdown window or is cancelled, and is recorded |
-| More requests than the server can take | They wait in the queue | They wait up to a second and get a `503` with `Retry-After`; nothing ran, so sending them again is safe |
-| Watching a run live, or cancelling it | Yes | No: it appears once it has ended |
-| Wait, Form and Respond to Chat nodes, and *Send and Wait* | Yes | No: activating the workflow is refused, naming the node |
-| A changed variable, credential or route | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
+| | Automatic | Durable | Fast |
+| --- | --- | --- | --- |
+| The server crashes or is killed | A run that may have changed something is run again by another worker. One that had only read is lost: its caller gets no answer. The records of such runs that ended about 0.2 seconds before are lost too | Another worker runs the request again | The requests in flight are lost and leave no record; so are the records of runs that ended about 0.2 seconds before. A file or a sub-workflow run that a lost run had stored stays behind |
+| The server is stopped or updated | The run finishes within the shutdown window or is cancelled, and is recorded | The run finishes or is picked up again | As with Automatic |
+| More requests than the server can take | They wait in the queue | They wait in the queue | They wait up to a second and get a `503` with `Retry-After`; nothing ran, so sending them again is safe |
+| Watching a run live, or cancelling it | Once it has taken a second | Yes | No: it appears once it has ended |
+| Wait, Form and Respond to Chat nodes, and *Send and Wait* | Yes, through the queue | Yes | No: activating the workflow is refused, naming the node |
+| A changed variable, credential or route | Next request; within 2 seconds where several servers share a database | Next request | Within 2 seconds. A new version of the workflow is used as soon as its route is |
 
-Choose Fast for reads, lookups, validation and writes the caller can safely
-repeat. Keep Durable where a lost request costs something: taking a payment,
+Choose Fast for writes the caller can safely repeat, where Automatic is not quick
+enough; for reads the two are much alike. Do not choose it where a lost request costs something: taking a payment,
 sending a message, anything the caller will not send again. A node in a fast run
 does its work as surely as in a durable one; what a crash can lose is the rest
 of the run and the record that it happened. A caller whose request was signed
@@ -211,9 +246,16 @@ A server runs up to
 [`execution.fast_concurrency`](/operate/configuration-reference/#executionfast_concurrency)
 fast requests at once, beside its workers. Tenants take turns for those places,
 none can hold more than three quarters of them, and a tenant's own limit on concurrent runs applies to them in each process,
-counted apart from its queued runs. The mode needs a process that serves the API
-and runs workers; an API process without workers queues the request as usual.
-*Immediately* and *Streaming* always use the queue.
+counted apart from its queued runs. An automatic run takes one of the places of
+[`execution.max_concurrent`](/operate/configuration-reference/#executionmax_concurrent)
+instead, which it shares with the workers.
+
+Both need a process that serves the API and runs workers; an API process without
+workers queues the request as usual. *Streaming* always uses the
+queue, and so does *Immediately* with Fast. An automatic endpoint that answers
+*Immediately* is saved before it does. One whose requests are signed or name their
+delivery, whose workflow may wait, or whose tenant has a limit on concurrent runs
+goes through the queue.
 
 ### Streaming AI output
 

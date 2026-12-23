@@ -116,7 +116,9 @@
 		{nodeTypes}
 		{edgeTypes}
 		fitView
-		fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+		fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
+		zoomOnScroll={false}
+		preventScrolling={false}
 		minZoom={0.3}
 		nodesDraggable={false}
 		nodesConnectable={false}

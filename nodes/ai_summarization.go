@@ -176,7 +176,7 @@ func chainSummarizationV2Node() node.Definition {
 					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
-				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString,
+				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "Optional. Supports expressions. Left empty, every text value in the item is summarized.",
 				VisibleWhen: fromItems,
 			},
@@ -229,8 +229,7 @@ func chainSummarizationV2Node() node.Definition {
 					{Label: "response", Value: SummaryOutputResponse},
 					{Label: "output", Value: SummaryOutputOutput},
 				},
-				Description: "The field the summary lands in: response as n8n's version 2 writes it, or output as its " +
-					"version 2.1 does. The summary is written twice under it, as text and as output_text, so " +
+				Description: "The field the summary lands in. The summary is written twice under it, as text and as output_text, so " +
 					"expressions written for any method (response.text, output.output_text) find it.",
 			},
 			{
@@ -670,9 +669,14 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 	calls := chainCallLog(request)
 	for index, job := range jobs {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(parameters, expressionContext(job.item, input, request, index))
+		scope := expressionContext(job.item, input, request, index)
+		resolved, err := expression.Resolve(parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		settings, err := readSummarySettings(resolved)
 		if err != nil {
@@ -713,7 +717,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 				"for one item; raise Options > Max Chunks (at most %d) or the chunk size", ir.Name, index+1, len(chunks),
 				settings.maxChunks, MaxSummaryMaxChunks)
 		}
-		summary, err := executor.summarizeChunks(ctx, ir, request, calls, model, settings, chunks)
+		summary, err := executor.summarizeChunks(ctx, ir, request, calls, answering, settings, chunks)
 		if err != nil {
 			return nil, err
 		}

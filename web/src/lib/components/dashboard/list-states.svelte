@@ -96,15 +96,18 @@
 {#if state === 'loading'}
 	<!--
 		The skeleton is shaped like the list it stands in for — a bordered
-		container of row-height blocks — so the layout does not jump when the
-		rows arrive. The loading sentence is sr-only rather than visible: the
+		container of rows at their own height, a name at the left and a figure
+		at the right — so the layout does not jump when the rows arrive. The loading sentence is sr-only rather than visible: the
 		skeleton already says "loading" to anyone who can see it, and the live
 		region says it to anyone who cannot.
 	-->
 	<div aria-live="polite" class="overflow-hidden rounded-lg border border-border">
 		<p class="sr-only">{m.common_loading({ label: label.toLowerCase() })}</p>
 		{#each Array(rows) as _}
-			<div class={cn('kf-skeleton h-(--kf-row-h) border-b border-border last:border-0', rowClass)} aria-hidden="true"></div>
+			<div class={cn('flex h-(--kf-row-h) items-center justify-between gap-6 border-b border-border px-3 last:border-0', rowClass)} aria-hidden="true">
+				<span class="kf-skeleton block h-3 w-2/5 rounded-sm"></span>
+				<span class="kf-skeleton block h-3 w-16 rounded-sm"></span>
+			</div>
 		{/each}
 	</div>
 {:else if state === 'failed'}

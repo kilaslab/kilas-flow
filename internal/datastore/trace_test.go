@@ -85,6 +85,23 @@ func TestProjectTraceHandlesFlatShapes(t *testing.T) {
 	}
 }
 
+// A reader of a stored run has to tell the summary from items it can use.
+func TestIsTraceSummaryKnowsTheSummaryFromPorts(t *testing.T) {
+	for output, want := range map[string]bool{
+		string(ProjectTrace(NodeType, json.RawMessage(`[[{"json":{"id":7}}]]`))): true,
+		`[[{"json":{"datastore":{"ids":[1],"rows":1}}}]]`:                        false,
+		`[[]]`:               false,
+		`{"datastore":null}`: false,
+		`{"rows":1}`:         false,
+		``:                   false,
+		`null`:               false,
+	} {
+		if got := IsTraceSummary(json.RawMessage(output)); got != want {
+			t.Errorf("IsTraceSummary(%s) = %v, want %v", output, got, want)
+		}
+	}
+}
+
 // Only objects with an integer numeric id count. A string id or a
 // fractional one is not a row the store wrote, so it is ignored rather than
 // truncated into an identifier that names nothing.
