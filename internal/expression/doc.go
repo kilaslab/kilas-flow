@@ -113,7 +113,8 @@
 // object (`{days: 1}`) or a number with a unit, and `startOf`/`endOf` take a
 // unit name. They read the workflow's `settings.timezone`, so `$today` is the
 // local calendar day rather than midnight UTC. ISO text without an offset is
-// read in that zone too. What each token renders and how text is read is held to
+// read in that zone too, and what fromISO, fromMillis, fromSeconds, fromFormat
+// and fromJSDate make is on its clock. What each token renders and how text is read is held to
 // Luxon itself by the tests in luxon_parity_test.go.
 //
 // To an operator a date is what it is in JavaScript. `<`, `>`, `<=`, `>=` and
