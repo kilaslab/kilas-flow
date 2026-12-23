@@ -1,38 +1,15 @@
+SyntaxError: /home/runner/work/kilas-flow/kilas-flow/e2e/film/film.spec.ts: Unexpected token, expected "," (216:75)
 
-Running 5 tests using 1 worker
+   at film.spec.ts:216
 
-[1/5] film/embed.spec.ts:173:1 › two customers of one SaaS, each in its own brand
-film/embed.spec.ts:173:1 › two customers of one SaaS, each in its own brand
-FILM embed-run-acme: 2400 px wide (density 2, clip scale 2)
+  214 | 		await v1('POST', `/workflows/${place.id}/activate`);
+  215 | 		for (const [name, path, message] of [
+> 216 | 			['Track an order', '/orders/:orderId', '{{ JSON.stringify({ orderId: $('Track an order').item.json.params.orderId, status: "roasting" }) }}'],
+      | 			                                                                        ^
+  217 | 			['List beans', '/beans', '{{ JSON.stringify([{ name: "Toraja", bags: 18 }, { name: "Flores", bags: 42 }]) }}']
+  218 | 		] as const) {
+  219 | 			const created = await createWorkflow(kf.baseURL, {
+    at eval (<anonymous>:1:1)
 
-FILM embed-run-acme: 179 frames over 3.27 film seconds (rate 5)
+Error: No tests found
 
-FILM embed-run-birch: 2400 px wide (density 2, clip scale 2)
-
-FILM embed-run-birch: 178 frames over 3.27 film seconds (rate 5)
-
-[2/5] film/film.spec.ts:169:2 › macro › node view, items paired
-film/film.spec.ts:169:2 › macro › node view, items paired
-FILM node-view: 2400 px wide (density 2, clip scale 2)
-
-FILM node-view: 570 frames over 5.30 film seconds (rate 34)
-
-[3/5] film/film.spec.ts:194:2 › macro › api monitoring
-film/film.spec.ts:194:2 › macro › api monitoring
-FILM api statuses {"200":343,"201":46,"400":3,"401":1}
-
-[4/5] film/film.spec.ts:353:1 › chat run, wide
-film/film.spec.ts:353:1 › chat run, wide
-FILM chat-run: 1920 px wide (density 2, clip scale 2)
-
-FILM chat-run: 336 frames over 5.54 film seconds (rate 5)
-
-[5/5] film/film.spec.ts:380:1 › orders run, wide
-film/film.spec.ts:380:1 › orders run, wide
-FILM orders-run: 2400 px wide (density 2, clip scale 2)
-
-FILM orders-run: 269 frames over 5.61 film seconds (rate 5)
-
-FILM orders 200
-
-  5 passed (5.5m)
