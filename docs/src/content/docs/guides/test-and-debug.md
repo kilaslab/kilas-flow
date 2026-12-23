@@ -15,12 +15,15 @@ does not have to be active.
 - **A Webhook trigger** has no request to start from, so the editor asks for one
   as JSON. Most workflows read `headers`, `query` and `body`. Press **Run with
   this request**; the browser remembers it for the next run.
+- **A Form trigger** shows its own questions, to fill in as a visitor would. Files
+  can only be sent from the form itself.
 - **A Chat Trigger** opens the chat below the canvas. Sending a message saves your
   changes and runs the workflow.
 - **Execute step** on a node runs it and what it needs, and nothing after it.
   **Execute previous nodes**, in the node's right-click menu, stops just before
   it. Both take the outputs of your last run where nothing changed above the node,
   so press **Execute** once first. After you reload the editor, do that again.
+- **Stop run** takes the place of the **Execute workflow** button while a run goes.
 
 These are real runs: a node that sends a message sends it. The **Test run** button
 with the flask marks the runs you start as tests, which stops nothing by itself.

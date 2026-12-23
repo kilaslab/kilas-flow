@@ -1218,10 +1218,12 @@ shared drives, and every listing includes their items. A search whose
 `filter.driveId` (or the node's `driveId`) names a shared drive searches that
 drive alone (`corpora=drive`); otherwise `corpora`, when set, is passed as
 written. A create, upload or copy into a shared drive whose folder is `root`
-lands in the drive's root. Delete File and Delete Folder (which names its
-folder in `folderNoRootId`) move it to the trash unless
-`options.deletePermanently` is on, as in n8n. n8n's Shared Drive resource runs
-create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
+lands in the drive's root. n8n's Delete File and Delete Folder (which names its
+folder in `folderNoRootId`) are **Move to Trash** here, and delete for good only
+with `options.deletePermanently` on, as in n8n. **Delete Permanently**, an
+operation of its own, always skips the trash. A file, folder or drive
+can be named by its id or its link, also when either comes from the data. n8n's
+Shared Drive resource runs create, get, list, update and deleteDrive. The Drive Trigger reads `triggerOn` and runs every n8n
 event: file and folder created or updated in a folder or anywhere in a drive
 (`driveToWatch` for a shared drive), a specific file updated, and
 `watchFolderUpdated`, the watched folder itself changing. `options.fileType`
@@ -1259,7 +1261,9 @@ the URL's query string is percent-encoded after resolution as well, so a space o
 an `&` inside `{{ $json.query }}` no longer truncates the request line.
 
 **Its authentication modes import as they ran.** `authentication` crosses as
-written:
+written. The panel here asks for it once, under **Authentication**: n8n's two
+settings for a generic credential are one choice, and a predefined one is *A
+service's own credential*.
 
 - **Generic Credential Type** keeps `genericAuthType`, and every type n8n
   offers there that KilasFlow has (`httpBasicAuth`, `httpHeaderAuth`,
@@ -1881,6 +1885,9 @@ n8n's Create names none for is written down as `n8n-sheet`, n8n's default.
   `drive.file` scope: a Google Sheets OAuth2 credential connected before this
   scope was added has to be connected again, and only the file's owner can
   delete it. A service account asks for that scope for the delete alone.
+- **A column whose text has `{{ }}` but is not set to be an expression** is written
+  into the cell as that text, as in n8n. The report names it, since a value was
+  probably meant.
 - **An AI Agent's Google Sheets tool does not create or delete spreadsheets or
   tabs**, so a `googleSheetsTool` that does is **blocking**.
 - **Version 1 and 2 nodes** are rewritten onto version 4's parameters for the
