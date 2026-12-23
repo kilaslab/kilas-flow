@@ -9,43 +9,17 @@ concurrency:
   group: lab-flaky
   cancel-in-progress: true
 jobs:
-  repeat:
-    name: repeat ${{ matrix.side }}
+  net:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        side: [before, after]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - if: matrix.side == 'before'
-        run: rm e2e/showcase/global-setup.ts && git checkout origin/main -- e2e
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
       - uses: ./.github/actions/js-toolchain
-      - run: pnpm install --frozen-lockfile
-        working-directory: web
       - run: pnpm install --frozen-lockfile
         working-directory: e2e
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: e2e
-      - run: make build-all
-        env:
-          KILASFLOW_DESIGN_HARNESS: '1'
-      - name: Tests
-        if: always()
+      - run: node lab-net.mjs
         working-directory: e2e
-        env:
-          KILASFLOW_E2E_PREBUILT: '1'
-        run: pnpm exec playwright test tests/brand-error-state.spec.ts tests/parameter-help.spec.ts --repeat-each=30 --retries=0 --reporter=line
-      - name: Showcase
-        if: always()
-        working-directory: e2e
-        env:
-          KILASFLOW_E2E_PREBUILT: '1'
-        run: pnpm exec playwright test -c playwright.showcase.config.ts shop-backend api-endpoints owner-setup --repeat-each=12 --retries=0 --reporter=line
