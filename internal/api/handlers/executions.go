@@ -785,7 +785,11 @@ func (handler *Executions) List(ctx context.Context, input *listExecutionsInput)
 	}
 	filter.CustomData = matches
 
-	page, err := handler.history.List(ctx, handler.tenants.Resolve(ctx), filter)
+	tenant := handler.tenants.Resolve(ctx)
+	if server, ok := handler.controller.(historyWriter); ok {
+		server.CatchUp(ctx, tenant.ID)
+	}
+	page, err := handler.history.List(ctx, tenant, filter)
 	// A cursor the client did not receive from this API is a bad request, not a
 	// server fault, so it must not be reported as a 500.
 	if errors.Is(err, repository.ErrInvalidCursor) {
@@ -951,6 +955,12 @@ func boundWorkflow(ctx context.Context) (string, bool) {
 		return principal.WorkflowID, true
 	}
 	return "", false
+}
+
+// historyWriter writes down the runs it has answered, so that a caller who
+// asks for its run next finds it (engine.Service).
+type historyWriter interface {
+	CatchUp(ctx context.Context, tenantID string)
 }
 
 // waitingLinker is the optional controller half that says how a waiting

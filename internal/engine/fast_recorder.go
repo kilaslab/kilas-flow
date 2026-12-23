@@ -49,10 +49,13 @@ type fastRecorder struct {
 	// them run again.
 	prompt int
 	bytes  int
-	closed bool
-	kick   chan struct{}
-	stop   chan struct{}
-	ended  chan struct{}
+	// settled counts the runs that left pending, and wanted is the count a
+	// reader of the history waits for.
+	settled, wanted uint64
+	closed          bool
+	kick            chan struct{}
+	stop            chan struct{}
+	ended           chan struct{}
 	// limit is what every write runs under; it ends when close may not wait
 	// any longer.
 	limit  context.Context
@@ -203,6 +206,8 @@ func (recorder *fastRecorder) flush() bool {
 	// A new slice, so the written runs' payloads are not kept alive by the
 	// array behind it.
 	recorder.pending = append(make([]pendingRun, 0, rest), recorder.pending[settled:]...)
+	recorder.settled += uint64(settled)
+	prompt = prompt || recorder.settled < recorder.wanted
 	recorder.room.Broadcast()
 	recorder.mu.Unlock()
 	for _, entry := range batch[:settled] {

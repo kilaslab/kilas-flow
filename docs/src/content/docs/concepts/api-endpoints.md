@@ -186,6 +186,11 @@ again. A workflow that only reads and computes is saved after its answer. All a
 crash can lose of it is an answer the caller asks for again, and the record of
 the last 0.2 seconds.
 
+Whoever opens Executions, or asks the API for the run once the answer is there,
+finds it: the server writes down what it has answered before it shows the
+history. Of several servers over one database each does that for its own answers,
+so a run that another one answered can appear up to 0.2 seconds later.
+
 Which nodes only read is a fixed list, and a node that is not on it counts as one
 that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are on
 it when they read. Code has the run saved when it calls a helper, and PostgreSQL
