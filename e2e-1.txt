@@ -1,0 +1,1257 @@
+
+Running 27 tests using 2 workers, shard 1 of 2
+
+[1/27] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[2/27] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[3/27] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) (retry #1)
+[4/27] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) (retry #1)
+[5/27] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) (retry #2)
+[6/27] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) (retry #2)
+  1) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:29339/credentials
+    Call log:
+      - navigating to "http://127.0.0.1:29339/credentials", waiting until "load"
+
+
+      112 |
+      113 | 		// A dialog with a form in it, and one with a mistake said beside its field.
+    > 114 | 		await page.goto(`${base}/credentials`);
+          | 		           ^
+      115 | 		await page.getByRole('button', { name: 'New credential' }).first().click();
+      116 | 		await expect(page.getByRole('dialog')).toBeVisible();
+      117 | 		await check('new credential dialog');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:114:14
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/attachments/kilasflow-server-log-7a355a1c015b303421d25fe8b261e81e27dcb5a4.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:22843/credentials
+    Call log:
+      - navigating to "http://127.0.0.1:22843/credentials", waiting until "load"
+
+
+      112 |
+      113 | 		// A dialog with a form in it, and one with a mistake said beside its field.
+    > 114 | 		await page.goto(`${base}/credentials`);
+          | 		           ^
+      115 | 		await page.getByRole('button', { name: 'New credential' }).first().click();
+      116 | 		await expect(page.getByRole('dialog')).toBeVisible();
+      117 | 		await check('new credential dialog');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:114:14
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/attachments/kilasflow-server-log-97ebed67fbaae4af55f506953dd38c94cc2b2c2a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.waitFor: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('h1').first() to be visible
+        2 × waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+          - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+          - navigated to "http://127.0.0.1:23490/no-such-page"
+        - waiting for "http://127.0.0.1:23490/no-such-page" navigation to finish...
+        - navigated to "http://127.0.0.1:23490/no-such-page"
+
+
+      107 | 		] as const) {
+      108 | 			await page.goto(base + path);
+    > 109 | 			await page.locator(ready).first().waitFor();
+          | 			                                  ^
+      110 | 			await check(path.replace(orders.id, ':id').replace(failed, ':id').replace(table.id, ':id'));
+      111 | 		}
+      112 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:109:38
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/attachments/kilasflow-server-log-62f7927492da5d5b3aa020e8bced5a0fa58c35b0.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:26281/credentials
+    Call log:
+      - navigating to "http://127.0.0.1:26281/credentials", waiting until "load"
+
+
+      112 |
+      113 | 		// A dialog with a form in it, and one with a mistake said beside its field.
+    > 114 | 		await page.goto(`${base}/credentials`);
+          | 		           ^
+      115 | 		await page.getByRole('button', { name: 'New credential' }).first().click();
+      116 | 		await expect(page.getByRole('dialog')).toBeVisible();
+      117 | 		await check('new credential dialog');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:114:14
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/attachments/kilasflow-server-log-e1f8960fc0f72225ef4da2416c6915565d1f5d2f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:21222/credentials
+    Call log:
+      - navigating to "http://127.0.0.1:21222/credentials", waiting until "load"
+
+
+      112 |
+      113 | 		// A dialog with a form in it, and one with a mistake said beside its field.
+    > 114 | 		await page.goto(`${base}/credentials`);
+          | 		           ^
+      115 | 		await page.getByRole('button', { name: 'New credential' }).first().click();
+      116 | 		await expect(page.getByRole('dialog')).toBeVisible();
+      117 | 		await check('new credential dialog');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:114:14
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/attachments/kilasflow-server-log-a4d995e315363db14bf17e4ce478284566de6563.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:29569/credentials
+    Call log:
+      - navigating to "http://127.0.0.1:29569/credentials", waiting until "load"
+
+
+      112 |
+      113 | 		// A dialog with a form in it, and one with a mistake said beside its field.
+    > 114 | 		await page.goto(`${base}/credentials`);
+          | 		           ^
+      115 | 		await page.getByRole('button', { name: 'New credential' }).first().click();
+      116 | 		await expect(page.getByRole('dialog')).toBeVisible();
+      117 | 		await check('new credential dialog');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:114:14
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/attachments/kilasflow-server-log-f12fb1366dd04f51d6682076ca2f28eb14be14f8.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[7/27] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
+[8/27] [chromium] › tests/accessibility.spec.ts:183:1 › a workflow is read, connected and left with the keyboard alone
+[9/27] [chromium] › tests/activation-switch.spec.ts:39:1 › two switches pressed one after the other both take
+[10/27] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
+[11/27] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[12/27] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[13/27] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[14/27] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[15/27] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[16/27] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[17/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back (retry #1)
+[18/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back (retry #2)
+  3) [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+        "0>b",
+        "1>c",
+    -   "3>d",
+    +   "2>d",
+      ]
+
+      182 | 	await panel.getByRole('button', { name: /^Add/ }).first().click();
+      183 | 	await saved(page, server.baseURL, workflow.id);
+    > 184 | 	expect(await routes()).toEqual(['0>b', '1>c', '3>d']);
+          | 	                       ^
+      185 |
+      186 | 	await page.getByTestId('undo-toolbar').click();
+      187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:184:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/attachments/kilasflow-server-log-d52bd8625e26cf5bf8ee1b45bcbfcf55b412449f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+        "0>b",
+        "1>c",
+    -   "3>d",
+    +   "2>d",
+      ]
+
+      182 | 	await panel.getByRole('button', { name: /^Add/ }).first().click();
+      183 | 	await saved(page, server.baseURL, workflow.id);
+    > 184 | 	expect(await routes()).toEqual(['0>b', '1>c', '3>d']);
+          | 	                       ^
+      185 |
+      186 | 	await page.getByTestId('undo-toolbar').click();
+      187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:184:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/attachments/kilasflow-server-log-1f282e12a646af378c3e49fb1f3c049a314eadfe.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+        "0>b",
+        "1>c",
+    -   "3>d",
+    +   "2>d",
+      ]
+
+      182 | 	await panel.getByRole('button', { name: /^Add/ }).first().click();
+      183 | 	await saved(page, server.baseURL, workflow.id);
+    > 184 | 	expect(await routes()).toEqual(['0>b', '1>c', '3>d']);
+          | 	                       ^
+      185 |
+      186 | 	await page.getByTestId('undo-toolbar').click();
+      187 | 	await expect(panel.getByRole('button', { name: /^Remove Rule \d$/ })).toHaveCount(2);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:184:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/attachments/kilasflow-server-log-564815fdfcb7598bf22e29bfb1e76f0d4578da70.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-the-wires--51a95-ne-undo-takes-the-edit-back-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[19/27] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[20/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change (retry #1)
+[21/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so (retry #1)
+[22/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change (retry #2)
+[23/27] (retries) [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so (retry #2)
+  4) [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByTestId('sticky-note-field')
+    Expected: "Old and new"
+    Received: "Old a n"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sticky-note-field') with timeout 15000ms
+      - waiting for getByTestId('sticky-note-field')
+        34 × locator resolved to <textarea aria-label="Note text" data-testid="sticky-note-field" class="nodrag nopan nowheel nokey focus-delegate -m-2 min-h-0 flex-1 resize-none bg-transparent p-2 text-xs leading-4"></textarea>
+           - unexpected value "Old a n"
+
+
+      200 | 	await page.keyboard.type(' and new');
+      201 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+    > 202 | 	await expect(field).toHaveValue('Old and new');
+          | 	                    ^
+      203 | 	await page.keyboard.press('ControlOrMeta+s');
+      204 | 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+      205 | 	await expect(field).toHaveCount(0);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:202:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/attachments/kilasflow-server-log-45618ea2ee72ea7172610f75f5a82762d3b52453.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByTestId('sticky-note-field')
+    Expected: "Old and new"
+    Received: "Old an"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sticky-note-field') with timeout 15000ms
+      - waiting for getByTestId('sticky-note-field')
+        34 × locator resolved to <textarea aria-label="Note text" data-testid="sticky-note-field" class="nodrag nopan nowheel nokey focus-delegate -m-2 min-h-0 flex-1 resize-none bg-transparent p-2 text-xs leading-4"></textarea>
+           - unexpected value "Old an"
+
+
+      200 | 	await page.keyboard.type(' and new');
+      201 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+    > 202 | 	await expect(field).toHaveValue('Old and new');
+          | 	                    ^
+      203 | 	await page.keyboard.press('ControlOrMeta+s');
+      204 | 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+      205 | 	await expect(field).toHaveCount(0);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:202:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/attachments/kilasflow-server-log-fa157308df82fbbf7e330ee9810ed8f7bce59709.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByTestId('sticky-note-field')
+    Expected: "Old and new"
+    Received: "Old ane"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveValue" getByTestId('sticky-note-field') with timeout 15000ms
+      - waiting for getByTestId('sticky-note-field')
+        34 × locator resolved to <textarea aria-label="Note text" data-testid="sticky-note-field" class="nodrag nopan nowheel nokey focus-delegate -m-2 min-h-0 flex-1 resize-none bg-transparent p-2 text-xs leading-4"></textarea>
+           - unexpected value "Old ane"
+
+
+      200 | 	await page.keyboard.type(' and new');
+      201 | 	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+    > 202 | 	await expect(field).toHaveValue('Old and new');
+          | 	                    ^
+      203 | 	await page.keyboard.press('ControlOrMeta+s');
+      204 | 	await expect(page.getByTestId('toolbar-save')).toBeDisabled();
+      205 | 	await expect(field).toHaveCount(0);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:202:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/attachments/kilasflow-server-log-fcf4fe878b84efcec93e35c4ff2697c1edc1ec49.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-Ctrl-S-whi-35e3f-is-typed-counts-as-a-change-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[24/27] [chromium] › tests/condition-operators.spec.ts:20:1 › the operator list follows the row’s type, and a length check survives a save
+[25/27] [chromium] › tests/condition-operators.spec.ts:71:1 › typing {{ into a condition’s left value saves an expression, and a reload shows its template
+[26/27] [chromium] › tests/datastore-grid.spec.ts:29:1 › a cell is edited by keyboard in place, and the reader keeps their rows
+  5) [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: "Stop run"
+    Received: " Execute workflow"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value " Execute workflow"
+
+
+      214 | 	const button = page.getByTestId('canvas-execute');
+      215 | 	await button.dblclick();
+    > 216 | 	await expect(button).toHaveText('Stop run');
+          | 	                     ^
+      217 | 	await expect.poll(async () => (await listExecutionIds(server.baseURL, workflow.id)).length).toBe(1);
+      218 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+      219 | 	await page.waitForTimeout(700);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:216:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/attachments/kilasflow-server-log-3d49b09b87390d475da3aee4976a435810e6f48f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: "Stop run"
+    Received: " Execute workflow"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value " Execute workflow"
+
+
+      214 | 	const button = page.getByTestId('canvas-execute');
+      215 | 	await button.dblclick();
+    > 216 | 	await expect(button).toHaveText('Stop run');
+          | 	                     ^
+      217 | 	await expect.poll(async () => (await listExecutionIds(server.baseURL, workflow.id)).length).toBe(1);
+      218 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+      219 | 	await page.waitForTimeout(700);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:216:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/attachments/kilasflow-server-log-77983243e1bb52bf9b9bacb4a7c50c5162ed907a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: "Stop run"
+    Received: " Execute workflow"
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value " Execute workflow"
+
+
+      214 | 	const button = page.getByTestId('canvas-execute');
+      215 | 	await button.dblclick();
+    > 216 | 	await expect(button).toHaveText('Stop run');
+          | 	                     ^
+      217 | 	await expect.poll(async () => (await listExecutionIds(server.baseURL, workflow.id)).length).toBe(1);
+      218 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+      219 | 	await page.waitForTimeout(700);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-hands-on.spec.ts:216:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/attachments/kilasflow-server-log-3b3e28ab0aa483db9a1618e98448d8b5e9d0b69b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/canvas-hands-on-a-double-c-7107e-d-a-stop-that-fails-says-so-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[27/27] [chromium] › tests/datastore-grid.spec.ts:65:1 › a yes or no and an option are picked from a list, a time is edited in the reader’s clock
+[28/27] [chromium] › tests/datastore-grid.spec.ts:98:1 › a refused value stays in its cell with the reason
+[29/27] [chromium] › tests/datastore-grid.spec.ts:112:1 › a sort and a search keep the table on screen, and a search that finds nothing offers the way back
+[30/27] [chromium] › tests/datastore-grid.spec.ts:137:1 › a column is renamed and deleted from its menu, rows are added and deleted, and each says so
+[31/27] [chromium] › tests/datastore-grid.spec.ts:178:1 › a value refused after the reader went on names its own cell and is kept there
+[32/27] [chromium] › tests/datastore-grid.spec.ts:212:1 › a save that answers after another table was opened paints nothing there
+[33/27] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[34/27] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[35/27] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[36/27] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[37/27] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[38/27] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) (retry #1)
+[39/27] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) (retry #1)
+[40/27] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) (retry #2)
+[41/27] (retries) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) (retry #2)
+  6) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) ────
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.94:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/attachments/kilasflow-server-log-f93c9e1379d8a027728d66c5c7201cdbc5696b7f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.94:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/attachments/kilasflow-server-log-50212256117865b20b2bf3829a26f29f2e6f2adb.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.94:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 4px, 10.50:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 10.50:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.86:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 8.33:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 1px, 9.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.82 0.13 95)|no-ring-shadow offset 2px, 9.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/attachments/kilasflow-server-log-c2d0fb838c17a79a97dd1485973f2701f058668f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-dark--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  7) [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) ───
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.54:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/attachments/kilasflow-server-log-406367361b0cdab54491d327415594bdc7573097.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.54:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/attachments/kilasflow-server-log-00177cfcb4e7517b5761d442a6493ed6d3238a82.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: 1. [workflows list] <button> Skip to content → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.54:1
+    2. [workflows list] <a> K KilasFlow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 4px, 4.25:1
+    3. [workflows list] <button> Collapse sidebar → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    4. [workflows list] <a> Overview → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    5. [workflows list] <a> Workflows → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    6. [workflows list] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    7. [workflows list] <a> Schedules → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    8. [workflows list] <a> Credentials → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    9. [workflows list] <a> Data tables → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    10. [workflows list] <a> API → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    11. [workflows list] <a> Settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    12. [workflows list] <button#bits-c1> Help → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.25:1
+    13. [import dialog] <input#import-url>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    14. [import dialog] <textarea#import-paste>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    15. [import dialog] <input#import-name>  → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    16. [import dialog] <button> Cancel → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    17. [import dialog] <button> Import workflow → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.32:1
+    18. [editor toolbar] <button> Test run → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    19. [editor toolbar] <button> Execute → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    20. [editor toolbar] <a> Editor → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    21. [editor toolbar] <a> Executions → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    22. [editor toolbar] <button> Workflow settings → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    23. [editor toolbar] <button> History → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    24. [inspector] <button#node-tab-parameters> Parameters → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    25. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    26. [inspector] <button> Mode: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    27. [inspector] <button#property-c29> Manual Mapping → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    28. [inspector] <button> What is this for? → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 1px, 4.74:1
+    29. [inspector] <button> Fields to Set: expression mode → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+    30. [inspector] <input> Fields to Set field name → solid|2px|oklch(0.56 0.11 75)|no-ring-shadow offset 2px, 4.74:1
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 8
+
+    - Array []
+    + Array [
+    +   "editor toolbar: Tab 1 <button> Test run ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 2 <button> Execute ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 3 <a> Editor ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 4 <a> Executions ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 5 <button> Workflow settings ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    +   "editor toolbar: Tab 6 <button> History ring is clipped by <div class=\"order-last flex w-full items-center gap-1 overflow-x-auto py\">",
+    + ]
+
+      146 | 		const combinations = new Set(stops.map(ringSignature));
+      147 | 		expect([...combinations], table).toHaveLength(1);
+    > 148 | 		expect(problems, table).toEqual([]);
+          | 		                        ^
+      149 | 		expect(stops).toHaveLength(30);
+      150 | 		const [only] = [...combinations];
+      151 | 		expect(only.startsWith('solid|2px|'), table).toBe(true);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/focus-tab-order.spec.ts:148:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/attachments/kilasflow-server-log-f2f381fa9bb15e74f1cbd608a389bfd3930000b9.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/focus-tab-order-one-focus-style-over-30-Tab-stops-light--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  7 failed
+    [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) 
+    [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) 
+    [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back 
+    [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change 
+    [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so 
+    [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark) ─────
+    [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light) ────
+  20 passed (7.8m)

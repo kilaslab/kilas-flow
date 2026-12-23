@@ -1,0 +1,8 @@
+
+Running 4 tests using 3 workers, shard 2 of 2
+
+[1/4] sweep/web3.spec.ts:33:2 › run, node view, panel, dialogs light-id
+[2/4] sweep/web3.spec.ts:63:2 › phone light-id
+[3/4] sweep/web3.spec.ts:20:2 › switch light-id
+[4/4] sweep/web3.spec.ts:85:2 › history and grid light-id
+  4 passed (20.2s)
