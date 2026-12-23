@@ -7,7 +7,11 @@
     "button[Otomasi aktif] 24x14",
     "input[] 303x18",
     "button[credential-create-here] 179x16",
+    "button[] 32x18",
     "button[] 32x18"
+   ],
+   "covered": [
+    "button[ID atau URL dokumen: mode expression] under header[Fields Tambah langkah Simpan Uji coba Jalankan Edi]"
    ]
   },
   "chat": {
@@ -16,6 +20,10 @@
     "button[Otomasi aktif] 24x14",
     "input[] 303x18",
     "button[credential-create-here] 134x16"
+   ],
+   "covered": [
+    "button[Mode Server] under svg[]",
+    "button[Kirim ke: mode expression] under input[]"
    ]
   },
   "odd": {
@@ -30,7 +38,13 @@
    "small": [
     "button[Ubah nama otomasi: Fields] 276x16",
     "button[Otomasi aktif] 24x14",
-    "input[] 303x18"
+    "input[] 303x18",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
    ]
   },
   "empty": {

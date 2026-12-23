@@ -7,7 +7,11 @@
     "button[Workflow active] 24x14",
     "input[] 303x18",
     "button[credential-create-here] 214x16",
+    "button[] 32x18",
     "button[] 32x18"
+   ],
+   "covered": [
+    "button[Doc ID or URL: expression mode] under header[Fields Add step Save Test run Execute EditorExecut]"
    ]
   },
   "chat": {
@@ -16,6 +20,10 @@
     "button[Workflow active] 24x14",
     "input[] 303x18",
     "button[credential-create-here] 169x16"
+   ],
+   "covered": [
+    "button[Server mode] under svg[]",
+    "button[Send To: expression mode] under input[]"
    ]
   },
   "odd": {
@@ -30,7 +38,13 @@
    "small": [
     "button[Rename workflow: Fields] 288x16",
     "button[Workflow active] 24x14",
-    "input[] 303x18"
+    "input[] 303x18",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14",
+    "input[] 14x14"
    ]
   },
   "empty": {

@@ -1,6 +1,634 @@
 
-Running 2 tests using 2 workers, shard 1 of 1
+Running 42 tests using 2 workers, shard 1 of 1
 
-[1/2] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
-[2/2] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
-  2 passed (4.8s)
+[1/42] [chromium] › tests/fields-not-json.spec.ts:56:3 › English, 1440 px › a Google Docs update is a list of actions
+[2/42] [chromium] › tests/fields-not-json.spec.ts:86:3 › English, 1440 px › Discord embeds are cards with fields, or JSON
+[3/42] [chromium] › tests/fields-not-json.spec.ts:106:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it
+[4/42] [chromium] › tests/fields-not-json.spec.ts:121:3 › English, 1440 px › an output parser is a list of fields
+[5/42] [chromium] › tests/fields-not-json.spec.ts:163:3 › English, 1440 px › a saved schema that is an object, or no list of fields, is kept
+[6/42] [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions
+[7/42] (retries) [chromium] › tests/fields-not-json.spec.ts:106:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it (retry #1)
+[8/42] (retries) [chromium] › tests/fields-not-json.spec.ts:106:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it (retry #2)
+  1) [chromium] › tests/fields-not-json.spec.ts:106:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/attachments/kilasflow-server-log-b0c9ae2dd94ef16d212252da57901d7db93ab067.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/attachments/kilasflow-server-log-ccc06e0260e3a69cbbff19bd68fac07d7a053a06.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/attachments/kilasflow-server-log-95d1c8e5dad98d7813a6224c613cd829ba88140b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-English-14-03b15-stay-JSON-until-they-fit-it-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[9/42] [chromium] › tests/fields-not-json.spec.ts:86:3 › Indonesian, 390 px › Discord embeds are cards with fields, or JSON
+[10/42] [chromium] › tests/fields-not-json.spec.ts:106:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it
+[11/42] (retries) [chromium] › tests/fields-not-json.spec.ts:106:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it (retry #1)
+[12/42] (retries) [chromium] › tests/fields-not-json.spec.ts:106:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it (retry #2)
+  2) [chromium] › tests/fields-not-json.spec.ts:106:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/attachments/kilasflow-server-log-6f91b9563066b69e2acdc315879702e7c3308a4b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/attachments/kilasflow-server-log-cef7cfb3a3f12ab2ebef0655f358fe22426f53e2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('[data-field="embeds"]').locator('textarea')
+    Expected: 0
+    Received: 1
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('[data-field="embeds"]').locator('textarea') with timeout 15000ms
+      - waiting for locator('[data-field="embeds"]').locator('textarea')
+        34 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      116 | 			await box.blur();
+      117 | 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
+    > 118 | 			await expect(box).toHaveCount(0);
+          | 			                  ^
+      119 | 		});
+      120 |
+      121 | 		test('an output parser is a list of fields', async ({ page, server }) => {
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:118:22
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/attachments/kilasflow-server-log-4b1d0971cb8a4d75c1c642dd9313a4492d55d87c.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-9478b-stay-JSON-until-they-fit-it-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[13/42] [chromium] › tests/fields-not-json.spec.ts:121:3 › Indonesian, 390 px › an output parser is a list of fields
+[14/42] [chromium] › tests/fields-not-json.spec.ts:163:3 › Indonesian, 390 px › a saved schema that is an object, or no list of fields, is kept
+[15/42] [chromium] › tests/node-coverage.spec.ts:429:1 › the coverage report names every catalogue entry this suite touches
+[chromium] › tests/node-coverage.spec.ts:429:1 › the coverage report names every catalogue entry this suite touches
+node coverage: 170 catalogue entries
+kilasflow.agent@1 [builtin]
+kilasflow.agentSkill@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.agentTool@1 [builtin]
+kilasflow.aggregate@1 [builtin]
+kilasflow.airtable@1 [builtin]
+kilasflow.airtableTool@1 [builtin]
+kilasflow.apiEndpoint@1 [builtin]
+kilasflow.apiTemplateIo@1 [builtin]
+kilasflow.calculator@1 [builtin]
+kilasflow.calculatorTool@1 [builtin]
+kilasflow.chainLlm@1 [builtin]
+kilasflow.chainRetrievalQa@1 [builtin]
+kilasflow.chainSummarization@1 [builtin]
+kilasflow.chainSummarization@2 [builtin]
+kilasflow.characterTextSplitter@1 [builtin]
+kilasflow.chatModel@1 [builtin]
+kilasflow.chatTrigger@1 [builtin]
+kilasflow.code@1 [builtin]
+kilasflow.codeTool@1 [builtin]
+kilasflow.codingAgent@1 [builtin] unavailable: the Coding Agent node is switched off on this server; its operator switches it on with codingagent.mode
+kilasflow.compareDatasets@1 [builtin]
+kilasflow.compression@1 [builtin]
+kilasflow.convertToFile@1 [builtin]
+kilasflow.crypto@1 [builtin]
+kilasflow.datastore@1 [builtin]
+kilasflow.datastoreTool@1 [builtin]
+kilasflow.dateTime@1 [builtin]
+kilasflow.dateTimeTool@1 [builtin]
+kilasflow.discord@2 [builtin]
+kilasflow.documentLoader@1 [builtin]
+kilasflow.editImage@1 [builtin]
+kilasflow.emailReadImap@1 [builtin]
+kilasflow.emailSend@1 [builtin]
+kilasflow.embeddings@1 [builtin]
+kilasflow.embeddingsAwsBedrock@1 [builtin]
+kilasflow.embeddingsAzureOpenAi@1 [builtin]
+kilasflow.embeddingsCohere@1 [builtin]
+kilasflow.embeddingsGoogleVertex@1 [builtin]
+kilasflow.embeddingsHuggingFaceInference@1 [builtin]
+kilasflow.embeddingsMistralCloud@1 [builtin]
+kilasflow.errorTrigger@1 [builtin]
+kilasflow.executeCommand@1 [builtin] unavailable: commands run here once everybody has to sign in, because whoever reaches a server without that could run programs on it. Create the server's owner account, or set KILASFLOW_AUTH_ENABLED=true; or, where nobody else can reach the server, set KILASFLOW_COMMANDS_MODE=on
+kilasflow.executeWorkflow@1 [builtin]
+kilasflow.executeWorkflowTrigger@1 [builtin]
+kilasflow.executionData@1 [builtin]
+kilasflow.extractFromFile@1 [builtin]
+kilasflow.facebookGraphApi@1 [builtin]
+kilasflow.filter@1 [builtin]
+kilasflow.foreignCode@1 [builtin]
+kilasflow.form@1 [builtin]
+kilasflow.formTrigger@1 [builtin]
+kilasflow.github@1 [builtin]
+kilasflow.gmail@1 [builtin]
+kilasflow.gmailTool@1 [builtin]
+kilasflow.gmailTrigger@1 [builtin]
+kilasflow.googleAnalytics@1 [builtin]
+kilasflow.googleCalendar@1 [builtin]
+kilasflow.googleCalendarTool@1 [builtin]
+kilasflow.googleCalendarTrigger@1 [builtin]
+kilasflow.googleDocs@1 [builtin]
+kilasflow.googleDocsTool@1 [builtin]
+kilasflow.googleDrive@1 [builtin]
+kilasflow.googleDriveTrigger@1 [builtin]
+kilasflow.googleGemini@1 [builtin]
+kilasflow.googleSheets@1 [builtin]
+kilasflow.googleSheetsTool@1 [builtin]
+kilasflow.googleSheetsTrigger@1 [builtin]
+kilasflow.googleTasks@1 [builtin]
+kilasflow.googleTasksTool@1 [builtin]
+kilasflow.hackerNews@1 [builtin]
+kilasflow.hostEvent@1 [builtin]
+kilasflow.html@1 [builtin]
+kilasflow.httpRequest@1 [builtin]
+kilasflow.httpTool@1 [builtin]
+kilasflow.humanReview@1 [builtin]
+kilasflow.if@1 [builtin]
+kilasflow.informationExtractor@1 [builtin]
+kilasflow.jsCode@1 [builtin]
+kilasflow.jwt@1 [builtin]
+kilasflow.kilasflow@1 [builtin]
+kilasflow.limit@1 [builtin]
+kilasflow.linkedIn@1 [builtin]
+kilasflow.lmChatAnthropic@1 [builtin]
+kilasflow.lmChatAzureOpenAi@1 [builtin]
+kilasflow.lmChatOpenAi@1 [builtin]
+kilasflow.lmChatOpenRouter@1 [builtin]
+kilasflow.lmOpenHuggingFaceInference@1 [builtin]
+kilasflow.loop@1 [builtin]
+kilasflow.manual@1 [builtin]
+kilasflow.markdown@1 [builtin]
+kilasflow.mcpClientTool@1 [builtin]
+kilasflow.mcpTrigger@1 [builtin]
+kilasflow.memoryBuffer@1 [builtin]
+kilasflow.memoryManager@1 [builtin]
+kilasflow.memoryPostgresChat@1 [builtin]
+kilasflow.memoryRedisChat@1 [builtin]
+kilasflow.merge@1 [builtin]
+kilasflow.microsoftExcel@1 [builtin]
+kilasflow.microsoftOutlook@1 [builtin]
+kilasflow.modelSelector@1 [builtin]
+kilasflow.mysql@1 [builtin]
+kilasflow.mysql@2 [builtin]
+kilasflow.noOp@1 [builtin]
+kilasflow.notion@1 [builtin]
+kilasflow.openAi@1 [builtin]
+kilasflow.openWeatherMap@1 [builtin]
+kilasflow.outputParser@1 [builtin]
+kilasflow.postgres@1 [builtin]
+kilasflow.postgres@2 [builtin]
+kilasflow.postgresTool@2 [builtin]
+kilasflow.readWriteFile@1 [builtin]
+kilasflow.reddit@1 [builtin]
+kilasflow.redis@1 [builtin]
+kilasflow.removeDuplicates@1 [builtin]
+kilasflow.renameKeys@1 [builtin]
+kilasflow.rerankerCohere@1 [builtin]
+kilasflow.respondToChat@1 [builtin]
+kilasflow.respondToWebhook@1 [builtin]
+kilasflow.retrieverVectorStore@1 [builtin]
+kilasflow.rssFeedRead@1 [builtin]
+kilasflow.rssFeedReadTool@1 [builtin]
+kilasflow.rssFeedReadTrigger@1 [builtin]
+kilasflow.schedule@1 [builtin]
+kilasflow.sentimentAnalysis@1 [builtin]
+kilasflow.sentimentAnalysis@2 [builtin]
+kilasflow.serpApiTool@1 [builtin]
+kilasflow.set@1 [builtin]
+kilasflow.slack@2 [builtin]
+kilasflow.slackTool@2 [builtin]
+kilasflow.slackTrigger@1 [builtin]
+kilasflow.sort@1 [builtin]
+kilasflow.splitOut@1 [builtin]
+kilasflow.sqlite@1 [builtin]
+kilasflow.stickyNote@1 [builtin]
+kilasflow.stopAndError@1 [builtin]
+kilasflow.summarize@1 [builtin]
+kilasflow.supabase@1 [builtin]
+kilasflow.supabaseTool@1 [builtin]
+kilasflow.switch@1 [builtin]
+kilasflow.telegramTrigger@1 [builtin]
+kilasflow.textClassifier@1 [builtin]
+kilasflow.textSplitter@1 [builtin]
+kilasflow.thinkTool@1 [builtin]
+kilasflow.tokenTextSplitter@1 [builtin]
+kilasflow.toolTrigger@1 [builtin]
+kilasflow.unsupported@1 [builtin]
+kilasflow.unsupported@2 [builtin]
+kilasflow.unsupported@4 [builtin]
+kilasflow.unsupported@8 [builtin]
+kilasflow.vectorStore@1 [builtin]
+kilasflow.vectorStorePGVector@1 [builtin]
+kilasflow.vectorStorePinecone@1 [builtin]
+kilasflow.vectorStoreQdrant@1 [builtin]
+kilasflow.vectorStoreSupabase@1 [builtin]
+kilasflow.vectorStoreTool@1 [builtin]
+kilasflow.wait@1 [builtin]
+kilasflow.webhook@1 [builtin]
+kilasflow.whatsApp@1 [builtin]
+kilasflow.whatsAppTrigger@1 [builtin]
+kilasflow.wikipediaTool@1 [builtin]
+kilasflow.wordpress@1 [builtin]
+kilasflow.workflowTool@1 [builtin]
+kilasflow.xml@1 [builtin]
+kilasflow.youTube@1 [builtin]
+pack.telegram@1 [pack]
+pack.telegramTool@1 [pack]
+pack.waha@202409 [pack]
+pack.waha@202502 [pack]
+pack.wahaTrigger@202409 [pack]
+pack.wahaTrigger@202502 [pack]
+
+[16/42] [chromium] › tests/node-coverage.spec.ts:452:1 › manual, set, filter, limit and no-op run headless
+[17/42] [chromium] › tests/node-coverage.spec.ts:505:1 › branching and merging nodes route items onto named ports
+[18/42] [chromium] › tests/node-coverage.spec.ts:585:1 › data-shaping nodes transform a stream end to end
+[19/42] [chromium] › tests/node-coverage.spec.ts:618:1 › rename keys renames a field and compare datasets sorts two inputs onto four outputs
+[20/42] [chromium] › tests/node-coverage.spec.ts:661:1 › the file and format nodes convert data end to end
+[21/42] [chromium] › tests/node-coverage.spec.ts:780:1 › http, sqlite, code, calculator, date-time and wait run against the stub
+[22/42] [chromium] › tests/node-coverage.spec.ts:883:1 › trigger nodes fire on a manual run
+[23/42] [chromium] › tests/node-coverage.spec.ts:988:1 › the error workflow pair and the hosted form run against the binary
+[24/42] [chromium] › tests/node-coverage.spec.ts:994:1 › rss read parses the stub feed and the feed trigger fires on a manual run
+[25/42] [chromium] › tests/node-coverage.spec.ts:1030:1 › a loop iterates its body and collects on done
+[26/42] [chromium] › tests/node-coverage.spec.ts:1056:1 › a sticky note saves and runs without affecting the result
+[27/42] (retries) [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions (retry #1)
+[28/42] [chromium] › tests/node-coverage.spec.ts:1070:1 › execution data tags the run, and the executions API filters by it
+[29/42] [chromium] › tests/node-coverage.spec.ts:1100:1 › the KilasFlow node lists and reads the workspace's own workflows
+[30/42] [chromium] › tests/node-coverage.spec.ts:1126:1 › a sub-workflow call runs the published callee
+[31/42] [chromium] › tests/node-coverage.spec.ts:1146:1 › pack action nodes reach the stub through the outbound policy
+[32/42] [chromium] › tests/node-coverage.spec.ts:1205:1 › import capsules save but refuse to run
+[33/42] [chromium] › tests/node-coverage.spec.ts:1232:1 › the agent cluster fails closed without wiring or credentials
+[34/42] [chromium] › tests/node-coverage.spec.ts:1484:1 › datastore rows insert and read back headless
+[35/42] [chromium] › tests/node-coverage.spec.ts:1508:1 › embeddings refuse without text; the internal vector store runs on SQLite
+[36/42] [chromium] › tests/node-coverage.spec.ts:1550:1 › document loader and text splitter run as a cluster
+[37/42] [chromium] › tests/node-coverage.spec.ts:1594:1 › extract from file, customer pgvector, qdrant and google nodes fail closed without their inputs
+[38/42] [chromium] › tests/node-coverage.spec.ts:1669:1 › remote database nodes fail closed without their credential
+[39/42] [chromium] › tests/node-coverage.spec.ts:1693:1 › an API endpoint answers at its /endpoints address from its Respond node
+[40/42] [chromium] › tests/node-forms.spec.ts:25:1 › a Switch is written as rules, and keeps the rules an import wrote as a list
+[41/42] [chromium] › tests/node-forms.spec.ts:54:1 › Gmail shows what the chosen operation reads, and its options are fields
+[42/42] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[43/42] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[44/42] [chromium] › tests/panel-fields.spec.ts:113:1 › the panel says that there are unsaved changes, and saves them
+[45/42] [chromium] › tests/panel-fields.spec.ts:131:1 › a condition fits the panel, and a new row is ready to type in
+[46/42] [chromium] › tests/panel-fields.spec.ts:172:1 › HTTP Request asks once how it signs in
+[47/42] [chromium] › tests/panel-fields.spec.ts:203:1 › an operation follows its resource
+[48/42] (retries) [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions (retry #2)
+  3) [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.fill: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-field="actionsUi"]').locator('[data-row]').nth(1).locator('[data-field="startIndex"]').locator('input')
+
+
+      74 | 			expect(await listedOptions(page, inRow(page, 'actionsUi', 1, 'object').getByRole('combobox'))).toHaveLength(1);
+      75 | 			await expect(inRow(page, 'actionsUi', 1, 'text')).toHaveCount(0);
+    > 76 | 			await inRow(page, 'actionsUi', 1, 'startIndex').locator('input').fill('2');
+         | 			                                                                 ^
+      77 | 			await inRow(page, 'actionsUi', 1, 'endIndex').locator('input').fill('9');
+      78 | 			await field(page, 'updateFields').locator('[data-field="value"] input').fill('r2');
+      79 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:76:69
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/attachments/kilasflow-server-log-b90bd47dd6030811750f418061d703e229d617d2.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.fill: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-field="actionsUi"]').locator('[data-row]').nth(1).locator('[data-field="startIndex"]').locator('input')
+
+
+      74 | 			expect(await listedOptions(page, inRow(page, 'actionsUi', 1, 'object').getByRole('combobox'))).toHaveLength(1);
+      75 | 			await expect(inRow(page, 'actionsUi', 1, 'text')).toHaveCount(0);
+    > 76 | 			await inRow(page, 'actionsUi', 1, 'startIndex').locator('input').fill('2');
+         | 			                                                                 ^
+      77 | 			await inRow(page, 'actionsUi', 1, 'endIndex').locator('input').fill('9');
+      78 | 			await field(page, 'updateFields').locator('[data-field="value"] input').fill('r2');
+      79 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:76:69
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/attachments/kilasflow-server-log-63dc1b74afffa1e001584673ec610b32577cf67f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.fill: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('[data-field="actionsUi"]').locator('[data-row]').nth(1).locator('[data-field="startIndex"]').locator('input')
+
+
+      74 | 			expect(await listedOptions(page, inRow(page, 'actionsUi', 1, 'object').getByRole('combobox'))).toHaveLength(1);
+      75 | 			await expect(inRow(page, 'actionsUi', 1, 'text')).toHaveCount(0);
+    > 76 | 			await inRow(page, 'actionsUi', 1, 'startIndex').locator('input').fill('2');
+         | 			                                                                 ^
+      77 | 			await inRow(page, 'actionsUi', 1, 'endIndex').locator('input').fill('9');
+      78 | 			await field(page, 'updateFields').locator('[data-field="value"] input').fill('r2');
+      79 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/fields-not-json.spec.ts:76:69
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/attachments/kilasflow-server-log-8b8debb7afbb600ef981ab3d4356fed2a7b12894.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/fields-not-json-Indonesian-cb2a1-update-is-a-list-of-actions-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/fields-not-json.spec.ts:106:3 › English, 1440 px › embeds the form cannot show stay JSON until they fit it 
+    [chromium] › tests/fields-not-json.spec.ts:56:3 › Indonesian, 390 px › a Google Docs update is a list of actions 
+    [chromium] › tests/fields-not-json.spec.ts:106:3 › Indonesian, 390 px › embeds the form cannot show stay JSON until they fit it 
+  39 passed (6.4m)
