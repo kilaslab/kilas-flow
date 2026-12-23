@@ -2252,11 +2252,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   verb wraps needs the same consent whichever name reaches it: add `--yes` to a
   script that calls one of them (`confirm: true` for the MCP `api` tool). The
   first four also need a tenant-wide key, as the server already required.
-- **n8n template coverage: 365 of the 500 most-viewed templates import ready**
-  (only credentials left to attach), up from 326. The scoreboard in
-  `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
-  became ready this round, and 2395 is ready again now that a Chat Trigger's
-  opening messages marked as an expression without `{{ }}` import as text.
+- More of n8n's most-viewed templates import with only credentials left to attach.
+  A Chat Trigger's opening messages marked as an expression without `{{ }}` import
+  as text.
 - `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
   server refuses to start on a value such as `flows.example.com` or `https://`. Such a
   value already named no origin, so the embedded editor, a hosted chat's own page and
