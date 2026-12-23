@@ -14,7 +14,7 @@
  * requests only to its own origin, so nothing here loads anything: the styles
  * are `<style>` elements and the icons are inline SVG.
  */
-import { defaultI18n } from './i18n.js';
+import { defaultI18n, stringsFor } from './i18n.js';
 import { isPlainObject, isValidWebhookUrl, oneOf } from './options.js';
 import type { ChatI18n, ChatOptions } from './types.js';
 import { ChatWidget } from './widget.js';
@@ -25,8 +25,32 @@ export const HOSTED_CONFIG_ID = 'kilasflow-chat-config';
 /** The outcome of reading the page's configuration. */
 export type HostedConfigResult = { ok: true; options: ChatOptions } | { ok: false; reason: string };
 
-/** Reads the configuration document's text into widget options. */
-export function parseHostedConfig(text: string | null | undefined): HostedConfigResult {
+/**
+ * What the server writes for a text its author never set (`ChatDefault…` in
+ * internal/webhook/chat.go). Those are the page's own words, so they follow
+ * the visitor's language; anything else is the author's and stays as written.
+ */
+const UNSET: Partial<ChatI18n> = {
+	title: 'Chat',
+	subtitle: 'Ask anything and the answer appears here.',
+	inputPlaceholder: 'Write a message…',
+	getStarted: 'Start chatting'
+};
+
+/** The languages the visitor's browser asks for, most wanted first. */
+function visitorLanguages(): readonly string[] {
+	if (typeof navigator === 'undefined') return [];
+	return navigator.languages?.length ? navigator.languages : [navigator.language ?? ''];
+}
+
+/**
+ * Reads the configuration document's text into widget options, with the
+ * page's own words in the first of `languages` the widget knows.
+ */
+export function parseHostedConfig(
+	text: string | null | undefined,
+	languages: readonly string[] = []
+): HostedConfigResult {
 	if (text === null || text === undefined || text.trim() === '') {
 		return { ok: false, reason: 'The page has no chat configuration.' };
 	}
@@ -47,7 +71,7 @@ export function parseHostedConfig(text: string | null | undefined): HostedConfig
 		// The page and the trigger share an origin, so its session cookie or
 		// basic-auth credentials are the ones the trigger checks.
 		credentials: oneOf(value.credentials, ['omit', 'same-origin', 'include'], 'same-origin'),
-		i18n: hostedI18n(value.i18n)
+		i18n: hostedI18n(value.i18n, languages)
 	};
 	if (typeof value.showWelcomeScreen === 'boolean') options.showWelcomeScreen = value.showWelcomeScreen;
 	if (typeof value.loadPreviousSession === 'boolean') options.loadPreviousSession = value.loadPreviousSession;
@@ -62,13 +86,17 @@ export function parseHostedConfig(text: string | null | undefined): HostedConfig
 	return { ok: true, options };
 }
 
-/** The string-valued, known keys of the configuration's `i18n` object. */
-function hostedI18n(value: unknown): Partial<ChatI18n> {
-	if (!isPlainObject(value)) return {};
-	const i18n: Partial<ChatI18n> = {};
+/** The string-valued, known keys of the configuration's `i18n` object, over the visitor's language. */
+function hostedI18n(value: unknown, languages: readonly string[]): Partial<ChatI18n> {
+	const { language, strings } = stringsFor(languages);
+	// English is the widget's own default, so there is nothing to add for it.
+	const i18n: Partial<ChatI18n> = language === 'en' ? {} : { ...strings };
+	if (!isPlainObject(value)) return i18n;
 	for (const key of Object.keys(defaultI18n) as (keyof ChatI18n)[]) {
 		const entry = value[key];
-		if (typeof entry === 'string') i18n[key] = entry;
+		if (typeof entry !== 'string') continue;
+		if (language !== 'en' && entry === UNSET[key]) continue;
+		i18n[key] = entry;
 	}
 	return i18n;
 }
@@ -77,14 +105,15 @@ function hostedI18n(value: unknown): Partial<ChatI18n> {
  * Mounts the chat described by the page's configuration, or a visible error
  * when there is none to mount. Never throws.
  */
-export function mountHostedChat(doc: Document = document): void {
+export function mountHostedChat(doc: Document = document, languages: readonly string[] = visitorLanguages()): void {
 	const container = doc.getElementById(HOSTED_CONTAINER_ID);
 	if (!container) {
 		console.error(`[kilasflow-chat] the hosted page has no #${HOSTED_CONTAINER_ID} element.`);
 		return;
 	}
 	fillViewport(doc);
-	const config = parseHostedConfig(doc.getElementById(HOSTED_CONFIG_ID)?.textContent);
+	doc.documentElement.lang = stringsFor(languages).language;
+	const config = parseHostedConfig(doc.getElementById(HOSTED_CONFIG_ID)?.textContent, languages);
 	if (!config.ok) {
 		showError(doc, container, config.reason);
 		return;
