@@ -196,6 +196,9 @@ test('the owner setup and the sign-in page have no serious accessibility problem
 		await page.locator('#setup-password').fill('correct horse battery');
 		await page.locator('main button[type=submit]').click();
 		await expect(page).toHaveURL(/\/app\/workflows$/);
+		// Off the app first: its next request would be refused without the
+		// cookie, and its own way to the sign-in page would cut the one below.
+		await page.goto('about:blank');
 		await page.context().clearCookies();
 		for (const theme of ['dark', 'light'] as const) {
 			await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });

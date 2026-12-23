@@ -13,7 +13,7 @@ import { defineConfig } from '@playwright/test';
 // does not cost the others their picture.
 export default defineConfig({
 	testDir: './showcase',
-	globalSetup: './global-setup.ts',
+	globalSetup: './showcase/global-setup.ts',
 	outputDir: './showcase/test-results',
 	reporter: [['line']],
 	timeout: 90_000,

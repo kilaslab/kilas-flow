@@ -21,7 +21,11 @@ const mail = (id: string, name: string, x: number, credential: string, messageId
 /** What a node shows with its colours taken away. */
 async function signals(node: Locator) {
 	await expect(node.locator('[data-brand-mark="gmail"]')).toBeVisible();
-	return node.evaluate((element) => {
+	return node.evaluate(async (element) => {
+		// A badge fades and grows in (kf-run-settle): read what it settles on,
+		// not a frame on the way. An endless animation, a spinner's, is not waited for.
+		const settling = element.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+		await Promise.all(settling.map((animation) => animation.finished.catch(() => undefined)));
 		const tile = element.querySelector('.kf-node-tile')!;
 		const ring = getComputedStyle(tile, '::after');
 		const badge = element.querySelector('[data-run-badge="error"]');

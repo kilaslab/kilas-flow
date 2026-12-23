@@ -9,12 +9,13 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { startServer, type E2EServer } from '../helpers/server';
+import { SHOP_SERVICES, type ShopServices } from './global-setup';
 
 // A small shop's backend made of workflows (shop-backend/): accounts, login
 // with a token, workspaces, stock, orders, a payment callback, a cache and a
-// nightly job, on a PostgreSQL and a Redis started here. The scenes show how it
-// reads in the editor, what a caller gets, and how a request that failed is
-// found, explained and run again.
+// nightly job, on the PostgreSQL and the Redis that global-setup.ts started.
+// The scenes show how it reads in the editor, what a caller gets, and how a
+// request that failed is found, explained and run again.
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUTPUT = join(HERE, 'output');
@@ -37,13 +38,6 @@ interface Shop {
 	close: () => Promise<void>;
 }
 
-async function container(image: string, port: number, args: string[] = []): Promise<{ id: string; port: string }> {
-	const { stdout } = await run('docker', ['run', '-d', '--rm', '-p', `127.0.0.1::${port}`, ...args, image]);
-	const id = stdout.trim();
-	const mapped = await run('docker', ['port', id, `${port}/tcp`]);
-	return { id, port: mapped.stdout.trim().split('\n')[0].split(':').pop()! };
-}
-
 async function api(baseURL: string, method: string, path: string, body?: unknown): Promise<any> {
 	const answer = await fetch(`${baseURL}/api/v1${path}`, {
 		method,
@@ -55,28 +49,33 @@ async function api(baseURL: string, method: string, path: string, body?: unknown
 	return text ? JSON.parse(text) : undefined;
 }
 
+/** A shop of its own: a fresh database and an emptied Redis keyspace, on the services the run shares. */
 async function openShop(execution: 'durable' | 'fast' = 'durable'): Promise<Shop> {
-	const pg = await container('postgres:17-alpine', 5432, ['-e', 'POSTGRES_USER=shop', '-e', 'POSTGRES_PASSWORD=shop']);
-	const redis = await container('redis:8-alpine', 6379);
-	const stop = () => run('docker', ['rm', '-f', pg.id, redis.id]).then(() => undefined);
+	const shared = process.env[SHOP_SERVICES];
+	if (!shared) throw new Error('the shop scenes need Docker for a PostgreSQL and a Redis; see the warning at the start of the run');
+	const { postgres: pg, redis } = JSON.parse(shared) as ShopServices;
+	const database = `shop_${randomBytes(6).toString('hex')}`;
+	// Redis has sixteen; no two tests that run at once have the same index.
+	const keyspace = String(test.info().parallelIndex % 16);
+	const psql = async (into: string, statement: string) => {
+		const { stdout } = await run('docker', ['exec', pg.id, 'psql', '-h', '127.0.0.1', '-U', 'shop', '-d', into, '-v', 'ON_ERROR_STOP=1', '-Atc', statement]);
+		return stdout.trim();
+	};
+	const sql = (statement: string) => psql(database, statement);
+	await psql('postgres', `CREATE DATABASE ${database}`);
+	await sql(await readFile(join(DOCS, 'schema.sql'), 'utf8'));
+	await run('docker', ['exec', redis.id, 'redis-cli', '-n', keyspace, 'FLUSHDB']);
+
 	let server: E2EServer | undefined;
 	try {
-		const sql = async (statement: string) => {
-			// Over TCP: the socket answers during the image's first, temporary start.
-			const { stdout } = await run('docker', ['exec', pg.id, 'psql', '-h', '127.0.0.1', '-U', 'shop', '-v', 'ON_ERROR_STOP=1', '-Atc', statement]);
-			return stdout.trim();
-		};
-		await expect.poll(() => sql('SELECT 1').catch(() => ''), { timeout: 60_000 }).toBe('1');
-		await sql(await readFile(join(DOCS, 'schema.sql'), 'utf8'));
-
 		server = await startServer({ stubEndpoint: `127.0.0.1:${pg.port},127.0.0.1:${redis.port}` });
 		const { baseURL } = server;
 		const hook = randomBytes(24).toString('hex');
 		const credential = async (name: string, type: string, fields: Record<string, string>) =>
 			(await api(baseURL, 'POST', '/credentials', { name, type, fields })).id as string;
 		const credentials: Record<string, string> = {
-			postgres: await credential('Shop database', 'postgres', { host: '127.0.0.1', port: pg.port, database: 'shop', user: 'shop', password: 'shop', sslMode: 'disable' }),
-			redis: await credential('Cache', 'redis', { host: '127.0.0.1', port: redis.port }),
+			postgres: await credential('Shop database', 'postgres', { host: '127.0.0.1', port: pg.port, database, user: 'shop', password: 'shop', sslMode: 'disable' }),
+			redis: await credential('Cache', 'redis', { host: '127.0.0.1', port: redis.port, database: keyspace }),
 			jwtAuth: await credential('App login', 'jwtAuth', { keyType: 'passphrase', algorithm: 'HS256', secret: randomBytes(32).toString('hex') }),
 			hmacAuth: await credential('Payment provider', 'hmacAuth', {
 				secret: hook,
@@ -100,10 +99,9 @@ async function openShop(execution: 'durable' | 'fast' = 'durable'): Promise<Shop
 			ids[document.name] = created.id;
 		}
 		const base = `${baseURL}${(await api(baseURL, 'GET', '/endpoints')).baseUrl}/v1`;
-		return { server, base, hook, ids, sql, close: async () => { await server!.close(); await stop(); } };
+		return { server, base, hook, ids, sql, close: () => server!.close() };
 	} catch (error) {
 		await server?.close();
-		await stop();
 		throw error;
 	}
 }
