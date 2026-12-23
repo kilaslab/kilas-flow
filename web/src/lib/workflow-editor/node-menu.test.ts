@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clampMenuPosition, isContextMenuKey, menuTargetIDs, nextMenuIndex, nodeMenuItems, nodeMenuLabel, type NodeMenuTarget } from './node-menu';
+import { clampMenuPosition, isContextMenuKey, menuTargetIDs, nextMenuIndex, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuTarget } from './node-menu';
 
 function target(id: string, extra: Partial<NodeMenuTarget> = {}): NodeMenuTarget {
 	return { id, annotation: false, disabled: false, pinned: false, ...extra };
@@ -159,5 +159,24 @@ describe('clampMenuPosition', () => {
 
 	it('pins a menu larger than the area to the margin so its first item stays reachable', () => {
 		expect(clampMenuPosition({ x: 50, y: 50 }, { width: 900, height: 700 }, area)).toEqual({ x: 8, y: 8 });
+	});
+});
+
+describe('the menus of the canvas and of a wire', () => {
+	const pane = (locked: boolean, empty: boolean) => paneMenuItems(locked, empty).map((item) => item.action);
+
+	it('offers adding, pasting and the view on the canvas', () => {
+		expect(pane(false, false)).toEqual(['add-step', 'add-sticky', 'paste', 'select-all', 'tidy', 'fit-view']);
+	});
+
+	it('offers nothing about nodes on an empty canvas, and no edits on a locked one', () => {
+		expect(pane(false, true)).toEqual(['add-step', 'add-sticky', 'paste']);
+		expect(pane(true, false)).toEqual(['select-all', 'fit-view']);
+		expect(pane(true, true)).toEqual([]);
+	});
+
+	it('offers inserting and deleting on a wire that can be edited', () => {
+		expect(wireMenuItems(false).map((item) => item.action)).toEqual(['insert-step', 'delete-wire']);
+		expect(wireMenuItems(true)).toEqual([]);
 	});
 });

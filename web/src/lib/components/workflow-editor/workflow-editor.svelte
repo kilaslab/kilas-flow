@@ -146,7 +146,7 @@
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
 	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
-	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
+	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, runButtonsPlacement, showsMinimap, viewportRevealing } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
@@ -162,7 +162,7 @@
 	import { executableTriggerNodes, executeIntent, isTriggerNode } from '#lib/workflow-editor/run-trigger.js';
 	import { RunLog } from '#lib/workflow-editor/run-log.svelte.js';
 	import { defaultSampleInput, sampleInputTrigger, storedSampleInput, storeSampleInput } from '#lib/workflow-editor/sample-input.js';
-	import { canConnect, connectionForPickedNode, connectionFromCanvas, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
+	import { canConnect, connectionForPickedNode, connectionFromCanvas, connectionToNode, describeConnections, removeNodesReconnecting, resolvedPorts, staleConnections } from '#lib/workflow-editor/ports.js';
 	import { withVariant, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { createPortSettler } from '#lib/workflow-editor/port-settle.js';
 	import type { CanvasShortcut } from '#lib/workflow-editor/shortcuts.js';
@@ -507,6 +507,8 @@
 	 * (in the canvas region's coordinates), and the element focus returns to.
 	 */
 	let nodeMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
+	/** The menu of the empty canvas or of a wire, while one is open; `flowAt` is where in the graph it was asked for. */
+	let canvasMenu = $state<{ edgeID: string | null; at: { x: number; y: number }; flowAt: { x: number; y: number } | null; returnFocus: HTMLElement | null } | null>(null);
 	/** What the last clipboard action did, until the next action. */
 	let canvasMessage = $state<string | null>(null);
 	/** The last paste's import report, while its status line is showing. */
@@ -677,7 +679,7 @@
 	// is: the import capsule in its parameters carries the original n8n type
 	// and version, and without that the placeholder is a grey tile with no
 	// explanation. Read-only by construction: there is nothing to edit.
-	const selectedUncatalogued = $derived(selectedNode !== null && selectedDefinition === null);
+	const selectedUncatalogued = $derived(selectedNodeIDs.length <= 1 && selectedNode !== null && selectedDefinition === null);
 	const capsuleOrigin = $derived(
 		selectedNode &&
 		typeof selectedNode.parameters?.originalType === 'string' &&
@@ -696,7 +698,10 @@
 		const target = pendingReplace ? (draft.nodes ?? []).find((node) => node.id === pendingReplace) : undefined;
 		return target ? suggestedReplacement(target, definitions) : null;
 	});
-	const showInspector = $derived(!narrow.current && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
+	// One panel is one node's. Over a selection of several it showed the first
+	// of them as if it stood for all.
+	const inspecting = $derived(selectedNodeIDs.length <= 1);
+	const showInspector = $derived(!narrow.current && inspecting && !nodeViewOpen && Boolean(selectedNode && selectedDefinition));
 	// The node whose pinned data is being edited, and what the editor opens on.
 	/** The webhook trigger Execute is waiting on a sample request for (FEAT-bfrkyk). */
 	let sampleEditor = $state<{ triggerID: string; name: string; initial: string } | null>(null);
@@ -704,7 +709,7 @@
 	// A surface that owns the keyboard while it is open. The canvas shortcuts
 	// must not act behind a dialog, and on a narrow screen the inspector *is* a
 	// modal.
-	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || (narrow.current && propertyPanelOpen));
+	const overlayOpen = $derived(nodeViewOpen || shortcutsOpen || settingsOpen || pickerOpen || historyOpen || pinEditor !== null || nodeMenu !== null || canvasMenu !== null || (narrow.current && inspecting && propertyPanelOpen));
 
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
@@ -1114,6 +1119,21 @@
 		const source = connectSource;
 		connectSource = null;
 		if (!source) return;
+		// Dropped on a node rather than on one of its ports: that node is meant,
+		// and its first port that fits takes the wire. A note is not a step, so
+		// over one the drop is a drop on the canvas.
+		const under = globalThis.document.elementFromPoint(point.clientX, point.clientY)?.closest<HTMLElement>('.svelte-flow__node')?.dataset.id;
+		const node = under ? (draft.nodes ?? []).find((candidate) => candidate.id === under) : undefined;
+		const definition = node ? resolveDefinition(node.type, node.typeVersion, definitions) : undefined;
+		if (node && !(definition && isAnnotation(definition))) {
+			const others = (draft.connections ?? []).filter((connection) => connection.id !== movedEdge);
+			const connection = connectionToNode(source, node.id, draft.nodes ?? [], definitions, others);
+			if (connection && movedEdge) moveConnection(movedEdge, connection);
+			else if (connection) onConnect(connection as FlowConnection);
+			return;
+		}
+		// The end of a wire let go over nothing stays where it was.
+		if (movedEdge) return;
 		const position = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
 		pendingSource = source;
 		pendingKind = null;
@@ -1221,10 +1241,12 @@
 	}
 
 	/** Where a drag out of a handle started, for the drop-on-empty-canvas path. */
-	let connectSource: { nodeID: string; port: string } | null = null;
+	let connectSource: { nodeID: string; port: string; type: 'source' | 'target' } | null = null;
+	/** The wire one end of which is being dragged, while it is. */
+	let movedEdge: string | null = null;
 
 	function onConnectStart(_event: unknown, params: { nodeId: string | null; handleId: string | null; handleType?: string | null }) {
-		connectSource = params.nodeId && params.handleId ? { nodeID: params.nodeId, port: params.handleId } : null;
+		connectSource = params.nodeId && params.handleId ? { nodeID: params.nodeId, port: params.handleId, type: params.handleType === 'target' ? 'target' : 'source' } : null;
 	}
 
 	function onConnect(connection: FlowConnection) {
@@ -1232,6 +1254,24 @@
 		const next = connectionFromCanvas(connection, draft.nodes ?? [], definitions, draft.connections ?? []);
 		if (!next) return;
 		replaceDraft({ ...draft, connections: [...(draft.connections ?? []), next] });
+	}
+
+	/** Moves one end of a wire, as one edit; the wire keeps its id and its place among the others. */
+	function moveConnection(edgeID: string, connection: { source?: string | null; sourceHandle?: string | null; target?: string | null; targetHandle?: string | null }) {
+		if (locked) return;
+		const held = draft.connections ?? [];
+		const before = held.find((candidate) => candidate.id === edgeID);
+		const next = connectionFromCanvas(
+			connection,
+			draft.nodes ?? [],
+			definitions,
+			held.filter((candidate) => candidate.id !== edgeID),
+			() => edgeID
+		);
+		if (!before || !next) return;
+		// Let go on the port it came from.
+		if (before.source.nodeId === next.source.nodeId && before.source.port === next.source.port && before.target.nodeId === next.target.nodeId && before.target.port === next.target.port) return;
+		replaceDraft({ ...draft, connections: held.map((candidate) => (candidate.id === edgeID ? next : candidate)) });
 	}
 
 	/**
@@ -1533,6 +1573,73 @@
 		return true;
 	}
 
+	/** The box around a selection of several: its menu acts on all of them. */
+	function onSelectionContextMenu({ nodes: picked, event }: { nodes: EditorFlowNode[]; event: MouseEvent }) {
+		event.preventDefault();
+		if (renameTarget || picked.length === 0) return;
+		showNodeMenu(picked[0].id, event.clientX, event.clientY, null);
+	}
+
+	/** Opens the menu of the empty canvas, or of the wire that was right-clicked. */
+	function showCanvasMenu(event: MouseEvent, edgeID: string | null) {
+		event.preventDefault();
+		if (!canvasRegion || renameTarget) return;
+		if (edgeID) selectOnCanvas([], [edgeID]);
+		if ((edgeID ? wireMenuItems(locked) : paneMenuItems(locked, (displayed.nodes?.length ?? 0) === 0)).length === 0) return;
+		const region = canvasRegion.getBoundingClientRect();
+		canvasMenu = {
+			edgeID,
+			at: { x: event.clientX - region.left, y: event.clientY - region.top },
+			flowAt: flow?.screenToFlowPosition({ x: event.clientX, y: event.clientY }) ?? null,
+			returnFocus: canvasRegion
+		};
+	}
+
+	function closeCanvasMenu({ restoreFocus: restore }: { restoreFocus: boolean }) {
+		const menu = canvasMenu;
+		canvasMenu = null;
+		if (restore && menu) restoreFocus(menu.returnFocus);
+	}
+
+	function runPaneMenuAction(action: PaneMenuAction) {
+		const at = canvasMenu?.flowAt ?? null;
+		canvasMenu = null;
+		restoreFocus(canvasRegion);
+		switch (action) {
+			case 'add-step':
+				openPicker(false);
+				// The step lands where the menu was asked for.
+				pendingPosition = at;
+				break;
+			case 'add-sticky':
+				addSticky(at);
+				break;
+			case 'paste':
+				void pasteFromClipboard();
+				break;
+			case 'select-all':
+				selectAll();
+				break;
+			case 'tidy':
+				void tidyUp();
+				break;
+			case 'fit-view':
+				performShortcut('fit-view');
+				break;
+		}
+	}
+
+	function runWireMenuAction(action: WireMenuAction) {
+		const edgeID = canvasMenu?.edgeID;
+		canvasMenu = null;
+		if (!edgeID) return;
+		if (action === 'insert-step') openPickerSplice(edgeID);
+		else {
+			selectedEdgeIDs = [];
+			removeConnection(edgeID);
+		}
+	}
+
 	function closeNodeMenu({ restoreFocus: restore, onCanvas = false }: { restoreFocus: boolean; onCanvas?: boolean }) {
 		const menu = nodeMenu;
 		nodeMenu = null;
@@ -1588,15 +1695,15 @@
 		restoreFocus(menu.returnFocus);
 	}
 
-	/** n8n's Shift+S: a sticky note in the middle of the view. */
-	function addSticky(): boolean {
+	/** n8n's Shift+S: a sticky note in the middle of the view, or at a point of the graph. */
+	function addSticky(at: { x: number; y: number } | null = null): boolean {
 		const sticky = definitions.find((definition) => isAnnotation(definition));
 		if (!sticky) return false;
 		pendingSource = null;
 		pendingKind = null;
 		pendingSplice = null;
 		pendingReplace = null;
-		pendingPosition = null;
+		pendingPosition = at;
 		addNode(sticky);
 		return true;
 	}
@@ -2733,17 +2840,24 @@
 				nodesDraggable={!locked}
 				nodesConnectable={!locked}
 				deleteKey={locked ? null : CANVAS_DELETE_KEYS}
-				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, draft.connections ?? [])}
+				isValidConnection={(connection) => canConnect(connection, draft.nodes ?? [], definitions, movedEdge ? (draft.connections ?? []).filter((held) => held.id !== movedEdge) : (draft.connections ?? []))}
 				onconnect={onConnect}
 				onconnectstart={onConnectStart}
 				onconnectend={onConnectEnd}
+				onreconnectstart={(_event, edge) => (movedEdge = edge.id)}
+				onreconnect={(edge, connection) => moveConnection(edge.id, connection)}
+				onreconnectend={() => (movedEdge = null)}
 				ondelete={onDelete}
 				onnodedragstop={syncCanvas}
 				onselectionchange={onSelectionChange}
 				onnodecontextmenu={onNodeContextMenu}
+				onselectioncontextmenu={onSelectionContextMenu}
+				onedgecontextmenu={({ edge, event }) => showCanvasMenu(event, edge.id)}
+				onpanecontextmenu={({ event }) => showCanvasMenu(event, null)}
 				onmovestart={() => {
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
+					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });
 				}}
 				ariaLabelConfig={ariaLabels}
 				onpaneclick={() => onSelectionChange({ nodes: [], edges: [] })}
@@ -2816,6 +2930,10 @@
 					onSelect={runNodeMenuAction}
 					onClose={closeNodeMenu}
 				/>
+			{:else if canvasMenu?.edgeID}
+				<NodeContextMenu at={canvasMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={wireMenuItems(locked)} label={m.canvas_menu_aria_wire()} mac={macKeys} onSelect={runWireMenuAction} onClose={closeCanvasMenu} />
+			{:else if canvasMenu}
+				<NodeContextMenu at={canvasMenu.at} area={{ width: canvasWidth, height: canvasHeight }} items={paneMenuItems(locked, (displayed.nodes?.length ?? 0) === 0)} label={m.canvas_menu_aria_canvas()} mac={macKeys} onSelect={runPaneMenuAction} onClose={closeCanvasMenu} />
 			{/if}
 
 			{#if !hideRun && (displayed.nodes?.length ?? 0) > 0}
@@ -2974,7 +3092,7 @@
 			</NodeView>
 		{/if}
 
-		{#if narrow.current && propertyPanelOpen && selectedNode && selectedDefinition}
+		{#if narrow.current && inspecting && propertyPanelOpen && selectedNode && selectedDefinition}
 			<div bind:this={propertyDialog} class="focus-region absolute inset-x-2 bottom-2 z-30 flex max-h-[min(28rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-label={m.editor_node_properties_aria({ name: selectedNode.name })} tabindex="-1" onkeydown={handlePropertyDialogKeydown}>
 				<div class="flex shrink-0 justify-end border-b border-border px-1 py-1"><button bind:this={propertyCloseButton} type="button" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={m.editor_close_properties_aria()} onclick={closePropertyPanel}><X aria-hidden="true" class="size-3.5" /></button></div>
 				<div class="flex min-h-0 flex-1 flex-col">

@@ -1,11 +1,12 @@
-<script lang="ts">
+<script lang="ts" generics="Action extends string">
 	import { onMount } from 'svelte';
 
-	import { clampMenuPosition, nextMenuIndex, type NodeMenuAction, type NodeMenuItem, type Point, type Size } from '#lib/workflow-editor/node-menu.js';
+	import { clampMenuPosition, nextMenuIndex, type MenuItem, type Point, type Size } from '#lib/workflow-editor/node-menu.js';
 	import { formatKeys } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
-	 * The menu a right click (or Shift+F10 / the context-menu key) opens on a node.
+	 * The menu a right click (or Shift+F10 / the context-menu key) opens on a
+	 * node, a wire, a selection or the empty canvas.
 	 *
 	 * It owns what a menu owns: where it sits, which item has focus, and when it
 	 * goes away. What the items do belongs to the editor, which already has each
@@ -31,11 +32,11 @@
 		at: Point;
 		/** The canvas region's size, which the menu must stay inside. */
 		area: Size;
-		items: NodeMenuItem[];
+		items: MenuItem<Action>[];
 		/** The accessible name: which node, or how many, the menu acts on. */
 		label: string;
 		mac: boolean;
-		onSelect: (action: NodeMenuAction) => void;
+		onSelect: (action: Action) => void;
 		/** `restoreFocus` is false when the user pressed somewhere else; `onCanvas` when that was on the canvas. */
 		onClose: (options: { restoreFocus: boolean; onCanvas?: boolean }) => void;
 	} = $props();
