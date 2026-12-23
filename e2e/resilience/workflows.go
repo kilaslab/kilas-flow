@@ -71,6 +71,12 @@ func withParameter(from object, name string, value any) object {
 	return from
 }
 
+// tolerant is a node whose failure does not end the run.
+func tolerant(from object) object {
+	from["settings"] = object{"onError": "continueRegularOutput"}
+	return from
+}
+
 func set(id string, assignments object) object {
 	return node(id, "kilasflow.set", object{"assignments": assignments})
 }
