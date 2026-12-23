@@ -132,6 +132,7 @@
   "executions_ai_item": "Item {n}",
   "executions_ai_step": "Step {n}",
   "executions_ai_repair": "Repair {n}",
+  "executions_ai_summary": "Summary",
   "executions_ai_select_call": "Select a call to see what went in and what came out.",
   "executions_ai_detail_aria": "Details of {name}",
   "executions_ai_messages": "Messages",
