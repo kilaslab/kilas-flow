@@ -586,17 +586,6 @@ What the node will not do, and why:
   To give an embedded workflow this power, put the node in a workflow of your
   own and grant that workflow to the session as a sub-workflow.
 
-### Files sent to a Webhook
-
-n8n's Webhook hands an uploaded file over as binary data. This server's does so
-with the option **Receive Files**, which the import turns on for a webhook that
-answers a method with a body. Files have the names they have in n8n: the form
-field, numbered from 0 when it came more than once, or *Field Name for Binary
-Data* (`options.binaryPropertyName`) and a number, and `data` for a body that is a
-file. `body` also says each file's name, type and size. The limits are
-[here](/concepts/api-endpoints/#files). A webhook imported before the option
-existed still reads files from `body` in base64: turn the option on yourself.
-
 ### Respond to Webhook
 
 Every `respondWith` mode imports except `jwt`, which is blocking: sign the token

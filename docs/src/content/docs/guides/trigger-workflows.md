@@ -240,8 +240,6 @@ Use a real `authentication` mode in production. `none` only keeps the example sh
   delivery has not recorded its run yet. The retry does **not** get the first
   run's response body. See [App events as triggers](/guides/app-events/#retries-and-the-delivery-id-header).
 - **Size.** A body over `webhook.max_body_bytes` (1 MiB by default) answers `413`.
-  A request that brings [files](/concepts/api-endpoints/#files) may have
-  `webhook.max_upload_bytes` (32 MiB by default).
 - **Waiting.** A caller that waits for an answer is cut off after
   `webhook.response_timeout` (30 seconds by default) with a `504`. The run keeps
   going. Only the synchronous answer is abandoned. If the server shuts down

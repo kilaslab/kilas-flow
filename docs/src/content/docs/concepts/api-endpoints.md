@@ -95,101 +95,9 @@ node gives:
 | `apiKey` | Which [endpoint key](#api-keys) called: `id`, `name` and `prefix`. Only with *Authentication* **API key** |
 | `jwtPayload` | The claims of the caller's token: `{{ $json.jwtPayload.sub }}`. Only with **JWT auth** |
 
-A request may be up to `webhook.max_body_bytes` large, 1 MiB by default. A larger
-one is a `413`. [Files](#files) have a limit of their own.
-
-## Files
-
-A file sent to an endpoint is a file in the workflow, on the item of the API
-Endpoint node. The nodes that read files find it there, in the binary property
-named after its form field:
-
-```sh
-curl https://flows.example/endpoints/k3v9x2m7qa/v1/claims \
-  -F title='Broken screen' \
-  -F photo=@front.jpg
-```
-
-Text fields are in `body` as usual. For a file, `body` says what it is, and not
-what is in it:
-
-```json
-{
-  "title": "Broken screen",
-  "photo": { "fileName": "front.jpg", "mimeType": "image/jpeg", "fileSize": 48211, "binaryKey": "photo" }
-}
-```
-
-`binaryKey` is the binary property that holds the file. Give it to the node that
-needs the file, for example as *Input binary field* of Extract From File.
-
-- **A field sent more than once** gives `photo0`, `photo1` and so on, and a list in
-  `body.photo`. The `[]` some clients add to a field's name is left out of the
-  property: one `photos[]` is `photos`.
-- **A request that is a file itself** gives one file, `data`. That is a body with the
-  type of a picture, audio, video, PDF, archive or office document, or
-  `application/octet-stream`. JSON, forms, XML and text, CSV too, stay in `body`.
-  To have a CSV as a file, send it as a form field, or make the Body Schema
-  `{"type": "string", "format": "binary"}`: then every body is the file, whatever
-  its type.
-- **The name and the type are what the caller said.** The name is reduced to a safe
-  one. The type is not checked against the contents, so check it yourself before
-  you rely on it.
-
-To say which files an endpoint takes, declare them in the [Body
-Schema](#request-validation). A file is a string of format `binary`, and
-`maxLength` is its largest size in bytes:
-
-```json
-{
-  "type": "object",
-  "required": ["title", "photo"],
-  "additionalProperties": false,
-  "properties": {
-    "title": { "type": "string" },
-    "photo": { "type": "string", "format": "binary", "maxLength": 5000000 }
-  }
-}
-```
-
-Only `"format": "binary"` guarantees a file, and it takes any type. To take pictures
-only, declare the field like this and check `{{ $json.body.photo.mimeType }}` in the
-workflow, for example with an IF node.
-
-| Limit | Default | Past it |
-| --- | --- | --- |
-| The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
-| One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
-| The text fields together, with the names and types of the files | 1 MiB, `webhook.max_body_bytes` | `413` |
-| Files in one request | 50 | `400` |
-| Parts of one form, text fields and files | 1,000 | `400` |
-| A request signed with [HMAC](#hmac-signatures) | 16 MiB, or the first limit if that is lower | `413` |
-| Time for the request to arrive | 30 minutes | `408` |
-| Silence while it arrives | 30 seconds, and after the first 30 at least 16 KiB a second on average | `408` |
-| Requests with files arriving at once | 32 for a workspace, 8 of them from one address, and 128 for the server | `503` with `Retry-After`, after waiting 5 seconds |
-| Signed requests over 1 MiB arriving at once | 4 for a workspace, 2 of them from one address | `503` with `Retry-After`, after waiting 5 seconds |
-
-A reverse proxy in front of the server has a limit too. nginx takes 1 MiB until
-you set `client_max_body_size`. The server counts addresses by the connection, so
-behind a proxy all callers share one. By default nginx hands a request on only once
-it has all of it, so slow callers do not take these places.
-
-The files are stored while they arrive and are not held in memory. A signed
-request is the exception, because its signature covers all of it. Nothing is
-stored for a caller who fails authentication, the allow-list or a rate limit. If
-the request is refused later, or the caller hangs up, its files are deleted. They
-belong to the run: they go when it is deleted, only its workspace can read them,
-and a retry gets copies. A request with files is always
-[durable](#durable-or-fast), also at an endpoint set to **Fast**.
-
-File uploads need binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot)).
-Without it a request with a file is a `415`. Where API and worker processes are
-separate, they have to share that directory.
-
-The sample request that the editor asks for when you press Execute is JSON and
-holds no file. To try the workflow with one, activate it and send a real request;
-the run shows its files under **Attachments**. **Execute step** does not have that
-request again, so after a change to the workflow send another one.
+A file in a multipart form arrives inside `body` as `{fileName, mimeType,
+fileSize, data}`, with `data` in base64, and counts toward the request limit
+(`webhook.max_body_bytes`, 1 MiB by default; a larger request is a `413`).
 
 ## Request validation
 
@@ -235,7 +143,7 @@ The schemas are a strict part of JSON Schema 2020-12:
 | Keywords | |
 | --- | --- |
 | Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
-| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri`, or `binary` for a [file](#files) |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
 | Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
@@ -264,12 +172,6 @@ trigger `webhook`, and counts toward usage like any other run.
 Respond to Webhook node chooses. To send a cookie or any other header from the
 workflow, put it under *Headers* of the Respond to Webhook node. The caller gets
 it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
-
-To set two cookies, add two rows named `Set-Cookie`: each is sent as a header of
-its own. This works for other headers that may repeat too, such as `Link`. A header
-that holds one value by nature, such as `Content-Type`, `Location` or
-`Access-Control-Allow-Origin`, is sent once, with the value of the last row. Write
-the name the same way on both rows.
 
 ### Work after the answer
 
@@ -477,7 +379,7 @@ an error, send a new key. A request refused before its run started (`400`, `401`
 `429`, `503`) has not used its key.
 
 **What makes a request the same.** The method, path parameters, query and body
-have to match, and so do the files. The order of JSON fields and query parameters does not matter.
+have to match. The order of JSON fields and query parameters does not matter.
 Headers are not compared, except those that say
 [who is calling](#who-gets-the-answer).
 
@@ -743,7 +645,7 @@ meet:
   the query and path schemas from [Request validation](#request-validation);
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
-- the bodies it reads: JSON, URL-encoded forms and multipart forms, and files, as multipart fields or a whole body of format `binary`;
+- the bodies it reads: JSON, URL-encoded forms and multipart forms;
 - the `Idempotency-Key` header, where the endpoint uses it;
 - the refusals a caller can get: `400` with the failing fields when a schema
   is set, `401` and `403` for credentials, and `429` on every endpoint, since
@@ -884,12 +786,8 @@ queued, such as a `401` or a `429`, has no run.
 
 The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
-`outcome=success|clientError|serverError`; pass an answer's `next` as `before`
-for the next page), and the SDK's
-`getEndpointStats()` and `listEndpointRequests()`. In the first, `missing` is the
-number of requests of the window that could not be logged. In the second, `gaps`
-holds the same for the page's stretch of time: `from`, `to` and `requests`. Both
-count every route, whichever filter is set, and are `0` and empty as a rule.
+`outcome=success|clientError|serverError`, paged with `before`), and the SDK's
+`getEndpointStats()` and `listEndpointRequests()`.
 
 What is recorded, and what is not:
 
@@ -902,24 +800,15 @@ What is recorded, and what is not:
 - A caller that hangs up before the answer is logged with status `499`.
 - `HEAD` is its own row, beside the `GET` route that answers it.
 - Requests are kept for **seven days**, then deleted by an hourly sweep.
-- The log is written off the request path, in batches, about a second after the
-  answer. Requests wait in memory while the database is busy or away for a
-  moment, so a short stop loses none.
-- When the database stays behind, that memory fills up (131,072 requests, some
-  30 MB, of which one workspace may hold a quarter). Further requests are then
-  answered as usual but not logged. The page says how many, above the figures of
-  the period and in the list at the place they are missing from. The quarter
-  keeps a flood of calls to one workspace's URLs (anyone can call them, and
-  refused calls are logged too) from pushing other workspaces' requests out.
-- Requests answered while the server shuts down are still written, for up to
-  four seconds after `server.shutdown_timeout`; what that is too short for is
-  counted as missing. A request still being answered when the shutdown time is
-  over is neither in the log nor counted.
-- A crash loses what was not written yet: about the last second of the log, and
-  more when the log is behind. That is not counted either. The runs themselves
-  are not affected.
+- The log is written off the request path, in batches. When the database falls
+  behind and the queue (4,096 requests) is full, requests are left out of the
+  log rather than slowing the endpoint; the server logs how many. One
+  workspace may hold at most a quarter of the queue at once, so a flood of
+  calls to one workspace's URLs (anyone can call them, and refused calls are
+  logged too) cannot push other workspaces' requests out of the log.
+- Requests answered while the server shuts down are still written.
 - With more than 20,000 requests in the period, the latency figures come from
-  the newest 20,000 and the page says so; the counts are of every logged request.
+  the newest 20,000 and the page says so; the counts are always exact.
 - Deleting a workspace deletes its log. A request still being answered at
   that moment may be logged just after; it is deleted by the sweep with the
   rest of that day.
