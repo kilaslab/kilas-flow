@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at dcf6d80665eb3eab9ef69156331d8e134066479a.
+Captured by the Showcase workflow from main at 668d7adaf522410c441ef1dcb106cae317234423.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
