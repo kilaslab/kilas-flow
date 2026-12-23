@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **161 distinct node types** across **170 type-and-version pairs**: 157 types (164 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **162 distinct node types** across **171 type-and-version pairs**: 158 types (165 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -30,6 +30,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [Host Event](#kilasflowhostevent) | Starts a workflow when the app KilasFlow is built into sends an event you choose. | `kilasflow.hostEvent` |
 | [Manual Trigger](#kilasflowmanual) | Starts the workflow when you run it by hand. | `kilasflow.manual` |
 | [MCP Server Trigger](#kilasflowmcptrigger) | Publishes the tools connected to it as an MCP server, for MCP clients to list and call. | `kilasflow.mcpTrigger` |
+| [RabbitMQ Trigger](#kilasflowrabbitmqtrigger) | Starts a workflow for each message in a RabbitMQ queue. | `kilasflow.rabbitmqTrigger` |
 | [RSS Feed Trigger](#kilasflowrssfeedreadtrigger) | Starts a workflow when an RSS or Atom feed publishes a new entry. | `kilasflow.rssFeedReadTrigger` |
 | [Schedule](#kilasflowschedule) | Starts a workflow on a schedule you set, such as every hour or every Monday. | `kilasflow.schedule` |
 | [Slack Trigger](#kilasflowslacktrigger) | Starts a workflow when Slack's Events API delivers an event. | `kilasflow.slackTrigger` |
@@ -3996,6 +3997,32 @@ Parameters:
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
 | `options.skipOnConflict` | boolean | no | `false` | Pass over a row that violates a unique constraint instead of failing the node. |
 | `options.replaceEmptyStrings` | boolean | no | `false` | Useful when the data came from a spreadsheet, where a blank cell arrives as an empty string rather than as nothing at all. |
+
+## kilasflow.rabbitmqTrigger
+
+Starts a workflow for each message in a RabbitMQ queue. The message is taken off the queue once its run is stored.
+
+| | |
+| --- | --- |
+| Display name | RabbitMQ Trigger |
+| Category | Triggers (trigger) |
+| Versions | `1` |
+| Inputs | — |
+| Outputs | `main` (main) |
+| Credentials | `rabbitmq` (required) |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.rabbitmqTrigger` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `queue` | string | yes | — | The queue to consume. Its name as it is: an expression is not read here. |
+| `createQueue` | boolean | no | `false` | Create a durable queue of this name if there is none. One that exists is used as it is. |
+| `options` | collection | no | — |  |
+| `options.jsonParseBody` | boolean | no | `false` | Read the message as JSON. One that is not JSON stays text. |
+| `options.onlyContent` | boolean | no | `false` | Start with the message's content alone, without its fields and properties. Content that is not a JSON object is put under content. |
+| `options.parallelMessages` | number | no | `10` | How many messages RabbitMQ hands over before the first of them is stored (its prefetch). Runs are stored one after the other whatever it is; use 1 to share a queue evenly with other consumers. |
 
 ## kilasflow.readWriteFile
 

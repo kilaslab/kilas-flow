@@ -33,6 +33,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/cli"
 	"github.com/kilaslab/kilas-flow/internal/codingagent"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
 	"github.com/kilaslab/kilas-flow/internal/datastore"
@@ -1148,6 +1149,12 @@ func run(args []string) error {
 			return fmt.Errorf("configure scheduler: %w", err)
 		}
 		cronService.Start(ctx)
+		triggerRequest := func(tenantID string) engine.Request {
+			return engine.Request{
+				Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
+				Execution:   engine.ExecutionContext{TenantID: tenantID},
+			}
+		}
 		pollService, pollErr := poller.New(poller.Options{
 			Cursors:  repository.NewPollCursorStore(db.DB),
 			Versions: workflows,
@@ -1156,12 +1163,7 @@ func run(args []string) error {
 				_, err := runtime.QueuePolled(ctx, tenantID, workflowID, versionID, triggerNodeID, payload)
 				return err
 			},
-			Request: func(tenantID string) engine.Request {
-				return engine.Request{
-					Credentials: engine.NewTenantCredentials(credentialsRepo, repository.TenantScope{ID: tenantID}),
-					Execution:   engine.ExecutionContext{TenantID: tenantID},
-				}
-			},
+			Request:         triggerRequest,
 			WorkerID:        resolveWorkerID(*workerIDOverride),
 			Logger:          log,
 			DefaultTimezone: cfg.Execution.DefaultTimezone,
@@ -1170,6 +1172,28 @@ func run(args []string) error {
 			return fmt.Errorf("configure poller: %w", pollErr)
 		}
 		pollService.Start(ctx)
+		// Triggers that hold a subscription at a message broker open. Close,
+		// deferred here, waits for the messages being stored and gives the
+		// leases back before the database closes; it begins at the signal.
+		consumers, consumerErr := consumer.New(consumer.Options{
+			Store:    repository.NewPollCursorStore(db.DB),
+			Versions: workflows,
+			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
+			Queue:    runtime,
+			Claims:   workflows,
+			Request:  triggerRequest,
+			WorkerID: resolveWorkerID(*workerIDOverride),
+			Logger:   log,
+
+			PerTenant:  cfg.Execution.MaxConsumersPerTenant,
+			PerProcess: cfg.Execution.MaxConsumers,
+			StopWithin: min(cfg.Server.ShutdownTimeout, consumer.DefaultLease/3),
+		})
+		if consumerErr != nil {
+			return fmt.Errorf("configure consumers: %w", consumerErr)
+		}
+		consumers.Start(ctx)
+		defer consumers.Close()
 	}
 	// Retention runs beside the scheduler: both sweep on their own clocks, prune
 	// idempotently, and refuse to start when retention is off — so sweeping the

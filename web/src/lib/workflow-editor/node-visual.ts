@@ -87,6 +87,7 @@ import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Orbit from '@lucide/svelte/icons/orbit';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
+import Rabbit from '@lucide/svelte/icons/rabbit';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Route from '@lucide/svelte/icons/route';
 import Scissors from '@lucide/svelte/icons/scissors';
@@ -371,6 +372,7 @@ const GLYPHS: Record<string, Component> = {
 	orbit: Orbit,
 	pause: Pause,
 	pencil: PencilLine,
+	rabbit: Rabbit,
 	reply: CornerDownLeft,
 	repeat: Repeat,
 	route: Route,

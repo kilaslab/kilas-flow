@@ -3,6 +3,7 @@ package nodes
 import (
 	"strconv"
 
+	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/poller"
 	"github.com/kilaslab/kilas-flow/internal/repository"
@@ -26,8 +27,18 @@ func PollHandlers(policy safehttp.Policy) map[string]poller.Handler {
 	}
 }
 
+// ConsumerHandlers is the handler for each trigger type that holds a
+// subscription open instead of polling. Adding one means adding it here and in
+// ExtractPolls, which a test holds together as it does the polling ones.
+func ConsumerHandlers(policy safehttp.Policy) map[string]consumer.Handler {
+	return map[string]consumer.Handler{
+		RabbitMQTriggerNodeType: NewRabbitMQConsumer(policy),
+	}
+}
+
 // ExtractPolls turns a document's Gmail, Drive, Sheets, Calendar, IMAP and RSS feed
-// triggers into the leased cursor rows an activation stores.
+// triggers, and those that consume from a message broker, into the leased rows an
+// activation stores.
 func ExtractPolls(document workflow.Document) []repository.PollTrigger {
 	return ExtractPollsIn("")(document)
 }
@@ -44,6 +55,9 @@ func ExtractPollsIn(instanceZone string) repository.PollExtractor {
 			switch node.Type {
 			case GmailTriggerNodeType, GoogleDriveTriggerNodeType, GoogleSheetsTriggerNodeType,
 				GoogleCalendarTriggerNodeType, EmailReadImapNodeType, RssFeedReadTriggerNodeType:
+			case RabbitMQTriggerNodeType:
+				triggers = append(triggers, repository.PollTrigger{NodeID: node.ID, NodeType: node.Type, Consumes: true})
+				continue
 			default:
 				continue
 			}
