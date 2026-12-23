@@ -31,6 +31,31 @@ func TestCompareTablesFindsWhatChangedAndWhatIsGone(t *testing.T) {
 	}
 }
 
+// A schedule can fire between the two reads. A last run that went back or away
+// is still a difference, and so is one that lies ahead or one of anything else.
+func TestCompareLetsAScheduleFire(t *testing.T) {
+	const early, late = "2026-12-01T10:00:00Z", "2026-12-01T10:01:00.5Z"
+	for name, test := range map[string]struct {
+		label         string
+		before, after object
+		differences   int
+	}{
+		"fired":          {"schedules", object{"lastRunAt": early}, object{"lastRunAt": late}, 0},
+		"first run":      {"schedules", object{"lastRunAt": nil}, object{"lastRunAt": late}, 0},
+		"did not fire":   {"schedules", object{"lastRunAt": early}, object{"lastRunAt": early}, 0},
+		"went back":      {"schedules", object{"lastRunAt": late}, object{"lastRunAt": early}, 1},
+		"gone":           {"schedules", object{"lastRunAt": early}, object{}, 1},
+		"emptied":        {"schedules", object{"lastRunAt": early}, object{"lastRunAt": nil}, 1},
+		"lies ahead":     {"schedules", object{"lastRunAt": early}, object{"lastRunAt": "2999-01-01T00:00:00Z"}, 1},
+		"something else": {"workflow", object{"lastRunAt": early}, object{"lastRunAt": late}, 1},
+	} {
+		found := compareSnapshots(Snapshot{test.label: []any{test.before}}, Snapshot{test.label: []any{test.after}})
+		if len(found) != test.differences {
+			t.Errorf("%s: differences = %v, want %d", name, found, test.differences)
+		}
+	}
+}
+
 func TestPercentile(t *testing.T) {
 	values := []float64{5, 1, 4, 2, 3}
 	for rank, want := range map[float64]float64{50: 3, 99: 5, 1: 1} {
