@@ -16,7 +16,9 @@ Guide: [Four ways to answer](/concepts/webhooks/#four-ways-to-answer).
 
 | Field | What it takes |
 | --- | --- |
-| Respond with<br />`respondWith` | options, required, default `firstIncomingItem`<br />One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect` or `binary`. |
+| Respond with<br />`respondWith` | options, required, default `firstIncomingItem`<br />One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect`, `binary` or `eventStream`. |
+| Channel<br />`channel` | string<br />What the caller listens to. The connection stays open, and every event a Send Event node sends to this channel reaches it. Whoever gets this answer may listen, so check the caller first and put what is theirs in the name, such as orders- and their id. |
+| First event<br />`firstEvent` | string<br />Text or JSON sent as soon as the connection is open. Empty sends nothing. |
 | Status code<br />`responseCode` | number, required, default `200` |
 | Body<br />`responseBody` | string<br />JSON or text returned to the caller. Supports expressions. |
 | Body<br />`responseBodyJSON` | json<br />The JSON returned to the caller. Supports expressions. |
