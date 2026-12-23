@@ -4,16 +4,16 @@
   "audit": {},
   "lang": "en",
   "title": "Create the owner account · KilasFlow",
-  "focus": "BODY"
+  "focus": "setup-name"
  },
  "light-en/tabs": [
-  "input[Name (optional)] outline @537,386",
   "input[Email] outline @537,458",
   "input[Password] outline @537,530",
   "button[Create account] outline @537,602",
   "BODY",
   "input[Name (optional)] outline @537,386",
-  "input[Email] outline @537,458"
+  "input[Email] outline @537,458",
+  "input[Password] outline @537,530"
  ],
  "light-en/2-setup-empty": {
   "axe": [],
@@ -50,7 +50,7 @@
   "title": "Sign in · KilasFlow",
   "focus": "login-email"
  },
- "light-en/login-url": "http://127.0.0.1:22964/login?next=%2Fexecutions",
+ "light-en/login-url": "http://127.0.0.1:29689/login?next=%2Fexecutions",
  "light-en/8-login-empty": {
   "axe": [],
   "audit": {},
@@ -65,9 +65,9 @@
   "title": "Sign in · KilasFlow",
   "focus": "login-password"
  },
- "light-en/after-login": "http://127.0.0.1:22964/executions",
+ "light-en/after-login": "http://127.0.0.1:29689/executions",
  "light-en/created": 201,
- "light-en/editor-signed-out": "http://127.0.0.1:22964/app/workflows/wf_01a2a21f-6be8-7d42-ac4c-1b5cdf8f1c6d",
+ "light-en/editor-signed-out": "http://127.0.0.1:29689/app/workflows/wf_01a2a235-f555-7de1-8438-3627d0951b75",
  "light-en/10-editor-signed-out": {
   "axe": [],
   "audit": {
@@ -81,7 +81,6 @@
   "focus": "BODY"
  },
  "light-en/errors": [
-  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",

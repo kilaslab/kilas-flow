@@ -17,6 +17,6 @@
   "audit": {},
   "lang": "id",
   "title": "Buat akun pemilik · KilasFlow",
-  "focus": "BODY"
+  "focus": "setup-name"
  }
 }

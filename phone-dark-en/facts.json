@@ -4,16 +4,16 @@
   "audit": {},
   "lang": "en",
   "title": "Create the owner account · KilasFlow",
-  "focus": "BODY"
+  "focus": "setup-name"
  },
  "phone-dark-en/tabs": [
-  "input[Name (optional)] outline @41,225",
   "input[Email] outline @41,297",
   "input[Password] outline @41,369",
   "input[Setup code] outline @41,469",
   "button[Create account] outline @41,605",
   "BODY",
-  "input[Name (optional)] outline @41,225"
+  "input[Name (optional)] outline @41,225",
+  "input[Email] outline @41,297"
  ],
  "phone-dark-en/2-setup-empty": {
   "axe": [],
@@ -44,9 +44,7 @@
   "focus": "BODY"
  },
  "phone-dark-en/6-settings": {
-  "axe": [
-   "serious target-size: li:nth-child(1) > .text-\\(--kf-accent-text\\).underline.underline-offset-2: Target has insufficient size (80px by 16px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20.8px inste || li:nth-child(3) > .text-\\(--kf-accent-text\\).underline.underline-offset-2: Target has insufficient size (60px by 16px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20.8px inste"
-  ],
+  "axe": [],
   "audit": {},
   "lang": "en",
   "title": "Settings · KilasFlow",
@@ -59,7 +57,7 @@
   "title": "Sign in · KilasFlow",
   "focus": "login-email"
  },
- "phone-dark-en/login-url": "http://127.0.0.1:28333/login?next=%2Fexecutions",
+ "phone-dark-en/login-url": "http://127.0.0.1:24406/login?next=%2Fexecutions",
  "phone-dark-en/8-login-empty": {
   "axe": [],
   "audit": {},
@@ -74,9 +72,9 @@
   "title": "Sign in · KilasFlow",
   "focus": "login-password"
  },
- "phone-dark-en/after-login": "http://127.0.0.1:28333/executions",
+ "phone-dark-en/after-login": "http://127.0.0.1:24406/executions",
  "phone-dark-en/created": 201,
- "phone-dark-en/editor-signed-out": "http://127.0.0.1:28333/app/workflows/wf_01a2a220-7d97-700e-ab47-dfe5fb82e2ad",
+ "phone-dark-en/editor-signed-out": "http://127.0.0.1:24406/app/workflows/wf_01a2a232-3cc6-7679-a034-2237c9827438",
  "phone-dark-en/10-editor-signed-out": {
   "axe": [],
   "audit": {
@@ -90,9 +88,7 @@
   "focus": "BODY"
  },
  "phone-dark-en/errors": [
-  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
   "error: Failed to load resource: the server responded with a status of 403 (Forbidden)",
-  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
   "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
