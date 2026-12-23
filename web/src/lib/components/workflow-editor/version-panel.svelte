@@ -31,6 +31,7 @@
 		restoreConfirmation,
 		restoreRefusal,
 		settingChangeSentence,
+		versionActionFailure,
 		versionAuthor,
 		versionRoles,
 		versionTitle
@@ -287,7 +288,7 @@
 			// they came back to check.
 			if (eventsRequested) await loadEvents();
 		} catch (error) {
-			actionError = message(error);
+			actionError = versionActionFailure(error);
 			// A publish is refused with the same structured compiler problem a save
 			// is, so the editor renders it in the same list rather than losing the
 			// node each issue points at.

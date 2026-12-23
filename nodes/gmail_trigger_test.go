@@ -50,6 +50,7 @@ func TestGmailTriggerEmitsTheWholeMessage(t *testing.T) {
 	routes := map[string]string{
 		"GET /users/me/messages":    `{"messages":[{"id":"m1","threadId":"t1"},{"id":"m2","threadId":"t-m2"}]}`,
 		"GET /users/me/messages/m2": gmailFullMessage("m2"),
+		"GET /users/me/profile":     `{"historyId":"9"}`,
 	}
 
 	fake := newFakeGmail(t, routes)

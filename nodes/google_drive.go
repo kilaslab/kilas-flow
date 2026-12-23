@@ -162,10 +162,11 @@ func googleDriveTrigger() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Description: "fileType: a MIME type to watch, or all.",
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleDriveTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 	}
 }
 
@@ -884,6 +885,9 @@ func (watch driveTriggerWatch) createdEvent() bool {
 	return watch.event == "filecreated" || watch.event == "foldercreated"
 }
 
+// drivePollBatch caps how many files one tick reads.
+const drivePollBatch = 50
+
 func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
 	ir := irFromNode(claim.Node)
 	var cursor drivePollCursor
@@ -945,7 +949,7 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 	params.Set("q", strings.Join(clauses, " and "))
 	params.Set("fields", "files(id,name,mimeType,parents,driveId,modifiedTime,createdTime,size,webViewLink)")
 	params.Set("orderBy", timeField)
-	params.Set("pageSize", "50")
+	params.Set("pageSize", strconv.Itoa(drivePollBatch))
 	driveParams(params)
 	params.Set("includeItemsFromAllDrives", "true")
 	if watch.sharedDrive != "" {
@@ -971,6 +975,10 @@ func (pollerHandler *GoogleDrivePoller) Poll(ctx context.Context, claim poller.C
 			latest = stamp
 		}
 		items = append(items, workflow.Item{JSON: file})
+	}
+	if len(payload.Files) == drivePollBatch {
+		// The oldest changes come first, so the rest lie past this cursor.
+		claim.LeaveBacklog()
 	}
 	cursor.ModifiedTime = latest
 	encoded, _ := json.Marshal(cursor)
