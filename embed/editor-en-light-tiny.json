@@ -1,0 +1,40 @@
+{
+ "errors": [],
+ "ready": 918,
+ "audit": {
+  "pageOverflow": [
+   "page is 414px wide in 340px"
+  ],
+  "small": [
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "toolbar": [
+  "Add step",
+  "Undo",
+  "Redo",
+  "Tidy up",
+  "Save",
+  "Test run",
+  "Execute",
+  "History",
+  "Keyboard shortcuts",
+  "Workflow active",
+  "Add a step after Is it big? on true",
+  "Add a step after Is it big? on false",
+  "Zoom In",
+  "Zoom Out",
+  "Fit View",
+  "Tidy up",
+  "Execute step Is it big?",
+  "Pin data of Is it big?",
+  "Rename Is it big?",
+  "Disable Is it big?",
+  "Delete Is it big?",
+  "Execute workflow"
+ ],
+ "events": [
+  "kilasflow:embed-ready ",
+  "kilasflow:dirty-changed "
+ ]
+}

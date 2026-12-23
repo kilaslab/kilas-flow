@@ -1,0 +1,12 @@
+
+Running 8 tests using 3 workers, shard 2 of 4
+
+[1/8] sweep/embed.spec.ts:44:2 › embed editor id light full
+[2/8] sweep/embed.spec.ts:44:2 › embed editor en light short
+[3/8] sweep/embed.spec.ts:44:2 › embed editor id dark narrow
+[4/8] sweep/embed.spec.ts:44:2 › embed editor en light tiny
+[5/8] sweep/embed.spec.ts:96:1 › embed errors and session end
+[6/8] sweep/embed.spec.ts:140:1 › embed runs
+[7/8] sweep/embed.spec.ts:179:1 › embed table
+[8/8] sweep/form.spec.ts:16:2 › form all fields light 1280
+  8 passed (34.9s)

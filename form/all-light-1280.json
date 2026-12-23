@@ -1,0 +1,70 @@
+{
+ "errors": [
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:24393/webhook/2693057a8bcb6c8526ee8a4547f76220' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ],
+ "audit": {
+  "small": [
+   "input[] 13x13",
+   "input[] 13x13",
+   "input[] 13x13",
+   "input[] 13x13",
+   "input[] 13x13"
+  ]
+ },
+ "title": "Project request",
+ "tabs": [
+  "input[Full name] outline @368,181",
+  "input[Email] outline @368,257",
+  "input[Password] outline @368,333",
+  "input[Budget in million rupiah] outline @368,409",
+  "input[Start date] outline @368,485",
+  "input[Start date] outline @368,485",
+  "input[Start date] outline @368,485",
+  "input[Start date] NO RING @368,485",
+  "textarea[Tell us what you need] outline @368,564",
+  "select[City] outline @368,717",
+  "select[Services] outline @368,795",
+  "input[Monday] outline @374,450",
+  "input[Wednesday] outline @374,475",
+  "input[Friday] outline @374,499",
+  "input[Email] outline @375,556",
+  "input[Attachment] outline @368,628",
+  "button[Submit] outline @368,730",
+  "BODY",
+  "input[Full name] outline @368,181",
+  "input[Email] outline @368,257",
+  "input[Password] outline @368,333",
+  "input[Budget in million rupiah] outline @368,409"
+ ],
+ "decimal": "false Please enter a valid value. The two nearest valid values are 2 and 3.",
+ "afterNoDay": "Submission rejected\n\nthese fields are required: Days that suit you\n\nThis form was created with KilasFlow.",
+ "backKeepsName": "Ayu Lestari",
+ "after": "Form submitted\n\nYour response has been recorded.\n\nThis form was created with KilasFlow.",
+ "doneAudit": {},
+ "runs": [
+  {
+   "id": "exec_01a2a09c-7a2e-7248-a3a1-862273cc7373",
+   "workflowId": "wf_01a2a09c-6e62-7198-a1b7-5d0305e8fd19",
+   "workflowVersionId": "wfv_01a2a09c-6e62-7a82-a7e5-da0f184cd6a8",
+   "status": "succeeded",
+   "trigger": "webhook",
+   "triggerNodeId": "form",
+   "startedAt": "2026-12-23T01:55:39.182164191Z",
+   "finishedAt": "2026-12-23T01:55:39.188086463Z",
+   "durationMs": 5
+  }
+ ]
+}

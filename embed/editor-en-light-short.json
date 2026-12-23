@@ -1,0 +1,50 @@
+{
+ "errors": [],
+ "ready": 1239,
+ "audit": {
+  "small": [
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "toolbar": [
+  "Add step",
+  "Undo",
+  "Redo",
+  "Tidy up",
+  "Save",
+  "Test run",
+  "Execute",
+  "History",
+  "Keyboard shortcuts",
+  "Workflow active",
+  "Add a step after Is it big? on true",
+  "Add a step after Is it big? on false",
+  "Zoom In",
+  "Zoom Out",
+  "Fit View",
+  "Tidy up",
+  "Execute step Is it big?",
+  "Pin data of Is it big?",
+  "Rename Is it big?",
+  "Disable Is it big?",
+  "Delete Is it big?",
+  "Execute workflow",
+  "Parameters",
+  "Settings",
+  "What is this for?",
+  "Conditions: expression mode",
+  "Conditions combinator",
+  "Conditions left value 1: expression mode",
+  "Move condition 1 up",
+  "Move condition 1 down",
+  "Remove condition 1",
+  "Conditions type 1",
+  "Conditions operator 1",
+  "Conditions right value 1: expression mode",
+  "Add condition"
+ ],
+ "events": [
+  "kilasflow:embed-ready ",
+  "kilasflow:dirty-changed "
+ ]
+}

@@ -1,0 +1,63 @@
+{
+ "errors": [],
+ "ready": 1233,
+ "audit": {
+  "small": [
+   "button[Alur kerja aktif] 24x14"
+  ]
+ },
+ "toolbar": [
+  "Tambah langkah",
+  "Urungkan",
+  "Ulangi",
+  "Rapikan",
+  "Simpan",
+  "Uji coba",
+  "Jalankan",
+  "Riwayat",
+  "Pintasan papan tik",
+  "Alur kerja aktif",
+  "Tambah langkah setelah Is it big? pada true",
+  "Tambah langkah setelah Is it big? pada false",
+  "Perbesar",
+  "Perkecil",
+  "Sesuaikan tampilan",
+  "Rapikan",
+  "Jalankan langkah Is it big?",
+  "Sematkan data Is it big?",
+  "Ganti nama Is it big?",
+  "Nonaktifkan Is it big?",
+  "Hapus Is it big?",
+  "Jalankan alur kerja",
+  "Parameter",
+  "Pengaturan",
+  "Ini buat apa?",
+  "Conditions: mode ekspresi",
+  "Kombinator Conditions",
+  "Nilai kiri Conditions 1: mode ekspresi",
+  "Naikkan kondisi 1",
+  "Turunkan kondisi 1",
+  "Hapus kondisi 1",
+  "Tipe Conditions 1",
+  "Operator Conditions 1",
+  "Nilai kanan Conditions 1: mode ekspresi",
+  "Tambah kondisi"
+ ],
+ "order": [
+  "BUTTON[Tambah langkah]",
+  "BUTTON[Rapikan]",
+  "BUTTON[Uji coba]",
+  "BUTTON[Jalankan]",
+  "BUTTON[Riwayat]",
+  "BUTTON[Pintasan papan tik]",
+  "BUTTON[Alur kerja aktif]",
+  "g[Manual Trigger main to Prepare]",
+  "INPUT[]",
+  "DIV[Node]",
+  "Link after"
+ ],
+ "events": [
+  "kilasflow:embed-ready ",
+  "kilasflow:dirty-changed "
+ ]
+}

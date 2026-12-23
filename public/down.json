@@ -1,0 +1,31 @@
+{
+ "errors": [
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:23357/_app/immutable/nodes/9.DuAp12S2.js",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+  "error: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+ ],
+ "out": {
+  "credentials-500": "500\n\nInternal Error\n\nOverview · KilasFlow",
+  "credentials-4000": "500\n\nInternal Error\n\nOverview · KilasFlow",
+  "credentials-9000": "500\n\nInternal Error\n\nOverview · KilasFlow",
+  "retry": "TimeoutError: locator.click: Timeout 2000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /try aga",
+  "back": "500\n\nInternal Error\n\nOverview · KilasFlow",
+  "loaded": "K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\nSettings\nHelp\nTheme\nDark\nEnglish\nWorkflows\nWorkflows\n\nAutomation flows your product exposes\n\nImport n8n\nNew workflow\n\nSearch\nState\nAll\nSort\nRecently updated\nWorkflows could not be loaded\n\nFailed to fetch\n\nTry again\nWorkflows · KilasFlow"
+ }
+}

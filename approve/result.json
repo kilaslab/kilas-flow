@@ -1,0 +1,60 @@
+{
+ "en-dark-1280": {
+  "audit": {},
+  "title": "Approval · KilasFlow",
+  "errors": [
+   "error: Failed to load resource: the server responded with a status of 409 (Conflict)",
+   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "error: Failed to load resource: net::ERR_FAILED",
+   "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "tabs": [
+   "input[Decided by] outline @401,245",
+   "textarea[Note] outline @401,305",
+   "button[Approve] outline @401,385",
+   "button[Reject] outline @476,385",
+   "BODY"
+  ]
+ },
+ "en-dark-1280-answered": "KILASFLOW APPROVAL\n\nAlready answered\n\napproval request was already answered\n\nTry again",
+ "en-dark-1280-wrong": "KILASFLOW APPROVAL\n\nApproval not found\n\napproval request was not found\n\nTry again",
+ "id-light-1280": {
+  "audit": {},
+  "title": "Persetujuan · KilasFlow",
+  "errors": [
+   "error: Failed to load resource: the server responded with a status of 409 (Conflict)",
+   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "error: Failed to load resource: net::ERR_FAILED",
+   "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "tabs": [
+   "input[Diputuskan oleh] outline @401,245",
+   "textarea[Catatan] outline @401,305",
+   "button[Setujui] outline @401,385",
+   "button[Tolak] outline @468,385",
+   "BODY"
+  ]
+ },
+ "id-light-1280-answered": "PERSETUJUAN KILASFLOW\n\nSudah dijawab\n\napproval request was already answered\n\nCoba lagi",
+ "id-light-1280-wrong": "PERSETUJUAN KILASFLOW\n\nPersetujuan tidak ditemukan\n\napproval request was not found\n\nCoba lagi",
+ "en-light-390": {
+  "audit": {},
+  "title": "Approval · KilasFlow",
+  "errors": [
+   "error: Failed to load resource: the server responded with a status of 409 (Conflict)",
+   "error: Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "error: Failed to load resource: net::ERR_FAILED",
+   "error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "tabs": [
+   "input[Decided by] outline @49,281",
+   "textarea[Note] outline @49,341",
+   "button[Approve] outline @49,421",
+   "button[Reject] outline @124,421",
+   "BODY"
+  ]
+ },
+ "en-light-390-answered": "KILASFLOW APPROVAL\n\nAlready answered\n\napproval request was already answered\n\nTry again",
+ "en-light-390-wrong": "KILASFLOW APPROVAL\n\nApproval not found\n\napproval request was not found\n\nTry again",
+ "resumeInBrowser": "200 {\"executionId\":\"exec_01a2a09c-433b-7bc9-b412-d9afa343a3c2\",\"workflowId\":\"wf_01a2a09c-4338-78a1-81af-6205cf3ca1b5\",\"nodeId\":\"w\",\"mode\":\"webhook\",\"expiresAt\":\"2026-12-24T01:55:25.120235344Z\"}\n"
+}

@@ -1,0 +1,7 @@
+{
+ "rows": "Error: POST /datastores/datastore_01a2a09c-4fbb-7ee9-af3b-dbc138797c1d/rows 422 {\"$schema\":\"http://127.0.0.1:25299/api/schemas/ErrorModel.json\",\"title\":\"Unprocessable Entity\",\"status\":422,\"detail\":\"validation failed\",\"errors\":[{\"message\":\"expected required property values to be present\",\"location\":\"body\"},{\"message\":\"unexpected property\",\"location\":\"body.rows\"}]}\n",
+ "embed/table-write-en-wide": {},
+ "embed/table-read-id-wide": {},
+ "embed/table-write-id-narrow": {},
+ "missing": "Warung Sari Ops\nThis data table does not exist\n\nIt may have been deleted, or the link points at a table that was never created here."
+}

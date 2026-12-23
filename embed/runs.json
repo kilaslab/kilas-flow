@@ -1,0 +1,38 @@
+{
+ "embed/runs-en-light-wide": {},
+ "embed/runs-en-light-wide-trace": {
+  "cut": [
+   "div[Warung Sari Ops runs] 154>1"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Prepare order input main] under div[]",
+   "div[Prepare order output main] under div[]",
+   "div[Is it big? input main] under div[]"
+  ]
+ },
+ "embed/runs-en-light-wide-focus": "BODY",
+ "embed/runs-en-light-wide-focus-back": "BODY ",
+ "embed/runs-id-dark-wide": {},
+ "embed/runs-id-dark-wide-trace": {
+  "cut": [
+   "div[Eksekusi Warung Sari Ops] 185>1"
+  ],
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Prepare order masukan main] under div[]",
+   "div[Prepare order port keluaran main] under div[]",
+   "div[Is it big? masukan main] under div[]"
+  ]
+ },
+ "embed/runs-id-dark-wide-focus": "BODY",
+ "embed/runs-id-dark-wide-focus-back": "BODY ",
+ "embed/runs-id-light-narrow": {},
+ "embed/runs-id-light-narrow-trace": {
+  "cut": [
+   "div[Eksekusi Warung Sari Ops] 185>1"
+  ]
+ },
+ "embed/runs-id-light-narrow-focus": "BODY",
+ "embed/runs-id-light-narrow-focus-back": "BODY "
+}

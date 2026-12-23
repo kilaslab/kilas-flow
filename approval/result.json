@@ -1,0 +1,10 @@
+{
+ "auditBoth-light": {},
+ "after": "Got it, thanks\n\nYour response has been recorded.\n\nThis form was created with KilasFlow.",
+ "again": "Already answered\n\nA response to this message has already been recorded.\n\nThis form was created with KilasFlow.",
+ "auditBoth-dark": {
+  "contrast": [
+   "p[Ship order 7 to Bandung? Total: Rp 1.250.000 Custo] 2.28"
+  ]
+ }
+}

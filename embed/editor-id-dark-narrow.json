@@ -1,0 +1,40 @@
+{
+ "errors": [],
+ "ready": 1245,
+ "audit": {
+  "pageOverflow": [
+   "page is 455px wide in 420px"
+  ],
+  "small": [
+   "button[Alur kerja aktif] 24x14"
+  ]
+ },
+ "toolbar": [
+  "Tambah langkah",
+  "Urungkan",
+  "Ulangi",
+  "Rapikan",
+  "Simpan",
+  "Uji coba",
+  "Jalankan",
+  "Riwayat",
+  "Pintasan papan tik",
+  "Alur kerja aktif",
+  "Tambah langkah setelah Is it big? pada true",
+  "Tambah langkah setelah Is it big? pada false",
+  "Perbesar",
+  "Perkecil",
+  "Sesuaikan tampilan",
+  "Rapikan",
+  "Jalankan langkah Is it big?",
+  "Sematkan data Is it big?",
+  "Ganti nama Is it big?",
+  "Nonaktifkan Is it big?",
+  "Hapus Is it big?",
+  "Jalankan alur kerja"
+ ],
+ "events": [
+  "kilasflow:embed-ready ",
+  "kilasflow:dirty-changed "
+ ]
+}

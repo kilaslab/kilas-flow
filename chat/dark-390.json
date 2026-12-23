@@ -1,0 +1,39 @@
+{
+ "errors": [],
+ "title": "Warung Sari",
+ "lang": "en",
+ "welcomeFocus": [
+  "div[] NO RING @0,0",
+  "BODY",
+  "div[] NO RING @0,0"
+ ],
+ "audit": {},
+ "frames": {
+  "count": 90,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1500
+ },
+ "perf": {
+  "long": [],
+  "shift": [],
+  "event": []
+ },
+ "restored": 3,
+ "scroll": [
+  304,
+  1011,
+  707
+ ],
+ "tabs": [
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0",
+  "div[] NO RING @0,0"
+ ]
+}

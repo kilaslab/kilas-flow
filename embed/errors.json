@@ -1,0 +1,57 @@
+{
+ "waiting": [
+  "Waiting for the host application…",
+  [
+   "kilasflow:embed-ready "
+  ]
+ ],
+ "no-session": [
+  "This editor could not be opened\n\nThe host did not provide an embed session.",
+  [
+   "kilasflow:embed-ready "
+  ]
+ ],
+ "bad-token": [
+  "Warung Sari Ops\nThis workflow could not be loaded\n\nThe embed session is not valid.",
+  [
+   "kilasflow:embed-ready ",
+   "kilasflow:unauthorized ",
+   "kilasflow:error load-failed",
+   "kilasflow:error load-failed"
+  ]
+ ],
+ "other-workflow": [
+  "This editor could not be opened\n\nThe embed session is for a different workflow.",
+  [
+   "kilasflow:embed-ready "
+  ]
+ ],
+ "expired-save": [
+  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nSave failed: embed session expired\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
+  [
+   "kilasflow:embed-ready ",
+   "kilasflow:dirty-changed ",
+   "kilasflow:dirty-changed ",
+   "kilasflow:unauthorized ",
+   "kilasflow:error save-failed"
+  ]
+ ],
+ "refreshed": [
+  "Warung Sari Ops\nAdd step\nSave\nExecute\nUnsaved changes\nSave your changes before activating this workflow.\nRuns the canvas as it is, unsaved changes included, without saving.\n\nSave failed: embed session expired\n\nReconnected Manual Trigger to Is it big?. Dismiss\n\nManual Trigger\n\nIs it big?\n\ntrue\nfalse\nSvelte Flow\nExecute workflow",
+  [
+   "kilasflow:embed-ready ",
+   "kilasflow:dirty-changed ",
+   "kilasflow:dirty-changed ",
+   "kilasflow:unauthorized ",
+   "kilasflow:error save-failed",
+   "kilasflow:dirty-changed "
+  ]
+ ],
+ "server-down": [
+  "Warung Sari Ops\nThis workflow could not be loaded\n\nFailed to fetch",
+  [
+   "kilasflow:embed-ready ",
+   "kilasflow:error load-failed"
+  ]
+ ]
+}
