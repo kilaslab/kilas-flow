@@ -277,6 +277,8 @@ type Service struct {
 	// fast is this process's side of fast endpoints; nil where every run is
 	// queued. See EnableFast.
 	fast *fastRuns
+	// inline is set by EnableInline.
+	inline *inlineRuns
 	// executionLogLevel is the normalized ServiceDeps.ExecutionLogLevel.
 	executionLogLevel string
 	// capacity is the worker pool size Start was given, for the metrics
@@ -438,6 +440,13 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	if err := service.renewOverdueLeases(claimCtx); err != nil {
 		return false, err
 	}
+	if service.inline != nil {
+		// A worker's run and an inline one share the process's places.
+		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
+			return false, err
+		}
+		defer service.inline.places.release(workersPlace)
+	}
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
 	if err != nil || !claimed {
 		return claimed, err
@@ -554,13 +563,21 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	delete(service.active, record.ID)
 	service.activeMu.Unlock()
 	cancel()
+	return service.settleRun(ctx, record, document, nodeTypes, seqBase, result, runErr, resume, trace)
+}
+
+// settleRun writes how a run this process holds ended, or parks it: its trace,
+// its outcome, and what follows from it.
+func (service *Service) settleRun(ctx context.Context, record execution.Record, document workflow.Document, nodeTypes map[string]string, seqBase int,
+	result Result, runErr error, resume resumeURLs, trace *traceWriter) (bool, error) {
+	tenant := repository.TenantScope{ID: record.TenantID}
 	// The terminal writes below must not use ctx. When Drain's window closes,
 	// ctx is cancelled, and a cancelled context fails the very writes that
 	// settle the run — leaving the execution running with its lease held
 	// until expiry instead of terminal with its lease released. Detaching
 	// costs nothing when ctx is live and saves the lease on the one path
 	// where it matters.
-	persistCtx := claimedCtx
+	persistCtx := context.WithoutCancel(ctx)
 	// Suspension is neither success nor failure: the trace produced so far
 	// persists, the wait row holds the checkpoint, and the worker is free.
 	var suspended *SuspendError
@@ -834,6 +851,9 @@ func (service *Service) renewOverdueLeases(ctx context.Context) error {
 			return fmt.Errorf("renew the lease of a running execution: %w", err)
 		}
 	}
+	if service.inline != nil {
+		return service.inline.leases.renewOverdue(ctx)
+	}
 	return nil
 }
 
@@ -1031,6 +1051,12 @@ type traceWriter struct {
 	// room is signalled when the queue has been taken, for a run waiting to
 	// hand over more than fits.
 	room sync.Cond
+	// held keeps what is handed over waiting, until release: an inline run
+	// has no row to write beside yet, and most end before anybody could look.
+	held bool
+	// stored is the record the rows are written beside, when it is not the one
+	// the run began with. It is set while nothing works the queue off.
+	stored *execution.Record
 	// encoder belongs to that goroutine; two never run at once.
 	encoder   execution.ItemEncoder
 	idle      chan struct{}
@@ -1139,14 +1165,31 @@ func (writer *traceWriter) enqueue(step traceStep) {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	writer.room.L = &writer.mu
-	for len(writer.queue) >= traceQueueSteps {
+	for len(writer.queue) >= traceQueueSteps && !writer.held {
 		writer.room.Wait()
 	}
 	writer.queue = append(writer.queue, step)
-	if writer.idle == nil {
+	writer.startWork()
+}
+
+// startWork has the queue worked off, unless it is held or that is under way.
+// The caller holds the lock.
+func (writer *traceWriter) startWork() {
+	if writer.idle == nil && !writer.held && len(writer.queue) > 0 {
 		writer.idle = make(chan struct{})
 		go writer.work()
 	}
+}
+
+// release ends the holding, now that the run is stored as record: what waited
+// is written and announced now, and the rest as it happens.
+func (writer *traceWriter) release(record execution.Record) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.stored = &record
+	writer.room.L = &writer.mu
+	writer.held = false
+	writer.startWork()
 }
 
 // work stores and announces what is queued until nothing is.
@@ -1194,6 +1237,10 @@ type announcement struct {
 // store persists and publishes one batch from the front of steps, and returns
 // how many of them it dealt with.
 func (writer *traceWriter) store(steps []traceStep) int {
+	record := writer.record
+	if writer.stored != nil {
+		record = *writer.stored
+	}
 	taken, bytes := 0, 0
 	announce := make([]announcement, 0, len(steps))
 	runs := make([]execution.NodeRun, 0, min(len(steps), traceBatchRows))
@@ -1204,7 +1251,7 @@ func (writer *traceWriter) store(steps []traceStep) int {
 			announce = append(announce, announcement{event: *step.event})
 			continue
 		}
-		rows, err := writer.service.traceRows(writer.record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
+		rows, err := writer.service.traceRows(record, writer.nodeTypes, writer.seqBase+step.index, []NodeRun{step.run}, &writer.encoder)
 		if err != nil {
 			writer.service.log.Debug("live progress row could not be rendered", "execution", writer.record.ID, "node", step.run.NodeID, "error", err)
 			continue
@@ -1288,7 +1335,11 @@ func (service *Service) failPersist(ctx context.Context, tenant repository.Tenan
 		// is the one worth reporting.
 		return true, cause
 	}
-	service.settled(ctx, updated, document.Name, updated.Error)
+	name := ""
+	if document != nil {
+		name = document.Name
+	}
+	service.settled(ctx, updated, name, updated.Error)
 	service.applySaving(ctx, updated, document)
 	return true, cause
 }
@@ -1389,10 +1440,15 @@ func (service *Service) Drain(ctx context.Context) error {
 	go func() {
 		defer close(done)
 		service.workers.Wait()
+		// The runs have ended; what is left is to write them.
 		if service.fast != nil {
-			// The runs have ended; what is left is to write them.
 			if lost := service.fast.recorder.close(ctx); lost > 0 {
 				service.log.Error("the server stopped before the records of fast endpoints' last runs were written", "runs", lost)
+			}
+		}
+		if service.inline != nil {
+			if lost := service.inline.recorder.close(ctx); lost > 0 {
+				service.log.Error("the server stopped before the outcomes of the last runs were written", "runs", lost)
 			}
 		}
 		// How the last runs ended is told to the other processes before the
@@ -1655,6 +1711,9 @@ func (service *Service) InFlight() int {
 	running := len(service.active)
 	if service.fast != nil {
 		running += int(service.fast.running.Load())
+	}
+	if service.inline != nil {
+		running += int(service.inline.unstored.Load())
 	}
 	return running
 }

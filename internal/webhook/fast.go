@@ -10,6 +10,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/execution"
+	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -37,6 +38,62 @@ func (handler *Handler) fastRunner(binding repository.WebhookBinding) (FastRunne
 	}
 	runner, ok := handler.runner.(FastRunner)
 	return runner, ok && runner.FastEnabled()
+}
+
+// InlineRunner runs a workflow somebody waits for in this process, as durably
+// as the queue does. The engine's Service implements it.
+type InlineRunner interface {
+	InlineEnabled() bool
+	StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*engine.FastRun, error)
+}
+
+var _ InlineRunner = (*engine.Service)(nil)
+
+// inlineRunner is what runs binding's workflow while its caller waits, when
+// its author left the choice to the server and this process can.
+func (handler *Handler) inlineRunner(r *http.Request, binding repository.WebhookBinding) (InlineRunner, bool) {
+	if binding.Endpoint == nil || !workflow.EndpointRunsInline(binding.Parameters) {
+		return nil, false
+	}
+	// A delivery that names itself is refused when it comes again, so its run
+	// may not be lost before it had an effect either: the queue stores it with
+	// its claim.
+	if _, signed := signedDeliveryFrom(r); signed || deliveryIdentifier(r, binding) != "" {
+		return nil, false
+	}
+	runner, ok := handler.runner.(InlineRunner)
+	return runner, ok && runner.InlineEnabled()
+}
+
+// serveInline starts the run and answers from it, and reports false, with
+// nothing done, when the run has to be queued.
+func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, runner InlineRunner) bool {
+	if handler.refuseEnded(w, released, binding.TenantID) {
+		return true
+	}
+	accept, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), acceptTimeout)
+	defer cancel()
+	run, err := runner.StartInline(accept, binding, payload)
+	if errors.Is(err, engine.ErrNotInline) {
+		return false
+	}
+	if err != nil {
+		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+			handler.logger.Error("a webhook delivery could not be started",
+				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+		}
+		handler.count(binding.TenantID, metrics.WebhookRefused)
+		if notStarted(err) {
+			answerNotStarted(w, err)
+		} else {
+			problem(w, http.StatusInternalServerError, "The workflow could not be started.")
+		}
+		return true
+	}
+	noteEndpointExecution(r, run.ID)
+	handler.count(binding.TenantID, metrics.WebhookAccepted)
+	handler.awaitFast(w, released, binding, run)
+	return true
 }
 
 // serveFast starts the run and answers from it. The request has passed every
@@ -125,8 +182,13 @@ func (handler *Handler) answerFast(w http.ResponseWriter, binding repository.Web
 // notStarted reports a run that was refused before it began, which is the
 // server's state and not a fault of the workflow.
 func notStarted(err error) bool {
-	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable)
+	return errors.Is(err, engine.ErrFastBusy) || errors.Is(err, engine.ErrStopping) || errors.Is(err, repository.ErrUnavailable) ||
+		errors.Is(err, errRouteChanged)
 }
+
+// errRouteChanged is a request that found its endpoint by a route another
+// process has replaced since.
+var errRouteChanged = errors.New("the endpoint has just changed")
 
 // answerNotStarted tells the caller to come back. Nothing ran, so trying again
 // repeats nothing.
@@ -142,5 +204,9 @@ func answerNotStarted(w http.ResponseWriter, err error) {
 		return
 	}
 	w.Header().Set("Retry-After", "1")
+	if errors.Is(err, errRouteChanged) {
+		problem(w, http.StatusServiceUnavailable, "This endpoint has just changed. Nothing was run. Try again.")
+		return
+	}
 	problem(w, http.StatusServiceUnavailable, "This server is at its limit of requests at once. Nothing was run. Try again.")
 }

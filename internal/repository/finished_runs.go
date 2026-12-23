@@ -12,8 +12,9 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/execution"
 )
 
-// FinishedRun is a run that already ended when it is first stored: a fast
-// endpoint's, which was never queued and never held a lease.
+// FinishedRun is a run that ended in the process that took its request. It is
+// first stored now, or was stored while it ran if its record names a lease
+// (StoreRunning).
 type FinishedRun struct {
 	Record   execution.Record
 	NodeRuns []execution.NodeRun
@@ -39,7 +40,8 @@ type FinishedRun struct {
 // for a queued run. All of them are written or none.
 //
 // A run that is already stored is passed over, usage included, so a write
-// whose answer was lost can be sent again. A run that is not kept leaves
+// whose answer was lost can be sent again. So is one stored while it ran whose
+// lease another worker has by now: the outcome is that worker's to write. A run that is not kept leaves
 // nothing to recognise it by, and is then counted and announced twice.
 func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []FinishedRun) error {
 	var executions []executionModel
@@ -49,7 +51,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 	outcomes := make([]executionModel, 0, len(runs))
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
-		if run.Keep {
+		if run.Keep && run.Record.LeaseOwner == "" {
 			ids = append(ids, run.Record.ID)
 		}
 	}
@@ -64,13 +66,37 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				stored[id] = true
 			}
 		}
-		for _, run := range runs {
+		models := make([]executionModel, len(runs))
+		var running []executionModel
+		var owners []string
+		for index, run := range runs {
+			var err error
+			if models[index], err = finishedExecutionModel(run); err != nil {
+				return err
+			}
+			if run.Record.LeaseOwner != "" {
+				running, owners = append(running, models[index]), append(owners, run.Record.LeaseOwner)
+			}
+		}
+		var settled map[string]string
+		if len(running) > 0 {
+			var err error
+			if settled, err = settleRunning(tx, running, owners); err != nil {
+				return fmt.Errorf("settle running executions: %w", err)
+			}
+		}
+		for index, run := range runs {
 			if stored[run.Record.ID] {
 				continue
 			}
-			model, err := finishedExecutionModel(run)
-			if err != nil {
-				return err
+			model := models[index]
+			ran := run.Record.LeaseOwner != ""
+			if ran {
+				status, held := settled[model.ID]
+				if !held {
+					continue
+				}
+				model.Status = status
 			}
 			outcomes = append(outcomes, model)
 			logs := run.AILogs
@@ -83,7 +109,9 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			if !run.Keep {
 				continue
 			}
-			executions = append(executions, model)
+			if !ran {
+				executions = append(executions, model)
+			}
 			customData = append(customData, customDataRows(model.TenantID, model.ID, run.CustomData)...)
 			rows, err := finishedNodeRunModels(run)
 			if err != nil {
@@ -92,12 +120,12 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			nodeRuns = append(nodeRuns, rows...)
 		}
 		if len(executions) > 0 {
-			if err := tx.Omit("Workflow", "WorkflowVersion").CreateInBatches(&executions, nodeRunInsertRows).Error; err != nil {
+			if err := insertExecutions(tx, executions); err != nil {
 				return fmt.Errorf("store finished runs: %w", err)
 			}
 		}
 		if len(nodeRuns) > 0 {
-			if err := tx.Omit("Execution").CreateInBatches(&nodeRuns, nodeRunInsertRows).Error; err != nil {
+			if err := insertNodeRuns(tx, nodeRuns); err != nil {
 				return fmt.Errorf("store the node runs of finished runs: %w", err)
 			}
 		}

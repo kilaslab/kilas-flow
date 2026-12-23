@@ -5,6 +5,7 @@ package freshcache
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +31,9 @@ type Cache[V any] struct {
 	entries int
 	now     func() time.Time
 
+	// changes, if set, says when what the values come from was written.
+	changes *Changes
+
 	mu     sync.Mutex
 	values map[string]*entry[V]
 	// sweeping is true while a sweep is due.
@@ -51,6 +55,35 @@ func New[V any](age time.Duration, entries int) *Cache[V] {
 	return &Cache[V]{age: age, entries: entries, now: time.Now, values: map[string]*entry[V]{}}
 }
 
+// Changes is when this process last wrote what a cache is read from. Nothing
+// read before that is handed out, so whoever made a change sees it in the next
+// request. Another process's change is seen when the values are read again.
+type Changes struct{ last atomic.Int64 }
+
+// settling is how long after a change nothing is remembered: it is reported
+// when it is written, and can be read once its transaction has ended.
+const settling = time.Second
+
+// Changed reports a change.
+func (changes *Changes) Changed() { changes.last.Store(time.Now().UnixNano()) }
+
+// settled is the moment from which what is read shows the last change.
+func (changes *Changes) settled() time.Time {
+	if changes == nil {
+		return time.Time{}
+	}
+	if last := changes.last.Load(); last != 0 {
+		return time.Unix(0, last).Add(settling)
+	}
+	return time.Time{}
+}
+
+// Following has the cache keep nothing that was read before a change.
+func (cache *Cache[V]) Following(changes *Changes) *Cache[V] {
+	cache.changes = changes
+	return cache
+}
+
 // Peek is Get without a read of its own to wait for: it reports false when
 // there is nothing fresh enough, and otherwise refreshes as Get does.
 func (cache *Cache[V]) Peek(ctx context.Context, key string, load func(context.Context) (V, error)) (V, bool) {
@@ -66,6 +99,9 @@ func (cache *Cache[V]) Peek(ctx context.Context, key string, load func(context.C
 // Get returns key's value, reading it with load if there is none to use. ctx
 // bounds how long this caller waits, not the read, which others may share.
 func (cache *Cache[V]) Get(ctx context.Context, key string, load func(context.Context) (V, error)) (V, error) {
+	if cache.now().Before(cache.changes.settled()) {
+		return load(ctx)
+	}
 	cache.mu.Lock()
 	found := cache.values[key]
 	if found != nil && cache.usable(ctx, key, found, load) {
@@ -139,7 +175,7 @@ func (cache *Cache[V]) usable(ctx context.Context, key string, found *entry[V], 
 		return false
 	}
 	old := cache.now().Sub(found.read)
-	if old >= 2*cache.age {
+	if old >= 2*cache.age || found.read.Before(cache.changes.settled()) {
 		return false
 	}
 	if old >= cache.age && found.loading == nil {

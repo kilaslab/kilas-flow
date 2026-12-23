@@ -21,7 +21,6 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/apiroute"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/shutdown"
-	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // Prefix is where every tenant's API is served.
@@ -50,6 +49,8 @@ type Router struct {
 	docs      DocsPolicy
 	published *published
 	fast      fastRoutes
+	// follows is whether the routes in fast are dropped when one changes.
+	follows bool
 }
 
 // NewRouter builds the router. cors may be nil, in which case a preflight is
@@ -154,7 +155,7 @@ func (router *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		router.refuse(w, err, "match endpoint")
 		return
 	}
-	if workflow.EndpointRunsFast(match.Binding.Parameters) {
+	if router.remembers(match.Binding.Parameters) {
 		if routes, err := router.routesOf(r.Context(), tenantID); err == nil {
 			router.fast.Put(handle, routes)
 		}
