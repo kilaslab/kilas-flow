@@ -20,7 +20,7 @@
 	import { createGetWorkflow, getWorkflow, updateWorkflow } from '#lib/api/generated/workflows/workflows.js';
 	import type { CredentialResource, Definition, ExecutionResource, ExpressionGrammar, WorkflowDiagnosticsResource, WorkflowDocumentInput, WorkflowResource } from '#lib/api/generated/models/index.js';
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
-	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
+	import { activationFailure, activationNotices, dismissNotice, hasUnpublishedChanges, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '#lib/workflow-editor/import-diagnostics.js';
@@ -383,6 +383,8 @@
 		saveConflict = false;
 		runIssues = [];
 		activationIssues = [];
+		// Like the issues, about the revision this save replaces.
+		activationError = null;
 		pendingSave = document;
 		try {
 			const response = await updateWorkflow(currentWorkflow.id, {
@@ -421,6 +423,7 @@
 		if (!currentWorkflow) return;
 		activating = true;
 		activationError = null;
+		activationIssues = [];
 		// A fresh activation answer replaces the last one whole. A notice the
 		// user dismissed last time is not a thing they have already done — the
 		// server has just said it is still outstanding.
@@ -433,7 +436,7 @@
 			cacheWorkflow(queryClient, response.data);
 			notices = activationNotices(response.data.notices, response.data.latestVersion.document.nodes);
 		} catch (error) {
-			activationError = activationFailure(error);
+			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
 			// The 422 names each node that blocked activation. Throwing that away
 			// left the user with a bare "workflow validation failed" and no way to
 			// find the node at fault.
@@ -442,10 +445,22 @@
 			// workflow back, a 500 may have left it active with a trigger that
 			// registered nothing. Guessing either way reproduces the exact
 			// mismatch the notices exist to prevent, so ask.
-			await workflow.refetch();
+			await adoptActivation();
 		} finally {
 			activating = false;
 		}
+	}
+
+	/**
+	 * Reads back whether the workflow is active after an activation or a
+	 * deactivation failed. The revision is the same, so the effect that adopts
+	 * a newer one has nothing to do, and the switch kept saying "Active" about
+	 * a workflow the server had just switched off again.
+	 */
+	async function adoptActivation() {
+		const { data } = await workflow.refetch();
+		if (!data || !currentWorkflow || data.id !== currentWorkflow.id || data.latestVersion.id !== currentWorkflow.latestVersion.id) return;
+		currentWorkflow = data;
 	}
 
 	async function deactivate() {
@@ -461,8 +476,8 @@
 			// Nothing is outstanding once the triggers are unregistered.
 			notices = [];
 		} catch (error) {
-			activationError = activationFailure(error);
-			await workflow.refetch();
+			activationError = activationFailure(error, currentWorkflow.latestVersion.document.nodes);
+			await adoptActivation();
 		} finally {
 			activating = false;
 		}
@@ -677,6 +692,7 @@
 				runMessage={runMessage}
 				lastExecutionId={lastExecutionId}
 				active={currentWorkflow.active}
+				notLive={hasUnpublishedChanges(currentWorkflow)}
 				{activating}
 				{notices}
 				{activationError}
@@ -690,6 +706,7 @@
 				onRun={run}
 				onActivate={activate}
 				onDeactivate={deactivate}
+				onPublishLatest={activate}
 				onDismissNotice={(key) => (notices = dismissNotice(notices, key))}
 			/>
 		{/key}

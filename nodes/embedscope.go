@@ -1,7 +1,6 @@
 package nodes
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -305,7 +304,7 @@ func datastoreTargetIssues(node workflow.Node, confinement embed.Confinement) []
 	// locator is resolved against the tenant's live list, so its name is what
 	// has to be allowed; every other mode carries the catalogue id already.
 	if strings.EqualFold(locator.Mode, "name") {
-		if !grantsDatastoreName(confinement, target) {
+		if !datastore.GrantsName(confinement, target) {
 			return []string{fmt.Sprintf(
 				"node %s addresses the data table named %q, which this embed session was not granted",
 				embedNodeLabel(node), target)}
@@ -318,34 +317,6 @@ func datastoreTargetIssues(node workflow.Node, confinement embed.Confinement) []
 			embedNodeLabel(node), target)}
 	}
 	return nil
-}
-
-// grantsDatastoreName reports whether the confinement grants a By-Name target.
-//
-// The grants are compared by datastore.ResolveByName, the rule a run resolves
-// the name by, so the check and the run cannot disagree about which names are
-// the same. The check lives here rather than on embed.Confinement because the
-// resolver's package already depends on that one.
-//
-// A name two grants share is still granted. Each grant that matches would allow
-// the name on its own, so allowing it widens nothing, and refusing it would
-// refuse a name the owner's own published document used. Whether the name
-// picks out one table is a different question — the run's — and it is asked
-// against the tenant's live list, where a name two tables share is refused.
-func grantsDatastoreName(confinement embed.Confinement, name string) bool {
-	// A kind its host opened to the whole tenant grants every name: the run
-	// resolves it against the session tenant's own list, so it can only ever
-	// find one of that tenant's tables.
-	if confinement.TenantDatastores {
-		return strings.TrimSpace(name) != ""
-	}
-	granted := make([]datastore.Datastore, 0, len(confinement.Datastores))
-	for _, ref := range confinement.Datastores {
-		// A grant by id carries no name, and an empty name matches nothing.
-		granted = append(granted, datastore.Datastore{ID: ref.ID, Name: ref.Name})
-	}
-	_, err := datastore.ResolveByName(granted, name)
-	return err == nil || errors.Is(err, datastore.ErrAmbiguousName)
 }
 
 // subworkflowConfinementIssues bounds one node that calls a workflow.

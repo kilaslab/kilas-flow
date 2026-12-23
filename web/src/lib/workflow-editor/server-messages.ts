@@ -1,0 +1,97 @@
+import * as m from '#lib/paraglide/messages.js';
+
+import type { CanvasValidationIssue } from './validation';
+
+/**
+ * The server's sentences in the editor's language.
+ *
+ * The API answers in English, because one deployment serves editors in several
+ * languages and most callers are programs. The editor is read by a person, so
+ * the sentences a person meets while saving, activating and reading a run are
+ * said again here in the language they chose. A sentence this table does not
+ * know is shown as the server wrote it: an English explanation is worth more
+ * than a translated "something went wrong".
+ *
+ * In a sentence, `{q}` is a name in quotes, `{n}` a number and `{*}` any text;
+ * each is handed to the message in order. server-messages.test.ts holds every
+ * sentence to the Go sources, so rewording one there fails here.
+ */
+export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: string[]) => string][] = [
+	['workflow validation failed', () => m.server_workflow_invalid()],
+	['workflow draft is invalid', () => m.server_workflow_invalid()],
+	['workflow node {q} is disconnected from the trigger', (node) => m.server_step_disconnected({ node })],
+	['workflow node {q} requires an incoming {q} connection', (node) => m.server_step_needs_input({ node })],
+	['node {q} requires a connection on port {q}', (node, port) => m.server_step_needs_port({ node, port })],
+	['node {q} requires a {*} credential', (node) => m.server_step_needs_credential({ node })],
+	['workflow graph must contain at least one node', () => m.server_no_steps()],
+	['workflow graph must contain at least one trigger root', () => m.server_no_trigger()],
+	['workflow trigger must not have incoming connections', () => m.server_trigger_has_input()],
+	['workflow graph must not contain a cycle, except {*}', () => m.server_cycle()],
+	['workflow graph must not contain duplicate connections', () => m.server_duplicate_connection()],
+	['a workflow may contain only one When chat message received node', () => m.server_one_chat_trigger()],
+	['the tool name must be small letters, numbers and underscores, starting with a letter, at most 64, such as check_order_status', () => m.server_tool_name()],
+	['a tool needs a description that says when to use it: the agent decides from it', () => m.server_tool_description()],
+	['input {n} needs a name of letters, numbers and underscores, not starting with a number, at most 64', (index) => m.server_tool_input_name({ index })],
+	['the input {q} is listed twice', (name) => m.server_tool_input_twice({ name })],
+	['another workflow already publishes a tool named {*}: rename one of them', (name) => m.server_tool_taken({ name })],
+	['workflow {*} already publishes a tool named {*}: rename one of them', (_, name) => m.server_tool_taken({ name })],
+	['another workflow already serves this webhook path: change the path on one of them', () => m.server_webhook_taken()],
+	['workflow {*} already serves this webhook path: change the path on one of them', () => m.server_webhook_taken()],
+	['Not saved, because the data table has no column with this name: {*}', (fields) => m.server_fields_not_saved({ fields })],
+	[
+		'none of the incoming fields is a column of this data table, so nothing would be saved: {*}. Rename the fields to match the columns, or map each column instead',
+		(fields) => m.server_no_field_matches({ fields })
+	],
+	['this editor was not given access to a data table; the app it is part of decides which ones it can use', () => m.server_no_table_granted()]
+];
+
+/** What the server puts in front of a sentence to say which step or item it is about. */
+const WRAPPERS: readonly [sentence: string, say: (part: string, message: string) => string][] = [
+	['node {q} configuration is invalid: {*}', (node, message) => m.server_about_step({ node, message })],
+	['node {q} setting is invalid: {*}', (node, message) => m.server_about_step({ node, message })],
+	['node {q}: {*}', (node, message) => m.server_about_step({ node, message })],
+	['item {n}: {*}', (item, message) => m.server_about_item({ item, message })]
+];
+
+const PARTS: Record<string, string> = { '{q}': '"([^]+?)"', '{n}': '(\\d+)', '{*}': '([^]+)' };
+
+function matcher(sentence: string): RegExp {
+	const body = sentence
+		.split(/(\{[qn*]\})/)
+		.map((part) => PARTS[part] ?? part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+		.join('');
+	return new RegExp(`^${body}$`);
+}
+
+const known = SERVER_SENTENCES.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
+const wrappers = WRAPPERS.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
+
+/** One of the server's sentences in the current language, or as it was written when it is not one of ours. */
+export function localizeServerMessage(text: string): string {
+	for (const { pattern, say } of known) {
+		const match = pattern.exec(text);
+		if (match) return say(...match.slice(1).map(unquote));
+	}
+	for (const { pattern, say } of wrappers) {
+		const match = pattern.exec(text);
+		if (!match) continue;
+		// Said only around a sentence that is said too: half a line in each
+		// language reads worse than all of it in one.
+		const inner = localizeServerMessage(match[2]);
+		if (inner !== match[2]) return say(unquote(match[1]), inner);
+	}
+	return text;
+}
+
+/** Issues with their sentences in the current language. */
+export function localizeIssues(issues: CanvasValidationIssue[]): CanvasValidationIssue[] {
+	return issues.map((issue) => {
+		const message = localizeServerMessage(issue.message);
+		return message === issue.message ? issue : { ...issue, message };
+	});
+}
+
+/** Go writes a name with %q, so a quote or a backslash inside it is escaped. */
+function unquote(text: string): string {
+	return text.replace(/\\(["\\])/g, '$1');
+}

@@ -33,6 +33,8 @@ func TestDatastoreListLoaderIsTenantScopedAndHiddenFromEmbed(t *testing.T) {
 	if len(result.Options) != 1 || result.Options[0].Value != "datastore_1" || result.Options[0].Label != "Metrics" {
 		t.Fatalf("options = %+v, want the Metrics table", result.Options)
 	}
+	// A caller held to a workflow and handed no confinement: a bound key, or a
+	// session nobody granted anything.
 	embedded, err := resolver.Load(context.Background(), loader,
 		loadoptions.Scope{TenantID: "t1", WorkflowID: "wf_1"}, "", nil)
 	if err != nil {

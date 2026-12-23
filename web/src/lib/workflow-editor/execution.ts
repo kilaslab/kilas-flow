@@ -223,6 +223,52 @@ export function parseConsole(value: unknown): ConsoleDetail | null {
 	return lines.length > 0 || truncated ? { lines, truncated } : null;
 }
 
+/** One thing a run wants looked at although it succeeded, and the step that said it. */
+export type RunWarning = { nodeID: string; text: string };
+
+/**
+ * What the steps of a run warned about, each once, in the order they ran.
+ *
+ * A step whose own code prints (Code, Coding Agent) has a Console tab, and
+ * what it calls a warning is its author's business; any other step warns only
+ * when the server found something the run's status does not say, such as fields
+ * a data table had no column for.
+ */
+export function runWarnings(
+	nodeRuns: readonly { nodeId: string; console?: unknown }[] | null | undefined,
+	nodes: readonly { id: string; type: string }[] | null | undefined
+): RunWarning[] {
+	const typeOf = new Map((nodes ?? []).map((node) => [node.id, node.type]));
+	const warnings: RunWarning[] = [];
+	for (const run of nodeRuns ?? []) {
+		if (!run.console || printsToConsole(typeOf.get(run.nodeId))) continue;
+		for (const line of parseConsole(run.console)?.lines ?? []) {
+			if (line.level !== 'warn') continue;
+			if (!warnings.some((warning) => warning.nodeID === run.nodeId && warning.text === line.text)) {
+				warnings.push({ nodeID: run.nodeId, text: line.text });
+			}
+		}
+	}
+	return warnings;
+}
+
+/**
+ * How many of the workflow's steps a finished run went through, or null when
+ * it went through all of them and there is nothing to add. A step that is
+ * switched off and a note on the canvas are not steps of the run.
+ */
+export function runStepCount(
+	nodeRuns: readonly { nodeId: string; status: string }[] | null | undefined,
+	nodes: readonly { id: string; type: string; disabled?: boolean }[] | null | undefined,
+	definitions: readonly { type: string; inputs?: readonly unknown[] | null; outputs?: readonly unknown[] | null }[]
+): { ran: number; total: number } | null {
+	const notes = new Set(definitions.filter((definition) => !definition.inputs?.length && !definition.outputs?.length).map((definition) => definition.type));
+	const steps = (nodes ?? []).filter((node) => !node.disabled && !notes.has(node.type));
+	const reached = new Set((nodeRuns ?? []).filter((run) => run.status !== 'skipped').map((run) => run.nodeId));
+	const ran = steps.filter((node) => reached.has(node.id)).length;
+	return ran > 0 && ran < steps.length ? { ran, total: steps.length } : null;
+}
+
 /** warn and error stand out from ordinary output; debug recedes. */
 export function consoleTone(level: string): string {
 	switch (level) {

@@ -1,6 +1,9 @@
-import type { ActivationNotice, Node } from '#lib/api/generated/models/index.js';
+import type { ActivationNotice, Node, WorkflowResource } from '#lib/api/generated/models/index.js';
 import { ApiError, message } from '#lib/api/http.js';
 import * as m from '#lib/paraglide/messages.js';
+
+import { localizeServerMessage } from './server-messages';
+import { validationIssuesFromApiError } from './validation';
 
 /**
  * Reading the activation answer.
@@ -100,10 +103,36 @@ export function copyableURL(text: string): string | null {
  * user understands and a status code that reads like a transient blip — and it
  * is what keeps the failure from being mistaken for a notice, which is a thing
  * you can act on later.
+ *
+ * A refused document names the steps at fault instead of "workflow validation
+ * failed", which said only that something was wrong somewhere. What is wrong
+ * with each is in the issue list beside it.
  */
-export function activationFailure(error: unknown): string {
+export function activationFailure(error: unknown, nodes: Node[] | null | undefined = []): string {
 	if (error instanceof ApiError && error.status === 502) {
-		return m.editor_activation_trigger_failed({ error: message(error) });
+		return m.editor_activation_trigger_failed({ error: localizeServerMessage(message(error)) });
 	}
-	return message(error);
+	const issues = validationIssuesFromApiError(error);
+	const steps = [...new Set(issues.flatMap((issue) => (nodes ?? []).find((node) => node.id === issue.nodeID)?.name ?? []))];
+	if (steps.length > 0) {
+		const shown = steps.slice(0, STEPS_NAMED).map((name) => `"${name}"`);
+		return steps.length > shown.length
+			? m.editor_activation_fix_steps_more({ steps: shown.join(', '), count: steps.length - shown.length })
+			: m.editor_activation_fix_steps({ steps: shown.join(', ') });
+	}
+	return localizeServerMessage(issues[0]?.message ?? message(error));
+}
+
+/** How many steps a failed activation names before it counts the rest. */
+const STEPS_NAMED = 3;
+
+/**
+ * Whether an active workflow has a saved revision that is not the one it runs.
+ *
+ * Saving never changes what production traffic runs, and nothing on the canvas
+ * said so: the toolbar read "All changes saved" beside "Active" while
+ * customers still met the old revision.
+ */
+export function hasUnpublishedChanges(workflow: Pick<WorkflowResource, 'active' | 'activeVersion' | 'latestVersion'> | null | undefined): boolean {
+	return Boolean(workflow?.active && workflow.activeVersion && workflow.activeVersion.id !== workflow.latestVersion.id);
 }

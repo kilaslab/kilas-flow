@@ -16,6 +16,8 @@ import {
 	parseConsole,
 	printsToConsole,
 	runCaption,
+	runStepCount,
+	runWarnings,
 	runState,
 	runStateIcon,
 	runStateLabel,
@@ -719,5 +721,52 @@ describe('the run-state language (FEAT-4bvcrb)', () => {
 		// An approval or webhook wait has no time to name.
 		expect(runCaption({ status: 'waiting' })).toBeNull();
 		expect(runCaption(null)).toBeNull();
+	});
+});
+
+describe('runWarnings', () => {
+	const nodes = [
+		{ id: 'save', type: 'kilasflow.datastore' },
+		{ id: 'code', type: 'kilasflow.jsCode' }
+	];
+	const printed = (...lines: [string, string][]) => ({ lines: lines.map(([level, text]) => ({ level, text })) });
+
+	it('lists what the server warned about, once a step', () => {
+		expect(
+			runWarnings(
+				[
+					{ nodeId: 'save', console: printed(['warn', 'Not saved: a']) },
+					{ nodeId: 'save', console: printed(['warn', 'Not saved: a'], ['warn', 'Not saved: b'], ['log', 'plain']) }
+				],
+				nodes
+			)
+		).toEqual([
+			{ nodeID: 'save', text: 'Not saved: a' },
+			{ nodeID: 'save', text: 'Not saved: b' }
+		]);
+	});
+
+	it('leaves what a Code node printed to its Console tab', () => {
+		expect(runWarnings([{ nodeId: 'code', console: printed(['warn', 'mine']) }], nodes)).toEqual([]);
+		expect(runWarnings(null, null)).toEqual([]);
+	});
+});
+
+describe('runStepCount', () => {
+	const port = [{ name: 'main' }];
+	const definitions = [
+		{ type: 'step', inputs: port, outputs: port },
+		{ type: 'note', inputs: [], outputs: null }
+	];
+	const nodes = [{ id: 'a', type: 'step' }, { id: 'b', type: 'step' }, { id: 'c', type: 'step' }, { id: 'off', type: 'step', disabled: true }, { id: 'n', type: 'note' }];
+	const run = (nodeId: string, status = 'succeeded') => ({ nodeId, status });
+
+	it('counts the steps a run went through, not the notes or the ones switched off', () => {
+		expect(runStepCount([run('a'), run('a'), run('b'), run('c', 'skipped')], nodes, definitions)).toEqual({ ran: 2, total: 3 });
+	});
+
+	it('has nothing to add when every step ran, or when none is known to have', () => {
+		expect(runStepCount([run('a'), run('b'), run('c')], nodes, definitions)).toBeNull();
+		expect(runStepCount([], nodes, definitions)).toBeNull();
 	});
 });
