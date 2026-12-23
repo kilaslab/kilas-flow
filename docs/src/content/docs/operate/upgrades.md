@@ -232,7 +232,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **The Gmail Trigger returns the whole message.** With Simplify off, that is Gmail's own format
   and not n8n's `text`, `html` and `from.value`.
 - [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder created or Folder
-  Updated, and publish again.
+  updated, and publish again.
 - [ ] **A webhook no longer echoes its request when the last step puts nothing out.** This is for
   *When the last node finishes*. It answers `500 {"message":"No item to return was found"}`, or
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
@@ -323,7 +323,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `403`, and an error workflow has to be one the session may use. Use the tenant's key for more.
 - [ ] **API endpoints act on an `Idempotency-Key`.** This matters only if you built endpoints on `main`
   before 0.2.0. A caller that sends one constant key now gets `409` for its second request. Set
-  *Idempotency Key* to **Ignore** [to leave the header to the
+  *Idempotency key* to **Ignore** [to leave the header to the
   workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.

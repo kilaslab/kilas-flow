@@ -85,7 +85,7 @@ as *Input binary field* of Extract From File. `body` describes the file:
 - **A field sent more than once** gives `photo0`, `photo1` and so on, and `body.photo` is a list. The `[]`
   of a name such as `photos[]` is left out of the binary field.
 - **A request that is a file itself**, such as a picture, a PDF or a ZIP, gives one file in `data`. JSON,
-  XML and text stay in `body`, and so does a CSV. With the *Body Schema*
+  XML and text stay in `body`, and so does a CSV. With the *Body schema*
   `{"type": "string", "format": "binary"}`, every body is a file.
 - **The name and type are what the caller claims.** The type is not checked against the contents.
   To take only pictures, check `{{ $json.body.photo.mimeType }}` with an IF node.
@@ -97,7 +97,7 @@ as *Input binary field* of Extract From File. `body` describes the file:
 Files belong to the run and are deleted with it. A request with files always runs as
 [Durable](#durable-or-fast).
 
-To say which files you take, declare them in the *Body Schema*. `maxLength` is the size in bytes:
+To say which files you take, declare them in the *Body schema*. `maxLength` is the size in bytes:
 
 ```json
 {
@@ -127,7 +127,7 @@ takes 1 MiB until you raise `client_max_body_size`.
 ## Request validation
 
 Under *Options*, give a JSON Schema for the **Body schema**, **Query schema** or **Path
-Parameter Schema**. A request that does not match gets a `400` and starts no run:
+parameter schema**. A request that does not match gets a `400` and starts no run:
 
 ```json
 {
@@ -176,7 +176,7 @@ does a very large pattern such as `[a-z]{1000}`. Query and path schemas have `"t
 | **Immediately, without waiting for the run** | An answer before the run starts |
 | **Streaming AI output as it is generated** | [A stream of events](#streaming-ai-output) |
 
-*Response Code*, under *Options*, sets the status when no Respond to Webhook node does.
+*Response code*, under *Options*, sets the status when no Respond to Webhook node does.
 Set a cookie or another header under *Headers* of the Respond to Webhook node, with [a row
 for each cookie](/concepts/webhooks/#one-header-several-times). [Four ways to
 answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run answers.
@@ -290,7 +290,7 @@ The retry gets the first status, headers and body, and `Idempotent-Replayed: tru
 holds for a run that failed or was cancelled, so send a new key to try again after an error. A
 request that was refused before its run started has not used its key.
 
-*Idempotency Key*, under the node's *Options*, applies to `POST`, `PUT`, `PATCH` and `DELETE`. A
+*Idempotency key*, under the node's *Options*, applies to `POST`, `PUT`, `PATCH` and `DELETE`. A
 `GET` ignores the header.
 
 | Choice | What it does |

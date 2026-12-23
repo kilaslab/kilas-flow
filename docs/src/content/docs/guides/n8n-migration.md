@@ -68,7 +68,7 @@ The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks th
   `{fileName, mimeType, fileSize, data}` with the file in base64, where n8n uses binary
   data. [Convert to File](/guides/files/#a-file-from-a-form) turns it into a file. A
   Webhook gives files as n8n does, because the import turns on [**Receive
-  Files**](/concepts/webhooks/#files-in-a-request).
+  files**](/concepts/webhooks/#files-in-a-request).
 - **Date & Time, and a Wait until a date, use UTC** unless **Timezone** is set on the
   node. The workflow's own time zone does not count there.
 - **A vector store's Get many** gives one item with a list of matches. n8n gives an item

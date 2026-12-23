@@ -78,10 +78,10 @@ The Webhook node puts out one item:
 
 ### Files in a request
 
-Turn on **Receive Files** (`receiveFiles`) under the node's *Options* to get a file as a file. It is
+Turn on **Receive files** (`receiveFiles`) under the node's *Options* to get a file as a file. It is
 then in the binary field named after its form field, or in `data` if the whole body is the file. `body`
 holds its name, type and size. [API endpoints](/concepts/api-endpoints/#files) work the same way, and
-that section has the limits. With **File Property Prefix** (`binaryPropertyName`) `doc`, the files are
+that section has the limits. With **File property prefix** (`binaryPropertyName`) `doc`, the files are
 called `doc0`, `doc1` and so on.
 
 With the option off, the default, a file is `{fileName, mimeType, fileSize, data}` inside `body`, with
@@ -109,8 +109,8 @@ and a filter can answer before any of them.
 | A [trigger filter](#trigger-filters) that refuses the request | `200 {"filtered": true, "reason": "…"}`, and no run |
 
 **Immediately** suits work that takes longer than the sender will wait. Under
-*Options*, *Response Code* sets the status (100 to 599) and *Response Headers* adds
-headers. *Response Data* sends your own text as `text/html`, and *No Response Body*
+*Options*, *Response code* sets the status (100 to 599) and *Response headers* adds
+headers. *Response data* sends your own text as `text/html`, and *No response body*
 sends only the status. To send a header more than once, [name it on several
 rows](#one-header-several-times).
 
@@ -128,7 +128,7 @@ they wait about three seconds. If you set no `Content-Type`, a JSON body is sent
 
 - **A run that ends without reaching the node** answers `200` with an empty body. The
   usual cause is a branch that put out no items, such as a data table lookup that
-  found nothing. Turn on *Always Output Data* on that lookup and the Respond node answers
+  found nothing. Turn on *Always output data* on that lookup and the Respond node answers
   `{}`. A PostgreSQL or MySQL query without a row puts out `{"rowsAffected": 0}`.
 - **A binary file** is sent as a download under its own name, unless you set
   `Content-Disposition`. The server needs
@@ -143,7 +143,7 @@ run has the error itself.
 
 Add a row for each value, with the same name. A login that sets two cookies has two rows
 named `Set-Cookie`. This works under *Headers* of a Respond to Webhook node and under
-*Response Headers* of a trigger. In the workflow's JSON it is a list:
+*Response headers* of a trigger. In the workflow's JSON it is a list:
 
 ```json
 "responseHeaders": {
@@ -237,7 +237,7 @@ The first two settings are on the node, the others under its *Options*.
 | Limit | Default | Setting |
 | --- | --- | --- |
 | Request body | 1 MiB | `webhook.max_body_bytes` |
-| Request with files, with *Receive Files* on | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
+| Request with files, with *Receive files* on | 32 MiB | [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) |
 | Wait for an answer | 30 seconds | `webhook.response_timeout` |
 | Deliveries per tenant | 600 a minute | `ratelimit.webhook_per_minute` |
 | Runs waiting for a worker, per tenant | 10,000 | `execution.max_queued_per_tenant` |

@@ -35,7 +35,7 @@ such as the user in the token. With `orders-{{ $json.query.user }}`, anyone coul
 Webhook**
 
 1. Set *Authentication* to **API key**, so that only your warehouse can call it.
-2. PostgreSQL: *Execute Query*, with the *Query Parameters* `{{ [$json.params.id] }}`:
+2. PostgreSQL: *Execute query*, with the *Query parameters* `{{ [$json.params.id] }}`:
 
    ```sql
    UPDATE orders SET status = 'shipped', updated_at = now()

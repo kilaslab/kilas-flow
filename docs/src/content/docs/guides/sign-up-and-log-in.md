@@ -40,8 +40,8 @@ Webhook**
    ```
 
 2. Crypto: *Action* **Hash password**, *Password* `{{ $json.body.password }}`, *Property
-   Name* `password_hash`.
-3. PostgreSQL: *Execute Query*, with the parameters `{{ $json.body.email }}` and
+   name* `password_hash`.
+3. PostgreSQL: *Execute query*, with the parameters `{{ $json.body.email }}` and
    `{{ $json.password_hash }}`:
 
    ```sql
@@ -73,7 +73,7 @@ work.
    `{{ $json.password_hash }}`, *Property name* `matches`. An empty hash gives false.
 3. IF `{{ $json.matches }}` is true, go on. Otherwise answer `401`, with the same words
    for an unknown address and a wrong password.
-4. JWT: *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires In*
+4. JWT: *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires in*
    `3600`, with the JWT Auth credential. Build the claims as an object, as here. In
    claims written as text, a name with a quote in it could add a claim of its own.
 5. Respond with `{{ JSON.stringify({ token: $json.token }) }}`.
@@ -143,8 +143,8 @@ secret, a refresh token would also pass as a session.
 
 Change the end of the log in workflow to **JWT** → **JWT** → **Respond to Webhook**:
 
-1. JWT: **Sign** as before, with *Expires In* `900` and the first credential.
-2. JWT: **Sign** the same claims, with *Expires In* `2592000`, *Property Name* `refreshToken`
+1. JWT: **Sign** as before, with *Expires in* `900` and the first credential.
+2. JWT: **Sign** the same claims, with *Expires in* `2592000`, *Property name* `refreshToken`
    and the second credential.
 3. Respond with **No data** and a row for each cookie under *Headers*:
 
@@ -166,7 +166,7 @@ Then build **API Endpoint** `POST /v1/refresh` → **JWT** → **JWT** → **Res
    {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('refresh='))?.slice(8) }}
    ```
 
-2. JWT: **Sign**, with *Claims* `{{ { sub: $json.claims.sub } }}`, *Expires In* `900` and the first
+2. JWT: **Sign**, with *Claims* `{{ { sub: $json.claims.sub } }}`, *Expires in* `900` and the first
    credential. If you keep a `session_version`, check it before this step.
 3. Respond with **No data** and the `session` cookie from above.
 

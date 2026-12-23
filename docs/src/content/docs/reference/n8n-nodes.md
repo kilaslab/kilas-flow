@@ -805,7 +805,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
   attach the same database and keep the table name.
 - In Redis the session ID itself is the key. If anything else or another tenant uses
   that Redis, give each tenant a database of its own and put a prefix in **Session
-  Key**, such as `acme:chat:{{ $json.sessionId }}`.
+  key**, such as `acme:chat:{{ $json.sessionId }}`.
 
 ### Chat models
 

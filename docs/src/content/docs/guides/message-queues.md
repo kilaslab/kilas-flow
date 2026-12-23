@@ -12,8 +12,8 @@ A run by hand does not read messages. It starts with the input you give it.
 1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password and virtual host, and press **Test**. The
    port is 5672, or 5671 with SSL, unless you set another.
 2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue doesn't exist, turn on **Create
-   Queue If Missing**, which makes a durable one. The trigger binds no exchange, so do that in RabbitMQ.
-3. Under *Options*, turn on **JSON Parse Body** if the messages are JSON.
+   queue if missing**, which makes a durable one. The trigger binds no exchange, so do that in RabbitMQ.
+3. Under *Options*, turn on **JSON parse body** if the messages are JSON.
 4. Activate the workflow. It reads the queue within about five seconds.
 
 Each message starts one run with this item, and the next node reads the order as
@@ -29,9 +29,9 @@ Each message starts one run with this item, and the next node reads the order as
 
 | Option | What it does |
 | --- | --- |
-| **JSON Parse Body** | `content` is the parsed JSON. With the option off, and for content that is not JSON, it is text. |
-| **Only Content** | The item is the content alone. Content that is not a JSON object goes under `content`. |
-| **Messages Ahead** | How many messages RabbitMQ sends before the first is stored: 1 to 100, 10 by default. It does not limit [how many runs go at once](/operate/tenants/#tenant-settings). |
+| **JSON parse body** | `content` is the parsed JSON. With the option off, and for content that is not JSON, it is text. |
+| **Only content** | The item is the content alone. Content that is not a JSON object goes under `content`. |
+| **Messages ahead** | How many messages RabbitMQ sends before the first is stored: 1 to 100, 10 by default. It does not limit [how many runs go at once](/operate/tenants/#tenant-settings). |
 
 Content that is not UTF-8 text comes as base64, with `contentIsBase64: true`. The trigger reads classic and
 quorum queues, not streams.
@@ -50,7 +50,7 @@ first, and the ones behind it wait.
    **Test**.
 2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that nothing else uses. The topic
    has to exist.
-3. Under *Options*, turn on **JSON Parse Message** if the messages are JSON.
+3. Under *Options*, turn on **JSON parse message** if the messages are JSON.
 4. Activate the workflow. It reads the topic within about five seconds.
 
 KilasFlow has to reach every address in the cluster's `advertised.listeners`, not only the ones in the
@@ -76,10 +76,10 @@ Each message starts one run with this item, and the next node reads the order as
 
 | Option | What it does |
 | --- | --- |
-| **Read From Beginning** | A new group starts at the oldest message. Off by default, which starts it at the next one. |
-| **JSON Parse Message** | `message` is the parsed JSON. With the option off, and for a message that is not JSON, it is text. |
-| **Only Message** | The item is the message alone. A message that is not a JSON object goes under `message`. |
-| **Return Headers** | Adds `headers`. A header sent more than once is a list. |
+| **Read from beginning** | A new group starts at the oldest message. Off by default, which starts it at the next one. |
+| **JSON parse message** | `message` is the parsed JSON. With the option off, and for a message that is not JSON, it is text. |
+| **Only message** | The item is the message alone. A message that is not a JSON object goes under `message`. |
+| **Return headers** | Adds `headers`. A header sent more than once is a list. |
 
 A message without a value has `message: null`. Bytes that are not UTF-8 text come as base64, with
 `messageIsBase64: true` or `keyIsBase64: true`, and `headersInBase64` names such headers. Schema registries
@@ -91,7 +91,7 @@ and topic patterns are not supported.
   Group ID.
 - **A group that another program used** goes on where that program stopped. Stop the program first.
 - **A workflow you switch off** goes on where it was when you activate it again. Kafka forgets the place of
-  an unused group after seven days by default. With *Read From Beginning* off, the messages in between are
+  an unused group after seven days by default. With *Read from beginning* off, the messages in between are
   then skipped.
 
 ### Skip a message

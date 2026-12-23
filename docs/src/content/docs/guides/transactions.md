@@ -26,10 +26,10 @@ API Endpoint → Database Transaction
 ```
 
 1. **API Endpoint**: `POST /v1/orders`.
-2. **Database Transaction**: choose PostgreSQL and its credential. In its settings, set *On Error*
+2. **Database Transaction**: choose PostgreSQL and its credential. In its settings, set *On error*
    to **Continue (using error output)**.
-3. Connect **Steps** to a PostgreSQL node with **the same credential**, *Execute Query*, and the
-   *Query Parameters* `{{ [$json.body.productId] }}`:
+3. Connect **Steps** to a PostgreSQL node with **the same credential**, *Execute query*, and the
+   *Query parameters* `{{ [$json.body.productId] }}`:
 
    ```sql
    UPDATE products SET stock = stock - 1
@@ -56,7 +56,7 @@ it failed, and `{{ $json.error.code }}` has the database's code.
 :::caution[A query that finds nothing]
 A PostgreSQL or MySQL step then puts out `{"rowsAffected": 0}`, and the next step runs. Check for it
 with an IF, as in step 4. A SQLite step puts out nothing, so the steps don't come back and everything
-is taken back. Turn on *Always Output Data* there if no rows is fine.
+is taken back. Turn on *Always output data* there if no rows is fine.
 :::
 
 ## What takes part
@@ -77,7 +77,7 @@ would save everything at once.
 
 ## When nothing is saved
 
-- **A step fails**, unless its own *On Error* lets the run go on. Then only that step is taken back. If
+- **A step fails**, unless its own *On error* lets the run go on. Then only that step is taken back. If
   its statement ran out of time on PostgreSQL or MySQL, everything is.
 - **The steps take longer than *Time limit***, 30 seconds by default and 300 at most.
 - **The steps don't come back** to the node.

@@ -69,8 +69,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Gmail dates without an offset use the workflow's time zone, no longer UTC.
 - An HTTP Request's Raw body wins over Body fields, also when it is empty.
 - Data table automatic mapping also matches names that differ in case, spaces, `_` and `-`.
-- Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
-- Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
+- Google Drive's Share and Delete permanently read Folder ID for a folder, not File ID.
+- Polling triggers follow their Poll times; daily, weekly, monthly and cron ones polled every minute.
 - Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
 - Dates an expression makes are in the workflow's time zone: take out a hand-made `.plus({hours: 7})`.
 - Date patterns follow Luxon: `toFormat('ZZ')` gives `+07:00`, no longer `+0700`.
@@ -99,15 +99,15 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   the table.
 - **A file sent to an API endpoint is a file in the workflow**, and no longer base64 in the
   database. A request with files may be 32 MiB large (`webhook.max_upload_bytes`) and is
-  always queued. Body Schema takes files as `"format": "binary"`. The Webhook trigger does
-  the same with the option **Receive Files**, which is off for saved workflows and on for a
+  always queued. Body schema takes files as `"format": "binary"`. The Webhook trigger does
+  the same with the option **Receive files**, which is off for saved workflows and on for a
   webhook imported from n8n.
 - **A web page can get live updates from your workflows.** A Respond to Webhook node set to
   **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
   sends to it from any workflow. Nothing is stored. See the
   [guide](docs/src/content/docs/guides/live-updates.md).
 - **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
-  node, or of a trigger's *Response Headers*, is sent twice.
+  node, or of a trigger's *Response headers*, is sent twice.
 - **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
   topic, at least once, and both credentials can be tested. n8n's triggers import.
   `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
