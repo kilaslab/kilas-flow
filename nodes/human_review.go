@@ -155,7 +155,7 @@ func humanReviewNode() node.Definition {
 		SharedSettings: sharedSettings(),
 		ExecutorID:     HumanReviewExecutorID,
 		Validate:       validateHumanReview,
-		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Tools"}}, Aliases: []string{"approval", "approve", "human in the loop", "hitl", "confirm"}},
+		Codex:          &node.NodeCodex{Categories: []string{"AI"}, Subcategories: map[string][]string{"AI": {"Tools"}}},
 	}
 }
 

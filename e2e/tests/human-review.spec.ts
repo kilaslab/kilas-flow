@@ -63,8 +63,14 @@ test('the editor shows the question of a run it started', async ({ page }) => {
 		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
 		await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(6);
 		await page.getByTestId('toolbar-run').click();
-		await expect(page.getByText('Waiting for a decision').first()).toBeVisible();
-		await expect(page.getByRole('link', { name: 'Review' }).first()).toHaveAttribute('href', /form-waiting/);
+		const asking = page.getByTestId('logs-dock').getByTestId('run-question');
+		await expect(asking).toContainText('Waiting for a decision');
+		await expect(asking).toContainText('250000');
+		const [review] = await Promise.all([page.waitForEvent('popup'), asking.getByRole('link', { name: 'Review' }).click()]);
+		await review.getByRole('button', { name: 'Approve' }).click();
+		// Answered, the run goes on and the question leaves the editor.
+		await expect(asking).toHaveCount(0);
+		await expect.poll(() => stub.refunds()).toBe(1);
 	} finally {
 		await server.close();
 		await stub.close();

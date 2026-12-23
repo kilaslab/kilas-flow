@@ -926,6 +926,7 @@ test('the editor-validated tier refuses with user-facing diagnostics', async ({ 
 		{ name: 'HTTP Tool', type: 'kilasflow.httpTool', message: 'toolDescription is required' },
 		{ name: 'Calculator Tool', type: 'kilasflow.calculatorTool', message: 'toolDescription is required' },
 		{ name: 'Think Tool', type: 'kilasflow.thinkTool', message: 'toolDescription is required' },
+		{ name: 'Human Review', type: 'kilasflow.humanReview', message: 'requires a connection on port "Tools"' },
 		{ name: 'Wikipedia Tool', type: 'kilasflow.wikipediaTool', message: 'toolDescription is required' },
 		{ name: 'SerpAPI Tool', type: 'kilasflow.serpApiTool', message: 'requires a serpApi credential' },
 		{ name: 'Qdrant Store', type: 'kilasflow.vectorStoreQdrant', message: 'requires a qdrantApi credential' },

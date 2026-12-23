@@ -449,6 +449,7 @@
 			// rather than calling a healthy run a failure.
 			const outcome = await followRun(queued.data.id, {
 				onEvent: selection?.onEvent,
+				onExecution: selection?.onExecution,
 				onStatus: (status) => (runMessage = status === 'succeeded' ? m.workflows_run_succeeded() : m.workflows_run_status({ status })),
 				after: reply?.after,
 				chat: selection?.chat,

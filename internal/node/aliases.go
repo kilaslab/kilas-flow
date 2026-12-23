@@ -176,6 +176,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.httpTool":           {"api", "rest", "url", "call"},
 	"kilasflow.calculatorTool":     {"math", "arithmetic", "formula", "compute"},
 	"kilasflow.thinkTool":          {"think", "reason", "scratchpad", "plan", "chain of thought"},
+	"kilasflow.humanReview":        {"human in the loop", "hitl", "approval", "approve", "reject", "permission", "confirm", "ask a person", "review"},
 	"kilasflow.wikipediaTool":      {"wikipedia", "wiki", "encyclopedia", "search", "lookup"},
 	"kilasflow.serpApiTool":        {"serpapi", "google", "web search", "search", "serp"},
 	"kilasflow.codeTool":           {"code", "javascript", "script", "function", "custom tool"},

@@ -44,6 +44,8 @@
 		 * being called; a host that cannot stream simply never calls it.
 		 */
 		onEvent?: (event: ExecutionEvent) => void;
+		/** The run as the host last read it, until it ends. */
+		onExecution?: (execution: ExecutionResource) => void;
 		/**
 		 * Answers the question a Respond to Chat node asked in a run the Chat
 		 * panel started, instead of starting a run: the host posts the reply
@@ -2258,7 +2260,10 @@
 			});
 		};
 		try {
-			const execution = await onRun({ ...selection, onEvent });
+			const onExecution = (execution: ExecutionResource) => {
+				if (session === runSession) runLog.watch(execution);
+			};
+			const execution = await onRun({ ...selection, onEvent, onExecution });
 			if (execution && session === runSession) {
 				cancelAnimationFrame(runFrame);
 				runFrame = 0;
