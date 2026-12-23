@@ -1,16 +1,7 @@
 {
  "scans": {
   "empty": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Empty · KilasFlow",
    "h": [
@@ -19,32 +10,14 @@
    "over": 0
   },
   "canvas": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [],
    "over": 0
   },
   "picker": {
-   "v": [
-    {
-     "rule": "aria-required-children",
-     "impact": "critical",
-     "help": "Certain ARIA roles must contain particular children",
-     "nodes": [
-      "#node-picker-list: Element has children which are not allowed: h3"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -97,21 +70,13 @@
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
+    "H1 Nightly order sync",
     "H3 Changed since this revision"
    ],
    "over": 0
   },
   "exec": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [],
@@ -120,39 +85,11 @@
   "exec-panel": {
    "v": [
     {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"boolean\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"array\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"object\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"string\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "color-contrast",
-     "impact": "serious",
-     "help": "Elements must meet minimum color contrast ratio thresholds",
-     "nodes": [
-      ".text-\\(length\\:--kf-text-2xs\\): Element has insufficient color contrast of 4.01 (foreground color: #0d7435, background color: #c8d9d2, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
+     "rule": "heading-order",
      "impact": "moderate",
-     "help": "Page should contain a level-one heading",
+     "help": "Heading levels should only increase by one",
      "nodes": [
-      "html: Page must have a level-one heading"
+      "section[data-run-pane=\"in\"] > .flex-wrap.pb-2 > h3: Heading order invalid"
      ]
     }
    ],
@@ -166,18 +103,6 @@
   },
   "exec-nodeview": {
    "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"boolean\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"array\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"object\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"string\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
     {
      "rule": "landmark-unique",
      "impact": "moderate",
@@ -199,19 +124,11 @@
   "node-menu": {
    "v": [
     {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
+     "rule": "heading-order",
      "impact": "moderate",
-     "help": "Page should contain a level-one heading",
+     "help": "Heading levels should only increase by one",
      "nodes": [
-      "html: Page must have a level-one heading"
+      "section[data-run-pane=\"in\"] > .flex-wrap.pb-2 > h3: Heading order invalid"
      ]
     }
    ],
@@ -224,16 +141,7 @@
    "over": 0
   },
   "runs": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · Executions · KilasFlow",
    "h": [
@@ -243,24 +151,7 @@
    "over": 0
   },
   "panel-http": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One http · KilasFlow",
    "h": [],
@@ -281,22 +172,6 @@
      "help": "ARIA role should be appropriate for the element",
      "nodes": [
       "#property-c29: ARIA role combobox is not allowed for given element"
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
      ]
     }
    ],
@@ -323,22 +198,6 @@
   },
   "panel-if": {
    "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    },
     {
      "rule": "target-size",
      "impact": "serious",
@@ -370,24 +229,7 @@
    "over": 0
   },
   "panel-set": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One set · KilasFlow",
    "h": [],
@@ -401,24 +243,7 @@
    "over": 0
   },
   "panel-code": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One code · KilasFlow",
    "h": [],
@@ -432,74 +257,21 @@
    "over": 0
   },
   "panel-form": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    },
-    {
-     "rule": "target-size",
-     "impact": "serious",
-     "help": "All touch targets must be 24px large, or leave sufficient space",
-     "nodes": [
-      "label:nth-child(1) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px.",
-      "label:nth-child(2) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px."
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One form · KilasFlow",
    "h": [],
    "over": 0
   },
   "view-form": {
-   "v": [
-    {
-     "rule": "target-size",
-     "impact": "serious",
-     "help": "All touch targets must be 24px large, or leave sufficient space",
-     "nodes": [
-      "label:nth-child(1) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px.",
-      "label:nth-child(2) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px."
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One form · KilasFlow",
    "h": [],
    "over": 0
   },
   "panel-webhook": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One webhook · KilasFlow",
    "h": [],
@@ -513,72 +285,21 @@
    "over": 0
   },
   "panel-schedule": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One schedule · KilasFlow",
    "h": [],
    "over": 0
   },
   "view-schedule": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One schedule · KilasFlow",
    "h": [],
    "over": 0
   },
   "panel-gmail": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One gmail · KilasFlow",
    "h": [],
@@ -592,24 +313,7 @@
    "over": 0
   },
   "panel-model": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One model · KilasFlow",
    "h": [],
@@ -623,64 +327,21 @@
    "over": 0
   },
   "panel-sticky": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One sticky · KilasFlow",
    "h": [],
    "over": 0
   },
   "view-sticky": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "One sticky · KilasFlow",
    "h": [],
    "over": 0
   },
   "agent": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Support · KilasFlow",
    "h": [],
@@ -689,19 +350,11 @@
   "chat": {
    "v": [
     {
-     "rule": "page-has-heading-one",
+     "rule": "heading-order",
      "impact": "moderate",
-     "help": "Page should contain a level-one heading",
+     "help": "Heading levels should only increase by one",
      "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    },
-    {
-     "rule": "scrollable-region-focusable",
-     "impact": "serious",
-     "help": "Scrollable region must have keyboard access",
-     "nodes": [
-      ".p-3: Element should have focusable content; Element should be focusable"
+      "h3: Heading order invalid"
      ]
     }
    ],
@@ -715,16 +368,7 @@
    "over": 0
   },
   "forced": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Support · KilasFlow",
    "h": [],
@@ -733,10 +377,9 @@
  },
  "notes": {
   "canvas small": [],
-  "canvas tree": "- complementary:\n  - link \"KilasFlow\":\n    - /url: /app/workflows\n  - button \"Collapse sidebar\" [expanded]\n  - navigation \"Workspace navigation\":\n    - link \"Overview\":\n      - /url: /overview\n    - link \"Workflows\":\n      - /url: /app/workflows\n    - link \"Executions\":\n      - /url: /executions\n    - link \"Schedules\":\n      - /url: /schedules\n    - link \"Credentials\":\n      - /url: /credentials\n    - link \"Data tables\":\n      - /url: /datastores\n    - link \"API\":\n      - /url: /apis\n    - link \"Settings\":\n      - /url: /settings\n  - button \"Help\"\n  - 'button \"Theme: Light\"': Theme Light\n  - combobox \"Language\": English\n- main:\n  - region \"Workflow editor\":\n    - link \"All workflows\":\n      - /url: /app/workflows\n    - 'button \"Rename workflow: Nightly order sync\"': Nightly order sync\n    - button \"Export as n8n JSON\"\n    - button \"Add step\"\n    - button \"Undo\" [disabled]\n    - button \"Redo\" [disabled]\n    - button \"Save\" [disabled]\n    - button \"Test run\"\n    - button \"Execute\"\n    - navigation \"Workflow views\":\n      - link \"Editor\":\n        - /url: /app/workflows/wf_01a2a1b0-c784-7ac8-8ab5-e9f5f9e502d0\n      - link \"Executions\":\n        - /url: /app/workflows/wf_01a2a1b0-c784-7ac8-8ab5-e9f5f9e502d0/executions\n    - button \"Workflow settings\"\n    - button \"History\"\n    - button \"Keyboard shortcuts\"\n    - text: Inactive\n    - switch \"Workflow active\"\n    - text: All changes saved\n    - paragraph\n    - application:\n      - img\n      - img:\n        - group \"Manual Trigger main to Load orders main\"\n      - img:\n        - group \"Load orders main to Shape them main\"\n      - group \"Manual Trigger\":\n        - paragraph: Manual Trigger\n        - button \"Manual Trigger output main\"\n      - group \"Load orders\":\n        - paragraph: Load orders\n        - paragraph: GET http://127.0.0.1:36463/?ms=700\n        - button \"Load orders input main\"\n        - button \"Load orders output main\"\n      - group \"Shape them\":\n        - paragraph: Shape them\n        - button \"Shape them input main\"\n        - button \"Shape them output main\"\n        - button \"Add a step after Shape them\"\n      - link \"Svelte Flow attribution\":\n        - /url: https://svelteflow.dev?utm_source=attribution\n        - text: Svelte Flow\n      - img\n      - button \"Zoom In\"\n      - button \"Zoom Out\"\n      - button \"Fit View\"\n      - button \"Tidy up\"\n    - button \"Execute workflow\"\n- region \"Notifications alt+T\"",
+  "canvas tree": "- button \"Skip to content\"\n- complementary:\n  - link \"KilasFlow\":\n    - /url: /app/workflows\n  - button \"Collapse sidebar\" [expanded]\n  - navigation \"Workspace navigation\":\n    - link \"Overview\":\n      - /url: /overview\n    - link \"Workflows\":\n      - /url: /app/workflows\n    - link \"Executions\":\n      - /url: /executions\n    - link \"Schedules\":\n      - /url: /schedules\n    - link \"Credentials\":\n      - /url: /credentials\n    - link \"Data tables\":\n      - /url: /datastores\n    - link \"API\":\n      - /url: /apis\n    - link \"Settings\":\n      - /url: /settings\n  - button \"Help\"\n  - 'button \"Theme: Light\"': Theme Light\n  - combobox \"Language\": English\n- main:\n  - region \"Workflow editor\":\n    - link \"All workflows\":\n      - /url: /app/workflows\n    - 'heading \"Rename workflow: Nightly order sync\" [level=1]':\n      - 'button \"Rename workflow: Nightly order sync\"': Nightly order sync\n    - button \"Export as n8n JSON\"\n    - button \"Add step\"\n    - button \"Undo\" [disabled]\n    - button \"Redo\" [disabled]\n    - button \"Save\" [disabled]\n    - button \"Test run\"\n    - button \"Execute\"\n    - navigation \"Workflow views\":\n      - link \"Editor\":\n        - /url: /app/workflows/wf_01a2a1cb-3258-7287-abe3-5edd2bc4aebf\n      - link \"Executions\":\n        - /url: /app/workflows/wf_01a2a1cb-3258-7287-abe3-5edd2bc4aebf/executions\n    - button \"Workflow settings\"\n    - button \"History\"\n    - button \"Keyboard shortcuts\"\n    - text: Inactive\n    - switch \"Workflow active\"\n    - text: All changes saved\n    - paragraph\n    - application:\n      - img\n      - img:\n        - group \"Manual Trigger main to Load orders main\"\n      - img:\n        - group \"Load orders main to Shape them main\"\n      - group \"Manual Trigger\":\n        - paragraph: Manual Trigger\n        - button \"Manual Trigger output main\"\n      - group \"Load orders\":\n        - paragraph: Load orders\n        - paragraph: GET http://127.0.0.1:35099/?ms=700\n        - button \"Load orders input main\"\n        - button \"Load orders output main\"\n      - group \"Shape them\":\n        - paragraph: Shape them\n        - button \"Shape them input main\"\n        - button \"Shape them output main\"\n        - button \"Add a step after Shape them\"\n      - link \"Svelte Flow attribution\":\n        - /url: https://svelteflow.dev?utm_source=attribution\n        - text: Svelte Flow\n      - img\n      - button \"Zoom In\"\n      - button \"Zoom Out\"\n      - button \"Fit View\"\n      - button \"Tidy up\"\n    - button \"Execute workflow\"\n    - status\n- region \"Notifications alt+T\"",
   "picker small": [
-   "DIV[Shape them output main] 10x10 near BUTTON[Execution Data Saves key/value]",
-   "A[Svelte Flow attribution] 57x14 near BUTTON[Execute Sub-workflow Runs anot]"
+   "DIV[Shape them output main] 10x10 near BUTTON[Execution Data Saves key/value]"
   ],
   "settings esc": "button[Workflow settings]",
   "exec": {
@@ -746,7 +389,7 @@
    ],
    "focus": "button[Execute workflow]"
   },
-  "exec tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main to Load orders main\"\n  - img:\n    - group \"Load orders main to Shape them main\"\n  - text: 1 item 1 item\n  - group \"Manual Trigger\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger output main\"\n  - group \"Load orders\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Load orders\n    - paragraph: GET http://127.0.0.1:36463/?ms=700\n    - button \"Load orders input main\"\n    - button \"Load orders output main\"\n  - group \"Shape them\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Shape them\n    - button \"Shape them input main\"\n    - button \"Shape them output main\"\n    - button \"Add a step after Shape them\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Zoom In\"\n  - button \"Zoom Out\"\n  - button \"Fit View\"\n  - button \"Tidy up\"\n- button \"Execute workflow\"\n- status:\n  - paragraph:\n    - text: Run succeeded.\n    - link \"View execution\":\n      - /url: /executions/exec_01a2a1b0-f05f-7669-94d9-53c14d3ba712\n  - button \"Dismiss\"",
+  "exec tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main to Load orders main\"\n  - img:\n    - group \"Load orders main to Shape them main\"\n  - text: 1 item 1 item\n  - group \"Manual Trigger\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger output main\"\n  - group \"Load orders\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Load orders\n    - paragraph: GET http://127.0.0.1:35099/?ms=700\n    - button \"Load orders input main\"\n    - button \"Load orders output main\"\n  - group \"Shape them\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Shape them\n    - button \"Shape them input main\"\n    - button \"Shape them output main\"\n    - button \"Add a step after Shape them\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Zoom In\"\n  - button \"Zoom Out\"\n  - button \"Fit View\"\n  - button \"Tidy up\"\n- button \"Execute workflow\"\n- status:\n  - paragraph:\n    - text: Run succeeded.\n    - link \"View execution\":\n      - /url: /executions/exec_01a2a1cb-5934-7af7-a247-4031f1d0cfbb\n  - button \"Dismiss\"",
   "nodeview small": [],
   "nodeview esc": [
    "button[Execute step Shape them]",
@@ -780,11 +423,10 @@
    "DIV[Chat model provides model] 9x9 near g[Chat model model to Support ag]",
    "DIV[Conversation memory provides memory] 9x9 near g[Conversation memory memory to ]",
    "DIV[Calculator provides tool] 9x9 near g[Calculator tool to Support age]",
-   "A[Svelte Flow attribution] 57x14 near DIV[Resize the panel]",
    "DIV[Resize the panel] 1232x8 near BUTTON[Logs Calls: 1]",
-   "DIV[Resize the chat] 8x287 near BUTTON[Succeeded:  Support agent  8 m]"
+   "DIV[Resize the chat] 8x287 near BUTTON[Succeeded:  Support agent  5 m]"
   ],
-  "chat tree": "- region \"Chat\":\n  - group \"Message actions\":\n    - button \"Send again\"\n    - button \"Copy to input\"\n  - paragraph: Hello\n  - paragraph: \"Done: log\"\n  - text: 0.1s\n  - button \"Show in logs\"\n  - link \"View execution\":\n    - /url: /executions/exec_01a2a1b1-ac5e-7ee0-a751-cd27ec3b00f8\n  - group \"Message actions\":\n    - button \"Copy\"\n  - text: Type a message, or press ↑ for the previous one\n  - textbox \"Type a message, or press ↑ for the previous one\"\n  - button \"Send\" [disabled]\n  - paragraph: Enter to send · Shift+Enter for a new line"
+  "chat tree": "- region \"Chat\":\n  - group \"Message actions\":\n    - button \"Send again\"\n    - button \"Copy to input\"\n  - paragraph: Hello\n  - paragraph: \"Done: log\"\n  - text: 0.1s\n  - button \"Show in logs\"\n  - link \"View execution\":\n    - /url: /executions/exec_01a2a1cc-11ed-783c-9c0c-f4e6e894df5f\n  - group \"Message actions\":\n    - button \"Copy\"\n  - text: Type a message, or press ↑ for the previous one\n  - textbox \"Type a message, or press ↑ for the previous one\"\n  - button \"Send\" [disabled]\n  - paragraph: Enter to send · Shift+Enter for a new line"
  },
  "fails": {
   "logs": "TimeoutError: locator.click: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('treeitem').first()\u001b[22m\n"

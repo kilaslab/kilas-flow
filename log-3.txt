@@ -1,53 +1,11 @@
 
 Running 7 tests using 3 workers, shard 3 of 4
 
-[1/7] sweep/c-public.spec.ts:31:2 › chat dark
-[2/7] sweep/b-editor.spec.ts:56:1 › keyboard editor
-[3/7] sweep/c-public.spec.ts:11:2 › form and approve dark
-[4/7] sweep/c-public.spec.ts:52:2 › embed dark
-[5/7] sweep/c-public.spec.ts:65:2 › review and api docs dark
-[6/7] sweep/c-public.spec.ts:11:2 › form and approve light
-  1) sweep/c-public.spec.ts:11:2 › form and approve dark ───────────────────────────────────────────
-
-    Test timeout of 240000ms exceeded.
-
-    TypeError: fetch failed
-    [cause]: Error: connect ECONNREFUSED 127.0.0.1:29995
-
-    Error Context: sweep/test-results/c-public-form-and-approve-dark/error-context.md
-
-
-[7/7] sweep/c-public.spec.ts:31:2 › chat light
-  2) sweep/c-public.spec.ts:65:2 › review and api docs dark ────────────────────────────────────────
-
-    Test timeout of 240000ms exceeded.
-
-    Error Context: sweep/test-results/c-public-review-and-api-docs-dark/error-context.md
-
-
-  3) sweep/c-public.spec.ts:11:2 › form and approve light ──────────────────────────────────────────
-
-    Test timeout of 240000ms exceeded.
-
-    Error: page.setViewportSize: Target page, context or browser has been closed
-
-       at a11y.ts:25
-
-      23 | 		const size = this.page.viewportSize()!;
-      24 | 		await this.note(`${key} reflow320`, async () => { await this.page.setViewportSize({ width: 320, height: 640 }); await this.page.waitForTimeout(400); await shot(this.page, `${this.name}/${key}-320`); const a = await audit(this.page); return { pageOverflow: a.pageOverflow, outside: a.outside, cut: a.cut }; });
-    > 25 | 		await this.page.setViewportSize(size);
-         | 		                ^
-      26 | 		await this.note(`${key} spacing`, async () => { const before = (await audit(this.page)).cut ?? []; const s = await this.page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}' }).catch(() => null); await this.page.waitForTimeout(200); const a = await audit(this.page); await shot(this.page, `${this.name}/${key}-spacing`); await s?.evaluate((e) => (e as Element).remove()); return { newCut: (a.cut ?? []).filter((c) => !before.some((b) => b.split(']')[0] === c.split(']')[0])), outside: a.outside, covered: a.covered }; });
-      27 | 	}
-      28 | 	/** Targets under 24x24 with no 24 px circle free around them (2.5.8, roughly). */
-        at Book.stress (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/a11y.ts:25:19)
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/c-public.spec.ts:18:69
-
-    Error Context: sweep/test-results/c-public-form-and-approve-light/error-context.md
-
-
-  3 failed
-    sweep/c-public.spec.ts:11:2 › form and approve dark ────────────────────────────────────────────
-    sweep/c-public.spec.ts:65:2 › review and api docs dark ─────────────────────────────────────────
-    sweep/c-public.spec.ts:11:2 › form and approve light ───────────────────────────────────────────
-  4 passed (4.7m)
+[1/7] sweep/b-editor.spec.ts:56:1 › keyboard editor
+[2/7] sweep/c-public.spec.ts:11:2 › form and approve dark
+[3/7] sweep/c-public.spec.ts:34:2 › chat dark
+[4/7] sweep/c-public.spec.ts:55:2 › embed dark
+[5/7] sweep/c-public.spec.ts:11:2 › form and approve light
+[6/7] sweep/c-public.spec.ts:68:2 › review and api docs dark
+[7/7] sweep/c-public.spec.ts:34:2 › chat light
+  7 passed (34.7s)

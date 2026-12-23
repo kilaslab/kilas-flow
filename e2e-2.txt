@@ -1,0 +1,28 @@
+
+Running 24 tests using 2 workers, shard 2 of 4
+
+[1/24] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[2/24] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[3/24] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[4/24] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[5/24] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[6/24] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[7/24] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[8/24] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
+[9/24] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[10/24] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[11/24] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[12/24] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[13/24] [chromium] › tests/hosted-chat.spec.ts:71:1 › a public chat’s hosted page loads its widget under a strict policy, in the trigger’s own words
+[14/24] [chromium] › tests/hosted-chat.spec.ts:115:1 › n8n’s shape of the address, the chat’s with /chat after it, serves the same chat
+[15/24] [chromium] › tests/hosted-chat.spec.ts:132:1 › a message is answered by the agent, its markdown rendered as formatting
+[16/24] [chromium] › tests/hosted-chat.spec.ts:153:1 › a streaming chat shows the agent’s reply as it is written
+[17/24] [chromium] › tests/hosted-chat.spec.ts:197:1 › a chat that starts with a welcome screen shows its button first
+[18/24] [chromium] › tests/hosted-chat.spec.ts:226:1 › a returning visitor sees the conversation the trigger’s memory kept
+[19/24] [chromium] › tests/hosted-chat.spec.ts:274:1 › a private chat has no address, and an embedded chat has no page but takes messages
+[20/24] [chromium] › tests/hosted-chat.spec.ts:298:1 › a chat behind basic auth asks for credentials and works with them
+[21/24] [chromium] › tests/hosted-chat.spec.ts:334:1 › the widget embedded on an allowed origin chats across origins
+[22/24] [chromium] › tests/hosted-chat.spec.ts:365:1 › the widget embedded on an origin the chat does not allow is refused, by the browser and by the chat
+[23/24] [chromium] › tests/hosted-chat.spec.ts:448:1 › the hosted page always takes its own messages, whichever sites its allowed origins name
+[24/24] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
+  24 passed (29.1s)

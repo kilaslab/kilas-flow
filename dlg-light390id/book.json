@@ -146,24 +146,7 @@
    "over": 0
   },
   "exd-node": {
-   "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -178,22 +161,6 @@
   },
   "exd-retry": {
    "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
     {
      "rule": "region",
      "impact": "moderate",
@@ -216,24 +183,7 @@
    "over": 0
   },
   "exd-delete": {
-   "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -621,8 +571,8 @@
    "title": ""
   },
   "ex-menu esc": {
-   "before": "div(menu)[Actions for execution exec_01a2a1b0-6a3f-7389-88dc-dbecdb85a]",
-   "after": "button[Actions for execution exec_01a2a1b0-6a3f-7389-88dc-dbecdb85a]",
+   "before": "div(menu)[Actions for execution exec_01a2a1ca-dd13-7578-948a-a38e37602]",
+   "after": "button[Actions for execution exec_01a2a1ca-dd13-7578-948a-a38e37602]",
    "title": ""
   },
   "exd-retry esc": {

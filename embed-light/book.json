@@ -10,14 +10,6 @@
   "editor-panel": {
    "v": [
     {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
      "rule": "page-has-heading-one",
      "impact": "moderate",
      "help": "Page should contain a level-one heading",

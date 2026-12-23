@@ -22,16 +22,7 @@
    "over": 0
   },
   "executions": {
-   "v": [
-    {
-     "rule": "label-content-name-mismatch",
-     "impact": "serious",
-     "help": "Elements must have their visible text as part of their accessible name",
-     "nodes": [
-      ".hover\\:underline: Text inside the element is not included in the accessible name"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Executions · KilasFlow",
    "h": [
@@ -40,16 +31,7 @@
    "over": 0
   },
   "exec-ok": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Daily order summary · KilasFlow",
    "h": [
@@ -58,16 +40,7 @@
    "over": 0
   },
   "exec-failed": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -77,35 +50,17 @@
    "over": 0
   },
   "exec-waiting": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Ask the owner before refunding · KilasFlow",
    "h": [
     "H1 Ask the owner before refunding",
-    "H2 Resumes at Dec 24, 01:57:58 PM"
+    "H2 Resumes at Dec 24, 02:34:16 PM"
    ],
    "over": 0
   },
   "exec-running": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Slow nightly report · KilasFlow",
    "h": [
@@ -196,26 +151,7 @@
    "over": 0
   },
   "nope": {
-   "v": [
-    {
-     "rule": "landmark-one-main",
-     "impact": "moderate",
-     "help": "Document should have one main landmark",
-     "nodes": [
-      "html: Document does not have a main landmark"
-     ]
-    },
-    {
-     "rule": "region",
-     "impact": "moderate",
-     "help": "All page content should be contained by landmarks",
-     "nodes": [
-      "h1: Some page content is not contained by landmarks",
-      ".mt-1: Some page content is not contained by landmarks",
-      ".flex: Some page content is not contained by landmarks"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "This page does not exist · KilasFlow",
    "h": [
@@ -233,16 +169,7 @@
    "over": 0
   },
   "wf-runs": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Daily order summary · Executions · KilasFlow",
    "h": [
@@ -350,7 +277,7 @@
   "apis small": [],
   "apis reflow320": {
    "cut": [
-    "p[0119883d5459 · created today, 1:57 PM · 120 a minu] 300>226"
+    "p[1d158b1d3fe4 · created today, 2:34 PM · 120 a minu] 303>226"
    ]
   },
   "apis spacing": {

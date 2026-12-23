@@ -1,32 +1,7 @@
 {
  "scans": {
   "waiting-run": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
-     "rule": "scrollable-region-focusable",
-     "impact": "serious",
-     "help": "Scrollable region must have keyboard access",
-     "nodes": [
-      ".p-3: Element should have focusable content; Element should be focusable"
-     ]
-    },
-    {
-     "rule": "target-size",
-     "impact": "serious",
-     "help": "All touch targets must be 24px large, or leave sufficient space",
-     "nodes": [
-      "a[rel=\"noopener noreferrer\"]: Target has insufficient size (57px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Refund assistant · KilasFlow",
    "h": [
@@ -39,113 +14,62 @@
    "over": 0
   },
   "review": {
+   "v": [],
+   "lang": "en",
+   "title": "Allow refund_order?",
+   "h": [
+    "H1 Allow refund_order?"
+   ],
+   "over": 0
+  },
+  "review-done": {
+   "v": [],
+   "lang": "en",
+   "title": "Got it, thanks",
+   "h": [
+    "H1 Got it, thanks"
+   ],
+   "over": 0
+  },
+  "apidocs": {
    "v": [
     {
-     "rule": "SCAN FAILED",
-     "impact": "",
-     "help": "Error: page.evaluate: Test timeout of 240000ms exceeded.",
-     "nodes": []
+     "rule": "color-contrast",
+     "impact": "serious",
+     "help": "Elements must meet minimum color contrast ratio thresholds",
+     "nodes": [
+      ".sidebar-search-placeholder: Element has insufficient color contrast of 3.16 (foreground color: #8e8e8e, background color: #fbfbfb, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".sidebar-heading-type: Element has insufficient color contrast of 3.93 (foreground color: #00935d, background color: #ffffff, font size: 7.5pt (10px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-16: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+      "#headlessui-tabs-tab-scalar-refs-0-5 > .client-libraries-text[data-v-ac1ea529=\"\"]: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of",
+      "#headlessui-tabs-tab-scalar-refs-0-6 > .client-libraries-text[data-v-ac1ea529=\"\"]: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of",
+      "#headlessui-tabs-tab-scalar-refs-0-7 > .client-libraries-text[data-v-ac1ea529=\"\"]: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of",
+      "#headlessui-tabs-tab-scalar-refs-0-8 > .client-libraries-text[data-v-ac1ea529=\"\"]: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of",
+      ".client-libraries-text-more: Element has insufficient color contrast of 3.27 (foreground color: #8e8e8e, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".endpoint-method: Element has insufficient color contrast of 3.93 (foreground color: #00935d, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1"
+     ]
     }
-   ]
+   ],
+   "lang": "en",
+   "title": "API reference",
+   "h": [
+    "H1 API",
+    "H2 stores",
+    "H3 Place an order",
+    "H4 Path Parameters",
+    "H4 Query Parameters",
+    "H4 Body",
+    "H4 Responses",
+    "H2 Models"
+   ],
+   "over": 0
   }
  },
- "notes": {},
- "fails": {
-  "review tree": "Error: locator.ariaSnapshot: Target page, context or browser has been closed",
-  "review small": "Error: page.evaluate: Target page, context or browser has been closed",
-  "review-done": "Error: locator.click: Target page, context or browser has been closed"
+ "notes": {
+  "review tree": "- main:\n  - heading \"Allow refund_order?\" [level=1]\n  - paragraph: \"The agent wants to use refund_order: {\\\"amount\\\":250000,\\\"order\\\":\\\"1042\\\"}\"\n  - text: Reason, if you say no (optional)\n  - textbox \"Reason, if you say no (optional)\"\n  - button \"Approve\"\n  - button \"Reject\"",
+  "review small": [],
+  "review-done": "BODY"
  },
- "errors": [
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
-  "error: Blocked script execution in 'http://127.0.0.1:24652/form-waiting/TpOoan5k_rxVPpqoBTnj_A' because the document's frame is sandboxed and the 'allow-scripts' permission is not set."
- ]
+ "fails": {},
+ "errors": []
 }

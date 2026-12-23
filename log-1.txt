@@ -1,11 +1,11 @@
 
 Running 7 tests using 3 workers, shard 1 of 4
 
-[1/7] sweep/a-dash.spec.ts:10:32 › pages dark390
+[1/7] sweep/a-dash.spec.ts:10:32 › pages light
 [2/7] sweep/a-dash.spec.ts:10:32 › pages dark
-[3/7] sweep/a-dash.spec.ts:10:32 › pages light
+[3/7] sweep/a-dash.spec.ts:10:32 › pages dark390
 [4/7] sweep/a-dash.spec.ts:10:32 › pages light390id
 [5/7] sweep/a-dash.spec.ts:14:1 › empty pages
 [6/7] sweep/a-dash.spec.ts:22:57 › dialogs dark
 [7/7] sweep/a-dash.spec.ts:22:57 › dialogs light
-  7 passed (2.3m)
+  7 passed (2.4m)

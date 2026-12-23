@@ -146,24 +146,7 @@
    "over": 0
   },
   "exd-node": {
-   "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -178,22 +161,6 @@
   },
   "exd-retry": {
    "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
     {
      "rule": "region",
      "impact": "moderate",
@@ -216,24 +183,7 @@
    "over": 0
   },
   "exd-delete": {
-   "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -681,16 +631,7 @@
    "over": 0
   },
   "forced-run": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -723,16 +664,7 @@
    "over": 0
   },
   "reduced-run": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -798,8 +730,8 @@
    "title": ""
   },
   "ex-menu esc": {
-   "before": "div(menu)[Actions for execution exec_01a2a1b1-4b1d-77ff-8a40-47283e7de]",
-   "after": "button[Actions for execution exec_01a2a1b1-4b1d-77ff-8a40-47283e7de]",
+   "before": "div(menu)[Actions for execution exec_01a2a1d2-8469-7ec9-80b0-66d708240]",
+   "after": "button[Actions for execution exec_01a2a1d2-8469-7ec9-80b0-66d708240]",
    "title": ""
   },
   "exd-retry esc": {

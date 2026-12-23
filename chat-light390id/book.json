@@ -3,11 +3,67 @@
   "welcome": {
    "v": [
     {
-     "rule": "landmark-one-main",
+     "rule": "page-has-heading-one",
      "impact": "moderate",
-     "help": "Document should have one main landmark",
+     "help": "Page should contain a level-one heading",
      "nodes": [
-      "html: Document does not have a main landmark"
+      "html: Page must have a level-one heading"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Warung Sari",
+   "h": [],
+   "over": 0
+  },
+  "open": {
+   "v": [
+    {
+     "rule": "page-has-heading-one",
+     "impact": "moderate",
+     "help": "Page should contain a level-one heading",
+     "nodes": [
+      "html: Page must have a level-one heading"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Warung Sari",
+   "h": [],
+   "over": 0
+  },
+  "reply": {
+   "v": [
+    {
+     "rule": "heading-order",
+     "impact": "moderate",
+     "help": "Heading levels should only increase by one",
+     "nodes": [
+      "div[data-kilasflow-chat=\"\"] > h4: Heading order invalid"
+     ]
+    },
+    {
+     "rule": "page-has-heading-one",
+     "impact": "moderate",
+     "help": "Page should contain a level-one heading",
+     "nodes": [
+      "html: Page must have a level-one heading"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Warung Sari",
+   "h": [],
+   "over": 0
+  },
+  "error": {
+   "v": [
+    {
+     "rule": "heading-order",
+     "impact": "moderate",
+     "help": "Heading levels should only increase by one",
+     "nodes": [
+      "div[data-kilasflow-chat=\"\"] > h4: Heading order invalid"
      ]
     },
     {
@@ -70,12 +126,22 @@
   }
  },
  "notes": {
-  "reply tree": "",
+  "open": "textarea[Write a message…]",
+  "reply": {
+   "focus": "textarea[Write a message…]",
+   "log": "<div class=\"kf-messages\" part=\"messages\" role=\"log\" aria-live=\"polite\" aria-label=\"Conversation\" tabindex=\"0\"><div class=\"kf-message\" data-role=\"bot\" part=\"message message-bot\" data-status=\"done\"><span class=\"kf-sr-only\">Reply:</span><div class=\"kf-bubble\"><p>Halo!</p></div><div class=\"kf-actions\"><button class=\"kf-action\" type=\"button\" aria-label=\"Copy reply\"><svg viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\" class=\"kf-icon\"><path d=\"M9.5 9h9a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 19.5v-9A1.5 1.5 0 0 1 9.5 9Z\"></path><path d=\"M16 9V5.5"
+  },
+  "reply tree": "- main",
   "reply small": [],
   "reply reflow320": {},
   "reply spacing": {
    "newCut": []
   },
+  "error": [
+   "<div class=\"kf-messages\" part=\"messages\" role=\"log\" aria-live=\"polite\" aria-label=\"Conversation\" tabindex=\"0\"><div class=\"kf-message\" data-role=\"bot\" part=\"mess",
+   "<p class=\"kf-notice\" role=\"status\"></p>",
+   "<p class=\"kf-sr-only\" role=\"status\">Reply received</p>"
+  ],
   "widget-closed": [
    "<div data-kilasflow-chat=\"\"></div>"
   ],
@@ -83,10 +149,8 @@
   "widget-open tree": "- heading \"Widget host\" [level=1]",
   "widget-esc": "button[Open chat]"
  },
- "fails": {
-  "open": "TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button').first()\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" title=\"New conversation\" class=\"kf-icon-button kf-new\" aria-label=\"New conversation\">…</button>\u001b[22m\n\u001b[2m  - attempting click action",
-  "reply": "TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('textarea.kf-input')\u001b[22m\n\u001b[2m    - locator resolved to <textarea rows=\"1\" part=\"input\" class=\"kf-input\" enterkeyhint=\"send\" aria-label=\"Write a message…\" placeholder=\"Write a message…\"></textarea>\u001b[22m\n\u001b[2m ",
-  "error": "TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('textarea.kf-input')\u001b[22m\n\u001b[2m    - locator resolved to <textarea rows=\"1\" part=\"input\" class=\"kf-input\" enterkeyhint=\"send\" aria-label=\"Write a message…\" placeholder=\"Write a message…\"></textarea>\u001b[22m\n\u001b[2m "
- },
- "errors": []
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
 }

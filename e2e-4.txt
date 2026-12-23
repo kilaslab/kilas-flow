@@ -1,0 +1,27 @@
+
+Running 23 tests using 2 workers, shard 4 of 4
+
+[1/23] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[2/23] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[3/23] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[4/23] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[5/23] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[6/23] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+[7/23] [chromium] › tests/replace-unsupported-node.spec.ts:35:1 › Replace puts a real node in the placeholder’s place, keeps its name and wires, and Undo brings it back
+[8/23] [chromium] › tests/replace-unsupported-node.spec.ts:93:1 › the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first
+[9/23] [chromium] › tests/run-files.spec.ts:38:1 › a run’s files open with View and save with Download; HTML only downloads
+[10/23] [chromium] › tests/run-files.spec.ts:102:1 › Execute step runs a node that made files again, and the files open from the step’s own run
+[11/23] [chromium] › tests/theme-color.spec.ts:6:1 › theme-color and color-scheme follow the theme the reader picks
+[12/23] [chromium] › tests/toasts.spec.ts:23:1 › saving a workflow confirms in a toast, and only once per save
+[13/23] [chromium] › tests/toasts.spec.ts:38:1 › deleting a workflow names it in a toast
+[14/23] [chromium] › tests/toasts.spec.ts:50:1 › creating and deleting a data table each confirm in a toast
+[15/23] [chromium] › tests/toasts.spec.ts:66:1 › a name that fails validation does not toast
+[16/23] [chromium] › tests/vector-store-ports.spec.ts:50:1 › a vector store and an embeddings node draw the ports their mode resolves, and choosing another mode redraws them
+[17/23] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[18/23] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[19/23] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[20/23] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[21/23] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[22/23] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[23/23] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+  23 passed (28.4s)

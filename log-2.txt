@@ -1,9 +1,9 @@
 
 Running 7 tests using 3 workers, shard 2 of 4
 
-[1/7] sweep/a-dash.spec.ts:22:57 › dialogs light390id
+[1/7] sweep/a-dash.spec.ts:90:1 › keyboard dash
 [2/7] sweep/a-dash.spec.ts:96:1 › login
-[3/7] sweep/a-dash.spec.ts:90:1 › keyboard dash
+[3/7] sweep/a-dash.spec.ts:22:57 › dialogs light390id
 [4/7] sweep/b-editor.spec.ts:11:32 › editor dark
 [5/7] sweep/b-editor.spec.ts:11:32 › editor light
 [6/7] sweep/b-editor.spec.ts:11:32 › editor dark390

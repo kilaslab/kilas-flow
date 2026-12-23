@@ -61,7 +61,7 @@
      "impact": "serious",
      "help": "Elements must meet minimum color contrast ratio thresholds",
      "nodes": [
-      ".bg-destructive\\/10: Element has insufficient color contrast of 3.76 (foreground color: #fa6863, background color: #4f3639, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
+      ".bg-destructive\\/10: Element has insufficient color contrast of 4.37 (foreground color: #fa6863, background color: #3a3033, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
      ]
     }
    ],
@@ -155,24 +155,7 @@
    "over": 0
   },
   "exd-node": {
-   "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -187,22 +170,6 @@
   },
   "exd-retry": {
    "v": [
-    {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
     {
      "rule": "region",
      "impact": "moderate",
@@ -227,27 +194,11 @@
   "exd-delete": {
    "v": [
     {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
-     "nodes": [
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
-     ]
-    },
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
      "rule": "color-contrast",
      "impact": "serious",
      "help": "Elements must meet minimum color contrast ratio thresholds",
      "nodes": [
-      ".bg-destructive\\/10: Element has insufficient color contrast of 3.76 (foreground color: #fa6863, background color: #4f3639, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
+      ".bg-destructive\\/10: Element has insufficient color contrast of 4.37 (foreground color: #fa6863, background color: #3a3033, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
      ]
     }
    ],
@@ -710,79 +661,79 @@
       ".py-1 > .tabular-nums.text-2xs.text-muted-foreground: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
       "span[title=\"Place an order\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(2) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(2) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:58:00 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(2) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:17 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Read one product\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(3) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(3) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:58:00 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(3) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:17 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"List products\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(4) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(4) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:58:00 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(4) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:17 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Tag runs with the customer\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(5) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(5) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(5) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:14 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Import the whole catalogue\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(6) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(6) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(6) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:14 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Slow nightly report\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(7) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(7) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(7) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Ask the owner before refunding\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(8) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(8) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(8) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Nightly order sync\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(9) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font s",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(9) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(9) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, back",
       "span[title=\"Daily order summary\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(10) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(10) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(10) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(11) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(11) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(11) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
-      "span[title=\"Send invoices every morning\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(11) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      "span[title=\"Export orders to Google Sheets\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(12) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(12) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(12) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(13) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(13) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(13) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(14) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(14) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .shrink.sm\\:flex.gap-1 > .max-w-24.rounded[title=\"sales\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, ba",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(13) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      "span[title=\"Send invoices every morning\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(14) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(14) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
-      "span[title=\"Export orders to Google Sheets\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(14) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(15) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(15) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .shrink.sm\\:flex.gap-1 > .max-w-24.rounded[title=\"sales\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, ba",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(15) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(15) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
-      "span[title=\"Enrich orders every morning\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(16) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(16) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(15) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       "span[title=\"Archive invoices to the CRM\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(16) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(16) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      "span[title=\"Enrich orders every morning\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(17) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(17) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(17) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       "span[title=\"Sync orders from Shopify\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(18) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .shrink.sm\\:flex.gap-1 > .max-w-24.rounded[title=\"sales\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, ba",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(18) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(18) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(18) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(19) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(19) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .shrink.sm\\:flex.gap-1 > .max-w-24.rounded[title=\"sales\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, ba",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(19) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(19) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
-      "span[title=\"Notify about orders to the CRM\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(20) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(20) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(19) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       "span[title=\"Score orders from Shopify\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       "span[title=\"finance\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
       "span[title=\"jakarta\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
       "span[title=\"weekly\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(20) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(20) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      "span[title=\"Notify about orders to the CRM\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(21) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(21) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(21) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(22) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .truncate.flex-1.text-sm: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font siz",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(22) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(22) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(22) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       "span[title=\"Check orders in the warehouse\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(23) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(23) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(23) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac",
       "span[title=\"Send orders to Google Sheets\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(24) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .sm\\:inline.hidden.text-2xs: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font ",
-      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(24) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 1:57:56 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac"
+      ".min-h-\\(--kf-row-h\\).hover\\:bg-muted\\/50:nth-child(24) > .h-\\(--kf-row-h\\).focus-visible\\:outline-offset-\\[-2px\\].gap-3 > .w-36.text-right[title=\"Dec 23, 2026, 2:34:13 PM GMT+7\"]: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, bac"
      ]
     }
    ],
@@ -796,14 +747,6 @@
   "forced-run": {
    "v": [
     {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    },
-    {
      "rule": "color-contrast",
      "impact": "serious",
      "help": "Elements must meet minimum color contrast ratio thresholds",
@@ -815,13 +758,13 @@
       "h1: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".rounded-full: Element has insufficient color contrast of 2.9 (foreground color: #fa6863, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".gap-1.flex:nth-child(1) > dt: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-      "dd[title=\"Dec 23, 2026, 1:57:57 PM GMT+7\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      "dd[title=\"Dec 23, 2026, 2:34:14 PM GMT+7\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".gap-1.flex:nth-child(2) > dt: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".gap-1.flex:nth-child(2) > .tabular-nums: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".gap-1.flex:nth-child(3) > dt: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".gap-1.flex:nth-child(3) > dd: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".text-\\(--kf-accent-text\\): Element has insufficient color contrast of 1.57 (foreground color: #e6cd6d, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
-      ".max-w-44 > .truncate: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-h-6 > .truncate: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",
       "a[data-testid=\"debug-in-editor\"]: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       "#bits-c11: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
       ".hover\\:text-destructive: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1",
@@ -915,16 +858,7 @@
    "over": 0
   },
   "reduced-run": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "en",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -990,8 +924,8 @@
    "title": ""
   },
   "ex-menu esc": {
-   "before": "div(menu)[Actions for execution exec_01a2a1b1-4a01-7b71-b4a1-0f891efa0]",
-   "after": "button[Actions for execution exec_01a2a1b1-4a01-7b71-b4a1-0f891efa0]",
+   "before": "div(menu)[Actions for execution exec_01a2a1d2-841c-76f9-b93a-954025577]",
+   "after": "button[Actions for execution exec_01a2a1d2-841c-76f9-b93a-954025577]",
    "title": ""
   },
   "exd-retry esc": {

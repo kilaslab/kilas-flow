@@ -17,16 +17,7 @@
    "over": 0
   },
   "picker": {
-   "v": [
-    {
-     "rule": "aria-required-children",
-     "impact": "critical",
-     "help": "Certain ARIA roles must contain particular children",
-     "nodes": [
-      "#node-picker-list: Element has children which are not allowed: h3"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "id",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -79,6 +70,7 @@
    "lang": "id",
    "title": "Nightly order sync · KilasFlow",
    "h": [
+    "H1 Nightly order sync",
     "H3 Yang berubah sejak revisi ini"
    ],
    "over": 0
@@ -93,15 +85,11 @@
   "exec-panel": {
    "v": [
     {
-     "rule": "aria-prohibited-attr",
-     "impact": "serious",
-     "help": "Elements must only use permitted ARIA attributes",
+     "rule": "heading-order",
+     "impact": "moderate",
+     "help": "Heading levels should only increase by one",
      "nodes": [
-      "span[aria-label=\"boolean\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"array\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"object\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
-      "span[aria-label=\"string\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
+      "section[data-run-pane=\"in\"] > .flex-wrap.pb-2 > h3: Heading order invalid"
      ]
     },
     {
@@ -122,7 +110,16 @@
    "over": 0
   },
   "node-menu": {
-   "v": [],
+   "v": [
+    {
+     "rule": "heading-order",
+     "impact": "moderate",
+     "help": "Heading levels should only increase by one",
+     "nodes": [
+      "section[data-run-pane=\"in\"] > .flex-wrap.pb-2 > h3: Heading order invalid"
+     ]
+    }
+   ],
    "lang": "id",
    "title": "Nightly order sync · KilasFlow",
    "h": [
@@ -132,16 +129,7 @@
    "over": 0
   },
   "runs": {
-   "v": [
-    {
-     "rule": "aria-required-attr",
-     "impact": "critical",
-     "help": "Required ARIA attributes must be provided",
-     "nodes": [
-      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "id",
    "title": "Nightly order sync · Run · KilasFlow",
    "h": [
@@ -204,17 +192,7 @@
    "over": 0
   },
   "panel-form": {
-   "v": [
-    {
-     "rule": "target-size",
-     "impact": "serious",
-     "help": "All touch targets must be 24px large, or leave sufficient space",
-     "nodes": [
-      "label:nth-child(1) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px.",
-      "label:nth-child(2) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px."
-     ]
-    }
-   ],
+   "v": [],
    "lang": "id",
    "title": "One form · KilasFlow",
    "h": [],
@@ -272,16 +250,7 @@
    "over": 0
   },
   "chat": {
-   "v": [
-    {
-     "rule": "page-has-heading-one",
-     "impact": "moderate",
-     "help": "Page should contain a level-one heading",
-     "nodes": [
-      "html: Page must have a level-one heading"
-     ]
-    }
-   ],
+   "v": [],
    "lang": "id",
    "title": "Support · KilasFlow",
    "h": [],
@@ -297,15 +266,14 @@
  },
  "notes": {
   "canvas small": [],
-  "canvas tree": "- button \"Buka navigasi ruang kerja\"\n- navigation \"Breadcrumb\":\n  - list:\n    - listitem: Otomasi\n- main:\n  - region \"Editor otomasi\":\n    - link \"Semua otomasi\":\n      - /url: /app/workflows\n    - 'button \"Ubah nama otomasi: Nightly order sync\"': Nightly order sync\n    - button \"Ekspor sebagai n8n JSON\"\n    - button \"Tambah langkah\"\n    - button \"Undo\" [disabled]\n    - button \"Redo\" [disabled]\n    - button \"Simpan\" [disabled]\n    - 'button \"Uji coba nonaktif: run dari editor adalah run nyata\"'\n    - navigation \"Tampilan otomasi\":\n      - link \"Editor\":\n        - /url: /app/workflows/wf_01a2a1b1-bab0-770b-ab10-441a283aecbe\n      - link \"Run\":\n        - /url: /app/workflows/wf_01a2a1b1-bab0-770b-ab10-441a283aecbe/executions\n    - button \"Pengaturan otomasi\"\n    - button \"Riwayat\"\n    - text: Nonaktif\n    - switch \"Otomasi aktif\"\n    - text: Semua perubahan tersimpan\n    - paragraph\n    - application:\n      - img\n      - img:\n        - group \"Manual Trigger main to Load orders main\"\n      - img:\n        - group \"Load orders main to Shape them main\"\n      - group \"Manual Trigger\":\n        - paragraph: Manual Trigger\n        - button \"Manual Trigger port output main\"\n      - group \"Load orders\":\n        - paragraph: Load orders\n        - paragraph: GET http://127.0.0.1:33467/?ms=700\n        - button \"Load orders input main\"\n        - button \"Load orders port output main\"\n      - group \"Shape them\":\n        - paragraph: Shape them\n        - button \"Shape them input main\"\n        - button \"Shape them port output main\"\n        - button \"Tambah langkah setelah Shape them\"\n      - link \"Svelte Flow attribution\":\n        - /url: https://svelteflow.dev?utm_source=attribution\n        - text: Svelte Flow\n      - img\n      - button \"Perbesar\"\n      - button \"Perkecil\"\n      - button \"Sesuaikan tampilan\"\n      - button \"Rapikan\"\n    - button \"Jalankan otomasi\"\n- region \"Notifications alt+T\"",
+  "canvas tree": "- button \"Langsung ke isi\"\n- button \"Buka navigasi ruang kerja\"\n- navigation \"Breadcrumb\":\n  - list:\n    - listitem: Otomasi\n- main:\n  - region \"Editor otomasi\":\n    - link \"Semua otomasi\":\n      - /url: /app/workflows\n    - 'heading \"Ubah nama otomasi: Nightly order sync\" [level=1]':\n      - 'button \"Ubah nama otomasi: Nightly order sync\"': Nightly order sync\n    - button \"Ekspor sebagai n8n JSON\"\n    - button \"Tambah langkah\"\n    - button \"Undo\" [disabled]\n    - button \"Redo\" [disabled]\n    - button \"Simpan\" [disabled]\n    - 'button \"Uji coba nonaktif: run dari editor adalah run nyata\"'\n    - navigation \"Tampilan otomasi\":\n      - link \"Editor\":\n        - /url: /app/workflows/wf_01a2a1cc-24a9-79c8-903c-97772ff2850f\n      - link \"Run\":\n        - /url: /app/workflows/wf_01a2a1cc-24a9-79c8-903c-97772ff2850f/executions\n    - button \"Pengaturan otomasi\"\n    - button \"Riwayat\"\n    - text: Nonaktif\n    - switch \"Otomasi aktif\"\n    - text: Semua perubahan tersimpan\n    - paragraph\n    - application:\n      - img\n      - img:\n        - group \"Manual Trigger main ke Load orders main\"\n      - img:\n        - group \"Load orders main ke Shape them main\"\n      - group \"Manual Trigger\":\n        - paragraph: Manual Trigger\n        - button \"Manual Trigger port output main\"\n      - group \"Load orders\":\n        - paragraph: Load orders\n        - paragraph: GET http://127.0.0.1:35087/?ms=700\n        - button \"Load orders input main\"\n        - button \"Load orders port output main\"\n      - group \"Shape them\":\n        - paragraph: Shape them\n        - button \"Shape them input main\"\n        - button \"Shape them port output main\"\n        - button \"Tambah langkah setelah Shape them\"\n      - link \"Svelte Flow attribution\":\n        - /url: https://svelteflow.dev?utm_source=attribution\n        - text: Svelte Flow\n      - img\n      - button \"Perbesar\"\n      - button \"Perkecil\"\n      - button \"Sesuaikan tampilan\"\n      - button \"Rapikan\"\n    - button \"Jalankan otomasi\"\n    - status\n- region \"Pemberitahuan alt+T\"",
   "picker small": [
    "DIV[Manual Trigger port output main] 5x5 near BUTTON[Code Runs Go code you write on]",
    "DIV[Load orders input main] 5x5 near BUTTON[Code Runs Go code you write on]",
    "DIV[Load orders port output main] 5x5 near BUTTON[Code Runs Go code you write on]",
    "DIV[Shape them input main] 5x5 near BUTTON[Code Runs Go code you write on]",
    "DIV[Shape them port output main] 5x5 near BUTTON[Code Runs Go code you write on]",
-   "BUTTON[Tambah langkah setelah Shape them] 13x13 near BUTTON[Code Runs Go code you write on]",
-   "A[Svelte Flow attribution] 57x14 near BUTTON[RSS Read Reads the entries of ]"
+   "BUTTON[Tambah langkah setelah Shape them] 13x13 near BUTTON[Code Runs Go code you write on]"
   ],
   "settings esc": "button[Pengaturan otomasi]",
   "exec": {
@@ -315,7 +283,7 @@
    ],
    "focus": "button[Jalankan otomasi]"
   },
-  "exec tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main to Load orders main\"\n  - img:\n    - group \"Load orders main to Shape them main\"\n  - text: 1 item 1 item\n  - group \"Manual Trigger\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger port output main\"\n  - group \"Load orders\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Load orders\n    - paragraph: GET http://127.0.0.1:33467/?ms=700\n    - button \"Load orders input main\"\n    - button \"Load orders port output main\"\n  - group \"Shape them\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Shape them\n    - button \"Shape them input main\"\n    - button \"Shape them port output main\"\n    - button \"Tambah langkah setelah Shape them\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Perbesar\"\n  - button \"Perkecil\"\n  - button \"Sesuaikan tampilan\"\n  - button \"Rapikan\"\n- button \"Jalankan otomasi\"\n- status:\n  - paragraph:\n    - text: Proses berhasil.\n    - link \"Lihat run\":\n      - /url: /executions/exec_01a2a1b1-df33-7b09-ad26-267621229b0b\n  - button \"Tutup\"",
+  "exec tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main ke Load orders main\"\n  - img:\n    - group \"Load orders main ke Shape them main\"\n  - text: 1 item 1 item\n  - group \"Manual Trigger\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger port output main\"\n  - group \"Load orders\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Load orders\n    - paragraph: GET http://127.0.0.1:35087/?ms=700\n    - button \"Load orders input main\"\n    - button \"Load orders port output main\"\n  - group \"Shape them\":\n    - img \"Berhasil, 1 item\": \"1\"\n    - paragraph: Shape them\n    - button \"Shape them input main\"\n    - button \"Shape them port output main\"\n    - button \"Tambah langkah setelah Shape them\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Perbesar\"\n  - button \"Perkecil\"\n  - button \"Sesuaikan tampilan\"\n  - button \"Rapikan\"\n- button \"Jalankan otomasi\"\n- status:\n  - paragraph:\n    - text: Proses berhasil.\n    - link \"Lihat run\":\n      - /url: /executions/exec_01a2a1cc-4862-7b25-9a14-e7be80fc8433\n  - button \"Tutup\"",
   "nodeview small": [
    "DIV[Manual Trigger port output main] 5x5 near INPUT[]",
    "DIV[Load orders input main] 5x5 near INPUT[]",
@@ -337,25 +305,25 @@
    "focus": "textarea[Tulis pesan, atau tekan ↑ untuk pesan sebelumnya]"
   },
   "chat small": [
-   "g[Calculator tool to Support agent tools] 23x43 near BUTTON[Tambah Output Parser ke Suppor]",
+   "g[Calculator tool ke Support agent tools] 23x43 near BUTTON[Tambah Output Parser ke Suppor]",
    "DIV[When chat message received] 19x19 near g[When chat message received mai]",
    "DIV[When chat message received port output m] 3x3 near g[When chat message received mai]",
-   "DIV[Support agent] 53x16 near g[Conversation memory memory to ]",
+   "DIV[Support agent] 53x16 near g[Conversation memory memory ke ]",
    "DIV[Support agent input main] 3x3 near g[When chat message received mai]",
-   "DIV[Support agent port output main] 3x3 near g[Calculator tool to Support age]",
+   "DIV[Support agent port output main] 3x3 near g[Calculator tool ke Support age]",
    "DIV[Support agent lampiran Chat Model] 3x3 near g[When chat message received mai]",
-   "DIV[Support agent lampiran Memory] 3x3 near g[Conversation memory memory to ]",
-   "DIV[Support agent lampiran Tools] 3x3 near g[Calculator tool to Support age]",
-   "DIV[Support agent lampiran Output Parser] 3x3 near g[Calculator tool to Support age]",
-   "BUTTON[Tambah Output Parser ke Support agent] 7x7 near g[Calculator tool to Support age]",
-   "DIV[Chat model] 13x13 near g[Chat model model to Support ag]",
-   "DIV[Chat model menyediakan model] 3x3 near g[Chat model model to Support ag]",
-   "DIV[Conversation memory] 13x13 near g[Conversation memory memory to ]",
-   "DIV[Conversation memory menyediakan memory] 3x3 near g[Chat model model to Support ag]",
-   "DIV[Calculator] 13x13 near g[Calculator tool to Support age]",
-   "DIV[Calculator menyediakan tool] 3x3 near g[Calculator tool to Support age]",
-   "DIV[Is the customer a VIP member?] 19x19 near g[Support agent main to Is the c]",
-   "DIV[Is the customer a VIP member? input main] 3x3 near g[Support agent main to Is the c]",
+   "DIV[Support agent lampiran Memory] 3x3 near g[Conversation memory memory ke ]",
+   "DIV[Support agent lampiran Tools] 3x3 near g[Calculator tool ke Support age]",
+   "DIV[Support agent lampiran Output Parser] 3x3 near g[Calculator tool ke Support age]",
+   "BUTTON[Tambah Output Parser ke Support agent] 7x7 near g[Calculator tool ke Support age]",
+   "DIV[Chat model] 13x13 near g[Chat model model ke Support ag]",
+   "DIV[Chat model menyediakan model] 3x3 near g[Chat model model ke Support ag]",
+   "DIV[Conversation memory] 13x13 near g[Conversation memory memory ke ]",
+   "DIV[Conversation memory menyediakan memory] 3x3 near g[Chat model model ke Support ag]",
+   "DIV[Calculator] 13x13 near g[Calculator tool ke Support age]",
+   "DIV[Calculator menyediakan tool] 3x3 near g[Calculator tool ke Support age]",
+   "DIV[Is the customer a VIP member?] 19x19 near g[Support agent main ke Is the c]",
+   "DIV[Is the customer a VIP member? input main] 3x3 near g[Support agent main ke Is the c]",
    "DIV[Is the customer a VIP member? port outpu] 3x3 near g[Is the customer a VIP member? ]",
    "DIV[Is the customer a VIP member? port outpu] 3x3 near g[Is the customer a VIP member? ]",
    "DIV[Tell the VIP desk about it] 19x19 near g[Is the customer a VIP member? ]",
@@ -363,12 +331,12 @@
    "DIV[Tell the VIP desk about it port output m] 3x3 near g[Tell the VIP desk about it mai]",
    "DIV[Log to the order table] 19x19 near g[Is the customer a VIP member? ]",
    "DIV[Log to the order table input main] 3x3 near g[Is the customer a VIP member? ]",
-   "DIV[Log to the order table port output main] 3x3 near g[Log to the order table main to]",
+   "DIV[Log to the order table port output main] 3x3 near g[Log to the order table main ke]",
    "DIV[Format reply] 19x19 near g[Tell the VIP desk about it mai]",
    "DIV[Format reply input main] 3x3 near g[Tell the VIP desk about it mai]",
    "DIV[Format reply port output main] 3x3 near BUTTON[Tambah langkah setelah Format ]"
   ],
-  "chat tree": "- region \"Chat\":\n  - group \"Tindakan pesan\":\n    - button \"Kirim lagi\"\n    - button \"Salin ke kotak pesan\"\n  - paragraph: Hello\n  - paragraph: \"Done: log\"\n  - text: 0.1 dtk\n  - button \"Lihat di log\"\n  - link \"Lihat run\":\n    - /url: /executions/exec_01a2a1b2-827f-7145-ba63-a93ccb3946a8\n  - group \"Tindakan pesan\":\n    - button \"Salin\"\n  - text: Tulis pesan, atau tekan ↑ untuk pesan sebelumnya\n  - textbox \"Tulis pesan, atau tekan ↑ untuk pesan sebelumnya\"\n  - button \"Kirim\" [disabled]\n  - paragraph: Enter untuk kirim · Shift+Enter untuk baris baru"
+  "chat tree": "- region \"Chat\":\n  - group \"Tindakan pesan\":\n    - button \"Kirim lagi\"\n    - button \"Salin ke kotak pesan\"\n  - paragraph: Hello\n  - paragraph: \"Done: log\"\n  - text: 0.1 dtk\n  - button \"Lihat di log\"\n  - link \"Lihat run\":\n    - /url: /executions/exec_01a2a1cc-ea3c-7ef4-a750-d5c8cf2ae2b6\n  - group \"Tindakan pesan\":\n    - button \"Salin\"\n  - text: Tulis pesan, atau tekan ↑ untuk pesan sebelumnya\n  - textbox \"Tulis pesan, atau tekan ↑ untuk pesan sebelumnya\"\n  - button \"Kirim\" [disabled]\n  - paragraph: Enter untuk kirim · Shift+Enter untuk baris baru"
  },
  "fails": {
   "exec-nodeview": "TimeoutError: locator.dblclick: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id=\"shape\"]')\u001b[22m\n\u001b[2m    - locator resolved to <div tabindex=\"0\" role=\"group\" data-id=\"shape\" aria-label=\"Shape them\" aria-roledescription=\"node\" ",

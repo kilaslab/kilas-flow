@@ -1,0 +1,482 @@
+
+Running 24 tests using 2 workers, shard 1 of 4
+
+[1/24] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light)
+[2/24] [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[3/24] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) (retry #1)
+[4/24] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) (retry #1)
+[5/24] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) (retry #2)
+[6/24] (retries) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) (retry #2)
+  1) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/attachments/kilasflow-server-log-52d7529131a1166056ca653ee8722a179eb2183d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/attachments/kilasflow-server-log-1a3fd98769345972bc92031c9cab6892cb18dfb8.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/attachments/kilasflow-server-log-1adb329e828702bf4c0ca7b8345ecbf0fb24966e.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-43805-lem-that-axe-can-see-light--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  2) [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/attachments/kilasflow-server-log-384d6bc7dfb5ede190a0fff95541e3dd994c6fbb.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/attachments/kilasflow-server-log-b948d5492f9869c7e02d78e9e77aa6c9b3bf2dfd.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('checkbox', { name: 'Monday' })
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('checkbox', { name: 'Monday' }) with timeout 15000ms
+      - waiting for getByRole('checkbox', { name: 'Monday' })
+        34 × locator resolved to <input id="Days-0" name="Days" autofocus="" value="Monday" type="checkbox"/>
+           - unexpected value "inactive"
+
+
+      149 | 		await expect(page.getByRole('alert')).toContainText('Days');
+      150 | 		// The page that comes back opens on the field to look at.
+    > 151 | 		await expect(page.getByRole('checkbox', { name: 'Monday' })).toBeFocused();
+          | 		                                                             ^
+      152 | 		await check('hosted form with a mistake', scanHosted);
+      153 | 		const asked = await createWorkflow(base, APPROVAL);
+      154 | 		const waiting = await runWorkflow(base, asked.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:151:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/attachments/kilasflow-server-log-ec0a2e7f024d46f4fd536785db3254c75de49070.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/video-1.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #4: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/error-context.md
+
+    attachment #6: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-the-main-sur-711e0-blem-that-axe-can-see-dark--chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[7/24] [chromium] › tests/accessibility.spec.ts:184:1 › a workflow is read, connected and left with the keyboard alone
+[8/24] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
+[9/24] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
+[10/24] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
+[11/24] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
+[12/24] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
+[13/24] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
+[14/24] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
+[15/24] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
+[16/24] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
+[17/24] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
+[18/24] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
+[19/24] (retries) [chromium] › tests/accessibility.spec.ts:184:1 › a workflow is read, connected and left with the keyboard alone (retry #1)
+[20/24] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
+[21/24] [chromium] › tests/canvas-chat-dock.spec.ts:446:1 › a Respond to Chat node that waits asks in the dock, and the next message answers it and the run goes on
+[22/24] [chromium] › tests/canvas-chat-dock.spec.ts:495:1 › a question nobody answers within its limit stops asking, and the next message starts a new run
+[23/24] [chromium] › tests/canvas-chrome.spec.ts:59:1 › every tile shares one idle border, one selection ring, and keeps its colour on the glyph
+[24/24] [chromium] › tests/canvas-chrome.spec.ts:102:1 › light tiles keep a soft border: none darker than L 0.60 at rest
+[25/24] [chromium] › tests/canvas-chrome.spec.ts:138:1 › the minimap takes the light card surface in light and the dark one in dark
+[26/24] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[27/24] (retries) [chromium] › tests/accessibility.spec.ts:184:1 › a workflow is read, connected and left with the keyboard alone (retry #2)
+[28/24] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[29/24] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[30/24] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+  3) [chromium] › tests/accessibility.spec.ts:184:1 › a workflow is read, connected and left with the keyboard alone 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('node-picker')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('node-picker') with timeout 15000ms
+      - waiting for getByTestId('node-picker')
+
+
+      214 | 	await expect(shape).toHaveClass(/selected/);
+      215 | 	await page.keyboard.press('Tab');
+    > 216 | 	await expect(page.getByTestId('node-picker')).toBeVisible();
+          | 	                                              ^
+      217 | 	await page.keyboard.press('Escape');
+      218 | 	await shape.focus();
+      219 | 	// Escape lets go of the node and stays on it.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:216:48
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/attachments/kilasflow-server-log-a3519f0e3255ce2aa7e1cee8864007ddb0f1adab.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('node-picker')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('node-picker') with timeout 15000ms
+      - waiting for getByTestId('node-picker')
+
+
+      214 | 	await expect(shape).toHaveClass(/selected/);
+      215 | 	await page.keyboard.press('Tab');
+    > 216 | 	await expect(page.getByTestId('node-picker')).toBeVisible();
+          | 	                                              ^
+      217 | 	await page.keyboard.press('Escape');
+      218 | 	await shape.focus();
+      219 | 	// Escape lets go of the node and stays on it.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:216:48
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/attachments/kilasflow-server-log-a2d3b75357b55ef1665d5200c00b577264d419bc.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('node-picker')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('node-picker') with timeout 15000ms
+      - waiting for getByTestId('node-picker')
+
+
+      214 | 	await expect(shape).toHaveClass(/selected/);
+      215 | 	await page.keyboard.press('Tab');
+    > 216 | 	await expect(page.getByTestId('node-picker')).toBeVisible();
+          | 	                                              ^
+      217 | 	await page.keyboard.press('Escape');
+      218 | 	await shape.focus();
+      219 | 	// Escape lets go of the node and stays on it.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/accessibility.spec.ts:216:48
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/attachments/kilasflow-server-log-aeed6c64a0f7582aa72473c89d4d26a4f0a477c6.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/accessibility-a-workflow-i-0ad19-eft-with-the-keyboard-alone-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (dark) 
+    [chromium] › tests/accessibility.spec.ts:72:2 › the main surfaces have no serious accessibility problem that axe can see (light) 
+    [chromium] › tests/accessibility.spec.ts:184:1 › a workflow is read, connected and left with the keyboard alone 
+  21 passed (2.3m)
