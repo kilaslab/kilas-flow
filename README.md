@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at c5cbcb39dbf7a492564c0bd04f29cc152b850284.
+Captured by the Showcase workflow from main at 6e329a29c7e816d697317e423056a4624473c814.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -249,10 +249,6 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![57-failed-request-retried](./57-failed-request-retried.png)
 
-## 60-first-visit-without-sign-in
-
-![60-first-visit-without-sign-in](./60-first-visit-without-sign-in.png)
-
 ## 60-human-review-canvas-light
 
 ![60-human-review-canvas-light](./60-human-review-canvas-light.png)
@@ -261,117 +257,121 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![61-human-review-node-light](./61-human-review-node-light.png)
 
-## 61-owner-setup
-
-![61-owner-setup](./61-owner-setup.png)
-
 ## 62-human-review-waiting-light
 
 ![62-human-review-waiting-light](./62-human-review-waiting-light.png)
-
-## 62-owner-setup-dark
-
-![62-owner-setup-dark](./62-owner-setup-dark.png)
 
 ## 63-human-review-page-light
 
 ![63-human-review-page-light](./63-human-review-page-light.png)
 
-## 63-owner-setup-phone
-
-![63-owner-setup-phone](./63-owner-setup-phone.png)
-
 ## 64-human-review-approved-light
 
 ![64-human-review-approved-light](./64-human-review-approved-light.png)
-
-## 64-owner-setup-indonesian
-
-![64-owner-setup-indonesian](./64-owner-setup-indonesian.png)
-
-## 65-owner-setup-code
-
-![65-owner-setup-code](./65-owner-setup-code.png)
 
 ## 66-human-review-canvas-dark
 
 ![66-human-review-canvas-dark](./66-human-review-canvas-dark.png)
 
-## 66-owner-signed-in
-
-![66-owner-signed-in](./66-owner-signed-in.png)
-
 ## 67-human-review-node-dark
 
 ![67-human-review-node-dark](./67-human-review-node-dark.png)
-
-## 67-sign-in
-
-![67-sign-in](./67-sign-in.png)
 
 ## 68-human-review-waiting-dark
 
 ![68-human-review-waiting-dark](./68-human-review-waiting-dark.png)
 
-## 68-owner-invitation
-
-![68-owner-invitation](./68-owner-invitation.png)
-
 ## 69-human-review-page-dark
 
 ![69-human-review-page-dark](./69-human-review-page-dark.png)
-
-## 69-settings-without-sign-in
-
-![69-settings-without-sign-in](./69-settings-without-sign-in.png)
 
 ## 70-human-review-approved-dark
 
 ![70-human-review-approved-dark](./70-human-review-approved-dark.png)
 
-## 70-owner-setup-upgraded
+## 71-first-visit-without-sign-in
 
-![70-owner-setup-upgraded](./70-owner-setup-upgraded.png)
+![71-first-visit-without-sign-in](./71-first-visit-without-sign-in.png)
 
 ## 72-agent-team-canvas-light
 
 ![72-agent-team-canvas-light](./72-agent-team-canvas-light.png)
 
+## 72-owner-setup
+
+![72-owner-setup](./72-owner-setup.png)
+
 ## 73-agent-tool-node-light
 
 ![73-agent-tool-node-light](./73-agent-tool-node-light.png)
+
+## 73-owner-setup-light
+
+![73-owner-setup-light](./73-owner-setup-light.png)
 
 ## 74-agent-team-run-light
 
 ![74-agent-team-run-light](./74-agent-team-run-light.png)
 
+## 74-owner-setup-phone
+
+![74-owner-setup-phone](./74-owner-setup-phone.png)
+
 ## 75-agent-node-light
 
 ![75-agent-node-light](./75-agent-node-light.png)
+
+## 75-owner-setup-indonesian
+
+![75-owner-setup-indonesian](./75-owner-setup-indonesian.png)
 
 ## 76-agent-team-canvas-dark
 
 ![76-agent-team-canvas-dark](./76-agent-team-canvas-dark.png)
 
+## 76-owner-setup-code
+
+![76-owner-setup-code](./76-owner-setup-code.png)
+
 ## 77-agent-tool-node-dark
 
 ![77-agent-tool-node-dark](./77-agent-tool-node-dark.png)
+
+## 77-owner-signed-in
+
+![77-owner-signed-in](./77-owner-signed-in.png)
 
 ## 78-agent-team-run-dark
 
 ![78-agent-team-run-dark](./78-agent-team-run-dark.png)
 
+## 78-sign-in
+
+![78-sign-in](./78-sign-in.png)
+
 ## 79-agent-node-dark
 
 ![79-agent-node-dark](./79-agent-node-dark.png)
+
+## 79-owner-invitation
+
+![79-owner-invitation](./79-owner-invitation.png)
 
 ## 80-model-selector-canvas-light
 
 ![80-model-selector-canvas-light](./80-model-selector-canvas-light.png)
 
+## 80-settings-without-sign-in
+
+![80-settings-without-sign-in](./80-settings-without-sign-in.png)
+
 ## 81-model-selector-node-light
 
 ![81-model-selector-node-light](./81-model-selector-node-light.png)
+
+## 81-owner-setup-upgraded
+
+![81-owner-setup-upgraded](./81-owner-setup-upgraded.png)
 
 ## 82-model-selector-run-light
 
