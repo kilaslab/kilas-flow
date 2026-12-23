@@ -357,7 +357,10 @@ func TestKafkaSurvivesARestartOfTheBroker(t *testing.T) {
 			setup.cluster.Send(topic, partition, each, 10)
 			want[partition] = kafkatest.Numbered(partition, 0, each+10)
 		}
-		setup.WaitFor("the rest of the runs", func() bool { return setup.Count(setup.Tenant) >= 2*(each+10) })
+		// As long as it takes, while there are more and more of them.
+		for stored := 0; stored < 2*(each+10); stored = setup.Count(setup.Tenant) {
+			setup.WaitFor("more runs", func() bool { return setup.Count(setup.Tenant) > stored })
+		}
 		setup.wantTexts(t, want)
 	})
 }
