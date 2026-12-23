@@ -747,11 +747,16 @@ This section bounds how long a request's Idempotency-Key is remembered.
 
 `KILASFLOW_IDEMPOTENCY_RETENTION` (duration). Default: `24h0m0s`.
 
-How long a completed request's key is remembered. Within
-it, a retry carrying the same key from the same tenant is answered with
-the first request's outcome and repeats no side effect; a key past its
+How long a completed request's key is remembered, by the
+management API and by the API endpoints workflows serve. Within it, a
+retry carrying the same key from the same tenant is answered with the
+first request's outcome and repeats no side effect; a key past its
 retention behaves as never seen and the request runs again. Bounded to
 between 1m and 720h.
+
+An API endpoint keeps each answer in the database for as long, up to
+1 MiB of it. Endpoints with many such requests or large answers need the
+disk space for that: 10,000 answers of 20 KB a day are about 200 MB.
 
 If you set execution.retention (default 0, keep everything, so there is
 nothing to align with by default), keep this at or below it: a replay of
