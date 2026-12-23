@@ -64,6 +64,9 @@ jobs:
         working-directory: e2e
         env:
           KILASFLOW_E2E_PREBUILT: '1'
+          KILASFLOW_RATELIMIT_RUN_PER_MINUTE: '1000000'
+          KILASFLOW_RATELIMIT_WEBHOOK_PER_MINUTE: '1000000'
+          KILASFLOW_RATELIMIT_EVENTS_PER_MINUTE: '1000000'
         run: |
           set -o pipefail
           mkdir -p sweep/output
