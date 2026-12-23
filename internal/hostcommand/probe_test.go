@@ -34,6 +34,18 @@ func probe(target string) {
 		fillPageTables()
 		return
 	}
+	if text, found := strings.CutPrefix(target, manyThreads); found {
+		number, _ := strconv.Atoi(text)
+		for range number {
+			go func() {
+				runtime.LockOSThread()
+				_ = unix.Nanosleep(&unix.Timespec{Sec: 5}, nil)
+			}()
+		}
+		time.Sleep(700 * time.Millisecond)
+		fmt.Println("held them all")
+		return
+	}
 	file, process, _ := strings.Cut(target, " ")
 	pid, _ := strconv.Atoi(process)
 	path, _ := unix.BytePtrFromString(file)
@@ -104,7 +116,7 @@ func probe(target string) {
 
 var affinity uint64 = 1
 
-const pageTables = "page tables"
+const pageTables, manyThreads = "page tables", "threads "
 
 // fillPageTables holds memory in none of the process's own pages: it reads one
 // byte in each 2 MiB of a mapping of 128 GiB, which costs a table of 4 KiB each.
@@ -158,6 +170,21 @@ func TestTheMemoryOfPageTablesIsCounted(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "max_memory_mb") {
 		t.Errorf("error = %v with %q, want the memory limit", err, result.Stdout)
+	}
+}
+
+// A program for many processors has a thread or more for each of them. One with
+// hundreds takes the places of others.
+func TestACustomersThreadsAreLimited(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	probeIn(t, s, "acme")
+	for threads, fits := range map[int]bool{80: true, 600: false} {
+		result, err := s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "./probe",
+			Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + strconv.Itoa(threads)}}})
+		if held := err == nil && result.ExitCode == 0; held != fits {
+			t.Errorf("%d threads: held %v, want %v: %v %.300s", threads, held, fits, err, result.Stderr)
+		}
 	}
 }
 
@@ -224,46 +251,49 @@ func TestAForkBombStaysSmall(t *testing.T) {
 // needs for threads of its own, whatever limit its container has.
 func TestForkBombsTogetherLeaveTheServerRoom(t *testing.T) {
 	confines(t)
-	s := newServer(t, func(options *hostcommand.Options) { options.MaxConcurrent = 4 })
-	owner := make(chan error, 1)
-	go func() {
-		result, err := s.line(t, "home", `i=0; while [ $i -lt 60 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`)
-		if err == nil && result.ExitCode != 0 {
-			err = fmt.Errorf("exit code %d: %s", result.ExitCode, result.Stderr)
-		}
-		owner <- err
-	}()
-	var bombs sync.WaitGroup
-	for index := range 12 {
-		bombs.Go(func() {
-			time.Sleep(time.Duration(index) * 70 * time.Millisecond)
-			_, _ = s.line(t, fmt.Sprintf("customer%d", index%5), `b() { b | b & }; b; sleep 20`)
+	const bomb = `b() { b | b & }; b; sleep 1`
+	for name, owners := range map[string]int{"of customers": 0, "of the owner too": 4} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t, func(options *hostcommand.Options) { options.MaxProcesses = 256 })
+			var running sync.WaitGroup
+			// Each starts as another is being ended, when the count of what runs jumps.
+			until := time.Now().Add(3 * time.Second)
+			for index := range 8 + owners {
+				tenant := fmt.Sprintf("customer%d", index)
+				if index >= 8 {
+					tenant = "home"
+				}
+				running.Go(func() {
+					for time.Now().Before(until) {
+						_, _ = s.line(t, tenant, bomb)
+					}
+				})
+			}
+			if owners == 0 {
+				running.Go(func() {
+					result, err := s.line(t, "home", `i=0; while [ $i -lt 60 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`)
+					if err != nil || result.ExitCode != 0 {
+						// Without a namespace and without a limit on the container it can be
+						// refused a process for the moment a bomb lives; the guide says so.
+						t.Logf("the owner's command beside them: %v, %+v", err, result)
+					}
+				})
+			}
+			// The server's own threads: this process ends where one has no place.
+			for time.Now().Before(until) {
+				var threads sync.WaitGroup
+				for range 40 {
+					threads.Go(func() {
+						runtime.LockOSThread() // Never unlocked, so the thread ends with it.
+						_ = unix.Nanosleep(&unix.Timespec{Nsec: 5e6}, nil)
+					})
+				}
+				threads.Wait()
+			}
+			running.Wait()
+			s.must(t, "acme", "true")
 		})
 	}
-	// The server's own threads: a run of this program ends where one has no place.
-	done := make(chan struct{})
-	go func() { bombs.Wait(); close(done) }()
-	for running := true; running; {
-		select {
-		case <-done:
-			running = false
-		default:
-		}
-		var threads sync.WaitGroup
-		for range 40 {
-			threads.Go(func() {
-				runtime.LockOSThread() // Never unlocked, so the thread ends with it.
-				unix.Nanosleep(&unix.Timespec{Nsec: 5e6}, nil)
-			})
-		}
-		threads.Wait()
-	}
-	if err := <-owner; err != nil {
-		// Without a namespace and without a limit on the container it can be refused a
-		// process for the moment a bomb lives; the guide says so.
-		t.Logf("the owner's command beside them: %v", err)
-	}
-	s.must(t, "acme", "true")
 }
 
 // The walls leave a customer what the node is mostly for. The image for commands

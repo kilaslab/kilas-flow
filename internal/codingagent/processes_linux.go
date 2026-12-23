@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -37,8 +38,16 @@ type places struct {
 	most, free uint64
 }
 
-// reserve is what is kept for the server.
-func (around places) reserve() uint64 { return min(max(around.most/8, 64), 512) }
+// reserve is what is kept for the server, and for the supervisors of beside
+// programs of each kind, which come before a program's own limit.
+func (around places) reserve(beside int) uint64 {
+	return min(max(around.most/8, 64+40*uint64(max(beside, 1))), 512, around.most/2)
+}
+
+// half is half of what programs may take.
+func (around places) half(beside int) uint64 {
+	return (around.most - around.reserve(beside)) / 2
+}
 
 func (around *places) limit(most, now uint64) {
 	free := most - min(now, most)
@@ -52,27 +61,43 @@ func (around *places) limit(most, now uint64) {
 }
 
 // share is how many threads each of the customers' programs may have, of which
-// places run at once. Half of what a container has is theirs, so that they never
-// take the owner's. It is an error where that is too few to run one.
-func share(processes, places int, around places) (int, error) {
+// beside run at once, and most how many one may have while there is plenty. Half
+// of what a container has for programs is theirs and half the owner's, whatever the
+// others do. It is an error where that is too few to run one.
+func share(processes, beside int, around places) (each, most int, err error) {
 	threads := uint64(max(threadsEach*processes, fewestThreads))
-	if around.bounded {
-		threads = min(threads, (around.most-min(around.reserve(), around.most))/2/uint64(max(places, 1)))
-		if threads < noRoom {
-			return 0, fmt.Errorf("the container or service KilasFlow runs in may have %d processes and threads, too few for %d commands of other workspaces at once; raise that limit (pids_limit, TasksMax), or lower commands.max_concurrent", around.most, places)
-		}
+	if !around.bounded {
+		return int(threads), int(threads), nil
 	}
-	return int(threads), nil
+	theirs := around.half(beside)
+	part := min(threads, theirs/uint64(max(beside, 1)))
+	if part < noRoom {
+		return 0, 0, fmt.Errorf("the container or service KilasFlow runs in may have %d processes and threads, too few for %d commands of other workspaces at once; raise that limit (pids_limit, TasksMax), or lower commands.max_concurrent", around.most, beside)
+	}
+	return int(part), int(min(threads, theirs)), nil
 }
 
 // programShare is share on this machine.
-func programShare(processes, places int) (int, error) {
+func programShare(processes, beside int) (each, most int, err error) {
 	around := placesAround(os.DirFS("/"))
+	each, most, err = share(processes, beside, around)
 	var own unix.Rlimit
-	if err := unix.Getrlimit(unix.RLIMIT_NPROC, &own); err == nil && own.Cur != unix.RLIM_INFINITY && os.Geteuid() != 0 {
-		around.limit(own.Cur, 0)
+	if unix.Getrlimit(unix.RLIMIT_NPROC, &own) != nil || own.Cur == unix.RLIM_INFINITY || os.Geteuid() == 0 || err != nil {
+		return each, most, err
 	}
-	return share(processes, places, around)
+	around.limit(own.Cur, 0)
+	limited, _, err := share(processes, beside, around)
+	if limited < each {
+		// Nothing tells how much of this one is free, so a part is all there is.
+		return limited, limited, err
+	}
+	return each, most, err
+}
+
+// placesShort says whether half of the places around this process are taken.
+func placesShort() bool {
+	around := placesAround(os.DirFS("/"))
+	return around.bounded && around.free < around.most/2
 }
 
 var errNoPlaces = errors.New("too many processes run beside KilasFlow for one more command; try again when some have ended, or raise the limit of its container or service (pids_limit, TasksMax)")
@@ -81,8 +106,10 @@ var errNoPlaces = errors.New("too many processes run beside KilasFlow for one mo
 // threads of its own, where the kernel counts it alone. Where it counts all of the
 // user's, the limit is the same for whoever comes: what all programs together may
 // take beside what there is now, short of the server's reserve. A customer's is
-// lower, so that the owner's still start something when customers took all of theirs.
-func limitProcesses(threads, together int, alone, customer bool) error {
+// lower by half of the rest, so that the owner's still start something when customers
+// took all of theirs. So is the owner's where customers are apart, each counted alone:
+// no limit of the owner's holds their half back.
+func limitProcesses(threads, beside int, alone, customer, apart bool) error {
 	if threads <= 0 {
 		return nil
 	}
@@ -92,20 +119,22 @@ func limitProcesses(threads, together int, alone, customer bool) error {
 	}
 	limit := uint64(threads)
 	if !alone {
-		counted, err := countedProcesses()
+		counted, around, err := countedAndFree()
 		if err != nil {
-			return fmt.Errorf("the processes of KilasFlow's user could not be counted (%w)", err)
+			return err
 		}
-		around := placesAround(os.DirFS("/"))
 		if own.Cur != unix.RLIM_INFINITY {
 			around.limit(own.Cur, counted)
 		}
-		kept := around.reserve()
-		if customer {
-			together /= 2
-			kept += (around.most - min(around.most, kept)) / 4
+		together := uint64(threads) * uint64(max(beside, 1))
+		if !customer {
+			together *= 2
 		}
-		limit = counted + uint64(together) + otherThreads
+		kept := around.reserve(beside)
+		if customer || apart {
+			kept += around.half(beside)
+		}
+		limit = counted + together + otherThreads
 		if around.bounded {
 			if around.free < kept+noRoom {
 				return errNoPlaces
@@ -118,6 +147,29 @@ func limitProcesses(threads, together int, alone, customer bool) error {
 		return fmt.Errorf("its number of processes could not be limited (%w)", err)
 	}
 	return nil
+}
+
+// countedAndFree is the count of the user's processes and the places around them at
+// one moment. The limit is their sum, less the reserve, so a count from before other
+// programs ended with the places from after it would be a limit too high by all of
+// those. Where they never hold still, there is no room for another one.
+func countedAndFree() (uint64, places, error) {
+	const near = 8
+	before := placesAround(os.DirFS("/"))
+	for range 100 {
+		counted, err := countedProcesses()
+		if err != nil {
+			return 0, places{}, fmt.Errorf("the processes of KilasFlow's user could not be counted (%w)", err)
+		}
+		after := placesAround(os.DirFS("/"))
+		if !after.bounded || max(before.free, after.free)-min(before.free, after.free) <= near {
+			after.free = min(before.free, after.free)
+			return counted, after, nil
+		}
+		before = after
+		time.Sleep(5 * time.Millisecond)
+	}
+	return 0, places{}, errNoPlaces
 }
 
 // placesAround reads the control groups around this process.

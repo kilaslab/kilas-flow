@@ -168,7 +168,7 @@ reads what that user can read, such as a `config.yaml` or the database file.
 | `commands.timeout` | 30 minutes | Ends a command and everything it started. |
 | `commands.max_output_bytes` | 1 MiB | More on the standard output ends it. Of the standard error the end is kept. |
 | `commands.max_memory_mb` | 2048 | For the command and all it started together. |
-| `commands.max_processes` | 256 | The same. A customer's command may have four threads for each, or fewer where the container or service has a limit of its own. |
+| `commands.max_processes` | 256 | The same. A customer's command may have four threads for each, or fewer where the container or service has a limit of its own: half of that limit is shared by `commands.max_concurrent` of them. |
 | `commands.max_concurrent` | 4 | Commands at once. The next one waits, on its workflow's time. |
 
 A run has a [time limit](/operate/limits/) of its own, two minutes unless the
@@ -222,11 +222,14 @@ What is left open, and yours to weigh:
   filled pipes and sockets for example. Give the container or the service a limit of
   its own, as `compose.commands.yaml` does: at that one the kernel ends the command
   and not the server.
-- **Processes.** A command that starts very many at once is ended within a fraction
-  of a second, and the server always keeps room for its own. Where the kernel gives a
-  command no user namespace, as in Docker and on Ubuntu 24.04, other commands may be
-  refused a new process in that moment. Give the container a `pids_limit`, as
-  `compose.commands.yaml` does, and yours are not among them.
+- **Processes and threads.** A command that starts very many at once is ended within
+  a fraction of a second. Until then it can take the places other commands need: one
+  that starts in that moment, yours included, can be refused a process, or fail with
+  "too many processes run beside KilasFlow". Run it again. The server keeps places
+  for itself. Give the container a `pids_limit`, as `compose.commands.yaml` does.
+  With 4096 each customer's command may have about 450 threads, with 1024 about 100.
+  FFmpeg starts a few for every core it sees, so on a machine with many cores raise
+  the limit, or give FFmpeg `-threads 4`.
 - **The kernel.** A command runs on the same kernel as the server. For customers
   you do not know, a machine or container of its own is the stronger wall.
 

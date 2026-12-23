@@ -12,9 +12,11 @@ func programConfinement() error {
 // not limited.
 func treeUse(int) (int64, int, int, bool) { return 0, 0, 0, false }
 
-func programShare(int, int) (int, error) { return 0, errNoConfinement }
+func programShare(int, int) (int, int, error) { return 0, 0, errNoConfinement }
 
-func limitProcesses(int, int, bool, bool) error { return errNoConfinement }
+func placesShort() bool { return false }
+
+func limitProcesses(int, int, bool, bool, bool) error { return errNoConfinement }
 
 var errNoPlaces error
 

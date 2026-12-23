@@ -41,6 +41,7 @@ const (
 	LimitOutput    ProgramLimit = "output"
 	LimitMemory    ProgramLimit = "memory"
 	LimitProcesses ProgramLimit = "processes"
+	LimitThreads   ProgramLimit = "threads"
 )
 
 // ProgramEnd is how a program ended.

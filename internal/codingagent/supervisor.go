@@ -58,10 +58,12 @@ type command struct {
 	Domain *domain `json:"domain,omitempty"`
 	// Program marks one of the Execute Command node, which the kernel ends
 	// before the server when memory runs out. It has at most Threads processes and
-	// threads where the kernel counts it alone, and Together is for all of them.
-	Program  bool `json:"program,omitempty"`
-	Threads  int  `json:"threads,omitempty"`
-	Together int  `json:"together,omitempty"`
+	// threads where the kernel counts it alone, and as many as Beside of a customer's
+	// and of the owner's run at once. Apart says that a customer's are counted alone.
+	Program bool `json:"program,omitempty"`
+	Threads int  `json:"threads,omitempty"`
+	Beside  int  `json:"beside,omitempty"`
+	Apart   bool `json:"apart,omitempty"`
 	// User and Group are who starts it.
 	User  int `json:"user"`
 	Group int `json:"group"`
@@ -440,7 +442,7 @@ func launch() int {
 	if run.Program {
 		// The owner's own command goes on where the kernel does not say how many
 		// there are: that limit is there for its mistakes.
-		if err := limitProcesses(run.Threads, run.Together, run.Isolate && run.User != 0, run.Domain != nil); err != nil && (run.Domain != nil || errors.Is(err, errNoPlaces)) {
+		if err := limitProcesses(run.Threads, run.Beside, run.Isolate && run.User != 0, run.Domain != nil, run.Apart); err != nil && (run.Domain != nil || errors.Is(err, errNoPlaces)) {
 			return fail(err)
 		}
 	}

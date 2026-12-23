@@ -259,8 +259,10 @@ func (runner *Runner) Run(ctx context.Context, command Command) (Result, error) 
 		return Result{}, fmt.Errorf("the command was ended because it printed more than %d bytes; let it write to a file, or raise commands.max_output_bytes", runner.options.MaxOutput)
 	case ended.Limit == codingagent.LimitMemory:
 		return Result{}, fmt.Errorf("the command was ended because it used more than %d MB of memory (commands.max_memory_mb)", runner.options.MaxMemory>>20)
+	case ended.Limit == codingagent.LimitThreads:
+		return Result{}, errors.New("the command was ended because it had more threads than one command can have here; raise commands.max_processes, or the limit of the container or service KilasFlow runs in (pids_limit, TasksMax)")
 	case ended.Limit == codingagent.LimitProcesses:
-		return Result{}, fmt.Errorf("the command was ended because it had more than %d processes, or more threads than its part (commands.max_processes)", runner.options.MaxProcesses)
+		return Result{}, fmt.Errorf("the command was ended because it had more than %d processes (commands.max_processes)", runner.options.MaxProcesses)
 	case ended.Signal != "":
 		return Result{}, fmt.Errorf("the command was ended by the system (%s); %s", ended.Signal, withLast("it last printed", ended))
 	}

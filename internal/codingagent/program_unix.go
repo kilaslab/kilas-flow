@@ -29,19 +29,21 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 	run := command{Path: program.Path, Args: program.Args, Env: program.Env, Dir: program.Dir, Stdin: program.Stdin,
 		Program: true}
 	most := max(threadsEach*program.MaxProcesses, fewestThreads)
+	each := most
 	if program.Folders != nil {
 		if err := ProgramConfinement(); err != nil {
 			return ProgramEnd{}, err
 		}
 		var err error
-		if most, err = programShare(program.MaxProcesses, program.Beside); err != nil {
+		if each, most, err = programShare(program.MaxProcesses, program.Beside); err != nil {
 			return ProgramEnd{}, err
 		}
 		run.Domain = &domain{Read: program.ReadPaths, Write: program.Folders, CountedMemory: true}
 		run.Isolate = isolates()
 	}
 	if program.MaxProcesses > 0 {
-		run.Threads, run.Together = most, 2*max(program.Beside, 1)*max(threadsEach*program.MaxProcesses, fewestThreads)
+		run.Threads, run.Beside = each, program.Beside
+		run.Apart = ProgramConfinement() == nil && isolates()
 	}
 	if err := ctx.Err(); err != nil {
 		return ProgramEnd{}, err
@@ -91,8 +93,10 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 				return
 			case program.MaxMemory > 0 && memory > program.MaxMemory:
 				exceed(LimitMemory)
-			case program.MaxProcesses > 0 && (processes > program.MaxProcesses || program.Folders != nil && threads > most):
+			case program.MaxProcesses > 0 && processes > program.MaxProcesses:
 				exceed(LimitProcesses)
+			case program.Folders != nil && (threads > most || threads > each && placesShort()):
+				exceed(LimitThreads)
 			}
 		}
 	}()

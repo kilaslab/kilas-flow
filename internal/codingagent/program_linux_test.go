@@ -110,28 +110,29 @@ func TestTheLimitAroundTheServerIsFound(t *testing.T) {
 // server its reserve.
 func TestTheCustomersPartsLeaveRoom(t *testing.T) {
 	for _, c := range []struct {
-		processes, places int
-		most              uint64
-		want              int
+		processes, beside int
+		around            uint64
+		each, most        int
 	}{
-		{256, 4, 0, 1024},
-		{8, 4, 0, 256},
-		{256, 4, 1 << 20, 1024},
-		{256, 4, 4096, 448},
-		{256, 4, 1024, 112},
-		{256, 4, 200, 0},
-		{256, 1, 200, 68},
+		{256, 4, 0, 1024, 1024},
+		{8, 4, 0, 256, 256},
+		{256, 4, 1 << 20, 1024, 1024},
+		{256, 4, 4915, 550, 1024},
+		{256, 4, 4096, 448, 1024},
+		{256, 4, 1024, 100, 400},
+		{256, 4, 200, 0, 0},
+		{256, 1, 200, 50, 50},
 	} {
 		around := places{}
-		if c.most > 0 {
-			around.limit(c.most, 0)
+		if c.around > 0 {
+			around.limit(c.around, 0)
 		}
-		got, err := share(c.processes, c.places, around)
-		if got != c.want || (err == nil) != (c.want > 0) {
-			t.Errorf("%+v: %d, %v", c, got, err)
+		each, most, err := share(c.processes, c.beside, around)
+		if each != c.each || most != c.most || (err == nil) != (c.each > 0) {
+			t.Errorf("%+v: %d, %d, %v", c, each, most, err)
 		}
-		if c.most > 0 && uint64(got*c.places)*2+around.reserve() > c.most {
-			t.Errorf("%+v: %d of them leave no room", c, got)
+		if c.around > 0 && uint64(each*c.beside)*2+around.reserve(c.beside) > c.around {
+			t.Errorf("%+v: %d of them leave no room", c, each)
 		}
 	}
 }
