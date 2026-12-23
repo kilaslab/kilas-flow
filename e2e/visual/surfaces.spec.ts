@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { addColumn, apiJson, createDatastore, insertRow, saveWorkflowDocument } from '../fixtures/datastore';
 import { createCredential, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
+import { startServer } from '../helpers/server';
 import { expect, test } from './fixtures';
 import { pinResponses } from './pin';
 
@@ -557,4 +558,26 @@ workspaceTest.describe('product surfaces', () => {
 		// A key's prefix is random.
 		await expect(page).toHaveScreenshot('settings.png', { mask: [...volatile(page), page.getByText(/^[0-9a-f]{12}$/)] });
 	});
+});
+
+// The page a new server opens with, as a visitor from another computer gets
+// it: that one also asks for the code. The page only reads, so one server
+// that nobody has claimed serves the whole worker.
+const newServerTest = test.extend({
+	server: [
+		async ({}, use) => {
+			const server = await startServer({ signIn: 'auto' });
+			await use(server);
+			await server.close();
+		},
+		{ scope: 'worker' }
+	]
+});
+
+newServerTest('a new server asks for its owner account', async ({ page, stable }) => {
+	await page.setExtraHTTPHeaders({ 'X-Forwarded-For': '203.0.113.9' });
+	await stable.goto('/setup');
+	await expect(page.getByLabel('Setup code', { exact: true })).toBeVisible();
+	await report(page, 'setup', newServerTest.info());
+	await expect(page).toHaveScreenshot('setup.png');
 });

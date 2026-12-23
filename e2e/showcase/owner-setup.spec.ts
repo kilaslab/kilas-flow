@@ -43,6 +43,7 @@ test('61 the first visit to a new server', async ({ browser }) => {
 			const context = await browser.newContext({ colorScheme: 'light', ...options });
 			const page = await context.newPage();
 			await page.goto(server.baseURL);
+			await expect(page).toHaveURL(/\/setup/);
 			await expect(setupHeading(page)).toBeVisible();
 			await shoot(page, name);
 			await context.close();
@@ -51,6 +52,7 @@ test('61 the first visit to a new server', async ({ browser }) => {
 		const context = await browser.newContext({ colorScheme: 'light' });
 		const page = await context.newPage();
 		await page.goto(server.baseURL);
+		await expect(page).toHaveURL(/\/setup/);
 		await page.getByLabel('Email', { exact: true }).fill('ayu@example.com');
 		await page.getByLabel('Password', { exact: true }).fill('correct horse battery');
 		await page.getByRole('button', { name: 'Create account', exact: true }).click();
