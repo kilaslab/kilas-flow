@@ -62,8 +62,12 @@ file, no replication. Backups are file copies; see
 The Compose overlay `compose.postgres.yaml` is the working description:
 
 ```sh
-docker compose -f compose.yaml -f compose.postgres.yaml up -d
+docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
+
+This builds the code in your checkout. To run a release, name its image in `.env`
+as [Running a release](/start/install/#running-a-release) shows, and leave out
+`compose.build.yaml` and `--build`.
 
 It sets `KILASFLOW_DATABASE_DRIVER=postgres` and the DSN from
 `KILASFLOW_POSTGRES_USER/PASSWORD/DB` (defaulting to `kilasflow` throughout). It
@@ -109,6 +113,12 @@ One binary, three shapes via `--role` (default `both`, today's behaviour):
 - `api` serves the API and the scheduler with no workers.
 - `worker` (or `workers`) runs workers with no API and no scheduler.
 
+An [API endpoint](/concepts/api-endpoints/#durable-or-fast) can run in the
+process that took the request, without the queue, only where that process also
+runs workers. An `api` process queues those runs for a worker, which costs each
+request the way there and back. If your endpoints must answer quickly, run `both`
+processes behind the load balancer.
+
 A split deployment is one `api` process beside N `worker` processes. The
 scheduler stays single by role, since workers never run it. Several `api`/`both`
 processes stay safe anyway: the due claim advances `next_run_at` inside the same
@@ -117,7 +127,7 @@ split role on the SQLite driver is refused at startup: SQLite holds one writer,
 no `LISTEN`/`NOTIFY` and one file, so two processes on it are a corruption story
 rather than a scaling story.
 
-Five behaviours make this work:
+These behaviours make it work:
 
 - **Distinct worker identities.** Each process identifies itself as
   `kilasflow-<host>-<pid>-<random>` in `lease_owner` and the logs, so two
@@ -125,8 +135,9 @@ Five behaviours make this work:
   `--worker-id` overrides the default when an operator wants stable names.
 - **Push wake with a poll fallback.** Queuing an execution notifies every
   listening process over PostgreSQL `LISTEN`/`NOTIFY`, so an idle worker in
-  another process picks work up in milliseconds rather than on its next
-  100 ms tick. The tick stays: a dropped notification costs latency, never a
+  another process picks work up in milliseconds rather than at its next
+  look at the queue. A process with idle workers still looks every 25 to 100 ms:
+  a dropped notification costs latency, never a
   stuck execution.
 - **Live events fan out.** A worker publishes node progress into its own
   broker and relays the event's identifiers (tenant, execution, node, sequence,
@@ -213,6 +224,24 @@ stops KilasFlow's own SQL nodes and nothing else; only database privileges
 stop everything else. The schema, role and DSN recipe, and the SaaS topology
 around it, are on [Deploy for SaaS](/operate/deploy-for-saas/).
 
+## Logs and stored history
+
+The server logs to standard output, as text by default. The Docker image sets
+`log.format: json`, which is the format to use anywhere a collector reads the log.
+Every finished execution leaves one line with its status, workflow and failing
+node; `log.execution_level: warn` keeps only the failed ones.
+
+Runs and revisions are kept forever until you set a limit, so a busy install's
+database grows with every run:
+
+- [`execution.retention`](/operate/configuration-reference/#executionretention)
+  deletes a run, its trace and its files once it has been finished for that long,
+  such as `720h`.
+- [`history.retention`](/operate/configuration-reference/#historyretention) and
+  [`history.max_versions`](/operate/configuration-reference/#historymax_versions)
+  bound the revisions kept of each workflow. The active one, the newest one
+  and those a stored run used always stay.
+
 ## Health endpoints
 
 Two endpoints for a load balancer or orchestrator, and the distinction is
@@ -236,6 +265,9 @@ For the series an operator alerts on (queue depth, claim latency, execution
 outcomes by trigger, webhook outcomes, per-node-type durations), see
 [Metrics](/operate/metrics/), the opt-in Prometheus endpoint served on its own
 listener, never on this API.
+
+The [Coding Agent](/guides/coding-agent/) node runs its agents in a container of
+their own, which the overlay `compose.agent-runner.yaml` adds to this stack.
 
 The opt-in JavaScript sidecar needs Node 24 in the image and the operator's
 community packages installed beside the binary: the catalogue is read from

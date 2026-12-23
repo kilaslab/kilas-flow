@@ -125,7 +125,7 @@ workflow's, or something feeds into it — and nothing was queued.
 3. Its `error` and `attempt` — the executor's own message, and whether earlier
    attempts failed the same way.
 4. Its `input` — what the node was actually given.
-5. The revision named by `workflowVersionId` — what the node was configured to do,
+5. The revision named by `workflowVersionId`: what the node was configured to do,
    through `kilasflow workflow get-version <workflowId> <versionId>`.
 6. The nodes after it — they are absent from the run, not failed; a `skipped`
    row is the untaken arm of a branch.

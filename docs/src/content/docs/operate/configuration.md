@@ -17,8 +17,8 @@ credentials.
 Three layers, each overriding the one before:
 
 1. Built-in defaults (see the [reference](/operate/configuration-reference/)).
-2. The YAML file named by `--config` (default `config.yaml`). A missing file
-   is not an error.
+2. The YAML file named by `--config` (default `config.yaml`). The default file
+   may be missing; a file you name must exist, or the server refuses to start.
 3. Environment variables prefixed `KILASFLOW_`.
 
 `config.example.yaml` is a copy-edit starting point generated from the same
@@ -41,15 +41,19 @@ nothing and would be silently ignored. This is also why every section name is
 a single word (`outbound`, not `outbound_http`): a two-word section could
 never be reached from the environment.
 
+A setting that holds a list takes its items separated by commas:
+`KILASFLOW_OUTBOUND_ALLOWED_HOSTS=api.example.com,*.example.org`.
+
 A variable, or a key in the file, that matches no setting is reported at boot
 instead of being dropped in silence. The warning names the variable and where
 it came from, and suggests the nearest key only when one is close enough to be
-a typo. Four kinds of variable are read by the process itself and are never
+a typo. Variables that belong to something else are never
 reported: the one a `*_env` setting names (`KILASFLOW_ENCRYPTION_KEY` unless
 `security.encryption_key_env` points somewhere else, and likewise for the
 other secret-holding settings), the `KILASFLOW_WORKFLOW_ENV_` allowlist, the
 `KILASFLOW_EXTERNAL_SECRET_TOKEN_` variables secret bindings read their manager
-token from, and the CLI's `KILASFLOW_URL` and `KILASFLOW_TOKEN`.
+token from, the CLI's `KILASFLOW_URL` and `KILASFLOW_TOKEN`, and the ones only
+the Compose files read, such as `KILASFLOW_IMAGE`.
 
 ## Workflow expressions cannot read secrets
 
@@ -61,7 +65,7 @@ needs from the environment must be copied under that prefix deliberately.
 
 ## What a missing key does at boot
 
-Most missing keys fall back to defaults and the server starts. Three are
+Most missing keys fall back to defaults and the server starts. These are
 worth knowing precisely, because "still starts" is the behaviour an operator
 misreads in production:
 
