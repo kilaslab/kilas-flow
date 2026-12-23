@@ -159,11 +159,12 @@
             "type": "integer"
           },
           "purpose": {
-            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.",
+            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.",
             "enum": [
               "step",
               "answer",
-              "repair"
+              "repair",
+              "summary"
             ],
             "type": "string"
           },
@@ -369,6 +370,50 @@
         "type": "object"
       },
       "AIModelDeltaEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AIModelFailedEvent": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -11739,6 +11784,39 @@
                           "event"
                         ],
                         "title": "Event ai.model.delta",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AIModelFailedEvent"
+                          },
+                          "event": {
+                            "const": "ai.model.failed",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.model.failed",
                         "type": "object"
                       },
                       {

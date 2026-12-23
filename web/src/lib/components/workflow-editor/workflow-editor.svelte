@@ -2039,6 +2039,8 @@
 		pasteReport = issues.length > 0 ? { message: canvasMessage, issues } : null;
 	}
 
+	const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+
 	/** Centres a pasted fragment on the visible canvas, as a paste of a snippet should land. */
 	function pasteOffset(nodes: WorkflowNode[]): { x: number; y: number } {
 		const rect = canvasRegion?.getBoundingClientRect();
@@ -2046,10 +2048,9 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return freeOffset(
 			nodes.map((node) => node.position),
-			{
-				x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
-				y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
-			},
+			// The middle of what is pasted, not its corner: by the corner, a chain
+			// of four ran off the right edge of the view.
+			{ x: Math.round(centre.x - middle(nodes.map((node) => node.position.x)) - TILE_CENTRE), y: Math.round(centre.y - middle(nodes.map((node) => node.position.y)) - TILE_CENTRE) },
 			(draft.nodes ?? []).map((node) => node.position)
 		);
 	}
@@ -3013,10 +3014,11 @@
 						<button
 							type="button"
 							data-testid="canvas-execute"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 {canStop
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 {canStop
 								? 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'
 								: 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary'}"
-							disabled={canStop ? stopping : running || previewing}
+							disabled={!canStop && (running || previewing)}
+							aria-disabled={(canStop && stopping) || undefined}
 							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
 							onclick={() => (canStop ? void stopRun() : execute())}
 						>

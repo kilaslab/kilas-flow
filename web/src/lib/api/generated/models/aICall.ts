@@ -40,7 +40,7 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
-  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made. */
   purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;

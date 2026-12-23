@@ -177,6 +177,10 @@ describe('callTag', () => {
 		expect(callTag(call('c3', { purpose: 'repair', iteration: 3 }))).toEqual({ kind: 'repair', n: 2 });
 	});
 
+	it('says which call only shortened the conversation', () => {
+		expect(callTag(call('s1', { purpose: 'summary', iteration: 4 }))).toEqual({ kind: 'summary', n: 4 });
+	});
+
 	it('tags no tool call, no call a tool made, and no call from a log stored before calls said why', () => {
 		expect(callTag(call('t1', { kind: 'tool', iteration: 1 }))).toBeNull();
 		expect(callTag(call('n1', { parentId: 't1' }))).toBeNull();

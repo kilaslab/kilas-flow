@@ -2102,6 +2102,11 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
+An agent's or a chain's **fallback model** crosses both ways, and so does the
+agent's option that forces a tool call on the first step. A fallback model that
+is still connected but switched off is left out, as n8n does not use it either.
+Batching is dropped: items run one after another.
+
 An AI cluster's typed edges (`ai_languageModel`, `ai_memory`, `ai_tool`,
 `ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever`) need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node
