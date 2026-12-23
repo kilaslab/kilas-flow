@@ -14,7 +14,8 @@ Everything a workflow needs can be done from the keyboard.
 
 | Keys | What they do |
 | --- | --- |
-| Tab, Shift+Tab | Go through the toolbar, the nodes, the connections and the panel |
+| Tab, Shift+Tab | Go through the toolbar, the canvas and the panel |
+| Home, End | Go to the first or the last step |
 | Space on a node, then Enter | Select it, then open it |
 | Arrow keys on a selected node | Move it. With Shift, further |
 | Tab on a selected node, or N | Add a step after it |
@@ -27,8 +28,15 @@ Everything a workflow needs can be done from the keyboard.
 | 1, 0, + and - | Show everything, normal size, zoom |
 | ? | The full list |
 
-A canvas draws only the nodes in view. On a large workflow, press 1 first, so
-that Tab reaches all of them.
+On the canvas, Tab follows the workflow: a step, its own buttons, the connections
+that leave it, then the next step. Each branch is read to its end before the next
+one, and what is attached to a step, such as a model or a tool, comes right after
+it. Sticky notes come last. This holds for a workflow of any size: a step that is
+out of view is brought into view when Tab gets to it.
+
+Tab after the last step goes on to the zoom controls, and Shift+Tab before the
+first one goes back to the toolbar. On a large workflow, press End and then Tab to
+get out sooner. From a step's panel, Shift+Tab goes back to that step.
 
 The width of the side panel and the height of the logs change with the arrow keys
 while their edge has the focus.
@@ -57,7 +65,8 @@ On every change, a browser test runs [axe-core](https://github.com/dequelabs/axe
 with its WCAG 2.2 A and AA rules over the dashboard, the editor, a run, the
 hosted form, the approval page and the hosted chat, in the dark and the light
 theme. A finding that axe calls serious or critical fails the build. A second
-test selects, connects and runs nodes with the keyboard alone.
+test selects, connects and runs nodes with the keyboard alone, and a third goes
+through every step of a large workflow with Tab.
 
 A tool like axe finds only part of the problems a person would.
 
