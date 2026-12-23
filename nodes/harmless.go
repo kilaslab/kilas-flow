@@ -39,10 +39,11 @@ var harmless = map[string]func(parameters map[string]any) bool{
 	HTMLNodeType:            always,
 	XMLNodeType:             always,
 	MarkdownNodeType:        always,
-	// Code without a helper has nothing to reach the outside with.
+	// Code without a helper has nothing to reach the outside with, and without
+	// the workflow's static data nothing to leave behind.
 	JSCodeNodeType: func(parameters map[string]any) bool {
 		source, ok := parameters["jsCode"].(string)
-		return ok && !strings.Contains(source, "helpers")
+		return ok && !strings.Contains(source, "helpers") && !strings.Contains(source, "StaticData")
 	},
 	PostgresNodeType:  postgresOnlyReads,
 	RedisNodeType:     operationIs(redisOperationGet, redisOperationInfo, redisOperationKeys, redisOperationLlen),
@@ -83,7 +84,7 @@ func postgresOnlyReads(parameters map[string]any) bool {
 		return true
 	case PostgresOperationExecuteQuery, "":
 		query, ok := parameters["query"].(string)
-		return ok && sqlguard.ReadsOnly(query)
+		return ok && !strings.Contains(query, "{{") && sqlguard.ReadsOnly(query)
 	default:
 		return false
 	}

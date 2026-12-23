@@ -87,8 +87,9 @@ func (recorder *fastRecorder) add(ctx context.Context, run repository.FinishedRu
 	recorder.addThen(ctx, run, now, nil)
 }
 
-// addThen is add with something to do once the run is stored, or given up on.
-func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, done func()) {
+// addThen is add with something to do once the run is stored, or given up on,
+// and reports whether that is so by now. It is not known without now set.
+func (recorder *fastRecorder) addThen(ctx context.Context, run repository.FinishedRun, now bool, done func()) bool {
 	entry := pendingRun{run: run, size: sizeOf(run), done: done}
 	if now {
 		entry.written = make(chan struct{})
@@ -116,10 +117,12 @@ func (recorder *fastRecorder) addThen(ctx context.Context, run repository.Finish
 	if now {
 		select {
 		case <-entry.written:
+			return true
 		case <-recorder.ended:
 		case <-ctx.Done():
 		}
 	}
+	return false
 }
 
 func (entry pendingRun) prompt() bool { return entry.run.Record.LeaseOwner != "" }

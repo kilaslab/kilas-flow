@@ -131,6 +131,9 @@ type inlineRun struct {
 	record execution.Record
 	// stored is set once the run has a row; its record names the lease then.
 	stored bool
+	// doubtful is set when storing it failed, which says nothing about a row
+	// whose confirmation was lost.
+	doubtful bool
 }
 
 // StartInline starts binding's workflow on payload in this process. ctx bounds
@@ -167,8 +170,9 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 		}
 		return nil, err
 	}
+	freePlace := sync.OnceFunc(func() { inline.places.release(binding.TenantID) })
 	release := func() {
-		inline.places.release(binding.TenantID)
+		freePlace()
 		finish()
 	}
 	record.StartedAt = service.clock().UTC()
@@ -185,7 +189,7 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
-	go run.work(runCtx, version, resume, release)
+	go run.work(runCtx, version, resume, freePlace, release)
 	return run.FastRun, nil
 }
 
@@ -201,6 +205,7 @@ func (run *inlineRun) store(ctx context.Context) error {
 	record := run.record
 	record.LeaseOwner = leases.owner
 	if err := leases.store(ctx, record); err != nil {
+		run.doubtful = true
 		return fmt.Errorf("the run could not be stored, so it did not go on: %w", err)
 	}
 	leases.hold(record.ID, run.cancel)
@@ -242,7 +247,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 }
 
 // work executes the run and hands its outcome over to be written.
-func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resumeURLs, release func()) {
+func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
 	defer release()
 	service := run.service
 	service.inline.unstored.Add(1)
@@ -275,7 +280,7 @@ func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resu
 		return
 	}
 	cancel()
-	run.settle(ctx, version, result, runErr)
+	run.settle(ctx, version, result, runErr, freePlace)
 }
 
 func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume resumeURLs) (result Result, err error) {
@@ -313,33 +318,61 @@ func (run *inlineRun) execute(ctx context.Context, version fastVersion, resume r
 }
 
 // settle hands over the outcome of a run nobody was shown.
-func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Result, runErr error) {
+func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Result, runErr error, freePlace func()) {
 	service := run.service
 	outcome := service.outcomeOf(run.record, version, result, runErr, run.stored || !run.hasAnswered())
-	record, finished := outcome.record, outcome.finished
-	settleCtx := context.WithoutCancel(ctx)
-	if !finished.Keep && (run.stored || outcome.reports) {
+	finished := outcome.finished
+	if !finished.Keep && (run.stored || run.doubtful || outcome.reports) {
 		// It has a row already, or needs one for its error workflow to link to.
-		discard := record.FinishedAt.Add(service.unsavedGrace)
+		discard := outcome.record.FinishedAt.Add(service.unsavedGrace)
 		finished.Keep, finished.DiscardAfter = true, &discard
 	}
-	service.saveStaticData(settleCtx, record, result.StaticData)
-	run.FastRun.record = record
-	var done func()
+	run.FastRun.record = outcome.record
 	if run.stored {
-		done = run.letGo
+		run.settleStored(ctx, version, result, runErr, outcome, finished, freePlace)
+		return
 	}
-	// A caller that is told how the run ended has to be able to rely on it: a
-	// stored run is not executed again after that.
-	first := run.stored && !run.hasAnswered()
-	if !first {
+	if run.doubtful {
+		finished.Record.LeaseOwner, finished.MaybeStored = service.inline.leases.owner, true
+	}
+	close(run.done)
+	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)
+	run.follow(ctx, version, result, runErr, outcome)
+}
+
+// settleStored writes the outcome of a run that has a row, and only then acts
+// on it. The row says how the run ended: it may have been cancelled as it did,
+// and may be another worker's by now.
+func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome, finished repository.FinishedRun, freePlace func()) {
+	var status execution.Status
+	finished.Settled = &status
+	if !outcome.reports {
+		// Nothing of the workflow runs any more, so the next run need not wait
+		// for the write.
+		freePlace()
+	}
+	if !run.service.inline.recorder.addThen(ctx, finished, true, run.letGo) || status == "" {
+		// Not this process's to tell. A caller still waiting is answered from
+		// the row, by whoever ends it.
+		run.parked = true
 		close(run.done)
+		return
 	}
-	service.inline.recorder.addThen(ctx, finished, first || outcome.reports, done)
-	if first {
-		close(run.done)
+	if status != outcome.record.Status {
+		run.parked = true
+		outcome.record.Status, outcome.reports = status, false
 	}
-	service.logTerminal(settleCtx, record, version.document.Name)
+	// Before the caller hears of it, whose next request may count on it.
+	run.service.saveStaticData(context.WithoutCancel(ctx), outcome.record, result.StaticData)
+	close(run.done)
+	run.follow(ctx, version, result, runErr, outcome)
+}
+
+// follow is what comes after a run's outcome. A run that was not stored has
+// left no static data: that is asked for as an effect is.
+func (run *inlineRun) follow(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome) {
+	service, record := run.service, outcome.record
+	service.logTerminal(context.WithoutCancel(ctx), record, version.document.Name)
 	if outcome.reports {
 		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, outcome.code, runErr)
 	}
@@ -448,15 +481,42 @@ func (leases *inlineLeases) write() {
 			records[index] = entry.record
 		}
 		err := leases.insert(records)
+		var held map[string]bool
+		if err != nil {
+			held = leases.confirm(records)
+		}
 		for index, entry := range batch {
 			answer := err
-			if err != nil && len(batch) > 1 {
+			if _, stored := held[entry.record.ID]; stored {
+				answer = nil
+			} else if err != nil && held != nil && len(batch) > 1 {
 				// One of them was refused (its workflow was deleted), and with it all.
-				answer = leases.insert(records[index : index+1])
+				if answer = leases.insert(records[index : index+1]); answer != nil {
+					if _, stored := leases.confirm(records[index : index+1])[entry.record.ID]; stored {
+						answer = nil
+					}
+				}
 			}
 			entry.done <- answer
 		}
 	}
+}
+
+// confirm asks which of the runs are stored after all: an insert can have
+// succeeded with only its answer lost. It returns nil when that cannot be
+// known.
+func (leases *inlineLeases) confirm(records []execution.Record) map[string]bool {
+	ids := make([]string, len(records))
+	for index, record := range records {
+		ids[index] = record.ID
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fastWriteTimeout/3)
+	defer cancel()
+	held, err := leases.runs.HeldRunning(ctx, leases.owner, ids)
+	if err != nil {
+		return nil
+	}
+	return held
 }
 
 func (leases *inlineLeases) insert(records []execution.Record) error {

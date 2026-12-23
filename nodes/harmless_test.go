@@ -36,6 +36,7 @@ func TestWhatANodeIsAskedToDoDecidesWhetherItIsHarmless(t *testing.T) {
 	}{
 		{"code", JSCodeNodeType, map[string]any{"jsCode": "return items"}, true},
 		{"code that asks somebody", JSCodeNodeType, map[string]any{"jsCode": "await this.helpers.httpRequest({url})"}, false},
+		{"code that keeps something", JSCodeNodeType, map[string]any{"jsCode": "$getWorkflowStaticData('global').n++; return items"}, false},
 		{"code from an expression", JSCodeNodeType, map[string]any{"jsCode": 7}, false},
 		{"no code", JSCodeNodeType, nil, false},
 		{"a select", PostgresNodeType, map[string]any{"operation": PostgresOperationSelect}, true},
@@ -43,6 +44,7 @@ func TestWhatANodeIsAskedToDoDecidesWhetherItIsHarmless(t *testing.T) {
 		{"a query that writes", PostgresNodeType, map[string]any{"operation": PostgresOperationExecuteQuery, "query": "DELETE FROM orders"}, false},
 		{"a query that calls something", PostgresNodeType, map[string]any{"operation": PostgresOperationExecuteQuery, "query": "SELECT charge(1)"}, false},
 		{"a query put together", PostgresNodeType, map[string]any{"operation": PostgresOperationExecuteQuery, "query": "={{ $json.sql }}"}, false},
+		{"a query with a part put in", PostgresNodeType, map[string]any{"operation": PostgresOperationExecuteQuery, "query": "=SELECT * FROM orders WHERE {{ $json.clause }}"}, false},
 		{"an insert", PostgresNodeType, map[string]any{"operation": "insert"}, false},
 		{"an operation from an expression", PostgresNodeType, map[string]any{"operation": "={{ $json.do }}"}, false},
 		{"a cache read", RedisNodeType, map[string]any{"operation": redisOperationGet}, true},

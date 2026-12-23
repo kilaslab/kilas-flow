@@ -429,6 +429,14 @@ func (service *Service) ChatMessagesAfter(ctx context.Context, tenant repository
 // that begins while a worker is between its check and its claim fails that
 // claim rather than starting a run the drain has already promised not to take.
 func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) (bool, error) {
+	if service.inline != nil {
+		// A worker's run and an inline one share the process's places. The wait for
+		// one can be long, so it comes before the leases are looked at.
+		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
+			return false, err
+		}
+		defer service.inline.places.release(workersPlace)
+	}
 	// The lease is not the run timeout. It used to be the same number, which
 	// made the claim an assertion about how long the run would take: a run that
 	// used its whole timeout, or a trace written just after it, outlived the
@@ -439,13 +447,6 @@ func (service *Service) runOnce(claimCtx, ctx context.Context, workerID string) 
 	// between two renewals.
 	if err := service.renewOverdueLeases(claimCtx); err != nil {
 		return false, err
-	}
-	if service.inline != nil {
-		// A worker's run and an inline one share the process's places.
-		if err := service.inline.places.acquireAny(claimCtx, workersPlace); err != nil {
-			return false, err
-		}
-		defer service.inline.places.release(workersPlace)
 	}
 	record, document, claimed, err := service.executions.ClaimNext(claimCtx, workerID, time.Now().UTC().Add(service.leaseDurationOrDefault()))
 	if err != nil || !claimed {

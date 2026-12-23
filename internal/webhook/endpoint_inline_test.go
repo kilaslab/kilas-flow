@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -144,14 +145,64 @@ func TestAnInlineRunThatCannotBeStoredDoesNotAct(t *testing.T) {
 	}
 }
 
+// The answer to a write can be lost after the write was done. The run has a
+// row then, which must neither be executed again later nor be left running.
+func TestAnInlineRunWhoseStoringWentUnconfirmedIsNotRunLater(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		for name, unreadable := range map[string]bool{"and is found": false, "and cannot be looked up": true} {
+			t.Run(name, func(t *testing.T) {
+				h := newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
+					deps.Executions = &failingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore),
+						storing: errors.New("connection reset"), stores: true, unreadable: unreadable}
+				})
+				h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+				active := h.activate(t, endpointDocument("Order "+name, automaticEndpoint("/order", nil), acts.node("act"), respondNode(`{"ok":true}`, 200)))
+				router, base := h.endpointServer(t)
+				status, calls, ended := http.StatusOK, int64(1), "succeeded"
+				if unreadable {
+					status, calls, ended = http.StatusInternalServerError, 0, "failed"
+				}
+				if response := call(router, base+"/v1/order"); response.Code != status {
+					t.Errorf("status = %d %s, want %d", response.Code, response.Body, status)
+				}
+				eventually(t, "the run is settled", func() bool {
+					rows := h.rows(t, active.ID)
+					return len(rows) == 1 && rows[0].Status == ended && rows[0].LeaseOwner == ""
+				})
+				if acts.calls.Load() != calls {
+					t.Errorf("the node ran %d times, want %d", acts.calls.Load(), calls)
+				}
+				if _, err := h.workflows.Deactivate(context.Background(), h.tenant, active.ID); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	})
+}
+
 // failingStore refuses to store a running run, or to write the outcome of one.
 type failingStore struct {
 	*repository.GORMExecutionStore
 	storing   error
 	finishing error
+	// stores has a run stored although storing is reported, and unreadable
+	// keeps that from being looked up.
+	stores, unreadable bool
+}
+
+func (store *failingStore) HeldRunning(ctx context.Context, owner string, ids []string) (map[string]bool, error) {
+	if store.unreadable {
+		return nil, errors.New("connection reset")
+	}
+	return store.GORMExecutionStore.HeldRunning(ctx, owner, ids)
 }
 
 func (store *failingStore) StoreRunning(ctx context.Context, records []execution.Record, until time.Time) error {
+	if store.stores {
+		if err := store.GORMExecutionStore.StoreRunning(ctx, records, until); err != nil {
+			return err
+		}
+	}
 	if store.storing != nil {
 		return store.storing
 	}
@@ -254,6 +305,61 @@ func TestAnInlineRunWhoseLeaseIsLostIsTakenOver(t *testing.T) {
 		}
 		if executions, _ := h.usage(t); executions != 1 {
 			t.Errorf("usage = %d runs, want 1", executions)
+		}
+	})
+}
+
+// A process that lost its run may still finish it. What it has to say about it
+// no longer counts: not to the caller, not to the error workflow, and not to
+// what the workflow remembers.
+func TestWhatALostInlineRunEndsWithDoesNotCount(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		for _, fails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("the lost run fails=%v", fails), func(t *testing.T) {
+				h := newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) { deps.PollInterval = time.Minute })
+				h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+				alert, err := h.workflows.SaveDraft(context.Background(), h.tenant, workflow.Document{
+					SchemaVersion: workflow.CurrentSchemaVersion, Name: "Alert", Settings: map[string]any{}, Connections: []workflow.Connection{},
+					Nodes: []workflow.Node{{ID: "e", Name: "e", Type: "kilasflow.errorTrigger", TypeVersion: workflow.V(1)}},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				path := fmt.Sprintf("/lost-%v", fails)
+				var id string
+				acts.do = func(ctx context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+					if acts.calls.Load() == 1 {
+						if err := h.db.Exec(`UPDATE executions SET lease_owner = 'another', lease_expires_at = ? WHERE workflow_id = ?`,
+							time.Now().Add(-time.Minute).UTC(), id).Error; err != nil {
+							t.Error(err)
+						}
+						h.runtime.Wake()
+						for deadline := time.Now().Add(5 * time.Second); acts.calls.Load() < 2 && time.Now().Before(deadline); {
+							time.Sleep(time.Millisecond)
+						}
+						if fails {
+							return nil, errors.New("the lost run failed")
+						}
+						return workflow.NodeOutput{{{JSON: map[string]any{"by": "the lost run"}}}}, nil
+					}
+					time.Sleep(200 * time.Millisecond)
+					return workflow.NodeOutput{{{JSON: map[string]any{"by": "the worker"}}}}, nil
+				}
+				document := endpointDocument("Lost", automaticEndpoint(path, map[string]any{"responseMode": "lastNode"}), acts.node("act"))
+				document.Settings = map[string]any{"errorWorkflow": alert.ID}
+				id = h.activate(t, document).ID
+				router, base := h.endpointServer(t)
+				if response := call(router, base+"/v1"+path); response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"by":"the worker"}` {
+					t.Errorf("the caller got %d %s, want what the worker ended with", response.Code, response.Body)
+				}
+				settled()
+				if rows := h.rows(t, id); len(rows) != 1 || rows[0].Status != "succeeded" {
+					t.Errorf("the run is %+v", rows)
+				}
+				if rows := h.rows(t, alert.ID); len(rows) != 0 {
+					t.Errorf("the error workflow ran for a run that succeeded: %+v", rows)
+				}
+			})
 		}
 	})
 }

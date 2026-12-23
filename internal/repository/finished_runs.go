@@ -33,6 +33,13 @@ type FinishedRun struct {
 	// AILogs then.
 	Nodes  int
 	AILogs []json.RawMessage
+	// MaybeStored marks a run whose StoreRunning gave an error: it has a row,
+	// if the error was in the answer only, and is stored now otherwise.
+	MaybeStored bool
+	// Settled, if set, is told the status a run that was stored while it ran
+	// ended with, once that is written: its own, or cancelled if somebody asked
+	// for that first. It stays as it is when the run is another worker's by now.
+	Settled *execution.Status
 }
 
 // RecordFinished stores runs that already ended, in one transaction: their
@@ -41,8 +48,9 @@ type FinishedRun struct {
 //
 // A run that is already stored is passed over, usage included, so a write
 // whose answer was lost can be sent again. So is one stored while it ran whose
-// lease another worker has by now: the outcome is that worker's to write. A run that is not kept leaves
-// nothing to recognise it by, and is then counted and announced twice.
+// lease another worker has by now: the outcome is that worker's to write. A run
+// that is not kept leaves nothing to recognise it by, and is then counted and
+// announced twice.
 func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []FinishedRun) error {
 	var executions []executionModel
 	var nodeRuns []executionNodeRunModel
@@ -51,11 +59,12 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 	outcomes := make([]executionModel, 0, len(runs))
 	ids := make([]string, 0, len(runs))
 	for _, run := range runs {
-		if run.Keep && run.Record.LeaseOwner == "" {
+		if run.Keep && (run.Record.LeaseOwner == "" || run.MaybeStored) {
 			ids = append(ids, run.Record.ID)
 		}
 	}
-	return store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var settled map[string]string
+	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		stored := map[string]bool{}
 		if len(ids) > 0 {
 			var found []string
@@ -78,7 +87,6 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 				running, owners = append(running, models[index]), append(owners, run.Record.LeaseOwner)
 			}
 		}
-		var settled map[string]string
 		if len(running) > 0 {
 			var err error
 			if settled, err = settleRunning(tx, running, owners); err != nil {
@@ -86,11 +94,11 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			}
 		}
 		for index, run := range runs {
-			if stored[run.Record.ID] {
+			model := models[index]
+			ran := run.Record.LeaseOwner != "" && (!run.MaybeStored || stored[model.ID])
+			if stored[model.ID] && !ran {
 				continue
 			}
-			model := models[index]
-			ran := run.Record.LeaseOwner != ""
 			if ran {
 				status, held := settled[model.ID]
 				if !held {
@@ -155,6 +163,15 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 		// until this commits.
 		return usage.write(tx)
 	})
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if status, held := settled[run.Record.ID]; held && run.Settled != nil {
+			*run.Settled = execution.Status(status)
+		}
+	}
+	return nil
 }
 
 func finishedExecutionModel(run FinishedRun) (executionModel, error) {

@@ -263,6 +263,9 @@ func keepStaticData(ctx context.Context, request engine.Request, node string, st
 	if len(static) == 0 || request.StaticData == nil {
 		return nil
 	}
+	if err := request.Effects(ctx); err != nil {
+		return err
+	}
 	changes := make(map[string]json.RawMessage, len(static))
 	for kind, text := range static {
 		changes[staticDataKey(kind, node)] = json.RawMessage(text)
