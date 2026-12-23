@@ -4,6 +4,8 @@ import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 import { addOption } from './collection';
 import {
 	editableGroup,
+	followRows,
+	formValue,
 	groupEntries,
 	groupFields,
 	newGroupEntry,
@@ -201,28 +203,69 @@ describe('a value from when the field was a JSON box', () => {
 	const group = rule.groups![0];
 	const entry = { field: 'days', note: 'kept' };
 
-	it('is read from its text, and written as an object once it is edited', () => {
+	const whole = { ...rule, typeOptions: { multipleValues: true, jsonValue: true } };
+
+	it('is read from its text where the node reads that too', () => {
 		for (const text of [JSON.stringify({ interval: [entry] }), JSON.stringify([entry])]) {
-			expect(rowsShow(group, text)).toBe(true);
-			expect(groupEntries(group, text)).toEqual([entry]);
+			expect(rowsShow(whole, formValue(whole, text))).toBe(true);
+			expect(groupEntries(group, formValue(whole, text))).toEqual([entry]);
+			// A Switch refuses rules that are text, so no rows are shown over them.
+			expect(rowsShow(rule, formValue(rule, text))).toBe(false);
 		}
-		expect(writeGroupEntries(group, JSON.stringify({ interval: [entry], other: 1 }), [entry, entry])).toEqual({ interval: [entry, entry], other: 1 });
+		expect(writeGroupEntries(group, formValue(whole, JSON.stringify({ interval: [entry], other: 1 })), [entry, entry])).toEqual({ interval: [entry, entry], other: 1 });
+	});
+
+	it('has no rows for an entry that says more than a row, where it is sent as written', () => {
+		const more = [[{ field: { name: 'x' } }], [{ field: 'days', footer: { text: 'x' } }], { interval: [entry, { fields: [{ name: 'x' }] }] }];
+		for (const value of more) expect(rowsShow(whole, value)).toBe(false);
+		// An expression, a key without a field and a number are the row's own.
+		expect(rowsShow(whole, [{ field: { mode: 'expression', value: '{{ $json.unit }}' }, note: 'kept', secondsInterval: 5 }])).toBe(true);
+		// Other nodes keep keys the form has no field for, and run by their rows.
+		for (const value of more) expect(rowsShow(rule, value)).toBe(true);
 	});
 
 	it('has rows only when they show all of it', () => {
-		for (const nothing of [undefined, null, '', ' ', {}, [], { interval: null }, { interval: [] }]) expect(rowsShow(group, nothing)).toBe(true);
+		for (const nothing of [undefined, null, '', ' ', {}, [], { interval: null }, { interval: [] }]) expect(rowsShow(rule, nothing)).toBe(true);
 		for (const other of ['not json', { interval: 'text' }, { interval: { mode: 'expression', value: '{{ $json.rows }}' } }, { interval: [entry, 'text'] }, [{ mode: 'expression', value: '{{ $json.row }}' }], { elsewhere: [] }]) {
-			expect(rowsShow(group, other)).toBe(false);
+			expect(rowsShow(rule, other)).toBe(false);
 		}
 	});
 
 	it('is one set of fields too', () => {
-		const single = { ...rule, typeOptions: {} };
-		const stored = { interval: JSON.stringify(entry) };
+		const single = { ...rule, typeOptions: { jsonValue: true } };
+		const stored = formValue(single, { interval: JSON.stringify(entry) });
+		expect(formValue(single, JSON.stringify(stored))).toEqual(stored);
+		expect(editableGroup({ ...rule, typeOptions: {} }, { interval: JSON.stringify(entry) })).toBeNull();
 		expect(editableGroup(single, stored)).toBe(group);
 		expect(groupFields(group, stored)).toEqual(entry);
 		expect(writeGroupField(group, stored, 'field', 'weeks')).toEqual({ interval: { field: 'weeks', note: 'kept' } });
 		expect(editableGroup(single, 'not json')).toBeNull();
 		expect(editableGroup(single, { interval: 'not json' })).toBeNull();
+	});
+});
+
+describe('the rows the editor follows', () => {
+	let made = 0;
+	const follow = (before: Parameters<typeof followRows>[0], ...entries: unknown[]) => followRows(before, entries, () => ++made);
+	const ids = (rows: ReturnType<typeof followRows>) => rows.map((row) => row.id);
+
+	it('keep their own controls when one above them is removed, and when it comes back', () => {
+		const remove = { action: 'delete', object: 'contentRange' };
+		const table = { action: 'insert', object: 'table' };
+		const both = follow([], remove, table);
+		const [, second] = ids(both);
+		const one = follow(both, table);
+		expect(ids(one)).toEqual([second]);
+		const again = follow(one, { ...remove }, { ...table });
+		expect(ids(again)[1]).toBe(second);
+		expect(ids(both)).not.toContain(ids(again)[0]);
+	});
+
+	it('keep them while they are edited, though they become the same as another', () => {
+		const rows = follow([], { text: 'a' }, { text: 'ab' });
+		const typed = follow(rows, { text: 'ab' }, { text: 'ab' });
+		expect(ids(typed)).toEqual(ids(rows));
+		expect(ids(follow(typed, { text: 'ab' }, { text: 'abc' }))).toEqual(ids(rows));
+		expect(new Set(ids(follow(typed, { text: 'ab' }, { text: 'ab' }, { text: 'ab' }))).size).toBe(3);
 	});
 });

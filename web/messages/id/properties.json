@@ -189,7 +189,7 @@
 	"properties_add_credential_elsewhere": "Tambah credential {type} di menu Credential",
 	"properties_options_need_credential": "Pilih credential dulu untuk memuat daftar ini.",
 	"properties_type_integer": "Bilangan bulat",
-	"properties_not_in_form": "Pengaturan ini tersimpan dalam bentuk yang tidak bisa ditampilkan formulir, jadi muncul sebagai JSON. Tetap berjalan seperti biasa. Kosongkan kotaknya untuk mulai lagi dengan formulir.",
+	"properties_not_in_form": "Pengaturan ini tersimpan dalam bentuk yang tidak bisa ditampilkan formulir, jadi muncul sebagai JSON. Kosongkan kotaknya untuk mulai lagi dengan formulir.",
 	"properties_color_picker_aria": "Pilih {label}",
 	"properties_schema_view_aria": "Cara menulis {label}",
 	"properties_schema_view_fields": "Field",
@@ -206,6 +206,7 @@
 	"properties_schema_name_placeholder": "Nama",
 	"properties_schema_description_placeholder": "Isinya apa",
 	"properties_schema_required": "Wajib",
+	"properties_schema_required_aria": "Wajib: {field}",
 	"properties_schema_name_missing": "Beri nama supaya tersimpan.",
 	"properties_schema_name_repeated": "Nama ini sudah dipakai field lain. Hanya yang pertama yang tersimpan.",
 	"properties_schema_unshown": "Ikut diatur dan tetap disimpan: {keywords}. Ubah lewat JSON Schema."

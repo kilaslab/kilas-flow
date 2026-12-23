@@ -1340,6 +1340,7 @@ export const TypeOptionsEditorLanguage = {
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
   multipleValueButtonText?: string;

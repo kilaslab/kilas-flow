@@ -41,8 +41,12 @@
 	let asJSON = $state(untrack(() => schema === null));
 	const showJSON = $derived(asJSON || schema === null);
 
+	// A schema with no field left is stored as nothing. The next field brings it
+	// back as what it was, an object or its text.
+	let kept = untrack(() => value);
 	function commit(next: Schema) {
-		onChange(writeSchema(next, value));
+		if (value !== '') kept = value;
+		onChange(writeSchema(next, kept));
 	}
 
 	const segment = 'flex items-center px-2 transition-colors disabled:opacity-50';

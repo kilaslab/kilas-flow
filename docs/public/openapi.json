@@ -6926,6 +6926,9 @@
             ],
             "type": "string"
           },
+          "jsonValue": {
+            "type": "boolean"
+          },
           "maxValue": {
             "format": "double",
             "type": "number"

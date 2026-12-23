@@ -179,7 +179,7 @@ Property kinds are a closed set: `string`, `number`, `boolean`, `options`,
 
 `typeOptions` accepts `password`, `rows`, `minValue`, `maxValue`,
 `numberPrecision`, `multipleValues`, `multipleValueButtonText`, `editor`,
-`editorLanguage` and `operations`; any other key is refused. `"editor": "code"` renders a
+`editorLanguage`, `operations` and `jsonValue`; any other key is refused. `"editor": "code"` renders a
 `string` parameter as a source editor with line numbers, indentation and
 highlighting, and needs `editorLanguage`: one of `javaScript`, `go`,
 `python` or `json`. A code parameter never switches to expression mode,
@@ -188,6 +188,9 @@ because a `{{ }}` or a leading `=` in a program is part of the program.
 run (for example `["equals", "gt", "like"]`), in the order the editor lists
 them; its rows then offer only those and no value type. Without it, each row
 lists the operations of the type it picks.
+`jsonValue` is for a `fixedCollection` that your node also reads as an
+expression for the whole of it, or as its JSON text. The editor then offers the
+Fixed and Expression switch beside its label.
 
 ## Credential types
 

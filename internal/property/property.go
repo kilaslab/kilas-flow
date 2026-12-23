@@ -325,6 +325,12 @@ type TypeOptions struct {
 	MultipleValues bool `json:"multipleValues,omitempty"`
 	// MultipleValueButtonText labels the add button.
 	MultipleValueButtonText string `json:"multipleValueButtonText,omitempty"`
+	// JSONValue says that what reads a fixedCollection takes its whole value as
+	// an expression, or as JSON text, as well as from its rows. The editor then
+	// offers the Fixed and Expression switch for the whole, opens such text as
+	// rows, and shows a row that holds an object or a list where its field
+	// takes text as JSON, since the node sends that as it is written.
+	JSONValue bool `json:"jsonValue,omitempty"`
 	// Operations narrows a conditions field to the operations whatever reads
 	// it can run, in the order the editor lists them. A SQL WHERE builder runs
 	// a handful of comparisons and LIKE, not the whole filter vocabulary the
@@ -386,11 +392,15 @@ func ValidateOperations(kind Kind, options *TypeOptions) error {
 	return nil
 }
 
-// ValidateEditor checks a field's editor request.
+// ValidateEditor checks a field's editor request, and that only a list of rows
+// asks for JSONValue.
 //
 // A language without an editor is refused rather than ignored: it would be
 // a declaration that promises highlighting and renders a plain text box.
 func ValidateEditor(kind Kind, options *TypeOptions) error {
+	if options != nil && options.JSONValue && kind != KindFixedCollection {
+		return fmt.Errorf("jsonValue is about a fixedCollection's rows, not about a %s field", kind)
+	}
 	if options == nil || (options.Editor == "" && options.EditorLanguage == "") {
 		return nil
 	}

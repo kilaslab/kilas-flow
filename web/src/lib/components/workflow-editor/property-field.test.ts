@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import { flipMode } from '#lib/workflow-editor/parameter.js';
+
 import PropertyField from './property-field.svelte';
 
 // The styled select mounts its list only when opened, so these server
@@ -910,7 +912,7 @@ describe('a list of rows that was a JSON box', () => {
 		label: 'Embeds',
 		kind: 'fixedCollection',
 		required: false,
-		typeOptions: { multipleValues: true },
+		typeOptions: { multipleValues: true, jsonValue: true },
 		groups: [
 			{
 				key: 'values',
@@ -941,7 +943,14 @@ describe('a list of rows that was a JSON box', () => {
 		const markup = html(EMBEDS, { mode: 'expression', value: '{{ $json.embeds }}' });
 		expect(markup).toContain('{{ $json.embeds }}');
 		expect(markup).toContain('data-mode-toggle');
-		expect(html(EMBEDS, undefined)).not.toContain('data-mode-toggle');
+		// The rows offer the switch too, and so does the text of an expression
+		// that was switched to Fixed.
+		expect(html(EMBEDS, undefined)).toContain('data-mode-toggle');
+		const fixed = html(EMBEDS, flipMode('fixedCollection', { mode: 'expression', value: '{{ $json.embeds }}' }));
+		expect(fixed).toMatch(/<textarea[^>]*>\{\{ \$json\.embeds \}\}/);
+		expect(fixed).toContain('data-mode-toggle');
+		// A list no node reads as an expression has none to offer.
+		expect(html({ ...EMBEDS, typeOptions: { multipleValues: true } }, undefined)).not.toContain('data-mode-toggle');
 	});
 
 	it('shows an expression an import kept in a row as one, without its mark', () => {
@@ -959,6 +968,11 @@ describe('a list of rows that was a JSON box', () => {
 });
 
 describe('a schema', () => {
+	it('says of which field a Required box is', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["mood"],"properties":{"mood":{"type":"string"},"topic":{"type":"string"}}}');
+		for (const text of ['aria-label="Required: mood"', 'aria-label="Required: topic"']) expect(markup).toContain(text);
+	});
+
 	const SHAPE: PropertyDefinition = { key: 'jsonSchema', label: 'Answer', kind: 'string', required: false, typeOptions: { editor: 'jsonSchema' } };
 
 	it('is a list of fields, nested ones too', () => {

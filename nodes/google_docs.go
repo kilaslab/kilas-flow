@@ -113,13 +113,14 @@ func googleDocsNode() node.Definition {
 			{
 				Key: "actionsUi", Label: "Actions", Kind: node.PropertyFixedCollection,
 				Description: "What to change in the document. They run from top to bottom.",
-				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, JSONValue: true},
 				Groups:      []node.PropertyGroup{{Key: "actionFields", Label: "Action", Fields: googleDocsActionFields()}},
 				VisibleWhen: shownFor("update"),
 			},
 			{
 				Key: "updateFields", Label: "Write Control", Kind: node.PropertyFixedCollection,
 				Description: "Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is.",
+				TypeOptions: &node.TypeOptions{JSONValue: true},
 				Groups: []node.PropertyGroup{{Key: "writeControlObject", Label: "Write Control", Fields: []node.PropertyDefinition{
 					{
 						Key: "control", Label: "Revision Mode", Kind: node.PropertyOptions, Default: googleDocsRequiredRevision,
@@ -421,7 +422,7 @@ func (executor *GoogleDocsExecutor) update(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: add at least one action to update the document with", ir.Name)
 	}
 	body := map[string]any{"requests": requests}
-	control := mapValue(jsonCollection(mapValue(ir.Parameters["updateFields"])["writeControlObject"]))
+	control := mapValue(jsonCollection(mapValue(jsonCollection(ir.Parameters["updateFields"]))["writeControlObject"]))
 	kind := strings.TrimSpace(textValue(control["control"], ""))
 	if kind == "" && strings.TrimSpace(textValue(control["value"], "")) != "" {
 		// n8n's export leaves the mode out at its default.

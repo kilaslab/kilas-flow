@@ -11,11 +11,11 @@ import { expectSelectValue, pickOption, selectList } from '../helpers/styled-sel
 const looks = [
 	{
 		name: 'English, 1440 px', locale: 'en', size: { width: 1440, height: 900 },
-		words: { delete: 'Delete', object: 'Hello', title: 'Title', rawJSON: 'Raw JSON', boolean: 'Boolean', list: 'Array', schemaView: 'JSON Schema', fieldsView: 'Fields', notForm: 'the form can’t show', name: (at: number) => `Name of Answer field ${at}`, holds: (at: number) => `Description of Answer field ${at}`, type: (at: number) => `Type of Answer field ${at}` }
+		words: { delete: 'Delete', object: 'Hello', title: 'Title', rawJSON: 'Raw JSON', boolean: 'Boolean', list: 'Array', schemaView: 'JSON Schema', fieldsView: 'Fields', remove: 'Remove', required: (name: string) => `Required: ${name}`, notForm: 'the form can’t show', name: (at: number) => `Name of Answer field ${at}`, holds: (at: number) => `Description of Answer field ${at}`, type: (at: number) => `Type of Answer field ${at}` }
 	},
 	{
 		name: 'Indonesian, 390 px', locale: 'id', size: { width: 390, height: 844 },
-		words: { delete: 'Hapus', object: 'Halo', title: 'Judul', rawJSON: 'JSON langsung', boolean: 'Ya atau tidak', list: 'Daftar', schemaView: 'JSON Schema', fieldsView: 'Field', notForm: 'tidak bisa ditampilkan formulir', name: (at: number) => `Nama Jawaban field ${at}`, holds: (at: number) => `Deskripsi Jawaban field ${at}`, type: (at: number) => `Tipe Jawaban field ${at}` }
+		words: { delete: 'Hapus', object: 'Halo', title: 'Judul', rawJSON: 'JSON langsung', boolean: 'Ya atau tidak', list: 'Daftar', schemaView: 'JSON Schema', fieldsView: 'Field', remove: 'Hapus', required: (name: string) => `Wajib: ${name}`, notForm: 'tidak bisa ditampilkan formulir', name: (at: number) => `Nama Jawaban field ${at}`, holds: (at: number) => `Deskripsi Jawaban field ${at}`, type: (at: number) => `Tipe Jawaban field ${at}` }
 	}
 ] as const;
 
@@ -118,6 +118,93 @@ for (const look of looks) {
 			await box.blur();
 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
 			await expect(embeds.locator('[data-outside-form]')).toHaveCount(0);
+		});
+
+		test('a whole list can be an expression, and its text survives the switch', async ({ page, server }) => {
+			const id = await open(page, server.baseURL, 'kilasflow.discord', { content: 'Hi', embeds: { mode: 'expression', value: '{{ $json.embeds }}' } }, 2);
+			const embeds = field(page, 'embeds');
+			// The list's own switch; its rows have theirs below it.
+			const toggle = embeds.locator('[data-mode-toggle]').first();
+			await expect(embeds.getByRole('combobox')).toHaveValue('{{ $json.embeds }}');
+
+			await toggle.click();
+			await expect(embeds.locator('[data-outside-form]')).toBeVisible();
+			await expect(embeds.locator('textarea')).toHaveValue('{{ $json.embeds }}');
+			let parameters = await save(page, server.baseURL, id, (now) => typeof now.embeds === 'string');
+			expect(parameters.embeds).toBe('{{ $json.embeds }}');
+
+			// Emptied, it is the form again, and the form can still become an
+			// expression that is typed from nothing.
+			await embeds.locator('textarea').fill('');
+			await embeds.locator('textarea').blur();
+			await expect(embeds.locator('[data-rows]')).toBeVisible();
+			await toggle.click();
+			await embeds.getByRole('combobox').click();
+			await page.keyboard.type('{{ $json.cards }}');
+			await expect(embeds.getByRole('combobox')).toHaveValue('{{ $json.cards }}');
+			parameters = await save(page, server.baseURL, id, (now) => now.embeds?.value === '{{ $json.cards }}');
+			expect(parameters.embeds).toEqual({ mode: 'expression', value: '{{ $json.cards }}' });
+		});
+
+		test('a row that is removed leaves the others and the keyboard where they are', async ({ page, server }) => {
+			// "table" is no choice here: an action somebody wrote by hand is kept.
+			const table = { action: 'insert', object: 'table', text: 'kept' };
+			const id = await open(page, server.baseURL, 'kilasflow.googleDocs', {
+				operation: 'update', documentURL: 'doc1',
+				actionsUi: { actionFields: [{ action: 'delete', object: 'contentRange', startIndex: 2, endIndex: 5 }, table] }
+			});
+			await expect(rows(page, 'actionsUi')).toHaveCount(2);
+			await rows(page, 'actionsUi').first().locator('[data-remove-row]').click();
+			await expect(rows(page, 'actionsUi')).toHaveCount(1);
+			await expect(rows(page, 'actionsUi').first().locator('[data-remove-row]')).toBeFocused();
+			const parameters = await save(page, server.baseURL, id, (now) => now.actionsUi.actionFields.length === 1);
+			expect(parameters.actionsUi.actionFields).toEqual([table]);
+			await rows(page, 'actionsUi').first().locator('[data-remove-row]').click();
+			await expect(field(page, 'actionsUi').locator('[data-rows] > button')).toBeFocused();
+		});
+
+		test('emptying the only name keeps its field, and removing one keeps the keyboard', async ({ page, server }) => {
+			for (const schema of ['{"properties":{"mood":{"type":"string","enum":["good","bad"]}},"type":"object"}', { properties: { mood: { type: 'string', enum: ['good', 'bad'] } }, type: 'object' }]) {
+				const id = await open(page, server.baseURL, 'kilasflow.outputParser', { schemaType: 'jsonSchema', jsonSchema: schema });
+				const answer = field(page, 'jsonSchema');
+				const name = answer.getByLabel(look.words.name(1), { exact: true });
+				await expect(name).toHaveValue('mood');
+				await name.fill('');
+				await expect(answer.locator('[data-schema-problem="unnamed"]')).toBeVisible();
+				await expect(name).toBeFocused();
+				await page.keyboard.type('feeling');
+				await expect(name).toHaveValue('feeling');
+				const parameters = await save(page, server.baseURL, id, (now) => JSON.stringify(now.jsonSchema).includes('feeling'));
+				expect(typeof parameters.jsonSchema).toBe(typeof schema);
+				const kept = typeof schema === 'string' ? JSON.parse(parameters.jsonSchema) : parameters.jsonSchema;
+				expect(kept).toEqual({ type: 'object', properties: { feeling: { type: 'string', enum: ['good', 'bad'] } } });
+			}
+
+			await open(page, server.baseURL, 'kilasflow.outputParser', { schemaType: 'jsonSchema', jsonSchema: '{"type":"object","properties":{"mood":{"type":"string"},"topic":{"type":"string"}},"required":["topic"]}' });
+			const answer = field(page, 'jsonSchema');
+			await expect(answer.getByRole('checkbox', { name: look.words.required('mood'), exact: true })).not.toBeChecked();
+			await expect(answer.getByRole('checkbox', { name: look.words.required('topic'), exact: true })).toBeChecked();
+			await answer.getByRole('button', { name: `${look.words.remove} mood`, exact: true }).click();
+			await expect(answer.getByRole('button', { name: `${look.words.remove} topic`, exact: true })).toBeFocused();
+			await page.keyboard.press('Enter');
+			await expect(answer.locator('[data-schema-row]')).toHaveCount(0);
+			await expect(answer.locator(':focus')).toHaveCount(1);
+		});
+
+		test('Escape closes an open list, not the panel it is in', async ({ page, server }) => {
+			await open(page, server.baseURL, 'kilasflow.discord', { content: 'Hi' }, 2);
+			const connection = field(page, 'authentication').getByRole('combobox');
+			await connection.click();
+			await expect(selectList(page)).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(selectList(page)).toBeHidden();
+			await expect(connection).toBeVisible();
+			await expect(connection).toBeFocused();
+			if (look.size.width < 1024) {
+				// The panel is a dialog of its own here, and the next press is for it.
+				await page.keyboard.press('Escape');
+				await expect(connection).toHaveCount(0);
+			}
 		});
 
 		test('an output parser is a list of fields', async ({ page, server }) => {

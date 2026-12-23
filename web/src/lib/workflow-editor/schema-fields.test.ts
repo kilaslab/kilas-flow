@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from 'vitest';
 
-import { describe, emptySchema, fieldProblem, listItems, readSchema, retype, schemaFields, typeName, unshownKeywords, writeFields, writeSchema, type Schema } from './schema-fields';
+import { describe, emptySchema, fieldProblem, listItems, readSchema, retype, sameSchema, schemaFields, typeName, unshownKeywords, writeFields, writeSchema, type Schema } from './schema-fields';
 
 const ticket: Schema = {
 	$schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -28,7 +28,7 @@ suite('a stored schema as fields', () => {
 	});
 
 	it('is left to the JSON view when rows would leave something out', () => {
-		for (const text of ['{ "type": ', '[1]', 'null', '"text"', '{"type":"object","required":["gone"],"properties":{}}', '{"type":"object","properties":{"a":true}}']) {
+		for (const text of ['{ "type": ', '[1]', 'null', '"text"', '{"type":"object","required":["gone"],"properties":{}}', '{"type":"object","properties":{"a":true}}', '{"type":"object","properties":{"":{"type":"string"},"b":{}}}']) {
 			expect(readSchema(text), text).toBeNull();
 		}
 	});
@@ -81,6 +81,27 @@ suite('an edit', () => {
 		const written = writeFields(emptySchema(), fields);
 		expect(Object.keys(written.properties as Schema)).toEqual(['a', '__proto__']);
 		expect(written.required).toEqual(['a', '__proto__']);
+	});
+
+	it('comes back as what was written, whatever is stored for it', () => {
+		// With the only name emptied nothing is stored, which reads back with
+		// its keywords in another order: that is no other schema.
+		for (const stored of ['{"properties":{"mood":{"type":"string","enum":["good"]}},"type":"object"}', { properties: { mood: { type: 'string' } }, type: 'object' }]) {
+			const before = readSchema(stored)!;
+			const written = writeFields(before, [{ ...schemaFields(before)![0], name: '' }]);
+			expect(sameSchema(readSchema(writeSchema(written, stored))!, written)).toBe(true);
+			expect(sameSchema(before, written)).toBe(false);
+		}
+		expect(sameSchema({ properties: { a: {}, b: {} } }, { properties: { b: {}, a: {} } })).toBe(false);
+	});
+
+	it('of the type narrows a schema that named none, or several with this one', () => {
+		expect(retype({ enum: ['good', 'bad'], description: 'Mood' }, 'string')).toEqual({ type: 'string', enum: ['good', 'bad'], description: 'Mood' });
+		expect(retype({ type: ['string', 'null'], enum: ['good', null] }, 'string')).toEqual({ type: 'string', enum: ['good', null] });
+		expect(retype({ type: ['number', 'null'], minimum: 0 }, 'integer')).toEqual({ type: 'integer', minimum: 0 });
+		expect(retype({ type: ['string', 'null'], enum: ['good'] }, 'number')).toEqual({ type: 'number' });
+		expect(retype({}, 'array')).toEqual({ type: 'array', items: { type: 'string' } });
+		expect(retype({ properties: { a: {} } }, 'string')).toEqual({ type: 'string' });
 	});
 
 	it('takes what belongs to the old type away with it', () => {

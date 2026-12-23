@@ -55,9 +55,10 @@ const STRUCTURED_KINDS = new Set(['json', 'keyValue', 'assignmentCollection', 'c
  * A field's value once its Fixed | Expression switch is flipped.
  *
  * Text goes over as it is. A list or an object goes over as its JSON and is
- * read back from it, so that flipping the switch twice changes nothing; a
- * structured field whose text is no longer JSON has nothing to go back to and
- * is left empty. A number comes back as a number.
+ * read back from it, so that flipping the switch twice changes nothing. Text
+ * that is no longer JSON is kept where the field can show it, as JSON to put
+ * right; any other structured field has nothing to go back to and is left
+ * empty. A number comes back as a number.
  */
 export function flipMode(kind: string, value: unknown): unknown {
 	if (!isExpression(value)) return asExpression(value);
@@ -67,7 +68,7 @@ export function flipMode(kind: string, value: unknown): unknown {
 	try {
 		return JSON.parse(text);
 	} catch {
-		return kind === 'json' ? text : undefined;
+		return kind === 'json' || kind === 'fixedCollection' ? text : undefined;
 	}
 }
 

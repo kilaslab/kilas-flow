@@ -355,6 +355,34 @@ func TestDiscordSendsTheSameEmbedsHoweverTheyAreStored(t *testing.T) {
 	}
 }
 
+// A list on its own is the embeds too, and one written as Discord documents it
+// goes out as it is. The form shows such an entry as JSON.
+func TestDiscordSendsABareListOfEmbeds(t *testing.T) {
+	t.Parallel()
+	stored := `[
+		{"title":"R","author":"CI"},
+		{"title":"API","color":255,"author":{"name":"Ada","url":"https://example.test"},"image":{"url":"https://example.test/a.png"},
+		 "thumbnail":{"url":"https://example.test/b.png"},"footer":{"text":"v2"},"fields":[{"name":"A","value":"1","inline":true}]}]`
+	var list []any
+	if err := json.Unmarshal([]byte(stored), &list); err != nil {
+		t.Fatal(err)
+	}
+	want := []any{map[string]any{"title": "R", "author": map[string]any{"name": "CI"}}, list[1]}
+	for name, embeds := range map[string]any{"list": list, "text": stored, "rows": map[string]any{"values": list}} {
+		stub := newChatStub(t, func(chatCall) (int, string) { return http.StatusOK, `{"id":"900"}` })
+		executor := nodes.NewDiscordExecutorAt(stub.policy(t), stub.URL, "http")
+		request := engine.Request{Credentials: chatCredentials{"cred": scopedTo(stub, nodes.DiscordBotCredentialType, map[string]string{"botToken": "bot-token"})}}
+		if _, err := executor.Execute(context.Background(), chatIR(nodes.DiscordNodeType, nodes.DiscordBotCredentialType, map[string]any{
+			"channelId": "2", "embeds": embeds,
+		}), oneItem(), request); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := stub.received()[0].Body["embeds"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: embeds = %#v, want %#v", name, got, want)
+		}
+	}
+}
+
 func TestDiscordBotSendsToAChannelAndToAUser(t *testing.T) {
 	t.Parallel()
 	stub := newChatStub(t, func(call chatCall) (int, string) {

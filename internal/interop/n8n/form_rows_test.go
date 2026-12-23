@@ -128,6 +128,14 @@ func TestRowsTheFormWroteAreReadableToN8n(t *testing.T) {
 		{ID: "d", Name: "Chat", Type: "kilasflow.discord", TypeVersion: workflow.V(2), Parameters: map[string]any{
 			"embeds": `{"values":[{"title":"Release"}]}`,
 		}},
+		{ID: "l", Name: "Lists", Type: "kilasflow.googleDocs", TypeVersion: workflow.V(1), Parameters: map[string]any{
+			"operation": "update", "documentURL": "doc1",
+			"actionsUi":    []any{map[string]any{"action": "insert", "text": expression}},
+			"updateFields": map[string]any{"writeControlObject": `{"control":"targetRevisionId","value":"r1"}`},
+		}},
+		{ID: "b", Name: "Bare", Type: "kilasflow.discord", TypeVersion: workflow.V(2), Parameters: map[string]any{
+			"embeds": []any{map[string]any{"title": "Row"}, map[string]any{"title": "API", "color": "#0000ff", "image": "https://example.test/a.png", "footer": map[string]any{"text": "v2"}}},
+		}},
 		{ID: "e", Name: "Whole", Type: "kilasflow.discord", TypeVersion: workflow.V(2), Parameters: map[string]any{"embeds": expression}},
 	}}
 	exported, err := n8n.Export(document, registry(t))
@@ -145,6 +153,12 @@ func TestRowsTheFormWroteAreReadableToN8n(t *testing.T) {
 		{"Docs", "actionsUi", map[string]any{"actionFields": []any{map[string]any{"action": "insert", "text": "={{ $json.who }}"}}}},
 		{"Docs", "updateFields", map[string]any{"writeControlObject": map[string]any{"value": "={{ $json.who }}"}}},
 		{"Chat", "embeds", map[string]any{"values": []any{map[string]any{"title": "Release"}}}},
+		{"Lists", "actionsUi", map[string]any{"actionFields": []any{map[string]any{"action": "insert", "text": "={{ $json.who }}"}}}},
+		{"Lists", "updateFields", map[string]any{"writeControlObject": map[string]any{"control": "targetRevisionId", "value": "r1"}}},
+		{"Bare", "embeds", map[string]any{"values": []any{
+			map[string]any{"title": "Row"},
+			map[string]any{"inputMethod": "json", "json": `{"color":255,"footer":{"text":"v2"},"image":{"url":"https://example.test/a.png"},"title":"API"}`},
+		}}},
 		{"Whole", "embeds", "={{ $json.who }}"},
 	} {
 		if got := written[test.node][test.key]; !reflect.DeepEqual(got, test.want) {

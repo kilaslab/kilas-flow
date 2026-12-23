@@ -114,7 +114,7 @@ func discordNode() node.Definition {
 			{
 				Key: "embeds", Label: "Embeds", Kind: node.PropertyFixedCollection,
 				Description: "Cards shown under the message, up to 10.",
-				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, JSONValue: true},
 				Groups:      []node.PropertyGroup{{Key: "values", Label: "Embed", Fields: discordEmbedFields()}},
 			},
 		},
@@ -402,11 +402,17 @@ func discordMessage(ir workflow.IRNode, webhook bool) (map[string]any, error) {
 	return message, nil
 }
 
-// discordEmbeds reads the embeds collection into Discord's embed objects.
+// discordEmbeds reads the embeds collection into Discord's embed objects. A
+// list on its own is read as the form shows it: as the embeds. An entry can be
+// a row of the form, or an embed as Discord documents it, whose author, image,
+// thumbnail, footer and columns are objects: those go out as they are written.
 func discordEmbeds(ir workflow.IRNode) ([]any, error) {
 	raw, err := jsonParameter(ir.Parameters["embeds"])
 	if err != nil {
 		return nil, fmt.Errorf("node %q: the embeds are not valid JSON: %w", ir.Name, err)
+	}
+	if list, bare := raw.([]any); bare {
+		raw = map[string]any{"values": list}
 	}
 	embeds := make([]any, 0)
 	for _, entry := range collectionEntries(raw, "values") {
@@ -432,13 +438,18 @@ func discordEmbeds(ir workflow.IRNode) ([]any, error) {
 				embed[key] = value
 			}
 		}
-		if author := strings.TrimSpace(textValue(entry["author"], "")); author != "" {
-			embed["author"] = map[string]any{"name": author}
-		}
-		for _, key := range []string{"image", "thumbnail"} {
-			if link := strings.TrimSpace(textValue(entry[key], "")); link != "" {
-				embed[key] = map[string]any{"url": link}
+		for key, holds := range map[string]string{"author": "name", "image": "url", "thumbnail": "url"} {
+			if _, written := entry[key].(map[string]any); written {
+				embed[key] = entry[key]
+			} else if text := strings.TrimSpace(textValue(entry[key], "")); text != "" {
+				embed[key] = map[string]any{holds: text}
 			}
+		}
+		if footer, written := entry["footer"].(map[string]any); written {
+			embed["footer"] = footer
+		}
+		if columns, written := entry["fields"].([]any); written {
+			embed["fields"] = columns
 		}
 		if color, present := discordColor(entry["color"]); present {
 			embed["color"] = color

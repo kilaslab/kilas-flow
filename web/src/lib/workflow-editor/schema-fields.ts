@@ -76,6 +76,8 @@ export function schemaFields(schema: Schema): SchemaField[] | null {
 	const properties = schema.properties ?? {};
 	if (!isSchema(properties)) return null;
 	const names = Object.keys(properties);
+	// A row without a name is one that is still to be named, and is left out.
+	if (names.includes('')) return null;
 	const required = schema.required ?? [];
 	if (!Array.isArray(required) || !required.every((name) => typeof name === 'string' && names.includes(name))) return null;
 	const fields: SchemaField[] = [];
@@ -104,14 +106,31 @@ export function writeFields(schema: Schema, fields: readonly SchemaField[]): Sch
 }
 
 /**
+ * Whether two schemas say the same, in whatever order their keywords stand. The
+ * order of the properties counts: it is the order of the rows.
+ */
+export function sameSchema(one: Schema, other: Schema): boolean {
+	const text = (schema: Schema) => JSON.stringify(Object.keys(schema).sort().map((key) => [key, schema[key]]));
+	return text(one) === text(other);
+}
+
+/**
  * The schema as another type. What it holds and its title go along; the rest
  * belongs to the type it was, and a list of allowed words says nothing of a
- * number. A number and a whole number share theirs.
+ * number. A number and a whole number share theirs. A schema that named no
+ * type, or several with this one among them, is only narrowed and keeps all.
  */
 export function retype(schema: Schema, type: string): Schema {
 	if (typeName(schema) === type) return schema;
 	const numeric = (name: string) => name === 'number' || name === 'integer';
 	if (numeric(typeName(schema)) && numeric(type)) return { ...schema, type };
+	const before = Array.isArray(schema.type) ? (schema.type as unknown[]) : [];
+	if (typeName(schema) === '' || before.includes(type) || (type === 'integer' && before.includes('number'))) {
+		const narrowed: Schema = { ...schema, type };
+		if (type === 'object') narrowed.properties ??= {};
+		if (type === 'array') narrowed.items ??= { type: 'string' };
+		return narrowed;
+	}
 	const next: Schema = { type };
 	if (schema.title !== undefined) next.title = schema.title;
 	if (schema.description !== undefined) next.description = schema.description;

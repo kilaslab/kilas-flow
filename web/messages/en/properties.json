@@ -189,7 +189,7 @@
 	"properties_add_credential_elsewhere": "Add a credential for {type} under Credentials",
 	"properties_options_need_credential": "Choose a credential first to load this list.",
 	"properties_type_integer": "Whole Number",
-	"properties_not_in_form": "These settings are stored in a way the form can’t show, so they are here as JSON. They run as they are. Clear the box to start again with the form.",
+	"properties_not_in_form": "These settings are stored in a way the form can’t show, so they are here as JSON. Clear the box to start again with the form.",
 	"properties_color_picker_aria": "Pick {label}",
 	"properties_schema_view_aria": "How {label} is written",
 	"properties_schema_view_fields": "Fields",
@@ -206,6 +206,7 @@
 	"properties_schema_name_placeholder": "Name",
 	"properties_schema_description_placeholder": "What it holds",
 	"properties_schema_required": "Required",
+	"properties_schema_required_aria": "Required: {field}",
 	"properties_schema_name_missing": "Give it a name to keep it.",
 	"properties_schema_name_repeated": "Another field has this name. Only the first one is kept.",
 	"properties_schema_unshown": "Also set, and kept: {keywords}. Change it under JSON Schema."

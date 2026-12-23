@@ -78,6 +78,8 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 	} from '#lib/workflow-editor/resource-mapper.js';
 	import {
 		editableGroup,
+		followRows,
+		formValue,
 		groupEntries,
 		groupFields,
 		newGroupEntry,
@@ -86,7 +88,8 @@ import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, valida
 		singleGroup,
 		visibleGroupFields,
 		writeGroupEntries,
-		writeGroupField
+		writeGroupField,
+		type FollowedRow
 	} from '#lib/workflow-editor/fixed-collection.js';
 	import {
 		addOption,
@@ -200,7 +203,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			property.kind === 'resourceLocator' ||
 			property.kind === 'keyValue' ||
 			property.kind === 'assignmentCollection' ||
-			property.kind === 'conditions'
+			property.kind === 'conditions' ||
+			// Rows that the node reads as a whole too.
+			(property.kind === 'fixedCollection' && (property.typeOptions?.jsonValue ?? false))
 	);
 
 	/** Every kind this panel knows how to render. */
@@ -250,10 +255,18 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 
 	/** The one group of a repeatable fixedCollection, when the property is one its rows can show whole. */
 	const repeated = $derived(repeatedGroup(property));
-	const group = $derived(repeated && rowsShow(repeated, value) ? repeated : null);
-	const entries = $derived(group ? groupEntries(group, value) : []);
+	const formed = $derived(formValue(property, value));
+	const group = $derived(repeated && rowsShow(property, formed) ? repeated : null);
+	const entries = $derived(group ? groupEntries(group, formed) : []);
+	// The ids stay in the editor: the rows are stored without them.
+	let made = 0;
+	let followed: { owner: string; rows: FollowedRow[] } = { owner: '', rows: [] };
+	const rowIDs = $derived.by(() => {
+		followed = { owner: ownerID, rows: followRows(followed.owner === ownerID ? followed.rows : [], entries, () => ++made) };
+		return followed.rows.map((row) => row.id);
+	});
 	/** The one group of a fixedCollection holding a single set of fields, when the property is one. */
-	const fieldsGroup = $derived(editableGroup(property, value));
+	const fieldsGroup = $derived(editableGroup(property, formed));
 
 	/** A row as its fields show it; what is stored is left as it is until it is edited. */
 	function readRow(entry: Record<string, unknown>): Record<string, unknown> {
@@ -262,7 +275,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 
 	function commitEntries(next: Record<string, unknown>[]): void {
 		if (!group) return;
-		onChange(writeGroupEntries(group, value, next));
+		onChange(writeGroupEntries(group, formed, next));
 	}
 
 	function addGroupEntry(): void {
@@ -271,8 +284,13 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		void focusNewRow();
 	}
 
-	function removeGroupEntry(index: number): void {
+	/** The keyboard goes on from the row that took the removed one's place, or from the button that adds one. */
+	async function removeGroupEntry(index: number) {
+		const list = root?.querySelector<HTMLElement>(':scope > [data-rows]');
 		commitEntries(entries.filter((_, position) => position !== index));
+		await tick();
+		const rows = list?.querySelectorAll<HTMLElement>(':scope > [data-row]');
+		(rows?.[index]?.querySelector<HTMLElement>('[data-remove-row]') ?? list?.querySelector<HTMLElement>(':scope > button'))?.focus();
 	}
 
 	function updateGroupEntry(index: number, key: string, next: unknown): void {
@@ -1172,7 +1190,9 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 			oninput={(event) => {
 				justTurned = false;
 				const next = event.currentTarget.value;
-				onChange(next.includes('{{') ? { mode: 'expression', value: next } : next);
+				// Rows have no box that could take over in mid-word, so they stay
+				// an expression until the switch says Fixed.
+				onChange(next.includes('{{') || property.kind === 'fixedCollection' ? { mode: 'expression', value: next } : next);
 			}}
 			onpick={(next) => onChange({ mode: 'expression', value: next })}
 		/>
@@ -1289,14 +1309,14 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 		     does not have to know what it serialises to. The one column is
 		     named: an automatic one grows to its widest control, and a row
 		     of conditions would run off the panel. -->
-		<div class="grid grid-cols-1 gap-2">
-			{#each entries as entry, index (index)}
+		<div class="grid grid-cols-1 gap-2" data-rows>
+			{#each entries as entry, index (rowIDs[index])}
 				{@const read = readRow(entry)}
 				{@const filled = { ...shown, ...withDefaults(group.fields ?? [], read) }}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border border-border/70 p-2" data-row>
 					<div class="flex items-center justify-between">
 						<span class="text-2xs font-medium text-muted-foreground">{group.label} {index + 1}</span>
-						<button type="button" aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
+						<button type="button" data-remove-row aria-label={m.properties_remove_group({ group: group.label, index: index + 1 })} class="grid size-6 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeGroupEntry(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>
@@ -1327,7 +1347,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 	{:else if property.kind === 'fixedCollection' && fieldsGroup}
 		<!-- One set of named fields: the repeatable group's fields, without the
 		     rows. -->
-		{@const stored = readRow(groupFields(fieldsGroup, value))}
+		{@const stored = readRow(groupFields(fieldsGroup, formed))}
 		<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 			{#each visibleGroupFields(fieldsGroup, stored) as field (field.key)}
 				<PropertyField
@@ -1339,7 +1359,7 @@ import { offeredOptions, withDefaults } from '#lib/workflow-editor/visibility.js
 					{upstreamFieldPaths}
 					{workflowNodeNames}
 					{preview}
-					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, value, field.key, next))}
+					onChange={(next: unknown) => onChange(writeGroupField(fieldsGroup, formed, field.key, next))}
 					{loadOptions}
 				/>
 			{/each}

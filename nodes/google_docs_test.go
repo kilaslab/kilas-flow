@@ -261,6 +261,7 @@ func TestGoogleDocsWriteControl(t *testing.T) {
 	for name, test := range map[string]struct{ stored, want any }{
 		"fields":       {map[string]any{"control": "targetRevisionId", "value": "r1"}, map[string]any{"targetRevisionId": "r1"}},
 		"text":         {`{"control":"requiredRevisionId","value":"r2"}`, map[string]any{"requiredRevisionId": "r2"}},
+		"whole text":   {`{"writeControlObject":{"control":"targetRevisionId","value":"r4"}}`, map[string]any{"targetRevisionId": "r4"}},
 		"default mode": {map[string]any{"value": "r3"}, map[string]any{"requiredRevisionId": "r3"}},
 		"nothing yet":  {map[string]any{"value": ""}, nil},
 	} {
@@ -268,10 +269,14 @@ func TestGoogleDocsWriteControl(t *testing.T) {
 		fake.on("POST /v1/documents/doc1:batchUpdate", func(fakeGoogleCall) (int, any) {
 			return http.StatusOK, map[string]any{"documentId": "doc1"}
 		})
+		var updateFields any = map[string]any{"writeControlObject": test.stored}
+		if name == "whole text" {
+			updateFields = test.stored
+		}
 		if _, err := runDocs(t, fake, map[string]any{
 			"operation": "update", "documentURL": "doc1",
 			"actionsUi":    map[string]any{"actionFields": []any{map[string]any{"action": "insert", "text": "x"}}},
-			"updateFields": map[string]any{"writeControlObject": test.stored},
+			"updateFields": updateFields,
 		}); err != nil {
 			t.Fatalf("%s: Execute() error = %v", name, err)
 		}
