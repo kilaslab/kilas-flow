@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 2 of 3
+
+[1/2] sweep/journeys.spec.ts:59:1 › j2 slow
+[2/2] sweep/journeys.spec.ts:54:1 › j2 phone
+  2 passed (1.3m)

@@ -1,0 +1,42 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Data tables
+- main:
+  - heading "Data tables" [level=1]
+  - paragraph: Structured tables your workflows can read and write, beside the workflows and credentials that use them.
+  - button "New data table"
+  - heading "No data tables yet" [level=2]
+  - paragraph: Use data tables to persist execution results, share data between workflows, and track metrics for evaluation.
+- region "Notifications alt+T"
+- dialog "New data table":
+  - heading "New data table" [level=2]
+  - text: A name is all it takes — columns are added afterwards. Name
+  - textbox "Name":
+    - /placeholder: e.g. Evaluation scores
+  - button "Cancel"
+  - button "Create data table"
+  - button "Close"

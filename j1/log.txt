@@ -1,0 +1,18 @@
+01-open t=1.3s clicks=0 keys=0 action=78ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-settings t=1.9s clicks=1 keys=0 action=28ms first=24 last=113 shift=0.06 focus=BODY url=/settings
+03-language t=6.5s clicks=2 keys=0 action=4002ms first=0 last=0 shift=0 focus=BODY url=/settings
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Bahasa Indonesia/ }).or(getByRole('radio', { name: /Bahasa Indonesia/ })).or(getByText('Bahasa Indonesia')).first() / 
+04-overview t=7.1s clicks=3 keys=0 action=34ms first=30 last=51 shift=0 focus=BODY url=/overview
+05-workflows t=7.6s clicks=4 keys=0 action=17ms first=37 last=45 shift=0 focus=BODY url=/app/workflows
+06-new t=8.3s clicks=5 keys=0 action=42ms first=34 last=40 shift=0 focus=workflow-name url=/app/workflows
+07-name t=9.3s clicks=5 keys=22 action=380ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+08-create t=10.9s clicks=5 keys=23 action=8ms first=4 last=294 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+09-add-first t=11.5s clicks=6 keys=23 action=46ms first=32 last=32 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+10-search-formulir t=12.2s clicks=6 keys=31 action=145ms first=5 last=129 shift=0.005 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+11-search-form t=12.7s clicks=6 keys=31 action=7ms first=6 last=6 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+12-pick-form t=14.0s clicks=6 keys=32 action=20ms first=12 last=175 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+13-scroll-panel t=14.6s clicks=6 keys=32 action=36ms first=35 last=35 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+14-escape t=15.1s clicks=6 keys=33 action=3ms first=0 last=0 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+15-data-tables t=15.8s clicks=7 keys=33 action=29ms first=26 last=62 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+16-data-tables-2 t=16.9s clicks=7 keys=33 action=43ms first=-1 last=-1 shift=0 focus=BODY url=/datastores
+17-data-new t=17.6s clicks=8 keys=33 action=36ms first=32 last=39 shift=0 focus=datastore-name url=/datastores

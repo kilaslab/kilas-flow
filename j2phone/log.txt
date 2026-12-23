@@ -1,0 +1,18 @@
+01-open t=1.4s clicks=0 keys=0 action=101ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-get-started t=6.0s clicks=1 keys=0 action=4003ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Go to workflows' }).or(getByRole('button', { name: 'Go to workflows' })).first() / 
+03-new t=6.7s clicks=2 keys=0 action=63ms first=53 last=57 shift=0 focus=workflow-name url=/app/workflows
+04-name t=7.5s clicks=2 keys=12 action=219ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+05-create t=9.1s clicks=3 keys=12 action=30ms first=23 last=236 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+06-add-first t=9.7s clicks=4 keys=12 action=40ms first=29 last=29 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+07-search-webhook t=10.3s clicks=4 keys=12 action=9ms first=8 last=8 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+08-pick-webhook t=11.7s clicks=5 keys=12 action=87ms first=68 last=219 shift=0 focus=Close node properties url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+09-close-panel t=12.2s clicks=5 keys=13 action=6ms first=4 last=4 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+10-plus t=12.9s clicks=6 keys=13 action=46ms first=28 last=215 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+11-search-http t=13.4s clicks=6 keys=13 action=12ms first=11 last=11 shift=0.119 focus=node-picker-search url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+12-pick-http t=14.8s clicks=7 keys=13 action=64ms first=51 last=352 shift=0.016 focus=Close node properties url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+13-url t=16.1s clicks=8 keys=48 action=737ms first=38 last=731 shift=0 focus=property-c68 url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+14-execute-step t=22.7s clicks=9 keys=48 action=4003ms first=0 last=0 shift=0 focus=property-c68 url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Execute step|Test step|Execute node/ }).first() /     - locator resolved to <button type="button" title="Execute step" aria-label="Execute step HTTP Request" data-run-step="f2df4d2e-5477-4fe9-86d1-11d71e70d939" class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible
+15-escape2 t=23.2s clicks=9 keys=49 action=3ms first=3 last=3 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f
+16-execute t=25.9s clicks=10 keys=49 action=54ms first=41 last=72 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a090-daaf-75c2-9ab4-92a0f550345f

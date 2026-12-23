@@ -1,0 +1,127 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Simpan calon pelanggan"': Simpan calon pelanggan
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - group "Form":
+        - paragraph: Form
+        - paragraph: Form
+        - button "Form output main"
+        - button "Add a step after Form"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step Form"
+      - button "Pin data of Form"
+      - button "Rename Form"
+      - button "Disable Form"
+      - button "Delete Form"
+    - button "Execute workflow"
+    - complementary:
+      - separator "Resize panel"
+      - region "Form properties":
+        - img "Triggers node"
+        - text: Node name
+        - textbox "Node name": Form
+        - paragraph: kilasflow.formTrigger
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Webhook URL
+          - paragraph: Save the workflow to get this node's public URL. The node has to be enabled and have a path.
+          - text: Path
+          - button "What is this for?"
+          - 'switch "Path: expression mode"'
+          - textbox "Path": 5836f48c-f123-45ac-9251-ca30dbae0cfa
+          - group "Methods":
+            - text: Methods
+            - button "What is this for?"
+            - checkbox "GET" [checked]
+            - text: GET
+            - checkbox "POST" [checked]
+            - text: POST
+          - text: Form Title
+          - 'switch "Form Title: expression mode"'
+          - textbox "Form Title": Form
+          - text: Form Description
+          - button "What is this for?"
+          - 'switch "Form Description: expression mode"'
+          - textbox "Form Description"
+          - group "Form Fields":
+            - text: Form Fields
+            - button "What is this for?"
+            - button "Add Field"
+          - text: Respond
+          - 'switch "Respond: expression mode"'
+          - combobox "Respond": Immediately
+          - text: Append Attribution
+          - button "What is this for?"
+          - switch "Append Attribution" [checked]
+          - text: On Authentication
+          - 'switch "Authentication: expression mode"'
+          - combobox "Authentication": None
+          - group "Options":
+            - text: Options
+            - combobox "Add Options": + Add option
+        - text: Form version 1 Shows a form at the workflow's URL and starts the workflow when someone submits it.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow
+- dialog "Save your changes before leaving?":
+  - heading "Save your changes before leaving?" [level=2]
+  - text: This workflow has edits that are not saved yet. Leaving without saving discards them.
+  - button "Cancel"
+  - button "Leave without saving"
+  - button "Save and leave"
+  - button "Close"

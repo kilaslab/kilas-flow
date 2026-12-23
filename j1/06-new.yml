@@ -1,0 +1,69 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Workflows
+- main:
+  - heading "Workflows" [level=1]
+  - paragraph: 0 in this workspace
+  - button "Import n8n"
+  - button "New workflow" [expanded]
+  - paragraph
+  - text: Search
+  - searchbox "Search"
+  - text: State
+  - combobox "State": All
+  - text: Sort
+  - combobox "Sort": Recently updated
+  - heading "Build your first flow" [level=2]
+  - paragraph: A workflow starts as a private draft, then grows into the automation your product needs.
+  - button "New workflow"
+  - button "Import n8n"
+  - region "Or start from a sample":
+    - heading "Or start from a sample" [level=2]
+    - paragraph: Each one opens in the editor as your own draft, with a note on how to run it.
+    - list:
+      - listitem:
+        - heading "Run it by hand" [level=3]
+        - paragraph: A manual trigger and one node that sets two fields. Press Execute and read the item it makes.
+        - button "Use this Run it by hand"
+      - listitem:
+        - heading "Answer an HTTP call" [level=3]
+        - paragraph: A webhook that builds a greeting from the request and sends it back to the caller.
+        - button "Use this Answer an HTTP call"
+      - listitem:
+        - heading "Chat with a local model" [level=3]
+        - paragraph: An AI agent with memory, on a model that Ollama serves. Ollama must be running and its address allowed in the server configuration.
+        - button "Use this Chat with a local model"
+- region "Notifications alt+T"
+- text: Workflows · KilasFlow
+- dialog "Start a workflow":
+  - heading "Start a workflow" [level=2]
+  - text: Name the draft now. You can build its first step in the workspace next. Workflow name
+  - textbox "Workflow name":
+    - /placeholder: e.g. Qualify a new lead
+  - button "Cancel"
+  - button "Create workflow"
+  - button "Close"

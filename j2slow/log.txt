@@ -1,0 +1,26 @@
+01-open t=7.1s clicks=0 keys=0 action=1511ms first=-1 last=-1 shift=0 focus=BODY url=/
+02-get-started t=11.6s clicks=1 keys=0 action=4003ms first=320 last=729 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Go to workflows' }).or(getByRole('button', { name: 'Go to workflows' })).first() / 
+03-new t=12.3s clicks=2 keys=0 action=66ms first=56 last=62 shift=0 focus=workflow-name url=/app/workflows
+04-name t=13.1s clicks=2 keys=12 action=238ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+05-create t=15.1s clicks=3 keys=12 action=56ms first=47 last=1121 shift=0 focus=bits-c6 url=/app/workflows
+06-add-first t=19.6s clicks=4 keys=12 action=4000ms first=2931 last=3335 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add first workflow step' }).first() / 
+07-search-webhook t=30.2s clicks=4 keys=12 action=10001ms first=7165 last=7165 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('combobox', { name: /Search nodes|Cari node/ }) / 
+08-pick-webhook t=35.4s clicks=5 keys=12 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('option', { name: /^Webhook/ }).first() / 
+09-close-panel t=35.9s clicks=5 keys=13 action=2ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+10-plus t=40.5s clicks=6 keys=13 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('.svelte-flow__node').first().getByRole('button', { name: /Add/ }).first() / 
+11-search-http t=51.0s clicks=6 keys=13 action=10001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('combobox', { name: /Search nodes|Cari node/ }) / 
+12-pick-http t=56.2s clicks=7 keys=13 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('option', { name: /^HTTP Request/ }).first() / 
+13-url t=60.8s clicks=8 keys=13 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('textbox', { name: /^URL/ }).first() / 
+14-execute-step t=67.3s clicks=9 keys=13 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Execute step|Test step|Execute node/ }).first() / 
+15-escape2 t=67.8s clicks=9 keys=14 action=1ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+16-execute t=74.4s clicks=10 keys=14 action=4000ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByTestId('canvas-execute').first() / 

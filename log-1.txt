@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 1 of 3
+
+[1/2] sweep/journeys.spec.ts:49:1 › j2 developer
+[2/2] sweep/journeys.spec.ts:7:1 › j1 non-developer, Indonesian
+  2 passed (23.2s)

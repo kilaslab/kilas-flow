@@ -1,0 +1,17 @@
+01-open t=1.3s clicks=0 keys=0 action=74ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-new t=2.0s clicks=1 keys=0 action=42ms first=32 last=37 shift=0 focus=workflow-name url=/app/workflows
+03-name t=2.9s clicks=1 keys=14 action=242ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+04-create t=4.4s clicks=1 keys=15 action=6ms first=3 last=240 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+05-add-first t=5.0s clicks=2 keys=15 action=38ms first=25 last=25 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+06-search-chat t=5.5s clicks=2 keys=15 action=9ms first=8 last=8 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+07-pick-chat t=6.8s clicks=3 keys=15 action=49ms first=40 last=190 shift=0.006 focus=DIV url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+08-escape t=7.4s clicks=3 keys=16 action=3ms first=0 last=0 shift=0 focus=DIV url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+09-plus t=8.0s clicks=4 keys=16 action=45ms first=32 last=223 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+10-search-agent t=8.5s clicks=4 keys=16 action=10ms first=9 last=9 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+11-pick-agent t=9.9s clicks=5 keys=16 action=83ms first=58 last=237 shift=0.009 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+12-scroll t=10.4s clicks=5 keys=16 action=38ms first=37 last=37 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+13-escape2 t=11.0s clicks=5 keys=17 action=2ms first=0 last=0 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+14-open-chat t=11.6s clicks=6 keys=17 action=32ms first=30 last=30 shift=0.051 focus=workflow-chat-input url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+15-send t=14.2s clicks=6 keys=23 action=92ms first=2 last=123 shift=0.015 focus=workflow-chat-input url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+16-sample t=15.4s clicks=6 keys=23 action=37ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows

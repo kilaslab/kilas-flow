@@ -1,0 +1,94 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Simpan calon pelanggan"': Simpan calon pelanggan
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo" [disabled]
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active"
+    - text: All changes saved
+    - paragraph
+    - application:
+      - img
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+    - button "Add first workflow step"
+    - heading "Start with a trigger" [level=2]
+    - paragraph: Pick what starts this workflow, then add the steps it runs.
+    - dialog "Choose a trigger":
+      - heading "Choose a trigger" [level=2]
+      - button "Close node picker"
+      - text: Search nodes
+      - combobox "Search nodes" [expanded]
+      - listbox "Nodes":
+        - group "Triggers":
+          - heading "Triggers" [level=3]
+          - option "Manual Trigger Starts the workflow when you run it by hand." [selected]
+          - option "API Endpoint Serves this workflow as one endpoint of your API, such as GET /v1/users/:id."
+          - option "Email Trigger (IMAP) Starts a workflow when a new email arrives in a mailbox. Each email starts the workflow once."
+          - option "Error Trigger Starts an error workflow when another workflow fails."
+          - option "Form Shows a form at the workflow's URL and starts the workflow when someone submits it."
+          - 'option "Gmail Trigger Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail''s own message when Simplify is off."'
+          - option "Google Calendar Trigger Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. Each event starts the workflow once per change."
+          - option "Google Drive Trigger Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive."
+          - option "Google Sheets Trigger Starts a workflow when a row is added or changed in a Google Sheets tab. Rows already in the sheet when you turn the workflow on do not start it. Rows are compared by position, so deleting a row reports the rows below it as changed."
+          - option "Host Event Starts a workflow when the app KilasFlow is built into sends an event you choose."
+          - option "MCP Server Trigger Publishes the tools connected to it as an MCP server, for MCP clients to list and call."
+          - option "RSS Feed Trigger Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry starts the workflow once."
+          - option "Schedule Starts a workflow on a schedule you set, such as every hour or every Monday."
+          - option "Slack Trigger Starts a workflow when Slack's Events API delivers an event. Every request is checked against the app's signing secret."
+          - option "Telegram Trigger Starts a workflow when a Telegram bot receives an update."
+          - option "Tool Trigger Lets the AI agent of the app KilasFlow is built into run this workflow as a tool."
+          - option "WAHA Trigger Starts a workflow when a WAHA session delivers an event."
+          - option "Webhook Starts a workflow when another service sends an HTTP request to its URL."
+          - option "WhatsApp Trigger Starts a workflow when Meta delivers a WhatsApp Business Account event. Every delivery is checked against the app secret."
+          - 'option "When chat message received Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site."'
+          - option "When Executed by Another Workflow Starts this workflow when another workflow calls it, with the items it was given."
+      - paragraph: 21 of 21 nodes · ↑↓ to move, Enter to add
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow
