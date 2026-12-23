@@ -49,6 +49,7 @@ const RUN_COVERAGE = [
 	'kilasflow.apiEndpoint@1',
 	'kilasflow.schedule@1',
 	'kilasflow.sqlite@1',
+	'kilasflow.databaseTransaction@1',
 	'kilasflow.code@1',
 	'kilasflow.jsCode@1',
 	'kilasflow.calculator@1',
@@ -339,6 +340,7 @@ interface SpecNode {
 	position?: { x: number; y: number };
 	parameters?: Record<string, unknown>;
 	credentials?: Record<string, string>;
+	settings?: Record<string, unknown>;
 }
 
 function node(
@@ -829,6 +831,36 @@ test('http, sqlite, code, calculator, date-time and wait run against the stub', 
 	const sqliteRecord = await runToSuccess(server.baseURL, sqliteId);
 	expect(itemJson(sqliteRecord, 'db')).toMatchObject({ one: 1 });
 	expect(existsSync(join(server.sqliteRoot, 'default', 'node-coverage.db'))).toBe(true);
+
+	// Database Transaction saves what its steps did together: here two rows,
+	// and none of the two when the second one is refused.
+	const transaction = (rows: string, second: string) =>
+		createWorkflow(
+			server.baseURL,
+			'Coverage Transaction',
+			[
+				manual(),
+				node('create', 'Create', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: 'CREATE TABLE IF NOT EXISTS kept (id INTEGER PRIMARY KEY)' }, { sqlite: sqliteCredential }),
+				{
+					...node('tx', 'Transaction', 'kilasflow.databaseTransaction', 1, { database: 'sqlite' }, { sqlite: sqliteCredential }),
+					settings: { onError: 'continueErrorOutput' }
+				},
+				node('one', 'One', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: `INSERT INTO kept VALUES (${rows})` }, { sqlite: sqliteCredential }),
+				node('two', 'Two', 'kilasflow.sqlite', 1, { operation: 'execute', executeStatement: `INSERT INTO kept VALUES (${second})` }, { sqlite: sqliteCredential }),
+				node('count', 'Count', 'kilasflow.sqlite', 1, { operation: 'query', statement: 'SELECT count(*) AS kept FROM kept' }, { sqlite: sqliteCredential })
+			],
+			[
+				conn('c1', 'manual', 'main', 'create', 'main'),
+				conn('c2', 'create', 'main', 'tx', 'main'),
+				conn('c3', 'tx', 'loop', 'one', 'main'),
+				conn('c4', 'one', 'main', 'two', 'main'),
+				conn('c5', 'two', 'main', 'tx', 'main'),
+				conn('c6', 'tx', 'done', 'count', 'main'),
+				conn('c7', 'tx', 'error', 'count', 'main')
+			]
+		);
+	expect(itemJson(await runToSuccess(server.baseURL, await transaction('1', '2')), 'count')).toMatchObject({ kept: 2 });
+	expect(itemJson(await runToSuccess(server.baseURL, await transaction('3', '1')), 'count')).toMatchObject({ kept: 2 });
 
 	// Code runs its Go snippet in the sandbox and passes items through.
 	const codeId = await createWorkflow(

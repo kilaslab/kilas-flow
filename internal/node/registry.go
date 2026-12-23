@@ -22,6 +22,8 @@ type Definition struct {
 	// LoopEntry marks a node a back edge may close onto, so the compiler can
 	// accept a bounded loop without learning a node type by name.
 	LoopEntry bool `json:"loopEntry,omitempty"`
+	// Transaction is workflow.NodeDefinition.Transaction.
+	Transaction bool `json:"-"`
 	// ReentryPoint marks a node a back edge may also close onto, though it has
 	// no batch state machine: every arrival runs it again as an ordinary
 	// invocation with the items the loop returned. The Wait node is one, so a
@@ -681,6 +683,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		Type:               definition.Type,
 		Version:            definition.Version,
 		LoopEntry:          definition.LoopEntry,
+		Transaction:        definition.Transaction,
 		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
 		WholeBatchFor:      definition.WholeBatchFor,

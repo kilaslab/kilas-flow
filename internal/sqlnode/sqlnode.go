@@ -354,6 +354,9 @@ type Connection struct {
 	used bool
 	// described is what the server said about the queries readInOneTrip sent.
 	described map[string]describedRead
+	// shared is the transaction this connection was lent by, which several
+	// node runs work in one after the other.
+	shared *Shared
 }
 
 // Close ends the run's use of the connection: it is closed, or cleaned and
@@ -361,6 +364,11 @@ type Connection struct {
 // Every Open must be paired with one.
 func (connection *Connection) Close() error {
 	if connection == nil || connection.db == nil {
+		return nil
+	}
+	if connection.shared != nil {
+		connection.db = nil
+		connection.shared.leave()
 		return nil
 	}
 	if connection.pool != nil && !connection.unclean {
@@ -379,8 +387,12 @@ func (connection *Connection) Close() error {
 	return err
 }
 
-// Open builds a connection from credential fields.
+// Open builds a connection from credential fields. Under the context of a
+// transaction on the same database and login it answers with that one's.
 func Open(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
+	if shared := sharedFrom(ctx); shared != nil && shared.key == sharedKey(driver, fields, guard) {
+		return shared.join(ctx)
+	}
 	if driver == DriverSQLite {
 		// Opened and pinged together under a deadline the driver cannot
 		// ignore: see openSQLite.
@@ -963,7 +975,7 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 	// place before the driver and every path — query, execute, batch,
 	// transaction — has to be closed for any of them to mean anything. A
 	// second statement smuggled past a node-level check would still run.
-	if err := sqlguard.Check(connection.dialect, statement); err != nil {
+	if err := connection.check(statement); err != nil {
 		return Result{}, err
 	}
 	if limits.Timeout <= 0 {
@@ -984,12 +996,19 @@ func (connection *Connection) query(ctx context.Context, statement string, param
 		return Result{}, fmt.Errorf("%w: %w", ErrMayAct, err)
 	}
 	connection.sends(statement)
-	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
+	err = connection.once(queryCtx, func(on statements) error {
+		rows, err := on.QueryContext(queryCtx, statement, parameters...)
+		if err != nil {
+			return fmt.Errorf("query failed: %w", answered(err))
+		}
+		defer rows.Close()
+		result, err = scanRows(rows, limits.MaxRows)
+		return err
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("query failed: %w", answered(err))
+		return Result{}, err
 	}
-	defer rows.Close()
-	return scanRows(rows, limits.MaxRows)
+	return result, nil
 }
 
 // unresettable are the calls whose effect a session cannot be rid of. A setting
@@ -1001,6 +1020,9 @@ var unresettable = regexp.MustCompile(`(?i)set_config|setseed`)
 // that Close ends the connection. A function that makes the same call inside
 // is not seen: what it set is then reset, to empty text.
 func (connection *Connection) sends(statement string) {
+	if connection.shared != nil {
+		connection = connection.shared.connection
+	}
 	connection.used = true
 	if connection.pool != nil && unresettable.MatchString(statement) {
 		connection.unclean = true
@@ -1078,7 +1100,7 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	if strings.TrimSpace(statement) == "" {
 		return Result{}, fmt.Errorf("statement is required")
 	}
-	if err := sqlguard.Check(connection.dialect, statement); err != nil {
+	if err := connection.check(statement); err != nil {
 		return Result{}, err
 	}
 	if limits.Timeout <= 0 {
@@ -1088,9 +1110,14 @@ func (connection *Connection) Execute(ctx context.Context, statement string, par
 	defer cancel()
 
 	connection.sends(statement)
-	outcome, err := connection.db.ExecContext(executeCtx, statement, parameters...)
-	if err != nil {
-		return Result{}, fmt.Errorf("statement failed: %w", answered(err))
+	var outcome sql.Result
+	if err := connection.once(executeCtx, func(on statements) (err error) {
+		if outcome, err = on.ExecContext(executeCtx, statement, parameters...); err != nil {
+			return fmt.Errorf("statement failed: %w", answered(err))
+		}
+		return nil
+	}); err != nil {
+		return Result{}, err
 	}
 	affected, err := outcome.RowsAffected()
 	if err != nil {
@@ -1138,7 +1165,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 		// succeeds, executing it runs both, and an ATTACH done that way stays
 		// on the connection afterwards. So this path needs the same check as
 		// the unprepared one.
-		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
+		if err := connection.check(statement.SQL); err != nil {
 			return nil, fmt.Errorf("item %d: %w", index+1, err)
 		}
 		connection.sends(statement.SQL)
@@ -1151,7 +1178,7 @@ func (connection *Connection) ExecuteBatch(ctx context.Context, statements []Sta
 	// Rollback, which can wait for good on a statement whose driver panicked.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	tx, err := connection.db.BeginTx(ctx, nil)
+	tx, err := connection.begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
@@ -1220,7 +1247,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 	// Checked before BEGIN rather than per statement inside it, so a refusal
 	// does not leave a transaction open that has to be rolled back to say no.
 	for index, statement := range statements {
-		if err := sqlguard.Check(connection.dialect, statement.SQL); err != nil {
+		if err := connection.check(statement.SQL); err != nil {
 			return nil, fmt.Errorf("statement %d: %w", index+1, err)
 		}
 		connection.sends(statement.SQL)
@@ -1233,7 +1260,7 @@ func (connection *Connection) Transaction(ctx context.Context, statements []Stat
 	txCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
-	tx, err := connection.db.BeginTx(txCtx, nil)
+	tx, err := connection.begin(txCtx)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", answered(err))
 	}
@@ -1296,7 +1323,7 @@ type Statement struct {
 // that were read, which is the same thing unless MaxRows stopped the read — and
 // that case sets Truncated, so the partial count is never presented as a whole
 // one.
-func returningStatement(ctx context.Context, tx *sql.Tx, statement Statement, maxRows int) (Result, error) {
+func returningStatement(ctx context.Context, tx statements, statement Statement, maxRows int) (Result, error) {
 	rows, err := tx.QueryContext(ctx, statement.SQL, statement.Parameters...)
 	if err != nil {
 		return Result{}, err

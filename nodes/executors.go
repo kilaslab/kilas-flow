@@ -155,6 +155,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		MCPClientToolExecutorID:          NewMCPClientToolExecutor(httpPolicy),
 		CodeExecutorID:                   codeExecutorOf(codeCompiler, settings),
 		LoopExecutorID:                   engine.ExecutorFunc(executeLoop),
+		TransactionExecutorID:            transactionExecutor{guard: databaseGuard},
 		StickyNoteExecutorID:             engine.ExecutorFunc(executeStickyNote),
 		TelegramTriggerExecutorID:        NewTelegramTriggerExecutor(NewTelegramFileClient(httpPolicy)),
 		SwitchExecutorID:                 engine.ExecutorFunc(executeSwitch),
