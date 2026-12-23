@@ -14,9 +14,9 @@ If you embed the editor, your backend also creates an **embed token** for each
 session. The token *narrows* what a request may do, to one workflow for example.
 It never adds a right.
 
-None of this protects you while sign-in is off, which is the default: every
-caller is then an administrator, and every request belongs to the tenant
-`default`.
+None of this protects a server that asks nobody to sign in: every caller is then an
+administrator, and every request belongs to the tenant `default`. A new server
+asks. One that ran without a sign-in before 0.2.0 does not until it has an owner.
 
 ## Tenant scope
 
@@ -66,27 +66,30 @@ A resolver runs on every request, with this precedence:
 An embed session wins over an API key because it is the narrower authority of
 the two.
 
-The fallback is where a deployment's posture shows. With authentication
-**disabled**, which is the default, the fallback is the tenant literally named
-`default`, so an unauthenticated request gets it and a standalone installation
-works with no setup. With authentication **enabled** the fallback is the empty
-string, which is a tenant that owns nothing, so an unauthenticated request that
+The fallback is where a deployment's posture shows. On a server that asks nobody to
+sign in, the fallback is the tenant literally named `default`, so a request without
+a credential gets it. On any other the fallback is the empty string, which is a tenant that owns nothing, so an unauthenticated request that
 somehow reached a handler finds an empty world rather than the shared one.
 
 ## Authentication
 
-Authentication is **opt-in**. `auth.enabled` defaults to
-`false`, and with it off nothing under `/api/v1` requires a credential: reaching
-the port is equivalent to being an administrator. The server logs that fact on
-every boot rather than leaving it to be discovered.
+Whether a server asks for a credential is a state it keeps in its database, one of
+three:
 
-The default is off for a specific reason rather than out of laziness: turning
-authentication on for an existing installation that has no accounts and no keys
-would answer every request with `401` and lock its operator out. For the same
-reason, enabling it with no signing key configured **refuses to start**, because
-the alternative is a running server nobody can reach.
+- **New.** It has no owner and answers nobody until the first visit [creates
+  one](/operate/security/#who-can-use-the-server).
+- **Required.** It has an owner, and nothing under `/api/v1` works without a
+  credential. Nothing leads back from here but the setting below.
+- **Open.** It was in use without a sign-in before this state existed. Reaching the
+  port is equivalent to being an administrator, the log says so at every start, and
+  creating the owner closes it.
 
-When it is on, three credential forms are accepted, tried in this order:
+A request reads the state, so one process that creates the owner closes every
+replica within a second. `auth.enabled` set to `true` or `false` decides instead of
+the state; `auto`, the default, leaves it to the state. A database that cannot be
+read counts as required.
+
+Three credential forms are accepted, tried in this order:
 
 | Form | Shape | Used by |
 | --- | --- | --- |
@@ -94,8 +97,9 @@ When it is on, three credential forms are accepted, tried in this order:
 | API key | `kfa1_<prefix>_<secret>`, presented as a bearer token | machine callers, host backends |
 | Session cookie | `kfs1` prefix, `__Host-` cookie, 12-hour default | the dashboard |
 
-Four operations stay open because they must: `/health`, `/ready`,
-`/auth/login` and `/auth/logout`. API key secrets are stored as SHA-256 hashes
+Six operations stay open because they must: `/health`, `/ready`, `/auth/login`,
+`/auth/logout`, and the two that give a server its owner, `GET /setup` and
+`POST /setup/owner`. API key secrets are stored as SHA-256 hashes
 and compared in constant time; passwords use PBKDF2-SHA256 at 600,000 iterations
 against a decoy hash, so a login for a user that does not exist costs the same as
 one that does.
@@ -476,9 +480,9 @@ ensured on every boot; or an operator inserts a row directly. Workflow and
 credential rows, by contrast, will happily carry any tenant string, because
 those tables predate the `tenants` table and do not reference it.
 
-**With authentication off, there is effectively one tenant**, named `default`,
-because that is what the fallback resolves to. A deployment that wants real
-isolation must turn authentication on and put its users in tenants.
+**Without a sign-in there is effectively one tenant**, named `default`, because that
+is what the fallback resolves to. A deployment that wants real isolation must have
+an owner, or `auth.enabled: true`, and put its users in tenants.
 
 **Tenant isolation is a `WHERE` clause, not a separate database.** Every tenant's
 rows share the same tables in the same database. That is a deliberate and
@@ -490,6 +494,7 @@ everything" call for a handler to reach for by mistake.
 
 `POST /api/v1/embed-sessions` mints a session. `POST /api/v1/auth/login`,
 `POST /api/v1/auth/logout` and `GET /api/v1/auth/me` cover the dashboard session;
+`GET /api/v1/setup` and `POST /api/v1/setup/owner` create the account that owns a server;
 `GET`, `POST` and `DELETE` on `/api/v1/api-keys` manage machine credentials; and
 `POST /api/v1/stream-tickets` mints the single-use ticket a browser needs for the
 event stream. The operator surface provisions tenants: `GET` and `POST` on

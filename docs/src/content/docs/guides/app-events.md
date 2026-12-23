@@ -146,6 +146,9 @@ pack (which ships in the binary). It creates a workflow on the trigger,
 activates it, and fires the four deliveries above:
 
 ```sh
+# 0. Every /api/v1 call takes a key: make one under Settings > API keys.
+curl() { command curl -H "Authorization: Bearer $KILASFLOW_TOKEN" "$@"; }
+
 # 1. Create a credential the trigger binds (activation refuses without one).
 curl -X POST "$BASE/api/v1/credentials" -H 'content-type: application/json' \
   -d '{"name":"verify","type":"wahaApi","fields":{"baseUrl":"https://waha.invalid","apiKey":"k"}}'

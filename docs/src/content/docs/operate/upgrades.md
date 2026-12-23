@@ -153,9 +153,8 @@ Without the same `KILASFLOW_ENCRYPTION_KEY`, a restored installation starts
 and no saved credential opens. Without the same `KILASFLOW_AUTH_SIGNING_KEY`,
 `KILASFLOW_EMBED_SIGNING_KEY` and `KILASFLOW_NOTIFICATIONS_SIGNING_KEY`, users
 sign in again, embed tokens already handed out are refused and receivers
-refuse the notifications' signatures. With the key of the sign-in missing
-altogether the server does not start; with one of the other two missing, that
-feature is off. Keep them where you keep secrets, not
+refuse the notifications' signatures. The first of them is optional; with one of
+the other two missing, that feature is off. Keep them where you keep secrets, not
 beside the dump: the two together are every credential in the clear.
 
 ## Upgrading
@@ -233,7 +232,7 @@ this section is the part of it that asks something of you.
    There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 58 but this build of kilasflow knows
+   `database is at schema version 59 but this build of kilasflow knows
    migrations only up to 38`.
 4. Go through "Running the server" in the checklist below before you start
    0.2.0, above all if you set `server.public_url` or
@@ -245,8 +244,8 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 
 ### Migrations
 
-0.1.0 ended at migration `000038`. 0.2.0 adds twenty, `000039` to
-`000058`, with the same numbers on SQLite and PostgreSQL:
+0.1.0 ended at migration `000038`. 0.2.0 adds twenty-one, `000039` to
+`000059`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -270,6 +269,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
 | `000057_usage_day_shares` | Adds `usage_day_shares`, where runs of one tenant that end at the same moment meter themselves without waiting for each other. On SQLite it stays empty. |
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
+| `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one that has been used keeps running [without a sign-in](#a-server-that-ran-without-a-sign-in) until it has an owner. |
 
 What the repository does with them:
 
@@ -293,6 +293,38 @@ What the repository does with them:
 - **Rolling back.** Each migration has a `.down.sql`, but no `kilasflow`
   command runs them. To go back to 0.1.0, stop 0.2.0, restore the backup
   taken before the upgrade and start the 0.1.0 image.
+
+### A server that ran without a sign-in
+
+0.1.0 asked for a sign-in only with `auth.enabled: true`. If you never set it,
+anyone who can reach the port can use and change everything, and 0.2.0 leaves that
+as it is, so the upgrade locks nobody out. The dashboard shows an invitation, and
+the log prints a link at every start:
+
+```sh
+docker compose logs kilasflow | grep 'setup#'
+```
+
+Open it, put your server's address in place of `localhost` if you are on another
+computer, and create the owner account. It takes effect at once:
+
+- The dashboard and the API ask for a sign-in or an API key. **Scripts and apps
+  that call the API without a key stop working**, so make them one first, under
+  **Settings**, **API keys**. A key made before the change works after it.
+- API keys and endpoint keys that exist already keep working. Revoke the ones you
+  don't recognize, and look through the active workflows: until now anybody could
+  make one.
+- Webhooks, API endpoints, forms and chats of active workflows answer as before,
+  and so do embed tokens.
+- Everything you built is in the owner's workspace.
+
+If something in front of KilasFlow already decides who gets in, and you want to
+keep it that way, set `KILASFLOW_AUTH_ENABLED=false`. The invitation then goes
+away.
+
+The new `compose.yaml` publishes the port as the old one did unless `.env` says
+`KILASFLOW_HOST_ADDRESS`. Set it to `127.0.0.1` if only that computer, or a proxy on
+it, has to reach KilasFlow.
 
 ### Runs during the upgrade
 
@@ -326,6 +358,16 @@ changelog section that has the full entry.
 
 **Running the server**
 
+- [ ] **Create the owner account if your server runs without a sign-in.** It keeps
+  working as it did until you do; [the steps](#a-server-that-ran-without-a-sign-in)
+  are below. With `auth.enabled: true` nothing changes, except that the session
+  signing key is now optional and `auth.cookie_insecure` no longer needed over
+  plain HTTP. **Keep that setting for the first start of 0.2.0**: without it a
+  database of 0.1.0 counts as one that asked nobody to sign in. A server you install **new** asks for the owner on its first visit:
+  scripts that start one and call its API without a key need
+  `KILASFLOW_AUTH_ENABLED=false`, or an operator key and
+  `KILASFLOW_AUTH_ENABLED=true`.
+  ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **`server.public_url` must be an absolute `http` or `https` URL** when it
   is set. The server refuses to start on a value such as `flows.example.com`:
   write `https://flows.example.com`.

@@ -1,6 +1,6 @@
 ---
 title: Authentication and keys
-description: "Sessions, API keys, and stream tickets. Generated from the live OpenAPI document."
+description: "The first account, sessions, API keys, and stream tickets. Generated from the live OpenAPI document."
 sidebar:
   order: 4
 ---
@@ -9,7 +9,121 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
 
-Sessions, API keys, and stream tickets.
+The first account, sessions, API keys, and stream tickets.
+
+## Say whether this server still needs an owner (`get-setup`)
+
+`GET /api/v1/setup`
+
+Public, because it is asked before anybody has an account. It says nothing about who owns the server or whether it has other accounts.
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `SetupOutputBody` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `SetupOutputBody` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `codeRequired` | yes | `boolean` | Whether creating the owner takes the one-time code from the server's log. Not in the first hour of a new server that only this computer can reach |
+| `container` | yes | `boolean` | Whether the server knows that it runs in a container whose port is published, so its log is the container's |
+| `state` | yes | `string` | new: the server has no owner and answers nothing else until it has one. open: it runs without a sign-in, and creating the owner turns sign-in on. done: there is nothing to set up |
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "codeRequired": false,
+  "container": false,
+  "state": "new"
+}
+```
+
+```sh
+curl -X GET "$KILASFLOW_HOST/api/v1/setup" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+Embed: Deny — `403` “This embed session cannot use this endpoint.”
+
+## Create the owner account (`create-owner`)
+
+`POST /api/v1/setup/owner`
+
+Creates the account that owns this server, signs it in and turns sign-in on. It works once: afterwards, and for the second of two requests that arrive together, the answer is 409. Except in the first hour of a new server that only this computer can reach, it takes the one-time code that the server prints in its log.
+
+Request body: `application/json` — `CreateOwnerInputBody` (required)
+
+Request fields:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `code` | no | `string` | The one-time code from the server's log, where GET /setup says it is required |
+| `email` | yes | `string` | The address to sign in with. On a server that has accounts already it may be one of theirs, with its password |
+| `name` | no | `string` | The owner's name, as the dashboard shows it |
+| `password` | yes | `string` | At least 8 characters. Hashed with PBKDF2 before it reaches the database |
+
+Responses:
+
+| Status | Description | Body |
+| --- | --- | --- |
+| `200` | OK | `application/json` — `PrincipalResource` |
+| `default` | Error | `application/problem+json` |
+
+Fields of the `PrincipalResource` body:
+
+| Field | Required | Type | Description |
+| --- | --- | --- | --- |
+| `email` | no | `string` | — |
+| `expiresAt` | no | `string` | Absent when the key does not expire |
+| `keyId` | no | `string` | Set for a machine caller |
+| `kind` | yes | `string` | api_key or session |
+| `label` | no | `string` | The key's name, for a machine caller |
+| `name` | no | `string` | — |
+| `scopes` | no | `array or null` | Absent on a tenant-wide key; present on an agent token |
+| `tenantId` | yes | `string` | Tenant every request from this caller is scoped to |
+| `userId` | no | `string` | Set for a signed-in person |
+| `workflowId` | no | `string` | Set when a scoped key is bound to one workflow |
+
+Request (minimal — required fields only):
+
+```json
+{
+  "email": "user@example.com",
+  "password": "string"
+}
+```
+
+Response (skeleton — every field, placeholder values):
+
+```json
+{
+  "email": "user@example.com",
+  "expiresAt": "2026-01-02T15:04:05Z",
+  "keyId": "string",
+  "kind": "string",
+  "label": "string",
+  "name": "string",
+  "scopes": [
+    "string"
+  ],
+  "tenantId": "string",
+  "userId": "string",
+  "workflowId": "string"
+}
+```
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/setup/owner" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"email":"user@example.com","password":"string"}'
+```
+
+Embed: Deny — `403` “This embed session cannot use this endpoint.”
 
 ## Sign in (`login`)
 

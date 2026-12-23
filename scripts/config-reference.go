@@ -39,9 +39,8 @@ var durationType = reflect.TypeOf(time.Duration(0))
 // fails the run, so this map cannot drift silently.
 var requiredConditions = map[string]string{
 	"database.dsn":                "yes — boot fails when it is empty",
-	"auth.signing_key_env":        "yes, when auth.enabled is true — boot is refused without a key",
-	"auth.bootstrap_email":        "together with auth.enabled and a bootstrap password, on the first start only",
-	"auth.bootstrap_password_env": "together with auth.enabled and a bootstrap email, on the first start only",
+	"auth.bootstrap_email":        "only for a server nobody opens in a browser, together with a bootstrap password",
+	"auth.bootstrap_password_env": "only for a server nobody opens in a browser, together with a bootstrap email",
 }
 
 type field struct {

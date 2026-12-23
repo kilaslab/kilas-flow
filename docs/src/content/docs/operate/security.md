@@ -5,23 +5,56 @@ sidebar:
   order: 4
 ---
 
-## The API is unauthenticated by default
+## Who can use the server
 
-Nothing under `/api/v1` requires a credential unless the operator turns
-identity on (`auth.enabled`, with a signing key and a bootstrapped account on
-the same first start). Listing workflows, creating them, running them,
-reading executions and managing credentials are otherwise open to anything
-that can reach the port, and the server says so at every boot until identity is
-enabled.
+**A new server belongs to whoever creates its owner account.** Until somebody has,
+it answers its health, its readiness and the page that creates the account, and
+nothing else. From then on everything under `/api/v1` takes a dashboard session, an
+API key or an embed token. There is nothing to configure and no key to make first.
 
-The embed session token works in the opposite direction to the one people
-usually expect: it **restricts** a request to a single workflow and a set of
-scopes. A request without a token is not rejected: it is passed through with
-full access.
+The account can be created once. When two requests arrive together, on one process
+or on two, one of them gets the server and the other a `409`.
 
-So KilasFlow must sit behind something that authenticates, on a network that
-does not expose it directly. Treat reaching the port as equivalent to being
-an administrator, because it is.
+Creating it takes the **setup code** that the server prints in its log. The person
+at the computer the server runs on is spared it for the first hour of a new server:
+that takes a loopback connection to a loopback address, without a proxy's headers
+and without `server.public_url`. In a container the server cannot see how its port
+is published, so `compose.yaml` tells it in
+[`server.published_on`](/operate/configuration-reference/#serverpublished_on).
+Everybody else needs the code, and so does everybody on a server that has been in
+use.
+
+:::caution[Publishing a server before it has an owner]
+Something on the same computer that passes connections on and adds no header to
+them, such as a TCP tunnel, `ssh -R` or a proxy without `X-Forwarded-For`, makes its
+visitors look like local ones. Create the owner before you publish a server through
+one, or set `server.public_url` first: then everybody needs the code.
+:::
+
+**A server that ran without a sign-in before 0.2.0 still does** after the upgrade,
+because locking out the people who use it would be worse than leaving it as it was.
+Everyone who can reach its port is an administrator. The log says so at every start
+and the dashboard shows an invitation, until somebody with the setup code [creates
+the owner account](/operate/upgrades/#a-server-that-ran-without-a-sign-in).
+
+[`auth.enabled`](/operate/configuration-reference/#authenabled) overrides all of
+this. `true` always asks for a credential. `false` never does: use it only where
+something in front of KilasFlow decides who gets in, and never on a server that has
+tenants.
+
+Webhooks, API endpoints, forms and chats of active workflows are public addresses
+whatever this section says; each trigger has [authentication of its
+own](/concepts/webhooks/#authentication-on-the-way-in).
+
+An embed token **restricts** a request to a single workflow and a set of scopes. It
+never adds a right, and on a server without a sign-in a request that carries none
+has full access.
+
+Over plain HTTP the sign-in works too, with a cookie that is not protected against
+others on the network. Over HTTPS the browser gets one that never leaves the
+encrypted connection. A proxy that ends HTTPS should send `X-Forwarded-Proto`, or
+`server.public_url` should hold the `https://` address, so that KilasFlow knows and
+reads no other cookie.
 
 ## What is defended today
 
@@ -236,6 +269,5 @@ permission check; it does not exist. What a tenant *is*, though, is a row: an
 id, a name, timestamps and a settings document only the operator credential can
 change (`PATCH /api/v1/tenants/{id}`: rate limits, plan limits, the nodes it may use,
 where its notifications go, and whether it publishes an API reference). Every
-tenant's rows share the same tables. With
-authentication off, which is the default, every caller is the operator and every
-request resolves to the one tenant named `default`.
+tenant's rows share the same tables. On a server that asks nobody to sign in, every
+caller is the operator and every request resolves to the one tenant named `default`.

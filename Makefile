@@ -95,8 +95,9 @@ export KILASFLOW_WEB_PORT
 dev: ## Run backend and frontend with hot reload
 	@echo "Go   -> http://127.0.0.1:8080"
 	@echo "Vite -> http://127.0.0.1:$(KILASFLOW_WEB_PORT)   <- open this one"
+	@echo "A new database asks for an owner account first: open the setup link below."
 	@trap 'kill 0' INT TERM EXIT; \
-		$(MAKE) dev-api & api_pid=$$!; \
+		KILASFLOW_SERVER_PUBLISHED_ON=127.0.0.1:$(KILASFLOW_WEB_PORT) $(MAKE) dev-api & api_pid=$$!; \
 		$(MAKE) dev-web & web_pid=$$!; \
 		while kill -0 "$$api_pid" 2>/dev/null && kill -0 "$$web_pid" 2>/dev/null; do sleep 1; done; \
 		exit 1

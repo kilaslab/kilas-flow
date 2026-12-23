@@ -64,6 +64,7 @@ var postBaselineTables = []string{
 	"rate_limit_buckets",
 	"host_event_subscriptions",
 	"tool_bindings",
+	"installations",
 	"host_event_deliveries",
 	"credential_events",
 	"workflow_tags",

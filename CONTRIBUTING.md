@@ -35,7 +35,10 @@ make setup   # go mod download, Air, and the web/ dependencies
 make dev     # Go on :8080, Vite on :5173
 ```
 
-Open **<http://localhost:5173>** — the Vite port, not the Go one.
+A new database has no owner, so the first start prints a link to create your
+account: open it once. From then on open **<http://localhost:5173>** — the Vite
+port, not the Go one. To work without signing in, start with
+`KILASFLOW_AUTH_ENABLED=false make dev`.
 
 Vite's proxy rewrites `Host` to the Go server's, so the server cannot tell
 the page's own origin from the request. To try a hosted chat whose allowed
