@@ -3,12 +3,14 @@ package repository_test
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -140,4 +142,38 @@ func TestTwoReplicasSpendASupabaseRefreshTokenOnce(t *testing.T) {
 			t.Fatalf("token requests = %d, want 1", got)
 		}
 	})
+}
+
+// A refresh that cannot be claimed, or that another server holds for too long,
+// names the credential as Supabase's.
+func TestASupabaseRefreshThatCannotStartNamesTheCredential(t *testing.T) {
+	t.Parallel()
+	inner, _ := leasedStore(t)
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedSupabase(t, inner, tenant)
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	for _, test := range []struct {
+		leases repository.RenewalLeases
+		want   string
+	}{
+		{stuckLeases{err: errors.New("the database is away")}, `supabase credential "Supabase": could not claim the token refresh`},
+		{stuckLeases{}, `supabase credential "Supabase": another server has been refreshing its token for too long`},
+	} {
+		store := supabaseReplica(inner, server, repository.WithRenewalLease(test.leases))
+		repository.SetRenewalLeaseTiming(store, 20*time.Millisecond, 5*time.Millisecond)
+		if _, _, err := store.Resolve(context.Background(), tenant, created.ID); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("Resolve() error = %v, want %q", err, test.want)
+		}
+	}
+}
+
+// stuckLeases never gives a claim out.
+type stuckLeases struct {
+	repository.RenewalLeases
+	err error
+}
+
+func (leases stuckLeases) Claim(context.Context, repository.IdempotencyClaim) (repository.IdempotencyClaimResult, error) {
+	return repository.IdempotencyClaimResult{}, leases.err
 }

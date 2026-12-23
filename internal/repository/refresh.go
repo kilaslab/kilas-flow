@@ -368,10 +368,11 @@ func (r oAuth2Renewal) describe(record credentials.Record) string {
 	return fmt.Sprintf("oauth2 credential %q", record.Name)
 }
 
-// connectRenewal is a Google, Microsoft or Reddit Connect credential. Microsoft
-// rotates refresh tokens, so two replicas spending one would leave one of
-// them, or the credential, holding a retired token; Google keeps its refresh
-// token, and the lease then only saves the second token request.
+// connectRenewal is a Google, Microsoft, Reddit, Slack or Supabase Connect
+// credential. Microsoft rotates refresh tokens, so two replicas spending one
+// would leave one of them, or the credential, holding a retired token; Google
+// keeps its refresh token, and the lease then only saves the second token
+// request.
 type connectRenewal struct{ store *RefreshingCredentialStore }
 
 func (r connectRenewal) needsToken(fields map[string]string, now time.Time) bool {
@@ -397,6 +398,9 @@ func (r connectRenewal) describe(record credentials.Record) string {
 	}
 	if credentials.IsSlackOAuth(record.Type) {
 		return fmt.Sprintf("slack credential %q", record.Name)
+	}
+	if credentials.IsSupabaseOAuth(record.Type) {
+		return fmt.Sprintf("supabase credential %q", record.Name)
 	}
 	if credentials.IsMicrosoftOAuth(record.Type) {
 		return fmt.Sprintf("microsoft credential %q", record.Name)
