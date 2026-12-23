@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "name": "Follow up on quiet leads",
+  "nodes": [
+    {
+      "id": "working-days-at-9-am",
+      "name": "Working days at 9 am",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-leads",
+      "name": "Get leads",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "lead_followups"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "new"
+            },
+            {
+              "keyName": "last_contact",
+              "condition": "lte",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $now.minus({days: 3}).toFormat('yyyy-MM-dd') }}"
+              }
+            }
+          ]
+        },
+        "limitPerInputRow": 50
+      }
+    },
+    {
+      "id": "send-follow-up",
+      "name": "Send follow-up",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $json.email }}"
+        },
+        "subject": {
+          "mode": "expression",
+          "value": "{{ 'Still need help, ' + $json.name + '?' }}"
+        },
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Hi ' + $json.name + ',\\n\\nA few days ago you asked about ' + $json.request + '. If you still need it, reply to this email and we will help.' }}"
+        }
+      }
+    },
+    {
+      "id": "mark",
+      "name": "Mark",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "lead_followups"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $('Get leads').item.json.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "followed up",
+            "last_contact": {
+              "mode": "expression",
+              "value": "{{ $now.toFormat('yyyy-MM-dd') }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Follow up on quiet leads\nEvery working day, leads you have not heard from for three days get one follow-up email.\n\n**Choose credentials:**\n- SMTP: Send follow-up\n\n**Fill in:**\n- Send follow-up: the address the email comes from\n\n**Create these data tables first:**\n- lead_followups: name, email, request, status, last_contact",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "working-days-at-9-am",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "get-leads",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-leads",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-follow-up",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "send-follow-up",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "mark",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

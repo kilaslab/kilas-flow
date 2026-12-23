@@ -1,0 +1,41 @@
+---
+title: Content calendar in Google Sheets, published with Tebar
+description: "Plan posts in a spreadsheet. Every morning the rows that are ready are scheduled in Tebar and marked as done."
+workflowTemplate:
+  category: Social media
+  uses: ["Google Sheets", "Tebar"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The team keeps working in a sheet it knows, and the sheet shows what went out.
+
+<Template slug="content-calendar-google-sheets-tebar" />
+
+## How it works
+
+1. Every day at 6 am, read the Content sheet.
+2. Take the rows marked ready and dated today.
+3. Schedule each one in Tebar at its time, for its accounts.
+4. Mark the row as scheduled and save the post ID.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Google Sheets | Sign in with Google | Read calendar, Mark as scheduled |
+| Bearer Auth for Tebar | Your Tebar API key | Schedule in Tebar |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Read calendar | Document | The spreadsheet ID, from its address |
+| Mark as scheduled | Document | The same spreadsheet ID |
+
+- Make a sheet named Content with these headings in the first row: id, date, time, text, image, accounts, status, post_id.
+- Write dates as 2026-12-31 and times as 09:30, in cells formatted as plain text.
+- **image** holds a public picture address and may be empty. **accounts** holds Tebar account IDs, separated by commas.
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Limits
+
+- Tebar is a separate paid service. Your plan there has to include API access.

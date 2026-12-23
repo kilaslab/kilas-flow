@@ -1,0 +1,37 @@
+---
+title: Lead form to Google Sheets, email and Telegram
+description: "Each form entry goes into Google Sheets, the person gets an email back, and sales is told in Telegram."
+workflowTemplate:
+  category: Sales
+  uses: ["Google Sheets", "Email", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Use it in place of a paid form tool on a landing page.
+
+<Template slug="lead-form-to-sheets-email-telegram" />
+
+## How it works
+
+1. A visitor fills in the form.
+2. The entry is added to Google Sheets.
+3. The visitor gets a confirmation by email.
+4. Sales gets a summary in Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Google Sheets | Sign in with Google | Add to Sheets |
+| SMTP | Your mail server | Reply by email |
+| Telegram | The token from BotFather | Tell sales |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Add to Sheets | Document | The spreadsheet ID, from its address |
+| Reply by email | From Email | The address the email comes from |
+| Tell sales | Chat ID | Your Telegram chat ID |
+
+- Make a sheet named Leads with these headings in the first row: date, name, email, request.
+- Dates follow the workflow's time zone. Set it in the workflow's settings.

@@ -1,0 +1,348 @@
+{
+  "schemaVersion": 1,
+  "name": "A chatbot that answers from your documents",
+  "nodes": [
+    {
+      "id": "upload-document",
+      "name": "Upload document",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "formTitle": "Add a document",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Document",
+              "fieldType": "file",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "upload-document"
+      }
+    },
+    {
+      "id": "turn-into-file",
+      "name": "Turn into file",
+      "type": "kilasflow.convertToFile",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "Document.data",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": {
+            "mode": "expression",
+            "value": "{{ $json.Document.fileName }}"
+          },
+          "mimeType": "application/pdf"
+        }
+      }
+    },
+    {
+      "id": "read-pdf-text",
+      "name": "Read PDF text",
+      "type": "kilasflow.extractFromFile",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "destinationKey": "text"
+      }
+    },
+    {
+      "id": "cut-into-pieces",
+      "name": "Cut into pieces",
+      "type": "kilasflow.jsCode",
+      "typeVersion": 1,
+      "position": {
+        "x": 696,
+        "y": 0
+      },
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Short pieces let the AI read only the parts that fit the question.\nconst SIZE = 1000;\nconst OVERLAP = 200;\nconst pieces = [];\nfor (const item of items) {\n  const text = (item.json.text || '').replace(/\\s+/g, ' ').trim();\n  for (let start = 0; start < text.length; start += SIZE - OVERLAP) {\n    pieces.push({ json: { text: text.slice(start, start + SIZE) } });\n    if (start + SIZE >= text.length) break;\n  }\n}\nreturn pieces;"
+      }
+    },
+    {
+      "id": "make-embeddings",
+      "name": "Make embeddings",
+      "type": "kilasflow.embeddings",
+      "typeVersion": 1,
+      "position": {
+        "x": 916,
+        "y": 0
+      },
+      "parameters": {
+        "model": "text-embedding-3-small"
+      }
+    },
+    {
+      "id": "store-document",
+      "name": "Store document",
+      "type": "kilasflow.vectorStore",
+      "typeVersion": 1,
+      "position": {
+        "x": 1136,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "insert",
+        "collection": "shop_documents"
+      }
+    },
+    {
+      "id": "customer-chat",
+      "name": "Customer chat",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "initialMessages": "Hi, how can I help?",
+        "options": {
+          "title": "Ask the shop",
+          "subtitle": "Answers come from the shop's documents.",
+          "inputPlaceholder": "Type your question"
+        }
+      }
+    },
+    {
+      "id": "answer",
+      "name": "Answer",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 308,
+        "y": 306
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "systemMessage": "You are customer support. Always search the documents before you answer. Answer only from what they say, short and friendly. If the answer is not there, say you do not know and suggest contacting the shop."
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 154,
+        "y": 560
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 330,
+        "y": 560
+      },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sessionId }}"
+        }
+      }
+    },
+    {
+      "id": "search-documents",
+      "name": "Search documents",
+      "type": "kilasflow.vectorStore",
+      "typeVersion": 1,
+      "position": {
+        "x": 564,
+        "y": 560
+      },
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "search_documents",
+        "toolDescription": "Searches the shop's documents: returns, shipping, warranty and product guides.",
+        "collection": "shop_documents",
+        "topK": 4
+      }
+    },
+    {
+      "id": "search-embeddings",
+      "name": "Search embeddings",
+      "type": "kilasflow.embeddings",
+      "typeVersion": 1,
+      "position": {
+        "x": 564,
+        "y": 780
+      },
+      "parameters": {
+        "model": "text-embedding-3-small"
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -196
+      },
+      "parameters": {
+        "content": "## A chatbot that answers from your documents\nUpload a PDF guide or policy, and a chatbot answers customers from what it says.\n\n**Choose credentials:**\n- OpenAI: Make embeddings, AI model, Search embeddings",
+        "width": 460,
+        "height": 140,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "upload-document",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "turn-into-file",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "turn-into-file",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-pdf-text",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-pdf-text",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "cut-into-pieces",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "cut-into-pieces",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-embeddings",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-embeddings",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "store-document",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "customer-chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "answer",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "answer",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "search-documents",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "answer",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "ai_embedding",
+      "source": {
+        "nodeId": "search-embeddings",
+        "port": "embedding"
+      },
+      "target": {
+        "nodeId": "search-documents",
+        "port": "embedding"
+      }
+    }
+  ],
+  "settings": {}
+}

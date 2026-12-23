@@ -1,0 +1,31 @@
+---
+title: AI pictures from a Telegram chat
+description: "Send `/image` and a description to a Telegram bot, and it answers with the picture."
+workflowTemplate:
+  category: Social media
+  uses: ["Telegram", "OpenAI"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Your team can try AI pictures from the app they already use.
+
+<Template slug="ai-pictures-from-telegram" />
+
+## How it works
+
+1. Send a message such as "/image a latte on a wooden table".
+2. The bot shows that it is sending a photo.
+3. AI makes the picture.
+4. The bot replies with it.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Telegram message, Show sending status, Reply with photo, Reply with help |
+| OpenAI | An API key | Make picture |
+
+## Limits
+
+- Anyone who finds the bot can spend your OpenAI credit. Limit it with **Restrict to Chat IDs** on the Telegram message node.

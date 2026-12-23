@@ -1,0 +1,34 @@
+---
+title: Sign-up and log-in API with JWT
+description: "Endpoints to create an account, log in with email and password, and read your own profile with a token."
+workflowTemplate:
+  category: Developers
+  uses: ["PostgreSQL"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Passwords are stored as hashes. An unknown email and a wrong password get the same answer.
+
+<Template slug="sign-up-and-log-in-api" />
+
+## How it works
+
+1. `POST /v1/signup` creates an account in PostgreSQL.
+2. `POST /v1/login` checks the password and returns a token that lasts an hour.
+3. `GET /v1/me` reads the profile of the token's owner.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| PostgreSQL | Address, user and password of the database | Save account, Find account, Read profile |
+| JWT | One secret key | Make token, Me |
+
+- Create the table: `CREATE TABLE accounts (id bigserial PRIMARY KEY, email text NOT NULL UNIQUE, password_hash text NOT NULL);`
+- Make a JWT Auth credential with algorithm HS256 and a random secret of 32 characters or more. Choose it on both the Make token and Me nodes.
+- In the workflow's settings, turn off saving successful and failed runs. Otherwise passwords are kept in the run history.
+
+## Limits
+
+- It has no email verification and no password reset. [Sign up and log in](/guides/sign-up-and-log-in/) explains each step.

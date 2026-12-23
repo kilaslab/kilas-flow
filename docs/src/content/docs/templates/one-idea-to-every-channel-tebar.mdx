@@ -1,0 +1,39 @@
+---
+title: One idea to every channel with Tebar
+description: "AI writes a caption and makes a picture from one idea, and Tebar publishes it to the Instagram, Threads, TikTok or Facebook accounts you choose."
+workflowTemplate:
+  category: Social media
+  uses: ["OpenAI", "Tebar"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Tebar, a social media scheduler from Indonesia, holds the connections to the accounts. You need its API key and no app of your own at Meta or TikTok.
+
+<Template slug="one-idea-to-every-channel-tebar" />
+
+## How it works
+
+1. Fill in the idea and when to publish.
+2. AI writes the caption and makes the picture.
+3. The picture is uploaded to Tebar.
+4. Tebar posts to every account you listed, now or on schedule.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model, Make picture |
+| Bearer Auth for Tebar | Your Tebar API key | Upload to Tebar, Create post |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Choose accounts | Fields to Set | The Tebar account IDs, separated by commas. `GET /v1/accounts` lists them |
+
+- Make a Tebar API key that may write, and save it as a Bearer Auth credential.
+- Dates follow the workflow's time zone. Set it in the workflow's settings.
+
+## Limits
+
+- Tebar is a separate paid service. Your plan there has to include API access.
+- TikTok, YouTube and Pinterest need extra options on every post, such as the board for Pinterest.

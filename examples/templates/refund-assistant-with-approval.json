@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "name": "A refund assistant that asks first",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "Chat",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "public": false
+      }
+    },
+    {
+      "id": "refund-assistant",
+      "name": "Refund assistant",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 308,
+        "y": 6
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "systemMessage": "You handle refund requests. Always look up the order first. Only orders with status damaged or lost qualify. If one does not, explain why. If it does, use record_refund."
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 132,
+        "y": 260
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 286,
+        "y": 260
+      },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sessionId }}"
+        }
+      }
+    },
+    {
+      "id": "check-order",
+      "name": "Check order",
+      "type": "kilasflow.datastoreTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 260
+      },
+      "parameters": {
+        "toolName": "check_order",
+        "toolDescription": "Finds orders in the table. Search by number, such as TK-1024.",
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "shop_orders"
+        }
+      }
+    },
+    {
+      "id": "approve-first",
+      "name": "Approve first",
+      "type": "kilasflow.humanReview",
+      "typeVersion": 1,
+      "position": {
+        "x": 674,
+        "y": 266
+      },
+      "parameters": {
+        "channel": "page",
+        "message": {
+          "mode": "expression",
+          "value": "The assistant wants to record this refund:\n\n{{ $tool.parameters.toJsonString() }}"
+        },
+        "approveLabel": "Approve refund",
+        "rejectLabel": "Decline",
+        "waitHours": 24
+      }
+    },
+    {
+      "id": "record-refund",
+      "name": "Record refund",
+      "type": "kilasflow.datastoreTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 674,
+        "y": 480
+      },
+      "parameters": {
+        "toolName": "record_refund",
+        "toolDescription": "Marks one order as refunded.",
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "shop_orders"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "number",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $fromAI('number', 'Order number') }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "refunded",
+            "reason": {
+              "mode": "expression",
+              "value": "{{ $fromAI('reason', 'Why it is refunded, one sentence') }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -244
+      },
+      "parameters": {
+        "content": "## A refund assistant that asks first\nAI checks an order and prepares the refund, and records it only once you approve.\n\n**Choose credentials:**\n- OpenAI: AI model\n\n**Create these data tables first:**\n- shop_orders: number, name, total, status, reason",
+        "width": 460,
+        "height": 188,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "refund-assistant",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "refund-assistant",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "refund-assistant",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "check-order",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "refund-assistant",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "approve-first",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "refund-assistant",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "record-refund",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "approve-first",
+        "port": "tools"
+      }
+    }
+  ],
+  "settings": {}
+}

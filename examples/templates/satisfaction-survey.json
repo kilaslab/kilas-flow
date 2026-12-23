@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "name": "A survey that warns you about low scores",
+  "nodes": [
+    {
+      "id": "survey-form",
+      "name": "Survey form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "formTitle": "How was your order?",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "fieldType": "text",
+              "requiredField": false,
+              "placeholder": "Optional"
+            },
+            {
+              "fieldLabel": "Score",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "5"
+                  },
+                  {
+                    "option": "4"
+                  },
+                  {
+                    "option": "3"
+                  },
+                  {
+                    "option": "2"
+                  },
+                  {
+                    "option": "1"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Comment",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "survey"
+      }
+    },
+    {
+      "id": "save-answer",
+      "name": "Save answer",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "survey"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": {
+              "mode": "expression",
+              "value": "{{ $json.Name }}"
+            },
+            "phone": {
+              "mode": "expression",
+              "value": "{{ $json.Phone ?? '' }}"
+            },
+            "score": {
+              "mode": "expression",
+              "value": "{{ Number($json.Score) }}"
+            },
+            "comment": {
+              "mode": "expression",
+              "value": "{{ $json.Comment ?? '' }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "low-score",
+      "name": "Low score?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.score }}"
+              },
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              },
+              "rightValue": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tell-slack",
+      "name": "Tell Slack",
+      "type": "kilasflow.slack",
+      "typeVersion": 2,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "YOUR_CHANNEL_NAME"
+        },
+        "messageType": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.name + ' gave a ' + $json.score + '\\n' + ($json.comment || 'No comment') + '\\nPhone: ' + ($json.phone || 'not given') }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## A survey that warns you about low scores\nCustomers fill in a short form. Answers go into a table, and a score of 3 or less goes straight to Slack.\n\n**Choose credentials:**\n- Slack: Tell Slack\n\n**Fill in:**\n- Tell Slack: a Slack channel, such as #complaints\n\n**Create these data tables first:**\n- survey: name, phone, score, comment",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "survey-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-answer",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-answer",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "low-score",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "low-score",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "tell-slack",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

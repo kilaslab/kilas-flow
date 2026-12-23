@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "name": "Low stock alert",
+  "nodes": [
+    {
+      "id": "every-day-at-7-am",
+      "name": "Every day at 7 am",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-stock",
+      "name": "Read stock",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "stock"
+        },
+        "match": "all",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "at-or-below-minimum",
+      "name": "At or below minimum",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.quantity }}"
+              },
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              },
+              "rightValue": {
+                "mode": "expression",
+                "value": "{{ $json.minimum }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "make-one-list",
+      "name": "Make one list",
+      "type": "kilasflow.aggregate",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "items"
+      }
+    },
+    {
+      "id": "send-list",
+      "name": "Send list",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Low stock:\\n' + $json.items.map(i => i.name + ': ' + i.quantity + ' left, minimum ' + i.minimum).join('\\n') }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Low stock alert\nEvery morning, the items at or below their minimum are sent to Telegram in one message.\n\n**Choose credentials:**\n- Telegram: Send list\n\n**Fill in:**\n- Send list: your Telegram chat ID\n\n**Create these data tables first:**\n- stock: name, quantity, minimum",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-7-am",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-stock",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-stock",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "at-or-below-minimum",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "at-or-below-minimum",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-list",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

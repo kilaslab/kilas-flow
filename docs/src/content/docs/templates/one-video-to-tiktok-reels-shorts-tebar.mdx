@@ -1,0 +1,41 @@
+---
+title: One video to TikTok, Reels and YouTube Shorts
+description: "Paste a video link and a caption into a form. Tebar sends it to TikTok, Instagram Reels and YouTube Shorts at once."
+workflowTemplate:
+  category: Social media
+  uses: ["Tebar", "TikTok", "Instagram", "YouTube", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Tebar fetches the video from the link itself, so its size does not matter to your KilasFlow server.
+
+<Template slug="one-video-to-tiktok-reels-shorts-tebar" />
+
+## How it works
+
+1. Fill in the video link, the title and the caption.
+2. Tebar fetches the video.
+3. It is posted to three accounts, each with its own settings.
+4. After five minutes the workflow sends each account's result to Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Bearer Auth for Tebar | Your Tebar API key | Send video to Tebar, Create post, Check result |
+| Telegram | The token from BotFather | Send result |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Target accounts | Fields to Set | Your TikTok account's ID in Tebar |
+| Target accounts | Fields to Set | Your Instagram account's ID in Tebar |
+| Target accounts | Fields to Set | Your YouTube account's ID in Tebar |
+| Send result | Chat ID | Your Telegram chat ID |
+
+- Make a Tebar API key that may write, and save it as a Bearer Auth credential.
+
+## Limits
+
+- Tebar is a separate paid service. Your plan there has to include API access.
+- A personal TikTok account has other privacy choices than a business one. Change `privacy_level` on the Create post node to match.

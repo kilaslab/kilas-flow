@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "name": "Lead form to Google Sheets, email and Telegram",
+  "nodes": [
+    {
+      "id": "contact-form",
+      "name": "Contact form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "formTitle": "Contact us",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Request",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Tell us briefly"
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "contact"
+      }
+    },
+    {
+      "id": "add-to-sheets",
+      "name": "Add to Sheets",
+      "type": "kilasflow.googleSheets",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": {
+              "mode": "expression",
+              "value": "{{ $now.toFormat('yyyy-MM-dd') }}"
+            },
+            "name": {
+              "mode": "expression",
+              "value": "{{ $json.Name }}"
+            },
+            "email": {
+              "mode": "expression",
+              "value": "{{ $json.Email }}"
+            },
+            "request": {
+              "mode": "expression",
+              "value": "{{ $json.Request }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "reply-by-email",
+      "name": "Reply by email",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $('Contact form').item.json.Email }}"
+        },
+        "subject": "Thanks for getting in touch",
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Hi ' + $('Contact form').item.json.Name + ',\\n\\nWe have your message and will get back to you within one working day.' }}"
+        }
+      }
+    },
+    {
+      "id": "tell-sales",
+      "name": "Tell sales",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'New lead: ' + $('Contact form').item.json.Name + '\\n' + $('Contact form').item.json.Email + '\\n\\n' + $('Contact form').item.json.Request }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -308
+      },
+      "parameters": {
+        "content": "## Lead form to Google Sheets, email and Telegram\nEach form entry goes into Google Sheets, the person gets an email back, and sales is told in Telegram.\n\n**Choose credentials:**\n- Google Sheets: Add to Sheets\n- SMTP: Reply by email\n- Telegram: Tell sales\n\n**Fill in:**\n- Add to Sheets: the spreadsheet ID, from its address\n- Reply by email: the address the email comes from\n- Tell sales: your Telegram chat ID",
+        "width": 460,
+        "height": 252,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "contact-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "add-to-sheets",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-to-sheets",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "reply-by-email",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-to-sheets",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "tell-sales",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

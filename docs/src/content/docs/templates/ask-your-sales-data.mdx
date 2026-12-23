@@ -1,0 +1,31 @@
+---
+title: Ask questions about your sales data
+description: "Ask \"what sold best this week?\" in a chat, and AI answers from your PostgreSQL database."
+workflowTemplate:
+  category: AI assistants
+  uses: ["OpenAI", "PostgreSQL"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The queries are written in the workflow. AI picks one and fills in the dates, so it can't change or delete anything.
+
+<Template slug="ask-your-sales-data" />
+
+## How it works
+
+1. Type a question in the chat.
+2. AI picks a query and fills in the dates.
+3. PostgreSQL runs it.
+4. AI answers with the numbers.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| PostgreSQL | Address, user and password of the database | Best sellers, Revenue per day |
+
+- The queries read a `sales` table with `product`, `quantity`, `price` and `created_at`. Change the names to match your database, and UTC to your own time zone.
+- Use a PostgreSQL user that can only read.
+- Dates follow the workflow's time zone. Set it in the workflow's settings.

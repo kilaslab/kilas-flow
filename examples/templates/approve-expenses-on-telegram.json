@@ -1,0 +1,342 @@
+{
+  "schemaVersion": 1,
+  "name": "Approve expenses on Telegram",
+  "nodes": [
+    {
+      "id": "expense-form",
+      "name": "Expense form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "formTitle": "Expense request",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Purpose",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Amount",
+              "fieldType": "number",
+              "requiredField": true,
+              "placeholder": "Numbers only"
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "expense"
+      }
+    },
+    {
+      "id": "save-request",
+      "name": "Save request",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "expenses"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": {
+              "mode": "expression",
+              "value": "{{ $json.Name }}"
+            },
+            "email": {
+              "mode": "expression",
+              "value": "{{ $json.Email }}"
+            },
+            "purpose": {
+              "mode": "expression",
+              "value": "{{ $json.Purpose }}"
+            },
+            "amount": {
+              "mode": "expression",
+              "value": "{{ Number($json.Amount) }}"
+            },
+            "status": "waiting"
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "above-the-limit",
+      "name": "Above the limit?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.amount }}"
+              },
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ask-the-manager",
+      "name": "Ask the manager",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": {
+          "mode": "expression",
+          "value": "{{ $json.name + ' asks for ' + $json.amount + '\\n' + $json.purpose }}"
+        },
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Decline"
+          }
+        }
+      }
+    },
+    {
+      "id": "decide-status",
+      "name": "Decide status",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 100
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "status",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $json.data ? ($json.data.approved ? 'approved' : 'declined') : 'approved' }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "update-status",
+      "name": "Update status",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 100
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "expenses"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $('Save request').item.json.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": {
+              "mode": "expression",
+              "value": "{{ $json.status }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "tell-the-person",
+      "name": "Tell the person",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 1320,
+        "y": 100
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $('Save request').item.json.email }}"
+        },
+        "subject": {
+          "mode": "expression",
+          "value": "{{ 'Your request was ' + $('Decide status').item.json.status }}"
+        },
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Your request for ' + $('Save request').item.json.purpose + ', ' + $('Save request').item.json.amount + ', was ' + $('Decide status').item.json.status + '.' }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -324
+      },
+      "parameters": {
+        "content": "## Approve expenses on Telegram\nStaff ask for an expense in a form. Above 100, the manager presses Approve or Decline in Telegram.\n\n**Choose credentials:**\n- Telegram: Ask the manager\n- SMTP: Tell the person\n\n**Fill in:**\n- Ask the manager: the manager's Telegram chat ID\n- Tell the person: the address the email comes from\n\n**Create these data tables first:**\n- expenses: name, email, purpose, amount, status",
+        "width": 460,
+        "height": 268,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "expense-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-request",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-request",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "above-the-limit",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "above-the-limit",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "ask-the-manager",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "ask-the-manager",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "decide-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "above-the-limit",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "decide-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "decide-status",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "update-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "update-status",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "tell-the-person",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

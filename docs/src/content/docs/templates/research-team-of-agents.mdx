@@ -1,0 +1,30 @@
+---
+title: A small research team of AI agents
+description: "One agent leads, one finds facts on Wikipedia, and one writes them up."
+workflowTemplate:
+  category: AI assistants
+  uses: ["OpenAI", "Wikipedia"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Each agent has its own job and its own model, so you can use a cheaper model for the simple work.
+
+<Template slug="research-team-of-agents" />
+
+## How it works
+
+1. Type a topic in the chat.
+2. The lead gives the researcher a task.
+3. The researcher reads Wikipedia and reports back.
+4. The writer turns the findings into a summary.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | Lead model, Researcher model, Writer model |
+
+## Limits
+
+- One question takes several model calls, so it costs more than a plain chat.

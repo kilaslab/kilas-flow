@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "name": "Upload videos from Google Drive to YouTube",
+  "nodes": [
+    {
+      "id": "new-video-in-drive",
+      "name": "New video in Drive",
+      "type": "kilasflow.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "triggerOn": "specificFolder",
+        "folderToWatch": "YOUR_DRIVE_FOLDER_ID",
+        "event": "fileCreated",
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "videos-only",
+      "name": "Videos only",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.mimeType ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "rightValue": "video/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "write-title",
+      "name": "Write title",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "File name: {{ $json.name }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Write a YouTube title, description and tags for a video with this file name. The title has 90 characters at most and does not exaggerate. The description has two or three sentences. Do not make up facts the file name does not tell you."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 396,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 572,
+        "y": 220
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\":\"object\",\"required\":[\"title\",\"description\",\"tags\"],\"properties\":{\"title\":{\"type\":\"string\"},\"description\":{\"type\":\"string\"},\"tags\":{\"type\":\"string\",\"description\":\"Separated by commas\"}}}"
+      }
+    },
+    {
+      "id": "download-video",
+      "name": "Download video",
+      "type": "kilasflow.googleDrive",
+      "typeVersion": 1,
+      "position": {
+        "x": 726,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "mode": "expression",
+          "value": "{{ $('New video in Drive').item.json.id }}"
+        },
+        "binaryPropertyName": "data"
+      }
+    },
+    {
+      "id": "upload-to-youtube",
+      "name": "Upload to YouTube",
+      "type": "kilasflow.youTube",
+      "typeVersion": 1,
+      "position": {
+        "x": 946,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": {
+          "mode": "expression",
+          "value": "{{ $('Write title').item.json.output.title }}"
+        },
+        "categoryId": "22",
+        "regionCode": "US",
+        "binaryProperty": "data",
+        "options": {
+          "description": {
+            "mode": "expression",
+            "value": "{{ $('Write title').item.json.output.description }}"
+          },
+          "tags": {
+            "mode": "expression",
+            "value": "{{ $('Write title').item.json.output.tags }}"
+          },
+          "privacyStatus": "private",
+          "defaultLanguage": "en",
+          "selfDeclaredMadeForKids": false
+        }
+      }
+    },
+    {
+      "id": "send-link",
+      "name": "Send link",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1166,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "New video on YouTube, still private\n{{ $('Write title').item.json.output.title }}\nhttps://studio.youtube.com/video/{{ $json.id ?? $json.uploadId }}/edit"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -308
+      },
+      "parameters": {
+        "content": "## Upload videos from Google Drive to YouTube\nDrop a video in a Drive folder. AI writes its title and description, and it lands on your YouTube channel.\n\n**Choose credentials:**\n- Google Drive: New video in Drive, Download video\n- OpenAI: AI model\n- YouTube: Upload to YouTube\n- Telegram: Send link\n\n**Fill in:**\n- New video in Drive: the Drive folder ID, from its address\n- Send link: your Telegram chat ID",
+        "width": 460,
+        "height": 252,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "new-video-in-drive",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "videos-only",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "videos-only",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "write-title",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "write-title",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "write-title",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "write-title",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "download-video",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "download-video",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "upload-to-youtube",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "upload-to-youtube",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-link",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

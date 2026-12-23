@@ -1,0 +1,37 @@
+---
+title: Time off requests to Google Calendar
+description: "Staff ask for time off in a form, the manager answers in Telegram, and approved days go into the team calendar."
+workflowTemplate:
+  category: Operations
+  uses: ["Telegram", "Google Calendar", "Email"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The person gets an email either way.
+
+<Template slug="time-off-requests" />
+
+## How it works
+
+1. Someone fills in the dates and a reason.
+2. The manager presses Approve or Decline in Telegram.
+3. If approved, an all-day event is made in Google Calendar.
+4. The answer goes out by email.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Ask the manager |
+| Google Calendar | Sign in with Google | Add to calendar |
+| SMTP | Your mail server | Email approval, Email refusal |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Ask the manager | Chat ID | The manager's Telegram chat ID |
+| Email approval | From Email | The address the email comes from |
+| Email refusal | From Email | The same address |
+
+- To use a calendar other than the main one, change the calendar on the Add to calendar node.
+- Set `server.public_url` first. Telegram opens the approval buttons at that address.

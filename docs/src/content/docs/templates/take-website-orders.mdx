@@ -1,0 +1,46 @@
+---
+title: Take orders from your website
+description: "Your website sends orders to one API address. They are checked and saved, and you hear about each one in Telegram."
+workflowTemplate:
+  category: Operations
+  uses: ["Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+An order with something missing is refused with the reason, before the workflow runs.
+
+<Template slug="take-website-orders" />
+
+## How it works
+
+1. The website sends an order to `POST /v1/orders`.
+2. KilasFlow checks the API key and the data.
+3. The order is saved in a table.
+4. The website gets the order number, and you get a message in Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Tell the shop |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Tell the shop | Chat ID | Your Telegram chat ID |
+
+- Make an endpoint API key in your workspace and keep it on your website's server. Don't put it in JavaScript that visitors load.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### website_orders
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `phone` | Text |
+| `product` | Text |
+| `quantity` | Number |
+| `status` | Text |

@@ -37,6 +37,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - The Default Data Loader computes each document's text and metadata with expressions,
   and n8n loaders that do so import and export.
+- **A library of workflow templates** in the documentation: 37 workflows to copy
+  into the editor, from social media posts and customer support to APIs with a
+  log-in. Each has a page with its steps, a drawing, what to fill in and its
+  JSON. Programs find them in `templates.json`, and the files are in
+  `examples/templates/`.
 
 ### Fixed
 
@@ -47,8 +52,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   the import report, and is `blocking` where it decides what the node does. Import a
   workflow again, or compare it with the original, if you imported it with 0.2.0 or
   earlier.
-### Fixed
-
 - **Dates in expressions are written and read as Luxon does it**, which is what
   the patterns in imported workflows expect. Some gave a wrong value without an
   error. These answer differently now, here for a workflow in Asia/Jakarta:
