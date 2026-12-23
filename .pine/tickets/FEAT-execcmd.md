@@ -19,7 +19,7 @@ that is the owner's risk to take. In a SaaS that embeds KilasFlow it must not be
 there unless whoever runs it says so.
 
 # Acceptance Criteria
-- [x] The node is in the server's own workspace with nothing to configure, once people have to sign in; `commands.mode` switches it on without that, or off.
+- [x] The node is in the server's own workspace with nothing to configure, once it has its owner; `commands.mode` switches it on without that, or off.
 - [x] Every other tenant is without it, also after an upgrade and with an old allow list, until the operator grants it by name. Embed sessions and scoped keys never have it.
 - [x] A customer's command reaches its workspace's folder and no network, or does not run.
 - [x] A command never sees the server's variables, and ends with all it started at a limit, a cancel or the server's death.

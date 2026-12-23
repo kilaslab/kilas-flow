@@ -27,34 +27,52 @@ func homeTenant(cfg config.Auth) string {
 	return cfg.BootstrapTenant
 }
 
-// ownedServer reports whether everybody signs in to this server and it is
-// somebody's. gate.On says yes for a new server without an owner and for one whose
+// unowned says why this server may not run commands by itself, or nothing: only
+// one does that has asked everybody to sign in from its first day and has an
+// owner. gate.On says yes for a new server without an owner and for one whose
 // state cannot be read, which is right for closing a door and not for this one.
+//
+// What was made while nobody had to sign in may be anybody's: a workflow with a
+// webhook, a waiting run, an API key. It outlives the owner's arrival, so there the
+// operator has to say that commands may run. The state is read each time and not
+// the gate's copy, which another process with other settings does not refresh.
+//
 // Who is asking is not its question: that is decided by the caller's workspace.
-func ownedServer(ctx context.Context, gate *signin.Gate) (bool, error) {
-	if gate == nil {
-		return false, errors.New("the server is still starting")
+func unowned(ctx context.Context, gate *signin.Gate, store signin.Store) (string, error) {
+	if gate == nil || store == nil {
+		return "", errors.New("the server is still starting")
 	}
 	on, err := gate.Check(ctx)
-	if err != nil || !on {
-		return false, err
+	if err != nil {
+		return "", err
 	}
-	_, ownerless, err := gate.Claimable(ctx)
-	return !ownerless && err == nil, err
+	if !on {
+		return hostcommand.NoSignIn, nil
+	}
+	state, err := store.ReadInstallation(ctx)
+	switch {
+	case err != nil:
+		return "", err
+	case state.SignIn != repository.SignInRequired:
+		return hostcommand.NoSignIn, nil
+	case state.Used:
+		return hostcommand.WasOpen, nil
+	}
+	return "", nil
 }
 
-// setupCommands is the server's side of the Execute Command node. owned is
-// ownedServer; commands.mode auto runs nothing while it says no.
-func setupCommands(cfg config.Config, owned func(context.Context) (bool, error), log *slog.Logger) *hostcommand.Runner {
+// setupCommands is the server's side of the Execute Command node. unowned is the
+// function above; commands.mode auto runs nothing while it gives a reason.
+func setupCommands(cfg config.Config, unowned func(context.Context) (string, error), log *slog.Logger) *hostcommand.Runner {
 	commands := cfg.Commands
 	options := hostcommand.Options{
-		Home: homeTenant(cfg.Auth), Off: !cfg.CommandsRun(), SignIn: owned,
+		Home: homeTenant(cfg.Auth), Off: !cfg.CommandsRun(), Unowned: unowned,
 		FilesRoot: cfg.Files.Root, Root: commands.Root, Variables: commands.Variables,
 		Timeout: commands.Timeout, MaxOutput: commands.MaxOutputBytes, MaxMemory: int64(commands.MaxMemoryMB) << 20,
 		MaxProcesses: commands.MaxProcesses, MaxConcurrent: commands.MaxConcurrent, Log: log.With("component", "commands"),
 	}
 	if commands.Mode == config.CommandsOn {
-		options.SignIn = nil
+		options.Unowned = nil
 	}
 	if !options.Off {
 		// A command runs as this process's user, to whom the environment of every

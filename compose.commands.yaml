@@ -9,8 +9,8 @@
 #
 # Whoever can edit a workflow in the server's own workspace can run commands in
 # this container, as its user, and reach what it reaches: the data volume and the
-# network. The node works once people sign in to the server, or with
-# KILASFLOW_COMMANDS_MODE=on in .env where nobody else can reach it. See
+# network. The node works on a new server once it has its owner. One that ran
+# without a sign-in needs KILASFLOW_COMMANDS_MODE=on in .env. See
 # docs/src/content/docs/guides/execute-command.md.
 
 services:

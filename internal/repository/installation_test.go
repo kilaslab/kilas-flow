@@ -241,8 +241,41 @@ func TestAnAccountMadeByTheOperatorClosesTheSetup(t *testing.T) {
 		if _, err := store.CreateUser(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, "bob@example.com", "", "hash"); err != nil {
 			t.Fatal(err)
 		}
+		if state := signInState(t, store); state.SignIn != repository.SignInRequired || !state.Used {
+			t.Errorf("a used server with an owner is %+v, want its use remembered", state)
+		}
 		if _, err := store.ClaimServer(t.Context(), ownerNamed("stranger@example.com")); !errors.Is(err, repository.ErrOwnerExists) {
 			t.Errorf("ClaimServer() after the operator made an account: error = %v, want ErrOwnerExists", err)
+		}
+	})
+}
+
+// A database from before the installation was recorded does not say whether its
+// server always asked for a sign-in. A new one's tenants are no older than it.
+func TestAnUpgradedDatabaseIsToldFromANewOne(t *testing.T) {
+	var opened *database.DB
+	eachInstallationDatabaseOpened(t, func(db *database.DB) { opened = db }, func(t *testing.T, open func() *repository.GORMAuthStore) {
+		store := open()
+		older := func(want bool, when string) {
+			t.Helper()
+			if got, err := store.OlderThanSignIn(t.Context()); got != want || err != nil {
+				t.Errorf("%s: %v, %v, want %v", when, got, err, want)
+			}
+		}
+		older(false, "a new database")
+		if _, err := store.EnsureTenant(t.Context(), repository.OperatorTenantID, "operator"); err != nil {
+			t.Fatal(err)
+		}
+		older(false, "a new server after its first start")
+		for tenant, age := range map[string]time.Duration{repository.OperatorTenantID: 5 * time.Second, repository.DefaultTenantID: time.Hour} {
+			made := signInState(t, store).CreatedAt
+			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", made.Add(-age), tenant).Error; err != nil {
+				t.Fatal(err)
+			}
+			older(true, "with an older tenant "+tenant)
+			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", made.Add(time.Second), tenant).Error; err != nil {
+				t.Fatal(err)
+			}
 		}
 	})
 }

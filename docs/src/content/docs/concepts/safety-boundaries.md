@@ -566,8 +566,9 @@ Agents of one machine share its user, its disk and its memory. The
 [Execute Command](/guides/execute-command/) (`kilasflow.executeCommand`) runs a
 command on the server. In the server's own workspace that is a shell for its
 owner, with the server user's own reach, and the boundary is who has an account
-there: it runs nothing until people have to sign in (`commands.mode`), and embed
-sessions and scoped API keys never have it. Every other tenant is without it
+there: it runs nothing until the server has its owner, nor by itself on one that
+ever ran without a sign-in (`commands.mode`), and embed sessions and scoped API keys
+never have it. Every other tenant is without it
 until the operator grants it by name, and its commands are then treated as
 hostile.
 

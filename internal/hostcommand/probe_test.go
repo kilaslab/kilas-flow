@@ -29,6 +29,10 @@ const probeVariable = "HOSTCOMMAND_TEST_PROBE"
 // probe is a customer's program that makes each of those calls. target is
 // "<file> <process>"; what the kernel let through is printed.
 func probe(target string) {
+	if target == pageTables {
+		fillPageTables()
+		return
+	}
 	file, process, _ := strings.Cut(target, " ")
 	pid, _ := strconv.Atoi(process)
 	path, _ := unix.BytePtrFromString(file)
@@ -99,16 +103,38 @@ func probe(target string) {
 
 var affinity uint64 = 1
 
-func TestACustomersCommandLeavesOtherFilesAndProcessesAsTheyAre(t *testing.T) {
-	confines(t)
-	s := newServer(t, nil)
-	s.must(t, "acme", "true")
+const pageTables = "page tables"
+
+// fillPageTables holds memory in none of the process's own pages: it reads one
+// byte in each 2 MiB of a mapping of 128 GiB, which costs a table of 4 KiB each.
+func fillPageTables() {
+	const size, step = 128 << 30, 2 << 20
+	mapped, err := unix.Mmap(-1, 0, size, unix.PROT_READ, unix.MAP_PRIVATE|unix.MAP_ANON|unix.MAP_NORESERVE)
+	if err == nil {
+		err = unix.Madvise(mapped, unix.MADV_NOHUGEPAGE)
+	}
+	if err != nil {
+		fmt.Println("no such mapping here:", err)
+		return
+	}
+	var sum byte
+	for at := 0; at < size; at += step {
+		sum += mapped[at]
+	}
+	time.Sleep(5 * time.Second)
+	fmt.Println("held them all", sum)
+}
+
+// probeIn puts this test's own program into a tenant's folder.
+func probeIn(t *testing.T, s server, tenant string) {
+	t.Helper()
+	s.must(t, tenant, "true")
 	source, err := os.Open("/proc/self/exe")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer source.Close()
-	program, err := os.OpenFile(s.file("acme", "probe"), os.O_CREATE|os.O_WRONLY, 0o700)
+	program, err := os.OpenFile(s.file(tenant, "probe"), os.O_CREATE|os.O_WRONLY, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +144,26 @@ func TestACustomersCommandLeavesOtherFilesAndProcessesAsTheyAre(t *testing.T) {
 	if err := program.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestTheMemoryOfPageTablesIsCounted(t *testing.T) {
+	confines(t)
+	s := newServer(t, func(options *hostcommand.Options) { options.MaxMemory = 128 << 20 })
+	probeIn(t, s, "acme")
+	result, err := s.Run(t.Context(), hostcommand.Command{Tenant: "acme", Program: "./probe",
+		Variables: []hostcommand.Variable{{Name: probeVariable, Value: pageTables}}})
+	if strings.Contains(result.Stdout, "no such mapping") {
+		t.Skip(result.Stdout)
+	}
+	if err == nil || !strings.Contains(err.Error(), "max_memory_mb") {
+		t.Errorf("error = %v with %q, want the memory limit", err, result.Stdout)
+	}
+}
+
+func TestACustomersCommandLeavesOtherFilesAndProcessesAsTheyAre(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	probeIn(t, s, "acme")
 	outside := filepath.Join(s.root, "commands", "database.db")
 	if err := os.WriteFile(outside, []byte("the database"), 0o644); err != nil {
 		t.Fatal(err)

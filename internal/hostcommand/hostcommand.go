@@ -39,6 +39,9 @@ const (
 	NoSignIn = "commands run here once everybody has to sign in, because whoever reaches a server without that could run programs on it. " +
 		"Create the server's owner account, or set KILASFLOW_AUTH_ENABLED=true; or, where nobody else can reach the server, set KILASFLOW_COMMANDS_MODE=on"
 
+	WasOpen = "this server has run without a sign-in, or came from a version that cannot tell, so a workflow, a waiting run or an API key from then may be somebody else's. " +
+		"Look them over, remove what you do not know, and set KILASFLOW_COMMANDS_MODE=on"
+
 	SignInUnknown = "whether this server asks people to sign in could not be read, and commands run only where it does; try again"
 
 	NoShell = "there is no shell where KilasFlow runs, which is how its published image is. " +
@@ -55,11 +58,11 @@ type Options struct {
 	Home string
 	// Off switches every command off.
 	Off bool
-	// SignIn reports whether everybody has to sign in to this server. Commands
-	// run only while it says so, and not when it cannot tell. It is asked every
-	// time, since the answer can change while the server runs. Nil asks nobody:
-	// the operator chose that.
-	SignIn func(context.Context) (bool, error)
+	// Unowned says why this server is not surely its owner's alone, as NoSignIn
+	// does, or nothing. Commands run only while it says nothing, and not when it
+	// cannot tell. It is asked every time, since the answer can change while the
+	// server runs. Nil asks nobody: the operator chose that.
+	Unowned func(context.Context) (string, error)
 	// FilesRoot holds each tenant's folder of the Read/Write Files from Disk
 	// node. Empty puts the folders commands start in below Root.
 	FilesRoot string
@@ -135,18 +138,15 @@ func (runner *Runner) Refusal(ctx context.Context) string {
 	if runner == nil || runner.options.Off {
 		return Off
 	}
-	if runner.options.SignIn == nil {
+	if runner.options.Unowned == nil {
 		return ""
 	}
-	on, err := runner.options.SignIn(ctx)
-	switch {
-	case err != nil:
+	reason, err := runner.options.Unowned(ctx)
+	if err != nil {
 		runner.options.Log.Error("no command runs: whether this server asks people to sign in could not be read", "error", err)
 		return SignInUnknown
-	case !on:
-		return NoSignIn
 	}
-	return ""
+	return reason
 }
 
 // Unavailable says why the node cannot be used in the server's own workspace,

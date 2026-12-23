@@ -19,21 +19,40 @@ give a shell, and run KilasFlow as a user of its own, never as root.
 
 | Workspace | Execute Command |
 | --- | --- |
-| The server's own, where its owner works | is there, once people have to sign in |
+| The server's own, where its owner works | is there from its first owner on; a server that ran [without a sign-in](#a-server-that-ran-without-a-sign-in) has to be told |
 | A workspace made for a customer through the [tenant API](/operate/tenants/) | is not there, until you [grant](#give-it-to-a-customers-workspace) it |
-| An [embedded editor](/guides/embedding/) or a [scoped API key](/operate/tenants/), in any workspace | cannot place it or run a workflow that has it |
+| An [embedded editor](/guides/embedding/) or a [scoped API key](/operate/tenants/), in any workspace | cannot place it, or run a workflow that has it by itself |
 
 Keep customers out of the server's own workspace: it is yours. An embedded editor
 there can still call a sub-workflow you publish and grant to it, commands
-included, with input of its own: that is what such a grant is for.
+included, with input of its own: that is what such a grant is for. So can a scoped
+key that is not bound to one workflow, for each active workflow of the workspace:
+from an Execute Workflow node, or on a schedule. The command stays the one you
+wrote. Give such a key only to somebody who may start all of them.
 
 A new server [asks everybody to sign in](/operate/security/#who-can-use-the-server)
 from its first visit, so its owner has the node at once. A server that runs
 without a sign-in takes everybody who reaches its port for its owner, so no
 command runs there. The node is not in the picker then, and one that is in a
-workflow already, as from an import, says why. Create the owner account from the
-dashboard, and commands run without a restart. Or, on a machine only you can
-reach, set `KILASFLOW_COMMANDS_MODE=on`.
+workflow already, as from an import, says why. On a machine only you can reach, set
+`KILASFLOW_COMMANDS_MODE=on`.
+
+### A server that ran without a sign-in
+
+Creating its owner account closes the door, and what came in before stays: a
+workflow with a webhook, a run that waits, an API key. If somebody else reached the
+server then, those would have a shell on it the moment commands ran. So they do not
+run by themselves on a server that ever ran without a sign-in, nor on one upgraded
+from 0.1.0, which kept no record of it. When you have an owner account:
+
+1. Look through the workflows, the active ones first, and the API keys. Remove what
+   you do not know. If only you could reach the server, there is nothing to find.
+2. Set `KILASFLOW_COMMANDS_MODE=on` and restart it.
+
+Every process of the server needs the same `auth.enabled`: an API without a sign-in
+beside a worker with one lets anybody write what the worker runs.
+
+### The workspace, and switching it off
 
 The server's own workspace is `default`, or the one `auth.bootstrap_tenant` names.
 
@@ -191,9 +210,12 @@ What is left open, and yours to weigh:
   so that a full one does not stop the database.
 - **The processor.** A command can use every core until its time limit. Bound the
   container or the service.
-- **Memory between two looks.** The limit is checked five times a second. When the
-  machine runs out before that, the kernel ends the command first. The number of
-  processes is a hard limit only where the kernel gives a command a user
+- **Memory.** The limit adds up what the command's processes hold, five times a
+  second. It stops a program that takes too much, and not one that hides it, in
+  filled pipes and sockets for example. Give the container or the service a limit of
+  its own, as `compose.commands.yaml` does: at that one the kernel ends the command
+  and not the server.
+- **Processes.** Their number is a hard limit only where the kernel gives a command a user
   namespace of its own, and is checked as often elsewhere.
 - **The kernel.** A command runs on the same kernel as the server. For customers
   you do not know, a machine or container of its own is the stronger wall.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
@@ -14,49 +13,83 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/signin"
 )
 
-// Commands run from the moment a server that asked nobody to sign in has an
-// owner, and never on a state that cannot be read.
+// Commands run from the moment a new server has its owner. They do not by
+// themselves where nobody had to sign in once, and never on a state that cannot be
+// read.
 func TestCommandsFollowTheServersSignIn(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var cfg config.Config
 	cfg.Commands.Root, cfg.Commands.Mode, cfg.Auth.Enabled = t.TempDir(), config.CommandsAuto, config.AuthAuto
-	asking := func(gate *signin.Gate) func(context.Context) (bool, error) {
-		return func(ctx context.Context) (bool, error) { return ownedServer(ctx, gate) }
+	commandsOf := func(mode config.AuthMode, store signin.Store) *hostcommand.Runner {
+		gate := signin.New(mode, store)
+		return setupCommands(cfg, func(ctx context.Context) (string, error) { return unowned(ctx, gate, store) }, quiet)
 	}
-	for name, gate := range map[string]*signin.Gate{
-		"on a new server without an owner":    signin.New(config.AuthAuto, ownerStore(t, repository.SignInSetup)),
-		"with sign-in on and no owner":        signin.New(config.AuthOn, ownerStore(t, repository.SignInSetup)),
-		"where nobody has to sign in":         signin.New(config.AuthOff, ownerStore(t, repository.SignInRequired)),
-		"where the state cannot be read":      signin.New(config.AuthAuto, noState{}),
-		"before the server is ready to serve": nil,
+	for name, c := range map[string]struct {
+		commands *hostcommand.Runner
+		want     string
+	}{
+		"on a new server without an owner": {commandsOf(config.AuthAuto, ownerStore(t, repository.SignInSetup)), hostcommand.NoSignIn},
+		"with sign-in on and no owner":     {commandsOf(config.AuthOn, ownerStore(t, repository.SignInSetup)), hostcommand.NoSignIn},
+		"where nobody has to sign in":      {commandsOf(config.AuthOff, ownerStore(t, repository.SignInRequired)), hostcommand.NoSignIn},
+		"where the state cannot be read":   {commandsOf(config.AuthAuto, noState{}), hostcommand.SignInUnknown},
+		"with sign-in on, unreadable":      {commandsOf(config.AuthOn, noState{}), hostcommand.SignInUnknown},
+		"before the server is ready": {setupCommands(cfg, func(ctx context.Context) (string, error) {
+			return unowned(ctx, nil, ownerStore(t, repository.SignInRequired))
+		}, quiet), hostcommand.SignInUnknown},
 	} {
-		if reason := setupCommands(cfg, asking(gate), quiet).Refusal(t.Context()); reason == "" {
-			t.Errorf("%s, commands run", name)
-		}
-	}
-	if reason := setupCommands(cfg, asking(signin.New(config.AuthAuto, ownerStore(t, repository.SignInSetup))), quiet).Refusal(t.Context()); reason != hostcommand.NoSignIn {
-		t.Errorf("on a new server without an owner: %q", reason)
-	}
-	store := ownerStore(t, repository.SignInOpen)
-	commands := setupCommands(cfg, asking(signin.New(cfg.Auth.Enabled, store)), quiet)
-	if reason := commands.Refusal(t.Context()); reason != hostcommand.NoSignIn {
-		t.Fatalf("on an open server: %q", reason)
-	}
-	owner := repository.NewOwner{Tenant: repository.TenantScope{ID: repository.DefaultTenantID}, Email: "owner@example.com", PasswordHash: "hash"}
-	if _, err := store.EnsureTenant(t.Context(), repository.DefaultTenantID, "default"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.ClaimServer(t.Context(), owner); err != nil {
-		t.Fatal(err)
-	}
-	for deadline := time.Now().Add(10 * time.Second); commands.Refusal(t.Context()) != ""; time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("with an owner: %q", commands.Refusal(t.Context()))
+		if reason := c.commands.Refusal(t.Context()); reason != c.want {
+			t.Errorf("%s: %q, want %q", name, reason, c.want)
 		}
 	}
 
-	if reason := setupCommands(cfg, asking(signin.New(cfg.Auth.Enabled, noState{})), quiet).Refusal(t.Context()); !strings.Contains(reason, "could not be read") {
-		t.Errorf("where the state cannot be read: %q", reason)
+	owner := repository.NewOwner{Tenant: repository.TenantScope{ID: repository.DefaultTenantID}, Email: "owner@example.com", PasswordHash: "hash"}
+	for state, want := range map[repository.SignInState]string{repository.SignInSetup: "", repository.SignInOpen: hostcommand.WasOpen} {
+		store := ownerStore(t, state)
+		commands := commandsOf(config.AuthAuto, store)
+		if reason := commands.Refusal(t.Context()); reason != hostcommand.NoSignIn {
+			t.Fatalf("on a server that is %s: %q", state, reason)
+		}
+		if _, err := store.EnsureTenant(t.Context(), repository.DefaultTenantID, "default"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.ClaimServer(t.Context(), owner); err != nil {
+			t.Fatal(err)
+		}
+		// The gate remembers an open server for up to a second.
+		reason := commands.Refusal(t.Context())
+		for deadline := time.Now().Add(10 * time.Second); reason != want && time.Now().Before(deadline); reason = commands.Refusal(t.Context()) {
+			time.Sleep(50 * time.Millisecond)
+		}
+		if reason != want {
+			t.Fatalf("with an owner, on a server that was %s: %q, want %q", state, reason, want)
+		}
+	}
+}
+
+// Another process on the same database, one that asks nobody to sign in, or a
+// restart of this one, lets anybody in. A running worker finds out.
+func TestCommandsStopWhereSignInWasSwitchedOff(t *testing.T) {
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	store := ownerStore(t, repository.SignInRequired)
+	auth := config.Default().Auth
+	boot := func(mode config.AuthMode) {
+		t.Helper()
+		auth.Enabled = mode
+		if err := bootstrapIdentity(t.Context(), auth, store, quiet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	boot(config.AuthAuto)
+	gate := signin.New(config.AuthAuto, store)
+	if reason, err := unowned(t.Context(), gate, store); reason != "" || err != nil {
+		t.Fatalf("on an owner's server: %q, %v", reason, err)
+	}
+	boot(config.AuthOff)
+	for range 2 {
+		if reason, err := unowned(t.Context(), gate, store); reason != hostcommand.WasOpen || err != nil {
+			t.Errorf("after a process without a sign-in: %q, %v", reason, err)
+		}
+		boot(config.AuthAuto)
 	}
 }
 

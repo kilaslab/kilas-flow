@@ -460,13 +460,16 @@ func TestAFolderThatIsALinkIsNoFolder(t *testing.T) {
 
 func TestCommandsRunOnlyWhereTheOperatorAndSignInAllow(t *testing.T) {
 	on, failing := false, false
-	signIn := func(context.Context) (bool, error) {
+	unowned := func(context.Context) (string, error) {
 		if failing {
-			return true, errors.New("no database")
+			return "", errors.New("no database")
 		}
-		return on, nil
+		if !on {
+			return hostcommand.NoSignIn, nil
+		}
+		return "", nil
 	}
-	s := newServer(t, func(options *hostcommand.Options) { options.SignIn = signIn })
+	s := newServer(t, func(options *hostcommand.Options) { options.Unowned = unowned })
 	refused := func(want string) {
 		t.Helper()
 		if _, err := s.line(t, "home", "touch ran"); err == nil || err.Error() != want {

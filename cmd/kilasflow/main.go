@@ -376,7 +376,8 @@ func run(args []string) error {
 	defer agents.close()
 	// Made further down, after the settings had their chance to create the owner.
 	var signIn *signin.Gate
-	commands := setupCommands(cfg, func(ctx context.Context) (bool, error) { return ownedServer(ctx, signIn) }, log)
+	installations := repository.NewAuthStore(db.DB)
+	commands := setupCommands(cfg, func(ctx context.Context) (string, error) { return unowned(ctx, signIn, installations) }, log)
 	agentMemory, err := buildAgentMemory(ctx, cfg.AI, role, db, log)
 	if err != nil {
 		return err

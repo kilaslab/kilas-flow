@@ -1052,11 +1052,13 @@ codingagent:
 commands:
   # Mode says whether commands may run: `auto`, `on` or `off`.
   #
-  # `auto` runs them where people have to sign in. Without that the server
-  # takes everybody who reaches its port for its owner, and a page open in the
-  # owner's browser reaches it too, so each of them would have a shell on this
-  # machine. `on` runs them there as well: choose it only where nobody else
-  # can reach the port. `off` runs none.
+  # `auto` runs them on a server that has asked for a sign-in from its first
+  # day, once it has its owner. Without a sign-in the server takes everybody who
+  # reaches its port for its owner, and a page open in the owner's browser
+  # reaches it too, so each of them would have a shell on this machine. What
+  # they made then is still there when a sign-in comes later. `on` runs commands
+  # on such a server as well: choose it where nobody else could reach the port,
+  # or after you looked over its workflows and API keys. `off` runs none.
   # Env: KILASFLOW_COMMANDS_MODE
   mode: 'auto'
   # Root holds each tenant's folder that commands start in where files.root is

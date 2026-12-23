@@ -38,7 +38,7 @@ func treeUse(supervisor int) (memory int64, processes int, known bool) {
 			continue
 		}
 		processes++
-		for _, field := range [][]byte{[]byte("\nRssAnon:"), []byte("\nRssShmem:")} {
+		for _, field := range [][]byte{[]byte("\nRssAnon:"), []byte("\nRssShmem:"), []byte("\nVmSwap:"), []byte("\nVmPTE:")} {
 			if _, rest, found := bytes.Cut(status, field); found {
 				if value := bytes.Fields(rest); len(value) > 0 {
 					size, _ := strconv.ParseInt(string(value[0]), 10, 64)

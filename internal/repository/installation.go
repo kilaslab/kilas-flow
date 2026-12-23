@@ -36,8 +36,8 @@ type Installation struct {
 	// is stored readable because every replica prints it, and because whoever
 	// can read this table before there is an owner has the server anyway.
 	SetupCode string
-	// Used says that a server without an owner has run with sign-in switched
-	// off, so there may be something on it already.
+	// Used says that this server has run without a sign-in, so there may be
+	// something on it that is not its owner's. Nothing leads back from it.
 	Used bool
 	// CreatedAt is when this database first held a server.
 	CreatedAt time.Time
@@ -128,6 +128,33 @@ func (store *GORMAuthStore) MarkUsed(ctx context.Context) error {
 	return nil
 }
 
+// OlderThanSignIn says whether a server ran on this database before the
+// installation was recorded. Nothing tells whether it always asked for a sign-in.
+func (store *GORMAuthStore) OlderThanSignIn(ctx context.Context) (bool, error) {
+	model, err := store.readInstallation(ctx)
+	if err != nil {
+		return false, err
+	}
+	var tenants []tenantModel
+	if err := store.db.WithContext(ctx).Select("id", "created_at").
+		Where("id IN ?", []string{DefaultTenantID, OperatorTenantID}).Find(&tenants).Error; err != nil {
+		return false, fmt.Errorf("read when the first tenants were made: %w", err)
+	}
+	for _, tenant := range tenants {
+		// A server makes the operator tenant when it starts, after the
+		// migrations; the default one is made by them, moments before the
+		// installation. A database from before the operator tenant is told by it.
+		made := tenant.CreatedAt
+		if tenant.ID == DefaultTenantID {
+			made = made.Add(time.Minute)
+		}
+		if made.Before(model.CreatedAt) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // RequireSignIn records that this server has an owner, or somebody else who
 // holds its accounts, so that sign-in stays on when auth.enabled is no longer
 // set.
@@ -144,7 +171,11 @@ func (store *GORMAuthStore) RequireSignIn(ctx context.Context) error {
 func requireSignIn(tx *gorm.DB, now time.Time) *gorm.DB {
 	return tx.Model(&installationModel{}).
 		Where("id = ? AND sign_in <> ?", installationID, string(SignInRequired)).
-		Updates(map[string]any{"sign_in": string(SignInRequired), "setup_code": "", "updated_at": now})
+		Updates(map[string]any{
+			"sign_in": string(SignInRequired), "setup_code": "", "updated_at": now,
+			// An open server was in use, and is no longer told by its state.
+			"used": gorm.Expr("CASE WHEN sign_in = ? THEN ? ELSE used END", string(SignInOpen), true),
+		})
 }
 
 // NewOwner is the account a server is claimed with.

@@ -163,18 +163,26 @@ func bootstrapAccount(ctx context.Context, cfg config.Auth, tenantID string, sto
 // settings or the accounts say so and the setup page has not.
 //
 // With sign-in switched off it records that the server is in use, so that it is
-// not offered as a new one, code and all, when the setting goes.
+// not offered as a new one, code and all, when the setting goes. A server with an
+// owner records it too: what is made in that time is not known to be the owner's.
+// Nor is what a database holds from before there was this record.
 //
 // With auth.enabled=true and an account or an operator key, the server is
 // somebody's, and stays so if the setting is ever lost: an .env that goes
 // missing must not open it, nor offer its owner account to a visitor. A new
 // server that has gained an account some other way is no longer new.
 func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store *repository.GORMAuthStore) error {
+	if cfg.Enabled == config.AuthOff {
+		return store.MarkUsed(ctx)
+	}
 	state, err := store.ReadInstallation(ctx)
-	if err != nil || state.SignIn == repository.SignInRequired {
+	if err != nil {
 		return err
 	}
-	if cfg.Enabled == config.AuthOff {
+	if state.SignIn == repository.SignInRequired {
+		if older, err := store.OlderThanSignIn(ctx); err != nil || !older || state.Used {
+			return err
+		}
 		return store.MarkUsed(ctx)
 	}
 	accounts, err := store.CountUsers(ctx)

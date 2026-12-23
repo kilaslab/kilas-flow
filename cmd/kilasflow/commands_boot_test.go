@@ -355,6 +355,86 @@ func TestExecuteCommandWaitsForTheOwnerOfANewServer(t *testing.T) {
 	}
 }
 
+// What a visitor left on a server that asked nobody to sign in outlives the owner's
+// arrival: a workflow, a run that waits, an API key. None of it gets a command by it.
+func TestExecuteCommandStaysOffWhereAnybodyCouldEdit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("boots a server three times")
+	}
+	d := &agentDeployment{t: t, binary: os.Args[0], dir: t.TempDir(), port: freeAgentPort(t)}
+	files := filepath.Join(d.dir, "files")
+	boot := func(name string, settings ...string) *agentProcess {
+		t.Helper()
+		server := d.start(name, append([]string{
+			"KILASFLOW_TEST_BOOT_HELPER=1", "KILASFLOW_FILES_ROOT=" + files, "KILASFLOW_DATABASE_DSN=" + filepath.Join(d.dir, "kilasflow.db"),
+		}, settings...), "-test.run=^TestBootHelperProcess$")
+		d.eventually("the server is ready", server, func() bool { return d.call(http.MethodGet, "/ready", nil, nil) == http.StatusOK })
+		return server
+	}
+	open := boot("open", "KILASFLOW_AUTH_ENABLED=false")
+	visitor := workspace{d: d}
+	planted := visitor.save("Planted", manualNode(), commandNode("echo planted >> ran.txt"))
+	waiting := visitor.save("Waiting", manualNode(),
+		map[string]any{"id": "wait", "name": "Wait", "type": "kilasflow.wait", "parameters": map[string]any{"resume": "timeInterval", "amount": 10, "unit": "seconds"}},
+		commandNode("echo waited >> ran.txt"))
+	var key struct {
+		Token string `json:"token"`
+	}
+	if code, body := visitor.call(http.MethodPost, "/api-keys", map[string]any{"label": "visitor"}, &key); code != http.StatusCreated || key.Token == "" {
+		t.Fatalf("make a key: %d %s", code, body)
+	}
+	var waits struct {
+		ID string `json:"id"`
+	}
+	if code, body := visitor.call(http.MethodPost, "/workflows/"+waiting+"/run", map[string]any{}, &waits); code != http.StatusAccepted {
+		t.Fatalf("start the run that waits: %d %s", code, body)
+	}
+	open.stop(t)
+
+	server := boot("claimed", "KILASFLOW_AUTH_ENABLED=auto")
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := workspace{d: d, session: jar}
+	_, code, _ := strings.Cut(server.log.String(), "/setup#")
+	code, _, _ = strings.Cut(code, "\n")
+	if status, body := owner.call(http.MethodPost, "/setup/owner", map[string]any{"email": "owner@example.com", "password": "a-long-password-1", "code": strings.Trim(code, "\" ")}, nil); status >= 300 {
+		t.Fatalf("create the owner: %d %s", status, body)
+	}
+	withKey := workspace{d: d, key: key.Token}
+	for who, try := range map[string]func() (string, string){
+		"the visitor's workflow": func() (string, string) { return withKey.run(server, planted) },
+		"the visitor's key": func() (string, string) {
+			return withKey.run(server, withKey.save("New", manualNode(), commandNode("echo key >> ran.txt")))
+		},
+		"the owner": func() (string, string) {
+			return owner.run(server, owner.save("Own", manualNode(), commandNode("echo own >> ran.txt")))
+		},
+	} {
+		if status, everything := try(); status == "succeeded" || !strings.Contains(everything, "KILASFLOW_COMMANDS_MODE=on") {
+			t.Errorf("%s, before the operator said that commands may run: %s %s", who, status, everything)
+		}
+	}
+	d.eventually("the waiting run ends", server, func() bool {
+		var execution struct {
+			Status string `json:"status"`
+		}
+		status, _ := owner.call(http.MethodGet, "/executions/"+waits.ID, nil, &execution)
+		return status == http.StatusOK && execution.Status == "failed"
+	})
+	if ran, err := os.ReadFile(filepath.Join(files, "default", "ran.txt")); err == nil {
+		t.Errorf("commands ran: %s", ran)
+	}
+	server.stop(t)
+
+	// The operator looked it over.
+	server = boot("looked over", "KILASFLOW_AUTH_ENABLED=auto", "KILASFLOW_COMMANDS_MODE=on")
+	if status, everything := owner.run(server, owner.save("Own", manualNode(), commandNode("echo own >> ran.txt"))); status != "succeeded" {
+		t.Errorf("the owner's command, switched on: %s %s", status, everything)
+	}
+}
+
 // confinesHere is why this machine cannot confine a customer's command, or nil.
 func confinesHere(t *testing.T) error {
 	t.Helper()
