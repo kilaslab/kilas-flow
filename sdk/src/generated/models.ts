@@ -1323,6 +1323,8 @@ export type TypeOptionsEditor = typeof TypeOptionsEditor[keyof typeof TypeOption
 
 export const TypeOptionsEditor = {
   code: 'code',
+  color: 'color',
+  jsonSchema: 'jsonSchema',
 } as const;
 
 export type TypeOptionsEditorLanguage = typeof TypeOptionsEditorLanguage[keyof typeof TypeOptionsEditorLanguage];
@@ -1338,6 +1340,7 @@ export const TypeOptionsEditorLanguage = {
 export interface TypeOptions {
   editor?: TypeOptionsEditor;
   editorLanguage?: TypeOptionsEditorLanguage;
+  jsonValue?: boolean;
   maxValue?: number;
   minValue?: number;
   multipleValueButtonText?: string;
