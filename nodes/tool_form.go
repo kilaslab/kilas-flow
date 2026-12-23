@@ -583,6 +583,13 @@ func bindToolsToItem(tools []ai.Tool, item workflow.Item) []ai.Tool {
 			bound[index] = &copied
 			continue
 		}
+		if review, isReview := tool.(*reviewedTool); isReview {
+			copied := *review
+			copied.item = item
+			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item)[0]
+			bound[index] = &copied
+			continue
+		}
 		bound[index] = tool
 	}
 	return bound

@@ -58,6 +58,8 @@ export interface ExecutionResource {
   triggerNodeId?: string;
   /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
   waitingChatMessage?: string;
+  /** What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens */
+  waitingQuestion?: string;
   workflowId: string;
   workflowVersionId: string;
 }

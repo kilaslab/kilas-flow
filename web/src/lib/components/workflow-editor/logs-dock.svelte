@@ -504,6 +504,9 @@
 						{selectedNodeId}
 						onSelectNode={selectStep}
 						emptyText={m.executions_ai_logs_empty_editor()}
+						asking={!picked && runLog.execution?.status === 'waiting' && runLog.execution.waitingQuestion
+							? { question: runLog.execution.waitingQuestion, url: runLog.execution.resumeUrl }
+							: null}
 					/>
 				</div>
 			{/if}

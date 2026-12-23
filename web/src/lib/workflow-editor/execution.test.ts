@@ -336,6 +336,16 @@ describe('triggerLabel', () => {
 // A timer wait used to read "Waiting for approval" with an approval page,
 // because the API linked one for every wait.
 describe('waitingNotice', () => {
+	it('shows the question first, with the page that answers it', () => {
+		expect(waitingNotice({ waitingQuestion: 'Refund 40?', resumeUrl: '/form-waiting/tok', resumeAt: '2026-09-23T10:05:00Z' })).toEqual({
+			kind: 'question',
+			question: 'Refund 40?',
+			url: '/form-waiting/tok'
+		});
+		// An embed session is told the question and not the link that answers it.
+		expect(waitingNotice({ waitingQuestion: 'Refund 40?' })).toEqual({ kind: 'question', question: 'Refund 40?', url: undefined });
+	});
+
 	it('offers the approval page only to a run waiting on an approval', () => {
 		expect(waitingNotice({ approvalUrl: '/approve/tok', resumeUrl: '/resume/tok' })).toEqual({ kind: 'approval', approvalUrl: '/approve/tok' });
 	});

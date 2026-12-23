@@ -116,6 +116,17 @@ func (execution ExecutionContext) QuestionURL(step string) (address, token strin
 	return base + ResumePath(token), token, nil
 }
 
+// QuestionFormURL is QuestionURL for a question answered on the hosted page its
+// suspension carries.
+func (execution ExecutionContext) QuestionFormURL(step string) (address, token string, err error) {
+	address, token, err = execution.QuestionURL(step)
+	if err != nil {
+		return "", "", err
+	}
+	base, _, _ := strings.Cut(address, ResumePrefix+"/")
+	return base + FormWaitingPath(token), token, nil
+}
+
 // ApprovalURL prefixes the approval page path the same way.
 func (service *Service) ApprovalURL(token string) string {
 	return service.publicBaseURL + ApprovalPath(token)
@@ -1093,6 +1104,28 @@ type ResumeLinks struct {
 	// wait is one, since a question may be empty.
 	ChatMessage string
 	ChatWait    bool
+	// Question is what a person is asked on the page ResumeURL opens, when the
+	// wait is for a decision or a reply rather than for a form's next page.
+	Question string
+}
+
+// pageQuestion is the question a hosted page puts to whoever opens it, empty
+// for a page that is a form's (webhook.FormPage, whose package this one cannot
+// import).
+func pageQuestion(raw json.RawMessage) string {
+	var page struct {
+		SendAndWait struct {
+			Title   string `json:"title"`
+			Message string `json:"message"`
+		} `json:"sendAndWait"`
+	}
+	if json.Unmarshal(raw, &page) != nil {
+		return ""
+	}
+	if page.SendAndWait.Message != "" {
+		return page.SendAndWait.Message
+	}
+	return page.SendAndWait.Title
 }
 
 // WaitingLinks returns how a waiting execution continues: its machine resume
@@ -1121,10 +1154,11 @@ func (service *Service) WaitingLinks(ctx context.Context, tenant repository.Tena
 		return links, true
 	}
 	links := ResumeLinks{ResumeURL: service.ResumeURL(wait.ResumeToken)}
-	if _, servesPage := FormPageOf(wait); servesPage {
+	if page, servesPage := FormPageOf(wait); servesPage {
 		// A form page is answered only at its own address — the resume URL
 		// refuses it — so that is the link that continues this run.
 		links.ResumeURL = service.FormWaitingURL(wait.ResumeToken)
+		links.Question = pageQuestion(page)
 	}
 	switch wait.Mode {
 	// An unnamed mode is an approval, as the resume handler reads it.

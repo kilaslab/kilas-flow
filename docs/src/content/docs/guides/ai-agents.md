@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: What the AI Agent node can do beyond answering with tools. Tools at the same time, a fallback model, limits on tokens and cost, a plan, long conversations and many tools.
+description: What the AI Agent node can do beyond answering with tools. Tools at the same time, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
 ---
 
 The **AI Agent** node gives a model a task and a set of tools, and lets it work
@@ -71,7 +71,53 @@ model finds is loaded for the rest of that item.
 A model that calls a tool it has not loaded is shown the tool's inputs first,
 and the call does not run until it asks again.
 
+## Ask a person before a tool runs
+
+Put a **Human Review** node between the agent and the tools that need a yes:
+connect the tools to Human Review, and Human Review to the agent's **Tools**
+input. Tools you connect to the agent directly keep running without asking.
+
+When the model wants one of the reviewed tools, the run stops and somebody is
+asked. The tool runs only after they approve, with exactly the values the model
+asked for. If they reject it, the tool does not run. The model reads that, with
+the reason if they gave one, and can try something else.
+
+A waiting run holds no worker, and a restart of the server loses nothing. The
+run's page shows the question and a **Review** button.
+
+| Ask | Who is asked |
+| --- | --- |
+| On the run's review page | Whoever opens the page. Nobody is notified, so somebody has to look at the run. |
+| In the chat | The person chatting, who answers yes or no in their next message. |
+| On Telegram | A chat or group, with an Approve and a Reject button that open the page. |
+| By Gmail | One address, with the same two buttons. |
+| Through another workflow | That workflow gets `message`, `tool`, `parameters`, `approveUrl`, `rejectUrl` and `reviewUrl`, and sends them any way it likes. |
+
+- **The message** is yours to write. `$tool.name` is the tool and
+  `$tool.parameters` is what the model wants to give it.
+- **Only these tools** limits the asking to some of the connected tools. A name
+  that matches none of them is an error, so a typo cannot let a tool through.
+- **Wait for** is 24 hours unless you change it, and 7 days at most. When nobody
+  answers, the tool does not run and the model is told so.
+- **The link is the permission.** Whoever has it can answer, once. Send it only
+  to people who may decide.
+- **In the chat is a confirmation, not a permission.** It asks the person who is
+  chatting whether they meant it. Use another channel when somebody else has to
+  agree. It needs a chat trigger whose response mode is *Using Respond to Chat
+  nodes*.
+- An agent with a review cannot run where a run may not stop: in a workflow that
+  another workflow calls and waits for, or behind a fast endpoint. It says so
+  before it asks the model anything.
+
+Asking on Telegram, by mail or through another workflow needs the server's
+public address (`server.public_url`), or the links would lead nowhere.
+
 ## Coming from n8n
+
+n8n's nodes that ask a person before a tool runs import as Human Review. The
+ones for Telegram, Gmail and the chat keep asking there and go back the same
+way. The others, Slack and Outlook among them, ask on the run's review page, and
+the import says so.
 
 An n8n agent or chain with a fallback model imports with both models connected,
 and goes back the same way. So does the option that forces a tool call on the
