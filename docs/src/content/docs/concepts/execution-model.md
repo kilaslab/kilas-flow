@@ -719,8 +719,10 @@ Every node that calls a model keeps one: the AI Agent, the Basic LLM Chain,
 the five specialised chains (Information Extractor, Text Classifier,
 Summarization, Question and Answer, Sentiment Analysis) and the provider app
 nodes (OpenAI, Google Gemini). Usage metering counts model calls and tokens
-from these logs. An audio transcription is not a chat call, so it is not
-logged and its provider reports no tokens to meter.
+from these logs. What an AI Agent Tool does is in the log of the node that
+called it, under the tool call that started it, and an MCP Server Trigger keeps
+the same log for the tools it runs. An audio transcription is not a chat call,
+so it is not logged and its provider reports no tokens to meter.
 
 ## Test runs
 

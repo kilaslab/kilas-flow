@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/ai/openaitest"
+	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -329,6 +332,54 @@ func TestASpecialistOfASpecialistWaitsForAPerson(t *testing.T) {
 	if results := clerk.Requests()[1].Results(); !slices.Equal(results, []string{"Handled."}) {
 		t.Errorf("the clerk was told %q", results)
 	}
+}
+
+// An MCP client can give an agent work too. What the agent does for it is in
+// the trigger run's log, which is what usage is counted from.
+func TestAnMCPClientGivesASpecialistATask(t *testing.T) {
+	librarian := openaitest.New(t, openaitest.Calls(openaitest.Call{Name: "calculator", Arguments: `{"expression":"6*7"}`}), openaitest.Text("Forty-two."))
+	graph := newAgentGraph(nodes.MCPTriggerNodeType, map[string]any{"path": "tools", "authentication": "none"}).
+		specialist("agent", "librarian", librarian, nil)
+	graph.document.Nodes, graph.document.Connections = graph.document.Nodes[1:], graph.document.Connections[1:]
+	graph.attachTo("librarian", workflow.Node{ID: "calc", Name: "Calculator", Type: nodes.CalculatorToolNodeType,
+		Parameters: map[string]any{"toolName": "calculator", "toolDescription": "Does arithmetic."}}, workflow.ConnectionTool, "tool", "tools")
+	ir, err := workflow.Compile(graph.document, aiRegistry(t))
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	executors := engine.NewRegistry()
+	if err := nodes.RegisterExecutors(executors, localPolicy(), sqlGuard(), ai.NewLoopRuntime(), nil, nil); err != nil {
+		t.Fatalf("RegisterExecutors() error = %v", err)
+	}
+	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
+		TriggerNodeID: "agent", Credentials: bearerResolver(),
+		Input: workflow.Item{JSON: map[string]any{webhook.MCPRequestKey: map[string]any{
+			"method": webhook.MCPMethodCall, "name": "librarian", "arguments": map[string]any{"task": "What is six times seven?"},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	for _, run := range result.NodeRuns {
+		if run.NodeID != "agent" {
+			continue
+		}
+		if !strings.Contains(string(run.Response), "Forty-two.") {
+			t.Errorf("the client was answered %s", run.Response)
+		}
+		var log ai.CallLog
+		if err := json.Unmarshal(run.AILog, &log); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := shape(log), []string{
+			"tool librarian completed", "model librarian-mini completed in tool librarian",
+			"tool calculator completed in model librarian-mini", "model librarian-mini completed in tool librarian",
+		}; !slices.Equal(got, want) {
+			t.Errorf("log = %q, want %q", got, want)
+		}
+		return
+	}
+	t.Fatal("the trigger did not run")
 }
 
 // A model asked for a specialist is not trusted with what it writes: its task

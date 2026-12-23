@@ -2483,6 +2483,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
+  its own, such as the Vector Store Tool, left those calls out of the run's AI
+  log when an MCP client called it, so usage metering missed their tokens.
 - **An agent exported to n8n keeps its output parser connected.** The switch
   that gives n8n's agent and LLM chain a parser input was left out, so n8n
   dropped the parser when it opened the file.
