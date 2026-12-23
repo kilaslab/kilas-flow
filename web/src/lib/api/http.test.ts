@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, message, ServerUnreachableError, setEmbedToken, setEmbedUnauthorizedListener } from './http';
+import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, holdPage, message, ServerUnreachableError, setEmbedToken, setEmbedUnauthorizedListener, setSignedOutListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -131,6 +131,41 @@ describe('apiFetch', () => {
 		} finally {
 			setEmbedUnauthorizedListener(null);
 		}
+	});
+});
+
+describe('a session that ended', () => {
+	const assign = vi.fn();
+	const listener = vi.fn();
+	beforeEach(() => {
+		vi.stubGlobal('window', { location: { pathname: '/app/workflows/wf-1', search: '', assign } });
+		fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }));
+		setSignedOutListener(listener);
+	});
+	afterEach(() => {
+		setSignedOutListener(null);
+		vi.stubGlobal('window', undefined);
+		assign.mockReset();
+		listener.mockReset();
+	});
+	const refused = (url: string, options = {}) => expect(apiFetch(url, options)).rejects.toMatchObject({ status: 401 });
+
+	it('sends a page with nothing to lose to the sign-in page', async () => {
+		await refused('/api/v1/workflows');
+		expect(assign).toHaveBeenCalledWith('/login?next=%2Fapp%2Fworkflows%2Fwf-1');
+		expect(listener).not.toHaveBeenCalled();
+	});
+
+	it('keeps a page whose save was refused, or that holds unsaved edits', async () => {
+		await refused('/api/v1/workflows/wf-1', { method: 'PUT', body: {} });
+		const letGo = holdPage();
+		await refused('/api/v1/workflows/wf-1');
+		expect(listener).toHaveBeenCalledTimes(2);
+		expect(assign).not.toHaveBeenCalled();
+		letGo();
+		letGo();
+		await refused('/api/v1/workflows/wf-1');
+		expect(assign).toHaveBeenCalledTimes(1);
 	});
 });
 

@@ -10,7 +10,7 @@
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
-	import { message } from '#lib/api/http.js';
+	import { holdPage, message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
@@ -344,7 +344,11 @@
 			event.returnValue = '';
 		};
 		window.addEventListener('beforeunload', onBeforeUnload);
-		return () => window.removeEventListener('beforeunload', onBeforeUnload);
+		const letGo = holdPage();
+		return () => {
+			window.removeEventListener('beforeunload', onBeforeUnload);
+			letGo();
+		};
 	});
 
 	/**

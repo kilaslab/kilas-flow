@@ -42,7 +42,16 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 		'none of the incoming fields can be saved in this data table, because it has no column with this name: {*}. Rename the fields to match the columns, or map each column instead',
 		(fields) => m.server_no_field_matches({ fields })
 	],
-	['this editor was not given access to a data table; the app it is part of decides which ones it can use', () => m.server_no_table_granted()]
+	['this editor was not given access to a data table; the app it is part of decides which ones it can use', () => m.server_no_table_granted()],
+	['email address or password is incorrect', () => m.server_sign_in_wrong()],
+	['too many sign-in attempts; wait and try again', () => m.server_sign_in_too_many()],
+	['too many attempts; wait and try again', () => m.server_sign_in_too_many()],
+	['sign-in is busy; try again shortly', () => m.server_sign_in_busy()],
+	["that is not this server's setup code", () => m.server_setup_code_wrong()],
+	["creating the owner account takes the setup code from the server's log", () => m.server_setup_code_missing()],
+	['the accounts of this server changed while this one was created: try again', () => m.server_setup_changed()],
+	['there is nothing to set up: this server already has an owner, or runs with sign-in switched off', () => m.server_setup_done()],
+	['this server already has an account with that address: use its password, or another address', () => m.server_setup_email_taken()]
 ];
 
 /** What the server puts in front of a sentence to say which step or item it is about. */

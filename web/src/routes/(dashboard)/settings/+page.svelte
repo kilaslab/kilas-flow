@@ -238,7 +238,7 @@
 						<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_email()}</dt><dd class="min-w-0 truncate">{identity.data.email}</dd></div>
 					{/if}
 					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.settings_tenant()}</dt><dd class="min-w-0 truncate font-mono text-2xs">{identity.data.tenantId}</dd></div>
-					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.common_signed_in()}</dt><dd>{m.settings_signed_in_as({ kind: identity.data.kind })}</dd></div>
+					<div class="flex gap-2"><dt class="w-20 shrink-0 text-muted-foreground">{m.common_signed_in()}</dt><dd>{identity.data.kind === 'api_key' ? m.settings_signed_in_key() : m.settings_signed_in_password()}</dd></div>
 				</dl>
 				<Button variant="outline" class="mt-3" onclick={() => void signOut()}>
 					<LogOut aria-hidden="true" />
@@ -370,7 +370,7 @@
 			<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
 				{#each instanceConfigLinks as link (link.key)}
 					<li>
-						<a class="inline-flex items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
+						<a class="inline-flex min-h-6 items-center gap-1 text-(--kf-accent-text) underline underline-offset-2" href={link.href} target="_blank" rel="noreferrer">
 							{link.label()}
 							<ExternalLink aria-hidden="true" class="size-3.5" />
 							<span class="sr-only">{m.nav_help_opens_new_tab()}</span>

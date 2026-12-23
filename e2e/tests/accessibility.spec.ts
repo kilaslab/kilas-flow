@@ -4,6 +4,7 @@ import { test, expect } from '../fixtures';
 import { addColumn, apiJson, createDatastore, insertRow } from '../fixtures/datastore';
 import { installAxe, scan, scanHosted, type Violation } from '../helpers/axe';
 import { echoChatDocument, publishChat } from '../helpers/chat';
+import { startServer } from '../helpers/server';
 import { createCredential, createWorkflow, runWorkflow, waitForExecution } from '../helpers/seed';
 
 // The accessibility gate: axe-core's WCAG 2.2 A and AA rules over the main
@@ -179,6 +180,34 @@ for (const theme of ['dark', 'light'] as const) {
 		expect(blocking(await scan(page)).map((violation) => violation.rule).sort()).toEqual(['button-name', 'color-contrast']);
 	});
 }
+
+test('the owner setup and the sign-in page have no serious accessibility problem that axe can see', async ({ page }) => {
+	const server = await startServer({ signIn: 'auto' });
+	try {
+		await installAxe(page);
+		for (const theme of ['dark', 'light'] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+			await page.goto(`${server.baseURL}/setup`);
+			await page.locator('main button[type=submit]').click();
+			await expect(page.locator('#setup-email')).toBeFocused();
+			expect(blocking(await scan(page)), `setup, ${theme}`).toEqual([]);
+		}
+		await page.locator('#setup-email').fill('ayu@example.com');
+		await page.locator('#setup-password').fill('correct horse battery');
+		await page.locator('main button[type=submit]').click();
+		await expect(page).toHaveURL(/\/app\/workflows$/);
+		await page.context().clearCookies();
+		for (const theme of ['dark', 'light'] as const) {
+			await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+			await page.goto(`${server.baseURL}/login`);
+			await page.locator('main button[type=submit]').click();
+			await expect(page.getByRole('alert')).toBeVisible();
+			expect(blocking(await scan(page)), `sign-in, ${theme}`).toEqual([]);
+		}
+	} finally {
+		await server.close();
+	}
+});
 
 test('a workflow is read, connected and left with the keyboard alone', async ({ page, server }) => {
 	const document = { ...ORDERS, name: 'Two loose steps', connections: [wire('a', 'start', 'shape')] };

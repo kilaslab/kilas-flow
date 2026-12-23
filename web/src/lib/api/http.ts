@@ -79,6 +79,28 @@ export function setEmbedUnauthorizedListener(listener: (() => void) | null): voi
 }
 
 /**
+ * What says that a session ended on a page that has something to lose: an edit
+ * not saved yet, or the form whose request was refused. Leaving for the sign-in
+ * page would drop it, so the page stays and offers the sign-in beside it.
+ */
+let signedOutListener: (() => void) | null = null;
+let heldPages = 0;
+
+export function setSignedOutListener(listener: (() => void) | null): void {
+	signedOutListener = listener;
+}
+
+/** Keeps this page open while it holds unsaved edits. Returns what lets it go again. */
+export function holdPage(): () => void {
+	heldPages += 1;
+	let held = true;
+	return () => {
+		if (held) heldPages -= 1;
+		held = false;
+	};
+}
+
+/**
  * Sets the embed token attached to every subsequent API request, and the
  * origin of the host page it was handed over by.
  *
@@ -154,7 +176,8 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 
 	// Auth-enabled deployments answer 401 to every unauthenticated call.
 	// The SPA owns a sign-in route, so a 401 redirects there with the
-	// current location as `next` and the existing error block still throws.
+	// current location as `next` and the existing error block still throws. A
+	// page with something to lose stays instead (setSignedOutListener).
 	// Skipped for auth calls themselves, the login and setup pages, embeds (which tell
 	// the host the token is dead instead of navigating the iframe), and
 	// while an embed token is attached — approved shape per WebEditorCore.
@@ -170,7 +193,9 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 		const isEmbed = pathname.startsWith('/embed/');
 		const isAuthCall = url.includes('/auth/');
 		if (!isAuthCall && !onLoginPage && !isEmbed) {
-			window.location.assign(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
+			const losesWork = heldPages > 0 || (init.method ?? 'GET').toUpperCase() !== 'GET';
+			if (losesWork && signedOutListener) signedOutListener();
+			else window.location.assign(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
 		}
 	}
 

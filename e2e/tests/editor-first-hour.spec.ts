@@ -66,12 +66,13 @@ test('a step added after a wide node stands clear of it', async ({ page, server 
 
 test('a small workflow is built, run and saved with the keyboard alone', async ({ page, server }) => {
 	const id = await open(page, server.baseURL, flow('By keyboard', []));
-	// The first step is a trigger, as it is with the mouse.
-	await page.keyboard.press('Tab');
+	// The first step is a trigger, as it is with the mouse. Tab is still the
+	// page's own on one that was just opened; N adds a step from the start.
+	await page.keyboard.press('n');
 	await expect(page.getByRole('heading', { name: 'Choose a trigger' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
-	await page.keyboard.press('Tab');
+	await page.keyboard.press('n');
 	await pick(page, 'manual');
 	await page.keyboard.press('n');
 	await pick(page, 'HTTP Request');
@@ -154,8 +155,11 @@ test('a form is tried by answering its questions, and as JSON for whoever wants 
 	// Switched on, the form itself is one click away.
 	await page.getByTestId('editor-active-switch').click();
 	await expect(page.getByTestId('editor-active-switch')).toBeChecked();
-	await page.getByTestId('canvas-execute').click();
-	await expect(name).toHaveValue('Budi');
+	// The button takes no press in the half second after a run ended.
+	await expect(async () => {
+		if (!(await dialog.isVisible())) await page.getByTestId('canvas-execute').click();
+		await expect(name).toHaveValue('Budi', { timeout: 1_000 });
+	}).toPass();
 	await expect(dialog.getByRole('link', { name: /Open the form/ })).toHaveAttribute('href', /\/webhook\//);
 });
 
@@ -163,8 +167,8 @@ test('a run opens in a tab of its own, and a step run from its toolbar keeps the
 	await open(page, server.baseURL, flow('Unsaved', [node('manual', 'Manual Trigger', 'manual', 0), node('wait', 'Pause', 'wait', 280, { resume: 'timeInterval', amount: 1, unit: 'seconds' })], [main('c1', 'manual', 'wait')]));
 	const pause = canvas(page).locator('.svelte-flow__node[data-id="wait"]');
 	await pause.click();
-	await page.keyboard.press('ControlOrMeta+d');
-	await pause.click();
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('[data-workflow-editor] header')).toContainText('Unsaved changes');
 	const runStep = page.locator('[data-run-step="wait"]');
 	await runStep.click();
 	await expect(runStep).toHaveAttribute('aria-disabled', 'true');
@@ -175,7 +179,7 @@ test('a run opens in a tab of its own, and a step run from its toolbar keeps the
 	await page.getByRole('link', { name: /View execution/ }).click();
 	await expect.poll(async () => (await opened).url()).toMatch(/\/executions\/exec_/);
 	await expect(page.getByTestId('unsaved-leave-dialog')).toHaveCount(0);
-	await expect(tiles(page)).toHaveCount(3);
+	await expect(tiles(page)).toHaveCount(2);
 });
 
 test('on a phone the switch and the name stay in sight, and a toast leaves the run button free', async ({ page, server }) => {

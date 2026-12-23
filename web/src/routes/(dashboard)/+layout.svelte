@@ -7,6 +7,9 @@
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 
+	import { toast } from 'svelte-sonner';
+
+	import { setSignedOutListener } from '#lib/api/http.js';
 	import { logout } from '#lib/api/generated/auth/auth.js';
 	import { authMode } from '#lib/dashboard/auth-mode.js';
 	import type { PrincipalResource } from '#lib/api/generated/models/index.js';
@@ -52,6 +55,19 @@
 	// The browser chrome follows --kf-bg for whichever theme <html> carries.
 	let themeColor = $state(DEFAULT_THEME_COLOR);
 	onMount(() => watchThemeColor((hex) => (themeColor = hex)));
+
+	// The session ended where something would be lost by leaving.
+	onMount(() => {
+		setSignedOutListener(() =>
+			toast.warning(m.auth_session_ended(), {
+				id: 'signed-out',
+				duration: Infinity,
+				description: m.auth_session_ended_body(),
+				action: { label: m.auth_sign_in(), onClick: () => void window.open('/login', '_blank', 'noopener') }
+			})
+		);
+		return () => setSignedOutListener(null);
+	});
 
 	onMount(() => {
 		// Auth-off deployments never reach /auth/me: the health probe says the
