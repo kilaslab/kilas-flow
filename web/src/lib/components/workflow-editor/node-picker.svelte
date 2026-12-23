@@ -123,11 +123,18 @@
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
 			void tick().then(() => searchInput?.focus());
-			// Opened with a key, the control that was pressed may take the focus
-			// back once the press is over: the search has it after the next paint.
-			afterNextPaint(() => {
-				if (open && !dialogElement?.contains(globalThis.document.activeElement)) searchInput?.focus();
-			});
+			// Opened with a key from a "+" on the canvas, the button takes the
+			// focus back as the press ends, and the typing went nowhere. The
+			// search holds it until the press is over.
+			const opener = returnFocus;
+			const until = performance.now() + 400;
+			const hold = () => {
+				if (!open) return;
+				const focused = globalThis.document.activeElement;
+				if (focused === opener || focused === globalThis.document.body) searchInput?.focus();
+				if (performance.now() < until) requestAnimationFrame(hold);
+			};
+			requestAnimationFrame(hold);
 			// Reopened while it was leaving, the list is where it was scrolled to.
 			void revealActive();
 		}

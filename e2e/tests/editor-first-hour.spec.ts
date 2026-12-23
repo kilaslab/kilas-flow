@@ -98,7 +98,7 @@ test('a small workflow is built, run and saved with the keyboard alone', async (
 	// Escape closes it from anywhere in the editor, not from its search only.
 	await page.keyboard.press('Enter');
 	await expect(search(page)).toBeFocused();
-	await plus.focus();
+	await page.getByRole('button', { name: 'Zoom In' }).focus();
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
 	await plus.focus();

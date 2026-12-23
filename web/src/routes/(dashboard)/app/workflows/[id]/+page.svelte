@@ -652,7 +652,7 @@
 					onclick={() => (reportOpen = true)}
 				>
 					<TriangleAlert aria-hidden="true" class="size-3.5" />
-					{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}
+					<span class="max-sm:sr-only">{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}</span>
 				</Button>
 			{/if}
 			<ExportDialog workflowID={currentWorkflow.id} workflowName={currentWorkflow.name} />
