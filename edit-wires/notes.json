@@ -31,22 +31,22 @@
   "menus": 0
  },
  "tidy": {
-  "a": "48,104",
-  "b": "196,104",
-  "c": "344,160",
+  "a": "48,107",
+  "b": "196,107",
+  "c": "344,166",
   "d": "344,48",
-  "e": "48,216"
+  "e": "48,225"
  },
  "sticky": {
   "focus": "aside[node-inspector|Node name  kilasflow.stickyNot]",
   "notes": 1
  },
- "sticky dblclick": "button[Execute step Sticky Note|Execute step]",
+ "sticky dblclick": "textarea[Note text|]",
  "zoom keys": [
-  "+ translate(124px, 230.8px) scale(1.2)",
-  "- translate(206px, 264px) scale(1)",
-  "0 translate(206px, 264px) scale(1)",
-  "1 translate(284px, 124px) scale(1)"
+  "+ translate(160px, 225.4px) scale(1.2)",
+  "- translate(236px, 259.5px) scale(1)",
+  "0 translate(236px, 259.5px) scale(1)",
+  "1 translate(284px, 121.5px) scale(1)"
  ],
  "shortcuts dialog": {
   "f": "div[workflow-canvas|Manual Trigger              ! ]",

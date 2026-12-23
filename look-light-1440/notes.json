@@ -1,29 +1,19 @@
 {
  "empty audit": {
   "small": [
-   "button[Rename workflow: Untitled workflow] 176x16",
+   "button[Rename workflow: Untitled workflow] 288x16",
    "button[Workflow active] 24x14"
   ]
  },
  "agent audit": {
-  "cut": [
-   "p[When chat message received] 165>128",
-   "p[Is the customer a VIP member?] 178>128",
-   "p[Tell the VIP desk about it] 144>128"
-  ],
   "small": [
-   "button[Rename workflow: Customer support agent for the wh] 176x16",
+   "button[Rename workflow: Customer support agent for the wh] 288x16",
    "button[Workflow active] 24x14"
   ]
  },
  "agent selected": {
-  "cut": [
-   "p[When chat message received] 165>128",
-   "p[Is the customer a VIP member?] 178>128",
-   "p[Tell the VIP desk about it] 144>128"
-  ],
   "small": [
-   "button[Rename workflow: Customer support agent for the wh] 176x16",
+   "button[Rename workflow: Customer support agent for the wh] 288x16",
    "button[Workflow active] 24x14",
    "input[] 303x18",
    "button[] 32x18",
@@ -39,18 +29,15 @@
   ]
  },
  "mixed audit": {
-  "cut": [
-   "p[New lead from the website contact form] 226>128"
-  ],
   "small": [
-   "button[Rename workflow: Mixed nodes] 176x16",
+   "button[Rename workflow: Mixed nodes] 288x16",
    "button[Workflow active] 24x14"
   ]
  },
  "ran": "ok",
  "executions audit": {
   "cut": [
-   "p[GET http://127.0.0.1:42503/?ms=700] 176>128",
+   "p[GET http://127.0.0.1:38157/?ms=700] 172>128",
    "div[Nightly order sync · Executions · KilasFlow] 297>1"
   ],
   "small": [

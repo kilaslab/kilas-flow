@@ -5,17 +5,17 @@
    "long": [],
    "shift": [
     {
-     "at": 1650,
+     "at": 1939,
      "value": 0.0001,
      "input": true,
      "who": [
       "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
       "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
-      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+      "BUTTON hidden h-7 sm:inline-flex shrink-0 items-center gap-1 whites 6->6"
      ]
     },
     {
-     "at": 1668,
+     "at": 1979,
      "value": 0.0142,
      "input": true,
      "who": [
@@ -24,13 +24,23 @@
      ]
     },
     {
-     "at": 1905,
-     "value": 0.005,
+     "at": 2196,
+     "value": 0.0017,
      "input": true,
      "who": [
       "SECTION space-y-2 677->697",
       "DIV flex gap-1 649->669",
-      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
+     ]
+    },
+    {
+     "at": 2221,
+     "value": 0.0001,
+     "input": true,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+      "BUTTON hidden h-7 sm:inline-flex shrink-0 items-center gap-1 whites 6->6"
      ]
     }
    ],
@@ -47,7 +57,7 @@
    "long": [],
    "shift": [
     {
-     "at": 5133,
+     "at": 5463,
      "value": 0.0144,
      "input": true,
      "who": [
@@ -57,7 +67,7 @@
      ]
     },
     {
-     "at": 5146,
+     "at": 5488,
      "value": 0.0142,
      "input": true,
      "who": [
@@ -66,7 +76,7 @@
      ]
     },
     {
-     "at": 6150,
+     "at": 6487,
      "value": 0,
      "input": false,
      "who": [
@@ -74,13 +84,23 @@
      ]
     },
     {
-     "at": 12324,
-     "value": 0.0054,
+     "at": 12674,
+     "value": 0.0015,
      "input": false,
      "who": [
       "SECTION space-y-2 677->697",
       "DIV flex gap-1 649->669",
-      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+      "SPAN ml-auto flex shrink-0 items-center gap-2 pl-2 text-muted-for 624->623"
+     ]
+    },
+    {
+     "at": 12691,
+     "value": 0.0001,
+     "input": false,
+     "who": [
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6",
+      "BUTTON hidden h-7 sm:inline-flex shrink-0 items-center gap-1 whites 6->6"
      ]
     }
    ],
@@ -89,20 +109,18 @@
  },
  "audit": {
   "cut": [
-   "p[When chat message received] 165>128",
-   "p[Is the customer a VIP member?] 178>128",
-   "p[Tell the VIP desk about it] 144>128",
    "pre[ai-call-text] 332>332"
   ],
   "small": [
-   "button[Rename workflow: Customer support agent] 176x16",
+   "button[Rename workflow: Customer support agent] 288x16",
    "button[Workflow active] 24x14",
    "button[workflow-chat-show-run] 62x16",
    "button[workflow-chat-show-run] 62x16",
    "button[Show all] 44x16"
   ],
   "covered": [
-   "div[Chat model provides model] under button[Session 7679a…, copy the full session ID]",
+   "div[Support agent Output Parser attachment] under span[Succeeded, 1 item]",
+   "div[Chat model provides model] under button[Session 90d16…, copy the full session ID]",
    "div[Conversation memory provides memory] under button[Logs Calls: 1]",
    "div[Calculator provides tool] under button[Logs Calls: 1]"
   ]
@@ -122,7 +140,7 @@
  "blocked": "ok",
  "phone": {
   "small": [
-   "button[Rename workflow: Blocked chat] 8x16",
+   "button[Rename workflow: Blocked chat] 96x16",
    "button[Workflow active] 24x14"
   ]
  },
