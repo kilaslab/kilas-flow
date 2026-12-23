@@ -341,6 +341,7 @@ type Connection struct {
 	pool   *Pool
 	key    poolKey
 	server string
+	user   string
 	opened time.Time
 	// session is the driver's connection the pool cares for, and postgres the
 	// same one for readInOneTrip.
@@ -418,8 +419,16 @@ func (pool *Pool) open(ctx context.Context, driver Driver, key poolKey, fields m
 	}
 	server := string(driver) + " " + net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
 	connection, err := openConnection(ctx, driver, fields, guard)
-	for try := 0; try < poolRoomTries && serverFull(err); try++ {
-		if returned := pool.makeRoom(ctx, key, server); returned != nil {
+	for range poolRoomTries {
+		full, onlyUser := serverFull(err)
+		if !full {
+			break
+		}
+		of := ""
+		if onlyUser {
+			of = fields["user"]
+		}
+		if returned := pool.makeRoom(ctx, key, server, of); returned != nil {
 			return returned, nil
 		}
 		connection, err = openConnection(ctx, driver, fields, guard)
@@ -431,9 +440,17 @@ func (pool *Pool) open(ctx context.Context, driver Driver, key poolKey, fields m
 		_ = connection.db.Close()
 		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
 	}
-	connection.pool, connection.key, connection.server, connection.opened = pool, key, server, pool.now()
+	// The pool ends it between two runs. database/sql would end it between two
+	// statements of one, and the second would go to a session without the lock
+	// or the temporary table of the first.
+	connection.db.SetConnMaxLifetime(0)
+	connection.pool, connection.key, connection.opened = pool, key, pool.now()
+	connection.server, connection.user = server, fields["user"]
 	return connection, nil
 }
+
+// connectionLife ends a connection that no pool looks after.
+var connectionLife = 5 * time.Minute
 
 // openConnection dials a new connection.
 func openConnection(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
@@ -444,7 +461,7 @@ func openConnection(ctx context.Context, driver Driver, fields map[string]string
 	// One connection per node run keeps transaction scope obvious.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxLifetime(connectionLife)
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()

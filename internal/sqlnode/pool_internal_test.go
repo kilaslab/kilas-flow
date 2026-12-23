@@ -196,7 +196,8 @@ func TestIdleConnectionsMakeRoomOnAFullServer(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 	defer held.Close()
-	if second, err := Open(context.Background(), DriverPostgres, small, guard); !serverFull(err) {
+	second, err := Open(context.Background(), DriverPostgres, small, guard)
+	if full, _ := serverFull(err); !full {
 		if second != nil {
 			_ = second.Close()
 		}

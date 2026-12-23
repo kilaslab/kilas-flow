@@ -11,6 +11,7 @@ import (
 	"net"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/kilaslab/kilas-flow/internal/idleconn"
 )
 
 // session is the driver's connection behind a Connection the pool cares for.
@@ -77,23 +79,25 @@ func (connection *Connection) keepable(ctx context.Context) error {
 	}
 }
 
-// serverFull reports that the server has no connection left to give, to anyone
-// or to this user.
-func serverFull(err error) bool {
+// serverFull reports that the server has no connection left to give, and
+// whether that is said of this user alone.
+func serverFull(err error) (full, onlyUser bool) {
 	var postgres *pgconn.PgError
 	if errors.As(err, &postgres) {
-		return postgres.Code == "53300" // too_many_connections
+		return postgres.Code == "53300", false // too_many_connections, for either
 	}
 	var mariadb *mysql.MySQLError
 	if errors.As(err, &mariadb) {
 		switch mariadb.Number {
-		case 1040, 1203: // ER_CON_COUNT_ERROR, ER_TOO_MANY_USER_CONNECTIONS
-			return true
+		case 1040: // ER_CON_COUNT_ERROR
+			return true, false
+		case 1203: // ER_TOO_MANY_USER_CONNECTIONS
+			return true, true
 		case 1226: // ER_USER_LIMIT_REACHED, which also counts queries per hour
-			return strings.Contains(mariadb.Message, "max_user_connections")
+			return strings.Contains(mariadb.Message, "max_user_connections"), true
 		}
 	}
-	return false
+	return false, false
 }
 
 type postgresSession struct {
@@ -162,11 +166,15 @@ func (kept postgresSession) reset(ctx context.Context) error {
 // for when it connected. So the character set is asked for again, and then the
 // session is compared with what it was when it was opened: a session that
 // differs is closed.
+//
+// Some that speak the protocol say OK and clean nothing (Vitess up to 24), so
+// the first reset of every connection has to prove itself.
 type mysqlSession struct {
 	db      *sql.DB
 	session mysqlDriverConnection
 	wire    net.Conn
 	opened  mysqlState
+	proven  bool
 }
 
 type mysqlDriverConnection interface {
@@ -176,17 +184,24 @@ type mysqlDriverConnection interface {
 	driver.ExecerContext
 }
 
-// mysqlState is what a reset leaves alone, and what the statement guard was
-// told about the session: a server whose global sql_mode changed reads a
-// backslash differently from then on.
+// mysqlState is what a reset leaves alone, what a statement could read of the
+// run before it, and what the statement guard was told about the session: a
+// server whose global sql_mode changed reads a backslash differently from then
+// on.
 type mysqlState struct {
-	database, role, user, mode, zone, client, results, collation string
+	database, role, insertID, user, mode, zone, client, results, collation string
 }
 
 // The two comments are run by MySQL from 8.0 and by MariaDB from 10.0.5, the
-// first of each with roles.
-const readMySQLState = `SELECT COALESCE(DATABASE(), ''), CONCAT('' /*!80000 , CURRENT_ROLE() */ /*M!100005 , COALESCE(CURRENT_ROLE(), '') */), ` +
-	`CURRENT_USER(), @@session.sql_mode, @@session.time_zone, @@session.character_set_client, ` +
+// first of each with roles. MariaDB also keeps the statements it profiled, for
+// SHOW PROFILES to repeat, so their number goes with the role.
+//
+// SET RESOURCE GROUP outlives a reset as well, and MySQL's optimizer trace. The
+// first is a statement the guard refuses and no function can hold; of the
+// second a later run sees a row without its query.
+const readMySQLState = `SELECT COALESCE(DATABASE(), ''), CONCAT('' /*!80000 , CURRENT_ROLE() */ ` +
+	`/*M!100005 , COALESCE(CURRENT_ROLE(), ''), ' ', (SELECT COUNT(*) FROM information_schema.PROFILING) */), ` +
+	`CAST(LAST_INSERT_ID() AS CHAR), CURRENT_USER(), @@session.sql_mode, @@session.time_zone, @@session.character_set_client, ` +
 	`COALESCE(@@session.character_set_results, ''), @@session.collation_connection, COALESCE(@@global.init_connect, '')`
 
 var characterSetName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
@@ -233,21 +248,44 @@ func (kept *mysqlSession) ping(ctx context.Context) error {
 
 // use runs with the session to itself, or not at all if it was replaced.
 func (kept *mysqlSession) use(ctx context.Context, do func() error) error {
-	if !kept.session.IsValid() {
+	if !idleconn.Quiet(kept.wire) {
+		// Asking database/sql for a connection that ended makes it dial
+		// another. The driver's own answer waits until the handle is held:
+		// a transaction that was cut off may still be rolling back.
 		return errReplaced
 	}
 	return withDriver(ctx, kept.db, func(current any) error {
-		if current != any(kept.session) {
+		if current != any(kept.session) || !kept.session.IsValid() {
 			return errReplaced
 		}
 		return do()
 	})
 }
 
+const (
+	markMySQLSession   = "SET @kilasflow_session = 1"
+	markedMySQLSession = "SELECT @kilasflow_session IS NOT NULL"
+)
+
 func (kept *mysqlSession) reset(ctx context.Context) error {
 	return kept.use(ctx, func() error {
+		if !kept.proven {
+			if _, err := kept.session.ExecContext(ctx, markMySQLSession, nil); err != nil {
+				return err
+			}
+		}
 		if err := resetMySQLSession(ctx, kept.wire); err != nil {
 			return err
+		}
+		if !kept.proven {
+			marked, err := mysqlRow(ctx, kept.session, markedMySQLSession, 1)
+			if err != nil {
+				return err
+			}
+			if marked[0] != "0" {
+				return errResetRefused
+			}
+			kept.proven = true
 		}
 		names := "SET NAMES " + kept.opened.client + " COLLATE " + kept.opened.collation
 		if _, err := kept.session.ExecContext(ctx, names, nil); err != nil {
@@ -265,33 +303,47 @@ func (kept *mysqlSession) reset(ctx context.Context) error {
 }
 
 func mysqlStateOf(ctx context.Context, session driver.QueryerContext) (state mysqlState, onConnect string, err error) {
-	rows, err := session.QueryContext(ctx, readMySQLState, nil)
+	into := []*string{
+		&state.database, &state.role, &state.insertID, &state.user, &state.mode, &state.zone,
+		&state.client, &state.results, &state.collation, &onConnect,
+	}
+	row, err := mysqlRow(ctx, session, readMySQLState, len(into))
 	if err != nil {
 		return mysqlState{}, "", err
 	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
-	into := []*string{
-		&state.database, &state.role, &state.user, &state.mode, &state.zone,
-		&state.client, &state.results, &state.collation, &onConnect,
+	for index, value := range row {
+		*into[index] = value
 	}
+	return state, onConnect, nil
+}
+
+// mysqlRow reads the one row of a query as text.
+func mysqlRow(ctx context.Context, session driver.QueryerContext, query string, columns int) (row []string, err error) {
+	rows, err := session.QueryContext(ctx, query, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
 	values := make([]driver.Value, len(rows.Columns()))
-	if len(values) != len(into) {
-		return mysqlState{}, "", errors.New("the server answered another question")
+	if len(values) != columns {
+		return nil, errors.New("the server answered another question")
 	}
 	if err := rows.Next(values); err != nil {
-		return mysqlState{}, "", err
+		return nil, err
 	}
 	for index, value := range values {
 		switch typed := value.(type) {
 		case []byte:
-			*into[index] = string(typed)
+			row = append(row, string(typed))
 		case string:
-			*into[index] = typed
+			row = append(row, typed)
+		case int64:
+			row = append(row, strconv.FormatInt(typed, 10))
 		default:
-			return mysqlState{}, "", fmt.Errorf("column %d of the session is a %T", index+1, value)
+			return nil, fmt.Errorf("column %d of the session is a %T", index+1, value)
 		}
 	}
-	return state, onConnect, nil
+	return row, nil
 }
 
 const (
@@ -334,7 +386,16 @@ func resetMySQLSession(ctx context.Context, wire net.Conn) error {
 	case mysqlOK:
 		return wire.SetDeadline(time.Time{})
 	case mysqlError:
-		return errResetRefused
+		if length < 3 {
+			return errors.New("the server's answer to a reset could not be read")
+		}
+		switch number := binary.LittleEndian.Uint16(answer[1:3]); number {
+		case 1047, 1148, 1235: // unknown command, not allowed, not supported yet
+			return errResetRefused
+		default:
+			// It is shutting down, say, which is no answer to the question.
+			return fmt.Errorf("the server failed to reset the session: error %d", number)
+		}
 	default:
 		return errors.New("the server's answer to a reset could not be read")
 	}

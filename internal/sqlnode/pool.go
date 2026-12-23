@@ -189,9 +189,12 @@ func (pool *Pool) drop(match func(*Connection) bool) {
 // makeRoom is called when a server has no connection left to give, which may
 // be because this pool holds them. One of this credential's own is used if it
 // came back meanwhile; otherwise those of every other credential for the same
-// server are closed, and the caller dials again.
-func (pool *Pool) makeRoom(ctx context.Context, key poolKey, server string) *Connection {
-	pool.drop(func(peer *Connection) bool { return peer.server == server && peer.key != key })
+// server are closed, and the caller dials again. With a user, the server only
+// counts that user's connections, and only those are closed.
+func (pool *Pool) makeRoom(ctx context.Context, key poolKey, server, user string) *Connection {
+	pool.drop(func(peer *Connection) bool {
+		return peer.server == server && peer.key != key && (user == "" || peer.user == user)
+	})
 	select {
 	case <-time.After(poolRoomPause):
 	case <-ctx.Done():

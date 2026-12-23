@@ -191,7 +191,7 @@ func mysqlSessionNow(t *testing.T, connection *Connection) map[string]string {
 }
 
 // The statement guard refuses SET, and a function can still do most of this
-// out of sight. A reset session has to equal a new one in all of it.
+// out of sight. A reset session has to equal a new one in every variable.
 func TestAMySQLResetLeavesNothingOfTheSession(t *testing.T) {
 	onEachMySQL(t, func(t *testing.T, live *liveMySQL) {
 		fresh := live.open(t)
@@ -231,6 +231,45 @@ func TestAMySQLResetLeavesNothingOfTheSession(t *testing.T) {
 			if _, err := second.db.Exec(gone); err == nil {
 				t.Errorf("%s still works for the next run", gone)
 			}
+		}
+	})
+}
+
+// MariaDB repeats the statements it profiled to whoever asks next.
+func TestAMySQLRunsProfiledStatementsAreNotShownToTheNext(t *testing.T) {
+	onEachMySQL(t, func(t *testing.T, live *liveMySQL) {
+		first := live.open(t)
+		if _, err := first.db.Exec("SET profiling = 1"); err != nil {
+			t.Fatal(err)
+		}
+		text(t, first, "'kf_pool_secret'")
+		live.end(first)
+		second := live.open(t)
+		defer second.Close()
+		result, err := second.Query(context.Background(), "SHOW PROFILES", nil, Limits{})
+		if err != nil || len(result.Rows) != 0 {
+			t.Errorf("SHOW PROFILES = %v, %v, want nothing of the run before", result.Rows, err)
+		}
+	})
+}
+
+// database/sql ends a connection by its age between any two statements. A run
+// that holds a lock must not find itself on another connection.
+func TestAMySQLConnectionDoesNotEndByItsAgeDuringARun(t *testing.T) {
+	before := connectionLife
+	connectionLife = 50 * time.Millisecond
+	defer func() { connectionLife = before }()
+	onEachMySQL(t, func(t *testing.T, live *liveMySQL) {
+		first := live.open(t)
+		id := thread(t, first)
+		time.Sleep(2 * connectionLife)
+		if thread(t, first) != id {
+			t.Error("the connection changed between two statements")
+		}
+		live.pool.now = func() time.Time { return time.Now().Add(poolConnectionLife) }
+		live.end(first)
+		if live.pool.Idle() != 0 {
+			t.Error("a connection past its age was kept")
 		}
 	})
 }
@@ -381,7 +420,8 @@ func TestIdleMySQLConnectionsMakeRoomOnAFullServer(t *testing.T) {
 		}
 		held := live.open(t)
 		defer held.Close()
-		if second, err := Open(context.Background(), DriverMySQL, live.fields, live.guard); !serverFull(err) {
+		second, err := Open(context.Background(), DriverMySQL, live.fields, live.guard)
+		if full, onlyUser := serverFull(err); !full || !onlyUser {
 			if second != nil {
 				_ = second.Close()
 			}
@@ -504,6 +544,31 @@ func TestAMySQLServerThatDoesNotResetIsNotAskedAgain(t *testing.T) {
 	})
 }
 
+// Vitess says OK and keeps the user variables, up to its version 24.
+func TestAMySQLServerThatOnlySaysItResetsIsNotBelieved(t *testing.T) {
+	onEachPlainMySQL(t, func(t *testing.T, live *liveMySQL) {
+		between(t, live, func(_ int64, packet []byte) ([]byte, bool) {
+			if bytes.Equal(packet, resetPacket) {
+				return []byte{7, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0}, false
+			}
+			return nil, false
+		})
+		for range 2 {
+			connection := live.open(t)
+			if got := text(t, connection, "@kf_who"); got != "" {
+				t.Errorf("@kf_who = %q, from the run before", got)
+			}
+			if _, err := connection.db.Exec("SET @kf_who = 'ada'"); err != nil {
+				t.Fatal(err)
+			}
+			live.end(connection)
+		}
+		if live.pool.Idle() != 0 || len(live.pool.refused) != 1 {
+			t.Errorf("kept %d, refused %d, want none and the credential", live.pool.Idle(), len(live.pool.refused))
+		}
+	})
+}
+
 // An answer nobody can read, or none, costs the connection and no run.
 func TestAMySQLResetThatGoesWrongCostsOnlyTheConnection(t *testing.T) {
 	for name, reply := range map[string][]byte{
@@ -511,6 +576,8 @@ func TestAMySQLResetThatGoesWrongCostsOnlyTheConnection(t *testing.T) {
 		"another's turn":      {1, 0, 0, 9, 0},
 		"an endless answer":   {0xff, 0xff, 0xff, 1, 0},
 		"an empty answer":     {0, 0, 0, 1},
+		"a shutdown":          {3, 0, 0, 1, 0xff, 0x1d, 0x04},
+		"half an error":       {1, 0, 0, 1, 0xff},
 		"more than an answer": {7, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 7, 0, 0, 9, 0, 0, 0, 2, 0, 0, 0},
 	} {
 		onEachPlainMySQL(t, func(t *testing.T, live *liveMySQL) {

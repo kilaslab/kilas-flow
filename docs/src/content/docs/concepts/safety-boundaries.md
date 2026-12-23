@@ -272,8 +272,9 @@ open transaction are gone. The reset leaves the chosen database and the active
 role alone, so those are compared with what they were when the connection was
 opened, together with the server's `sql_mode` and time zone, and a session that
 differs is closed. A server older than MySQL 5.7.3 or MariaDB 10.2 has no such
-command, and one with `init_connect` set prepares only new connections: both are
-connected to afresh for every node run.
+command, one with `init_connect` set prepares only new connections, and some
+proxies (Vitess up to version 24) accept the command and clean nothing, which is
+checked: all three are connected to afresh for every node run.
 
 Every connection ends after five minutes. A password changed on the database
 itself, and not in the credential, is therefore noticed within five minutes;
