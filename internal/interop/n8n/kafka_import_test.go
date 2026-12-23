@@ -18,15 +18,20 @@ func TestTheKafkaTriggerImportsWithItsOptions(t *testing.T) {
 		options    map[string]any
 		notes      string
 	}{
-		"as it stands": {1, `{"topic":"orders","groupId":"n8n"}`, map[string]any{"fromBeginning": true}, ""},
-		"every option carried": {1.1, `{"topic":"orders","groupId":"n8n","options":{"fromBeginning":false,"jsonParseMessage":true,"onlyMessage":true,"returnHeaders":true}}`,
+		"as it stands": {1, `{"topic":"orders","groupId":"n8n"}`, map[string]any{}, ""},
+		"every option carried": {1.2, `{"topic":"orders","groupId":"n8n","options":{"fromBeginning":false,"jsonParseMessage":true,"onlyMessage":true,"returnHeaders":true}}`,
 			map[string]any{"fromBeginning": false, "jsonParseMessage": true, "onlyMessage": true, "returnHeaders": true}, ""},
-		"options left at n8n's defaults": {1.3, `{"topic":"orders","groupId":"n8n","resolveOffset":"immediately",
-			"options":{"batchSize":1,"sessionTimeout":30000,"heartbeatInterval":10000,"keepBinaryData":false,"eachBatchAutoResolve":false}}`,
+		"from the beginning, as somebody chose": {2, `{"topic":"orders","groupId":"n8n","resolveOffset":"immediately","options":{"fromBeginning":true}}`,
 			map[string]any{"fromBeginning": true}, ""},
-		"a commit after the run, by default": {1.3, `{"topic":"orders","groupId":"n8n"}`, map[string]any{"fromBeginning": true}, "resolveOffset"},
-		"a commit after the run":             {2, `{"topic":"orders","groupId":"n8n","resolveOffset":"onCompletion"}`, map[string]any{"fromBeginning": true}, "resolveOffset"},
-		"a commit at once":                   {2, `{"topic":"orders","groupId":"n8n","resolveOffset":"immediately"}`, map[string]any{"fromBeginning": true}, ""},
+		"options left at n8n's defaults": {1.3, `{"topic":"orders","groupId":"n8n","resolveOffset":"immediately",
+			"options":{"batchSize":1,"sessionTimeout":30000,"heartbeatInterval":10000,"keepBinaryData":false,"eachBatchAutoResolve":false}}`, map[string]any{}, ""},
+		"a commit after the run, by default": {1.3, `{"topic":"orders","groupId":"n8n"}`, map[string]any{}, "resolveOffset"},
+		"a commit after the run":             {2, `{"topic":"orders","groupId":"n8n","resolveOffset":"onCompletion"}`, map[string]any{}, "resolveOffset"},
+		"a commit at once":                   {2, `{"topic":"orders","groupId":"n8n","resolveOffset":"immediately"}`, map[string]any{}, ""},
+		"1.1 waits when nothing is said":     {1.1, `{"topic":"orders","groupId":"n8n"}`, map[string]any{}, "options.parallelProcessing"},
+		"1.1 waits when told to":             {1.1, `{"topic":"orders","groupId":"n8n","options":{"parallelProcessing":false}}`, map[string]any{}, "options.parallelProcessing"},
+		"1.1 does not wait when told not to": {1.1, `{"topic":"orders","groupId":"n8n","options":{"parallelProcessing":true}}`, map[string]any{}, ""},
+		"1.2 never waits":                    {1.2, `{"topic":"orders","groupId":"n8n"}`, map[string]any{}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -63,7 +68,6 @@ func TestAKafkaTriggerThatDoesMoreStaysAPlaceholder(t *testing.T) {
 		`{"topic":"orders","groupId":"n8n","resolveOffset":"onStatus"}`:                   "onStatus",
 		`{"topic":"orders","groupId":"n8n","options":{"batchSize":50}}`:                   "Batch Size",
 		`{"topic":"orders","groupId":"n8n","options":{"keepBinaryData":true}}`:            "Keep Message as Binary Data",
-		`{"topic":"orders","groupId":"n8n","options":{"parallelProcessing":false}}`:       "Parallel Processing",
 		`{"topic":"orders","groupId":"n8n","options":{"allowAutoTopicCreation":true}}`:    "Allow Topic Creation",
 		`{"topic":"orders","groupId":"n8n","options":{"jsonParseMessage":"={{ true }}"}}`: "option jsonParseMessage with an expression",
 		`{"topic":"orders","groupId":"n8n","options":{"somethingNew":1}}`:                 "somethingNew",

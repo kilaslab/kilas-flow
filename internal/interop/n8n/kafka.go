@@ -14,8 +14,12 @@ import (
 // on, start one run for a batch, decode with a schema registry and tune its
 // client. A trigger that sets one of those is not imported as one without it.
 //
-// Two defaults differ and are written out: n8n starts a new group at the oldest
-// message, and its newer versions commit an offset when the run has finished.
+// Read Messages From Beginning is on in n8n's form and off in a trigger that does
+// not name it: an export holds only the options somebody added, and n8n reads one
+// that is missing as off, in every version. So does this server.
+//
+// Most versions of n8n's trigger wait for the run before they read on. An import
+// says so where that is lost.
 
 // KafkaTriggerNodeType is the native node n8n's kafkaTrigger imports onto.
 const KafkaTriggerNodeType = "kilasflow.kafkaTrigger"
@@ -32,17 +36,18 @@ var kafkaOtherOptions = map[string]struct {
 	label    string
 	harmless []any
 }{
-	"allowAutoTopicCreation":         {"Allow Topic Creation", []any{false}},
-	"autoCommitThreshold":            {"Auto Commit Threshold", []any{0.0}},
-	"autoCommitInterval":             {"Auto Commit Interval", []any{0.0}},
-	"batchSize":                      {"Batch Size", []any{0.0, 1.0}},
-	"eachBatchAutoResolve":           {"Each Batch Auto Resolve", []any{false}},
-	"fetchMaxBytes":                  {"Fetch Max Bytes", []any{1048576.0}},
-	"fetchMinBytes":                  {"Fetch Min Bytes", []any{1.0}},
-	"heartbeatInterval":              {"Heartbeat Interval", []any{3000.0, 10000.0}},
-	"maxInFlightRequests":            {"Max Number of Requests", []any{1.0}},
-	"keepBinaryData":                 {"Keep Message as Binary Data", []any{false}},
-	"parallelProcessing":             {"Parallel Processing", []any{true}},
+	"allowAutoTopicCreation": {"Allow Topic Creation", []any{false}},
+	"autoCommitThreshold":    {"Auto Commit Threshold", []any{0.0}},
+	"autoCommitInterval":     {"Auto Commit Interval", []any{0.0}},
+	"batchSize":              {"Batch Size", []any{0.0, 1.0}},
+	"eachBatchAutoResolve":   {"Each Batch Auto Resolve", []any{false}},
+	"fetchMaxBytes":          {"Fetch Max Bytes", []any{1048576.0}},
+	"fetchMinBytes":          {"Fetch Min Bytes", []any{1.0}},
+	"heartbeatInterval":      {"Heartbeat Interval", []any{3000.0, 10000.0}},
+	"maxInFlightRequests":    {"Max Number of Requests", []any{1.0}},
+	"keepBinaryData":         {"Keep Message as Binary Data", []any{false}},
+	// Off waits for each run; see kafkaWaitsForRuns.
+	"parallelProcessing":             {"Parallel Processing", []any{true, false}},
 	"partitionsConsumedConcurrently": {"Partitions Consumed Concurrently", []any{0.0}},
 	"rebalanceTimeout":               {"Rebalance Timeout", []any{600000.0}},
 	"errorRetryDelay":                {"Retry Delay on Error", []any{5000.0}},
@@ -92,31 +97,37 @@ func refuseUnsupportedKafkaTrigger(node Node) string {
 func kafkaTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	converted := copyToKilas(node.Parameters, "topic", "groupId")
 	source, _ := node.Parameters["options"].(map[string]any)
-	options := copyToKilas(source, kafkaCarriedOptions...)
-	if _, set := options["fromBeginning"]; !set {
-		options["fromBeginning"] = true
-	}
-	converted["options"] = options
-
-	waits := float64(node.TypeVersion) >= 1.3 && stringParameter(node.Parameters, "resolveOffset") != "immediately"
-	if !waits {
+	converted["options"] = copyToKilas(source, kafkaCarriedOptions...)
+	waits := kafkaWaitsForRuns(node, source)
+	if waits == "" {
 		return converted, nil
 	}
 	return converted, []Unsupported{{
-		Severity: SeverityLossy, Field: "resolveOffset",
+		Severity: SeverityLossy, Field: waits,
 		Reason: "n8n reads the next message of a partition when the run of the last one has finished. Here an offset is committed once the run is stored, " +
 			"so the runs of one partition are queued in order and can overlap. Check that no run needs the one before it to have finished",
 	}}
 }
 
+// kafkaWaitsForRuns is the field that makes n8n's trigger read the next message
+// of a partition only when the run of the last one has finished, or "".
+func kafkaWaitsForRuns(node Node, options map[string]any) string {
+	version := float64(node.TypeVersion)
+	if version >= 1.3 && stringParameter(node.Parameters, "resolveOffset") != "immediately" {
+		return "resolveOffset"
+	}
+	// The form of 1.1 shows Parallel Processing as on. A trigger that does not
+	// name it is off all the same.
+	if parallel, _ := options["parallelProcessing"].(bool); version == 1.1 && !parallel {
+		return "options.parallelProcessing"
+	}
+	return ""
+}
+
 func kafkaTriggerToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	converted := copyToN8N(node.Parameters, "topic", "groupId")
 	source, _ := node.Parameters["options"].(map[string]any)
-	options := copyToN8N(source, kafkaCarriedOptions...)
-	if _, set := options["fromBeginning"]; !set {
-		options["fromBeginning"] = false
-	}
-	converted["options"] = options
+	converted["options"] = copyToN8N(source, kafkaCarriedOptions...)
 	// The one of n8n's modes that does not wait for the run.
 	converted["resolveOffset"] = "immediately"
 	return converted, nil
