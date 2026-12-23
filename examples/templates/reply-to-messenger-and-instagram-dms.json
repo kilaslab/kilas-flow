@@ -1,0 +1,489 @@
+{
+  "schemaVersion": 1,
+  "name": "Reply to Messenger and Instagram DMs with AI",
+  "nodes": [
+    {
+      "id": "message-from-meta",
+      "name": "Message from Meta",
+      "type": "kilasflow.webhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 120
+      },
+      "parameters": {
+        "path": "meta-dm",
+        "multipleMethods": true,
+        "httpMethods": [
+          "GET",
+          "POST"
+        ],
+        "responseMode": "responseNode"
+      }
+    },
+    {
+      "id": "registration",
+      "name": "Registration?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 120
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.query['hub.mode'] ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "subscribe"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "code-matches",
+      "name": "Code matches?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.query['hub.verify_token'] }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "YOUR_VERIFY_TOKEN"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "answer-registration",
+      "name": "Answer registration",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": -80
+      },
+      "parameters": {
+        "respondWith": "text",
+        "responseCode": 200,
+        "responseBody": {
+          "mode": "expression",
+          "value": "{{ $json.query['hub.challenge'] }}"
+        }
+      }
+    },
+    {
+      "id": "refuse",
+      "name": "Refuse",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 80
+      },
+      "parameters": {
+        "respondWith": "noData",
+        "responseCode": 403
+      }
+    },
+    {
+      "id": "accept-message",
+      "name": "Accept message",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 240
+      },
+      "parameters": {
+        "respondWith": "text",
+        "responseCode": 200,
+        "responseBody": "EVENT_RECEIVED"
+      }
+    },
+    {
+      "id": "read-message",
+      "name": "Read message",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 240
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "sender",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('Message from Meta').item.json.body.entry[0].messaging?.[0].sender.id ?? '' }}"
+              }
+            },
+            {
+              "id": "f2",
+              "name": "text",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('Message from Meta').item.json.body.entry[0].messaging?.[0].message?.text ?? '' }}"
+              }
+            },
+            {
+              "id": "f3",
+              "name": "echo",
+              "type": "boolean",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('Message from Meta').item.json.body.entry[0].messaging?.[0].message?.is_echo ?? false }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "from-a-customer",
+      "name": "From a customer",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 240
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.text }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            },
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.echo }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "shop-assistant",
+      "name": "Shop assistant",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 1144,
+        "y": 246
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.text }}"
+        },
+        "systemMessage": "You answer direct messages for a shop. Be short and friendly, in the customer's language. Always use find_product for prices and stock. If it is not there, say that a person will check.",
+        "maxIterations": 6
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1012,
+        "y": 480
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 1188,
+        "y": 480
+      },
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sender }}"
+        }
+      }
+    },
+    {
+      "id": "find-product",
+      "name": "Find product",
+      "type": "kilasflow.datastoreTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 1400,
+        "y": 480
+      },
+      "parameters": {
+        "toolName": "find_product",
+        "toolDescription": "Finds products, prices and stock in the shop's product table. Search by name.",
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "products"
+        }
+      }
+    },
+    {
+      "id": "send-answer",
+      "name": "Send answer",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1488,
+        "y": 240
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "me",
+        "edge": "messages",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "recipient",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ JSON.stringify({id: $('Read message').item.json.sender}) }}"
+                }
+              },
+              {
+                "name": "messaging_type",
+                "value": "RESPONSE"
+              },
+              {
+                "name": "message",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ JSON.stringify({text: $json.output}) }}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -404
+      },
+      "parameters": {
+        "content": "## Reply to Messenger and Instagram DMs with AI\nOne AI agent for Facebook Page messages and Instagram DMs, with a memory for each customer and prices from your own table.\n\n**Choose credentials:**\n- OpenAI: AI model\n- Facebook Graph API: Send answer\n\n**Fill in:**\n- Code matches?: any text you choose. Enter the same text as the Verify token in your Meta app\n\n**Create these data tables first:**\n- products: sku, name, price, stock",
+        "width": 460,
+        "height": 268,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "message-from-meta",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "registration",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "registration",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "code-matches",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "code-matches",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "answer-registration",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "code-matches",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "refuse",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "registration",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "accept-message",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "accept-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-message",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "from-a-customer",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "main",
+      "source": {
+        "nodeId": "from-a-customer",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c11",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "find-product",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c12",
+      "kind": "main",
+      "source": {
+        "nodeId": "shop-assistant",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-answer",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

@@ -1,0 +1,6 @@
+---
+// A node's icon, 24 units wide: line art in the node's colour, or a brand's mark.
+const { look } = Astro.props;
+---
+
+{look.mark ? <g fill={look.color} set:html={look.mark} /> : <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" set:html={look.line} />}

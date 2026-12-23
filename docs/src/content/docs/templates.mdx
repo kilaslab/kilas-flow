@@ -1,0 +1,56 @@
+---
+title: Workflow templates
+description: Ready-made workflows to copy into your editor, from social media posts to APIs with a log-in.
+---
+
+import Gallery from '../../components/templates/Gallery.astro';
+import Icons from '../../components/templates/Icons.astro';
+
+Open a template to see its steps, what it needs and its JSON.
+
+<Icons />
+
+## Use a template
+
+1. On the template's page, press **Copy the JSON**.
+2. In the editor, make a new workflow and click its empty canvas.
+3. Press Ctrl+V, or Cmd+V on a Mac.
+4. Choose the credentials and fill in the fields that the page lists. Values to replace start with `YOUR_`.
+5. Run it once by hand, then switch it on.
+
+From a terminal, with the [command line](/reference/cli/) signed in to your server:
+
+```sh
+curl -fsSLO https://kilaslab.github.io/kilas-flow/templates/low-stock-alert.json
+kilasflow workflow create --file low-stock-alert.json
+```
+
+A script or a coding agent finds every template with its JSON address in
+[templates.json](https://kilaslab.github.io/kilas-flow/templates.json).
+
+Each template was run against stand-ins for the services it calls, and none with a real
+account. Try yours before you rely on it.
+
+## Social media
+
+<Gallery category="Social media" />
+
+## Customer support
+
+<Gallery category="Customer support" />
+
+## Sales
+
+<Gallery category="Sales" />
+
+## Operations
+
+<Gallery category="Operations" />
+
+## AI assistants
+
+<Gallery category="AI assistants" />
+
+## Developers
+
+<Gallery category="Developers" />

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "name": "Hear about failed workflows on Telegram",
+  "nodes": [
+    {
+      "id": "a-workflow-failed",
+      "name": "A workflow failed",
+      "type": "kilasflow.errorTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {}
+    },
+    {
+      "id": "send-alert",
+      "name": "Send alert",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Workflow failed: ' + $json.workflow.name + '\\nNode: ' + ($json.execution.lastNodeExecuted || 'unknown') + '\\n' + $json.execution.error.message + '\\n' + $json.execution.url }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -244
+      },
+      "parameters": {
+        "content": "## Hear about failed workflows on Telegram\nOne workflow that catches the failures of all the others, with the node that failed and a link to the run.\n\n**Choose credentials:**\n- Telegram: Send alert\n\n**Fill in:**\n- Send alert: your Telegram chat ID",
+        "width": 460,
+        "height": 188,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "a-workflow-failed",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-alert",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

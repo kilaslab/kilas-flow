@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "name": "A social media assistant you chat with",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "Chat",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "public": false
+      }
+    },
+    {
+      "id": "social-media-assistant",
+      "name": "Social media assistant",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 308,
+        "y": 6
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "systemMessage": "You are a social media assistant. Use the Tebar tools to look up accounts, create posts and read statistics. Before you create a post, make sure the text, the accounts and the time are clear. Never make up a number. If the data is not there, say so.",
+        "maxIterations": 10
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 154,
+        "y": 260
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 330,
+        "y": 260
+      },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sessionId }}"
+        }
+      }
+    },
+    {
+      "id": "approve-first",
+      "name": "Approve first",
+      "type": "kilasflow.humanReview",
+      "typeVersion": 1,
+      "position": {
+        "x": 607,
+        "y": 266
+      },
+      "parameters": {
+        "channel": "page",
+        "message": {
+          "mode": "expression",
+          "value": "The assistant wants to create this post:\n\n{{ $tool.parameters.toJsonString() }}"
+        },
+        "onlyTools": "create_post",
+        "approveLabel": "Publish",
+        "rejectLabel": "Do not",
+        "waitHours": 24
+      }
+    },
+    {
+      "id": "tebar-tools",
+      "name": "Tebar tools",
+      "type": "kilasflow.mcpClientTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 607,
+        "y": 480
+      },
+      "parameters": {
+        "serverUrl": "https://api.tebar.app/mcp",
+        "tools": "list_accounts, create_post, list_posts, get_post, get_account_insights"
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -212
+      },
+      "parameters": {
+        "content": "## A social media assistant you chat with\nAsk an AI agent to write, schedule and report on posts. Tebar does the work, and you approve each post first.\n\n**Choose credentials:**\n- OpenAI: AI model\n- Bearer Auth for Tebar: Tebar tools",
+        "width": 460,
+        "height": 156,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "social-media-assistant",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "social-media-assistant",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "social-media-assistant",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "approve-first",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "social-media-assistant",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "tebar-tools",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "approve-first",
+        "port": "tools"
+      }
+    }
+  ],
+  "settings": {}
+}

@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "name": "Daily sales report in Excel",
+  "nodes": [
+    {
+      "id": "every-day-at-10-pm",
+      "name": "Every day at 10 pm",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-sales",
+      "name": "Get sales",
+      "type": "kilasflow.postgres",
+      "typeVersion": 2,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT product, sum(quantity)::int AS sold, sum(quantity * price)::bigint AS revenue\nFROM sales\nWHERE (created_at AT TIME ZONE 'UTC')::date = $1::date\nGROUP BY product\nORDER BY revenue DESC",
+        "queryParameters": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify([$now.toFormat('yyyy-MM-dd')]) }}"
+        }
+      }
+    },
+    {
+      "id": "any-sales",
+      "name": "Any sales?",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.product ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "make-excel-file",
+      "name": "Make Excel file",
+      "type": "kilasflow.convertToFile",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "xlsx",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": {
+            "mode": "expression",
+            "value": "{{ 'sales-' + $now.toFormat('yyyy-MM-dd') + '.xlsx' }}"
+          },
+          "sheetName": "Sales",
+          "headerRow": true
+        }
+      }
+    },
+    {
+      "id": "send-report",
+      "name": "Send report",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": "YOUR_RECIPIENT_EMAIL",
+        "subject": {
+          "mode": "expression",
+          "value": "{{ 'Sales on ' + $now.toFormat('yyyy-MM-dd') }}"
+        },
+        "emailFormat": "text",
+        "text": "Today's sales are attached.",
+        "options": {
+          "attachments": "data"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -276
+      },
+      "parameters": {
+        "content": "## Daily sales report in Excel\nEvery night the day's sales are read from PostgreSQL and emailed as an Excel file.\n\n**Choose credentials:**\n- PostgreSQL: Get sales\n- SMTP: Send report\n\n**Fill in:**\n- Send report: the address the email comes from\n- Send report: who gets the report",
+        "width": 460,
+        "height": 220,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-10-pm",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "get-sales",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-sales",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "any-sales",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "any-sales",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-excel-file",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-excel-file",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-report",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

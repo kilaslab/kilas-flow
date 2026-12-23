@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "name": "Morning news on Telegram",
+  "nodes": [
+    {
+      "id": "every-day-at-7-am",
+      "name": "Every day at 7 am",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "read-feed",
+      "name": "Read feed",
+      "type": "kilasflow.rssFeedRead",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "url": "YOUR_FEED_ADDRESS"
+      }
+    },
+    {
+      "id": "last-24-hours",
+      "name": "Last 24 hours",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ DateTime.fromISO($json.isoDate) >= $now.minus({hours: 24}) }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "15-at-most",
+      "name": "15 at most",
+      "type": "kilasflow.limit",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "maxItems": 15,
+        "keep": "firstItems"
+      }
+    },
+    {
+      "id": "make-one-list",
+      "name": "Make one list",
+      "type": "kilasflow.aggregate",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "articles"
+      }
+    },
+    {
+      "id": "sum-up",
+      "name": "Sum up",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.articles.map(a => a.title + '\\n' + (a.contentSnippet ?? '') + '\\n' + a.link).join('\\n\\n') }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "Pick the five most important articles at most. For each, write one short sentence, then its link on the next line. Use only what you are given. Do not use Markdown."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1078,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "send-summary",
+      "name": "Send summary",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1386,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.text }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -276
+      },
+      "parameters": {
+        "content": "## Morning news on Telegram\nEvery morning AI sums up the last 24 hours of an RSS feed you choose in one Telegram message.\n\n**Choose credentials:**\n- OpenAI: AI model\n- Telegram: Send summary\n\n**Fill in:**\n- Read feed: the address of an RSS feed\n- Send summary: your Telegram chat ID",
+        "width": 460,
+        "height": 220,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-7-am",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "read-feed",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "read-feed",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "last-24-hours",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "last-24-hours",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "15-at-most",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "15-at-most",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-one-list",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "sum-up",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "sum-up",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "sum-up",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-summary",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

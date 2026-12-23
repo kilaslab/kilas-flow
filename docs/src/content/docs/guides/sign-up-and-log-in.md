@@ -40,17 +40,17 @@ Webhook**
    ```
 
 2. Crypto: *Action* **Hash password**, *Password* `{{ $json.body.password }}`, *Property
-   Name* `password_hash`.
-3. PostgreSQL: *Execute query*, with *Always output data* on in the node's settings and
-   the parameters `{{ $json.body.email }}` and `{{ $json.password_hash }}`:
+   name* `password_hash`.
+3. PostgreSQL: *Execute query*, with the parameters `{{ $json.body.email }}` and
+   `{{ $json.password_hash }}`:
 
    ```sql
    INSERT INTO users (email, password_hash) VALUES (lower($1), $2)
    ON CONFLICT (email) DO NOTHING RETURNING id
    ```
 
-4. IF there is an `{{ $json.id }}`, answer `201`. Otherwise the address is taken, so
-   answer `409`.
+4. IF there is an `{{ $json.id }}`, answer `201`. For an address that is taken, the node
+   puts out `{"rowsAffected": 0}` without an `id`, so answer `409`.
 
 Give this endpoint a rate limit, because hashing a password takes the server a lot of
 work.
@@ -73,7 +73,7 @@ work.
    `{{ $json.password_hash }}`, *Property name* `matches`. An empty hash gives false.
 3. IF `{{ $json.matches }}` is true, go on. Otherwise answer `401`, with the same words
    for an unknown address and a wrong password.
-4. JWT: *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires In*
+4. JWT: *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires in*
    `3600`, with the JWT Auth credential. Build the claims as an object, as here. In
    claims written as text, a name with a quote in it could add a claim of its own.
 5. Respond with `{{ JSON.stringify({ token: $json.token }) }}`.
@@ -132,6 +132,46 @@ To log out, send the same cookie, empty and with `Max-Age=0`.
 - With
   [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
   on, an endpoint set to None is refused, so use the header.
+
+### Stay logged in with a second cookie
+
+Give the session cookie 15 minutes, and add a refresh cookie that lasts 30 days. The browser
+sends the refresh cookie to one address only, which answers with a new session.
+
+Make a second **JWT Auth** credential with another secret for the refresh token. With the same
+secret, a refresh token would also pass as a session.
+
+Change the end of the log in workflow to **JWT** → **JWT** → **Respond to Webhook**:
+
+1. JWT: **Sign** as before, with *Expires in* `900` and the first credential.
+2. JWT: **Sign** the same claims, with *Expires in* `2592000`, *Property name* `refreshToken`
+   and the second credential.
+3. Respond with **No data** and a row for each cookie under *Headers*:
+
+   | Name | Value |
+   | --- | --- |
+   | `Set-Cookie` | `session={{ $json.token }}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax` |
+   | `Set-Cookie` | `refresh={{ $json.refreshToken }}; Path=/endpoints/<handle>/v1/refresh; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict` |
+
+   *Path* is the address of the next endpoint as the browser sees it. If your proxy changes that
+   address, use the changed one.
+
+Then build **API Endpoint** `POST /v1/refresh` → **JWT** → **JWT** → **Respond to Webhook**, with
+*Authentication* **None**:
+
+1. JWT: **Verify** with the second credential, and answer its error output with `401`. The *Token*
+   is:
+
+   ```
+   {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('refresh='))?.slice(8) }}
+   ```
+
+2. JWT: **Sign**, with *Claims* `{{ { sub: $json.claims.sub } }}`, *Expires in* `900` and the first
+   credential. If you keep a `session_version`, check it before this step.
+3. Respond with **No data** and the `session` cookie from above.
+
+When a request gets a `401`, your page calls this address and sends the request again. To log out,
+send both cookies empty, each with `Max-Age=0` and the *Path* it was set with.
 
 ## Keep passwords out of the runs
 

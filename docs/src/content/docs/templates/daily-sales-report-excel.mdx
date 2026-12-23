@@ -1,0 +1,39 @@
+---
+title: Daily sales report in Excel
+description: "Every night the day's sales are read from PostgreSQL and emailed as an Excel file."
+workflowTemplate:
+  category: Operations
+  uses: ["PostgreSQL", "Email"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The owner gets the numbers without opening the database.
+
+<Template slug="daily-sales-report-excel" />
+
+## How it works
+
+1. Every day at 10 pm, run the query for today's sales.
+2. Turn the result into an Excel file.
+3. Send it by email.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| PostgreSQL | Address, user and password of the database | Get sales |
+| SMTP | Your mail server | Send report |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send report | From email | The address the email comes from |
+| Send report | To email | Who gets the report |
+
+- The query reads a `sales` table with `product`, `quantity`, `price` and `created_at`. Change the names to match your database, and UTC to your own time zone.
+- Use a PostgreSQL user that can only read.
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Limits
+
+- On a day without sales, no email is sent.

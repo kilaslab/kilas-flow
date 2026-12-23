@@ -111,6 +111,13 @@ read-only frames, and Acme failing to reach Birch's automation.
 The guide that walks through the code is
 [Embed KilasFlow in your SaaS](../docs/src/content/docs/guides/embed-in-your-saas.md).
 
+## Templates
+
+[`templates/`](templates/) is the template library, one workflow document per use
+case. The [gallery](https://kilaslab.github.io/kilas-flow/templates/) shows each with
+what it needs. A new one is a file here and a page in
+`docs/src/content/docs/templates/` with the same name.
+
 ## Example workflows
 
 [`workflows/`](workflows/) holds workflow documents to create with

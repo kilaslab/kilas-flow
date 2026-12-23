@@ -1,0 +1,31 @@
+---
+title: Hear about failed workflows on Telegram
+description: "One workflow that catches the failures of all the others, with the node that failed and a link to the run."
+workflowTemplate:
+  category: Developers
+  uses: ["Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Set it up once, then choose it as the error workflow of any other.
+
+<Template slug="failed-workflow-alert" />
+
+## How it works
+
+1. Another workflow fails.
+2. KilasFlow starts this one with the details.
+3. Telegram gets the workflow, the node, the error and a link to the run.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Send alert |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send alert | Chat ID | Your Telegram chat ID |
+
+- Open the settings of each workflow you want to watch and choose this one as its error workflow. This one doesn't need to be active.

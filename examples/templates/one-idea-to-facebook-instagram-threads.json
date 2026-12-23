@@ -1,0 +1,739 @@
+{
+  "schemaVersion": 1,
+  "name": "One idea to Facebook, Instagram and Threads",
+  "nodes": [
+    {
+      "id": "idea-form",
+      "name": "Idea form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 200
+      },
+      "parameters": {
+        "formTitle": "New post idea",
+        "formDescription": "One idea makes one post.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Idea",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Example: buy two iced lattes, get one free, this Saturday only"
+            },
+            {
+              "fieldLabel": "Tone",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Relaxed"
+                  },
+                  {
+                    "option": "Informative"
+                  },
+                  {
+                    "option": "Promotion"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "post-idea"
+      }
+    },
+    {
+      "id": "write-caption",
+      "name": "Write caption",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 206
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "Idea: {{ $json.Idea }}\nTone: {{ $json.Tone }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "You write social media posts for a small business. Write one caption that is light, clear and honest: 450 characters at most, three hashtags at most, and no claim that is not in the idea. Describe a picture that goes with it, with no text in the picture."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 176,
+        "y": 420
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 420
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\":\"object\",\"required\":[\"caption\",\"image\"],\"properties\":{\"caption\":{\"type\":\"string\",\"description\":\"The post, ready to publish, 450 characters at most\"},\"image\":{\"type\":\"string\",\"description\":\"What the picture shows, for an image model\"}}}"
+      }
+    },
+    {
+      "id": "make-picture",
+      "name": "Make picture",
+      "type": "kilasflow.openAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 506,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-image-1"
+        },
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.output.image }}"
+        },
+        "imageCount": 1,
+        "imageSize": "1024x1024",
+        "binaryOutput": "data"
+      }
+    },
+    {
+      "id": "store-photo-on-facebook",
+      "name": "Store photo on Facebook",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 726,
+        "y": 200
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_FACEBOOK_PAGE_ID",
+        "edge": "photos",
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "published",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "get-photo-address",
+      "name": "Get photo address",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 946,
+        "y": 200
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "GET",
+        "graphApiVersion": "v25.0",
+        "node": {
+          "mode": "expression",
+          "value": "{{ $json.id }}"
+        },
+        "edge": "",
+        "options": {
+          "fields": {
+            "field": [
+              {
+                "name": "images"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "send-preview",
+      "name": "Send preview",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1166,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendPhoto",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "file": {
+          "mode": "expression",
+          "value": "{{ $json.images[0].source }}"
+        },
+        "caption": {
+          "mode": "expression",
+          "value": "{{ $('Write caption').item.json.output.caption }}"
+        }
+      }
+    },
+    {
+      "id": "ask-for-approval",
+      "name": "Ask for approval",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1386,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": "Publish this post to Facebook, Instagram and Threads?",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Publish",
+            "disapproveLabel": "Cancel"
+          }
+        }
+      }
+    },
+    {
+      "id": "approved",
+      "name": "Approved?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 1606,
+        "y": 200
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.data?.approved }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "publish-on-facebook",
+      "name": "Publish on Facebook",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1870,
+        "y": 0
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_FACEBOOK_PAGE_ID",
+        "edge": "feed",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ $('Write caption').item.json.output.caption }}"
+                }
+              },
+              {
+                "name": "attached_media",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ JSON.stringify([{media_fbid: $('Store photo on Facebook').item.json.id}]) }}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare-instagram",
+      "name": "Prepare Instagram",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 1870,
+        "y": 200
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_INSTAGRAM_ACCOUNT_ID",
+        "edge": "media",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "image_url",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ $('Get photo address').item.json.images[0].source }}"
+                }
+              },
+              {
+                "name": "caption",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ $('Write caption').item.json.output.caption }}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare-threads",
+      "name": "Prepare Threads",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 1870,
+        "y": 400
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.threads.net/v1.0/me/threads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "media_type": "IMAGE",
+          "image_url": {
+            "mode": "expression",
+            "value": "{{ $('Get photo address').item.json.images[0].source }}"
+          },
+          "text": {
+            "mode": "expression",
+            "value": "{{ $('Write caption').item.json.output.caption }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "wait-for-instagram",
+      "name": "Wait for Instagram",
+      "type": "kilasflow.wait",
+      "typeVersion": 1,
+      "position": {
+        "x": 2090,
+        "y": 200
+      },
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 30,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "wait-for-threads",
+      "name": "Wait for Threads",
+      "type": "kilasflow.wait",
+      "typeVersion": 1,
+      "position": {
+        "x": 2090,
+        "y": 400
+      },
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 30,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "publish-on-instagram",
+      "name": "Publish on Instagram",
+      "type": "kilasflow.facebookGraphApi",
+      "typeVersion": 1,
+      "position": {
+        "x": 2310,
+        "y": 200
+      },
+      "parameters": {
+        "hostUrl": "graph.facebook.com",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "YOUR_INSTAGRAM_ACCOUNT_ID",
+        "edge": "media_publish",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "creation_id",
+                "value": {
+                  "mode": "expression",
+                  "value": "{{ $json.id }}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "publish-on-threads",
+      "name": "Publish on Threads",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 2310,
+        "y": 400
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.threads.net/v1.0/me/threads_publish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "creation_id": {
+            "mode": "expression",
+            "value": "{{ $json.id }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "wait-for-all-three",
+      "name": "Wait for all three",
+      "type": "kilasflow.merge",
+      "typeVersion": 1,
+      "position": {
+        "x": 2574,
+        "y": 200
+      },
+      "parameters": {
+        "mode": "combineByPosition",
+        "numberInputs": 3
+      }
+    },
+    {
+      "id": "say-it-is-done",
+      "name": "Say it is done",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 2794,
+        "y": 200
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "Published on Facebook, Instagram and Threads."
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -404
+      },
+      "parameters": {
+        "content": "## One idea to Facebook, Instagram and Threads\nType an idea into a form. AI writes the caption and makes the picture, you approve it in Telegram, and it goes out in three places.\n\n**Choose credentials:**\n- OpenAI: AI model, Make picture\n- Facebook Graph API: Store photo on Facebook, Get photo address, Publish on Facebook, Prepare Instagram, Publish on Instagram\n- Telegram: Send preview, Ask for approval, Say it is done\n- Query Auth for Threads: Prepare Threads, Publish on Threads\n\n**Fill in:**\n- Store photo on Facebook: Facebook Page ID\n- Publish on Facebook: the same Page ID\n- Prepare Instagram: Instagram business account ID\n- Publish on Instagram: the same Instagram account ID\n- Send preview: your Telegram chat ID\n- Ask for approval: the same chat ID\n- Say it is done: the same chat ID",
+        "width": 460,
+        "height": 348,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "idea-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "write-caption",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-picture",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-picture",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "store-photo-on-facebook",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "store-photo-on-facebook",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "get-photo-address",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-photo-address",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-preview",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c8",
+      "kind": "main",
+      "source": {
+        "nodeId": "send-preview",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "ask-for-approval",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c9",
+      "kind": "main",
+      "source": {
+        "nodeId": "ask-for-approval",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "approved",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c10",
+      "kind": "main",
+      "source": {
+        "nodeId": "approved",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "publish-on-facebook",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c11",
+      "kind": "main",
+      "source": {
+        "nodeId": "approved",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "prepare-instagram",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c12",
+      "kind": "main",
+      "source": {
+        "nodeId": "approved",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "prepare-threads",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c13",
+      "kind": "main",
+      "source": {
+        "nodeId": "prepare-instagram",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-for-instagram",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c14",
+      "kind": "main",
+      "source": {
+        "nodeId": "prepare-threads",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-for-threads",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c15",
+      "kind": "main",
+      "source": {
+        "nodeId": "wait-for-instagram",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "publish-on-instagram",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c16",
+      "kind": "main",
+      "source": {
+        "nodeId": "wait-for-threads",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "publish-on-threads",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c17",
+      "kind": "main",
+      "source": {
+        "nodeId": "publish-on-facebook",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-for-all-three",
+        "port": "input1"
+      }
+    },
+    {
+      "id": "c18",
+      "kind": "main",
+      "source": {
+        "nodeId": "publish-on-instagram",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-for-all-three",
+        "port": "input2"
+      }
+    },
+    {
+      "id": "c19",
+      "kind": "main",
+      "source": {
+        "nodeId": "publish-on-threads",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "wait-for-all-three",
+        "port": "input3"
+      }
+    },
+    {
+      "id": "c20",
+      "kind": "main",
+      "source": {
+        "nodeId": "wait-for-all-three",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "say-it-is-done",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

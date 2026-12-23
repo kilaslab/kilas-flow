@@ -1,0 +1,9 @@
+---
+// Each icon once, for a page that draws many workflows: <Flow small> points here.
+import looks from '../../lib/node-looks.json';
+import Icon from './Icon.astro';
+---
+
+<svg class="template-flow" width="0" height="0" style="position:absolute" aria-hidden="true">
+	{Object.entries(looks).map(([type, look]) => <symbol id={`look-${type}`} viewBox="0 0 24 24"><Icon look={look} /></symbol>)}
+</svg>

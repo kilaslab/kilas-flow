@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "name": "One idea to every channel with Tebar",
+  "nodes": [
+    {
+      "id": "idea-form",
+      "name": "Idea form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "formTitle": "New post through Tebar",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Idea",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Example: our new pandan iced coffee"
+            },
+            {
+              "fieldLabel": "Publish",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Now"
+                  },
+                  {
+                    "option": "Tomorrow at 9 am"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "tebar-idea"
+      }
+    },
+    {
+      "id": "write-caption",
+      "name": "Write caption",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "Idea: {{ $json.Idea }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "You write social media posts for a small business. Write one caption that is light, clear and honest: 450 characters at most, three hashtags at most, and no claim that is not in the idea. Describe a picture that goes with it, with no text in the picture."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 176,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 220
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\":\"object\",\"required\":[\"caption\",\"image\"],\"properties\":{\"caption\":{\"type\":\"string\",\"description\":\"The post, ready to publish, 450 characters at most\"},\"image\":{\"type\":\"string\",\"description\":\"What the picture shows, for an image model\"}}}"
+      }
+    },
+    {
+      "id": "make-picture",
+      "name": "Make picture",
+      "type": "kilasflow.openAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 506,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-image-1"
+        },
+        "text": {
+          "mode": "expression",
+          "value": "{{ $json.output.image }}"
+        },
+        "imageCount": 1,
+        "imageSize": "1024x1024",
+        "binaryOutput": "data"
+      }
+    },
+    {
+      "id": "upload-to-tebar",
+      "name": "Upload to Tebar",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 726,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tebar.app/v1/media/upload?name=post.png",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "bodyType": "binary",
+        "inputDataFieldName": "data"
+      }
+    },
+    {
+      "id": "choose-accounts",
+      "name": "Choose accounts",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 946,
+        "y": 0
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "accounts",
+              "type": "string",
+              "value": "YOUR_TEBAR_ACCOUNT_ID, YOUR_SECOND_TEBAR_ACCOUNT_ID"
+            },
+            {
+              "id": "f2",
+              "name": "media",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $json.id }}"
+              }
+            },
+            {
+              "id": "f3",
+              "name": "publish_at",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('Idea form').item.json.Publish === 'Now' ? '' : $now.plus({days: 1}).startOf('day').plus({hours: 9}).toISO() }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "create-post",
+      "name": "Create post",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 1166,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tebar.app/v1/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headers": {
+          "Idempotency-Key": {
+            "mode": "expression",
+            "value": "{{ $execution.id }}"
+          }
+        },
+        "sendBody": true,
+        "bodyType": "json",
+        "body": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify(Object.fromEntries(Object.entries({content: $('Write caption').item.json.output.caption, media_ids: [$json.media], targets: $json.accounts.split(',').map(a => ({account_id: a.trim()})), scheduled_at: $json.publish_at}).filter(e => e[1] !== ''))) }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -276
+      },
+      "parameters": {
+        "content": "## One idea to every channel with Tebar\nAI writes a caption and makes a picture from one idea, and Tebar publishes it to the Instagram, Threads, TikTok or Facebook accounts you choose.\n\n**Choose credentials:**\n- OpenAI: AI model, Make picture\n- Bearer Auth for Tebar: Upload to Tebar, Create post\n\n**Fill in:**\n- Choose accounts: the Tebar account IDs, separated by commas. `GET /v1/accounts` lists them",
+        "width": 460,
+        "height": 220,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "idea-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "write-caption",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "write-caption",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "make-picture",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "make-picture",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "upload-to-tebar",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "upload-to-tebar",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "choose-accounts",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c7",
+      "kind": "main",
+      "source": {
+        "nodeId": "choose-accounts",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "create-post",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

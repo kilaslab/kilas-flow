@@ -1,0 +1,131 @@
+---
+// A template on its page: copy it, look at it, read its JSON.
+import { to } from '../../lib/links.mjs';
+import { asJSON, jsonPath, nodesIn, workflows } from '../../lib/templates.mjs';
+import Flow from './Flow.astro';
+
+const { slug } = Astro.props;
+const workflow = workflows[slug];
+if (!workflow) throw new Error(`There is no examples/templates/${slug}.json.`);
+---
+
+<div class="template not-content">
+	<div class="bar">
+		<button type="button" class="template-copy" data-copy-template>Copy the JSON</button>
+		{' '}<a href={to(jsonPath(slug))} download={`${slug}.json`}>Download the JSON</a>
+		{' '}<a href={to('/templates/#use-a-template')}>How to use it</a>
+	</div>
+	<div class="stage" tabindex="0" role="group" aria-label="The workflow. Scroll sideways to see all of it.">
+		<Flow workflow={workflow} label={`Drawing of the workflow: ${workflow.name}`} />
+	</div>
+	<p class="nodes">
+		Nodes in it: {nodesIn(workflow).map((node, index) => <>{index > 0 && ', '}<a href={to(node.path)}>{node.title}</a></>)}
+	</p>
+	<details class="template-json" data-pagefind-ignore>
+		<summary>Show the JSON</summary>
+		<pre tabindex="0">{asJSON(slug)}</pre>
+	</details>
+</div>
+
+<script>
+	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-template]')) {
+		const says = button.textContent;
+		button.addEventListener('click', async () => {
+			const details = button.closest('.template')!.querySelector('details')!;
+			const json = details.querySelector('pre')!;
+			try {
+				await navigator.clipboard.writeText(json.textContent!);
+				button.textContent = 'Copied';
+			} catch {
+				// Without the clipboard the reader copies it: open and selected.
+				details.open = true;
+				getSelection()!.selectAllChildren(json);
+				button.textContent = 'Press Ctrl+C or Cmd+C';
+			}
+			setTimeout(() => (button.textContent = says), 2500);
+		});
+	}
+</script>
+
+<style>
+	.template {
+		margin-block: 1.75rem 2.5rem;
+	}
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+		margin-bottom: 0.875rem;
+		font-size: 0.9375rem;
+	}
+	button {
+		min-width: 9.5rem;
+		padding: 0.5rem 1rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: var(--site-turmeric);
+		color: var(--site-on-turmeric);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	button:hover {
+		background: color-mix(in oklch, var(--site-turmeric) 90%, var(--site-on-turmeric));
+	}
+	.nodes {
+		margin: 0.875rem 0 0;
+		color: var(--site-muted);
+		font-size: 0.9375rem;
+		line-height: 1.6;
+	}
+	.nodes a {
+		color: inherit;
+	}
+	.bar a {
+		padding-block: 0.375rem;
+		color: var(--site-ink);
+		text-decoration: underline;
+		text-decoration-color: var(--site-line-strong);
+		text-underline-offset: 0.2em;
+	}
+	.bar a:hover {
+		text-decoration-color: var(--site-accent-text);
+	}
+	.stage {
+		overflow-x: auto;
+		border: 1px solid var(--site-line);
+		border-radius: 0.625rem;
+		background: var(--site-code) radial-gradient(var(--site-line) 1px, transparent 0) 0 0 / 1rem 1rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--site-line-strong) transparent;
+	}
+	/* A short workflow fills the column. A long one keeps its words readable and
+	   scrolls. */
+	.stage :global(svg.template-flow) {
+		width: max(100%, calc(var(--natural) * 0.74px));
+		max-width: calc(var(--natural) * 1px);
+		height: auto;
+		margin-inline: auto;
+	}
+	summary {
+		width: fit-content;
+		margin-top: 0.625rem;
+		padding-block: 0.375rem;
+		color: var(--site-muted);
+		font-size: 0.9375rem;
+		cursor: pointer;
+	}
+	pre {
+		max-height: 26rem;
+		margin-top: 0.375rem;
+		padding: 1rem 1.25rem;
+		overflow: auto;
+		border: 1px solid var(--site-line);
+		border-radius: 0.625rem;
+		background: var(--site-code);
+		color: var(--site-text);
+		font-size: 0.8125rem;
+		line-height: 1.6;
+	}
+</style>

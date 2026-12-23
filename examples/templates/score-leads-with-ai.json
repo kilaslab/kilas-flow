@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "name": "Score new leads with AI",
+  "nodes": [
+    {
+      "id": "new-lead",
+      "name": "New lead",
+      "type": "kilasflow.webhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "path": "lead",
+        "httpMethod": "POST",
+        "authentication": "headerAuth",
+        "responseMode": "immediate",
+        "responseCode": 202
+      }
+    },
+    {
+      "id": "score-lead",
+      "name": "Score lead",
+      "type": "kilasflow.chainLlm",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 6
+      },
+      "parameters": {
+        "promptType": "define",
+        "text": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify($json.body) }}"
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "system",
+              "message": "You help a sales team judge leads. Give a score from 0 to 100. Score high when the need is clear, there is a budget, and they want to start within a month. Give the reason in one sentence. Do not guess at anything that is missing."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 176,
+        "y": 220
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "answer-format",
+      "name": "Answer format",
+      "type": "kilasflow.outputParser",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 220
+      },
+      "parameters": {
+        "schemaType": "jsonSchema",
+        "jsonSchema": "{\"type\": \"object\", \"required\": [\"score\", \"reason\"], \"properties\": {\"score\": {\"type\": \"number\"}, \"reason\": {\"type\": \"string\"}}}"
+      }
+    },
+    {
+      "id": "save-lead",
+      "name": "Save lead",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 506,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "leads"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $('New lead').item.json.body.email }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": {
+              "mode": "expression",
+              "value": "{{ $('New lead').item.json.body.name }}"
+            },
+            "email": {
+              "mode": "expression",
+              "value": "{{ $('New lead').item.json.body.email }}"
+            },
+            "request": {
+              "mode": "expression",
+              "value": "{{ $('New lead').item.json.body.request }}"
+            },
+            "score": {
+              "mode": "expression",
+              "value": "{{ $json.output.score }}"
+            },
+            "reason": {
+              "mode": "expression",
+              "value": "{{ $json.output.reason }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "strong-lead",
+      "name": "Strong lead?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 726,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.score }}"
+              },
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 70
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tell-sales",
+      "name": "Tell sales",
+      "type": "kilasflow.slack",
+      "typeVersion": 2,
+      "position": {
+        "x": 946,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "YOUR_CHANNEL_NAME"
+        },
+        "messageType": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Lead ' + $json.score + '/100: ' + $json.name + ' (' + $json.email + ')\\n' + $json.reason }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -324
+      },
+      "parameters": {
+        "content": "## Score new leads with AI\nAI scores each lead from your website from 0 to 100, and the strong ones go to the sales channel in Slack.\n\n**Choose credentials:**\n- Header Auth: New lead\n- OpenAI: AI model\n- Slack: Tell sales\n\n**Fill in:**\n- Tell sales: a Slack channel, such as #sales\n\n**Create these data tables first:**\n- leads: name, email, request, score, reason",
+        "width": 460,
+        "height": 268,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "new-lead",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "score-lead",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "score-lead",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_outputParser",
+      "source": {
+        "nodeId": "answer-format",
+        "port": "parser"
+      },
+      "target": {
+        "nodeId": "score-lead",
+        "port": "outputParser"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "score-lead",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-lead",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-lead",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "strong-lead",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "strong-lead",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "tell-sales",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

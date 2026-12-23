@@ -53,9 +53,9 @@ export writes another n8n type. Your own server has the live list in
   Webhook](#respond-to-webhook) with **Binary file**.
 - A Form Trigger that redirects the visitor is `blocking`. End the workflow with a Form
   page that redirects.
-- Not in the report: one request may hold 1 MiB, uploads included. The operator changes
-  this with
-  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes).
+- Not in the report: one request may hold 1 MiB
+  ([`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes)), a form's
+  files included. A request with files to a Webhook may hold 32 MiB (`webhook.max_upload_bytes`).
 
 Forms have [more differences](#form).
 
@@ -121,8 +121,9 @@ trigger.
   Set to commit for certain outcomes only, it becomes a placeholder.
 - The consumer group goes on where n8n left it. Switch the workflow off in n8n first, or
   both share the messages.
-- A schema registry makes it a placeholder. So does an option other than Read Messages From
-  Beginning, JSON Parse Message, Only Message and Return Headers.
+- A schema registry or an expression makes it a placeholder. So does an option other than
+  Read Messages From Beginning, JSON Parse Message, Only Message and Return Headers, unless
+  its value is a default.
 
 ## Core and flow control
 
@@ -180,6 +181,8 @@ Not in the report:
 
 - The JWT mode is `blocking`. Sign the token with a [JWT
   node](/guides/sign-up-and-log-in/#log-in) first, and respond with text.
+- A response header listed twice is `lossy`, here and on a Webhook. n8n sends only the last
+  one, and KilasFlow sends both. Remove the one the caller should not get.
 
 Not in the report:
 
@@ -482,13 +485,15 @@ Not in the report:
 
 ### Supabase
 
-- A node that used OAuth2 keeps its project. Attach a *Supabase OAuth2 API* credential and
-  press **Connect**. Without a project reference it is `blocking`.
+- A node that used OAuth2 keeps its project. Attach a [connected
+  account](/concepts/credentials/#supabase). Without a project reference it is `blocking`.
 - An Update or Delete with an empty filter is refused, because it would change the whole
   table.
 
 Not in the report:
 
+- n8n adds a secret key to a project that has none. KilasFlow does not, so create one in
+  Supabase.
 - Each item is a request of its own, with parameters read for that item. n8n inserts all
   items in one request.
 - An Update or Delete with two conditions on one column applies both. n8n uses the last.
@@ -800,7 +805,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
   attach the same database and keep the table name.
 - In Redis the session ID itself is the key. If anything else or another tenant uses
   that Redis, give each tenant a database of its own and put a prefix in **Session
-  Key**, such as `acme:chat:{{ $json.sessionId }}`.
+  key**, such as `acme:chat:{{ $json.sessionId }}`.
 
 ### Chat models
 

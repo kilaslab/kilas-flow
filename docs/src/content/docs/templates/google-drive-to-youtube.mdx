@@ -1,0 +1,40 @@
+---
+title: Upload videos from Google Drive to YouTube
+description: "Drop a video in a Drive folder. AI writes its title and description, and it lands on your YouTube channel."
+workflowTemplate:
+  category: Social media
+  uses: ["Google Drive", "OpenAI", "YouTube", "Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The video is uploaded as private, so you can check the title and thumbnail before anyone sees it.
+
+<Template slug="google-drive-to-youtube" />
+
+## How it works
+
+1. A new video appears in the Drive folder.
+2. AI writes a title, a description and tags from the file name.
+3. The video is downloaded and uploaded to YouTube as private.
+4. You get the link in Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Google Drive | Sign in with Google | New video in Drive, Download video |
+| OpenAI | An API key | AI model |
+| YouTube | Sign in with Google | Upload to YouTube |
+| Telegram | The token from BotFather | Send link |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| New video in Drive | Folder to watch | The Drive folder ID, from its address |
+| Send link | Chat ID | Your Telegram chat ID |
+
+- The video is marked as not made for kids. Change that on the Upload to YouTube node if yours are.
+
+## Limits
+
+- A server takes downloads up to 8 MB and files up to 16 MB by default. For larger videos raise `outbound.max_response_bytes` and `binary.max_bytes`.

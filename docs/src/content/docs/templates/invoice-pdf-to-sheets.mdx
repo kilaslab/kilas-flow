@@ -1,0 +1,38 @@
+---
+title: Read invoice PDFs into Google Sheets
+description: "Upload an invoice PDF. AI picks out the number, supplier, date and total and adds them to a spreadsheet."
+workflowTemplate:
+  category: Operations
+  uses: ["OpenAI", "Google Sheets"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+You check a row instead of typing it.
+
+<Template slug="invoice-pdf-to-sheets" />
+
+## How it works
+
+1. Upload the PDF through the form.
+2. Its text is read out.
+3. AI fills in the number, supplier, date and total.
+4. The row is added to Google Sheets.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| Google Sheets | Sign in with Google | Add to Sheets |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Add to Sheets | Document | The spreadsheet ID, from its address |
+
+- Make a sheet named Invoices with these headings in the first row: number, supplier, date, total.
+
+## Limits
+
+- A scanned PDF has no text in it, so it can't be read.
+- AI can misread a number. Check the total before you pay.

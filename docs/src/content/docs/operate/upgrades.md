@@ -183,7 +183,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   needs `KILASFLOW_AUTH_ENABLED=false`, or `KILASFLOW_AUTH_ENABLED=true` with an operator key.
 - [ ] **Stopping takes longer.** Runs may finish for up to `server.shutdown_timeout` (15 s).
   Outside the new `compose.yaml`, set your [grace period](/operate/deployment/#stopping-a-process)
-  above that.
+  at least 5 seconds above that.
 - [ ] **`server.public_url` must start with `http://` or `https://`.** The server refuses to start
   on `flows.example.com`.
 - [ ] **A SQLite path with a `#` is refused at start.** 0.1.0 used another file than you named. The
@@ -197,8 +197,8 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   `ai.max_memory_messages_per_tenant` changes the limit.
 - [ ] **A tenant can queue 10,000 runs.** Beyond that, webhook deliveries and MCP Server Trigger
   calls get `429`. Change `execution.max_queued_per_tenant`, or set `0` for no limit.
-- [ ] **PostgreSQL and Redis nodes keep connections open**, up to 10 for each credential in each
-  process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
+- [ ] **PostgreSQL, MySQL and Redis nodes keep connections open**, up to 10 for each credential in
+  each process, for a minute. Lower `sql.pool_connections` if the database has few to spare, or set `0`.
 - [ ] **Expressions have limits**: 128 KiB of text, 1,000 levels of nesting, 32 nested template
   literals, 10 million steps, 16 MiB from `repeat`, `padStart` and `padEnd`, and a `JSON.stringify`
   indent of 10. A step past the steps or the size fails, and the message says so.
@@ -232,7 +232,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **The Gmail Trigger returns the whole message.** With Simplify off, that is Gmail's own format
   and not n8n's `text`, `html` and `from.value`.
 - [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder created or Folder
-  Updated, and publish again.
+  updated, and publish again.
 - [ ] **A webhook no longer echoes its request when the last step puts nothing out.** This is for
   *When the last node finishes*. It answers `500 {"message":"No item to return was found"}`, or
   `[]` for *All entries*. If the sender retries on a `500`, set *Response data* to *No data*.
@@ -281,9 +281,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
-  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. `DateTime.fromISO()` and `.toDateTime()` read a day
-  without a time in the workflow's zone, no longer in UTC. The changelog has [every expression that
-  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
+  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. The changelog has [every expression that answers
+  differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#020---2026-12-24).
+- [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
+  workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
+  a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
+  correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
+  PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write
@@ -317,6 +321,10 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Embed sessions and keys for one workflow act on that workflow's runs only.** Retry, cancel and
   delete answer `404` for the runs of a sub-workflow. Lists of options for another workflow answer
   `403`, and an error workflow has to be one the session may use. Use the tenant's key for more.
+- [ ] **API endpoints act on an `Idempotency-Key`.** This matters only if you built endpoints on `main`
+  before 0.2.0. A caller that sends one constant key now gets `409` for its second request. Set
+  *Idempotency key* to **Ignore** [to leave the header to the
+  workflow](/concepts/api-endpoints/#idempotent-requests).
 - [ ] **Scoped keys and embed sessions no longer see `resumeUrl` and `approvalUrl`.** Read them with
   the tenant's key.
 - [ ] **Data table filters repeat.** `GET /datastores/{id}/rows` no longer splits at commas: send
@@ -362,8 +370,8 @@ indexes, drop a few indexes, and do not rewrite your data. `000043`, `000051`, `
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`. |
 | `000059_installations` | Adds `installations`, which says whether the server [asks for a sign-in](#a-server-that-asked-for-a-sign-in). |
 | `000060_run_history_indexes` | Drops three unused indexes of `executions` and `execution_node_runs`, and makes the one on `lease_expires_at` smaller. |
-| `000061_endpoint_answers` | Adds `endpoint_answers`, what an API endpoint answered to a request with an `Idempotency-Key`. |
-| `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests the log of API endpoints missed, by workspace and minute. |
+| `000061_endpoint_answers` | Adds `endpoint_answers`, what API endpoints answered requests with an `Idempotency-Key`. |
+| `000063_endpoint_request_gaps` | Adds `endpoint_request_gaps`, how many requests are missing from the request log of API endpoints. |
 
 On PostgreSQL nobody can write to a table while its index is built.
 

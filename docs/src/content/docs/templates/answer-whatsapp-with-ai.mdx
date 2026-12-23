@@ -1,0 +1,48 @@
+---
+title: Answer WhatsApp customers with AI
+description: "Questions about prices and stock on WhatsApp are answered from your product table, with a memory for each phone number."
+workflowTemplate:
+  category: Customer support
+  uses: ["WhatsApp", "OpenAI"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+It uses Meta's official WhatsApp Business Cloud API.
+
+<Template slug="answer-whatsapp-with-ai" />
+
+## How it works
+
+1. A WhatsApp message comes in.
+2. Only text messages go on.
+3. The agent looks for the answer in the product table.
+4. The answer is sent from your business number.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| WhatsApp Trigger | App secret and verify token | WhatsApp message |
+| OpenAI | An API key | AI model |
+| WhatsApp Business Cloud | Access token and business account ID | Send answer |
+
+- Activate the workflow first. Then enter its webhook address and verify token in your Meta app.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### products
+
+| Column | Type |
+| --- | --- |
+| `sku` | Text, unique |
+| `name` | Text |
+| `price` | Whole number |
+| `stock` | Whole number |
+
+## Limits
+
+- Meta allows free-form answers only within 24 hours of the customer's last message. After that it asks for an approved template message.
+- Photos and voice messages get no answer.

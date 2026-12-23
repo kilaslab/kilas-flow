@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "name": "Answer WhatsApp customers with AI",
+  "nodes": [
+    {
+      "id": "whatsapp-message",
+      "name": "WhatsApp message",
+      "type": "kilasflow.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "path": "whatsapp",
+        "updates": [
+          "messages"
+        ]
+      }
+    },
+    {
+      "id": "text-only",
+      "name": "Text only",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.messages?.[0].type ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "shop-assistant",
+      "name": "Shop assistant",
+      "type": "kilasflow.agent",
+      "typeVersion": 1,
+      "position": {
+        "x": 484,
+        "y": 6
+      },
+      "parameters": {
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.messages[0].text.body }}"
+        },
+        "systemMessage": "You answer WhatsApp messages for a shop. Be short and polite, in the customer's language. Always use find_product for prices and stock. If it is not there, say that a person will help.",
+        "maxIterations": 6
+      }
+    },
+    {
+      "id": "ai-model",
+      "name": "AI model",
+      "type": "kilasflow.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": {
+        "x": 352,
+        "y": 240
+      },
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 528,
+        "y": 240
+      },
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.messages[0].from }}"
+        }
+      }
+    },
+    {
+      "id": "find-product",
+      "name": "Find product",
+      "type": "kilasflow.datastoreTool",
+      "typeVersion": 1,
+      "position": {
+        "x": 740,
+        "y": 240
+      },
+      "parameters": {
+        "toolName": "find_product",
+        "toolDescription": "Finds products, prices and stock in the shop's product table. Search by name.",
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "products"
+        }
+      }
+    },
+    {
+      "id": "send-answer",
+      "name": "Send answer",
+      "type": "kilasflow.whatsApp",
+      "typeVersion": 1,
+      "position": {
+        "x": 828,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumberId": {
+          "mode": "expression",
+          "value": "{{ $('WhatsApp message').item.json.metadata.phone_number_id }}"
+        },
+        "recipientPhoneNumber": {
+          "mode": "expression",
+          "value": "{{ $('WhatsApp message').item.json.messages[0].from }}"
+        },
+        "messageType": "text",
+        "textBody": {
+          "mode": "expression",
+          "value": "{{ $json.output }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -276
+      },
+      "parameters": {
+        "content": "## Answer WhatsApp customers with AI\nQuestions about prices and stock on WhatsApp are answered from your product table, with a memory for each phone number.\n\n**Choose credentials:**\n- WhatsApp Trigger: WhatsApp message\n- OpenAI: AI model\n- WhatsApp Business Cloud: Send answer\n\n**Create these data tables first:**\n- products: sku, name, price, stock",
+        "width": 460,
+        "height": 220,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "whatsapp-message",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "text-only",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "text-only",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "ai_languageModel",
+      "source": {
+        "nodeId": "ai-model",
+        "port": "model"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "model"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "memory"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "ai_tool",
+      "source": {
+        "nodeId": "find-product",
+        "port": "tool"
+      },
+      "target": {
+        "nodeId": "shop-assistant",
+        "port": "tools"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "shop-assistant",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-answer",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}
