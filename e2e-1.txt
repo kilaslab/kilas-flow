@@ -1,0 +1,8 @@
+
+Running 4 tests using 2 workers, shard 1 of 1
+
+[1/4] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
+[2/4] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
+[3/4] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
+[4/4] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
+  4 passed (7.0s)

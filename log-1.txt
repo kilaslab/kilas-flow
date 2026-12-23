@@ -1,0 +1,10 @@
+
+Running 6 tests using 3 workers, shard 1 of 1
+
+[1/6] sweep/first.spec.ts:11:3 › form and table id dark
+[2/6] sweep/first.spec.ts:11:3 › form and table en light
+[3/6] sweep/first.spec.ts:11:3 › form and table en dark
+[4/6] sweep/first.spec.ts:28:1 › table states
+[5/6] sweep/first.spec.ts:63:1 › phone panel
+[6/6] sweep/first.spec.ts:72:1 › picker and braces
+  6 passed (13.1s)
