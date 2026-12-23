@@ -130,7 +130,7 @@
 		placeholder,
 		spellcheck: expression ? ('false' as const) : undefined,
 		...(expression
-			? { role: 'combobox', 'aria-expanded': shown, 'aria-controls': shown ? listID : undefined, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown ? optionID(active) : undefined }
+			? { 'aria-controls': shown ? listID : undefined, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown ? optionID(active) : undefined }
 			: {}),
 		onkeydown,
 		onkeyup: follow,

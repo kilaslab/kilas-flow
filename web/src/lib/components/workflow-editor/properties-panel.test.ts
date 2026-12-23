@@ -374,6 +374,32 @@ describe('a node that can sign in more than one way', () => {
 		expect(markup).not.toMatch(/id="credential-httpBasicAuth"/);
 	});
 
+	it('asks the HTTP Request once, where its Authentication setting is', () => {
+		const generic = [{ key: 'authentication', equals: 'genericCredentialType' }];
+		const choice = (key: string, values: string[], visibleWhen?: typeof generic) => ({ key, label: key, kind: 'options' as const, required: false, options: values.map((value) => ({ label: value, value })), default: values[0], visibleWhen });
+		const real: Definition = {
+			...HTTP_DEFINITION,
+			credentials: ['httpBasicAuth', 'httpHeaderAuth'].map((type) => ({ type, visibleWhen: generic })),
+			credentialTypeParameter: { parameter: 'nodeCredentialType', visibleWhen: [{ key: 'authentication', equals: 'predefinedCredentialType' }] },
+			parameters: [
+				...(HTTP_DEFINITION.parameters ?? []),
+				choice('authentication', ['none', 'genericCredentialType', 'predefinedCredentialType']),
+				choice('genericAuthType', ['httpBasicAuth', 'httpHeaderAuth'], generic),
+				choice('nodeCredentialType', ['openAiApi'], [{ key: 'authentication', equals: 'predefinedCredentialType' }]),
+				{ key: 'last', label: 'Last', kind: 'string', required: false }
+			]
+		};
+		const markup = html({ client: probed({}), definition: real, node: bare, credentials: [LISTED] });
+		expect(markup.match(/data-testid="credential-auth-type"/g)).toHaveLength(1);
+		for (const replaced of ['authentication', 'genericAuthType', 'nodeCredentialType']) expect(markup).not.toContain(`data-field="${replaced}"`);
+		expect(markup.indexOf('data-field="url"')).toBeLessThan(markup.indexOf('credential-auth-type'));
+		expect(markup.indexOf('credential-auth-type')).toBeLessThan(markup.indexOf('data-field="last"'));
+
+		const chosen = html({ client: probed({ cred_live: 'present' }), definition: real, node: { ...httpNode('cred_live'), parameters: { authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' } }, credentials: [LISTED] });
+		expect(chosen).toMatch(/id="credential-httpHeaderAuth"/);
+		expect(chosen).not.toMatch(/id="credential-httpBasicAuth"/);
+	});
+
 	it('keeps a single-way node as it was, with no way to choose', () => {
 		const markup = html({ client: probed({ cred_live: 'present' }), definition: HTTP_DEFINITION, node: httpNode('cred_live'), credentials: [LISTED] });
 		expect(markup).not.toMatch(/data-testid="credential-auth-type"/);

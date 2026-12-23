@@ -358,10 +358,13 @@
 	const shownValues = $derived(withDefaults(properties, values));
 	const visibleProperties = $derived(
 		properties.filter((property) =>
-			!(activeTab === 'parameters' && signIn?.replaces.includes(property.key)) &&
+			!(activeTab === 'parameters' && property.key !== gateKey && signIn?.replaces.includes(property.key)) &&
 			propertyVisible(property, shownValues, String(node.typeVersion ?? '')) && !nothingToSet(property, values[property.key], shownValues)
 		)
 	);
+	// Where the credential goes: under the setting that calls for it, or on top
+	// when there is none, or none to see.
+	const gateShown = $derived(gateKey !== null && visibleProperties.some((property) => property.key === gateKey));
 	// The required parameters this node shows and leaves empty, which the
 	// canvas marks with its badge; the field says so under itself.
 	const missingKeys = $derived(new Set(pinned ? [] : missingRequiredParameters(node, definition).map((property) => property.key)));
@@ -486,7 +489,7 @@
 			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
-			{#if gateKey === null}{@render credentialSection()}{/if}
+			{#if !gateShown}{@render credentialSection()}{/if}
 			{#if showNodeState}
 				<!-- What the author says about the node rather than how it is
 				     configured. Disabled is the document's own flag; the note is n8n's
