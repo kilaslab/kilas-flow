@@ -39,10 +39,8 @@ afterwards.
   their own.
 - **Bring your n8n workflows.** Import n8n workflow JSON, run it with the same
   expressions (`{{ $json.email }}`), items and paired-item lineage, and export
-  it back. Of the 500 most-viewed templates on n8n.io,
-  [more than 360](internal/interop/n8n/templates/COVERAGE.md) import ready to run
-  once you attach credentials; for most of the rest, the import report names what
-  is left to fix.
+  it back. After an
+  import, a report names what you have to change.
 - **Build APIs, not only automations.** An API Endpoint trigger turns a
   workflow into a route such as `GET /v1/orders/:id`, with auth, validation,
   rate limits and an OpenAPI document generated for you.

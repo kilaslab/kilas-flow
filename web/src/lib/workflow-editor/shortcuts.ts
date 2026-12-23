@@ -33,6 +33,8 @@ export type CanvasShortcut =
 	| 'zoom-out'
 	| 'tidy'
 	| 'add-step'
+	| 'first-step'
+	| 'last-step'
 	| 'help';
 
 export type ShortcutEvent = {
@@ -69,6 +71,7 @@ export const SHORTCUT_REFERENCE: { keys: string; action: CanvasShortcut; label: 
 	{ keys: 'Mod+S', action: 'save', label: m.editor_shortcut_save },
 	{ keys: 'Mod+Enter', action: 'execute', label: m.editor_shortcut_execute },
 	{ keys: 'Tab / N', action: 'add-step', label: m.editor_shortcut_add_step },
+	{ keys: 'Home / End', action: 'first-step', label: m.editor_shortcut_first_step },
 	{ keys: 'Shift+S', action: 'add-sticky', label: m.editor_shortcut_add_sticky },
 	{ keys: 'Shift+Alt+T', action: 'tidy', label: m.editor_shortcut_tidy },
 	{ keys: '1', action: 'fit-view', label: m.editor_shortcut_fit_view },
@@ -149,6 +152,8 @@ export function canvasShortcut(event: ShortcutEvent): CanvasShortcut | null {
 	if (key === 'F2') return 'rename';
 	if (key === 'Enter') return 'open-selection';
 	if (key === 'Tab') return 'add-step';
+	if (key === 'Home') return 'first-step';
+	if (key === 'End') return 'last-step';
 	if (key === '1') return 'fit-view';
 	if (key === '0') return 'reset-zoom';
 	if (key === '+' || key === '=') return 'zoom-in';
