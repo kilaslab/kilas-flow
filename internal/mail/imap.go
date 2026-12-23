@@ -62,10 +62,12 @@ func DialIMAP(ctx context.Context, settings IMAPSettings) (*IMAPClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	connection, err := guardedDial(ctx, "tcp", host, port, settings.Policy)
+	// The session belongs to ctx: it ends with it, whatever it is doing.
+	watched, err := guardedDial(ctx, "tcp", host, port, settings.Policy)
 	if err != nil {
 		return nil, err
 	}
+	var connection net.Conn = watched
 	if settings.Secure {
 		connection = tls.Client(connection, tlsConfig(host, settings.InsecureCerts))
 	}
@@ -97,7 +99,7 @@ func (client *IMAPClient) Close() {
 	if client == nil || client.connection == nil {
 		return
 	}
-	_ = client.connection.SetDeadline(time.Now().Add(commandTimeout))
+	_ = client.connection.SetDeadline(time.Now().Add(goodbyeTimeout))
 	_, _ = client.connection.Write([]byte(client.nextTag() + " LOGOUT\r\n"))
 	_, _ = client.readRecord()
 	_ = client.connection.Close()
@@ -312,6 +314,9 @@ func (record imapRecord) firstLiteral() ([]byte, bool) {
 	return nil, false
 }
 
+// maxLiteral is past what any mail provider takes for one message.
+const maxLiteral = 256 << 20
+
 // readRecord reads one record: line segments and literals up to the line
 // ending that no literal announcement precedes.
 func (client *IMAPClient) readRecord() (imapRecord, error) {
@@ -332,9 +337,16 @@ func (client *IMAPClient) readRecord() (imapRecord, error) {
 		if err != nil {
 			return record, err
 		}
-		literal := make([]byte, size)
-		if _, err := io.ReadFull(client.reader, literal); err != nil {
+		if size > maxLiteral {
+			return record, fmt.Errorf("the IMAP server announced %d bytes at once; at most %d are read", size, maxLiteral)
+		}
+		// The memory follows what arrives, not what was announced.
+		literal, err := io.ReadAll(io.LimitReader(client.reader, int64(size)))
+		if err != nil {
 			return record, err
+		}
+		if len(literal) < size {
+			return record, io.ErrUnexpectedEOF
 		}
 		record.segments = append(record.segments, imapSegment{literal: literal, isBytes: true})
 	}

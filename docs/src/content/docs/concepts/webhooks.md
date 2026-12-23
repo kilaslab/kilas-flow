@@ -763,9 +763,10 @@ has none. A rule that can never run is refused when you activate the workflow.
   and so on up to 4 hours, or at the next poll time if that is sooner. It goes on
   from the same place, so nothing is skipped.
 - **Many new items** at once can take several looks, a minute apart.
-- **A Gmail Trigger without filters** starts for every new message in the mailbox,
-  the ones you send and your drafts included. Give it the label `INBOX` to hear
-  of incoming mail only.
+- **A Gmail Trigger** starts for mail that arrives. Your drafts and the mail you
+  send, the workflow's own answers included, do not start it, unless its Search
+  has `in:sent`, `from:me` or `in:drafts`, or its label filter `SENT` or `DRAFT`.
+  Then a workflow that sends mail can start itself.
 
 Running the workflow by hand does not look: it starts with the input you give
 it.

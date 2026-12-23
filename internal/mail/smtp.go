@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/smtp"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ type SMTPSettings struct {
 // disabled it, and authentication with PLAIN, CRAM-MD5 or LOGIN — whichever
 // the server advertises — when the credential carries a user.
 func Send(ctx context.Context, settings SMTPSettings) error {
-	client, err := connectSMTP(ctx, settings)
+	client, connection, err := connectSMTP(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -71,6 +72,7 @@ func Send(ctx context.Context, settings SMTPSettings) error {
 	if err != nil {
 		return fmt.Errorf("the SMTP server did not accept the message body: %w", err)
 	}
+	connection.limit.Store(int64(deliveryLimit))
 	if _, err := writer.Write(settings.Message); err != nil {
 		_ = writer.Close()
 		return fmt.Errorf("writing the message failed: %w", err)
@@ -88,7 +90,7 @@ func Send(ctx context.Context, settings SMTPSettings) error {
 }
 
 // goodbyeTimeout is how long a server that has taken the message gets to
-// answer QUIT.
+// answer QUIT, and an IMAP server LOGOUT.
 const goodbyeTimeout = 2 * time.Second
 
 // PingSMTP proves a credential: the same dial, greeting, upgrade and login a
@@ -97,54 +99,56 @@ const goodbyeTimeout = 2 * time.Second
 // and it draws the same line internal/sqlnode.Test draws at "opens a
 // connection and closes it again".
 func PingSMTP(ctx context.Context, settings SMTPSettings) error {
-	client, err := connectSMTP(ctx, settings)
+	client, _, err := connectSMTP(ctx, settings)
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 	return client.Quit()
 }
 
 // connectSMTP performs the half of a submission that proves the credential:
 // the policy-guarded dial, the greeting, the TLS upgrade the settings choose,
 // and the login when the settings carry a user.
-func connectSMTP(ctx context.Context, settings SMTPSettings) (*smtp.Client, error) {
+func connectSMTP(ctx context.Context, settings SMTPSettings) (*smtp.Client, *watchedConnection, error) {
 	host, port, err := mailTarget(settings.Host, settings.Port, defaultSMTPPort, settings.AllowedHost)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	connection, err := guardedDial(ctx, "tcp", host, port, settings.Policy)
+	watched, err := guardedDial(ctx, "tcp", host, port, settings.Policy)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	var connection net.Conn = watched
 	if settings.Secure {
 		connection = tls.Client(connection, tlsConfig(host, settings.InsecureCerts))
 	}
 	client, err := smtp.NewClient(connection, host)
 	if err != nil {
 		_ = connection.Close()
-		return nil, fmt.Errorf("the SMTP server did not greet: %w", err)
+		return nil, nil, fmt.Errorf("the SMTP server did not greet: %w", err)
 	}
 
 	// EHLO first; a server that only knows HELO gets one.
 	if err := client.Hello(localHostname()); err != nil {
 		_ = client.Close()
-		return nil, fmt.Errorf("the SMTP server refused the greeting: %w", err)
+		return nil, nil, fmt.Errorf("the SMTP server refused the greeting: %w", err)
 	}
 	encrypted := settings.Secure
 	if !settings.Secure && !settings.DisableStartTLS {
 		if supports, _ := client.Extension("STARTTLS"); supports {
 			if err := client.StartTLS(tlsConfig(host, settings.InsecureCerts)); err != nil {
 				_ = client.Close()
-				return nil, fmt.Errorf("the SMTP server refused the STARTTLS upgrade: %w", err)
+				return nil, nil, fmt.Errorf("the SMTP server refused the STARTTLS upgrade: %w", err)
 			}
 			encrypted = true
 		}
 	}
 	if err := smtpAuthenticate(client, host, encrypted, settings); err != nil {
 		_ = client.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	return client, nil
+	return client, watched, nil
 }
 
 // smtpAuthenticate picks a mechanism from the server's EHLO answer. A

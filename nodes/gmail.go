@@ -117,7 +117,8 @@ func gmailTrigger() node.Definition {
 		Version:     workflow.V(1),
 		DisplayName: "Gmail Trigger",
 		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, " +
-			"with the whole message: simplified, or Gmail's own message when Simplify is off.",
+			"with the whole message: simplified, or Gmail's own message when Simplify is off. " +
+			"Drafts, and mail you send, do not start it.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
@@ -131,7 +132,7 @@ func gmailTrigger() node.Definition {
 					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
 			{Key: "q", Label: "Search", Kind: node.PropertyString,
-				Description: "Only mail this search finds, as in Gmail's own search box."},
+				Description: "Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too."},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
 			{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailDownloadFields(nil)},
 			pollTimesProperty(),
@@ -830,7 +831,7 @@ func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.
 // messageItem fetches one new message whole and shapes it as the Gmail
 // node's Get does: simplified by default, Gmail's own message when simple is
 // off. A message deleted between the listing and the fetch reports not found
-// and is skipped; any other failure fails the tick, which keeps its cursor so
+// and is skipped, as is one of the mailbox's own; any other failure fails the tick, which keeps its cursor so
 // the next tick tries again.
 func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.Claim, ir workflow.IRNode, id string) (workflow.Item, bool, error) {
 	fetcher := GmailExecutor{google: pollerHandler.google}
@@ -841,10 +842,36 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 		}
 		return workflow.Item{}, false, err
 	}
+	if gmailOwnMail(ir, raw) {
+		return workflow.Item{}, false, nil
+	}
 	if gmailSimple(ir.Parameters) {
 		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
 	}
 	return workflow.Item{JSON: raw}, true, nil
+}
+
+// gmailOwnMail is true for a draft, and for a message this mailbox sent, unless
+// the trigger's filters ask for them. A new message is one of these as much as one
+// that arrives: a workflow that answers every new mail would answer its own answer
+// at the next poll, and that one at the next. Mail somebody sends to themselves is
+// in the inbox as well, and counts as arrived.
+func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	labels := stringList(raw["labelIds"])
+	asked := func(label string) bool {
+		ids, _ := gmailFilterLabels(filters)
+		return slices.Contains(ids, label) || gmailAsksFor[label].MatchString(gmailQuery(ir, time.UTC))
+	}
+	return slices.Contains(labels, "DRAFT") && !asked("DRAFT") ||
+		slices.Contains(labels, "SENT") && !slices.Contains(labels, "INBOX") && !asked("SENT")
+}
+
+// gmailAsksFor finds the search terms that name sent mail or drafts, and not one
+// with a minus in front, which leaves them out.
+var gmailAsksFor = map[string]*regexp.Regexp{
+	"SENT":  regexp.MustCompile(`(?i)(^|[\s({])((in|is|label):"?sent\b|from:"?me\b)`),
+	"DRAFT": regexp.MustCompile(`(?i)(^|[\s({])(in|is|label):"?drafts?\b`),
 }
 
 type gmailListedMessage struct {

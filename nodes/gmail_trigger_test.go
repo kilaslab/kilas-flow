@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -183,5 +187,143 @@ func TestGmailTriggerDownloadsAttachmentsIntoTheRun(t *testing.T) {
 		if err != nil || len(output[0][0].Binary) != 0 {
 			t.Errorf("%s: output = %#v, %v, want the item alone", name, output, err)
 		}
+	}
+}
+
+// gmailMailbox is a mailbox that a workflow both watches and answers from: what is
+// sent through it is in its history like anything that arrives, as in Gmail's.
+type gmailMailbox struct {
+	mu       sync.Mutex
+	messages []gmailMailboxMessage
+	server   *httptest.Server
+}
+
+type gmailMailboxMessage struct {
+	id     string
+	labels []string
+}
+
+func newGmailMailbox(t *testing.T) *gmailMailbox {
+	t.Helper()
+	mailbox := &gmailMailbox{}
+	mailbox.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mailbox.mu.Lock()
+		defer mailbox.mu.Unlock()
+		path := strings.TrimPrefix(r.URL.Path, "/gmail/v1/users/me/")
+		switch {
+		case path == "profile":
+			_, _ = fmt.Fprintf(w, `{"emailAddress":"ops@example.com","historyId":"%d"}`, len(mailbox.messages))
+		case path == "history":
+			from, _ := strconv.Atoi(r.URL.Query().Get("startHistoryId"))
+			records := make([]map[string]any, 0)
+			for index, message := range mailbox.messages[from:] {
+				records = append(records, map[string]any{"id": strconv.Itoa(from + index + 1), "messagesAdded": []any{map[string]any{"message": map[string]any{"id": message.id}}}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"history": records, "historyId": strconv.Itoa(len(mailbox.messages))})
+		case path == "messages/send":
+			mailbox.messages = append(mailbox.messages, gmailMailboxMessage{id: fmt.Sprintf("sent%d", len(mailbox.messages)), labels: []string{"SENT"}})
+			_, _ = io.WriteString(w, `{"id":"sent"}`)
+		case path == "messages":
+			listed := make([]map[string]any, 0)
+			for _, message := range slices.Backward(mailbox.messages) {
+				listed = append(listed, map[string]any{"id": message.id, "threadId": "t"})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"messages": listed})
+		default:
+			id := strings.TrimPrefix(path, "messages/")
+			for _, message := range mailbox.messages {
+				if message.id == id {
+					labels, _ := json.Marshal(message.labels)
+					_, _ = io.WriteString(w, strings.Replace(gmailFullMessage(id), `["INBOX","UNREAD"]`, string(labels), 1))
+					return
+				}
+			}
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(mailbox.server.Close)
+	t.Cleanup(nodes.SetGoogleAPIRootsForTest("", mailbox.server.URL+"/gmail/v1"))
+	return mailbox
+}
+
+func (mailbox *gmailMailbox) add(id string, labels ...string) {
+	mailbox.mu.Lock()
+	defer mailbox.mu.Unlock()
+	mailbox.messages = append(mailbox.messages, gmailMailboxMessage{id: id, labels: labels})
+}
+
+// A workflow that answers every new mail answers each once. Its own answer is a new
+// message in the same mailbox, and at the next poll it would be answered too, to the
+// customer again, for as long as the workflow is active.
+func TestGmailTriggerDoesNotStartOnTheMailTheWorkflowSends(t *testing.T) {
+	for name, parameters := range map[string]map[string]any{
+		"every new mail":          {},
+		"a search":                {"q": "invoice -in:drafts"},
+		"a search that leaves it": {"q": "-in:sent invoice"},
+		"a sender":                {"filters": map[string]any{"sender": "example.com"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mailbox := newGmailMailbox(t)
+			mailbox.add("old", "INBOX")
+			fake := &fakeGmail{t: t, server: mailbox.server}
+			claim := gmailTriggerClaim(fake, parameters)
+			claim.Cursor.Cursor = ""
+			var started []string
+			for round := range 6 {
+				switch round {
+				case 1:
+					mailbox.add("customer", "INBOX", "UNREAD")
+				case 3:
+					mailbox.add("draft", "DRAFT")
+					// Mail somebody sends to themselves is in both.
+					mailbox.add("to-self", "SENT", "INBOX", "UNREAD")
+				}
+				items, next, err := nodes.NewGmailPoller(allowing(mailbox.server)).Poll(context.Background(), claim)
+				if err != nil {
+					t.Fatalf("poll %d: %v", round, err)
+				}
+				claim.Cursor.Cursor = next
+				for _, item := range items {
+					started = append(started, item.JSON["id"].(string))
+					fake.run(t, map[string]any{"resource": "message", "operation": "reply", "messageId": item.JSON["id"], "message": "Thank you", "emailType": "text"}, item, nil)
+				}
+			}
+			if !slices.Equal(started, []string{"customer", "to-self"}) {
+				t.Errorf("the workflow ran for %v, want once for each mail that arrived", started)
+			}
+		})
+	}
+}
+
+// Somebody who asks for sent mail or drafts gets them.
+func TestGmailTriggerStartsOnSentMailWhenAsked(t *testing.T) {
+	for name, test := range map[string]struct {
+		parameters map[string]any
+		want       []string
+	}{
+		"a search for sent mail": {map[string]any{"q": "subject:invoice in:sent"}, []string{"sent"}},
+		"a search for my own":    {map[string]any{"filters": map[string]any{"q": "from:me"}}, []string{"sent"}},
+		"the label SENT":         {map[string]any{"filters": map[string]any{"labelIds": []any{"SENT"}}}, []string{"sent"}},
+		"a search for drafts":    {map[string]any{"q": "in:drafts"}, []string{"draft"}},
+		"either":                 {map[string]any{"q": "{in:sent in:draft}"}, []string{"sent", "draft"}},
+		"a word that has it":     {map[string]any{"q": "presents main:sent"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mailbox := newGmailMailbox(t)
+			mailbox.add("sent", "SENT")
+			mailbox.add("draft", "DRAFT")
+			// The search itself is Gmail's; here it finds everything.
+			items, _, err := nodes.NewGmailPoller(allowing(mailbox.server)).Poll(context.Background(), gmailTriggerClaim(&fakeGmail{t: t, server: mailbox.server}, test.parameters))
+			if err != nil {
+				t.Fatalf("Poll() error = %v", err)
+			}
+			var got []string
+			for _, item := range items {
+				got = append(got, item.JSON["id"].(string))
+			}
+			if !slices.Equal(got, test.want) {
+				t.Errorf("started for %v, want %v", got, test.want)
+			}
+		})
 	}
 }
