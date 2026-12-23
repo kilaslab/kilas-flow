@@ -264,6 +264,14 @@ loop node has not dispatched. Iteration is driven by the loop node's own output
 rather than by a counter the scheduler keeps: the node says whether it has more
 work by emitting on its `loop` port.
 
+**A transaction is a loop that runs once.** The Database Transaction node hands
+its items to its steps on the `loop` port, and the steps end by coming back to it.
+Until then the scheduler runs nothing but the steps, so nothing after them can
+read a change that may still be taken back. Then the node commits, and emits on
+`done`. The open transaction belongs to the running process: no checkpoint holds
+one, and a run whose worker died starts again from its beginning. See
+[transactions](/guides/transactions/).
+
 **A loop may also pass through a Wait.** That is a poll: ask a service, and
 while the answer is not ready, wait and ask again. The Wait is marked as a
 reentry point, so the compiler accepts any cycle that runs through it, whether

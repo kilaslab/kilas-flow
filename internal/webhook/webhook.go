@@ -2095,8 +2095,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node. The trigger is the answer only
-// where nothing else ran: its data is the caller's own request.
+// node the caller would call the last node. So is a sub-node, which configures
+// another node (see configuresANode). The trigger is the answer only where
+// nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2143,11 +2144,26 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// configuresANode reports items that are the settings a sub-node (a chat model,
+// embeddings, a memory, a tool) hands the node it is attached to: one $ai
+// descriptor each and nothing else. A sub-node runs whether or not the node it
+// serves does or succeeds, so it can be the last one that ran, and its settings,
+// a provider's address and a credential's id among them, are no answer to a
+// caller.
+func configuresANode(items []workflow.Item) bool {
+	for _, item := range items {
+		if _, found := item.JSON["$ai"].(map[string]any); !found || len(item.JSON) != 1 {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 // nodeRunItems returns the items one node run put out, over all its ports, and

@@ -635,6 +635,11 @@ changelog section that has the full entry.
   message text should look for `<field> is required` instead of
   `requires parameter "<field>"`; the `config.required` code is unchanged.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A workflow that loads documents into a Vector Store now does so when a
+  trigger starts it.** It calls the embeddings API and writes to the collection,
+  and clears it first with **Clear Store** on. Look at such workflows before you
+  upgrade.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 
 **CLI and MCP**
 
