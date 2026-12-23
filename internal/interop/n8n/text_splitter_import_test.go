@@ -49,6 +49,10 @@ func TestCharacterAndTokenSplittersImportAndExport(t *testing.T) {
 			// The fixture is the cluster alone, with no trigger feeding it.
 			continue
 		}
+		if issue.Field == "jsonMode" && issue.Severity == n8n.SeverityLossy {
+			// The loaders are at n8n's default, which loads the whole item.
+			continue
+		}
 		t.Errorf("unexpected issue %+v", issue)
 	}
 	if lossy != 1 {

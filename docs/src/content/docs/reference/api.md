@@ -1,54 +1,57 @@
 ---
 title: HTTP API
-description: The full operation reference, generated from the OpenAPI document a real server produces.
+description: "Every operation of the KilasFlow API, by group."
 sidebar:
   order: 1
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json` (`KilasFlow API`, OpenAPI `3.1.0`), not hand-written. To regenerate, run `make generate-api-reference`.
+KilasFlow has 120 operations, all under `/api/v1`. Paths, methods and operation ids [stay stable](/reference/api-contract/).
 
-## Which reference to trust
+| Group | What you can do |
+| --- | --- |
+| [Workflows](/reference/api/workflows/) | Create, read, update, run, activate and version workflows. |
+| [Executions](/reference/api/executions/) | List, read, follow, cancel, retry and delete executions, and download their files. |
+| [Credentials](/reference/api/credentials/) | Credential types and stored credentials. No operation returns a secret. |
+| [Authentication and keys](/reference/api/auth/) | The first account, sign-in, API keys and stream tickets. |
+| [Schedules](/reference/api/schedules/) | Schedules that start a workflow. |
+| [Overview](/reference/api/overview/) | The counts of a tenant in one request: workflows, schedules, credentials and the last day of executions. |
+| [Usage](/reference/api/usage/) | Executions, run time, node runs and model tokens of a tenant, for billing and quotas. |
+| [Endpoints](/reference/api/endpoints/) | The API endpoints of a tenant, their public addresses and the keys of their callers. |
+| [Variables](/reference/api/variables/) | Values that every workflow of a tenant reads as `$vars.KEY`. |
+| [Notifications](/reference/api/notifications/) | The log of the notifications sent to a tenant. |
+| [Host events](/reference/api/host-events/) | Publish an event from your app, and every active workflow that listens for it runs. |
+| [Tools](/reference/api/tools/) | List the workflows that your own AI agent can use as tools, and call one by name. |
+| [Node types](/reference/api/nodes/) | The nodes of a server, their icons, the choices of a field and the expression grammar. |
+| [Datastores](/reference/api/datastores/) | Data tables: their columns, rows and files, import from CSV, JSON or NDJSON, and export to CSV. |
+| [Tenants and accounts](/reference/api/tenants/) | Tenants, their users and their API keys, for the operator of a server. |
+| [Interop](/reference/api/interop/) | Import workflows from n8n, and export them. |
+| [Embed](/reference/api/embed/) | Create a session that opens the embedded editor on one workflow, one data table or one folder. |
+| [System](/reference/api/system/) | Whether the server is up and ready. |
 
-A running server’s `/docs` page is authoritative for the instance you are talking to. It is rendered from the OpenAPI document the binary generates from the same Go types that serve the requests, and it loads nothing from the internet, so it works air-gapped. This site is authoritative for the current release.
+## Sign in
 
-When the two disagree, compare versions: every page here states the server version it was generated from, and the binary reports its own in the document’s `info.version` and in its `-version` flag. The raw document is at `/api/openapi.json` — also `.yaml`, and `/api/openapi-3.0.json` and `.yaml` for tools that cannot yet read 3.1.
+Send an API key as `Authorization: Bearer <key>`, or the session cookie of a signed-in user. You make a key in the app under **Settings**.
 
-## Operations
+These need neither: `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/health`, `GET /api/v1/ready`, `GET /api/v1/setup` and `POST /api/v1/setup/owner`. No operation does on a server with `auth.enabled` set to `false`, or on one that had no sign-in before an upgrade, but there the [tenant operations](/reference/api/tenants/) answer `403`. See [Security](/operate/security/).
 
-120 operations, all under `/api/v1`, in 18 groups. Paths, HTTP methods, and operation ids are stable — see [API contract and stability](/reference/api-contract/).
+## Get the result of a run
 
-| Group | Operations | Contents |
-| --- | --- | --- |
-| [Workflows](/reference/api/workflows/) | 20 | Create, read, update, run, activate, and version workflows. |
-| [Executions](/reference/api/executions/) | 10 | List, inspect, cancel, retry, delete, and follow executions on the event stream, and download the files their nodes produced. |
-| [Credentials](/reference/api/credentials/) | 9 | Credential types and stored credentials. Reads never return values. |
-| [Authentication and keys](/reference/api/auth/) | 9 | The first account, sessions, API keys, and stream tickets. |
-| [Schedules](/reference/api/schedules/) | 6 | Cron-style triggers owned by a workflow. |
-| [Overview](/reference/api/overview/) | 1 | One tenant’s counts in one request: workflows, schedules, credentials, and the last day of executions. |
-| [Usage](/reference/api/usage/) | 1 | Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas. |
-| [Endpoints](/reference/api/endpoints/) | 7 | The API Endpoints a tenant has published, the public URLs they answer at, and the keys their callers present. |
-| [Variables](/reference/api/variables/) | 4 | The tenant’s key/value pairs every workflow reads as `$vars.KEY`. |
-| [Notifications](/reference/api/notifications/) | 1 | The signed outbound notifications a tenant receives, and their delivery log. |
-| [Host events](/reference/api/host-events/) | 2 | The recommended host → workflow path: publish one event, every active workflow listening for it runs. |
-| [Tools](/reference/api/tools/) | 2 | Workflows as tools of the host's own AI agent: list what active workflows publish with a Tool Trigger, and call one by name. |
-| [Node types](/reference/api/nodes/) | 5 | The node catalogue, icons, load-options, load-schema, and the expression grammar. |
-| [Datastores](/reference/api/datastores/) | 25 | Tenant-owned row stores: tables, columns, rows, files in file columns, CSV export, and CSV, JSON or NDJSON import, in the request or as a job. |
-| [Tenants and accounts](/reference/api/tenants/) | 12 | Operator surface: tenants, their users, and keys minted for another tenant. |
-| [Interop](/reference/api/interop/) | 3 | Import and export workflows across formats. |
-| [Embed](/reference/api/embed/) | 1 | Mint an embed session: one workflow, one datastore or one workspace folder, a scope list, one origin. |
-| [System](/reference/api/system/) | 2 | Health and readiness. |
+Running a workflow answers `202` before the run ends, without its result. Follow the run on `GET /api/v1/executions/{id}/events`, or read it with `GET /api/v1/executions/{id}`.
 
-Two behaviours are worth knowing before reading any operation page, because they are easy to misread from a signature alone. Running a workflow answers `202` and does not return results — it enqueues an execution, and you follow it on the event stream at `GET /api/v1/executions/{id}/events`. Every operation needs either an API key (`Authorization: Bearer <key>`) or the session cookie of somebody signed in, except `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/health`, `GET /api/v1/ready`, `GET /api/v1/setup` and `POST /api/v1/setup/owner`. On a server that runs without a sign-in, because it did so before it was upgraded or because `auth.enabled` is `false`, no operation needs one, and the document it serves says so. The webhook and resume prefixes are outside this document and carry their own credentials. See [Security posture](/operate/security/).
+## Rules for all operations
 
-## Beyond the operation pages
+| Page | What it has |
+| --- | --- |
+| [Errors](/reference/api/errors/) | What an error answer looks like, and its codes |
+| [Events](/reference/api/events/) | The events of a run, and how to go on after a lost connection |
+| [Pagination](/reference/api/pagination/) | How to read a long list page by page |
+| [Embed permit table](/reference/api/embed-permits/) | What an embed session may call, by scope |
+| [Webhooks](/reference/api/webhooks/) | The addresses that start workflows, outside `/api/v1` |
 
-- [Errors](/reference/api/errors/) — every non-success response is an RFC 9457 problem document, and workflow compile failures carry a structured `WorkflowValidationIssue`.
-- [Events](/reference/api/events/) — the server-sent event types and the `Last-Event-ID` resume behaviour, which an OpenAPI document describes the endpoint of but not the vocabulary carried over it.
-- [Embed permit table](/reference/api/embed-permits/) — which operations an embed session may call, per scope, with the exact refusal for the rest. It is exported from the Go rules that enforce it.
-- [Pagination](/reference/api/pagination/) — the two cursor conventions the listing operations use, which endpoints use which, and the SDK helpers that page for you.
-- [Webhooks](/reference/api/webhooks/) — the inbound `/webhook/{route}` surface, whose behaviour is defined by the trigger node rather than by a route definition.
-- [API contract and stability](/reference/api-contract/) — what `/api/v1` promises, what it explicitly does not, and how to tell whether an upgrade will break you.
+## The OpenAPI document
 
-The document itself is downloadable: [openapi.json](/openapi.json) (OpenAPI 3.1, KilasFlow `0.1.0-dev` — the same version this page's banner names, because both come from the one run that generated these pages). Point a client generator, a diff tool or an editor at it instead of a running server when that is what you have.
+These pages come from [openapi.json](/openapi.json), the OpenAPI 3.1 document of KilasFlow 0.1.0-dev. Use it to generate a client.
+
+Your own server shows its reference at `/docs`, which works without internet. It serves its document at `/api/openapi.json`, and at `/api/openapi-3.0.json` for tools that cannot read 3.1. Both also exist as `.yaml`. `info.version` in the document is the version of your server. When your server and this site differ, go by your server.

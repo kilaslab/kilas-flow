@@ -1,83 +1,112 @@
 ---
 title: Credentials
-description: "Credential types and stored credentials. Reads never return values. Generated from the live OpenAPI document."
+description: "Credential types and stored credentials. No operation returns a secret."
 sidebar:
   order: 3
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## List credential types
 
-Credential types and stored credentials. Reads never return values.
-
-## List credential types (`list-credential-types`)
-
-`GET /api/v1/credential-types`
+`GET /api/v1/credential-types` (`list-credential-types`)
 
 Returns the server-defined credential types and their editor field metadata.
 
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `array or null` |
-| `default` | Error | `application/problem+json` |
-
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/credential-types" \
+curl "$KILASFLOW_HOST/api/v1/credential-types" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). Schemas, never values: the editor reads it on every load to render a node’s credential field.
-
-## Test an unsaved credential (`test-credential-payload`)
-
-`POST /api/v1/credential-types/{type}/test`
-
-Runs a credential type's probe against a payload that has not been saved. Send credentialId alongside the redaction placeholder to test an edit against stored secrets. A placeholder is filled only while host, port, baseUrl and url match the stored values, and a test that uses a stored secret runs under the stored allowedDomains narrowed by the ones sent. A tenant runs at most four tests at once; one more is answered 429.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `type` | path | yes | string | Credential type ID |
-
-Request body: `application/json` — `TestPayloadBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `allowedDomains` | no | `array or null` | Hosts the probe may reach. Empty means the type's default scope, or any host for a type that has none, unless a stored secret was used: the stored credential's effective scope then applies, narrowed by these. |
-| `credentialId` | no | `string` | Stored credential the redaction placeholder resolves against. It must name a credential of this type in the caller's tenant. |
-| `fields` | yes | `object` | Field values to test. Send the redaction placeholder to use a stored secret. |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `TestCredentialResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `TestCredentialResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `detail` | no | `string` | — |
-| `ok` | yes | `boolean` | — |
-| `resolvedFromStorage` | no | `array or null` | — |
-| `untestable` | no | `boolean` | — |
-
-Request (minimal — required fields only):
+**Answers** `200`:
 
 ```json
-{
-  "fields": {}
-}
+[
+  {
+    "defaultDomainPatterns": [
+      "string"
+    ],
+    "defaultDomains": [
+      "string"
+    ],
+    "defaultDomainsFrom": "string",
+    "description": "string",
+    "displayName": "string",
+    "fields": [
+      {
+        "default": "string",
+        "description": "string",
+        "key": "string",
+        "kind": "string",
+        "label": "string",
+        "masked": false,
+        "options": [
+          {
+            "label": "string",
+            "value": "string",
+            "visibleWhen": [
+              {
+                "equals": null,
+                "key": "string"
+              }
+            ]
+          }
+        ],
+        "required": false,
+        "secret": false,
+        "visibleWhen": [
+          {
+            "equals": null,
+            "key": "string"
+          }
+        ]
+      }
+    ],
+    "id": "string",
+    "oauthRedirectUrl": "https://flows.example",
+    "testable": false
+  }
+]
 ```
 
-Response (skeleton — every field, placeholder values):
+Can be missing: `defaultDomainPatterns`, `defaultDomains`, `defaultDomainsFrom`, `description`, `oauthRedirectUrl`.
+
+| Field | Description |
+| --- | --- |
+| `defaultDomainPatterns` | Hosts of the default scope when the defaultDomainsFrom field holds one label of them rather than a URL, with {field} where its value goes, such as sts.{region}.amazonaws.com. |
+| `defaultDomains` | Hosts a credential of this type is confined to when it is saved with no allowed domains. |
+| `defaultDomainsFrom` | Field whose URL host is the default scope when the credential is saved with no allowed domains. |
+| `oauthRedirectUrl` | Redirect URI to register with the OAuth provider for this type: server.public_url when set, otherwise the address this request arrived at. Present only for an OAuth type. |
+| `testable` | Whether this server can test a credential of this type; one that cannot is answered untestable. |
+
+**Embed sessions** need `workflow:read`.
+
+## Test an unsaved credential
+
+`POST /api/v1/credential-types/{type}/test` (`test-credential-payload`)
+
+Runs a credential type's probe against a payload that has not been saved.
+
+Send credentialId alongside the redaction placeholder to test an edit against stored secrets. A placeholder is filled only while host, port, baseUrl and url match the stored values, and a test that uses a stored secret runs under the stored allowedDomains narrowed by the ones sent. A tenant runs at most four tests at once; one more is answered 429.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/credential-types/{type}/test" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"fields":{"apiKey":"sk-..."}}'
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `type` | path | string, required | Credential type ID. |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allowedDomains` | array of string | Hosts the probe may reach. Empty means the type's default scope, or any host for a type that has none, unless a stored secret was used: the stored credential's effective scope then applies, narrowed by these. |
+| `credentialId` | string | Stored credential the redaction placeholder resolves against. It must name a credential of this type in the caller's tenant. |
+| `fields` | object, required | Field values to test. Send the redaction placeholder to use a stored secret. |
+
+**Answers** `200`:
 
 ```json
 {
@@ -90,429 +119,204 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X POST "$KILASFLOW_HOST/api/v1/credential-types/{type}/test" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
-  -H "content-type: application/json" \
-  -d '{"fields":{}}'
-```
+Can be missing: `detail`, `resolvedFromStorage`, `untestable`.
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
+## List credentials
 
-## List credentials (`list-credentials`)
-
-`GET /api/v1/credentials`
+`GET /api/v1/credentials` (`list-credentials`)
 
 Returns stored credentials without any secret value.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `limit` | query | no | integer | Maximum credentials to return (default 100) |
-| `cursor` | query | no | string | Opaque cursor from a previous listing's X-Next-Cursor header |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `array or null` |
-| `default` | Error | `application/problem+json` |
-
-:::code
-
-```sh title="curl"
-curl -X GET "$KILASFLOW_HOST/api/v1/credentials" \
+```sh
+curl "$KILASFLOW_HOST/api/v1/credentials" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
-const credentials = await client.listCredentials(); // names only; values never leave the server
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `limit` | query | integer | Maximum credentials to return (default 100). |
+| `cursor` | query | string | Opaque cursor from a previous listing's X-Next-Cursor header. |
+
+**Answers** `200`:
+
+```json
+[
+  {
+    "allowedDomains": [
+      "string"
+    ],
+    "connected": false,
+    "connectedAs": "string",
+    "createdAt": "2026-01-02T15:04:05Z",
+    "fields": {},
+    "id": "string",
+    "name": "string",
+    "type": "string",
+    "updatedAt": "2026-01-02T15:04:05Z",
+    "usedBy": [
+      {
+        "active": false,
+        "name": "string",
+        "nodes": [
+          "string"
+        ],
+        "workflowId": "string"
+      }
+    ]
+  }
+]
 ```
 
-```go title="Go"
-resp, err := http.Get(baseURL + "/api/v1/credentials")
-```
+Can be missing: `connected`, `connectedAs`, `usedBy`.
 
-:::
+| Field | Description |
+| --- | --- |
+| `allowedDomains` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
+| `connected` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
+| `connectedAs` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
+| `usedBy` | Workflows whose draft or published version attaches this credential. Returned by a single read only, and left out when nothing uses it or the caller's API key is scoped. |
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). Names only, to render a credential picker; values are never returned. The handler narrows the list to the credentials the session’s confinement allows.
+**Embed sessions** need `workflow:read`. The list holds only the credentials the session’s [confinement](/guides/embed-sessions/#confinement) allows.
 
-## Create a credential (`create-credential`)
+## Create a credential
 
-`POST /api/v1/credentials`
+`POST /api/v1/credentials` (`create-credential`)
 
 Stores an encrypted credential payload.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
-
-Request body: `application/json` — `CredentialBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `allowedDomains` | no | `array or null` | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
-| `fields` | yes | `object` | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
-| `name` | yes | `string` | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
-| `type` | no | `string` | Credential type ID; immutable after creation |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `201` | Created | `application/json` — `CredentialResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `CredentialResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
-| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
-| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
-| `createdAt` | yes | `string` | — |
-| `fields` | yes | `object` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `type` | yes | `string` | — |
-| `updatedAt` | yes | `string` | — |
-| `usedBy` | no | `array or null` | Workflows whose draft or published version attaches this credential. Returned by a single read only, and left out when nothing uses it or the caller's API key is scoped. |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "fields": {},
-  "name": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "allowedDomains": [
-    "string"
-  ],
-  "connected": false,
-  "connectedAs": "string",
-  "createdAt": "2026-01-02T15:04:05Z",
-  "fields": {},
-  "id": "string",
-  "name": "string",
-  "type": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "usedBy": [
-    {
-      "active": false,
-      "name": "string",
-      "nodes": [
-        "string"
-      ],
-      "workflowId": "string"
-    }
-  ]
-}
-```
-
-:::code
-
-```sh title="curl"
+```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/credentials" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"fields":{},"name":"string"}'
+  -d '{
+  "name": "Acme",
+  "type": "httpHeaderAuth",
+  "fields": {
+    "name": "X-Api-Key",
+    "value": "secret"
+  },
+  "allowedDomains": [
+    "api.acme.example"
+  ]
+}'
 ```
 
-```ts title="TypeScript"
-// import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
-const credential = await client.createCredential({
-  name: "Acme production", type: "httpHeaderAuth",
-  fields: { name: "X-Api-Key", value: apiKey },
-});
-```
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail. |
 
-```go title="Go"
-payload, _ := json.Marshal(map[string]any{"name": "Acme production", "type": "httpHeaderAuth", "fields": map[string]string{"name": "X-Api-Key", "value": apiKey}})
-resp, err := http.Post(baseURL+"/api/v1/credentials", "application/json", bytes.NewReader(payload))
-```
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allowedDomains` | array of string | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
+| `fields` | object, required | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
+| `name` | string, required | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
+| `type` | string | Credential type ID; immutable after creation. |
 
-:::
+**Answers** `201` with one object of the list that [List credentials](#list-credentials) answers.
 
-Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
+## Get a credential
 
-## Get a credential (`get-credential`)
-
-`GET /api/v1/credentials/{id}`
+`GET /api/v1/credentials/{id}` (`get-credential`)
 
 Returns one credential without any secret value.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Credential identifier |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `CredentialResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `CredentialResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
-| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
-| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
-| `createdAt` | yes | `string` | — |
-| `fields` | yes | `object` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `type` | yes | `string` | — |
-| `updatedAt` | yes | `string` | — |
-| `usedBy` | no | `array or null` | Workflows whose draft or published version attaches this credential. Returned by a single read only, and left out when nothing uses it or the caller's API key is scoped. |
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "allowedDomains": [
-    "string"
-  ],
-  "connected": false,
-  "connectedAs": "string",
-  "createdAt": "2026-01-02T15:04:05Z",
-  "fields": {},
-  "id": "string",
-  "name": "string",
-  "type": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "usedBy": [
-    {
-      "active": false,
-      "name": "string",
-      "nodes": [
-        "string"
-      ],
-      "workflowId": "string"
-    }
-  ]
-}
-```
-
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/credentials/{id}" \
+curl "$KILASFLOW_HOST/api/v1/credentials/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot use this endpoint.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
-
-## Update a credential (`update-credential`)
-
-`PUT /api/v1/credentials/{id}`
-
-Replaces the name, and the scope and fields the request sends. A field or scope the request leaves out keeps its stored value. An update that moves where the stored secrets are sent must send every stored secret again in the same request (typed again, or cleared with an empty string), or it is refused with 422 and one error on each fields.<key> not sent: a stored secret is not sent where it was not saved for. It moves them when a field the type declares as its address (its defaultDomainsFrom field, url, baseUrl, host, port, or a field its test URL builds the host from; for oAuth2Api, accessTokenUrl and authUrl) points at another origin (scheme, host or port), or when allowedDomains admits a host the stored scope did not. Such a move clears the tokens Connect stored for a Google or OAuth2 credential.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Credential identifier |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
-
-Request body: `application/json` — `CredentialBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `allowedDomains` | no | `array or null` | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
-| `fields` | yes | `object` | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
-| `name` | yes | `string` | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
-| `type` | no | `string` | Credential type ID; immutable after creation |
+| `id` | path | string, required | Credential identifier. |
 
-Responses:
+**Answers** `200` with one object of the list that [List credentials](#list-credentials) answers.
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `CredentialResource` |
-| `default` | Error | `application/problem+json` |
+## Update a credential
 
-Fields of the `CredentialResource` body:
+`PUT /api/v1/credentials/{id}` (`update-credential`)
 
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `allowedDomains` | yes | `array or null` | Hosts this credential may be sent to, including its type's default when none were saved. Empty means any host. |
-| `connected` | no | `boolean` | For an OAuth credential, whether an account is connected: a refresh token is stored. Left out for a type that does not sign in through OAuth. |
-| `connectedAs` | no | `string` | Email address of the connected account, recorded when Connect finished. Left out for a credential that is not connected, one connected before the address was recorded, and one whose provider did not name the account. |
-| `createdAt` | yes | `string` | — |
-| `fields` | yes | `object` | — |
-| `id` | yes | `string` | — |
-| `name` | yes | `string` | — |
-| `type` | yes | `string` | — |
-| `updatedAt` | yes | `string` | — |
-| `usedBy` | no | `array or null` | Workflows whose draft or published version attaches this credential. Returned by a single read only, and left out when nothing uses it or the caller's API key is scoped. |
+Replaces the name, and the scope and fields the request sends.
 
-Request (minimal — required fields only):
-
-```json
-{
-  "fields": {},
-  "name": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "allowedDomains": [
-    "string"
-  ],
-  "connected": false,
-  "connectedAs": "string",
-  "createdAt": "2026-01-02T15:04:05Z",
-  "fields": {},
-  "id": "string",
-  "name": "string",
-  "type": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "usedBy": [
-    {
-      "active": false,
-      "name": "string",
-      "nodes": [
-        "string"
-      ],
-      "workflowId": "string"
-    }
-  ]
-}
-```
+A field or scope the request leaves out keeps its stored value. An update that moves where the stored secrets are sent must send every stored secret again in the same request (typed again, or cleared with an empty string), or it is refused with 422 and one error on each fields.\<key> not sent: a stored secret is not sent where it was not saved for. It moves them when a field the type declares as its address (its defaultDomainsFrom field, url, baseUrl, host, port, or a field its test URL builds the host from; for oAuth2Api, accessTokenUrl and authUrl) points at another origin (scheme, host or port), or when allowedDomains admits a host the stored scope did not. Such a move clears the tokens Connect stored for a Google or OAuth2 credential.
 
 ```sh
 curl -X PUT "$KILASFLOW_HOST/api/v1/credentials/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"fields":{},"name":"string"}'
+  -d '{"name":"Acme","fields":{"value":"new-secret"}}'
 ```
 
-Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Credential identifier. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail. |
 
-## Delete a credential (`delete-credential`)
+| Body field | Type | Description |
+| --- | --- | --- |
+| `allowedDomains` | array of string | Hosts this credential may be sent to. An empty list means the type's default scope, or any host for a type that has none. On update, leaving this out keeps the stored scope and an explicit empty list resets it to that default. |
+| `fields` | object, required | Field values for the credential type. On create, every value is stored as sent and the redaction placeholder is refused. On update, a field left out, or sent as the redaction placeholder, keeps its stored value; send an empty string to clear one. |
+| `name` | string, required | Display name, trimmed of surrounding whitespace and at most 120 characters. An update that sends back a credential's current name is accepted even if that name is longer, so credentials saved before the limit keep working. |
+| `type` | string | Credential type ID; immutable after creation. |
 
-`DELETE /api/v1/credentials/{id}`
+**Answers** `200` with one object of the list that [List credentials](#list-credentials) answers.
+
+## Delete a credential
+
+`DELETE /api/v1/credentials/{id}` (`delete-credential`)
 
 Permanently removes a stored credential. A credential that a workflow's draft or published version attaches is not deleted: the request is refused with 409, one error per workflow, unless force=true is sent.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Credential identifier |
-| `force` | query | no | boolean | Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named. |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `204` | No Content |  |
-| `default` | Error | `application/problem+json` |
 
 ```sh
 curl -X DELETE "$KILASFLOW_HOST/api/v1/credentials/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Credential identifier. |
+| `force` | query | boolean | Delete the credential even though workflows attach it. Without it, deleting a credential in use is refused with 409 and the workflows named. |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail. |
 
-## Test a credential (`test-credential`)
+**Answers** `204` with no body.
 
-`POST /api/v1/credentials/{id}/test`
+## Test a credential
+
+`POST /api/v1/credentials/{id}/test` (`test-credential`)
 
 Runs the credential type's declared probe and reports pass or fail. No secret and no remote response body is returned.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string |  |
-| `X-KilasFlow-Skills-Used` | header | no | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `TestCredentialResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `TestCredentialResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `detail` | no | `string` | — |
-| `ok` | yes | `boolean` | — |
-| `resolvedFromStorage` | no | `array or null` | — |
-| `untestable` | no | `boolean` | — |
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "detail": "string",
-  "ok": false,
-  "resolvedFromStorage": [
-    "string"
-  ],
-  "untestable": false
-}
-```
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/credentials/{id}/test" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
-
-## Start OAuth Connect (`start-credential-oauth`)
-
-`POST /api/v1/credentials/{id}/oauth/start`
-
-Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, Supabase's for the Supabase OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Credential identifier |
-| `Origin` | header | no | string |  |
-| `Referer` | header | no | string |  |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `OauthStartResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `OauthStartResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `authorizeUrl` | yes | `string` | The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, Supabase's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. |
+| `id` | path | string, required |  |
+| `X-KilasFlow-Skills-Used` | header | string | Comma-separated names of the skills an agent used to make this call, recorded on the credential's audit trail. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `200` with the same body as [Test an unsaved credential](#test-an-unsaved-credential).
+
+## Start OAuth Connect
+
+`POST /api/v1/credentials/{id}/oauth/start` (`start-credential-oauth`)
+
+Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, Supabase's for the Supabase OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE.
+
+Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
+
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/credentials/{id}/oauth/start" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
+
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Credential identifier. |
+| `Origin` | header | string |  |
+| `Referer` | header | string |  |
+
+**Answers** `200`:
 
 ```json
 {
@@ -520,9 +324,6 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X POST "$KILASFLOW_HOST/api/v1/credentials/{id}/oauth/start" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot manage credentials.” Creating, changing and testing credentials stays with the host’s own key. A confined session attaches only credentials its confinement already references or its host declared at mint — see [Embedding and multi-tenancy](/guides/embedding/).
+| Field | Description |
+| --- | --- |
+| `authorizeUrl` | The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, Supabase's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. |
