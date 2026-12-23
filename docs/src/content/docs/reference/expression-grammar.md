@@ -197,13 +197,18 @@ JavaScript Code node, `==` between two dates is always `false`.
 ```
 {{ $now.year }}
 {{ $today.plus({days: 14}).toISODate() }}
-{{ DateTime.fromMillis($json.ts).setZone('Asia/Jakarta').toFormat('d. MMM. y') }}
+{{ DateTime.fromMillis($json.ts).toFormat('d. MMM. y') }}
 ```
 
 **Text is not a date.** Convert it first: `{{ $now > $json.due.toDateTime() }}`. `toDateTime()` and
 `fromISO()` read ISO 8601, such as `2026-12-31` or `2026-12-31T09:00:00+07:00`. Without an offset, the
-text is read in the workflow's time zone. To use another zone, write `DateTime.fromISO(text, {zone:
-'Asia/Tokyo'})`, or `DateTime.fromFormat(text, pattern, {zone: …})` for text that is not ISO.
+text is read in the workflow's time zone. For text that is not ISO, write `DateTime.fromFormat(text,
+pattern)`.
+
+**A date is in the workflow's time zone**, also when its text has another offset, so
+`DateTime.fromMillis($json.ts).hour` is the hour there. Two options, as the last argument, change that:
+`{zone: 'Asia/Tokyo'}` reads and gives the date in that zone, and `{setZone: true}` keeps the offset of
+the text. `toDateTime()` without a format keeps the offset too.
 
 `toDateTime(format)` takes the format of what it reads: `'ms'`, `'s'`, `'us'` or `'excel'` for a number,
 and the tokens below for text. `{{ $json.created.toDateTime('s') }}` reads Unix seconds.
