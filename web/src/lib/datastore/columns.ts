@@ -1,6 +1,7 @@
+import { currentLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { DatastoreColumnResource } from '#lib/api/generated/models/index.js';
-import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+import { formatDay, formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 /**
  * The datastore grid's column model.
@@ -159,15 +160,46 @@ function dateInstant(value: unknown, column: GridColumn): string | null {
  * timestamp with a raw UTC ISO string; a date value that does not parse shows
  * as written rather than as "unknown".
  */
-export function cellText(value: unknown, column: GridColumn): string {
+export function cellText(value: unknown, column: GridColumn, locale?: string): string {
 	if (value === null || value === undefined) return '';
 	// A file cell shows the file's name, not the metadata document behind it.
 	if (column.type === 'file') return fileCell(value)?.name ?? (typeof value === 'string' ? value : JSON.stringify(value));
 	// A json cell holds a document; its text is the JSON, never "[object Object]".
 	if (column.type === 'json' || (typeof value === 'object' && !(value instanceof Date))) return JSON.stringify(value);
 	const instant = dateInstant(value, column);
-	return instant === null ? String(value) : formatTimestamp(instant);
+	return instant === null ? String(value) : formatTimestamp(instant, locale);
 }
+
+/**
+ * A column's name as a title, for a table its reader did not build:
+ * `tanggal_lahir` reads "Tanggal lahir", and the two timestamps every table
+ * carries are named in the reader's language.
+ */
+export function columnTitle(column: { name: string }): string {
+	if (isSystemColumn(column.name)) {
+		if (column.name === 'id') return 'ID';
+		return column.name === 'createdAt' ? m.datastores_column_created() : m.datastores_column_updated();
+	}
+	const words = column.name.replace(/_+/g, ' ').trim();
+	return words === '' ? column.name : words[0].toUpperCase() + words.slice(1);
+}
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * cellText for the same reader: a yes or no and the dates in the language of
+ * the headers, a calendar day written like the timestamps beside it, and an
+ * identifier cut to what tells two apart. The hover still says the stored value.
+ */
+export function shortCellText(value: unknown, column: GridColumn): string {
+	const locale = currentLocale();
+	if (typeof value === 'boolean') return value ? m.datastores_yes() : m.datastores_no();
+	const text = cellText(value, column, locale);
+	if (UUID.test(text)) return `${text.slice(0, 8)}…`;
+	return column.type === 'dateOnly' && calendarDayPattern.test(text) && calendarDay(text) ? formatDay(text, locale) : text;
+}
+
+const calendarDayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The text a grid cell shows on hover: the exact ISO instant for a date column. */
 export function cellHover(value: unknown, column: GridColumn): string {
@@ -243,8 +275,8 @@ export function coerceValue(wire: string, column: string, raw: string, options: 
 			return { ok: true, value: text };
 		}
 		case 'boolean': {
-			if (/^(true|1|yes)$/i.test(text)) return { ok: true, value: true };
-			if (/^(false|0|no)$/i.test(text)) return { ok: true, value: false };
+			if (/^(true|1|yes|ya)$/i.test(text)) return { ok: true, value: true };
+			if (/^(false|0|no|tidak)$/i.test(text)) return { ok: true, value: false };
 			return { ok: false, error: m.datastores_column_needs_boolean({ column }) };
 		}
 		case 'date':
@@ -258,7 +290,7 @@ export function coerceValue(wire: string, column: string, raw: string, options: 
 		case 'dateOnly': {
 			// A calendar day stays the text typed: converting it through Date
 			// would move it by the reader's time zone.
-			if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !calendarDay(text))
+			if (!calendarDayPattern.test(text) || !calendarDay(text))
 				return { ok: false, error: m.datastores_column_needs_date_only({ column }) };
 			return { ok: true, value: text };
 		}

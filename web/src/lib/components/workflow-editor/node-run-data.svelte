@@ -3,11 +3,12 @@
 
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import BinaryFileActions from '#lib/components/workflow-editor/binary-file-actions.svelte';
+	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
 	import { filesHeldBy } from '#lib/workflow-editor/binary-file.js';
-	import { binaryAttachments, errorDetail, errorTitle, executionDurationMs, formatBytes, formatDuration, formatTimestamp, prettyJSON } from '#lib/workflow-editor/execution.js';
+	import { binaryAttachments, executionDurationMs, formatBytes, formatDuration, formatTimestamp } from '#lib/workflow-editor/execution.js';
 
 	/**
 	 * What one run of a node recorded: its error, input, output and
@@ -51,14 +52,7 @@
 	{#if run.error}
 		<div>
 			<h3 class="text-sm font-medium text-destructive">{m.executions_error()}</h3>
-			<p class="mt-1 text-xs font-medium break-words text-destructive">{errorTitle(run.error)}</p>
-			{#if errorDetail(run.error)}
-				<p class="mt-1 text-xs leading-5 break-words text-muted-foreground">{errorDetail(run.error)}</p>
-			{/if}
-			<details class="mt-2">
-				<summary class="cursor-pointer text-xs text-muted-foreground underline-offset-4 hover:underline">{m.executions_full_error_json()}</summary>
-				<pre class="mt-2 overflow-x-auto rounded-lg bg-destructive/5 p-3 font-mono text-2xs leading-5 break-all whitespace-pre-wrap text-destructive">{prettyJSON(run.error)}</pre>
-			</details>
+			<div class="mt-1"><RecordedError error={run.error} recordClass="bg-destructive/5" /></div>
 		</div>
 	{/if}
 	<RunDataPane value={run.input} slot="in" {nodeKey} pairedLineage={hover.partnerOf('in')} onHoverItem={hover.from('in')} />
