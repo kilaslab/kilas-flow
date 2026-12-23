@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	import { message } from '#lib/api/http.js';
@@ -45,6 +47,11 @@
 	} = $props();
 
 	linkToHost(() => session, 'trace');
+
+	// Opened over the run list, the row that had focus is gone: the keyboard
+	// goes on from the way back. A trace the host opened takes no focus.
+	let back = $state<HTMLElement | null>(null);
+	onMount(() => back?.focus());
 
 	const execution = createGetExecution<ExecutionResource>(() => executionId ?? '', () => ({
 		query: {
@@ -115,7 +122,7 @@
 	<section data-testid="embed-execution-trace" class="flex flex-col gap-3">
 		{#if onBack}
 			<div>
-				<Button variant="ghost" onclick={onBack} data-testid="embed-back-to-runs"><ArrowLeft aria-hidden="true" />{m.embed_back_to_runs()}</Button>
+				<Button bind:ref={back} variant="ghost" onclick={onBack} data-testid="embed-back-to-runs"><ArrowLeft aria-hidden="true" />{m.embed_back_to_runs()}</Button>
 			</div>
 		{/if}
 
