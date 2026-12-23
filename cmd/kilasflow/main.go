@@ -1012,6 +1012,14 @@ func run(args []string) error {
 	// reference; the boundary streams the contents from the store the run
 	// wrote them to, the same one the execution file download reads.
 	webhookHandler.WithBinaries(binaries)
+	// Somebody filling a form in stays with it while its workflow pauses. The
+	// key is made from the one that signs sessions, which every server on the
+	// database has.
+	formFollow, err := webhook.NewFormFollow(sessionKey, nodeRegistry, webhookTriggers, executions)
+	if err != nil {
+		return fmt.Errorf("configure hosted forms: %w", err)
+	}
+	webhookHandler.WithFormFollow(formFollow.WithLogger(log))
 	// A public chat: the address its hosted page names, the memory it reads a
 	// returning visitor's conversation from, and who it admits when only
 	// KilasFlow users may chat.
@@ -1278,6 +1286,7 @@ func run(args []string) error {
 		ExecutionController: runtime,
 		ResumeService:       runtime,
 		FormWaits:           runtime,
+		FormFollow:          formFollow,
 		NodeAvailability:    availability,
 		// Its own executor over the run's compiler and caches, so a dry run's
 		// build is the next run's cache hit.

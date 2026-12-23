@@ -135,6 +135,9 @@ type Handler struct {
 	// A hosted chat page names its own address and its script through it,
 	// and falls back to addresses relative to the page's origin without it.
 	publicURL string
+	// formFollow keeps somebody whose run pauses before a form's next page.
+	// Nil thanks them instead.
+	formFollow *FormFollow
 }
 
 // RateLimiter decides whether one more request from a tenant may proceed,
@@ -620,7 +623,11 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			attribution := kind.Page.Form(deliveryOf(r, binding, kind)).Attribution
 			var step formStep
 			if continuesIntoFormPages(binding) {
-				step = awaitFormStep(r.Context(), follower, repository.TenantScope{ID: binding.TenantID}, record.ID, handler.limits.ResponseTimeout)
+				since := handler.formFollow.submittedAt(record)
+				step = awaitFormStep(r.Context(), follower, handler.formFollow, formVisit{run: record, since: since}, handler.limits.ResponseTimeout)
+				if handler.followFormRun(w, r, step, record, since, message, attribution) {
+					return
+				}
 			} else {
 				var answer nodeResponse
 				var answered bool
@@ -629,7 +636,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 					return
 				}
 			}
-			answerFormStep(w, r, step, "", title, message, attribution)
+			answerFormStep(w, r, step, title, message, attribution)
 			return
 		}
 	}
@@ -2513,18 +2520,21 @@ const formPagesParameter = "$formPages"
 // appears here either.
 func hasFormPages(catalog Catalog, document workflow.Document) bool {
 	for _, node := range document.Nodes {
-		if node.Disabled {
-			continue
-		}
-		definition, found := catalog.Resolve(node.Type, node.TypeVersion)
-		if !found {
-			continue
-		}
-		if definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)) {
+		if servesFormPage(catalog, node) {
 			return true
 		}
 	}
 	return false
+}
+
+// servesFormPage reports whether a node serves a page of a hosted multi-page
+// form, or its ending.
+func servesFormPage(catalog Catalog, node workflow.Node) bool {
+	if node.Disabled {
+		return false
+	}
+	definition, found := catalog.Resolve(node.Type, node.TypeVersion)
+	return found && (definition.FormPage || (definition.FormPageWhen != nil && definition.FormPageWhen(node.Parameters)))
 }
 
 // continuesIntoFormPages reports whether a binding's workflow goes on to
