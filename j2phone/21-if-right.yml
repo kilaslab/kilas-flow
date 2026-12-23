@@ -1,0 +1,99 @@
+- button "Open workspace navigation"
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Workflows
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Order triage"': Order triage
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - 'button "Test runs off: runs from the editor are real"'
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Webhook main to HTTP Request main"
+      - img:
+        - group "HTTP Request main to IF main"
+      - group "HTTP Request":
+        - paragraph: HTTP Request
+        - paragraph: GET ƒx
+        - button "HTTP Request input main"
+        - button "HTTP Request output main"
+      - group "IF":
+        - paragraph: IF
+        - button "IF input main"
+        - button "IF output true"
+        - text: "true"
+        - button "Add a step after IF on true"
+        - button "IF output false"
+        - text: "false"
+        - button "Add a step after IF on false"
+      - group "Webhook":
+        - paragraph: Webhook
+        - paragraph: POST eb7ea525-62ae-49fd-b3c3-cb648cdb1d77
+        - button "Webhook output main"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step IF"
+      - button "Pin data of IF"
+      - button "Rename IF"
+      - button "Disable IF"
+      - button "Delete IF"
+    - button "Execute workflow"
+    - dialog "IF properties":
+      - button "Close node properties"
+      - region "IF properties":
+        - img "Core node"
+        - text: Node name
+        - textbox "Node name": IF
+        - paragraph: kilasflow.if
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - group "Conditions":
+            - text: Conditions
+            - button "What is this for?"
+            - 'switch "Conditions: expression mode"'
+            - text: Match
+            - combobox "Conditions combinator": All (AND)
+            - textbox "Conditions left value 1":
+              - /placeholder: "{{ $json.field }}"
+              - text: "{{ $json.tier }} }}"
+            - 'switch "Conditions left value 1: expression mode" [checked]'
+            - button "Move condition 1 up" [disabled]
+            - button "Move condition 1 down" [disabled]
+            - button "Remove condition 1"
+            - combobox "Conditions type 1": String
+            - combobox "Conditions operator 1": equals
+            - textbox "Conditions right value 1": gold
+            - 'switch "Conditions right value 1: expression mode"'
+            - button "Add condition"
+        - text: IF version 1 Routes items to the true or false branch.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

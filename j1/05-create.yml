@@ -1,0 +1,64 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- main:
+  - region "Editor alur kerja":
+    - link "Semua alur kerja":
+      - /url: /app/workflows
+    - 'button "Ubah nama alur kerja: Simpan calon pelanggan"': Simpan calon pelanggan
+    - button "Ekspor sebagai n8n JSON"
+    - button "Tambah langkah"
+    - button "Urungkan" [disabled]
+    - button "Ulangi" [disabled]
+    - button "Rapikan"
+    - button "Simpan" [disabled]
+    - button "Uji coba"
+    - button "Jalankan"
+    - navigation "Tampilan workflow":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+      - link "Eksekusi":
+        - /url: /app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd/executions
+    - button "Pengaturan alur kerja"
+    - button "Riwayat"
+    - button "Pintasan papan tik"
+    - text: Nonaktif
+    - switch "Alur kerja aktif"
+    - text: Semua perubahan tersimpan
+    - paragraph
+    - application:
+      - img
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Perbesar"
+      - button "Perkecil"
+      - button "Sesuaikan tampilan"
+      - button "Rapikan"
+    - button "Tambah langkah alur kerja pertama"
+    - heading "Mulai dengan pemicu" [level=2]
+    - paragraph: Pilih apa yang memulai alur kerja ini, lalu tambahkan langkah yang dijalankannya.
+- region "Notifications alt+T"
+- text: Alur kerja · KilasFlow

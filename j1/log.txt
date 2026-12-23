@@ -1,18 +1,50 @@
-01-open t=1.3s clicks=0 keys=0 action=78ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
-02-settings t=1.9s clicks=1 keys=0 action=28ms first=24 last=113 shift=0.06 focus=BODY url=/settings
-03-language t=6.5s clicks=2 keys=0 action=4002ms first=0 last=0 shift=0 focus=BODY url=/settings
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Bahasa Indonesia/ }).or(getByRole('radio', { name: /Bahasa Indonesia/ })).or(getByText('Bahasa Indonesia')).first() / 
-04-overview t=7.1s clicks=3 keys=0 action=34ms first=30 last=51 shift=0 focus=BODY url=/overview
-05-workflows t=7.6s clicks=4 keys=0 action=17ms first=37 last=45 shift=0 focus=BODY url=/app/workflows
-06-new t=8.3s clicks=5 keys=0 action=42ms first=34 last=40 shift=0 focus=workflow-name url=/app/workflows
-07-name t=9.3s clicks=5 keys=22 action=380ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
-08-create t=10.9s clicks=5 keys=23 action=8ms first=4 last=294 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-09-add-first t=11.5s clicks=6 keys=23 action=46ms first=32 last=32 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-10-search-formulir t=12.2s clicks=6 keys=31 action=145ms first=5 last=129 shift=0.005 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-11-search-form t=12.7s clicks=6 keys=31 action=7ms first=6 last=6 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-12-pick-form t=14.0s clicks=6 keys=32 action=20ms first=12 last=175 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-13-scroll-panel t=14.6s clicks=6 keys=32 action=36ms first=35 last=35 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-14-escape t=15.1s clicks=6 keys=33 action=3ms first=0 last=0 shift=0 focus=DIV url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-15-data-tables t=15.8s clicks=7 keys=33 action=29ms first=26 last=62 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a091-0f62-7796-84be-aabc2b254106
-16-data-tables-2 t=16.9s clicks=7 keys=33 action=43ms first=-1 last=-1 shift=0 focus=BODY url=/datastores
-17-data-new t=17.6s clicks=8 keys=33 action=36ms first=32 last=39 shift=0 focus=datastore-name url=/datastores
+01-open t=1.7s clicks=0 keys=0 action=185ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-language t=2.6s clicks=2 keys=0 action=343ms first=74 last=519 shift=0 focus=Bahasa url=/app/workflows
+03-new t=3.3s clicks=3 keys=0 action=47ms first=36 last=41 shift=0 focus=workflow-name url=/app/workflows
+04-name t=4.4s clicks=3 keys=22 action=438ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+05-create t=6.0s clicks=3 keys=23 action=8ms first=5 last=340 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+06-add-first t=6.6s clicks=4 keys=23 action=52ms first=32 last=32 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+07-search-formulir t=7.3s clicks=4 keys=31 action=147ms first=5 last=131 shift=0.005 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+08-search-form t=7.9s clicks=4 keys=31 action=8ms first=7 last=7 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+09-pick-form t=9.2s clicks=4 keys=32 action=36ms first=19 last=182 shift=0 focus=DIV url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+10-field-1 t=9.8s clicks=5 keys=32 action=57ms first=37 last=45 shift=0.014 focus=BUTTON url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+11-label-1 t=10.7s clicks=6 keys=44 action=263ms first=25 last=248 shift=0 focus=property-c72 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+12-field-2 t=11.3s clicks=7 keys=44 action=32ms first=27 last=35 shift=0.003 focus=BUTTON url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+13-label-2 t=12.0s clicks=8 keys=49 action=133ms first=38 last=118 shift=0 focus=property-c79 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+14-field-3 t=12.6s clicks=9 keys=49 action=47ms first=38 last=43 shift=0.011 focus=BUTTON url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+15-label-3 t=13.4s clicks=10 keys=63 action=300ms first=23 last=285 shift=0 focus=property-c86 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+16-form-options t=14.1s clicks=11 keys=63 action=68ms first=41 last=67 shift=0 focus=Tambah Options url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+17-form-options-close t=14.7s clicks=11 keys=64 action=21ms first=17 last=190 shift=0 focus=Tambah Options url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+18-table-plus t=15.4s clicks=12 keys=64 action=101ms first=31 last=244 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+19-table-search-id t=16.2s clicks=12 keys=79 action=283ms first=7 last=268 shift=0.2 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+20-table-search-id2 t=16.8s clicks=12 keys=79 action=6ms first=5 last=5 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+21-table-search-en t=17.4s clicks=12 keys=79 action=14ms first=10 last=10 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+22-table-pick t=18.7s clicks=13 keys=79 action=74ms first=49 last=297 shift=0.042 focus=ASIDE url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.datastore/load-schema || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+23-table-list t=19.3s clicks=14 keys=79 action=64ms first=39 last=62 shift=0 focus=property-c106 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+24-table-list-close t=19.8s clicks=14 keys=80 action=4ms first=3 last=187 shift=0 focus=property-c106 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+25-save t=21.2s clicks=15 keys=80 action=41ms first=36 last=57 shift=0 focus=BODY url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+26-go-tables t=21.7s clicks=16 keys=80 action=35ms first=32 last=58 shift=0 focus=BODY url=/datastores
+27-table-new t=22.4s clicks=17 keys=80 action=29ms first=24 last=30 shift=0 focus=datastore-name url=/datastores
+28-table-name t=23.4s clicks=17 keys=95 action=316ms first=0 last=0 shift=0 focus=datastore-name url=/datastores
+29-table-created t=24.4s clicks=17 keys=96 action=5ms first=3 last=735 shift=0 focus=BUTTON url=/datastores
+30-table-open t=25.0s clicks=18 keys=96 action=23ms first=20 last=53 shift=0 focus=BODY url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+31-column-1 t=25.7s clicks=19 keys=96 action=46ms first=38 last=42 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+32-column-1-name t=26.6s clicks=19 keys=108 action=217ms first=0 last=0 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+33-column-1-ok t=27.5s clicks=19 keys=109 action=7ms first=4 last=4 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+34-column-1-fix t=28.2s clicks=19 keys=110 action=11ms first=6 last=400 shift=0.003 focus=BUTTON url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+35-column-2 t=28.9s clicks=20 keys=110 action=48ms first=45 last=52 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+36-column-2-name t=29.6s clicks=20 keys=115 action=88ms first=0 last=0 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+37-column-2-ok t=30.4s clicks=20 keys=116 action=6ms first=3 last=328 shift=0 focus=BUTTON url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+38-column-3 t=31.1s clicks=21 keys=116 action=32ms first=28 last=35 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+39-column-3-name t=31.9s clicks=21 keys=124 action=141ms first=0 last=0 shift=0 focus=column-name url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+40-column-3-ok t=32.7s clicks=21 keys=125 action=8ms first=3 last=342 shift=0 focus=BUTTON url=/datastores/datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3
+41-back-to-workflows t=33.3s clicks=22 keys=125 action=43ms first=62 last=71 shift=0 focus=BODY url=/app/workflows
+42-back-to-editor t=34.5s clicks=23 keys=125 action=40ms first=83 last=89 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+43-open-table-node t=35.4s clicks=24 keys=125 action=27ms first=25 last=310 shift=0.002 focus=Data table: Data table wajib diisi url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.datastore/load-schema || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+44-choose-table t=41.1s clicks=26 keys=125 action=4058ms first=32 last=53 shift=0 focus=property-c188 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-slot="select-content"]').getByRole('option', { name: /Calon pelanggan/ }).first() / 
+45-panel-down t=51.6s clicks=26 keys=125 action=10003ms first=0 last=0 shift=0 focus=property-c188 url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd
+   FAILED TimeoutError: locator.hover: Timeout 10000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last() /     - locator resolved to <aside tabindex="-1" data-motion="enter" data-testid="node-inspector" class="focus-region hidden min-h-0 border-l border-border lg:block relative animate-in fade-in-0 slide-in-from-right-4 duration-(--kf-dur-panel) ease-(--kf-ease-out)">…</aside> /   - attempting hover action /     2 × waiting for element to be visible and stable
+46-execute t=53.4s clicks=27 keys=125 action=72ms first=58 last=300 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a098-5829-78bf-8790-16e47940cfcd

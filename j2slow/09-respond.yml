@@ -1,0 +1,117 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Order triage"': Order triage
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - group "Webhook":
+        - paragraph: Webhook
+        - paragraph: POST 3990c850-2e5b-4444-a35a-f9264e024bcf
+        - button "Webhook output main"
+        - button "Add a step after Webhook"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step Webhook"
+      - button "Pin data of Webhook"
+      - button "Rename Webhook"
+      - button "Disable Webhook"
+      - button "Delete Webhook"
+    - button "Execute workflow"
+    - complementary:
+      - separator "Resize panel"
+      - region "Webhook properties":
+        - img "Triggers node"
+        - text: Node name
+        - textbox "Node name": Webhook
+        - paragraph: kilasflow.webhook
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Webhook URL
+          - paragraph: Save the workflow to get this node's public URL. The node has to be enabled and have a path.
+          - text: Path
+          - button "What is this for?"
+          - 'switch "Path: expression mode"'
+          - textbox "Path": 3990c850-2e5b-4444-a35a-f9264e024bcf
+          - text: Delivery ID Header
+          - button "What is this for?"
+          - 'switch "Delivery ID Header: expression mode"'
+          - textbox "Delivery ID Header"
+          - text: HTTP method
+          - 'switch "HTTP method: expression mode"'
+          - combobox "HTTP method": POST
+          - text: Allow Multiple HTTP Methods
+          - button "What is this for?"
+          - switch "Allow Multiple HTTP Methods"
+          - text: Off Authentication
+          - button "What is this for?"
+          - 'switch "Authentication: expression mode"'
+          - combobox "Authentication": None
+          - text: Respond
+          - 'switch "Respond: expression mode"'
+          - combobox "Respond": Using a Respond to Webhook node
+          - group "Options":
+            - text: Options
+            - combobox "Add Options": + Add option
+          - group "Only run when":
+            - text: Only run when
+            - button "What is this for?"
+            - 'switch "Only run when: expression mode"'
+            - text: Match
+            - combobox "Only run when combinator": All (AND)
+            - button "Add condition"
+        - text: Webhook version 1 Starts a workflow when another service sends an HTTP request to its URL.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

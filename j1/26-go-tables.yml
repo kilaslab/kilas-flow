@@ -1,0 +1,37 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Tabel data
+- main:
+  - heading "Tabel data" [level=1]
+  - paragraph: Tabel terstruktur yang dapat dibaca dan ditulis oleh alur kerja Anda, di samping alur kerja dan kredensial yang memakainya.
+  - button "Tabel data baru"
+  - heading "Belum ada tabel data" [level=2]
+  - paragraph: Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar alur kerja, dan melacak metrik untuk evaluasi.
+- region "Notifications alt+T":
+  - list:
+    - listitem: Workflow tersimpan
+- text: Tabel data · KilasFlow

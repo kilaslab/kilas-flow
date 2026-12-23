@@ -1,17 +1,39 @@
-01-open t=1.3s clicks=0 keys=0 action=74ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
-02-new t=2.0s clicks=1 keys=0 action=42ms first=32 last=37 shift=0 focus=workflow-name url=/app/workflows
-03-name t=2.9s clicks=1 keys=14 action=242ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
-04-create t=4.4s clicks=1 keys=15 action=6ms first=3 last=240 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-05-add-first t=5.0s clicks=2 keys=15 action=38ms first=25 last=25 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-06-search-chat t=5.5s clicks=2 keys=15 action=9ms first=8 last=8 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-07-pick-chat t=6.8s clicks=3 keys=15 action=49ms first=40 last=190 shift=0.006 focus=DIV url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-08-escape t=7.4s clicks=3 keys=16 action=3ms first=0 last=0 shift=0 focus=DIV url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-09-plus t=8.0s clicks=4 keys=16 action=45ms first=32 last=223 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-10-search-agent t=8.5s clicks=4 keys=16 action=10ms first=9 last=9 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-11-pick-agent t=9.9s clicks=5 keys=16 action=83ms first=58 last=237 shift=0.009 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-12-scroll t=10.4s clicks=5 keys=16 action=38ms first=37 last=37 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-13-escape2 t=11.0s clicks=5 keys=17 action=2ms first=0 last=0 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-14-open-chat t=11.6s clicks=6 keys=17 action=32ms first=30 last=30 shift=0.051 focus=workflow-chat-input url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-15-send t=14.2s clicks=6 keys=23 action=92ms first=2 last=123 shift=0.015 focus=workflow-chat-input url=/app/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4
-   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a090-e0d7-75fb-be69-bb98ee3ec3f4/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
-16-sample t=15.4s clicks=6 keys=23 action=37ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+01-open t=1.4s clicks=0 keys=0 action=94ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-new t=2.1s clicks=1 keys=0 action=53ms first=41 last=48 shift=0 focus=workflow-name url=/app/workflows
+03-name t=3.0s clicks=1 keys=14 action=245ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+04-create t=4.5s clicks=1 keys=15 action=5ms first=3 last=308 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+05-add-first t=5.1s clicks=2 keys=15 action=44ms first=27 last=27 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+06-search-chat t=5.7s clicks=2 keys=19 action=77ms first=5 last=61 shift=0.036 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+07-pick-chat t=7.1s clicks=3 keys=19 action=85ms first=55 last=218 shift=0.006 focus=DIV url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+08-agent-plus t=7.7s clicks=4 keys=19 action=65ms first=44 last=232 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+09-agent-search t=8.4s clicks=4 keys=24 action=101ms first=7 last=50 shift=0.207 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+10-agent-pick t=9.5s clicks=5 keys=24 action=93ms first=59 last=249 shift=0.009 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+11-model-plus t=10.3s clicks=6 keys=24 action=42ms first=38 last=38 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+12-model-pick t=11.6s clicks=7 keys=24 action=68ms first=50 last=299 shift=0.004 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.lmChatAnthropic/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+13-model-credential t=12.6s clicks=8 keys=24 action=55ms first=41 last=52 shift=0 focus=credential-name url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+14-model-credential-fill t=13.6s clicks=9 keys=31 action=299ms first=137 last=147 shift=0 focus=credential-field-url url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+15-model-credential-save t=14.8s clicks=10 keys=31 action=95ms first=55 last=362 shift=0.004 focus=credential-anthropicApi url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.lmChatAnthropic/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+16-model-fill t=15.5s clicks=11 keys=42 action=235ms first=42 last=62 shift=0 focus=Model mode url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+17-model-base t=20.1s clicks=12 keys=42 action=4003ms first=2158 last=2357 shift=0 focus=Model mode url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('textbox', { name: /Base URL/i }).first() /     - locator resolved to <input type="text" id="property-c75" class="h-7 rounded-md border border-input bg-background px-2 text-xs aria-invalid:border-destructive"/> /   - attempting click action /     2 × waiting for element to be visible, enabled and stable
+18-memory-plus t=20.9s clicks=13 keys=42 action=56ms first=41 last=342 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+19-memory-pick t=22.0s clicks=13 keys=43 action=32ms first=17 last=174 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+20-tool-plus t=22.8s clicks=14 keys=43 action=73ms first=47 last=67 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+21-tool-search t=23.5s clicks=14 keys=47 action=76ms first=4 last=60 shift=0.003 focus=node-picker-search url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+22-tool-pick t=24.5s clicks=14 keys=48 action=20ms first=11 last=162 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+23-fit t=25.1s clicks=15 keys=48 action=38ms first=49 last=333 shift=0 focus=Fit View url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+24-open-chat t=25.7s clicks=16 keys=48 action=44ms first=42 last=42 shift=0.051 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+25-send t=29.1s clicks=16 keys=69 action=354ms first=3 last=383 shift=0.045 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+26-send-2 t=32.6s clicks=16 keys=93 action=395ms first=2 last=426 shift=0.09 focus=workflow-chat-input url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/run || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+27-trigger t=33.5s clicks=17 keys=93 action=49ms first=39 last=47 shift=0.013 focus=When chat message received url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+28-public t=34.4s clicks=18 keys=93 action=46ms first=33 last=41 shift=0.008 focus=property-c128 url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+29-save t=35.7s clicks=19 keys=93 action=38ms first=34 last=54 shift=0.045 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+30-activate t=37.3s clicks=20 keys=93 action=34ms first=31 last=64 shift=0.058 focus=BODY url=/app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+   ERR HTTP 422 POST /api/v1/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/activate || error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+chat url null
+model calls:
+

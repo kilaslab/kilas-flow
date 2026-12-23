@@ -1,0 +1,72 @@
+- button "Open workspace navigation"
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Workflows
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Order triage"': Order triage
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - 'button "Test runs off: runs from the editor are real"'
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "Webhook main to HTTP Request main"
+      - group "Webhook":
+        - paragraph: Webhook
+        - paragraph: POST eb7ea525-62ae-49fd-b3c3-cb648cdb1d77
+        - button "Webhook output main"
+      - group "HTTP Request":
+        - paragraph: HTTP Request
+        - paragraph: GET ƒx
+        - button "HTTP Request input main"
+        - button "HTTP Request output main"
+        - button "Add a step after HTTP Request"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step HTTP Request"
+      - button "Pin data of HTTP Request"
+      - button "Rename HTTP Request"
+      - button "Disable HTTP Request"
+      - button "Delete HTTP Request"
+    - button "Execute workflow"
+    - dialog "Add a connected step":
+      - heading "Add a connected step" [level=2]
+      - button "Close node picker"
+      - text: Search nodes
+      - combobox "Search nodes" [expanded]: if
+      - listbox "Nodes":
+        - group "Core":
+          - heading "Core" [level=3]
+          - option "IF Routes items to the true or false branch." [selected]
+        - group "Flow":
+          - heading "Flow" [level=3]
+          - option "Execute Sub-workflow Runs another of your workflows and, if you want, returns its items."
+      - paragraph: 2 of 88 nodes · ↑↓ to move, Enter to add
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

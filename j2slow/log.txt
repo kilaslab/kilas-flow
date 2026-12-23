@@ -1,26 +1,48 @@
-01-open t=7.1s clicks=0 keys=0 action=1511ms first=-1 last=-1 shift=0 focus=BODY url=/
-02-get-started t=11.6s clicks=1 keys=0 action=4003ms first=320 last=729 shift=0 focus=BODY url=/app/workflows
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Go to workflows' }).or(getByRole('button', { name: 'Go to workflows' })).first() / 
-03-new t=12.3s clicks=2 keys=0 action=66ms first=56 last=62 shift=0 focus=workflow-name url=/app/workflows
-04-name t=13.1s clicks=2 keys=12 action=238ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
-05-create t=15.1s clicks=3 keys=12 action=56ms first=47 last=1121 shift=0 focus=bits-c6 url=/app/workflows
-06-add-first t=19.6s clicks=4 keys=12 action=4000ms first=2931 last=3335 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add first workflow step' }).first() / 
-07-search-webhook t=30.2s clicks=4 keys=12 action=10001ms first=7165 last=7165 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('combobox', { name: /Search nodes|Cari node/ }) / 
-08-pick-webhook t=35.4s clicks=5 keys=12 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('option', { name: /^Webhook/ }).first() / 
-09-close-panel t=35.9s clicks=5 keys=13 action=2ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-10-plus t=40.5s clicks=6 keys=13 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('.svelte-flow__node').first().getByRole('button', { name: /Add/ }).first() / 
-11-search-http t=51.0s clicks=6 keys=13 action=10001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.fill: Timeout 10000ms exceeded. / Call log: /   - waiting for getByRole('combobox', { name: /Search nodes|Cari node/ }) / 
-12-pick-http t=56.2s clicks=7 keys=13 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('option', { name: /^HTTP Request/ }).first() / 
-13-url t=60.8s clicks=8 keys=13 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('textbox', { name: /^URL/ }).first() / 
-14-execute-step t=67.3s clicks=9 keys=13 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Execute step|Test step|Execute node/ }).first() / 
-15-escape2 t=67.8s clicks=9 keys=14 action=1ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-16-execute t=74.4s clicks=10 keys=14 action=4000ms first=0 last=0 shift=0 focus=BODY url=/app/workflows/wf_01a2a090-f0a2-78ef-9b61-ad4534f912d4
-   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByTestId('canvas-execute').first() / 
+first load 1s: text=""
+first load 2s: text=""
+first load 3s: text=""
+first load 4s: text=""
+first load 5s: text=""
+first load 6s: text=""
+first load 8s: text="K\nKilasFlow\nOverview\nWorkflows\nExecutions\nSchedules\nCredentials\nData tables\nAPI\n"
+first load files [{"n":"iuz-cMDs.js","kb":65,"end":6212},{"n":"0.DuFkFY5_.css","kb":27,"end":1509},{"n":"DJ8bIkSJ.js","kb":26,"end":5181},{"n":"oFqMsBj8.js","kb":25,"end":4797},{"n":"BaH4XIJt.js","kb":22,"end":1197},{"n":"6.Ce5fkHzz.js","kb":18,"end":5421},{"n":"BmXHqGoL.js","kb":15,"end":1125},{"n":"2.BMBFqjYX.js","kb":12,"end":3357},{"n":"0.Cc4EV96u.js","kb":11,"end":1701},{"n":"Nb-B_of4.js","kb":11,"end":5229},{"n":"DXAXpa-M.js","kb":10,"end":5468},{"n":"CHV-YoGo.js","kb":9,"end":4617}]
+01-open t=10.4s clicks=0 keys=0 action=432ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-new t=11.0s clicks=1 keys=0 action=40ms first=31 last=36 shift=0 focus=workflow-name url=/app/workflows
+03-name t=11.9s clicks=1 keys=12 action=207ms first=0 last=0 shift=0 focus=workflow-name url=/app/workflows
+04-create t=26.2s clicks=1 keys=13 action=13850ms first=3 last=13599 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+05-add-first t=26.8s clicks=2 keys=13 action=42ms first=33 last=33 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+06-search-webhook t=27.5s clicks=2 keys=20 action=122ms first=5 last=41 shift=0.008 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+07-pick-webhook t=28.8s clicks=3 keys=20 action=48ms first=35 last=188 shift=0 focus=DIV url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+08-method t=29.6s clicks=5 keys=20 action=314ms first=50 last=494 shift=0 focus=property-c53 url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+09-respond t=30.5s clicks=7 keys=20 action=295ms first=43 last=476 shift=0.003 focus=property-c60 url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+10-http-plus t=31.1s clicks=8 keys=20 action=58ms first=47 last=236 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+11-http-search t=31.7s clicks=8 keys=24 action=74ms first=5 last=42 shift=0.119 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+12-http-pick t=32.8s clicks=9 keys=24 action=66ms first=53 last=220 shift=0.013 focus=ASIDE url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+13-url t=34.6s clicks=10 keys=84 action=1179ms first=42 last=1168 shift=0.016 focus=property-c89 url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+14-if-plus t=35.2s clicks=11 keys=84 action=51ms first=45 last=237 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+15-if-search t=35.8s clicks=11 keys=86 action=44ms first=5 last=28 shift=0.067 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+16-if-pick t=36.9s clicks=12 keys=86 action=37ms first=30 last=321 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+17-if-add t=37.5s clicks=13 keys=86 action=31ms first=29 last=39 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+18-if-left t=38.3s clicks=14 keys=102 action=334ms first=29 last=322 shift=0 focus=Conditions left value 1 url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+19-if-right t=39.0s clicks=15 keys=106 action=113ms first=43 last=104 shift=0 focus=Conditions right value 1 url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+20-set-plus t=39.6s clicks=16 keys=106 action=35ms first=29 last=222 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+21-set-search t=40.2s clicks=16 keys=109 action=64ms first=5 last=48 shift=0.169 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+22-set-pick t=41.3s clicks=17 keys=109 action=42ms first=32 last=187 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+23-set-add t=41.9s clicks=18 keys=109 action=28ms first=25 last=36 shift=0.003 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+24-set-fill t=43.1s clicks=20 keys=146 action=745ms first=43 last=730 shift=0.004 focus=Fields to Set field value url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+25-respond-plus t=43.8s clicks=21 keys=146 action=50ms first=45 last=238 shift=0 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+26-respond-search t=44.4s clicks=21 keys=153 action=134ms first=6 last=118 shift=0.403 focus=node-picker-search url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+27-respond-pick t=45.5s clicks=22 keys=153 action=55ms first=37 last=202 shift=0 focus=ASIDE url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+28-fit t=46.1s clicks=23 keys=153 action=41ms first=53 last=336 shift=0 focus=Fit View url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+29-execute t=47.3s clicks=24 keys=153 action=54ms first=39 last=73 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+30-sample t=47.9s clicks=24 keys=213 action=71ms first=43 last=108 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+31-run-sample t=50.6s clicks=25 keys=213 action=84ms first=67 last=1408 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+32-execute-500 t=51.7s clicks=26 keys=213 action=56ms first=43 last=72 shift=0 focus=Request (JSON) url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+33-run-500 t=54.4s clicks=27 keys=213 action=98ms first=70 last=1361 shift=0.261 focus=BODY url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+34-click-failed t=55.3s clicks=28 keys=213 action=67ms first=54 last=715 shift=0.004 focus=HTTP Request url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+35-view-execution t=57.0s clicks=29 keys=213 action=38ms first=35 last=73 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+36-retry t=62.6s clicks=30 keys=213 action=4002ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: /Retry/ }).first() / 
+37-retry-2 t=64.7s clicks=30 keys=213 action=2ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+38-executions t=69.7s clicks=31 keys=213 action=4002ms first=0 last=0 shift=0 focus=BUTTON url=/app/workflows/wf_01a2a099-d832-7da4-9359-5957a23307e6
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: 'Executions' }).first() /     - locator resolved to <a href="/executions" class="group flex h-7 items-center rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring gap-3 px-2 text-muted-foreground hover:bg-accent active:bg-sidebar-accent hover:text-sidebar-accent-foreground">…</a> /   - attempting click action / 

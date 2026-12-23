@@ -1,0 +1,67 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Tabel data
+    - listitem "datastore_01a2a098-a237-791c-98f7-9dfa655ae5f3"
+- main:
+  - link "Tabel data":
+    - /url: /datastores
+  - heading "Calon pelanggan" [level=1]
+  - paragraph: 0 kolom pengguna · 20 baris per halaman
+  - button "Impor"
+  - button "Ekspor"
+  - button "Buat REST API"
+  - button "Tambah baris"
+  - button "Tambah kolom"
+  - text: Cari baris
+  - textbox "Cari baris":
+    - /placeholder: Cari kolom teks…
+  - button "Filter"
+  - status: 0 dari 0 baris
+  - heading "Belum ada baris" [level=2]
+  - paragraph: Tambahkan baris pertama untuk mulai menyimpan data di tabel ini.
+- region "Notifications alt+T":
+  - list:
+    - listitem: “Calon pelanggan” tersimpan
+- text: tabel data · KilasFlow
+- dialog "Tambah kolom":
+  - heading "Tambah kolom" [level=2]
+  - text: Beri nama kolom dan pilih jenis nilai yang disimpannya. Untuk baris yang sudah ada, kolom ini dimulai kosong. Nama
+  - textbox "Nama":
+    - /placeholder: mis. skor
+  - paragraph: Awali dengan huruf, lalu gunakan huruf, angka, dan garis bawah. Maksimal 63 karakter, tanpa spasi.
+  - text: Tipe
+  - combobox "Tipe": string
+  - text: Default
+  - textbox "Default"
+  - paragraph: Nilai yang dipakai baris baru bila tidak diisi. Kosongkan bila tidak ada.
+  - checkbox "Wajib Setiap baris harus berisi nilai. Tabel yang sudah punya baris perlu nilai default untuk kolom ini."
+  - text: Wajib Setiap baris harus berisi nilai. Tabel yang sudah punya baris perlu nilai default untuk kolom ini.
+  - checkbox "Nilai unik Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa workflow jalan bersamaan."
+  - text: Nilai unik Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa workflow jalan bersamaan.
+  - button "Batal"
+  - button "Tambah kolom"
+  - button "Tutup"

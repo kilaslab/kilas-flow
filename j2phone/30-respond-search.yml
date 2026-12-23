@@ -1,0 +1,81 @@
+- button "Open workspace navigation"
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Workflows
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Order triage"': Order triage
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - 'button "Test runs off: runs from the editor are real"'
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a097-f6e1-76c5-bd87-779c2255363a/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "HTTP Request main to IF main"
+      - img:
+        - group "IF false to Set main"
+      - group "IF":
+        - paragraph: IF
+        - button "IF input main"
+        - button "IF output true"
+        - text: "true"
+        - button "Add a step after IF on true"
+        - button "IF output false"
+        - text: "false"
+      - group "Set":
+        - paragraph: Set
+        - paragraph: manual
+        - button "Set input main"
+        - button "Set output main"
+        - button "Add a step after Set"
+      - group "HTTP Request":
+        - paragraph: HTTP Request
+        - paragraph: GET ƒx
+        - button "HTTP Request input main"
+        - button "HTTP Request output main"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step Set"
+      - button "Pin data of Set"
+      - button "Rename Set"
+      - button "Disable Set"
+      - button "Delete Set"
+    - button "Execute workflow"
+    - dialog "Add a connected step":
+      - heading "Add a connected step" [level=2]
+      - button "Close node picker"
+      - text: Search nodes
+      - combobox "Search nodes" [expanded]: respond
+      - listbox "Nodes":
+        - group "Core":
+          - heading "Core" [level=3]
+          - option "Respond to Chat Sends a message into the chat that started the workflow, and can wait for the reply." [selected]
+          - option "Respond to Webhook Sends the response back to whoever called the Webhook trigger."
+      - paragraph: 2 of 88 nodes · ↑↓ to move, Enter to add
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

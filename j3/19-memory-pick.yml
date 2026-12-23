@@ -1,0 +1,141 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Shop assistant"': Shop assistant
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a098-6b27-730e-901e-870379d649aa/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "When chat message received main to AI Agent main"
+      - img:
+        - group "Anthropic Chat Model model to AI Agent model"
+      - img:
+        - group "Postgres Chat Memory memory to AI Agent memory"
+      - group "When chat message received":
+        - button "Open chat"
+        - paragraph: When chat message received
+        - button "When chat message received output main"
+      - group "AI Agent":
+        - text: AI Agent
+        - button "AI Agent input main"
+        - button "AI Agent output main"
+        - button "Add a step after AI Agent"
+        - button "AI Agent Chat Model attachment"
+        - text: Chat Model
+        - button "AI Agent Memory attachment"
+        - text: Memory
+        - button "AI Agent Tools attachment"
+        - button "Add a Tools to AI Agent"
+        - text: Tools
+        - button "AI Agent Output Parser attachment"
+        - button "Add a Output Parser to AI Agent"
+        - text: Output Parser
+      - group "Anthropic Chat Model":
+        - paragraph: Anthropic Chat Model
+        - button "Anthropic Chat Model provides model"
+      - group "Postgres Chat Memory":
+        - paragraph: Postgres Chat Memory
+        - button "Postgres Chat Memory provides memory"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step Postgres Chat Memory"
+      - button "Pin data of Postgres Chat Memory"
+      - button "Rename Postgres Chat Memory"
+      - button "Disable Postgres Chat Memory"
+      - button "Delete Postgres Chat Memory"
+    - button "Open chat"
+    - region "Chat and logs":
+      - button "Chat"
+      - button "Logs"
+      - button "Chat and logs"
+    - complementary:
+      - separator "Resize panel"
+      - region "Postgres Chat Memory properties":
+        - img "AI node"
+        - text: Node name
+        - textbox "Node name": Postgres Chat Memory
+        - paragraph: kilasflow.memoryPostgresChat
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Credential (required)
+          - paragraph: This node needs a credential before it can run.
+          - text: PostgreSQL
+          - combobox "PostgreSQL": None
+          - paragraph:
+            - text: No PostgreSQL credential yet —
+            - button "create one here"
+            - text: .
+          - paragraph: The workflow records only the reference. Secrets stay in credential storage.
+          - text: Session ID
+          - button "What is this for?"
+          - 'switch "Session ID: expression mode"'
+          - combobox "Session ID": Connected Chat Trigger Node
+          - text: Session Key
+          - button "What is this for?"
+          - 'switch "Session Key: expression mode" [checked]'
+          - combobox "Session Key": "{{ $json.sessionId }}"
+          - paragraph: Run the workflow to see the result for this step’s items here.
+          - paragraph: "Resolved per item on the server, for example {{ $json.id }}."
+          - text: Table name
+          - button "What is this for?"
+          - 'switch "Table name: expression mode"'
+          - textbox "Table name": n8n_chat_histories
+          - text: Context window length
+          - button "What is this for?"
+          - 'switch "Context window length: expression mode"'
+          - textbox "Context window length": "5"
+        - text: Postgres Chat Memory version 1 Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

@@ -37,9 +37,9 @@
     - button "Execute"
     - navigation "Workflow views":
       - link "Editor":
-        - /url: /app/workflows/wf_01a2a091-0707-7b18-a854-04129434f74b
+        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652
       - link "Executions":
-        - /url: /app/workflows/wf_01a2a091-0707-7b18-a854-04129434f74b/executions
+        - /url: /app/workflows/wf_01a2a098-53ae-7707-bad7-6be57f624652/executions
     - button "Workflow settings"
     - button "History"
     - button "Keyboard shortcuts"
@@ -53,11 +53,11 @@
         - group "Webhook main to HTTP Request main"
       - group "Webhook":
         - paragraph: Webhook
-        - paragraph: GET 239fb3a6-8c12-4305-9c9e-9f6929624dc9
+        - paragraph: POST 51782378-754f-4fc5-9da3-1a16d9d62a77
         - button "Webhook output main"
       - group "HTTP Request":
         - paragraph: HTTP Request
-        - paragraph: GET http://127.0.0.1:39931/customers/42
+        - paragraph: GET ƒx
         - button "HTTP Request input main"
         - button "HTTP Request output main"
         - button "Add a step after HTTP Request"
@@ -96,8 +96,10 @@
           - combobox "Method": GET
           - text: URL
           - button "What is this for?"
-          - 'switch "URL: expression mode"'
-          - textbox "URL": http://127.0.0.1:39931/customers/42
+          - 'switch "URL: expression mode" [checked]'
+          - combobox "URL": "http://127.0.0.1:46459/customers/{{ $json.body.customerId }} }}"
+          - paragraph: Run the workflow to see the result for this step’s items here.
+          - paragraph: "Unbalanced {{ }} — the server will reject this expression."
           - text: Authentication
           - button "What is this for?"
           - 'switch "Authentication: expression mode"'
