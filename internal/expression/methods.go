@@ -835,7 +835,7 @@ func registerCommon() {
 		return truthy(receiver), nil
 	})
 	register("toFixed", oneOrTwo, func(receiver any, args []any) (any, error) {
-		number, ok := toNumber(receiver)
+		number, ok := toCount(receiver)
 		if !ok {
 			return nil, fmt.Errorf("toFixed() needs a number")
 		}
@@ -1010,7 +1010,7 @@ func dayShift(sign int) func(any, []any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		amount, ok := toNumber(args[0])
+		amount, ok := toCount(args[0])
 		if !ok {
 			return nil, fmt.Errorf("%s() needs a number of days", name)
 		}
@@ -1137,6 +1137,16 @@ func sameValueZero(left, right any) bool {
 	leftNumber, leftIsNumber := left.(float64)
 	rightNumber, rightIsNumber := right.(float64)
 	return leftIsNumber && rightIsNumber && math.IsNaN(leftNumber) && math.IsNaN(rightNumber)
+}
+
+// sameInstant reports two dates at one instant, whatever their time zones.
+func sameInstant(left, right any) bool {
+	if !isDate(left) || !isDate(right) {
+		return false
+	}
+	leftNumber, _ := toNumber(left)
+	rightNumber, _ := toNumber(right)
+	return leftNumber == rightNumber
 }
 
 func indexInList(list []any, value any) int {

@@ -677,7 +677,7 @@ func run(args []string) error {
 		WithSchedules(
 			scheduler.DefaultTimezone(scheduler.Extract(nodes.ScheduleType), cfg.Execution.DefaultTimezone),
 			scheduler.Next).
-		WithPolls(nodes.ExtractPolls).
+		WithPolls(nodes.ExtractPollsIn(cfg.Execution.DefaultTimezone)).
 		// Host-event subscriptions, the same in-activation-transaction sync
 		// the other trigger families hold, so an active workflow is reachable
 		// by published event the moment it goes live.
@@ -1149,8 +1149,9 @@ func run(args []string) error {
 					Execution:   engine.ExecutionContext{TenantID: tenantID},
 				}
 			},
-			WorkerID: resolveWorkerID(*workerIDOverride),
-			Logger:   log,
+			WorkerID:        resolveWorkerID(*workerIDOverride),
+			Logger:          log,
+			DefaultTimezone: cfg.Execution.DefaultTimezone,
 		})
 		if pollErr != nil {
 			return fmt.Errorf("configure poller: %w", pollErr)

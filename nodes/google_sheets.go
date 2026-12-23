@@ -595,10 +595,11 @@ func googleSheetsTrigger() node.Definition {
 					},
 				},
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleSheetsTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 		Validate:       validateGoogleSheetsTriggerConfiguration,
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
@@ -467,8 +468,15 @@ func sortDirection(key string) (field string, descending bool) {
 //
 // Numbers compare as numbers and everything else as its text, which is what a
 // user sorting a mixed column means — and comparing a number's text would put
-// 10 before 9.
+// 10 before 9. Two dates an expression or a query wrote are still time.Time
+// here and compare by their instant: their text drops trailing zeros of the
+// second and keeps its own offset, so it does not sort in time order.
 func compareValues(left, right any) int {
+	if leftDate, isDate := left.(time.Time); isDate {
+		if rightDate, isDate := right.(time.Time); isDate {
+			return leftDate.Compare(rightDate)
+		}
+	}
 	leftNumber, leftIsNumber := numericValue(left)
 	rightNumber, rightIsNumber := numericValue(right)
 	if leftIsNumber && rightIsNumber {

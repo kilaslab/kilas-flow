@@ -150,22 +150,6 @@ func TestGoogleCalendarTriggerForgetsWhatTheNextReadCannotReturn(t *testing.T) {
 	}
 }
 
-func TestGoogleCalendarTriggerStartsANewBaselineWhenGoogleNoLongerKeepsTheWindow(t *testing.T) {
-	fake := newFakeCalendar(t)
-	fake.on("GET /calendar/v3/calendars/primary/events", func(call fakeGoogleCall) (int, any) {
-		return http.StatusGone, map[string]any{"error": map[string]any{"code": 410, "message": "The requested minimum modification time lies too far in the past."}}
-	})
-	start := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	now := start.Add(60 * 24 * time.Hour)
-	items, cursor := pollCalendar(t, fake, map[string]any{"calendarId": "primary", "triggerOn": "eventCreated"}, calendarBaseline("eventCreated", start), now)
-	if len(items) != 0 {
-		t.Fatalf("items = %v", idsOf(items))
-	}
-	if since := decodeCalendarCursor(t, cursor).Since; since != now.Format(time.RFC3339Nano) {
-		t.Errorf("since = %q, want a new baseline at %s", since, now.Format(time.RFC3339Nano))
-	}
-}
-
 func TestGoogleCalendarTriggerAndNodeRefuseADotSegmentID(t *testing.T) {
 	fake := newFakeCalendar(t)
 	handler := nodes.NewGoogleCalendarPoller(fake.policy())

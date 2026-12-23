@@ -622,20 +622,20 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		// error carries it, with the request it answered.
 		return nil, newHTTPStatusError(ir.Name, method, target, response, contents, truncated)
 	}
+	// Half an answer that reports success is worse than a failure naming the
+	// bound: a list no longer parses, a page ends in the middle, a PDF does
+	// not open.
+	if truncated {
+		return nil, fmt.Errorf("node %q: the response is larger than %d bytes, the most this server reads of one response (outbound.max_response_bytes)", ir.Name, len(contents))
+	}
 
 	format := textValue(parameters["responseFormat"], "autodetect")
 	responseType := response.Header.Get("Content-Type")
 
-	if !storesAFile(format, responseType, truncated, request.Binaries != nil) {
-		return decodeItems(response, contents, format, responseType, truncated, parameters), nil
+	if !storesAFile(format, responseType, request.Binaries != nil) {
+		return decodeItems(response, contents, format, responseType, parameters), nil
 	}
 
-	// A truncated payload is refused rather than stored. Half a PDF that
-	// reports success is worse than a failure naming the bound, and the item
-	// carries no length a downstream node could check against.
-	if truncated {
-		return nil, fmt.Errorf("node %q: response exceeds the configured size limit and cannot be stored as a file", ir.Name)
-	}
 	if request.Binaries == nil {
 		// The shared error names the setting and its environment variable,
 		// because the node that needed storage is rarely where the mistake was
@@ -659,7 +659,7 @@ func (executor *HTTPExecutor) sendOne(ctx context.Context, ir workflow.IRNode, p
 		// a workflow reading `$json.statusCode` still resolves. The payload is
 		// deliberately absent from it: a stored file's bytes never enter the
 		// item, and n8n leaves `body` out of this shape for the same reason.
-		stored.JSON = responseEnvelope(response, nil, "", truncated)
+		stored.JSON = responseEnvelope(response, nil, "")
 	}
 	return []workflow.Item{stored}, nil
 }
@@ -784,14 +784,14 @@ func (err *HTTPStatusError) ItemErrorFields() map[string]any {
 // fullResponse asks for the envelope instead, and then the shape is exactly
 // n8n's: {body, headers, statusCode, statusMessage} with lower-case header
 // names.
-func decodeItems(response *http.Response, contents []byte, format, contentType string, truncated bool, parameters map[string]any) []workflow.Item {
+func decodeItems(response *http.Response, contents []byte, format, contentType string, parameters map[string]any) []workflow.Item {
 	body := decodeBody(contents, format, contentType)
 	if boolValue(parameters["fullResponse"]) {
 		// The envelope carries the body as it was decoded, not as the text it
 		// arrived as: n8n keeps the parsed object under `body`, and
 		// `$json.body.<field>` is how an imported workflow reads a response.
 		// Stringifying it here broke exactly that expression.
-		return []workflow.Item{{JSON: responseEnvelope(response, body, textValue(parameters["outputPropertyName"], "data"), truncated)}}
+		return []workflow.Item{{JSON: responseEnvelope(response, body, textValue(parameters["outputPropertyName"], "data"))}}
 	}
 	if len(bytes.TrimSpace(contents)) == 0 {
 		// A 204, a HEAD response, or an empty body: n8n answers with an empty
@@ -802,13 +802,6 @@ func decodeItems(response *http.Response, contents []byte, format, contentType s
 
 	switch typed := body.(type) {
 	case map[string]any:
-		if truncated {
-			// A truncated body is incomplete, and the parsed keys are the only
-			// place the loss can be reported without hiding it in a wrapper
-			// the workflow does not read.
-			typed = copyObject(typed)
-			typed["truncated"] = true
-		}
 		return []workflow.Item{{JSON: typed}}
 	case []any:
 		items := make([]workflow.Item, 0, len(typed))
@@ -829,11 +822,7 @@ func decodeItems(response *http.Response, contents []byte, format, contentType s
 	case nil:
 		return []workflow.Item{{JSON: map[string]any{}}}
 	default:
-		item := map[string]any{"data": typed}
-		if truncated {
-			item["truncated"] = true
-		}
-		return []workflow.Item{{JSON: item}}
+		return []workflow.Item{{JSON: map[string]any{"data": typed}}}
 	}
 }
 
@@ -850,7 +839,7 @@ func decodeItems(response *http.Response, contents []byte, format, contentType s
 // node's output property name (default `data`) instead, which is where n8n puts
 // it, and a nil body — a stored file, whose bytes live in the binary reference
 // beside the envelope — leaves the key out entirely, as n8n does.
-func responseEnvelope(response *http.Response, body any, outputPropertyName string, truncated bool) map[string]any {
+func responseEnvelope(response *http.Response, body any, outputPropertyName string) map[string]any {
 	envelope := map[string]any{
 		"headers":       lowerCaseHeaders(response),
 		"statusCode":    float64(response.StatusCode),
@@ -865,9 +854,6 @@ func responseEnvelope(response *http.Response, body any, outputPropertyName stri
 		envelope[outputPropertyName] = typed
 	default:
 		envelope["body"] = typed
-	}
-	if truncated {
-		envelope["truncated"] = true
 	}
 	return envelope
 }
@@ -884,14 +870,6 @@ func lowerCaseHeaders(response *http.Response) map[string]any {
 	return headers
 }
 
-func copyObject(object map[string]any) map[string]any {
-	copied := make(map[string]any, len(object)+1)
-	for key, value := range object {
-		copied[key] = value
-	}
-	return copied
-}
-
 // storesAFile decides whether a response is attached instead of decoded.
 //
 // `file` is a request, and one that cannot be honoured is an error the caller
@@ -900,14 +878,14 @@ func copyObject(object map[string]any) map[string]any {
 // when there is somewhere to divert it to, and otherwise decodes it exactly as
 // it did before. Binary storage is off by default, so the alternative would be
 // every non-text response on every unconfigured server failing at once.
-func storesAFile(format, contentType string, truncated, configured bool) bool {
+func storesAFile(format, contentType string, configured bool) bool {
 	if format == "file" {
 		return true
 	}
 	if format != "autodetect" || isTextual(contentType) {
 		return false
 	}
-	return configured && !truncated
+	return configured
 }
 
 // isTextual reports whether a content type is meant to be read as text.
@@ -1158,6 +1136,10 @@ func textValue(value any, fallback string) string {
 		return strconv.FormatBool(typed)
 	case float64:
 		return strconv.FormatFloat(typed, 'f', -1, 64)
+	case time.Time:
+		// A field that is only a date, such as {{ $now }}. As JSON it would
+		// carry quotes into the text.
+		return expression.DateText(typed)
 	default:
 		encoded, err := json.Marshal(typed)
 		if err != nil {
