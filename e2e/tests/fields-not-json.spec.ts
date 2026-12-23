@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { test, expect } from '../fixtures';
 import { createWorkflow } from '../helpers/seed';
-import { expectSelectValue, listedOptions, pickOption } from '../helpers/styled-select';
+import { expectSelectValue, pickOption, selectList } from '../helpers/styled-select';
 
 // Google Docs' actions, Discord's embeds and an output parser's schema were
 // JSON to write by hand. They are forms now over the same stored value, on a
@@ -71,7 +71,9 @@ for (const look of looks) {
 			// What is acted on follows the action.
 			await pickOption(page, inRow(page, 'actionsUi', 1, 'action').getByRole('combobox'), look.words.delete);
 			await expectSelectValue(inRow(page, 'actionsUi', 1, 'object').getByRole('combobox'), 'contentRange');
-			expect(await listedOptions(page, inRow(page, 'actionsUi', 1, 'object').getByRole('combobox'))).toHaveLength(1);
+			await inRow(page, 'actionsUi', 1, 'object').getByRole('combobox').click();
+			await expect(selectList(page).getByRole('option')).toHaveCount(1);
+			await selectList(page).getByRole('option').click();
 			await expect(inRow(page, 'actionsUi', 1, 'text')).toHaveCount(0);
 			await inRow(page, 'actionsUi', 1, 'startIndex').locator('input').fill('2');
 			await inRow(page, 'actionsUi', 1, 'endIndex').locator('input').fill('9');
@@ -115,7 +117,7 @@ for (const look of looks) {
 			expect(parameters.embeds).toEqual({ values: [{ title: 'Fits' }] });
 			await box.blur();
 			await expect(inRow(page, 'embeds', 0, 'title').locator('input')).toHaveValue('Fits');
-			await expect(box).toHaveCount(0);
+			await expect(embeds.locator('[data-outside-form]')).toHaveCount(0);
 		});
 
 		test('an output parser is a list of fields', async ({ page, server }) => {
