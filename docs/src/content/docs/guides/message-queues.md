@@ -5,16 +5,30 @@ description: Start a workflow for each message in a RabbitMQ queue or a Kafka to
 
 A workflow can start for each message in a [RabbitMQ](#rabbitmq) queue or a [Kafka](#kafka) topic. The
 trigger keeps a connection open while the workflow is active, so a run starts as soon as a message arrives.
-A run by hand does not read messages. It starts with the input you give it.
+
+## Before you start
+
+KilasFlow refuses to connect to private addresses, and a broker in Docker or on your own network has one.
+**Test** then says `request target is not allowed`. Name the brokers in `.env`, as the credential will name
+them, and start the server again:
+
+```sh
+KILASFLOW_OUTBOUND_ALLOWED_PRIVATE_ENDPOINTS=rabbit:5672,kafka:9092
+```
+
+This opens them to every workflow on the server. [Which setting to
+use](/concepts/safety-boundaries/#which-setting-to-use) has the details.
 
 ## RabbitMQ
 
-1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password and virtual host, and press **Test**. The
-   port is 5672, or 5671 with SSL, unless you set another.
-2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue doesn't exist, turn on **Create
-   queue if missing**, which makes a durable one. The trigger binds no exchange, so do that in RabbitMQ.
-3. Under *Options*, turn on **JSON parse body** if the messages are JSON.
-4. Activate the workflow. It reads the queue within about five seconds.
+1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password
+   and virtual host, and press **Test**. The port is 5672, or 5671 with SSL, unless you set another.
+2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue
+   doesn't exist, turn on **Create queue if missing**, which makes a durable one. The trigger binds no
+   exchange, so do that in RabbitMQ.
+3. If the messages are JSON, press **Add option**, choose **JSON parse body** and switch it on.
+4. Save, then turn on the switch marked **Inactive**. The trigger reads the queue within about five seconds.
+5. [Check that it works](#check-that-it-works).
 
 Each message starts one run with this item, and the next node reads the order as
 `{{ $json.content.order }}`:
@@ -45,16 +59,22 @@ first, and the ones behind it wait.
 
 ## Kafka
 
-1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more brokers as `host:port`, separated by commas. SSL is on by
-   default. If the cluster asks for a login, turn on **Authentication** and choose SCRAM or Plain. Press
-   **Test**.
-2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that nothing else uses. The topic
-   has to exist.
-3. Under *Options*, turn on **JSON parse message** if the messages are JSON.
-4. Activate the workflow. It reads the topic within about five seconds.
+1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more brokers as `host:port`,
+   separated by commas. Turn **SSL** off if your cluster has none. With it on, **Test** then fails with
+   `the TLS handshake … failed`. If the cluster asks for a login, turn on **Authentication** and choose SCRAM
+   or Plain. Press **Test**.
+2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that
+   nothing else uses. The topic has to exist.
+3. If the messages are JSON, press **Add option**, choose **JSON parse message** and switch it on.
+4. Save, then turn on the switch marked **Inactive**. The trigger reads the topic within about five seconds.
+5. [Check that it works](#check-that-it-works).
 
-KilasFlow has to reach every address in the cluster's `advertised.listeners`, not only the ones in the
-credential. An address such as `kafka:9092` often works only inside the cluster's network.
+:::caution[Test can pass and the trigger still fail]
+Kafka tells its clients which addresses to use, in `advertised.listeners`. KilasFlow has to reach every one
+of them, and **Test** does not try them. A Kafka container with the default settings advertises
+`localhost:9092`, which no other machine or container can reach. Set `advertised.listeners` to an address
+that KilasFlow can reach, and allow each private one as [above](#before-you-start).
+:::
 
 :::caution[Plain needs SSL]
 With Plain and without SSL, anyone on the network can read the password. SCRAM never sends it.
@@ -106,6 +126,18 @@ kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workfl
   --topic orders:2 --reset-offsets --to-offset 1842 --execute
 ```
 
+## Check that it works
+
+Send one message, then open **Executions**. Its run is there within a few seconds, with **Poll** under
+*Trigger*.
+
+If there is none, read the server log, with `docker compose logs kilasflow` for example. The editor doesn't
+show a trigger that can't connect. [When it does not start](#when-it-does-not-start) says what to do.
+
+- **After you change an active workflow**, press **Publish changes**. Until then the old version runs.
+- **Execute doesn't read a message.** It runs at once, with an empty item. To build the next steps, [pin a
+  message](/guides/test-and-debug/#pin-an-output) on the trigger.
+
 ## When a message counts as read
 
 A message is read when its run is stored, not when the run ends. If the run fails, the message does not come
@@ -134,9 +166,8 @@ and the node.
 | The workspace's [queue of runs](/operate/configuration-reference/#executionmax_queued_per_tenant) is full | Waits, and leaves the messages with the broker |
 
 - **After you create a missing queue or topic**, deactivate and activate the workflow to connect at once.
-- **A broker on a private network** needs
-  [`outbound.allowed_private_endpoints`](/concepts/safety-boundaries/#which-setting-to-use). For Kafka, list
-  every advertised address.
+- **A log line with `request target is not allowed`** names an address that you have to [allow
+  first](#before-you-start). For Kafka, that is every advertised one.
 
 ## Several servers and limits
 
