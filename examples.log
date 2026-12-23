@@ -5,7 +5,6 @@ Packages: +36
 ++++++++++++++++++++++++++++++++++++
 Progress: resolved 36, reused 15, downloaded 18, added 33
 Progress: resolved 36, reused 15, downloaded 20, added 35
-Progress: resolved 36, reused 15, downloaded 21, added 35
 Progress: resolved 36, reused 15, downloaded 21, added 36, done
 
 dependencies:
@@ -22,7 +21,7 @@ devDependencies:
 + @types/react-dom 19.3.0
 + typescript 6.0.3
 
-Done in 3.4s using pnpm v10.15.0
+Done in 2.9s using pnpm v10.15.0
 
 > orderly-nextjs@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/nextjs
 > next typegen && tsc --noEmit
@@ -34,7 +33,7 @@ Generating route types...
 > next build
 
 ▲ Next.js 16.5.3 (Turbopack)
-✓ Running next.config.ts took 37ms
+✓ Running next.config.ts took 38ms
 ⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
 Attention: Next.js now collects completely anonymous telemetry regarding usage.
 This information is used to shape Next.js' roadmap and prioritize features.
@@ -45,13 +44,13 @@ https://nextjs.org/telemetry
   Creating an optimized production build ...
 ✓ Compiled successfully in 2.3s
   Running TypeScript ...
-  Finished TypeScript in 2.0s ...
+  Finished TypeScript in 1872ms ...
   Collecting page data using 3 workers ...
   Generating static pages using 3 workers (0/7) ...
   Generating static pages using 3 workers (1/7) 
   Generating static pages using 3 workers (3/7) 
   Generating static pages using 3 workers (5/7) 
-✓ Generating static pages using 3 workers (7/7) in 168ms
+✓ Generating static pages using 3 workers (7/7) in 154ms
   Finalizing page optimization ...
 
 Route (app)
@@ -93,7 +92,7 @@ devDependencies:
 > orderly-sveltekit@0.0.0 prepare /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
 > svelte-kit sync || echo ''
 
-Done in 1.6s using pnpm v10.15.0
+Done in 1.4s using pnpm v10.15.0
 
 > orderly-sveltekit@0.0.0 check /home/runner/work/kilas-flow/kilas-flow/examples/sveltekit
 > svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings
@@ -159,7 +158,7 @@ computing gzip size...
 .svelte-kit/output/server/chunks/internal.js                                            105.90 kB │ gzip: 28.62 kB │ map: 229.53 kB
 .svelte-kit/output/server/chunks/instance.js                                            129.97 kB │ gzip: 34.40 kB │ map: 259.28 kB
 
-[32m✓ built in 280ms[39m
+[32m✓ built in 258ms[39m
 Analysing routes
 Building app
 [36mvite v8.4.5 [32mbuilding client environment for production...[36m[39m
@@ -195,7 +194,7 @@ computing gzip size...
 .svelte-kit/output/client/_app/immutable/chunks/xsDvb1Pr.js         41.45 kB │ gzip: 15.32 kB
 .svelte-kit/output/client/_app/immutable/chunks/kULL2rZG.js         47.71 kB │ gzip: 18.58 kB
 
-[32m✓ built in 230ms[39m
+[32m✓ built in 210ms[39m
 
 Run npm run preview to preview your production build locally.
 
@@ -211,12 +210,12 @@ cd e2e && pnpm test:examples
 
 Running 8 tests using 2 workers
 
-[1/8] [chromium] › examples/embed-examples.spec.ts:155:3 › nextjs example › an admin sees the folder, a test order runs the starter, and the run and the row show up
-[2/8] [chromium] › examples/embed-examples.spec.ts:155:3 › sveltekit example › an admin sees the folder, a test order runs the starter, and the run and the row show up
+[1/8] [chromium] › examples/embed-examples.spec.ts:155:3 › sveltekit example › an admin sees the folder, a test order runs the starter, and the run and the row show up
+[2/8] [chromium] › examples/embed-examples.spec.ts:155:3 › nextjs example › an admin sees the folder, a test order runs the starter, and the run and the row show up
 [3/8] [chromium] › examples/embed-examples.spec.ts:202:3 › sveltekit example › a new automation is filed in the folder by the workspace session and opens in the editor
 [4/8] [chromium] › examples/embed-examples.spec.ts:202:3 › nextjs example › a new automation is filed in the folder by the workspace session and opens in the editor
 [5/8] [chromium] › examples/embed-examples.spec.ts:216:3 › sveltekit example › a viewer gets the read-only editor and grid and no admin actions
 [6/8] [chromium] › examples/embed-examples.spec.ts:216:3 › nextjs example › a viewer gets the read-only editor and grid and no admin actions
 [7/8] [chromium] › examples/embed-examples.spec.ts:231:3 › sveltekit example › one customer never reaches another's automations, through the app or with its own token
 [8/8] [chromium] › examples/embed-examples.spec.ts:231:3 › nextjs example › one customer never reaches another's automations, through the app or with its own token
-  8 passed (9.4s)
+  8 passed (9.3s)
