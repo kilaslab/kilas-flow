@@ -1,0 +1,119 @@
+{
+ "scans": {},
+ "notes": {
+  "open": "BODY",
+  "editor tabs": [
+   "input[Search nodes] NO RING @1121,48",
+   "div[Nodes] outline @1089,81",
+   "BODY",
+   "a[K KilasFlow] outline @12,12",
+   "button[Collapse sidebar] outline @167,8",
+   "a[Overview] outline @8,52",
+   "a[Workflows] outline @8,84",
+   "a[Executions] outline @8,116",
+   "a[Schedules] outline @8,148",
+   "a[Credentials] outline @8,180",
+   "a[Data tables] outline @8,212",
+   "a[API] outline @8,244",
+   "a[Settings] outline @8,276",
+   "button[Help] outline @8,800",
+   "button[Theme: Dark] outline @8,832",
+   "button[Language] outline @8,864",
+   "a[All workflows] outline @216,8",
+   "button[Rename workflow: Nightly order sync] outline @244,12",
+   "button[Export as n8n JSON] outline @567,6",
+   "button[Add step] outline @612,6",
+   "button[Test run] outline @832,6",
+   "button[Execute] outline @914,6",
+   "a[Editor] outline @999,8",
+   "a[Executions] outline @1047,8",
+   "button[Workflow settings] outline @1126,6",
+   "button[History] outline @1158,6",
+   "button[Keyboard shortcuts] outline @1190,6",
+   "button[Workflow active] outline @1300,13",
+   "g[Manual Trigger main to Load orders main] NO RING @443,470",
+   "g[Load orders main to Shape them main] NO RING @723,470",
+   "g[Shape them main to Done main] NO RING @1003,470",
+   "div[Manual Trigger] NO RING @370,436",
+   "div[Load orders] NO RING @650,436",
+   "div[Shape them] NO RING @930,436",
+   "div[Done] NO RING @1210,436",
+   "button[Add a step after Done] outline @1302,458",
+   "a[Svelte Flow attribution] outline @1380,883",
+   "button[Zoom In] outline @223,789",
+   "button[Zoom Out] outline @223,813",
+   "button[Fit View] outline @223,837",
+   "button[Tidy up] outline @223,861",
+   "button[Execute workflow] outline @740,856",
+   "button[Close node picker] outline @1404,12",
+   "input[Search nodes] NO RING @1113,48",
+   "div[Nodes] outline @1081,81"
+  ],
+  "node select": [
+   "div(group)[Load orders]",
+   "div(group)[Load orders]",
+   1,
+   [
+    "polite: Inactive All changes saved All changes saved"
+   ]
+  ],
+  "from-node tabs": [
+   "div[Shape them] NO RING @930,436",
+   "div[Done] NO RING @610,436",
+   "button[Add a step after Done] outline @702,458",
+   "BODY",
+   "a[Svelte Flow attribution] outline @1020,883",
+   "button[Zoom In] outline @223,789",
+   "button[Zoom Out] outline @223,813",
+   "button[Fit View] outline @223,837",
+   "button[Tidy up] outline @223,861",
+   "button[Execute step Load orders] outline @574,403",
+   "button[Pin data of Load orders] outline @602,403",
+   "button[Rename Load orders] outline @635,403",
+   "button[Disable Load orders] outline @663,403",
+   "button[Delete Load orders] outline @691,403",
+   "button[Execute workflow] outline @560,856",
+   "div[Resize panel] outline @1077,40",
+   "input[Node name] outline @1129,52",
+   "button[Parameters] outline @1089,95",
+   "button[Method: expression mode] outline @1318,133",
+   "button[Method*] outline @1089,161",
+   "button[What is this for?] outline @1117,203",
+   "button[URL: expression mode] outline @1318,203",
+   "input[URL*] outline @1089,231",
+   "button[Authentication] outline @1089,290",
+   "button[Send query parameters] outline @1400,330"
+  ],
+  "arrow moves": [
+   "translate(280px, 0px)",
+   "translate(280px, 5px)",
+   "div(group)[Load orders]",
+   [
+    "polite: Inactive All changes saved All changes saved",
+    "assertive: Moved selected node down. New position, x: 280, y: 0"
+   ]
+  ],
+  "open view": [
+   1,
+   "div(group)[Shape them]",
+   "BODY"
+  ],
+  "context menu key": [
+   1,
+   "button(menuitem)[Open Enter]",
+   "div(group)[Shape them]"
+  ],
+  "run failed live": {
+   "said": [
+    "added status: Run queued… View execution",
+    "status: Run failed… View execution",
+    "alert: Run failed: Push: Error: Ledger rejected [line 1] View execution"
+   ],
+   "focus": "button[Execute workflow]"
+  },
+  "failed tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main to Push main\"\n  - text: 1 item\n  - group \"Manual Trigger\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger output main\"\n  - group \"Push\":\n    - img \"Failed\"\n    - paragraph: Push\n    - button \"Push input main\"\n    - button \"Push output main\"\n    - button \"Add a step after Push\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Zoom In\"\n  - button \"Zoom Out\"\n  - button \"Fit View\"\n  - button \"Tidy up\"\n- button \"Execute workflow\"\n- alert:\n  - paragraph:\n    - text: \"Run failed: Push: Error: Ledger rejected [line 1]\"\n    - link \"View execution\":\n      - /url: /executions/exec_01a2a1b0-6154-773f-a4f0-b61a3505bf5f\n  - button \"Dismiss\"",
+  "all shortcuts": "Keyboard shortcuts\nUndo\nCtrl+Z\nRedo\nCtrl+Shift+Z\nCopy selection\nCtrl+C\nCut selection\nCtrl+X\nPaste\nCtrl+V\nDuplicate selection\nCtrl+D\nDisable / enable selected nodes\nD\nPin / unpin data of selected nodes\nP\nRename selected node\nF2\nOpen selected node\nEnter\nSelect all nodes\nCtrl+A\nSave workflow\nCtrl+S\nExecute workflow\nCtrl+Enter\nAdd a step\nTab\n/\nN\nAdd a sticky note\nShift+S\nTidy up\nShift+Alt+T\nZoom to fit\n1\nReset zoom\n0\nZoom in / out\n+\n/\n-\nKeyboard shortcuts\n?\nClose"
+ },
+ "fails": {},
+ "errors": []
+}

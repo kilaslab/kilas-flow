@@ -1,0 +1,268 @@
+{
+ "scans": {
+  "overview": {
+   "v": [],
+   "lang": "id",
+   "title": "Ringkasan · KilasFlow",
+   "h": [
+    "H1 Ringkasan",
+    "H2 Run dalam 24 jam terakhir",
+    "H2 Kegagalan terbaru",
+    "H2 Ruang kerja"
+   ],
+   "over": 0
+  },
+  "workflows": {
+   "v": [],
+   "lang": "id",
+   "title": "Otomasi · KilasFlow",
+   "h": [
+    "H1 Otomasi"
+   ],
+   "over": 0
+  },
+  "executions": {
+   "v": [
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "help": "Elements must have their visible text as part of their accessible name",
+     "nodes": [
+      ".hover\\:underline: Text inside the element is not included in the accessible name"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Run · KilasFlow",
+   "h": [
+    "H1 Run"
+   ],
+   "over": 0
+  },
+  "exec-ok": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Daily order summary · KilasFlow",
+   "h": [
+    "H1 Daily order summary"
+   ],
+   "over": 0
+  },
+  "exec-failed": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Error run"
+   ],
+   "over": 0
+  },
+  "exec-waiting": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Ask the owner before refunding · KilasFlow",
+   "h": [
+    "H1 Ask the owner before refunding",
+    "H2 Lanjut pada 24 Des, 13.57.58"
+   ],
+   "over": 0
+  },
+  "exec-running": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Slow nightly report · KilasFlow",
+   "h": [
+    "H1 Slow nightly report",
+    "H2 Error run"
+   ],
+   "over": 0
+  },
+  "schedules": {
+   "v": [],
+   "lang": "id",
+   "title": "Jadwal · KilasFlow",
+   "h": [
+    "H1 Jadwal"
+   ],
+   "over": 0
+  },
+  "credentials": {
+   "v": [],
+   "lang": "id",
+   "title": "Credential · KilasFlow",
+   "h": [
+    "H1 Credential"
+   ],
+   "over": 0
+  },
+  "datastores": {
+   "v": [],
+   "lang": "id",
+   "title": "Tabel data · KilasFlow",
+   "h": [
+    "H1 Tabel data"
+   ],
+   "over": 0
+  },
+  "grid": {
+   "v": [],
+   "lang": "id",
+   "title": "Orders · KilasFlow",
+   "h": [
+    "H1 Orders"
+   ],
+   "over": 0
+  },
+  "grid-types": {
+   "v": [],
+   "lang": "id",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-empty": {
+   "v": [],
+   "lang": "id",
+   "title": "Empty table · KilasFlow",
+   "h": [
+    "H1 Empty table",
+    "H2 Belum ada baris"
+   ],
+   "over": 0
+  },
+  "apis": {
+   "v": [],
+   "lang": "id",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Rute",
+    "H2 Request terbaru",
+    "H2 Endpoint key"
+   ],
+   "over": 0
+  },
+  "settings": {
+   "v": [],
+   "lang": "id",
+   "title": "Pengaturan · KilasFlow",
+   "h": [
+    "H1 Pengaturan",
+    "H2 Akun",
+    "H2 API key",
+    "H2 Variabel",
+    "H2 Paket node, penyematan, dan tenant",
+    "H2 Tentang server ini"
+   ],
+   "over": 0
+  },
+  "nope": {
+   "v": [
+    {
+     "rule": "landmark-one-main",
+     "impact": "moderate",
+     "help": "Document should have one main landmark",
+     "nodes": [
+      "html: Document does not have a main landmark"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "h1: Some page content is not contained by landmarks",
+      ".mt-1: Some page content is not contained by landmarks",
+      ".flex: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Halaman ini tidak ada · KilasFlow",
+   "h": [
+    "H1 Halaman ini tidak ada"
+   ],
+   "over": 0
+  },
+  "exec-nope": {
+   "v": [],
+   "lang": "id",
+   "title": "Run · KilasFlow",
+   "h": [
+    "H1 Run ini tidak ada"
+   ],
+   "over": 0
+  },
+  "wf-runs": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    },
+    {
+     "rule": "link-in-text-block",
+     "impact": "serious",
+     "help": "Links must be distinguishable without relying on color",
+     "nodes": [
+      "span[data-testid=\"retry-of\"] > .text-\\(--kf-accent-text\\).underline-offset-4.hover\\:underline: The link has insufficient color contrast of 1.16:1 with the surrounding text. (Minimum contrast is 3:1, link text: #7b5600, surrounding text: #4c5458); The link has "
+     ]
+    }
+   ],
+   "lang": "id",
+   "title": "Daily order summary · Run · KilasFlow",
+   "h": [
+    "H1 Daily order summary",
+    "H2 Run"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {},
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

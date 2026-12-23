@@ -1,0 +1,398 @@
+{
+ "scans": {
+  "empty": {
+   "v": [],
+   "lang": "en",
+   "title": "Empty · KilasFlow",
+   "h": [
+    "H2 Start with a trigger"
+   ],
+   "over": 0
+  },
+  "canvas": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "picker": {
+   "v": [
+    {
+     "rule": "aria-required-children",
+     "impact": "critical",
+     "help": "Certain ARIA roles must contain particular children",
+     "nodes": [
+      "#node-picker-list: Element has children which are not allowed: h3"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H2 Add a step",
+    "H3 Core",
+    "H3 Flow",
+    "H3 Transform",
+    "H3 AI",
+    "H3 Analytics",
+    "H3 Annotation",
+    "H3 Communication",
+    "H3 Data",
+    "H3 Database",
+    "H3 Datastore",
+    "H3 Development",
+    "H3 Files",
+    "H3 Marketing",
+    "H3 Messaging",
+    "H3 Productivity",
+    "H3 Triggers",
+    "H3 AI parts"
+   ],
+   "over": 0
+  },
+  "picker-none": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H2 Add a step"
+   ],
+   "over": 0
+  },
+  "settings": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "shortcuts": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "history": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H3 Changed since this revision"
+   ],
+   "over": 0
+  },
+  "exec": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "exec-panel": {
+   "v": [
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "help": "Elements must only use permitted ARIA attributes",
+     "nodes": [
+      "span[aria-label=\"boolean\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
+      "span[aria-label=\"array\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
+      "span[aria-label=\"object\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
+      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute.",
+      "span[aria-label=\"string\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
+     ]
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "help": "All touch targets must be 24px large, or leave sufficient space",
+     "nodes": [
+      "button[aria-label=\"Disable Shape them\"]: Target has insufficient size because it is partially obscured (smallest space is 24px by 17px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diamete"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H3 Input",
+    "H3 Output"
+   ],
+   "over": 0
+  },
+  "node-menu": {
+   "v": [],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H3 Input",
+    "H3 Output"
+   ],
+   "over": 0
+  },
+  "runs": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · Executions · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution"
+   ],
+   "over": 0
+  },
+  "panel-http": {
+   "v": [],
+   "lang": "en",
+   "title": "One http · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-agent": {
+   "v": [
+    {
+     "rule": "aria-allowed-role",
+     "impact": "minor",
+     "help": "ARIA role should be appropriate for the element",
+     "nodes": [
+      "#property-c27: ARIA role combobox is not allowed for given element"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "One agent · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-if": {
+   "v": [
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "help": "All touch targets must be 24px large, or leave sufficient space",
+     "nodes": [
+      "button[aria-label=\"Disable Node if\"]: Target has insufficient size because it is partially obscured (smallest space is 24px by 18.2px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "One if · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-set": {
+   "v": [],
+   "lang": "en",
+   "title": "One set · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-code": {
+   "v": [],
+   "lang": "en",
+   "title": "One code · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-form": {
+   "v": [
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "help": "All touch targets must be 24px large, or leave sufficient space",
+     "nodes": [
+      "label:nth-child(1) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px.",
+      "label:nth-child(2) > .accent-primary[type=\"checkbox\"]: Target has insufficient size (14px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 16px instead of at least 24px."
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "One form · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-webhook": {
+   "v": [],
+   "lang": "en",
+   "title": "One webhook · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-schedule": {
+   "v": [],
+   "lang": "en",
+   "title": "One schedule · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-gmail": {
+   "v": [],
+   "lang": "en",
+   "title": "One gmail · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-model": {
+   "v": [
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "help": "All touch targets must be 24px large, or leave sufficient space",
+     "nodes": [
+      "button[aria-label=\"Disable Node model\"]: Target has insufficient size because it is partially obscured (smallest space is 7.1px by 24px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diamet"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "One model · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "panel-sticky": {
+   "v": [],
+   "lang": "en",
+   "title": "One sticky · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "agent": {
+   "v": [],
+   "lang": "en",
+   "title": "Support · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "chat": {
+   "v": [
+    {
+     "rule": "page-has-heading-one",
+     "impact": "moderate",
+     "help": "Page should contain a level-one heading",
+     "nodes": [
+      "html: Page must have a level-one heading"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Support · KilasFlow",
+   "h": [],
+   "over": 0
+  },
+  "forced": {
+   "v": [
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "help": "Elements must meet minimum color contrast ratio thresholds",
+     "nodes": [
+      "li: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".min-w-24: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".bg-muted: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".truncate.font-semibold.leading-tight: Element has insufficient color contrast of 1.14 (foreground color: #eef0f2, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      "span[data-attachment-label=\"tools\"] > .bg-\\(--kf-canvas\\).box-decoration-clone.rounded-sm: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast r",
+      "span[data-attachment-label=\"outputParser\"] > .bg-\\(--kf-canvas\\).box-decoration-clone.rounded-sm: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected con",
+      ".text-left.px-1.h-full:nth-child(1) > .truncate: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1",
+      ".text-left.px-1.h-full:nth-child(2) > .truncate: Element has insufficient color contrast of 2.03 (foreground color: #b0b7bb, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Support · KilasFlow",
+   "h": [],
+   "over": 0
+  }
+ },
+ "notes": {
+  "canvas small": [],
+  "canvas tree": "- button \"Open workspace navigation\"\n- navigation \"Breadcrumb\":\n  - list:\n    - listitem: Workflows\n- main:\n  - region \"Workflow editor\":\n    - link \"All workflows\":\n      - /url: /app/workflows\n    - 'button \"Rename workflow: Nightly order sync\"': Nightly order sync\n    - button \"Export as n8n JSON\"\n    - button \"Add step\"\n    - button \"Undo\" [disabled]\n    - button \"Redo\" [disabled]\n    - button \"Save\" [disabled]\n    - 'button \"Test runs off: runs from the editor are real\"'\n    - navigation \"Workflow views\":\n      - link \"Editor\":\n        - /url: /app/workflows/wf_01a2a1b1-72ed-702c-be7f-47bdeec27e6c\n      - link \"Executions\":\n        - /url: /app/workflows/wf_01a2a1b1-72ed-702c-be7f-47bdeec27e6c/executions\n    - button \"Workflow settings\"\n    - button \"History\"\n    - text: Inactive\n    - switch \"Workflow active\"\n    - text: All changes saved\n    - paragraph\n    - application:\n      - img\n      - img:\n        - group \"Manual Trigger main to Load orders main\"\n      - img:\n        - group \"Load orders main to Shape them main\"\n      - group \"Manual Trigger\":\n        - paragraph: Manual Trigger\n        - button \"Manual Trigger output main\"\n      - group \"Load orders\":\n        - paragraph: Load orders\n        - paragraph: GET http://127.0.0.1:42121/?ms=700\n        - button \"Load orders input main\"\n        - button \"Load orders output main\"\n      - group \"Shape them\":\n        - paragraph: Shape them\n        - button \"Shape them input main\"\n        - button \"Shape them output main\"\n        - button \"Add a step after Shape them\"\n      - link \"Svelte Flow attribution\":\n        - /url: https://svelteflow.dev?utm_source=attribution\n        - text: Svelte Flow\n      - img\n      - button \"Zoom In\"\n      - button \"Zoom Out\"\n      - button \"Fit View\"\n      - button \"Tidy up\"\n    - button \"Execute workflow\"\n- region \"Notifications alt+T\"",
+  "picker small": [
+   "DIV[Manual Trigger output main] 5x5 near BUTTON[Code Runs Go code you write on]",
+   "DIV[Load orders input main] 5x5 near BUTTON[Code Runs Go code you write on]",
+   "DIV[Load orders output main] 5x5 near BUTTON[Code Runs Go code you write on]",
+   "DIV[Shape them input main] 5x5 near BUTTON[Code Runs Go code you write on]",
+   "DIV[Shape them output main] 5x5 near BUTTON[Code Runs Go code you write on]",
+   "BUTTON[Add a step after Shape them] 13x13 near BUTTON[Code Runs Go code you write on]",
+   "A[Svelte Flow attribution] 57x14 near BUTTON[RSS Read Reads the entries of ]"
+  ],
+  "settings esc": "button[Workflow settings]",
+  "exec": {
+   "live": [
+    "polite: Inactive All changes saved All changes saved",
+    "status: Run succeeded. View execution"
+   ],
+   "focus": "button[Execute workflow]"
+  },
+  "exec tree": "- application:\n  - img\n  - img:\n    - group \"Manual Trigger main to Load orders main\"\n  - img:\n    - group \"Load orders main to Shape them main\"\n  - text: 1 item 1 item\n  - group \"Manual Trigger\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Manual Trigger\n    - button \"Manual Trigger output main\"\n  - group \"Load orders\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Load orders\n    - paragraph: GET http://127.0.0.1:42121/?ms=700\n    - button \"Load orders input main\"\n    - button \"Load orders output main\"\n  - group \"Shape them\":\n    - img \"Succeeded, 1 item\": \"1\"\n    - paragraph: Shape them\n    - button \"Shape them input main\"\n    - button \"Shape them output main\"\n    - button \"Add a step after Shape them\"\n  - link \"Svelte Flow attribution\":\n    - /url: https://svelteflow.dev?utm_source=attribution\n    - text: Svelte Flow\n  - img\n  - button \"Zoom In\"\n  - button \"Zoom Out\"\n  - button \"Fit View\"\n  - button \"Tidy up\"\n- button \"Execute workflow\"\n- status:\n  - paragraph:\n    - text: Run succeeded.\n    - link \"View execution\":\n      - /url: /executions/exec_01a2a1b1-980c-7c67-8bbb-54f0809073e1\n  - button \"Dismiss\"",
+  "nodeview small": [
+   "DIV[Manual Trigger output main] 5x5 near INPUT[]",
+   "DIV[Load orders input main] 5x5 near INPUT[]",
+   "DIV[Load orders output main] 5x5 near INPUT[]",
+   "DIV[Shape them input main] 5x5 near INPUT[]",
+   "DIV[Shape them output main] 5x5 near INPUT[]",
+   "INPUT[] 316x18 near DIV[Load orders]"
+  ],
+  "nodeview esc": [
+   "button[Close node properties]",
+   "div(group)[Shape them]"
+  ],
+  "chat": {
+   "live": [
+    "polite: Inactive All changes saved All changes saved",
+    "status: Run succeeded. View execution",
+    "polite: Hello Done: log 0.1s · Show in logs · View execution"
+   ],
+   "focus": "textarea[Type a message, or press ↑ for the previous one]"
+  },
+  "chat small": [
+   "g[Calculator tool to Support agent tools] 23x43 near BUTTON[Add a Output Parser to Support]",
+   "DIV[When chat message received] 19x19 near g[When chat message received mai]",
+   "DIV[When chat message received output main] 3x3 near g[When chat message received mai]",
+   "DIV[Support agent] 53x16 near g[Conversation memory memory to ]",
+   "DIV[Support agent input main] 3x3 near g[When chat message received mai]",
+   "DIV[Support agent output main] 3x3 near g[Calculator tool to Support age]",
+   "DIV[Support agent Chat Model attachment] 3x3 near g[When chat message received mai]",
+   "DIV[Support agent Memory attachment] 3x3 near g[Conversation memory memory to ]",
+   "DIV[Support agent Tools attachment] 3x3 near g[Calculator tool to Support age]",
+   "DIV[Support agent Output Parser attachment] 3x3 near g[Calculator tool to Support age]",
+   "BUTTON[Add a Output Parser to Support agent] 7x7 near g[Calculator tool to Support age]",
+   "DIV[Chat model] 13x13 near g[Chat model model to Support ag]",
+   "DIV[Chat model provides model] 3x3 near g[Chat model model to Support ag]",
+   "DIV[Conversation memory] 13x13 near g[Conversation memory memory to ]",
+   "DIV[Conversation memory provides memory] 3x3 near g[Chat model model to Support ag]",
+   "DIV[Calculator] 13x13 near g[Calculator tool to Support age]",
+   "DIV[Calculator provides tool] 3x3 near g[Calculator tool to Support age]",
+   "DIV[Is the customer a VIP member?] 19x19 near g[Support agent main to Is the c]",
+   "DIV[Is the customer a VIP member? input main] 3x3 near g[Support agent main to Is the c]",
+   "DIV[Is the customer a VIP member? output tru] 3x3 near g[Is the customer a VIP member? ]",
+   "DIV[Is the customer a VIP member? output fal] 3x3 near g[Is the customer a VIP member? ]",
+   "DIV[Tell the VIP desk about it] 19x19 near g[Is the customer a VIP member? ]",
+   "DIV[Tell the VIP desk about it input main] 3x3 near g[Is the customer a VIP member? ]",
+   "DIV[Tell the VIP desk about it output main] 3x3 near g[Tell the VIP desk about it mai]",
+   "DIV[Log to the order table] 19x19 near g[Is the customer a VIP member? ]",
+   "DIV[Log to the order table input main] 3x3 near g[Is the customer a VIP member? ]",
+   "DIV[Log to the order table output main] 3x3 near g[Log to the order table main to]",
+   "DIV[Format reply] 19x19 near g[Tell the VIP desk about it mai]",
+   "DIV[Format reply input main] 3x3 near g[Tell the VIP desk about it mai]",
+   "DIV[Format reply output main] 3x3 near BUTTON[Add a step after Format reply]"
+  ],
+  "chat tree": "- region \"Chat\":\n  - group \"Message actions\":\n    - button \"Send again\"\n    - button \"Copy to input\"\n  - paragraph: Hello\n  - paragraph: \"Done: log\"\n  - text: 0.1s\n  - button \"Show in logs\"\n  - link \"View execution\":\n    - /url: /executions/exec_01a2a1b2-3b22-7444-b1a0-bb3fd5026dfe\n  - group \"Message actions\":\n    - button \"Copy\"\n  - text: Type a message, or press ↑ for the previous one\n  - textbox \"Type a message, or press ↑ for the previous one\"\n  - button \"Send\" [disabled]\n  - paragraph: Enter to send · Shift+Enter for a new line"
+ },
+ "fails": {
+  "exec-nodeview": "TimeoutError: locator.dblclick: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id=\"shape\"]')\u001b[22m\n\u001b[2m    - locator resolved to <div tabindex=\"0\" role=\"group\" data-id=\"shape\" aria-label=\"Shape them\" aria-roledescription=\"node\" ",
+  "logs": "TimeoutError: locator.click: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('treeitem').first()\u001b[22m\n"
+ },
+ "errors": [
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration",
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}

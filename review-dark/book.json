@@ -1,0 +1,151 @@
+{
+ "scans": {
+  "waiting-run": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    },
+    {
+     "rule": "scrollable-region-focusable",
+     "impact": "serious",
+     "help": "Scrollable region must have keyboard access",
+     "nodes": [
+      ".p-3: Element should have focusable content; Element should be focusable"
+     ]
+    },
+    {
+     "rule": "target-size",
+     "impact": "serious",
+     "help": "All touch targets must be 24px large, or leave sufficient space",
+     "nodes": [
+      "a[rel=\"noopener noreferrer\"]: Target has insufficient size (57px by 14px, should be at least 24px by 24px); Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Refund assistant · KilasFlow",
+   "h": [
+    "H1 Refund assistant",
+    "H2 Waiting for a decision",
+    "H3 scripted",
+    "H4 Messages",
+    "H4 Response"
+   ],
+   "over": 0
+  },
+  "review": {
+   "v": [
+    {
+     "rule": "SCAN FAILED",
+     "impact": "",
+     "help": "Error: page.evaluate: Test timeout of 240000ms exceeded.",
+     "nodes": []
+    }
+   ]
+  }
+ },
+ "notes": {},
+ "fails": {
+  "review tree": "Error: locator.ariaSnapshot: Target page, context or browser has been closed",
+  "review small": "Error: page.evaluate: Target page, context or browser has been closed",
+  "review-done": "Error: locator.click: Target page, context or browser has been closed"
+ },
+ "errors": [
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.",
+  "error: Blocked script execution in 'http://127.0.0.1:22219/form-waiting/pKWpO_GQ2bAbxPfNxynluA' because the document's frame is sandboxed and the 'allow-scripts' permission is not set."
+ ]
+}

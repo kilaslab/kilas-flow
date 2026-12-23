@@ -1,0 +1,63 @@
+{
+ "scans": {
+  "login": {
+   "v": [],
+   "lang": "en",
+   "title": "Sign in · KilasFlow",
+   "h": [
+    "H1 Sign in to KilasFlow"
+   ],
+   "over": 0
+  },
+  "login-wrong": {
+   "v": [],
+   "lang": "en",
+   "title": "Sign in · KilasFlow",
+   "h": [
+    "H1 Sign in to KilasFlow"
+   ],
+   "over": 0
+  },
+  "login-in": {
+   "v": [
+    {
+     "rule": "color-contrast",
+     "impact": "serious",
+     "help": "Elements must meet minimum color contrast ratio thresholds",
+     "nodes": [
+      ".shrink-0.gap-2.flex > .bg-clip-padding.active\\:not-aria-\\[haspopup\\]\\:translate-y-px[data-slot=\"button\"]: Element has insufficient color contrast of 3.37 (foreground color: #85898b, background color: #f9fafb, font size: 9.8pt (13px), font weight: normal). Exp"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      ".max-w-44: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions",
+    "H2 No executions yet"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {
+  "login tree": "- main:\n  - region \"Sign in\":\n    - heading \"Sign in to KilasFlow\" [level=1]\n    - paragraph: Use the email and password of your account.\n    - text: Email\n    - textbox \"Email\":\n      - /placeholder: ops@example.com\n    - text: Password\n    - textbox \"Password\"\n    - button \"Sign in\"\n- region \"Notifications alt+T\"",
+  "login-wrong": "<input data-slot=\"input\" class=\"h-7 rounded-lg border border-input bg-transparent px-2 py-0 text-base transition-colors hover:border-(--kf-border-hover) file:h-6 file:text-sm file:font-medium disabled:bg-input/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 w-full min-w-0 file:inline-flex file:border-0 file:bg-transparent file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50\" type=\"password\" id=\"login-password\" autocomplete=\"current-password\" style=\"\" aria-invalid=\"true\" aria-describedby=\"login-error\">",
+  "login reflow320": {},
+  "login spacing": {
+   "newCut": []
+  }
+ },
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

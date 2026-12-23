@@ -1,0 +1,49 @@
+
+Running 6 tests using 3 workers, shard 4 of 4
+
+[1/6] sweep/c-public.spec.ts:52:2 › embed light
+[2/6] sweep/c-public.spec.ts:65:2 › review and api docs light
+[3/6] sweep/c-public.spec.ts:11:2 › form and approve light390id
+[4/6] sweep/c-public.spec.ts:31:2 › chat light390id
+[5/6] sweep/c-public.spec.ts:52:2 › embed light390id
+[6/6] sweep/c-public.spec.ts:65:2 › review and api docs light390id
+  1) sweep/c-public.spec.ts:65:2 › review and api docs light ───────────────────────────────────────
+
+    Test timeout of 240000ms exceeded.
+
+    Error Context: sweep/test-results/c-public-review-and-api-docs-light/error-context.md
+
+
+  2) sweep/c-public.spec.ts:11:2 › form and approve light390id ─────────────────────────────────────
+
+    Test timeout of 240000ms exceeded.
+
+    Error: page.setViewportSize: Target page, context or browser has been closed
+
+       at a11y.ts:25
+
+      23 | 		const size = this.page.viewportSize()!;
+      24 | 		await this.note(`${key} reflow320`, async () => { await this.page.setViewportSize({ width: 320, height: 640 }); await this.page.waitForTimeout(400); await shot(this.page, `${this.name}/${key}-320`); const a = await audit(this.page); return { pageOverflow: a.pageOverflow, outside: a.outside, cut: a.cut }; });
+    > 25 | 		await this.page.setViewportSize(size);
+         | 		                ^
+      26 | 		await this.note(`${key} spacing`, async () => { const before = (await audit(this.page)).cut ?? []; const s = await this.page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}' }).catch(() => null); await this.page.waitForTimeout(200); const a = await audit(this.page); await shot(this.page, `${this.name}/${key}-spacing`); await s?.evaluate((e) => (e as Element).remove()); return { newCut: (a.cut ?? []).filter((c) => !before.some((b) => b.split(']')[0] === c.split(']')[0])), outside: a.outside, covered: a.covered }; });
+      27 | 	}
+      28 | 	/** Targets under 24x24 with no 24 px circle free around them (2.5.8, roughly). */
+        at Book.stress (/home/runner/work/kilas-flow/kilas-flow/e2e/sweep/a11y.ts:25:19)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/c-public.spec.ts:18:69
+
+    Error Context: sweep/test-results/c-public-form-and-approve-light390id/error-context.md
+
+
+  3) sweep/c-public.spec.ts:65:2 › review and api docs light390id ──────────────────────────────────
+
+    Test timeout of 240000ms exceeded.
+
+    Error Context: sweep/test-results/c-public-review-and-api-docs-light390id/error-context.md
+
+
+  3 failed
+    sweep/c-public.spec.ts:65:2 › review and api docs light ────────────────────────────────────────
+    sweep/c-public.spec.ts:11:2 › form and approve light390id ──────────────────────────────────────
+    sweep/c-public.spec.ts:65:2 › review and api docs light390id ───────────────────────────────────
+  3 passed (5.0m)

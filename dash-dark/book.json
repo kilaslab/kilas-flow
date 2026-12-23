@@ -1,0 +1,398 @@
+{
+ "scans": {
+  "overview": {
+   "v": [],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace"
+   ],
+   "over": 0
+  },
+  "workflows": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "executions": {
+   "v": [
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "help": "Elements must have their visible text as part of their accessible name",
+     "nodes": [
+      ".hover\\:underline: Text inside the element is not included in the accessible name"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions"
+   ],
+   "over": 0
+  },
+  "exec-ok": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Daily order summary · KilasFlow",
+   "h": [
+    "H1 Daily order summary"
+   ],
+   "over": 0
+  },
+  "exec-failed": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "exec-waiting": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Ask the owner before refunding · KilasFlow",
+   "h": [
+    "H1 Ask the owner before refunding",
+    "H2 Resumes at Dec 24, 01:57:58 PM"
+   ],
+   "over": 0
+  },
+  "exec-running": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Slow nightly report · KilasFlow",
+   "h": [
+    "H1 Slow nightly report",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "schedules": {
+   "v": [],
+   "lang": "en",
+   "title": "Schedules · KilasFlow",
+   "h": [
+    "H1 Schedules"
+   ],
+   "over": 0
+  },
+  "credentials": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "datastores": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables"
+   ],
+   "over": 0
+  },
+  "grid": {
+   "v": [],
+   "lang": "en",
+   "title": "Orders · KilasFlow",
+   "h": [
+    "H1 Orders"
+   ],
+   "over": 0
+  },
+  "grid-types": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-empty": {
+   "v": [],
+   "lang": "en",
+   "title": "Empty table · KilasFlow",
+   "h": [
+    "H1 Empty table",
+    "H2 No rows yet"
+   ],
+   "over": 0
+  },
+  "apis": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Routes",
+    "H2 Recent requests",
+    "H2 Endpoint keys"
+   ],
+   "over": 0
+  },
+  "settings": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "nope": {
+   "v": [
+    {
+     "rule": "landmark-one-main",
+     "impact": "moderate",
+     "help": "Document should have one main landmark",
+     "nodes": [
+      "html: Document does not have a main landmark"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "h1: Some page content is not contained by landmarks",
+      ".mt-1: Some page content is not contained by landmarks",
+      ".flex: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "This page does not exist · KilasFlow",
+   "h": [
+    "H1 This page does not exist"
+   ],
+   "over": 0
+  },
+  "exec-nope": {
+   "v": [],
+   "lang": "en",
+   "title": "Execution · KilasFlow",
+   "h": [
+    "H1 This execution does not exist"
+   ],
+   "over": 0
+  },
+  "wf-runs": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Daily order summary · Executions · KilasFlow",
+   "h": [
+    "H1 Daily order summary",
+    "H2 Execution"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {
+  "overview small": [],
+  "overview reflow320": {},
+  "overview spacing": {
+   "newCut": []
+  },
+  "workflows small": [],
+  "workflows reflow320": {},
+  "workflows spacing": {
+   "newCut": []
+  },
+  "executions small": [],
+  "executions reflow320": {},
+  "executions spacing": {
+   "newCut": []
+  },
+  "exec-ok small": [],
+  "exec-ok reflow320": {},
+  "exec-ok spacing": {
+   "newCut": [],
+   "covered": [
+    "div[Load orders input main] under div[]",
+    "div[Sum totals input main] under div[]"
+   ]
+  },
+  "exec-failed small": [],
+  "exec-failed reflow320": {},
+  "exec-failed spacing": {
+   "newCut": [],
+   "covered": [
+    "div[Manual Trigger output main] under div[]",
+    "div[Load orders input main] under div[]",
+    "div[Load orders output main] under div[]",
+    "div[Push to ledger input main] under div[]",
+    "div[Push to ledger output main] under div[]",
+    "div[Mark synced input main] under div[]"
+   ]
+  },
+  "exec-waiting small": [],
+  "exec-waiting reflow320": {},
+  "exec-waiting spacing": {
+   "newCut": [],
+   "covered": [
+    "div[Wait a day input main] under div[]",
+    "div[Refund input main] under div[]"
+   ]
+  },
+  "exec-running small": [],
+  "exec-running reflow320": {},
+  "exec-running spacing": {
+   "newCut": [],
+   "covered": [
+    "div[Slow step input main] under div[]",
+    "div[Done input main] under div[]"
+   ]
+  },
+  "schedules small": [],
+  "schedules reflow320": {},
+  "schedules spacing": {
+   "newCut": []
+  },
+  "credentials small": [],
+  "credentials reflow320": {
+   "cut": [
+    "span[Google Sheets for the finance team] 208>91",
+    "span[The shared account that every branch of the Suraba] 616>198"
+   ]
+  },
+  "credentials spacing": {
+   "newCut": []
+  },
+  "datastores small": [],
+  "datastores reflow320": {
+   "cut": [
+    "a[Survey answers (40 columns)] 170>106"
+   ]
+  },
+  "datastores spacing": {
+   "newCut": []
+  },
+  "grid small": [],
+  "grid reflow320": {},
+  "grid spacing": {
+   "newCut": []
+  },
+  "grid-types small": [],
+  "grid-types reflow320": {},
+  "grid-types spacing": {
+   "newCut": []
+  },
+  "grid-empty small": [],
+  "grid-empty reflow320": {},
+  "grid-empty spacing": {
+   "newCut": []
+  },
+  "apis small": [],
+  "apis reflow320": {
+   "cut": [
+    "p[0119883d5459 · created today, 1:57 PM · 120 a minu] 300>226"
+   ]
+  },
+  "apis spacing": {
+   "newCut": []
+  },
+  "settings small": [],
+  "settings reflow320": {
+   "cut": [
+    "p[The nightly job on the finance server that reads e] 360>192"
+   ]
+  },
+  "settings spacing": {
+   "newCut": []
+  },
+  "nope small": [],
+  "nope reflow320": {},
+  "nope spacing": {
+   "newCut": []
+  },
+  "exec-nope small": [],
+  "exec-nope reflow320": {},
+  "exec-nope spacing": {
+   "newCut": []
+  },
+  "wf-runs small": [],
+  "wf-runs reflow320": {
+   "cut": [
+    "div[Daily order summary · Executions · KilasFlow] 316>1"
+   ]
+  },
+  "wf-runs spacing": {
+   "newCut": [],
+   "covered": [
+    "div[Manual Trigger output main] under div[]",
+    "div[Load orders input main] under div[]",
+    "div[Load orders output main] under div[]",
+    "div[Sum totals input main] under div[]"
+   ]
+  }
+ },
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

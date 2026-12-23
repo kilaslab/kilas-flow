@@ -1,0 +1,912 @@
+{
+ "scans": {
+  "wf-new": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-new-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-import": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-rowmenu": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c127: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-rename": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-delete": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-state": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c152 > .whitespace-nowrap.gap-2.flex-1: Some page content is not contained by landmarks",
+      "#bits-c153: Some page content is not contained by landmarks",
+      "#bits-c154: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "wf-selected": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "ex-status": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c121 > .flex-1.gap-2.flex: Some page content is not contained by landmarks",
+      "#bits-c122: Some page content is not contained by landmarks",
+      "#bits-c123: Some page content is not contained by landmarks",
+      "#bits-c124: Some page content is not contained by landmarks",
+      "#bits-c125: Some page content is not contained by landmarks",
+      "#bits-c126: Some page content is not contained by landmarks",
+      "#bits-c127: Some page content is not contained by landmarks",
+      "#bits-c128: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions"
+   ],
+   "over": 0
+  },
+  "ex-menu": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c130: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions"
+   ],
+   "over": 0
+  },
+  "ex-custom-bad": {
+   "v": [],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions",
+    "H2 No executions match these filters"
+   ],
+   "over": 0
+  },
+  "exd-node": {
+   "v": [
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "help": "Elements must only use permitted ARIA attributes",
+     "nodes": [
+      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
+     ]
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error",
+    "H2 Push to ledger",
+    "H3 Error",
+    "H3 Input",
+    "H3 Output"
+   ],
+   "over": 0
+  },
+  "exd-retry": {
+   "v": [
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "help": "Elements must only use permitted ARIA attributes",
+     "nodes": [
+      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
+     ]
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c17: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error",
+    "H2 Push to ledger",
+    "H3 Error",
+    "H3 Input",
+    "H3 Output"
+   ],
+   "over": 0
+  },
+  "exd-delete": {
+   "v": [
+    {
+     "rule": "aria-prohibited-attr",
+     "impact": "serious",
+     "help": "Elements must only use permitted ARIA attributes",
+     "nodes": [
+      "span[aria-label=\"number\"]: aria-label attribute cannot be used on \"span\" elements with no valid role attribute."
+     ]
+    },
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error",
+    "H2 Push to ledger",
+    "H3 Error",
+    "H3 Input",
+    "H3 Output"
+   ],
+   "over": 0
+  },
+  "sch-new": {
+   "v": [],
+   "lang": "en",
+   "title": "Schedules · KilasFlow",
+   "h": [
+    "H1 Schedules"
+   ],
+   "over": 0
+  },
+  "sch-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "Schedules · KilasFlow",
+   "h": [
+    "H1 Schedules"
+   ],
+   "over": 0
+  },
+  "cred-new": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "cred-types": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c49 > .flex-1.whitespace-nowrap.shrink-0: Some page content is not contained by landmarks",
+      "#bits-c50: Some page content is not contained by landmarks",
+      "#bits-c51: Some page content is not contained by landmarks",
+      "#bits-c52: Some page content is not contained by landmarks",
+      "#bits-c53: Some page content is not contained by landmarks",
+      "#bits-c54: Some page content is not contained by landmarks",
+      "#bits-c55: Some page content is not contained by landmarks",
+      "#bits-c56: Some page content is not contained by landmarks",
+      "#bits-c57: Some page content is not contained by landmarks",
+      "#bits-c58: Some page content is not contained by landmarks",
+      "#bits-c59: Some page content is not contained by landmarks",
+      "#bits-c60: Some page content is not contained by landmarks",
+      "#bits-c61: Some page content is not contained by landmarks",
+      "#bits-c62: Some page content is not contained by landmarks",
+      "#bits-c63: Some page content is not contained by landmarks",
+      "#bits-c64: Some page content is not contained by landmarks",
+      "#bits-c65: Some page content is not contained by landmarks",
+      "#bits-c66: Some page content is not contained by landmarks",
+      "#bits-c67: Some page content is not contained by landmarks",
+      "#bits-c68: Some page content is not contained by landmarks",
+      "#bits-c69: Some page content is not contained by landmarks",
+      "#bits-c70: Some page content is not contained by landmarks",
+      "#bits-c71: Some page content is not contained by landmarks",
+      "#bits-c72: Some page content is not contained by landmarks",
+      "#bits-c73: Some page content is not contained by landmarks",
+      "#bits-c74: Some page content is not contained by landmarks",
+      "#bits-c75: Some page content is not contained by landmarks",
+      "#bits-c76: Some page content is not contained by landmarks",
+      "#bits-c77: Some page content is not contained by landmarks",
+      "#bits-c78: Some page content is not contained by landmarks",
+      "#bits-c79: Some page content is not contained by landmarks",
+      "#bits-c80: Some page content is not contained by landmarks",
+      "#bits-c81: Some page content is not contained by landmarks",
+      "#bits-c82: Some page content is not contained by landmarks",
+      "#bits-c83: Some page content is not contained by landmarks",
+      "#bits-c84: Some page content is not contained by landmarks",
+      "#bits-c85: Some page content is not contained by landmarks",
+      "#bits-c86: Some page content is not contained by landmarks",
+      "#bits-c87: Some page content is not contained by landmarks",
+      "#bits-c88: Some page content is not contained by landmarks",
+      "#bits-c89: Some page content is not contained by landmarks",
+      "#bits-c90: Some page content is not contained by landmarks",
+      "#bits-c91: Some page content is not contained by landmarks",
+      "#bits-c92: Some page content is not contained by landmarks",
+      "#bits-c93: Some page content is not contained by landmarks",
+      "#bits-c94: Some page content is not contained by landmarks",
+      "#bits-c95: Some page content is not contained by landmarks",
+      "#bits-c96: Some page content is not contained by landmarks",
+      "#bits-c97: Some page content is not contained by landmarks",
+      "#bits-c98: Some page content is not contained by landmarks",
+      "#bits-c99: Some page content is not contained by landmarks",
+      "#bits-c100: Some page content is not contained by landmarks",
+      "#bits-c101: Some page content is not contained by landmarks",
+      "#bits-c102: Some page content is not contained by landmarks",
+      "#bits-c103: Some page content is not contained by landmarks",
+      "#bits-c104: Some page content is not contained by landmarks",
+      "#bits-c105: Some page content is not contained by landmarks",
+      "#bits-c106: Some page content is not contained by landmarks",
+      "#bits-c107: Some page content is not contained by landmarks",
+      "#bits-c108: Some page content is not contained by landmarks",
+      "#bits-c109: Some page content is not contained by landmarks",
+      "#bits-c110: Some page content is not contained by landmarks",
+      "#bits-c111: Some page content is not contained by landmarks",
+      "#bits-c112: Some page content is not contained by landmarks"
+     ]
+    },
+    {
+     "rule": "scrollable-region-focusable",
+     "impact": "serious",
+     "help": "Scrollable region must have keyboard access",
+     "nodes": [
+      "#bits-c48: Element should have focusable content; Element should be focusable"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "cred-edit": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "cred-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "ds-new": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables"
+   ],
+   "over": 0
+  },
+  "ds-new-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables"
+   ],
+   "over": 0
+  },
+  "grid-edit": {
+   "v": [],
+   "lang": "en",
+   "title": "Orders · KilasFlow",
+   "h": [
+    "H1 Orders"
+   ],
+   "over": 0
+  },
+  "grid-filter": {
+   "v": [],
+   "lang": "en",
+   "title": "Orders · KilasFlow",
+   "h": [
+    "H1 Orders"
+   ],
+   "over": 0
+  },
+  "grid-addrow": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-addcol": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-addcol-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-import": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-export": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-api": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-colmenu": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c62: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "api-route": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Routes",
+    "H2 Recent requests",
+    "H2 Endpoint keys"
+   ],
+   "over": 0
+  },
+  "api-key": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Routes",
+    "H2 Recent requests",
+    "H2 Endpoint keys"
+   ],
+   "over": 0
+  },
+  "api-key-invalid": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Routes",
+    "H2 Recent requests",
+    "H2 Endpoint keys"
+   ],
+   "over": 0
+  },
+  "set-key": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "set-key-made": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "set-var-bad": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "shell-help": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c11: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace"
+   ],
+   "over": 0
+  },
+  "shell-news": {
+   "v": [],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace",
+    "H3 Upgrading from 0.1.0",
+    "H3 Added",
+    "H3 Changed",
+    "H3 Fixed",
+    "H3 Security"
+   ],
+   "over": 0
+  },
+  "shell-theme": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c26: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace"
+   ],
+   "over": 0
+  },
+  "shell-locale": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "#bits-c35 > .whitespace-nowrap.shrink-0.flex-1: Some page content is not contained by landmarks",
+      "#bits-c36: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace"
+   ],
+   "over": 0
+  },
+  "shell-locale-id": {
+   "v": [],
+   "lang": "id",
+   "title": "Ringkasan · KilasFlow",
+   "h": [
+    "H1 Ringkasan",
+    "H2 Run dalam 24 jam terakhir",
+    "H2 Kegagalan terbaru",
+    "H2 Ruang kerja"
+   ],
+   "over": 0
+  },
+  "shell-collapsed": {
+   "v": [],
+   "lang": "id",
+   "title": "Ringkasan · KilasFlow",
+   "h": [
+    "H1 Ringkasan",
+    "H2 Run dalam 24 jam terakhir",
+    "H2 Kegagalan terbaru",
+    "H2 Ruang kerja"
+   ],
+   "over": 0
+  },
+  "forced-wf": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "forced-run": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "forced-set": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "reduced-wf": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "reduced-run": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "reduced-set": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {
+  "wf-new esc": {
+   "before": "input[Workflow name]",
+   "after": "button[New workflow]",
+   "title": ""
+  },
+  "wf-new-invalid esc": {
+   "before": "input[Workflow name]",
+   "after": "button[New workflow]",
+   "title": ""
+  },
+  "wf-import esc": {
+   "before": "input[Export file]",
+   "after": "button[Import n8n]",
+   "title": ""
+  },
+  "wf-rowmenu esc": {
+   "before": "div(menu)[Actions for Place an order]",
+   "after": "button[Actions for Place an order]",
+   "title": ""
+  },
+  "wf-rename esc": {
+   "before": "input[Workflow name]",
+   "after": "button[Actions for Place an order]",
+   "title": ""
+  },
+  "wf-delete esc": {
+   "before": "button[Cancel]",
+   "after": "button[Actions for Place an order]",
+   "title": ""
+  },
+  "wf-state esc": {
+   "before": "button(combobox)[State]",
+   "after": "button(combobox)[State]",
+   "title": ""
+  },
+  "ex-status esc": {
+   "before": "button(combobox)[Status]",
+   "after": "button(combobox)[Status]",
+   "title": ""
+  },
+  "ex-menu esc": {
+   "before": "div(menu)[Actions for execution exec_01a2a1b1-4b1d-77ff-8a40-47283e7de]",
+   "after": "button[Actions for execution exec_01a2a1b1-4b1d-77ff-8a40-47283e7de]",
+   "title": ""
+  },
+  "exd-retry esc": {
+   "before": "div(menu)[Retry with original workflow Retry with current workflow]",
+   "after": "button[Retry]",
+   "title": ""
+  },
+  "exd-delete esc": {
+   "before": "button[Cancel]",
+   "after": "button[Delete]",
+   "title": ""
+  },
+  "sch-new esc": {
+   "before": "input(combobox)[Workflow]",
+   "after": "button[New schedule]",
+   "title": ""
+  },
+  "sch-invalid esc": {
+   "before": "input(combobox)[Workflow]",
+   "after": "button[New schedule]",
+   "title": ""
+  },
+  "cred-new esc": {
+   "before": "input[Name*]",
+   "after": "button[New credential]",
+   "title": ""
+  },
+  "cred-edit esc": {
+   "before": "input[Name*]",
+   "after": "button[Edit CRM API token]",
+   "title": ""
+  },
+  "ds-new esc": {
+   "before": "input[Name]",
+   "after": "button[New data table]",
+   "title": ""
+  },
+  "grid-addrow esc": {
+   "before": "input[title * · string]",
+   "after": "button[Add row]",
+   "title": ""
+  },
+  "grid-addcol esc": {
+   "before": "input[Name]",
+   "after": "button[Add column]",
+   "title": ""
+  },
+  "grid-import esc": {
+   "before": "input[CSV file]",
+   "after": "button[Import]",
+   "title": ""
+  },
+  "grid-export esc": {
+   "before": "input[Include system columns Adds the id, createdAt and updatedAt ]",
+   "after": "button[Export]",
+   "title": ""
+  },
+  "grid-api esc": {
+   "before": "input[Path]",
+   "after": "button[Create REST API]",
+   "title": ""
+  },
+  "grid-colmenu esc": {
+   "before": "div(menu)[Actions for column sku]",
+   "after": "button[Actions for column sku]",
+   "title": ""
+  },
+  "api-key esc": {
+   "before": "input[Name]",
+   "after": "button[New endpoint key]",
+   "title": ""
+  },
+  "set-key esc": {
+   "before": "input[Label]",
+   "after": "button[New API key]",
+   "title": ""
+  },
+  "shell-help esc": {
+   "before": "div(menu)[Documentation (opens in a new tab)API referenceOpenAPI JSON ]",
+   "after": "button[Help]",
+   "title": ""
+  },
+  "shell-news esc": {
+   "before": "a[Full changelog (opens in a new tab)]",
+   "after": "button[Help]",
+   "title": ""
+  },
+  "shell-theme esc": {
+   "before": "div(menu)[Theme System Light Dark]",
+   "after": "button[Theme: Light]",
+   "title": ""
+  },
+  "forced-wf": [],
+  "forced-run": [
+   "kf-run-settle 400",
+   "kf-run-settle 400",
+   "kf-run-settle 400"
+  ],
+  "forced-set": [],
+  "reduced-wf": [],
+  "reduced-run": []
+ },
+ "fails": {},
+ "errors": [
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration",
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration",
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration",
+  "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration"
+ ]
+}

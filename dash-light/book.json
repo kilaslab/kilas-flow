@@ -1,0 +1,260 @@
+{
+ "scans": {
+  "overview": {
+   "v": [],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Executions in the last 24 hours",
+    "H2 Recent failures",
+    "H2 Workspace"
+   ],
+   "over": 0
+  },
+  "workflows": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows"
+   ],
+   "over": 0
+  },
+  "executions": {
+   "v": [
+    {
+     "rule": "label-content-name-mismatch",
+     "impact": "serious",
+     "help": "Elements must have their visible text as part of their accessible name",
+     "nodes": [
+      ".hover\\:underline: Text inside the element is not included in the accessible name"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions"
+   ],
+   "over": 0
+  },
+  "exec-ok": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Daily order summary · KilasFlow",
+   "h": [
+    "H1 Daily order summary"
+   ],
+   "over": 0
+  },
+  "exec-failed": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Nightly order sync · KilasFlow",
+   "h": [
+    "H1 Nightly order sync",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "exec-waiting": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Ask the owner before refunding · KilasFlow",
+   "h": [
+    "H1 Ask the owner before refunding",
+    "H2 Resumes at Dec 24, 01:57:58 PM"
+   ],
+   "over": 0
+  },
+  "exec-running": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Slow nightly report · KilasFlow",
+   "h": [
+    "H1 Slow nightly report",
+    "H2 Execution error"
+   ],
+   "over": 0
+  },
+  "schedules": {
+   "v": [],
+   "lang": "en",
+   "title": "Schedules · KilasFlow",
+   "h": [
+    "H1 Schedules"
+   ],
+   "over": 0
+  },
+  "credentials": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials"
+   ],
+   "over": 0
+  },
+  "datastores": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables"
+   ],
+   "over": 0
+  },
+  "grid": {
+   "v": [],
+   "lang": "en",
+   "title": "Orders · KilasFlow",
+   "h": [
+    "H1 Orders"
+   ],
+   "over": 0
+  },
+  "grid-types": {
+   "v": [],
+   "lang": "en",
+   "title": "Every type · KilasFlow",
+   "h": [
+    "H1 Every type"
+   ],
+   "over": 0
+  },
+  "grid-empty": {
+   "v": [],
+   "lang": "en",
+   "title": "Empty table · KilasFlow",
+   "h": [
+    "H1 Empty table",
+    "H2 No rows yet"
+   ],
+   "over": 0
+  },
+  "apis": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 Routes",
+    "H2 Recent requests",
+    "H2 Endpoint keys"
+   ],
+   "over": 0
+  },
+  "settings": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 Variables",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "nope": {
+   "v": [
+    {
+     "rule": "landmark-one-main",
+     "impact": "moderate",
+     "help": "Document should have one main landmark",
+     "nodes": [
+      "html: Document does not have a main landmark"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "h1: Some page content is not contained by landmarks",
+      ".mt-1: Some page content is not contained by landmarks",
+      ".flex: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "This page does not exist · KilasFlow",
+   "h": [
+    "H1 This page does not exist"
+   ],
+   "over": 0
+  },
+  "exec-nope": {
+   "v": [],
+   "lang": "en",
+   "title": "Execution · KilasFlow",
+   "h": [
+    "H1 This execution does not exist"
+   ],
+   "over": 0
+  },
+  "wf-runs": {
+   "v": [
+    {
+     "rule": "aria-required-attr",
+     "impact": "critical",
+     "help": "Required ARIA attributes must be provided",
+     "nodes": [
+      ".inset-y-0: Required ARIA attribute not present: aria-valuenow"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Daily order summary · Executions · KilasFlow",
+   "h": [
+    "H1 Daily order summary",
+    "H2 Execution"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {},
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

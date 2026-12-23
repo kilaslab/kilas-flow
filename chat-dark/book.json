@@ -1,0 +1,92 @@
+{
+ "scans": {
+  "welcome": {
+   "v": [
+    {
+     "rule": "landmark-one-main",
+     "impact": "moderate",
+     "help": "Document should have one main landmark",
+     "nodes": [
+      "html: Document does not have a main landmark"
+     ]
+    },
+    {
+     "rule": "page-has-heading-one",
+     "impact": "moderate",
+     "help": "Page should contain a level-one heading",
+     "nodes": [
+      "html: Page must have a level-one heading"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Warung Sari",
+   "h": [],
+   "over": 0
+  },
+  "widget-closed": {
+   "v": [
+    {
+     "rule": "landmark-one-main",
+     "impact": "moderate",
+     "help": "Document should have one main landmark",
+     "nodes": [
+      "html: Document does not have a main landmark"
+     ]
+    },
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "h1: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Widget host",
+   "h": [
+    "H1 Widget host"
+   ],
+   "over": 0
+  },
+  "widget-open": {
+   "v": [
+    {
+     "rule": "region",
+     "impact": "moderate",
+     "help": "All page content should be contained by landmarks",
+     "nodes": [
+      "h1: Some page content is not contained by landmarks"
+     ]
+    }
+   ],
+   "lang": "en",
+   "title": "Widget host",
+   "h": [
+    "H1 Widget host"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {
+  "reply tree": "",
+  "reply small": [],
+  "reply reflow320": {},
+  "reply spacing": {
+   "newCut": []
+  },
+  "widget-closed": [
+   "<div data-kilasflow-chat=\"\"></div>"
+  ],
+  "widget-open": "textarea[Write a message…]",
+  "widget-open tree": "- heading \"Widget host\" [level=1]",
+  "widget-esc": "button[Open chat]"
+ },
+ "fails": {
+  "open": "TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('button').first()\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" title=\"New conversation\" class=\"kf-icon-button kf-new\" aria-label=\"New conversation\">…</button>\u001b[22m\n\u001b[2m  - attempting click action",
+  "reply": "TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('textarea.kf-input')\u001b[22m\n\u001b[2m    - locator resolved to <textarea rows=\"1\" part=\"input\" class=\"kf-input\" enterkeyhint=\"send\" aria-label=\"Write a message…\" placeholder=\"Write a message…\"></textarea>\u001b[22m\n\u001b[2m ",
+  "error": "TimeoutError: locator.fill: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('textarea.kf-input')\u001b[22m\n\u001b[2m    - locator resolved to <textarea rows=\"1\" part=\"input\" class=\"kf-input\" enterkeyhint=\"send\" aria-label=\"Write a message…\" placeholder=\"Write a message…\"></textarea>\u001b[22m\n\u001b[2m "
+ },
+ "errors": []
+}

@@ -1,0 +1,133 @@
+{
+ "scans": {
+  "_overview": {
+   "v": [],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Nothing to summarise yet"
+   ],
+   "over": 0
+  },
+  "_app_workflows": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows",
+    "H2 Build your first flow",
+    "H2 Or start from a sample",
+    "H3 Run it by hand",
+    "H3 Answer an HTTP call",
+    "H3 Chat with a local model"
+   ],
+   "over": 0
+  },
+  "_executions": {
+   "v": [],
+   "lang": "en",
+   "title": "Executions · KilasFlow",
+   "h": [
+    "H1 Executions",
+    "H2 No executions yet"
+   ],
+   "over": 0
+  },
+  "_schedules": {
+   "v": [],
+   "lang": "en",
+   "title": "Schedules · KilasFlow",
+   "h": [
+    "H1 Schedules",
+    "H2 No schedules yet"
+   ],
+   "over": 0
+  },
+  "_credentials": {
+   "v": [],
+   "lang": "en",
+   "title": "Credentials · KilasFlow",
+   "h": [
+    "H1 Credentials",
+    "H2 No credentials yet"
+   ],
+   "over": 0
+  },
+  "_datastores": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables",
+    "H2 No data tables yet"
+   ],
+   "over": 0
+  },
+  "_apis": {
+   "v": [],
+   "lang": "en",
+   "title": "API · KilasFlow",
+   "h": [
+    "H1 API",
+    "H2 No API endpoints yet",
+    "H2 Endpoint keys",
+    "H2 No endpoint keys"
+   ],
+   "over": 0
+  },
+  "_settings": {
+   "v": [],
+   "lang": "en",
+   "title": "Settings · KilasFlow",
+   "h": [
+    "H1 Settings",
+    "H2 Account",
+    "H2 API keys",
+    "H2 No API keys yet",
+    "H2 Variables",
+    "H2 No variables yet",
+    "H2 Node packs, embedding and tenants",
+    "H2 About this instance"
+   ],
+   "over": 0
+  },
+  "500_overview": {
+   "v": [],
+   "lang": "en",
+   "title": "Overview · KilasFlow",
+   "h": [
+    "H1 Overview",
+    "H2 Overview could not be loaded"
+   ],
+   "over": 0
+  },
+  "500_app_workflows": {
+   "v": [],
+   "lang": "en",
+   "title": "Workflows · KilasFlow",
+   "h": [
+    "H1 Workflows",
+    "H2 Workflows could not be loaded"
+   ],
+   "over": 0
+  },
+  "500_datastores": {
+   "v": [],
+   "lang": "en",
+   "title": "Data tables · KilasFlow",
+   "h": [
+    "H1 Data tables",
+    "H2 Data tables could not be loaded"
+   ],
+   "over": 0
+  }
+ },
+ "notes": {},
+ "fails": {},
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "error: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}
