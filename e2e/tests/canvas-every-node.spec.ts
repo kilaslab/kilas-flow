@@ -61,7 +61,6 @@ test('Tab goes through every step of a large workflow in the order of the flow, 
 	// From the control before the canvas, whatever was in view.
 	await page.getByRole('switch', { name: 'Workflow active' }).focus();
 	const nodes: string[] = [];
-	const hidden: string[] = [];
 	const edges = new Set<string>();
 	await page.keyboard.press('Tab');
 	await expect(tile(page, 'n0')).toBeFocused();
@@ -70,13 +69,13 @@ test('Tab goes through every step of a large workflow in the order of the flow, 
 		await page.waitForFunction(() => document.activeElement !== document.body);
 		const now = await focused(page);
 		if (now.kind === 'node') nodes.push(now.id);
-		if (now.kind === 'node' && !now.inView) hidden.push(now.id);
+		// The view follows, and is there once its pan has ended.
+		if (now.kind === 'node') await expect.poll(async () => (await focused(page)).inView, `${now.id} in sight`).toBe(true);
 		if (now.kind === 'edge') edges.add(now.id);
 		if (now.kind === 'other') break;
 		await page.keyboard.press('Tab');
 	}
 	expect(nodes).toEqual(Array.from({ length: LARGE }, (_, i) => `n${i}`));
-	expect(hidden, 'focused out of sight').toEqual([]);
 	expect(edges.size).toBe(LARGE - 1);
 	// It left the canvas for what comes after it, with no picker opened.
 	expect((await focused(page)).kind).toBe('other');
@@ -90,12 +89,12 @@ test('Tab goes through every step of a large workflow in the order of the flow, 
 	// Home and End are the short way.
 	await page.keyboard.press('Home');
 	await expect(tile(page, 'n0')).toBeFocused();
-	expect((await focused(page)).inView).toBe(true);
+	await expect.poll(async () => (await focused(page)).inView).toBe(true);
 	await page.keyboard.press('Shift+Tab');
 	await expect(page.getByRole('switch', { name: 'Workflow active' })).toBeFocused();
 	await page.keyboard.press('End');
 	await expect(tile(page, `n${LARGE - 1}`)).toBeFocused();
-	expect((await focused(page)).inView).toBe(true);
+	await expect.poll(async () => (await focused(page)).inView).toBe(true);
 });
 
 test('Tab pressed faster than the canvas draws loses no step', async ({ page, server }) => {
