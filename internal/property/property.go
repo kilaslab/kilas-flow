@@ -356,6 +356,15 @@ const (
 	EditorLanguageJSON       EditorLanguage = "json"
 )
 
+// ValidateRepeatedNames checks that only a field of names and values declares
+// that a name may repeat.
+func ValidateRepeatedNames(kind Kind, options *TypeOptions) error {
+	if options != nil && options.RepeatedNames && kind != KindKeyValue {
+		return fmt.Errorf("only a keyValue field may hold a name several times")
+	}
+	return nil
+}
+
 // ValidateOperations checks a field's narrowed operation list: only a
 // conditions field has operations, and a list that names one twice or names
 // nothing is a declaration mistake rather than a list.

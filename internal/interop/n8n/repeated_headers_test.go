@@ -87,3 +87,18 @@ func TestATriggersHeadersAreExportedAsTheListN8NReads(t *testing.T) {
 		t.Errorf("responseHeaders = %#v, want %#v", options["responseHeaders"], want)
 	}
 }
+
+// Only cookies are kept in full: of any other header listed twice, in one spelling
+// or two, the import keeps the value n8n sends.
+func TestAnImportedHeaderKeepsItsLastRowInAnySpelling(t *testing.T) {
+	t.Parallel()
+	result := importFixture(t, strings.Replace(twoCookies, `{"name":"X-Id","value":"7"}`,
+		`{"name":"content-type","value":"text/first"},{"name":"set-cookie","value":"middle=1"},{"name":"Content-Type","value":"text/last"}`, 1))
+	headers := nodeByName(result.Document, "Respond").Parameters["responseHeaders"]
+	want := map[string]any{"content-type": "text/last", "Set-Cookie": []any{
+		"session=1", "middle=1", map[string]any{"mode": "expression", "value": "{{ $json.refresh }}"},
+	}}
+	if !reflect.DeepEqual(headers, any(want)) {
+		t.Errorf("responseHeaders = %#v, want %#v", headers, want)
+	}
+}

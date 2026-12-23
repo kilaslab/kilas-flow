@@ -268,7 +268,8 @@ it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
 To set two cookies, add two rows named `Set-Cookie`: each is sent as a header of
 its own. This works for other headers that may repeat too, such as `Link`. A header
 that holds one value by nature, such as `Content-Type`, `Location` or
-`Access-Control-Allow-Origin`, is sent once, with the value of the last row.
+`Access-Control-Allow-Origin`, is sent once, with the value of the last row. Write
+the name the same way on both rows.
 
 ### Work after the answer
 

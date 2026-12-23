@@ -1022,9 +1022,10 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 //
 // A name is given twice as a list under it, which is how the editor and the n8n
 // importer store it, or under two spellings. Whether a value is such a list is
-// read from what the author saved: an expression that comes out as a list has
-// always been sent as its JSON text, and still is. Set-Cookie is the exception,
-// because JSON text is no cookie: there the list is one cookie each.
+// read from what the author saved, texts and expressions: an expression that
+// comes out as a list, and a list of numbers or objects, have always been sent as
+// their JSON text, and still are. Set-Cookie is the exception, because JSON text
+// is no cookie: there a list is one cookie each, and an empty value none.
 func respondHeaders(saved, resolved map[string]any) (headers map[string]any, repeated map[string][]string) {
 	headers = map[string]any{}
 	values, spelled := map[string][]string{}, map[string]string{}
@@ -1039,7 +1040,11 @@ func respondHeaders(saved, resolved map[string]any) (headers map[string]any, rep
 			spelled[canonical] = name
 		}
 		list, isList := resolved[name].([]any)
-		if _, written := saved[name].([]any); !isList || (!written && canonical != "Set-Cookie") {
+		if canonical == "Set-Cookie" {
+			values[canonical] = append(values[canonical], cookieTexts(resolved[name])...)
+			continue
+		}
+		if !isList || !listsValues(saved[name]) {
 			list = []any{resolved[name]}
 		}
 		for _, value := range list {
@@ -1047,6 +1052,9 @@ func respondHeaders(saved, resolved map[string]any) (headers map[string]any, rep
 		}
 	}
 	for canonical, list := range values {
+		if len(list) == 0 {
+			continue
+		}
 		name := spelled[canonical]
 		headers[name] = list[len(list)-1]
 		if len(list) > 1 && !webhook.SentOnce(name) {
@@ -1057,6 +1065,34 @@ func respondHeaders(saved, resolved map[string]any) (headers map[string]any, rep
 		}
 	}
 	return headers, repeated
+}
+
+// listsValues reports whether a saved header value is several values: a list of
+// texts and expressions, which is what a name on several rows is stored as.
+func listsValues(saved any) bool {
+	list, _ := saved.([]any)
+	for _, value := range list {
+		if _, text := value.(string); !text && !expression.IsExpression(value) {
+			return false
+		}
+	}
+	return len(list) > 0
+}
+
+// cookieTexts are the cookies in a Set-Cookie value: one, or a list, where a row
+// may itself come out as a list.
+func cookieTexts(value any) []string {
+	if list, isList := value.([]any); isList {
+		var cookies []string
+		for _, item := range list {
+			cookies = append(cookies, cookieTexts(item)...)
+		}
+		return cookies
+	}
+	if text := textValue(value, ""); strings.TrimSpace(text) != "" {
+		return []string{text}
+	}
+	return nil
 }
 
 // wrapResponseKey wraps a JSON response under the key the node names.

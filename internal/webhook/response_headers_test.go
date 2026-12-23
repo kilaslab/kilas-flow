@@ -137,6 +137,25 @@ func TestAnImmediateAnswerSetsTwoCookies(t *testing.T) {
 	}
 }
 
+// A trigger saved in n8n's shape answered with the last value of a header listed
+// twice before two cookies could be sent, and only the cookies change.
+func TestAnImportedHeaderListKeepsItsLastValue(t *testing.T) {
+	h := newHarness(t)
+	active := h.activate(t, webhookDocument("Ack", map[string]any{
+		"path": "ack", "httpMethod": http.MethodPost, "responseMode": "immediate",
+		"options": map[string]any{"responseHeaders": map[string]any{"entries": []any{
+			map[string]any{"name": "Cache-Control", "value": "public, max-age=60"}, map[string]any{"name": "cache-control", "value": "no-store"},
+			map[string]any{"name": "X-A", "value": "1"}, map[string]any{"name": "X-A", "value": "2"},
+		}}},
+	}))
+	response := h.deliver(t, active)
+	for name, want := range map[string]string{"Cache-Control": "no-store", "X-A": "2"} {
+		if got := response.Header().Values(name); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s = %q, want only %q", name, got, want)
+		}
+	}
+}
+
 // Naming a header twice, in one spelling or two, reaches past nothing the
 // server decides for itself.
 func TestARepeatedHeaderCannotWeakenTheSandbox(t *testing.T) {

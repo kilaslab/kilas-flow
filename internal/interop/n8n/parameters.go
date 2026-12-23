@@ -2823,23 +2823,25 @@ func respondFileToKilas(source, parameters map[string]any) []Unsupported {
 
 // responseHeaderEntries reads n8n's `{entries: [{name, value}]}` header list.
 //
-// A name listed twice holds a list of its values, in the order they were
-// written: a login that sets a session and a refresh cookie lists Set-Cookie
-// twice, and one key for both kept only the second.
+// A name listed twice, in any spelling, keeps its last value, which is the one
+// n8n sends. Set-Cookie keeps them all, in the order they were written: a login
+// that sets a session and a refresh cookie lists it twice, and means both.
 func responseHeaderEntries(options map[string]any) map[string]any {
 	headers := map[string]any{}
-	repeated := map[string]bool{}
+	spelled := map[string]string{}
+	var cookies []any
 	for _, entry := range namedHeaderEntries(options) {
-		value := fromN8NValue(entry.value)
-		held, present := headers[entry.name]
-		switch {
-		case !present:
-			headers[entry.name] = value
-		case repeated[entry.name]:
-			headers[entry.name] = append(held.([]any), value)
-		default:
-			headers[entry.name], repeated[entry.name] = []any{held, value}, true
+		canonical := http.CanonicalHeaderKey(strings.TrimSpace(entry.name))
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = entry.name
 		}
+		value := fromN8NValue(entry.value)
+		if canonical == "Set-Cookie" {
+			if cookies = append(cookies, value); len(cookies) > 1 {
+				value = cookies
+			}
+		}
+		headers[spelled[canonical]] = value
 	}
 	return headers
 }
@@ -2872,18 +2874,19 @@ func namedHeaderEntries(options map[string]any) []headerEntry {
 // n8n keeps the last value of a header listed twice, so the workflow has been
 // answering with one cookie of the two its author wrote.
 func repeatedHeadersImported(options map[string]any) []Unsupported {
-	names := make([]string, 0)
+	cookies := 0
 	for _, entry := range namedHeaderEntries(options) {
-		names = append(names, entry.name)
+		if http.CanonicalHeaderKey(strings.TrimSpace(entry.name)) == "Set-Cookie" {
+			cookies++
+		}
 	}
-	repeated := repeatedHeaderNames(names)
-	if len(repeated) == 0 {
+	if cookies < 2 {
 		return nil
 	}
 	return []Unsupported{{
 		Severity: SeverityLossy, Field: "options.responseHeaders",
-		Reason: fmt.Sprintf("n8n sends only the last value of a header listed twice (%s); here every one is sent. "+
-			"Remove the ones the caller should not get", strings.Join(repeated, ", ")),
+		Reason: "n8n sends only the last cookie of a Set-Cookie header listed twice; here every one is sent. " +
+			"Remove the ones the caller should not get",
 	}}
 }
 
@@ -2911,7 +2914,11 @@ func headerEntriesToN8N(headers map[string]any) (map[string]any, []ExportIssue) 
 	names := make([]string, 0, len(headers))
 	for _, name := range sortedKeys(headers) {
 		values, isList := headers[name].([]any)
-		if !isList {
+		// Numbers and objects in a list are one value, sent as JSON.
+		if !isList || slices.ContainsFunc(values, func(value any) bool {
+			_, text := value.(string)
+			return !text && !expression.IsExpression(value)
+		}) {
 			values = []any{headers[name]}
 		}
 		for _, value := range values {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +15,7 @@ func TestAHeaderIsSentTwiceUnlessItHoldsOneValue(t *testing.T) {
 		"Set-Cookie": false, "set-cookie": false, "Link": false, "Vary": false, "X-Anything": false,
 		"Content-Type": true, "content-type": true, "CONTENT-LENGTH": true, "Location": true, "ETag": true,
 		"Access-Control-Allow-Origin": true, "content-security-policy": true, "x-content-type-options": true,
+		"Cross-Origin-Opener-Policy": true, "cross-origin-resource-policy": true, "X-XSS-Protection": true,
 	} {
 		if got := SentOnce(name); got != once {
 			t.Errorf("SentOnce(%q) = %v, want %v", name, got, once)
@@ -28,6 +30,10 @@ func TestAHeaderIsSentTwiceUnlessItHoldsOneValue(t *testing.T) {
 			}},
 			"a list under the name": map[string]any{name: []any{"first", "second"}},
 		} {
+			want := want
+			if shape == "n8n's list" && !strings.EqualFold(name, "Set-Cookie") {
+				want = []string{"second"}
+			}
 			if got := responseHeaderEntries(configured).Values(name); !slices.Equal(got, want) {
 				t.Errorf("%s: %s = %q, want %q", shape, name, got, want)
 			}
@@ -54,6 +60,10 @@ func TestAStoredAnswerIsReadInEveryShape(t *testing.T) {
 		"with a repeat of what is sent once": {
 			`{"statusCode":200,"headers":{"Content-Type":"text/plain"},"repeatedHeaders":{"content-type":["text/html","text/css"]},"body":""}`,
 			http.Header{"Content-Type": {"text/css"}},
+		},
+		"with a header that is called entries": {
+			`{"statusCode":200,"headers":{"Set-Cookie":"b=2","entries":"y"},"repeatedHeaders":{"Set-Cookie":["a=1","b=2"],"entries":["x","y"]},"body":""}`,
+			http.Header{"Set-Cookie": {"a=1", "b=2"}, "Entries": {"x", "y"}},
 		},
 		"without headers": {`{"statusCode":200,"body":""}`, http.Header{}},
 	} {

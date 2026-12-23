@@ -186,7 +186,8 @@ The trigger's `responseMode` parameter decides what the caller gets back.
 legacy top-level `responseCode` is read too, so a workflow saved either way keeps
 answering with the code it was configured for. `options.responseHeaders` adds
 headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map; a name on
-two rows [is sent twice](#one-header-several-times).
+two rows [is sent twice](#one-header-several-times), in n8n's shape only
+`Set-Cookie`.
 `options.responseData` sends that text instead of the JSON body, as
 `text/html; charset=utf-8`, which is what n8n's own HTTP layer does with a
 string. Like every webhook answer, it renders
@@ -262,13 +263,15 @@ list under the name:
 }
 ```
 
-Headers that hold one value are sent once, with the value of the last row:
+A list of numbers or objects is one value, sent as JSON. Headers that hold one value
+are sent once, with the value of the last row:
 `Content-Type`, `Content-Length`, `Content-Disposition`, `Location`, `ETag`,
 `Access-Control-Allow-Origin` and others like them. The security headers KilasFlow
 sets itself stay as they are, however often a workflow names them.
 
-n8n sends only the last value of a header listed twice. An import keeps every value
-and says so in its report, and so does an export.
+n8n sends only the last value of a header listed twice. An import keeps that value,
+and for `Set-Cookie` every one of them, which its report says. An export writes them
+all and says that n8n will send the last.
 
 ### Trigger filters
 

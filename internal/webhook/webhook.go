@@ -2291,7 +2291,7 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 	}
 	// A header sent several times stands here in full, and once under headers
 	// for a server from before there was such a list.
-	replaceHeaders(response.headers, responseHeaderEntries(decoded[RepeatedHeadersKey]))
+	replaceHeaders(response.headers, headerMap(decoded[RepeatedHeadersKey]))
 	response.body, _ = decoded["body"].(string)
 	if file, ok := decoded["binary"].(map[string]any); ok {
 		if id, _ := file["id"].(string); id != "" {
