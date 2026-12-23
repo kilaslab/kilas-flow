@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "name": "Chat with a coding agent",
+  "nodes": [
+    {
+      "id": "chat",
+      "name": "When chat message received",
+      "type": "kilasflow.chatTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "public": false
+      }
+    },
+    {
+      "id": "agent",
+      "name": "Coding Agent",
+      "type": "kilasflow.codingAgent",
+      "typeVersion": 1,
+      "position": {
+        "x": 280,
+        "y": 0
+      },
+      "parameters": {
+        "agent": "claudeCode",
+        "model": "sonnet",
+        "prompt": {
+          "mode": "expression",
+          "value": "{{ $json.chatInput }}"
+        },
+        "folder": "hello-world",
+        "permission": "readOnly",
+        "options": {
+          "repositoryUrl": "https://github.com/octocat/Hello-World",
+          "maxTurns": 20,
+          "maxBudgetUsd": 1,
+          "runTimeoutSeconds": 540
+        }
+      }
+    },
+    {
+      "id": "memory",
+      "name": "Simple Memory",
+      "type": "kilasflow.memoryBuffer",
+      "typeVersion": 1,
+      "position": {
+        "x": 280,
+        "y": 260
+      },
+      "parameters": {
+        "sessionIdType": "fromInput",
+        "sessionKey": {
+          "mode": "expression",
+          "value": "{{ $json.sessionId }}"
+        }
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "chat",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "agent",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "ai_memory",
+      "source": {
+        "nodeId": "memory",
+        "port": "memory"
+      },
+      "target": {
+        "nodeId": "agent",
+        "port": "memory"
+      }
+    }
+  ],
+  "settings": {
+    "executionTimeout": 600
+  }
+}

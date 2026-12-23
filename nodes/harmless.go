@@ -1,10 +1,7 @@
 package nodes
 
 import (
-	"strings"
-
 	"github.com/kilaslab/kilas-flow/internal/node"
-	"github.com/kilaslab/kilas-flow/internal/sqlguard"
 )
 
 // harmless says which nodes change nothing outside their run, so that losing
@@ -39,15 +36,8 @@ var harmless = map[string]func(parameters map[string]any) bool{
 	HTMLNodeType:            always,
 	XMLNodeType:             always,
 	MarkdownNodeType:        always,
-	// Code without a helper has nothing to reach the outside with, and without
-	// the workflow's static data nothing to leave behind.
-	JSCodeNodeType: func(parameters map[string]any) bool {
-		source, ok := parameters["jsCode"].(string)
-		return ok && !strings.Contains(source, "helpers") && !strings.Contains(source, "StaticData")
-	},
-	PostgresNodeType:  postgresOnlyReads,
-	RedisNodeType:     operationIs(redisOperationGet, redisOperationInfo, redisOperationKeys, redisOperationLlen),
-	DatastoreNodeType: operationIs(DatastoreOperationGet, DatastoreOperationIfExists, DatastoreOperationIfNotExists, DatastoreOperationListTables),
+	RedisNodeType:           operationIs(redisOperationGet, redisOperationInfo, redisOperationKeys, redisOperationLlen),
+	DatastoreNodeType:       operationIs(DatastoreOperationGet, DatastoreOperationIfExists, DatastoreOperationIfNotExists, DatastoreOperationListTables),
 }
 
 func always(map[string]any) bool { return true }
@@ -68,7 +58,10 @@ func operationIs(operations ...string) func(map[string]any) bool {
 
 // asksFirst are the nodes that ask engine.Request.Effects themselves at the
 // point where they know: Code before a helper sends or stores something, and
-// SQL before a statement that may write.
+// SQL before a statement that may do more than read. Beforehand nobody knows,
+// whatever their text looks like: a helper's name can be put together, and a
+// view can call a function. So they are not harmless, and an answer that leaves
+// one of them to run has the run stored first.
 var asksFirst = map[string]bool{JSCodeExecutorID: true, PostgresV2ExecutorID: true}
 
 func markHarmless(definition node.Definition) node.Definition {
@@ -76,16 +69,4 @@ func markHarmless(definition node.Definition) node.Definition {
 	definition.AsksFirst = asksFirst[definition.ExecutorID]
 	definition.Answers = definition.Type == RespondNodeType
 	return definition
-}
-
-func postgresOnlyReads(parameters map[string]any) bool {
-	switch operation, _ := parameters["operation"].(string); operation {
-	case PostgresOperationSelect:
-		return true
-	case PostgresOperationExecuteQuery, "":
-		query, ok := parameters["query"].(string)
-		return ok && !strings.Contains(query, "{{") && sqlguard.ReadsOnly(query)
-	default:
-		return false
-	}
 }

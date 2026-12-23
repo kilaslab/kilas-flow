@@ -564,7 +564,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.serveFast(w, r, released, binding, payload, runner)
 		return
 	}
-	if runner, inline := handler.inlineRunner(r, binding); inline && handler.serveInline(w, r, released, binding, payload, runner) {
+	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)

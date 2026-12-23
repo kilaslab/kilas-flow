@@ -27,6 +27,7 @@
       ],
       "nodes": [
         "kilasflow.agent",
+        "kilasflow.agentTool",
         "kilasflow.calculatorTool",
         "kilasflow.chainLlm",
         "kilasflow.chatModel",
@@ -40,6 +41,7 @@
         "kilasflow.lmChatOpenRouter",
         "kilasflow.lmOpenHuggingFaceInference",
         "kilasflow.memoryBuffer",
+        "kilasflow.modelSelector",
         "kilasflow.outputParser",
         "kilasflow.textSplitter",
         "kilasflow.vectorStore",

@@ -131,14 +131,15 @@ func RegisterSettings(registry *tenantsettings.Registry) error {
 
 // Concurrency reads a tenant's concurrent-execution quota for runs that are
 // started without the claiming transaction that enforces it for queued ones. A
-// settings outage is logged and answered with no quota, as the rate limiter
-// answers it with the default: it must not take every endpoint down with it.
-func Concurrency(cache *tenantsettings.Cache, log *slog.Logger) func(context.Context, string) int {
+// settings outage is logged and answered with unknown. Zero, no quota, is for a
+// caller that has no other way to run: the outage must not take every endpoint
+// down with it. One that can queue the run instead says one.
+func Concurrency(cache *tenantsettings.Cache, log *slog.Logger, unknown int) func(context.Context, string) int {
 	return func(ctx context.Context, tenantID string) int {
 		settings, _, err := tenantsettings.Read[TenantSettings](ctx, cache, tenantID, SettingsSection)
 		if err != nil {
-			log.WarnContext(ctx, "tenant limits unavailable; the tenant's fast runs are not limited", "tenant", tenantID, "error", err)
-			return 0
+			log.WarnContext(ctx, "tenant limits unavailable", "tenant", tenantID, "taken as", unknown, "error", err)
+			return unknown
 		}
 		return settings.ConcurrentExecutions()
 	}
