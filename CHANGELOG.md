@@ -115,6 +115,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
+  Request that is tried again, and behind the error output of a Database Transaction. The run
+  failed there with "the item being processed lost its lineage".
 - Response headers of a Webhook trigger are exported to n8n. They were lost.
 - Changing a credential's `hostname` asks for its stored secret again.
 - Deleting a workflow also removes its polling state.
