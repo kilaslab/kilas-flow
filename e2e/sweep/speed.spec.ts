@@ -81,13 +81,14 @@ const branched = () => {
 	for (let i = 1; i < 300; i += 1) d.connections.push({ id: `c${i}`, kind: 'main', source: { nodeId: i <= 13 ? 'n0' : `n${i - 13}`, port: 'main' }, target: { nodeId: `n${i}`, port: 'main' } });
 	return d;
 };
-for (const view of ['whole', 'close', 'branched'] as const) {
-	if (PROFILE && view === 'branched') continue;
+for (const view of ['whole', 'close', 'branched', 'branchedclose'] as const) {
+	if (PROFILE && view.startsWith('branched')) continue;
+	const near = view.endsWith('close');
 	test(`speed ${view}`, async ({ page, server, browser }) => {
-		const w = await createWorkflow(server.baseURL, view === 'branched' ? branched() : chain('Chain 300', 300));
+		const w = await createWorkflow(server.baseURL, view.startsWith('branched') ? branched() : chain('Chain 300', 300));
 		const errors = await open(page, server, w.id);
 		await page.waitForTimeout(800);
-		if (view === 'close') {
+		if (near) {
 			for (let i = 0; i < 5; i += 1) { await page.getByTestId('workflow-canvas').locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); }
 		} else { await page.keyboard.press('1'); await page.waitForTimeout(600); }
 		notes[`${view} tiles`] = await page.locator('.svelte-flow__node').count();
@@ -120,13 +121,13 @@ for (const view of ['whole', 'close', 'branched'] as const) {
 			await run('redo tidy', redo);
 			await undo(); await page.waitForTimeout(500);
 			notes[`${view} view`] = [before, await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform)];
-			if (view !== 'close') { await page.keyboard.press('1'); await page.waitForTimeout(500); }
+			if (!near) { await page.keyboard.press('1'); await page.waitForTimeout(500); }
 			else { await page.evaluate(() => undefined); await page.keyboard.press('1'); await page.waitForTimeout(400); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
 		}
 		notes[`${view} errors`] = [...new Set(errors)].map((e) => `${errors.filter((x) => x === e).length}x ${e}`);
 		if (QUICK) write(`quick-${view}`, log);
 		const median = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
-		const table = Object.fromEntries(Object.entries(samples).filter(([k]) => k.startsWith(view)).map(([k, l]) => [k, { frame: median(l.map((s) => s.frame)), worst: Math.max(...l.map((s) => s.frame)), task: median(l.map((s) => s.task)), all: l.map((s) => s.frame).join(' ') }]));
+		const table = Object.fromEntries(Object.entries(samples).filter(([k]) => k.startsWith(`${view} `)).map(([k, l]) => [k, { frame: median(l.map((s) => s.frame)), worst: Math.max(...l.map((s) => s.frame)), task: median(l.map((s) => s.task)), all: l.map((s) => s.frame).join(' ') }]));
 		write(`${LABEL}-${view}`, { table, notes });
 		expect(1).toBe(1);
 	});
