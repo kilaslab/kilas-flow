@@ -105,7 +105,7 @@ Add a **Respond to Webhook** node after **Price order** and set:
 | Field | Value |
 | --- | --- |
 | Respond with | First incoming item |
-| Status code | switch the field to **Expression**, then `{{ $json.status === 'review' ? 202 : 200 }}` |
+| Status code | point at the field, switch it to **Expression**, then `{{ $json.status === 'review' ? 202 : 200 }}` |
 
 The caller gets what **Price order** made, as JSON, with the status code the
 expression picks.
