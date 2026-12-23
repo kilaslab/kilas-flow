@@ -1,0 +1,36 @@
+package templates
+
+import (
+	"encoding/json"
+	"os"
+	"strconv"
+	"testing"
+
+	"github.com/kilaslab/kilas-flow/internal/interop/n8n"
+)
+
+func TestLabDump(t *testing.T) {
+	catalog := shippedCatalog(t)
+	out := map[string]any{}
+	for _, f := range loadFixtures(t) {
+		m := measure([]fixture{f}, catalog)
+		entry := map[string]any{"ready": m.Templates[0].Ready, "clean": m.Templates[0].Clean}
+		result, err := n8n.Import(f.payload, catalog)
+		if err == nil {
+			nodes := map[string]any{}
+			for _, n := range result.Document.Nodes {
+				nodes[n.Name] = map[string]any{"type": n.Type, "p": n.Parameters}
+			}
+			entry["nodes"] = nodes
+			issues := []any{}
+			for _, i := range result.Unsupported {
+				issues = append(issues, []any{string(i.Severity), i.NodeName, i.Type, i.Field})
+			}
+			entry["issues"] = issues
+		}
+		out[strconv.Itoa(f.Template)] = entry
+	}
+	file, _ := os.Create(os.Getenv("LAB_OUT"))
+	defer file.Close()
+	_ = json.NewEncoder(file).Encode(out)
+}

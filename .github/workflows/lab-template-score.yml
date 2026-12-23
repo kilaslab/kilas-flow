@@ -1,0 +1,32 @@
+name: Lab template score
+on:
+  push:
+    branches: [lab/template-score]
+permissions:
+  contents: read
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: |
+          status=0
+          scripts/template-corpus-sync.sh --lenient || status=$?
+          test "$status" = 0
+          D=internal/interop/n8n/templates
+          cp lab/dump_test.go.txt $D/lab_dump_test.go
+          export KILASFLOW_TEMPLATE_CORPUS_DIR=$PWD/$D/fixtures CGO_ENABLED=0
+          LAB_OUT=/tmp/new.json go test ./$D -run TestLabDump -count=1
+          git worktree add /tmp/old origin/main
+          cp lab/dump_test.go.txt /tmp/old/$D/lab_dump_test.go
+          (cd /tmp/old && LAB_OUT=/tmp/old.json go test ./$D -run TestLabDump -count=1)
+          python3 lab/diff.py /tmp/old.json /tmp/new.json
+          go test ./$D -run TestTemplateCoverage -update-baseline -count=1 -v | grep -v "^---" | tail -30
+          echo ===COVERAGE; cat $D/COVERAGE.md
+          echo ===JSON; gzip -9c $D/coverage.json | base64 -w0; echo; echo ===END
