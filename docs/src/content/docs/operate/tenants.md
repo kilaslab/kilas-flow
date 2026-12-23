@@ -6,10 +6,10 @@ sidebar:
 ---
 
 A **tenant** is one customer in KilasFlow, with workflows, credentials, runs and
-accounts of its own. If your install serves one customer and sign-in is off, you
-have nothing to set up: everything belongs to a tenant named `default`.
+accounts of its own. If your install serves one customer, you have nothing to set
+up: everything, the owner account included, belongs to a tenant named `default`.
 
-For more than one customer, turn sign-in on. Then:
+For more than one customer:
 
 1. You set the **operator key**, the one credential that can create tenants.
 2. With it you create each tenant, its first account and its first API key.
@@ -66,7 +66,7 @@ reference](/operate/configuration-reference/).
 
 ## Provisioning: tenant, user, key
 
-The operator surface is ten operations under `/api/v1`, all requiring the
+The operator's operations are under `/api/v1/tenants`, and all require the
 operator credential ([the generated reference](/reference/api/tenants/) has
 every field). The provisioning sequence a host runs per customer is three
 calls, and each one was verified against a live server for this page:
@@ -120,6 +120,23 @@ account signing in (a disabled account's sessions are cut too), a password
 set replaces the old one immediately, and `DELETE /tenants/{id}` purges the
 tenant. [Tenant deletion](/operate/tenant-deletion/) says what that purge
 removes, and how it behaves when repeated.
+
+## What a tenant used
+
+`GET /tenants/{id}/usage` answers what a tenant used over a range of UTC days:
+runs by trigger and outcome, node runs, run time, and model calls and tokens by
+model. Bill from it, or check a plan against it. `granularity` is `day` (the
+default), `month` or `total`.
+
+```sh
+curl "$BASE/api/v1/tenants/acme/usage?from=2026-11-01&to=2026-11-30&granularity=month" -H "$OP"
+```
+
+In the SDK it is `client.getTenantUsage("acme", { granularity: "month" })`, and
+in the CLI `kilasflow tenant usage acme --granularity month`. The tenant reads
+the same figures with its own key at `GET /api/v1/usage`. Deleting runs or
+workflows, or letting `execution.retention` delete them, does not change the
+figures. Deleting the tenant does, so read them first.
 
 ## Tenant settings
 
@@ -212,6 +229,12 @@ newer ones, so one tenant at its quota cannot occupy the shared worker pool. A
 sub-workflow that runs inline in its parent shares its parent's slot. Raising
 or removing the limit lets the queued runs through at the next claim.
 
+It also changes how the tenant's [API
+endpoints](/concepts/api-endpoints/#durable-or-fast) run. With a limit set, one
+left on *Automatic* goes through the queue, which is slower per request. A *Fast*
+one never queues: each process counts the tenant's fast runs on their own and
+holds them to the same number.
+
 `maxDatastores` refuses the creation of a data table past it, and
 `maxRowsPerDatastore` refuses an insert (or an upsert of a new row) past it,
 with the same messages as the deployment's bounds, naming the limit. Lowering
@@ -233,8 +256,9 @@ Chat Memory and Redis Chat Memory keep conversations in the tenant's own
 server, which it bounds itself.
 
 Every limit is read from the stored section inside the transaction that
-enforces them, not through the 5-second settings cache, so a change applies on
-every process as soon as the `PATCH` answers. The section is the operator's:
+enforces it, so a change applies on every process as soon as the `PATCH` answers.
+The one exception is the count of *Fast* endpoint runs, which follows within 5
+seconds. The section is the operator's:
 the only way to write it is `PATCH /tenants/{id}` with the operator credential,
 so a tenant's own key, a signed-in account or an embed session cannot raise
 its own quota.
@@ -309,18 +333,23 @@ with the tenant-wide key:
 
 | Scope | Allows |
 | --- | --- |
-| `workflow:read` | Read the tenant's (or the bound) workflow: document, versions, diagnostics, webhooks; validate and convert documents; read executions; read the node catalogue and credential types and names. |
-| `workflow:write` | Save and edit workflows (`create`/`update`/`duplicate`), implied to include `workflow:read`. |
-| `workflow:run` | Run the bound workflow and retry its executions; implies `workflow:read`. |
-| `datastore:read` | Read a datastore's rows and definition. |
-| `datastore:write` | Insert, update, upsert and delete rows, and import CSV; implies `datastore:read`. |
+| `workflow:read` | Read the tenant's workflows (or the bound one): document, versions, diagnostics, webhooks, contract, export; validate and convert documents; read executions and their files; read the node catalogue, credential types and credential names. A key without a `workflowId` also reads schedules, variables, published endpoints with their requests and statistics, published tools, usage, the overview and the notification log. |
+| `workflow:write` | Create, save, duplicate and restore workflows; write schedules and variables; implies `workflow:read`. |
+| `workflow:run` | Run the tenant's workflows (or the bound one), retry and cancel their executions, and call published tools; implies `workflow:read`. Running an unsaved draft needs `workflow:write` as well. |
+| `datastore:read` | List data tables and read their definition, rows and files, and export them. |
+| `datastore:write` | Insert, update, upsert and delete rows, import CSV, and upload or clear files; implies `datastore:read`. |
 
 Two implications are built in (`workflow:write` and `workflow:run` each imply
 `workflow:read`; `datastore:write` implies `datastore:read`) and nothing crosses
-families: a datastore-only key cannot so much as list workflows. With a
+families: a datastore-only key cannot so much as list workflows. What no scope
+covers needs the tenant-wide key: activating and publishing, importing and
+deleting workflows, deleting runs, host metadata, saving and testing credentials,
+publishing events, changing a data table's columns, minting keys and embed
+sessions, and the live event feeds. With a
 `workflowId`, the binding is absolute: other workflows answer `404`
 `Workflow not found.`, not `403`, because a token confined to one workflow must
-not be able to probe which sibling ids are real. The node pickers hold to the
+not be able to probe which sibling ids are real. Lists that span the workspace,
+the workflow list included, answer it `403`. The node pickers hold to the
 same binding: a bound key's load-options lists only its own workflow and no data
 tables, and a request naming another workflow is refused. Refused operations
 carry `403` with a sentence naming what the key cannot do.

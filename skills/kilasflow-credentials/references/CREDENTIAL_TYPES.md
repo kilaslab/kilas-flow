@@ -42,7 +42,7 @@ A credential type is one `credentials.Type` value:
 | `httpBearerAuth` | a bearer token | `token` (secret) | bearer placement from that field |
 | `httpQueryAuth` | any fixed-query-parameter API | `name`, `value` (secret) | one query parameter, name from a field |
 | `httpCustomAuth` | n8n's Custom Auth | `json` (secret) | a JSON template merged into the request's headers and query parameters |
-| `jwtAuth` | verifying inbound JSON Web Tokens | `keyType`, `secret` (secret), `publicKey`, `privateKey` (secret), `algorithm` | none: it verifies callers, it does not sign outbound requests |
+| `jwtAuth` | verifying inbound JSON Web Tokens, and signing them with `kilasflow.jwt` | `keyType`, `secret` (secret), `publicKey`, `privateKey` (secret), `algorithm` | none: it verifies callers, it does not sign outbound requests |
 | `postgres` | PostgreSQL | `host`, `port`, `database`, `user`, `password` (secret), `sslMode` (empty means `verify-full`) | none: a database connection |
 | `mysql` | MySQL and MariaDB | `host`, `port`, `database`, `user`, `password` (secret), `tls` (empty means `true`, verified) | none: a database connection |
 | `sqlite` | a SQLite file on the server | `path` | none: a file, not a host |
@@ -63,8 +63,8 @@ installation serves are what `kilasflow credential types` prints, and
 that list grows, so read it rather than counting rows here. Every id and field
 key is fixed once shipped: a stored row is keyed by the type id and its sealed
 payload by the field keys, so renaming either makes an existing credential stop
-resolving with no way to recover it. A node pack cannot add a credential type
-today; the registry is built when the server starts.
+resolving with no way to recover it. An installed node pack can add types of its
+own; the registry is built when the server starts.
 
 ## The three that are load-bearing
 
@@ -72,8 +72,8 @@ today; the registry is built when the server starts.
   shared passphrase an HS token was signed with; `publicKey` is the PEM key an
   RS, PS or ES token's signature is checked against; the key type has to agree
   with the algorithm, or the credential is refused rather than verified against
-  a public key used as a shared secret. `privateKey` is kept so an n8n-shaped
-  payload stores unchanged — nothing on this server reads it.
+  a public key used as a shared secret. `privateKey` is the PEM key the
+  `kilasflow.jwt` node signs an RS, PS or ES token with; verifying never reads it.
 - **`wahaApi`'s `baseUrl` is deliberately not secret.** A declarative pack reads
   it to build every request, and a non-secret field is the only kind a pack may
   read; marking it secret would leave the pack with no address to call.
@@ -126,7 +126,7 @@ request.
 
 ## Adding a type
 
-Not this bundle's job, and not a pack's today: a type is part of the server's
-own code, and a new one needs an id, its fields, which of them are secret, a
+A node pack declares one in its `credentialTypes` (docs: reference/node-packs),
+and an operator installs the pack. A type needs an id, its fields, which of them are secret, a
 placement if it signs HTTP requests, and optionally a probe. A type that marks a field secret without declaring it, duplicates an id,
 or uses an unknown property kind is refused when the registry is built.

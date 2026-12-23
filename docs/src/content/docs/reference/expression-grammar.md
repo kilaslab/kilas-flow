@@ -58,7 +58,9 @@ understood only a root followed by field reads refused most of it:
 {{ `Order ${$json.id} shipped` }}
 ```
 
-Refused at parse time — an error when the workflow is saved, not a value:
+Refused before anything is evaluated. The editor marks these and [`workflow
+validate`](#checked-before-a-run) reports them; saving and activating do not
+refuse them, so a run that reaches the node fails there:
 
 - assignment (`=`, `+=`, `++`), and the comma operator
 - `;`
@@ -67,9 +69,11 @@ Refused at parse time — an error when the workflow is saved, not a value:
 - a call to a name that is not on the served list. `exec`, `eval`, `require` and
   `constructor` are not blocked by a denylist — they are simply not names this
   grammar has
-- a root that is not in the table below
-- a bare identifier that is neither an arrow parameter nor a namespace (`JSON`,
-  `Object`, `Array`, `Math`, `DateTime`)
+
+A root that is not in the table below (`$foo`), and a bare identifier that is
+neither an arrow parameter nor a namespace (`JSON`, `Object`, `Array`, `Math`,
+`Number`, `String`, `Boolean`, `DateTime`), parse and then fail the run. The
+editor marks the unknown root; `workflow validate` reports neither.
 
 There are no comments, and a comma is only legal inside an argument list, an
 array or an object.
@@ -81,7 +85,8 @@ weaken it.
 
 ## Roots
 
-An expression body must begin with one of these. Anything else is a parse error.
+These are the names that read from the run. Any other `$name` fails the
+expression.
 
 | Root | Yields |
 | --- | --- |
@@ -142,7 +147,6 @@ port, the n8n accessors read the first port in name order.
 | --- | --- |
 | `$node["Name"].json.field` | a field of the corresponding item |
 | `$node["Name"].field` | the same value, unwrapped |
-| `$node["Name"].binary` | its attachments |
 | `$('Name').item` | the item this one descends from, or a refusal |
 | `$('Name').first(branch?, run?)` | its first item on the output this node is connected to |
 | `$('Name').last(branch?, run?)` | its last item on the output this node is connected to |
@@ -220,6 +224,13 @@ JavaScript, so what JavaScript allows and the subset refuses — assignment, a
 regular expression, a comment, `typeof` — is left to `workflow validate`, and
 so is a form only this parser reads, such as `$json.items.0`.
 
+To try one against real data, evaluate it in a run that has happened:
+`POST /api/v1/executions/{id}/eval` with `{"expression": "{{ $json.email }}",
+"nodeId": "…"}` answers the `value` and its `type`, reading `$json` as that node
+received it (`run` and `item` pick which). Nothing runs and nothing is stored.
+The preview under an expression field uses it, and the CLI has it as
+[`kilasflow debug eval`](/reference/cli/).
+
 ### `$env`
 
 `$env.KEY` reads only process environment variables named
@@ -248,7 +259,7 @@ absent from the list this endpoint serves, so the editor never offers them.
 ## Functions
 
 Calls resolve at parse time, so a call to a name that is not on the list fails
-when the workflow is saved rather than on the first item that reaches the node.
+the whole expression, also when it sits in a branch that is not taken.
 `GET /api/v1/expression-grammar` is the exhaustive list; what follows is the
 grouping, and the parts of each group that differ from the JavaScript an author
 already knows.
@@ -285,7 +296,7 @@ take an arrow function; `reduce` may also take a seed.
 | `.length` | a property, not a call |
 | `count()` | the number of entries |
 | `unique()`, `removeDuplicates()` | the list without repeats |
-| `sort()` | JavaScript's default string ordering, returned as a copy |
+| `sort()` | JavaScript's default string ordering (`[1, 10, 9]`), returned as a copy; `sort((a, b) => a - b)` orders numbers |
 
 The `includes` comparison is the trap that bites hardest coming from n8n,
 because both answers look equally plausible:
@@ -359,6 +370,18 @@ The getters read like properties: `.year`, `.month`, `.day`, `.hour`, `.minute`,
 `.second`, `.millisecond`, `.weekday` (Luxon numbering — Monday is 1, Sunday is
 7), `.zoneName`, `.offset` (minutes) and `.isValid`.
 
+`<`, `>`, `<=` and `>=` compare two dates by the moment they stand for, whatever
+their zones, and `$now - $today` is a number of milliseconds. `==` and `===` ask
+whether two dates are the same moment. In the JavaScript Code node two dates are
+objects, so `==` is false there.
+
+Text is not a date, not even ISO text. Convert it first:
+`{{ $now > $json.due.toDateTime() }}`. `fromISO()` and
+`toDateTime()` read a calendar day (`2026-12-31`) or a date and time with an
+offset (`2026-12-31T09:00:00+07:00` or `…Z`). For a time without one, use
+`DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm')`, which reads it in the
+workflow's zone.
+
 ```
 {{ $now.year }}
 {{ $today.plus({days: 14}).toISODate() }}
@@ -399,8 +422,10 @@ it could not read, rather than returning a plausible date.
 #### Timezone, and how a date leaves an expression
 
 `$now`, `$today` and `DateTime.local()` read the clock in the workflow's
-`settings.timezone`, falling back to UTC. That is what makes `$today` the local
-calendar day rather than midnight UTC. A zone that cannot be loaded falls back to
+`settings.timezone`, and in the server's
+[`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
+when the workflow names none, which is UTC unless an operator set it. That is
+what makes `$today` the local calendar day rather than midnight UTC. A zone that cannot be loaded falls back to
 UTC rather than failing an execution that is already running.
 
 A lone `{{ $now }}` is a `time.Time` — the value the Set, DateTime and IF nodes
@@ -413,20 +438,24 @@ as ISO 8601 with milliseconds and an offset:
 
 ## Absent values
 
-A path that does not exist resolves to undefined:
+A path that does not exist resolves to undefined, at any depth, and so does a
+field read on text or a number:
 
 ```
 {{ $json.missing }}           →  null
+{{ $json.missing.deeper }}    →  null
 name: {{ $json.missing }}!    →  "name: !"
 ```
 
 An expression that is only the missing path yields null; one mixed with literal
-text substitutes nothing.
+text substitutes nothing. An object literal leaves an undefined member out, and
+keeps a `null` you write.
 
-Structural mistakes still fail loudly and name the path: an unsupported root, a
-call to a function that is not on the served list, a call with the wrong number
-of arguments, a syntax error, a read from a node that never ran, or a read of a
-value whose lineage is unknown.
+Structural mistakes still fail loudly and say what they could not read: a method
+called on a missing value (`cannot read trim() of undefined`; write `?.trim()`),
+an unsupported root, a call to a function that is not on the served list, a call
+with the wrong number of arguments, a syntax error, a read from a node that never
+ran, or a read of a value whose lineage is unknown.
 
 The split is intentional. A missing field is an ordinary condition in data that
 came from somewhere else, and failing on it would make every optional field a
@@ -442,8 +471,8 @@ closed list and every root from the table above.
 That is the sentence that makes "a tenant can write any expression they like"
 safe: a node parameter is authored by whoever can edit a workflow, which in an
 embedded multi-tenant deployment is a customer's end user. `require('fs')` is not
-blocked by a denylist — it cannot be written, because a body that does not begin
-with a supported root never parses and an unknown callee never resolves.
+blocked by a denylist — it cannot be written, because an unknown callee never
+resolves and nothing outside the closed lists has a name.
 
 Control flow belongs to the `IF`, `Switch` and `Filter` nodes; shaping belongs to
 the Set node's assignment collection; reaching the network or the filesystem

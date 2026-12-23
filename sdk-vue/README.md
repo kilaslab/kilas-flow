@@ -24,7 +24,7 @@ built and tested against.
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { KilasFlowEditor, type KilasFlowEditorExposed } from '@kilaslab/flow-vue';
+import { KilasFlowEditor, type EmbedSessionHandle, type KilasFlowEditorExposed } from '@kilaslab/flow-vue';
 
 const props = defineProps<{ baseUrl: string; session: EmbedSessionHandle }>();
 const editor = ref<KilasFlowEditorExposed | null>(null);

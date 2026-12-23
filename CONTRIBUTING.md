@@ -62,8 +62,9 @@ For a single binary with the editor embedded, `make build-all` then
 
 ## The checks your change has to pass
 
-CI runs all of these. Run the first four before you push; the generated-file
-checks only matter if your change reaches the API surface or the configuration.
+CI runs these on a pull request, except where a row says otherwise. Run the first
+four before you push; the generated-file checks only matter if your change reaches
+the API surface, the SDK or the configuration.
 
 | Command | What it proves |
 | --- | --- |
@@ -71,19 +72,29 @@ checks only matter if your change reaches the API surface or the configuration.
 | `make lint-go` | `golangci-lint` with `.golangci.yml` (errcheck, ineffassign, staticcheck, unused) finds no issue; it needs golangci-lint v2.14.0 installed (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0`), which is why `make lint` does not run it |
 | `make test` | `go test ./...`, cgo-free like the production binary (landlock confinement needs a cgo-free build, so `-race` cannot stay); the PostgreSQL and MySQL packages skip without a DSN |
 | `make docs-build` | the documentation site builds and every internal link resolves |
+| `make docs-snippets-check` | the docs' SDK snippets typecheck, and quoted code matches its source |
 | `make generate-api-check` | the committed web API client matches the served OpenAPI document |
 | `make generate-types-check` | the committed SDK types match the served OpenAPI document |
 | `make generate-api-reference-check` | the committed API reference pages match the served document |
+| `make generate-sdk-reference-check` | the docs' SDK reference matches `sdk/src` |
 | `make generate-embed-permits-check` | `scripts/embed-permits/embed-permits.json`, the embed permit table the API reference reads, matches the Go authority gate; `make generate-embed-permits` rewrites it |
 | `make generate-config-reference-check` | the configuration reference and `config.example.yaml` match the `Config` structs |
 | `make generate-docs-facts-check` | the docs' exit-code tables, node-catalogue size and credential-type count match what the binary registers; `make generate-docs-facts` rewrites them |
 | `make smoke-cli-examples` | every shell example in `reference/cli.md` runs against a booted server and ends with the exit code its `# exit N` comment names |
+| `make skills-check` | the agent skills name verbs, operations and nodes that exist, and an install matches the binary |
+| `make vulncheck` | no known vulnerability is reachable from the Go code (needs govulncheck v1.11.0) |
+| `make coordinates-check` | no published coordinate names the wrong GitHub owner |
+| `make build-clean-check` | a build changes no tracked file |
 | `make sdk-package-check` | the packed SDK installs into a scratch project and typechecks under `bundler`, `node16` and `nodenext` |
 | `make sdk-example-check` | `examples/host-page` runs against the packed SDK: installed into a scratch copy outside the repository, booted against a stub KilasFlow, with raw `..%2f` probes at its static route |
-| `make sdk-release-check` | every gate a release has to pass, in one command (`sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `generate-types-check`, `sdk-package-check`, `sdk-example-check`) |
+| `make sdk-release-check` | every gate a release has to pass, in one command, for a release rather than a pull request (`sdk-check`, `sdk-test`, `sdk-build`, `sdk-version-check`, `generate-types-check`, `sdk-package-check`, `sdk-example-check`) |
+| `make wrappers-check` | the React, Vue and Svelte wrappers share one core, typecheck, pass their tests and build |
+| `make chat-widget-check` | the chat widget typechecks, passes its tests and builds, and the copy in the binary is current |
 | `make flow-react-package-check`, `make flow-vue-package-check` | each component wrapper, packed with the SDK and unpacked into a scratch project, typechecks under `bundler`, `node16` and `nodenext` and imports at runtime (needs `make sdk-build`) |
-| `make flow-react-release-check`, `make flow-vue-release-check` | every gate a wrapper release has to pass (`sdk-build`, `wrappers-core-check`, the wrapper's check/test/build, its package check) |
+| `make flow-svelte-package-check` | the same for the Svelte wrapper: its components compile and typecheck under `bundler` |
+| `make flow-react-release-check`, `make flow-vue-release-check`, `make flow-svelte-release-check` | every gate a wrapper release has to pass, for a release rather than a pull request (`sdk-build`, `wrappers-core-check`, the wrapper's check/test/build, its package check) |
 | `make test-e2e` | the Playwright suite, against a real binary and SPA |
+| `make test-examples` | the example apps in `examples/` build, and their Playwright smoke tests pass |
 | `make test-visual` | the visual regression suite: every UI primitive in every state, both themes, against committed screenshots |
 | `make screenshots` | the product showcase: one screenshot per surface into `e2e/showcase/output/` (not a gate; CI uploads them as the `showcase-screenshots` artifact, and the Showcase workflow commits them to the `showcase-screenshots` branch on every web change to main) |
 | `make test-e2e-capstone` | the epic acceptance capstone, against a docker image (on demand) |
@@ -133,9 +144,10 @@ message names the utility to use instead.
 | `make smoke-docker` | the non-root Docker image with a temporary persisted SQLite bind mount |
 | `make smoke-quickstart-docker` | the embed quickstart's Docker commands, as the page prints them |
 | `make smoke-postgres` | the Docker image against a temporary Compose PostgreSQL service |
+| `make smoke-agent-runner` | the coding agents' container, with their real programs and no model (needs `make docker`) |
 
 Each one is independent and cleans up only its own temporary directory,
-container and Compose project. Each verifies that one origin serves liveness,
+container and Compose project. All but the last verify that one origin serves liveness,
 readiness, OpenAPI and the SPA fallback. The Docker checks need a running Docker
 daemon. `smoke-postgres` starts a disposable PostgreSQL service rather than
 touching a developer database, and verifies the GORM AutoMigrate probe against it
@@ -194,8 +206,8 @@ case from then on.
 ## Documentation
 
 `docs/` is an Astro Starlight site, a sibling of `web/` and never part of the
-binary. Dropping a page into a directory puts it in the sidebar; only the Start
-section's order is written by hand in `docs/astro.config.mjs`.
+binary. The sidebar is written by hand in `docs/astro.config.mjs`: add a new page
+to it, or the build fails and names the page.
 
 A change a reader would notice needs its page updated in the same pull request.
 [Contributing to these docs](docs/src/content/docs/contributing.md) covers the

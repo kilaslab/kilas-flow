@@ -403,10 +403,11 @@ describe('nodeChrome', () => {
 		expect(nodeGlyphKind(openai)).toBe('brand-mono');
 		const facebook = nodeVisual({ ...d, type: 'kilasflow.facebookGraphApi', icon: { light: 'facebookGraph' } });
 		expect(nodeGlyphKind(facebook)).toBe('brand-mono');
-		// No logo: served artwork stays, as for a pack's node or an RSS feed.
+		// No logo: served artwork stays. Ours is one line that takes the node's
+		// colour, a pack's is drawn as it is.
 		const rss = nodeVisual({ ...d, type: 'kilasflow.rssFeedRead', icon: { light: 'rssFeed' } });
 		expect(rss.brand).toBeNull();
-		expect(nodeGlyphKind(rss)).toBe('artwork');
+		expect(nodeGlyphKind(rss)).toBe('artwork-mono');
 		const pack = nodeVisual({ ...d, type: 'acme.widget', icon: { light: 'widget.svg' } });
 		expect(nodeGlyphKind(pack)).toBe('artwork');
 	});

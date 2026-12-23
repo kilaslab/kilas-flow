@@ -2,6 +2,9 @@
 #
 #   docker compose -f compose.yaml -f compose.postgres.yaml up -d
 #
+# This needs an image: set KILASFLOW_IMAGE in .env to a release, or add
+# `-f compose.build.yaml` and `--build` to build this checkout.
+#
 # One command, and nothing to uncomment. That last part is the whole reason this
 # is a separate file: the previous version of the PostgreSQL tier lived behind a
 # `profiles: ["postgres"]` key with the connection string written out in a

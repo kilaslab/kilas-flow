@@ -40,6 +40,7 @@ two of them, or none, is refused.
 | `icon` | no | A `builtin:<name>` glyph or shipped artwork. Artwork is refused at registration if it carries a script, a `foreignObject`, an event-handler attribute or an external URL. |
 | `subtitle` | no | Template under the node's name; the only root it may read is `$parameter`. |
 | `credentialType` | no | The credential type this pack authenticates with, by name. The pack never carries a value. |
+| `credentialTypes` | no | Credential types the pack declares for itself, each with `id`, `displayName` and `fields`, and optionally `description`, `authenticate`, `test`, `defaultDomains` or `defaultDomainsFrom`. Only for a pack installed as a directory. |
 | `visibleTo` | no | Tenant IDs this node type is visible to; absent means every tenant, empty is refused. |
 | `requestDefaults` | action packs | `baseURL` plus the `headers`/`qs`/`body`/`path` every operation shares, templated over non-secret `$credentials` fields. |
 | `trigger` | trigger packs | The event table instead of resources. |

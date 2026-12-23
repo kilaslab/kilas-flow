@@ -62,12 +62,13 @@ cannot run faithfully, named with its line in one sentence — "this node's code
 uses an async generator (line 12), which this server does not run. Rewrite that
 part of the code, or do the same work with native nodes." The refused
 constructs: async generators, `for await`, `import`/`export`, the regex flags
-`v` and `d`, `\p{…}` property escapes under `u`, `this.helpers` and
-`this.getCredentials`, `$getWorkflowStaticData`, and `require()` of a module
+`v` and `d`, `\p{…}` property escapes under `u`, `this.getCredentials`, any
+`this.helpers` function other than `httpRequest`, `getBinaryDataBuffer` and
+`prepareBinaryData`, and `require()` of a module
 outside lodash, luxon, crypto, util, buffer and url; `$jmespath`, `$prevNode`,
 `$secrets` and `$evaluateExpression` fail by name when reached. Binary crosses as
-metadata only, and the time limit counts the code's own running time
-(docs: guides/n8n-migration).
+metadata, whose bytes `getBinaryDataBuffer` reads, and the time limit counts the
+code's own running time (docs: guides/code-javascript).
 
 **Python** becomes `kilasflow.foreignCode`, a distinct type from the generic
 placeholder: it keeps your source verbatim in `pythonCode`, refuses to compile —
@@ -159,8 +160,8 @@ rather than guessing when the paired-item lineage cannot be established
 ## Limits worth planning around
 
 - **A Python Code node does not run**, and a JavaScript one runs on an
-  interpreter rather than V8: tight loops are slower, dates format in English,
-  and binary is metadata only.
+  interpreter rather than V8, unless the operator chose Node.js
+  (`code.javascript_engine`): tight loops are slower and dates format in English.
 - **Anything outside the mapping list imports as a placeholder** that blocks
   activation. Import and read your diagnostics rather than guessing from a
   table: the subset is a measured claim, and `supportedMappings[]` on an export

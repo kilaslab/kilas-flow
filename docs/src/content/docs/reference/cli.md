@@ -126,6 +126,9 @@ token outright — see [Guardrails](#guardrails).
 | `kilasflow exec binary` | `get-execution-binary` | available |
 | `kilasflow exec chat-reply` | `reply-to-execution-chat` | available |
 | `kilasflow event publish` | `publish-event` | available |
+| `kilasflow event subscriptions` | `list-event-subscriptions` | available |
+| `kilasflow tool list` | `list-tools` | available |
+| `kilasflow tool call` | `call-tool` | available |
 | `kilasflow debug eval` | `eval-expression` | available |
 | `kilasflow node list` | `list-node-types` | available |
 | `kilasflow node describe` | `list-node-types` (the catalogue, reduced to one entry) | available |
@@ -473,9 +476,9 @@ kilasflow workflow get "$WORKFLOW_ID"                 # exit 4: it is gone
   own. One file answers with the import's own response — the saved workflow,
   the `unsupported` report, the webhook addresses — and `--quiet` prints the
   new id; a directory answers with `{imported: [{file, id, name, unsupported,
-  webhooks}], count}` and `--quiet` prints one id per line. It is guarded, for
-  the same reason `create`'s siblings are not: it creates a workflow from a
-  document written outside this server.
+  webhooks}], count}` and `--quiet` prints one id per line. It is guarded,
+  unlike `create` and `duplicate`, because it saves a document written outside
+  this server.
 - `workflow export <id> --out <path>` writes the **bare n8n document** — the
   file n8n's own "Import from File" reads, not this server's export envelope —
   and the lossy report travels in the CLI's envelope. `--out -` streams the
@@ -569,10 +572,10 @@ kilasflow run "$WORKFLOW_ID" --idempotency-key order-42 --quiet         # the fi
 
 - The body is `{"input": <json>, "triggerNodeId": <node>, "workflowVersionId":
   <revision>}`, and every field may be omitted; a bare `run` starts every
-  trigger, with no input, on the workflow's active revision.
-- `--revision <versionId>` pins the run to one revision instead of the active
-  one, so a caller can run a document it just validated before making it active.
-  Read the id from `workflow versions`.
+  trigger, with no input, on the workflow's latest saved revision, whether or not
+  an older one is active.
+- `--revision <versionId>` pins the run to one revision instead of the latest,
+  the active one for instance. Read the id from `workflow versions`.
 - `--idempotency-key <key>` makes a retry safe: a repeat with the same key and
   the same request answers with the first run and starts nothing, and the same
   key with a different request is a `409` (exit 5). Without a key, a retry is a
@@ -651,7 +654,8 @@ kilasflow exec delete "$EXECUTION_ID" --yes
   record — and `exec get` has the complete node runs. On a terminal `trace` and
   `tail` print one line per event, and the `execution.failed` line carries the
   run's error (`error="…"`).
-- `exec tail` is the second documented exception to the one-envelope rule: it
+- `exec tail` is one of the
+  [exceptions to the one-envelope rule](#the-exceptions-to-always-one-envelope): it
   writes one JSON object per line (`{"id","event","data"}`) in JSON mode and one
   line of text otherwise, so events arrive before the run ends. It exits 0 when
   the run reaches an outcome, and **6** when its deadline passes
@@ -947,7 +951,8 @@ kilasflow datastore delete "$DATASTORE_ID"                     # exit 3: a guard
 - `rows delete` is guarded by consent alone: it needs `--yes`, and a scoped agent
   token that holds `datastore:write` may run it, because the server lets the same
   token delete rows.
-- `datastore export` is the second exception to the one-envelope rule, and the
+- `datastore export` is one of the
+  [exceptions to the one-envelope rule](#the-exceptions-to-always-one-envelope), and the
   default is the streaming form: `--out -` is what you get without the flag, so
   `> rows.csv` works, and `--out <path>` writes the file `0600` and reports
   `{path, bytes}`. The path is `GET /datastores/{id}/rows/export`.
@@ -1157,7 +1162,8 @@ kilasflow endpoint keys delete "$ENDPOINT_KEY_ID" --yes
   serves, and `openapi` the document that describes them to their callers.
 - `requests` is the log of the last seven days, newest first: the route, the
   status, the time to answer, the key's prefix and the run it started, and no
-  body, header or parameter value. Its `next` is the `--before` of the next page.
+  body, header or parameter value. `--method`, `--pattern` and `--outcome` narrow
+  it. Its `next` is the `--before` of the next page.
   `stats` counts the same requests per route over `--window 1h|24h|7d`.
 - **`keys create` and `keys delete` are guarded.** `--endpoint "METHOD /v1/path"`
   repeats and narrows the key; without it the key calls every endpoint. An
@@ -1435,12 +1441,15 @@ kilasflow mcp serve   # the server comes from KILASFLOW_URL, the credential from
   answer: `workflow validate`, `workflow convert`, `debug eval`, `node options`,
   `node schema`) carries
   `readOnlyHint: true` and nothing else. Every write states all three hints:
-  `destructiveHint` is true for a guarded verb, a `DELETE`, and every local
-  write; `idempotentHint` is true for a `PUT`, a `DELETE`, the one merge
+  `destructiveHint` is true for a guarded verb, a `DELETE`, every local write, and
+  a write that replaces something the server keeps no copy of (`datastore rows
+  update|upsert|import`, `datastore files upload`, `workflow set-metadata`);
+  `idempotentHint` is true for a `PUT`, a `DELETE`, the one merge
   patch (`tenant update`), and the `POST`s that set a state rather than add one
-  (`workflow activate|deactivate`, `exec cancel`, `datastore clear`, `tenant
+  (`workflow activate|deactivate|publish`, `exec cancel`, `datastore clear`, `tenant
   users disable|enable`). A read whose `out` or `out_dir` property writes a
-  file (`workflow export`, `skills export`) counts as a local write. `api`
+  file (`workflow export`, `datastore export`, `datastore files download`,
+  `exec binary`, `node icon`, `skills export`) counts as a local write. `api`
   always carries `destructiveHint: true`, because which operation a call
   reaches is not known until the call is made.
 - **The server's configuration is the tool call's configuration.** `--url`,
@@ -1513,9 +1522,10 @@ kilasflow mcp serve --http 8765   # serves http://127.0.0.1:8765/mcp until stopp
   stream — and no session id is issued, so every request stands alone. Tool
   calls are answered one at a time, as they are over stdio.
 - **Paths are not lent by default.** The arguments that name a path — `file`,
-  `dir`, `out`, `out_dir`, `body_file`, `input_file`, an `@<file>` value of
-  `api`'s `body`, `run`'s `input`, `node options`' `parameters`, `tenant update`'s
-  `settings`, a pack directory, `skills install`'s and `skills check`'s target — name paths on the
+  `dir`, `out`, `out_dir`, `body_file`, `input_file`, `datastore files upload`'s
+  `from`, an `@<file>` value of a property that takes JSON (`api`'s `body`, `run`'s
+  `input`, `event publish`'s `payload`, `tenant update`'s `settings` and the like),
+  a pack directory, `skills install`'s and `skills check`'s target — name paths on the
   machine the server runs on. Over stdio that is the client's own machine; over
   `--http` the caller is whoever holds the token. So over HTTP such an argument
   is refused before the verb runs (`error.code = "usage"`, `isError` set,
@@ -1743,7 +1753,7 @@ The token is a secret and is treated as one:
 
 ## The exceptions to "always one envelope"
 
-Six verbs write bytes rather than an envelope, because buffering them would
+These verbs write bytes rather than an envelope, because buffering them would
 defeat the point:
 
 - `kilasflow exec tail` emits **NDJSON**: one event object per line
@@ -1761,6 +1771,9 @@ defeat the point:
   stdout **byte for byte**, whatever its media type: the escape hatch is what an
   agent uses for an operation no verb wraps, and its output has to be as
   unfiltered as the API's own.
+- `kilasflow workflow export`, `exec binary`, `node icon` and
+  `datastore files download` write **the file's own bytes** when they are given
+  `--out -`.
 - `kilasflow skills show` writes **the document** — `SKILL.md`, frontmatter
   included, or one reference file — on a pipe as well as on a terminal, so
   `kilasflow skills show kilasflow-triggers > SKILL.md` lifts one file out of the
