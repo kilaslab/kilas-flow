@@ -177,6 +177,7 @@
 	"properties_unsupported_replace_hint_suggested": "Pemilih node terbuka dengan {name} di urutan pertama; cari untuk memilih yang lain. Node baru memakai nama, posisi, catatan, dan sambungan yang punya port cocok dari node ini. Pengaturannya mulai dari awal.",
 	"properties_unsupported_original": "Pengaturan n8n asli",
 	"properties_unsupported_original_hint": "Disimpan seperti saat diimpor dan ditulis kembali saat diekspor ke n8n. Di sini hanya bisa dibaca: pengaturan ini milik node n8n, bukan node KilasFlow.",
+	"properties_node_unavailable": "Node ini tidak bisa dijalankan di server ini: {reason}",
 	"properties_suggest_root": "nilai",
 	"properties_suggest_node": "langkah sebelumnya",
 	"properties_suggest_field": "data masuk",

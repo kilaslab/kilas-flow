@@ -18,6 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/js-toolchain
+      - name: The site before
+        run: |
+          git fetch -q --depth 1 origin 293d8e1ed059fe50dcb55bd80e797ec99653f82d
+          git worktree add old FETCH_HEAD
+          cd old/docs && pnpm install --frozen-lockfile && pnpm build > /tmp/old.log 2>&1 || tail -20 /tmp/old.log
       - name: Install
         run: |
           set -euo pipefail

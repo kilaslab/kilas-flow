@@ -342,7 +342,7 @@ func TestTheCommittedPagesHoldTheGeneratedFacts(t *testing.T) {
 }
 
 // The generated node-catalogue and credential-types pages (scripts/
-// generate-node-catalogue.mjs, booted-binary output) open with the counts the
+// generate-node-catalogue.mjs, booted-binary output) carry the counts the
 // catalogue actually holds. The generator's own --check gates the full listing
 // byte for byte, but it needs go and node together; this test re-derives the
 // counts from the Go packages that own them, so a node added or a credential
@@ -364,17 +364,27 @@ func TestTheGeneratedCataloguePagesHoldTheLiveCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the node catalogue page: %v", err)
 	}
-	want := fmt.Sprintf("**%d distinct node types** across **%d type-and-version pairs**: %d types (%d pairs) compiled into the binary and %d types (%d pairs) from the declarative packs it ships with.",
-		total.Types, total.Pairs, counts.Compiled.Types, counts.Compiled.Pairs, counts.Packs.Types, counts.Packs.Pairs)
-	if !strings.Contains(string(catalogue), want) {
-		t.Errorf("the node catalogue page's counts are stale: want the sentence to contain %q", want)
+	for _, want := range []string{
+		fmt.Sprintf("**%d nodes**", total.Types),
+		fmt.Sprintf("%d node types in %d versions, %d types in %d versions from packs.", total.Types, total.Pairs, counts.Packs.Types, counts.Packs.Pairs),
+	} {
+		if !strings.Contains(string(catalogue), want) {
+			t.Errorf("the node page's counts are stale: want it to contain %q", want)
+		}
+	}
+	nodePages, err := filepath.Glob(filepath.Join(root, "docs", "src", "content", "docs", "reference", "nodes", "*.md"))
+	if err != nil {
+		t.Fatalf("list the node pages: %v", err)
+	}
+	if len(nodePages) != total.Types {
+		t.Errorf("reference/nodes/ holds %d pages for %d node types", len(nodePages), total.Types)
 	}
 
 	credentialTypes, err := os.ReadFile(filepath.Join(root, "docs", "src", "content", "docs", "reference", "credential-types.md"))
 	if err != nil {
 		t.Fatalf("read the credential types page: %v", err)
 	}
-	wantTypes := fmt.Sprintf("**%d credential types ship**", len(credentials.Default().List()))
+	wantTypes := fmt.Sprintf("**%d credential types**", len(credentials.Default().List()))
 	if !strings.Contains(string(credentialTypes), wantTypes) {
 		t.Errorf("the credential types page's count is stale: want it to contain %q", wantTypes)
 	}

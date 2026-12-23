@@ -46,8 +46,8 @@ kilasflow_not_shipped: []
 - Expect a JavaScript Code node to run: it imports as `kilasflow.jsCode` (Code (JavaScript)) with `mode` and `jsCode` copied byte for byte, runs as written on an engine linked into the binary — never translated, no Node.js — and exports back unchanged. Only a construct the runtime cannot run faithfully blocks it, in one sentence: "this node's code … , which this server does not run".
 - Treat a Python Code node as work to do, not data lost: it becomes `kilasflow.foreignCode`, keeps `pythonCode` verbatim, never translates, and names a replacement — the native nodes, `kilasflow.jsCode`, or `kilasflow.code`, the Go Code node.
 - Read a JavaScript refusal as a line to rewrite, not a node to replace: it names the construct and its line, such as an async generator, `for await`, `import`, the regex flags `v` and `d`, `\p{…}` under `u`, `this.getCredentials`, a `this.helpers` function other than `httpRequest`, `getBinaryDataBuffer` and `prepareBinaryData`, or a `require()` of a module outside lodash, luxon, crypto, util, buffer and url.
-- Expressions cross differently in one place: n8n marks an expression with a leading `=`, KilasFlow marks one with `{"mode":"expression","value":"…"}`, and the `{{ … }}` interpolation inside is the same, so `{{ $json.userId }}` survives the trip.
-- Fix a blocking issue at its node, then re-run the workflow, then export again: replacing the placeholder is the fix, and the report is what says whether the replacement was complete.
+- Expressions cross differently in one place: n8n marks an expression with a leading `=`, KilasFlow marks one with `{"mode":"expression","value":"…"}`, and the `{{ … }}` interpolation inside is the same, so `{{ $json.userId }}` survives the trip. An expression in a field the node here reads as written — a chat model's name, a Limit, a loop's batch size — does not work, and the report names the field and shows the expression: set a fixed value there.
+- Fix a blocking issue at its node, then re-run the workflow, then export again: replace a placeholder, or set the `field` the issue names. Activation checks the graph and never reads the report, so a blocking setting can activate and do something else than its author asked.
 
 ## Decision tree
 
@@ -74,8 +74,9 @@ what are you doing?
 |
 +-- it will not activate or run
 |     -> a blocking issue survived: replace every kilasflow.unsupported
-|        placeholder and every Python kilasflow.foreignCode node, and
-|        rewrite the lines a JavaScript refusal names
+|        placeholder and every Python kilasflow.foreignCode node, set the
+|        fields the report names, and rewrite the lines a JavaScript
+|        refusal names
 |
 +-- the export reports a lossy node
       -> references/MAPPING_LIMITS.md: severity, cause and what survives

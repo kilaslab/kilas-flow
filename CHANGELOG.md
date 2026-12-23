@@ -33,6 +33,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Default Data Loader computes each document's text and metadata with expressions,
+  and n8n loaders that do so import and export.
+
+### Fixed
+
+- An n8n import no longer loses a value without saying so. Database writes from every
+  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
+  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
+  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
+  the import report, and is `blocking` where it decides what the node does. Import a
+  workflow again, or compare it with the original, if you imported it with 0.2.0 or
+  earlier.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
@@ -62,6 +77,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
 - The Gmail Trigger's filters hold for every poll, no longer only for the first.
+- The Gmail Trigger no longer starts on drafts or mail you send, unless its search asks for them.
+- The Slack Trigger ignores what its own app posts; an option brings it back.
+- The WhatsApp Trigger starts on sent, delivered and read only for the statuses you pick.
 - Gmail's Search and Filters both apply; Filters were ignored beside a Search.
 - Gmail dates without an offset use the workflow's time zone, no longer UTC.
 - An HTTP Request's Raw body wins over Body fields, also when it is empty.
@@ -82,6 +100,23 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Execute Command runs programs on your own server.** A workflow can call
+  FFmpeg, ImageMagick or a script of yours where KilasFlow runs, and go on with
+  what it printed. Text from outside goes in as a variable or an argument, which
+  no shell reads. n8n's Execute Command imports as it, and the import points out
+  a command that holds an expression.
+  - A new server's own workspace has the node from its first owner on. A server
+    that ever ran without a sign-in, or was upgraded from 0.1.0, has it once
+    `KILASFLOW_COMMANDS_MODE=on` says so.
+  - A workspace made for a customer is without it until the operator names it in
+    `nodes.grant`. Its commands are then kept to that workspace's folder, with no
+    network.
+  - The published image has no shell: `compose.commands.yaml` builds one with
+    FFmpeg and fonts.
+  - The [guide](docs/src/content/docs/guides/execute-command.md) says what to
+    know first.
+- **A node that cannot run on this server says why in the editor**, at the top of
+  its panel, where a run used to be the first to tell.
 - **The editor works without a mouse.** Tab goes through nodes and
   connections, and "Connect to…" in a node's menu joins two steps without
   dragging. Screen readers hear what a node is, whether it is off or pinned,
@@ -302,7 +337,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   back. Built from the providers' documentation and tested against local
   stand-ins that check the signature and the token; not yet run against a real
   AWS or Google account.
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
@@ -349,7 +384,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   n8n's private chat has none. Until now every chat setting was dropped and an
   imported chat arrived private. The Chat Trigger now also refuses its options
   given as one expression, which it used to read as no options at all. See
-  [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+  [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick
@@ -2232,11 +2267,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   verb wraps needs the same consent whichever name reaches it: add `--yes` to a
   script that calls one of them (`confirm: true` for the MCP `api` tool). The
   first four also need a tenant-wide key, as the server already required.
-- **n8n template coverage: 365 of the 500 most-viewed templates import ready**
-  (only credentials left to attach), up from 326. The scoreboard in
-  `internal/interop/n8n/templates/COVERAGE.md` is regenerated; 39 templates
-  became ready this round, and 2395 is ready again now that a Chat Trigger's
-  opening messages marked as an expression without `{{ }}` import as text.
+- More of n8n's most-viewed templates import with only credentials left to attach.
+  A Chat Trigger's opening messages marked as an expression without `{{ }}` import
+  as text.
 - `server.public_url` must now be an absolute `http` or `https` URL when it is set: the
   server refuses to start on a value such as `flows.example.com` or `https://`. Such a
   value already named no origin, so the embedded editor, a hosted chat's own page and
@@ -2660,6 +2693,50 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **Documents are stored when a trigger starts the workflow.** A form, a
+  webhook, a schedule or a chat ran as far as the Default Data Loader; the
+  Vector Store behind it, and its embeddings, never ran, and the run read
+  succeeded. Only a manual run stored anything, and in a loop it stored the
+  first batch alone. The store now runs for each batch, and is skipped when the
+  loader read nothing. Look at such a workflow before you upgrade: it will call
+  the embeddings API and write to the collection, and clear it first where
+  **Clear Store** is on. A run that read succeeded can now fail at the store, and
+  a webhook that answers with the last node answers with the store's output. A
+  Default Data Loader that is switched off hands over nothing. With
+  two loaders on a store inside a loop, the store runs once and the loop can
+  stop there, so the steps after it are skipped. 0.1.0 had this too.
+- **Files work after a pause.** Once a run had gone on after a Wait, a Send and
+  Wait for Response, a form page or a review, the nodes that open or make a file
+  failed, saying the run or the install had no binary storage: approve a
+  picture, then post it, could not work. An AI Agent answered without seeing the
+  picture, and an HTTP Request on *Autodetect* handed on a file as text. The run
+  now has its files after the pause as before it, whichever worker goes on with
+  it. 0.1.0 had this too.
+- **A webhook that answers from its last node no longer answers with a chat
+  model's settings.** A model, embeddings node or tool runs even where the node
+  it serves is on a branch nobody took, or fails and the workflow goes on. When
+  it was the last to succeed, its settings were the answer: the provider's
+  address, the model's name and the credential's id, though not the key in it.
+  The answer is now the last step that ran, for a webhook, an API Endpoint, a
+  form and a chat. 0.1.0 had this too.
+- **A workflow that answers what it receives no longer answers itself.** The
+  Gmail Trigger started for the mail its own workflow sent and for drafts, so
+  "reply to every new mail" replied to its own reply at the next poll, to the
+  customer again, without end. It leaves both out, unless its search or label
+  filter asks for them; mail you send to yourself still arrives. The Slack
+  Trigger leaves out what its own app posts, shares or reacts to, and the
+  WhatsApp Trigger what became of the messages you sent; each has an option that
+  brings them back.
+- **A mail server that takes the connection and then says nothing is given up
+  on.** Send Email waited for it past the run's time limit and past Cancel, and
+  ten such runs stopped the queue. An Email Trigger (IMAP) that met one, as on
+  port 993 with SSL/TLS off, kept every other polling trigger waiting too. Both,
+  and a credential's test, now end with the run, on Cancel and after 30 seconds
+  of silence, and the error says to check the port and the encryption. A server
+  that has the whole message gets ten minutes to accept it. A slow mailbox hands
+  over what a poll had time to read, and the next poll goes on from there.
+- Cmd/Ctrl+Enter, a chat message or a host's `run` right after Save is no longer
+  lost: it waits for the save that is on its way.
 - A run that runs out of time while it waits for another process to refresh an
   OAuth2 token is told of its deadline, not that the refresh could not be
   claimed.

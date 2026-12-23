@@ -582,8 +582,8 @@ func TestTheChatTriggersEmitTheEventAsTheItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WhatsApp trigger Execute() error = %v", err)
 	}
-	if len(whatsApp[0]) != 2 {
-		t.Fatalf("WhatsApp items = %#v, want the two messages changes", whatsApp[0])
+	if len(whatsApp[0]) != 1 {
+		t.Fatalf("WhatsApp items = %#v, want the message, and not what became of one it sent", whatsApp[0])
 	}
 	if first := whatsApp[0][0].JSON; first["field"] != "messages" || first["messages"] == nil {
 		t.Errorf("first WhatsApp item = %#v, want the change's value with its field", first)

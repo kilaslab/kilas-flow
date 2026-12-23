@@ -243,6 +243,9 @@ func TestChatOpsTriggersImportBound(t *testing.T) {
 	if path, _ := whatsApp.Parameters["path"].(string); strings.TrimSpace(path) == "" {
 		t.Error("the imported WhatsApp trigger has no path, so activating it would bind no route")
 	}
+	if options, _ := whatsApp.Parameters["options"].(map[string]any); mustJSON(t, options["messageStatusUpdates"]) != `["read"]` {
+		t.Errorf("options = %#v, want the statuses n8n was set to", options)
+	}
 	manual := false
 	for _, issue := range result.Unsupported {
 		manual = manual || (issue.Field == "webhook" && strings.Contains(issue.Reason, "verify token"))

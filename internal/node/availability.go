@@ -66,10 +66,13 @@ type AvailabilityRule struct {
 	Tenant string
 }
 
-// AvailabilityRules are the deployment configuration's two lists.
+// AvailabilityRules are the deployment configuration's lists.
 type AvailabilityRules struct {
 	Allow []AvailabilityRule
 	Deny  []AvailabilityRule
+	// Grant gives a tenant a type that is otherwise the server's own
+	// workspace's alone (home.go). Every entry names its tenant.
+	Grant []AvailabilityRule
 }
 
 // TenantAvailability is one tenant's own lists, read from its settings. The
@@ -77,6 +80,7 @@ type AvailabilityRules struct {
 type TenantAvailability struct {
 	Allow []string
 	Deny  []string
+	Grant []string
 }
 
 // TenantAvailabilitySource supplies a tenant's own lists. The registry asks it
@@ -127,6 +131,7 @@ func union(sets ...typeSet) typeSet {
 type ruleSet struct {
 	allow typeSet
 	deny  typeSet
+	grant typeSet
 }
 
 // availability is the registry's built-in allow and deny state.
@@ -147,6 +152,7 @@ type resolvedAvailability struct {
 	state *availability
 	allow typeSet
 	deny  typeSet
+	grant typeSet
 	// closed hides every type the rules can hide: the tenant's own lists could
 	// not be read.
 	closed bool
@@ -193,13 +199,14 @@ func (state *availability) resolve(tenantID string) resolvedAvailability {
 			return resolvedAvailability{state: state, closed: true}
 		}
 	}
-	if !hasOwn && len(settings.Allow) == 0 && len(settings.Deny) == 0 {
+	if !hasOwn && len(settings.Allow) == 0 && len(settings.Deny) == 0 && len(settings.Grant) == 0 {
 		return resolvedAvailability{state: state, allow: state.global.allow, deny: state.global.deny}
 	}
 	return resolvedAvailability{
 		state: state,
 		allow: union(state.global.allow, own.allow, newTypeSet(settings.Allow)),
 		deny:  union(state.global.deny, own.deny, newTypeSet(settings.Deny)),
+		grant: union(own.grant, newTypeSet(settings.Grant)),
 	}
 }
 
@@ -277,12 +284,17 @@ func (registry *Registry) CheckTenantAvailability(settings TenantAvailability) [
 			problems = append(problems, AvailabilityProblem{List: "deny", Index: index, Err: err})
 		}
 	}
+	for index, nodeType := range settings.Grant {
+		if err := registry.checkGrantType(nodeType); err != nil {
+			problems = append(problems, AvailabilityProblem{List: "grant", Index: index, Err: err})
+		}
+	}
 	return problems
 }
 
 // AvailabilityProblem is one refused entry of a tenant's lists.
 type AvailabilityProblem struct {
-	// List is "allow" or "deny".
+	// List is "allow", "deny" or "grant".
 	List string
 	// Index is the entry's position in that list.
 	Index int
@@ -304,11 +316,19 @@ func (registry *Registry) ApplyAvailability(rules AvailabilityRules) error {
 	if registry == nil {
 		return fmt.Errorf("node registry is required")
 	}
-	if len(rules.Allow) == 0 && len(rules.Deny) == 0 {
+	if len(rules.Allow) == 0 && len(rules.Deny) == 0 && len(rules.Grant) == 0 {
 		return nil
 	}
 	built := ruleSet{allow: typeSet{}, deny: typeSet{}}
 	byTenant := map[string]ruleSet{}
+	scopedTo := func(tenant string) ruleSet {
+		scoped, ok := byTenant[tenant]
+		if !ok {
+			scoped = ruleSet{allow: typeSet{}, deny: typeSet{}, grant: typeSet{}}
+			byTenant[tenant] = scoped
+		}
+		return scoped
+	}
 	for _, list := range []struct {
 		name    string
 		entries []AvailabilityRule
@@ -323,12 +343,7 @@ func (registry *Registry) ApplyAvailability(rules AvailabilityRules) error {
 				if err := CheckTenantID(rule.Tenant); err != nil {
 					return fmt.Errorf("nodes.%s[%d]: %w", list.name, index, err)
 				}
-				scoped, ok := byTenant[rule.Tenant]
-				if !ok {
-					scoped = ruleSet{allow: typeSet{}, deny: typeSet{}}
-					byTenant[rule.Tenant] = scoped
-				}
-				target = scoped
+				target = scopedTo(rule.Tenant)
 			}
 			if list.deny {
 				target.deny[rule.Type] = struct{}{}
@@ -336,6 +351,16 @@ func (registry *Registry) ApplyAvailability(rules AvailabilityRules) error {
 				target.allow[rule.Type] = struct{}{}
 			}
 		}
+	}
+	for index, rule := range rules.Grant {
+		err := registry.checkGrantType(rule.Type)
+		if err == nil {
+			err = CheckTenantID(rule.Tenant)
+		}
+		if err != nil {
+			return fmt.Errorf("nodes.grant[%d]: %w", index, err)
+		}
+		scopedTo(rule.Tenant).grant[rule.Type] = struct{}{}
 	}
 	state := registry.ensureAvailability()
 	state.global = built
@@ -363,9 +388,9 @@ func (registry *Registry) ensureAvailability() *availability {
 
 // AvailabilityRulesApplied returns the deployment-wide and per-tenant rules in
 // effect, as sorted `type` and `type=tenant` entries per list, for the boot log.
-func (registry *Registry) AvailabilityRulesApplied() (allow, deny []string) {
+func (registry *Registry) AvailabilityRulesApplied() (allow, deny, grant []string) {
 	if registry == nil || registry.availability == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	state := registry.availability
 	collect := func(global typeSet, pick func(ruleSet) typeSet) []string {
@@ -382,5 +407,6 @@ func (registry *Registry) AvailabilityRulesApplied() (allow, deny []string) {
 		return entries
 	}
 	return collect(state.global.allow, func(set ruleSet) typeSet { return set.allow }),
-		collect(state.global.deny, func(set ruleSet) typeSet { return set.deny })
+		collect(state.global.deny, func(set ruleSet) typeSet { return set.deny }),
+		collect(state.global.grant, func(set ruleSet) typeSet { return set.grant })
 }

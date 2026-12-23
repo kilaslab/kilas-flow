@@ -27,7 +27,9 @@ test('a parameter says what it is for, and Fast says what it gives up', async ({
 	await page.getByRole('option', { name: 'Execution', exact: true }).click();
 	await expect(view.getByLabel('Execution', { exact: true })).toContainText('Automatic');
 
-	// Quiet until the pointer is over the field.
+	// Quiet until the pointer is over the field. The click left it where the
+	// option was, and the new field may have opened right under it.
+	await page.mouse.move(0, 0);
 	const help = view.locator('[data-field-help="execution"]');
 	await expect(help).toHaveCSS('opacity', '0');
 	await view.getByText('Execution', { exact: true }).hover();

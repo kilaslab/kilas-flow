@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/poller"
@@ -460,6 +461,7 @@ func decodeMailBase64(mailText, marker string) (string, error) {
 
 // fakeNodesIMAP is the one-mailbox server the poller tests speak to.
 type fakeNodesIMAP struct {
+	silentAt uint32
 	listener net.Listener
 
 	mu       sync.Mutex
@@ -500,6 +502,13 @@ func (server *fakeNodesIMAP) markedSeen() []uint32 {
 	server.mu.Lock()
 	defer server.mu.Unlock()
 	return append([]uint32(nil), server.seen...)
+}
+
+// goSilentAt has the server never answer the fetch of a message; 0 ends that.
+func (server *fakeNodesIMAP) goSilentAt(uid uint32) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.silentAt = uid
 }
 
 func (server *fakeNodesIMAP) serve() {
@@ -576,7 +585,11 @@ func (server *fakeNodesIMAP) handle(connection net.Conn) {
 			}
 			server.mu.Lock()
 			body, present := server.mailbox[uid]
+			silent := uid == server.silentAt
 			server.mu.Unlock()
+			if silent {
+				continue
+			}
 			if !present {
 				writeLine("%s OK FETCH completed", tag)
 				continue
@@ -729,6 +742,42 @@ func TestTheImapPollerWatermarksAndMarksSeen(t *testing.T) {
 	}
 	if held != cursor {
 		t.Errorf("cursor = %q, want it held at %q", held, cursor)
+	}
+}
+
+// A mailbox that is too slow for one poll is read in as many as it takes. Started
+// over each time, it would never get past the messages the first one had time for.
+func TestAnImapPollThatRunsOutOfTimeKeepsWhatItRead(t *testing.T) {
+	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
+	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
+	server.goSilentAt(4)
+	poll := func(cursor string) ([]any, string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
+		items, next, err := nodes.NewEmailImapPoller(localPolicy()).Poll(ctx, imapPollClaim(t, server, resolver, cursor))
+		subjects := make([]any, 0)
+		for _, item := range items {
+			subjects = append(subjects, item.JSON["subject"])
+		}
+		return subjects, next, err
+	}
+	_, cursor, err := poll("")
+	if err != nil {
+		t.Fatalf("first Poll() error = %v", err)
+	}
+	for uid, subject := range map[uint32]string{2: "two", 3: "three", 4: "four", 5: "five"} {
+		server.deliver(uid, multipartMail(subject))
+	}
+	subjects, cursor, err := poll(cursor)
+	if err != nil || fmt.Sprint(subjects) != "[two three]" || !strings.Contains(cursor, `"uid":3`) {
+		t.Fatalf("the poll that ran out of time gave %v, %s, %v; want what it read and where it stopped", subjects, cursor, err)
+	}
+	if subjects, held, err := poll(cursor); err == nil || len(subjects) != 0 || held != cursor {
+		t.Errorf("a poll with nothing read gave %v, %s, %v; want an error and the cursor kept", subjects, held, err)
+	}
+	server.goSilentAt(0)
+	if subjects, _, err := poll(cursor); err != nil || fmt.Sprint(subjects) != "[four five]" {
+		t.Errorf("the next poll gave %v, %v; want the rest", subjects, err)
 	}
 }
 

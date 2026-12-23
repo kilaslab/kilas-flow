@@ -123,6 +123,7 @@ func EmbedScopeIssues(document workflow.Document, confinement embed.Confinement)
 	issues = append(issues, ConfinedWorkspaceIssues(document, KilasFlowRefused, "an embed session")...)
 	// Nor does any grant reach the operator's machine.
 	issues = append(issues, CodingAgentIssues(document, "an embed session")...)
+	issues = append(issues, ExecuteCommandIssues(document, "an embed session")...)
 	// The same walk the confinement is minted from, so a node type that calls a
 	// workflow cannot be bounded at mint time and unchecked here, or the other
 	// way round.

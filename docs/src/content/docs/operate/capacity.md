@@ -1,24 +1,24 @@
 ---
 title: Capacity compared with n8n
-description: Throughput, latency, memory and start-up of KilasFlow and n8n on one machine, with the method, the limits and the workloads where n8n is faster.
+description: Speed, memory and start-up of KilasFlow and n8n on one machine, and where n8n is faster.
 ---
 
-In this measurement KilasFlow started faster, used less memory at rest and was
-as fast as n8n or faster in 12 of 14 workflows, each product running as one
-process. n8n was faster at Code nodes that mostly compute, several times over,
-and slightly faster at ten Code nodes in a row. KilasFlow's memory peaked
-higher than n8n's with 10,000 items, and under load with 1,000 items or 500 KB
-payloads. This page has every figure, the method and the limits.
+Both products ran the same workflows on the same machine, each as one process:
 
-Both products ran the same workflows on the same machine, one product at a
-time, on 22 December 2026:
+- **Speed.** KilasFlow was as fast as n8n or faster in 12 of 14 workflows.
+- **Where n8n was faster.** Code nodes that mostly compute ran several times faster on n8n,
+  and ten Code nodes in a row slightly faster.
+- **Memory.** KilasFlow used less at rest. Its peak was higher than n8n's with 10,000 items,
+  and under load with 1,000 items or payloads of 500 KB.
+- **Start-up.** KilasFlow started faster.
 
-- **KilasFlow:** `main` at commit `a4d3aa6d`.
-- **n8n:** 3.6.8, the `stable` image that day, as a single process. Queue mode
-  has [its own table](#queue-mode).
-- **Machine:** a cloud virtual machine with four Intel Xeon cores at 2.1 GHz.
-  Each product had two cores and 4 GiB of memory, PostgreSQL 17 had one core,
-  and the load generator one.
+| | |
+| --- | --- |
+| Date | 22 December 2026, one product at a time |
+| KilasFlow | `main` at commit `a4d3aa6d` |
+| n8n | 3.6.8, the `stable` image that day, as a single process. [Queue mode](#queue-mode) has its own table. |
+| Machine | A cloud virtual machine with four Intel Xeon cores at 2.1 GHz |
+| Shares | Two cores and 4 GiB of memory for each product, one core for PostgreSQL 17, one for the load generator |
 
 ## Start-up and idle cost
 
@@ -59,9 +59,9 @@ Medians of five rounds.
 | 500 KB in and out | 34.6 | 30.7 | 885 | 1,004 | 54.5 | 38.0 | 981 | 792 |
 | Code node, heavy arithmetic | 19.3 | 111 | 1,607 | 279 | 101 | 15.2 | 315 | 917 |
 
-Medians of four rounds, on PostgreSQL. The peak is the highest memory use
-during the measurement. A round's workflows share one process, so it includes
-what the ones before left behind.
+Both tables are medians of four rounds, on PostgreSQL. The peak is the highest memory use
+during the measurement. All workflows of a round share one process, so it includes what
+earlier ones left behind.
 
 ## Runs with a lot of data
 
@@ -87,8 +87,8 @@ Four callers:
 | 5,000 rows to CSV and back | 9.7 | 1.0 | 400 | 3,964 | 197 | 1,188 | 1,009 | 1,121 |
 | Ten Code nodes in a row, 200 items | 15.2 | 16.5 | 261 | 237 | 123 | 88.1 | 404 | 1,389 |
 
-Medians of four rounds. The same with 1 GiB of memory for the engine, medians
-of two rounds:
+Both tables are medians of four rounds. With 1 GiB of memory for the engine, medians of two
+rounds:
 
 | Workflow, one caller, 1 GiB | KilasFlow, runs/s | n8n, runs/s | KilasFlow peak, MiB | n8n peak, MiB |
 | --- | ---: | ---: | ---: | ---: |
@@ -98,12 +98,10 @@ of two rounds:
 
 ## JavaScript on Node.js
 
-KilasFlow runs Code nodes on an interpreter that is part of its binary. An
-operator can choose Node.js instead
-([`code.javascript_engine`](/operate/configuration-reference/#codejavascript_engine)).
-It has to be installed beside the server, and the container has to run without
-Docker's default seccomp profile, so it is not the default, and the other
-tables here do not use it. Runs per second, medians of four rounds:
+KilasFlow runs Code nodes on an interpreter in its binary. You can choose [Node.js
+instead](/guides/code-javascript/#the-nodejs-engine), which the other tables here do not use.
+It has to be installed beside the server, and the container has to run without Docker's
+default seccomp profile. Runs per second, medians of four rounds:
 
 | Workflow | Callers | KilasFlow, built-in engine | KilasFlow, Node.js engine | n8n |
 | --- | ---: | ---: | ---: | ---: |
@@ -125,9 +123,10 @@ The smallest workflow, medians of two rounds. No request failed.
 
 ## Queue mode
 
-n8n can spread runs over several processes. Here one main and two workers of 16
-runs each shared the same two cores, and each had a third of the 4 GiB and of
-the connections. Medians of two rounds, an hour after the other two columns.
+n8n can spread runs over several processes. Here one main process and two workers of 16 runs
+each shared the same two cores. Each had a third of the 4 GiB and of the connections. The
+figures are runs per second. The last column is the median of two rounds, measured an hour after
+the other two.
 
 | Workflow, 32 callers | KilasFlow, one process | n8n, one process | n8n, main and two workers |
 | --- | ---: | ---: | ---: |
@@ -155,43 +154,40 @@ Runs per second with SQLite instead of PostgreSQL, medians of two rounds.
 
 ## How it was measured
 
-The harness is in the repository, at `e2e/compare`:
+The program is in the repository, at `e2e/compare`. Its
+[README](https://github.com/kilaslab/kilas-flow/blob/main/e2e/compare/README.md) has the
+commands for the other tables.
 
 ```bash
 make compare COMPARE_ARGS='-out load.jsonl'
 python3 e2e/compare/summarise.py load.jsonl
 ```
 
-Its README has the commands for the other tables.
-
-- Each workflow is one document in n8n's export format. n8n loads it, and
-  KilasFlow imports that same document.
-- Every answer is compared with the expected body, and each product's database
-  must hold as many succeeded runs as requests were answered.
-- Each round starts both products on an empty database, swaps which goes first
-  and warms every workflow up before it is timed.
+- Each workflow is one document in n8n's export format. n8n loads it, and KilasFlow imports
+  the same document.
+- Every answer is compared with the expected one. Each product's database must hold as many
+  succeeded runs as requests were answered.
+- Each round starts both products on an empty database and swaps which goes first. Every
+  workflow is warmed up before it is timed.
 - Both save the full data of every run.
-- Both may hold 40 PostgreSQL connections. KilasFlow ran 32 executions at once
-  (its default is 10); n8n sets no limit. KilasFlow's webhook allowance was
-  raised out of the way, because n8n has none.
+- Both may hold 40 PostgreSQL connections. KilasFlow ran 32 executions at once (its default is
+  10), and n8n sets no limit. KilasFlow's webhook allowance was raised out of the way, because
+  n8n has none.
 
 ## What to keep in mind
 
-- One machine on one day. Expect other figures on other hardware, and compare
-  the ratios rather than the numbers.
-- The callers wait for their answer before they ask again, so the latency at 32
-  callers is that of a full queue.
-- On PostgreSQL, KilasFlow stores the steps while the run goes on and n8n stores the
-  run once, at the end. KilasFlow does more work for it, and a run that dies
-  halfway still shows its steps.
-- KilasFlow's built-in engine interprets JavaScript; n8n runs it in V8, which
-  compiles it. A Code node that mostly computes is several times faster on n8n
-  unless KilasFlow uses Node.js too.
-- KilasFlow was improved just before this measurement, partly on what
-  earlier rounds of this comparison showed. n8n got no such work, only the
-  larger connection pool.
-- Not measured: the number of integrations, the editor, AI agents, and days of
-  continuous use.
+- This is one machine on one day. Expect other figures on other hardware, and compare the
+  ratios.
+- Callers wait for their answer before they ask again, so the latency at 32 callers is that of
+  a full queue.
+- On PostgreSQL, KilasFlow stores the steps while the run goes on, and n8n stores the run once,
+  at the end. KilasFlow does more work for it, and a run that dies halfway still shows its
+  steps.
+- KilasFlow's built-in engine interprets JavaScript, while n8n's V8 compiles it. A Code node
+  that mostly computes is several times faster on n8n, unless KilasFlow uses Node.js too.
+- KilasFlow was improved just before this measurement, partly on what earlier rounds of this
+  comparison showed. n8n got no such work, only the larger connection pool.
+- Not measured: the number of integrations, the editor, AI agents, and days of continuous use.
 
-[Runtime benchmark vs n8n](/operate/benchmark/) is an older measurement of one
-request at a time, against n8n 2.33.7 on a laptop.
+[Engine benchmark](/operate/benchmark/) is an older measurement of one request at a time,
+against n8n 2.33.7 on a laptop.

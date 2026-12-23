@@ -463,7 +463,7 @@ func slackV1Unset(value any) bool {
 func slackV1Set(value any) bool { return !slackV1Unset(value) }
 
 // slackTriggerOptions are the trigger options the native trigger applies.
-var slackTriggerOptions = map[string]bool{"userIds": true}
+var slackTriggerOptions = map[string]bool{"userIds": true, "ownEvents": true}
 
 func slackTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 	parameters, _ := packToKilas(node)
@@ -753,8 +753,16 @@ func whatsAppTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		Severity: SeverityLossy, Field: "webhook",
 		Reason: "n8n registers this trigger's callback with Meta on activation; here you enter the workflow's webhook URL and the credential's verify token in the Meta app's WhatsApp configuration yourself",
 	}}
+	if options, _ := node.Parameters["options"].(map[string]any); options["messageStatusUpdates"] == nil {
+		issues[0].Reason += "; and what became of a message you sent (sent, delivered, read) starts it only when Message Status Updates names that status, where n8n starts on every one"
+	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
+		kept := map[string]any{}
 		for _, key := range sortedKeys(options) {
+			if key == "messageStatusUpdates" {
+				kept[key] = options[key]
+				continue
+			}
 			if ignorableMarkdownOption(options[key]) {
 				continue
 			}
@@ -763,7 +771,7 @@ func whatsAppTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 				Reason: fmt.Sprintf("the n8n WhatsApp Trigger option %q is not applied by this server's WhatsApp Trigger, which emits every change of the selected fields; filter them with an If node", key),
 			})
 		}
-		delete(parameters, "options")
+		parameters["options"] = kept
 	}
 	return parameters, issues
 }

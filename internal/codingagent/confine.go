@@ -12,6 +12,10 @@ type domain struct {
 	// loopback proxies are ever listed: everything else an agent reaches, it
 	// reaches through them.
 	Ports []int `json:"ports"`
+	// CountedMemory refuses memory that is in no process's own count: shared
+	// memory with a number, and files without a name. It is for a program whose
+	// memory is limited by adding up its processes'.
+	CountedMemory bool `json:"countedMemory,omitempty"`
 	// AskSignals has the supervisor keep signals inside the run also where
 	// landlock can. Only tests set it: a kernel that needs it is rare there.
 	AskSignals bool `json:"askSignals,omitempty"`

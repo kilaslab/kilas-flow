@@ -75,10 +75,6 @@ const workflowToolType = "kilasflow.workflowTool"
 // deliberatelyUnavailable) must have an entry, because its reason promises one.
 var replacements = map[string]Replacement{
 	// --- Absent on purpose: the nodes that work on the engine's own host. ---
-	"n8n-nodes-base.executeCommand": {
-		Type: "kilasflow.httpRequest",
-		Hint: "To run the work somewhere, call a service that does it with the HTTP Request node (kilasflow.httpRequest); for pure data shaping, the Code node (kilasflow.jsCode) runs JavaScript without leaving the engine.",
-	},
 	"n8n-nodes-base.writeBinaryFile": {
 		Type: "kilasflow.googleDrive",
 		Hint: "Store the file with the Google Drive node (kilasflow.googleDrive) or send it on with the HTTP Request node (kilasflow.httpRequest); rows that only need to persist belong in a Data table (kilasflow.datastore).",

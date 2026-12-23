@@ -19,11 +19,15 @@ package mail
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -48,7 +52,7 @@ const (
 // Redis or SQL host: a mail credential's host is tenant-editable, so without
 // it outbound.allowed_hosts would bound HTTP and not SMTP. The URL built for
 // the check is only a carrier for the host; its scheme is never dialled.
-func guardedDial(ctx context.Context, network, host, port string, policy safehttp.Policy) (net.Conn, error) {
+func guardedDial(ctx context.Context, network, host, port string, policy safehttp.Policy) (*watchedConnection, error) {
 	if len(policy.AllowedHosts) > 0 {
 		probe := &url.URL{Scheme: "https", Host: net.JoinHostPort(host, port)}
 		if err := policy.CheckURL(probe); err != nil {
@@ -74,13 +78,94 @@ func guardedDial(ctx context.Context, network, host, port string, policy safehtt
 	for _, address := range addresses {
 		connection, err := dialer.DialContext(ctx, network, net.JoinHostPort(address.IP.String(), port))
 		if err == nil {
-			return connection, nil
+			return watch(ctx, connection), nil
 		}
 		if firstErr == nil {
 			firstErr = err
 		}
 	}
 	return nil, firstErr
+}
+
+// silenceLimit is how long a mail server may keep a caller waiting for its next
+// byte. What it sends or takes meanwhile starts the time again.
+var silenceLimit = 30 * time.Second
+
+// deliveryLimit takes its place once a message is on its way. A server may scan
+// it before it answers, and RFC 5321 gives it ten minutes for that: given up on
+// earlier, it could still deliver a message the caller believes unsent.
+const deliveryLimit = 10 * time.Minute
+
+// watchedConnection ends a wait for a server that says nothing: at its limit, and
+// as soon as the context it was dialled for ends. net/smtp and crypto/tls know no
+// context, and the run that waits for them cannot be cancelled without it.
+//
+// It sits below TLS, so a handshake is held to the same limits.
+type watchedConnection struct {
+	net.Conn
+	ctx     context.Context
+	release func() bool
+	limit   atomic.Int64 // a time.Duration
+	// until is the caller's own deadline, in Unix nanoseconds, or 0.
+	until atomic.Int64
+}
+
+func watch(ctx context.Context, connection net.Conn) *watchedConnection {
+	watched := &watchedConnection{Conn: connection, ctx: ctx}
+	watched.limit.Store(int64(silenceLimit))
+	watched.release = context.AfterFunc(ctx, func() { _ = connection.Close() })
+	return watched
+}
+
+func (connection *watchedConnection) deadline() time.Time {
+	deadline := time.Now().Add(time.Duration(connection.limit.Load()))
+	if until := connection.until.Load(); until != 0 && until < deadline.UnixNano() {
+		return time.Unix(0, until)
+	}
+	return deadline
+}
+
+func (connection *watchedConnection) Read(into []byte) (int, error) {
+	_ = connection.Conn.SetReadDeadline(connection.deadline())
+	count, err := connection.Conn.Read(into)
+	return count, connection.explain(err)
+}
+
+func (connection *watchedConnection) Write(from []byte) (int, error) {
+	_ = connection.Conn.SetWriteDeadline(connection.deadline())
+	count, err := connection.Conn.Write(from)
+	return count, connection.explain(err)
+}
+
+// SetDeadline is the caller's own limit on a whole exchange.
+func (connection *watchedConnection) SetDeadline(deadline time.Time) error {
+	until := int64(0)
+	if !deadline.IsZero() {
+		until = deadline.UnixNano()
+	}
+	connection.until.Store(until)
+	return connection.Conn.SetDeadline(deadline)
+}
+
+func (connection *watchedConnection) Close() error {
+	connection.release()
+	return connection.Conn.Close()
+}
+
+// explain says why a wait ended. A closed socket is only how a cancelled one looks.
+func (connection *watchedConnection) explain(err error) error {
+	const hint = "the server did not answer in time; check that the port and the encryption setting belong together"
+	switch {
+	case err == nil || errors.Is(err, io.EOF):
+		return err
+	case errors.Is(connection.ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%s: %w", hint, connection.ctx.Err())
+	case connection.ctx.Err() != nil:
+		return connection.ctx.Err()
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return fmt.Errorf("%s: %w", hint, err)
+	}
+	return err
 }
 
 // tlsConfig builds the client config for one mail host. InsecureCerts exists

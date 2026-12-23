@@ -449,19 +449,19 @@ generate-sdk-reference: ## Regenerate the docs' host SDK reference from sdk/src
 generate-sdk-reference-check: ## Fail if the docs' host SDK reference is stale
 	node scripts/generate-sdk-reference.mjs --check
 
-# The node catalogue and the credential-type reference are generated from the
-# catalogues a real binary serves — GET /api/v1/node-types and
-# /api/v1/credential-types — plus the n8n mapping table read from
-# internal/interop/n8n/n8n.go's source, so a node added, a parameter changed
-# or a type re-scoped cannot leave the docs stating the old catalogue. Like
-# generate-api-reference this boots a server via scripts/openapi-spec.mjs, so
-# it needs go and node and nothing else.
+# The node index, one page per node type under reference/nodes/ and the
+# credential-type reference are generated from the catalogues a real binary
+# serves — GET /api/v1/node-types and /api/v1/credential-types — plus the n8n
+# mapping table read from internal/interop/n8n/n8n.go's source, so a node
+# added, a parameter changed or a type re-scoped cannot leave the docs stating
+# the old catalogue. Like generate-api-reference this boots a server via
+# scripts/openapi-spec.mjs, so it needs go and node and nothing else.
 .PHONY: generate-node-catalogue
-generate-node-catalogue: ## Regenerate the docs' node catalogue and credential-type pages from a freshly built binary
+generate-node-catalogue: ## Regenerate the docs' node pages and credential types from a freshly built binary
 	node scripts/generate-node-catalogue.mjs
 
 .PHONY: generate-node-catalogue-check
-generate-node-catalogue-check: ## Fail if the docs' node catalogue or credential-type pages are stale
+generate-node-catalogue-check: ## Fail if a docs node page or the credential types are stale, missing or extra
 	node scripts/generate-node-catalogue.mjs --check
 
 # The configuration reference and the example YAML are generated from the
@@ -753,6 +753,10 @@ smoke-docker-published: ## Prove the published image by pulling it (VERSION must
 .PHONY: smoke-agent-runner
 smoke-agent-runner: ## Prove the coding agents' container, with their real programs and no model (needs `make docker`)
 	sh scripts/smoke-agent-runner.sh
+
+.PHONY: smoke-commands
+smoke-commands: ## Prove the image that runs commands, with a shell, FFmpeg and fonts (needs `make docker`)
+	sh scripts/smoke-commands.sh
 
 .PHONY: smoke-postgres
 smoke-postgres: ## Prove the Docker image against the temporary Compose PostgreSQL service

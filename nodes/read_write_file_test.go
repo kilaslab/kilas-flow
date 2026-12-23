@@ -552,3 +552,26 @@ func TestReadWriteFileValidatesOperationAndOptions(t *testing.T) {
 		t.Fatalf("a valid read: %v", err)
 	}
 }
+
+// A tenant's command may close a folder to the user the server runs as too.
+func TestDeletingATenantsFolderOpensWhatIsClosed(t *testing.T) {
+	root := t.TempDir()
+	shut := filepath.Join(root, "acme", "a", "b")
+	if err := os.MkdirAll(shut, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shut, "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{shut, filepath.Dir(shut), filepath.Join(root, "acme")} {
+		if err := os.Chmod(folder, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := nodes.NewReadWriteFileExecutor(root, 1<<20).DeleteTenantFolder("acme"); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "acme")); !os.IsNotExist(err) {
+		t.Errorf("the folder is still there: %v", err)
+	}
+}

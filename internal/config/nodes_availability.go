@@ -1,4 +1,4 @@
-// Built-in node availability: the operator's allow and deny lists.
+// Built-in node availability: the operator's allow, deny and grant lists.
 //
 // An entry is written `"<node type>"` (every tenant) or
 // `"<node type>=<tenant id>"` (one tenant), the same `type=tenant` shape as
@@ -23,7 +23,7 @@ import (
 )
 
 // parseAvailabilityRules splits and trims the entries of one list. key is the
-// config key, `nodes.allow` or `nodes.deny`, so an error names where the entry
+// config key, `nodes.allow`, `nodes.deny` or `nodes.grant`, so an error names where the entry
 // came from. deny refuses the engine-required types.
 //
 // Splitting on the FIRST '=' for the reason parseVisibilityGrants does: a tenant
@@ -50,7 +50,7 @@ func parseAvailabilityRules(key string, entries []string, deny bool) ([]node.Ava
 	return rules, nil
 }
 
-// AvailabilityRules returns the allow and deny lists parsed, in the order the
+// AvailabilityRules returns the allow, deny and grant lists parsed, in the order the
 // entries were written. This is what the composition root hands the node
 // registry's ApplyAvailability, which validates the rest: that each type is a
 // registered built-in and each tenant ID could name a tenant.
@@ -63,7 +63,16 @@ func (nodes Nodes) AvailabilityRules() (node.AvailabilityRules, error) {
 	if err != nil {
 		return node.AvailabilityRules{}, err
 	}
-	return node.AvailabilityRules{Allow: allow, Deny: deny}, nil
+	grant, err := parseAvailabilityRules("nodes.grant", nodes.Grant, false)
+	if err != nil {
+		return node.AvailabilityRules{}, err
+	}
+	for index, rule := range grant {
+		if rule.Tenant == "" {
+			return node.AvailabilityRules{}, fmt.Errorf("nodes.grant[%d] %q: name the tenant, as %s=<tenant id>; a grant is for one tenant", index, nodes.Grant[index], rule.Type)
+		}
+	}
+	return node.AvailabilityRules{Allow: allow, Deny: deny, Grant: grant}, nil
 }
 
 // validateAvailability checks the shape of every entry, so a malformed one

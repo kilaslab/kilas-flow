@@ -3,6 +3,7 @@ package ai_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -328,5 +329,79 @@ func TestParseOutputSchemaRejectsAnUnreadableSchemaValue(t *testing.T) {
 		if strings.Contains(err.Error(), "required") {
 			t.Errorf("%s: error = %q, reports a present value as missing", name, err)
 		}
+	}
+}
+
+// A tool written in Go declares its schema as a literal, with []string lists and
+// int bounds. It has to mean what its published JSON means: an enum written that
+// way used to refuse every value, and an int bound was not read.
+func TestValidateValueReadsASchemaWrittenInGoAsItsJSON(t *testing.T) {
+	written := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"column"},
+		"properties": map[string]any{
+			"column": map[string]any{"type": "string", "enum": []string{"name", "price"}},
+			"limit":  map[string]any{"type": []string{"integer", "null"}, "minimum": 1, "maximum": 200},
+			"filter": map[string]any{"anyOf": []map[string]any{{"type": "string"}, {"type": "boolean"}}},
+		},
+	}
+	encoded, err := json.Marshal(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for name, test := range map[string]struct {
+		arguments string
+		want      string
+	}{
+		"allowed":                {`{"column":"name","limit":200,"filter":true}`, ""},
+		"null in a type list":    {`{"column":"price","limit":null}`, ""},
+		"not an option":          {`{"column":"cost"}`, `is not one of the allowed options ["name","price"]`},
+		"a missing name":         {`{"limit":1}`, "column"},
+		"under the bound":        {`{"column":"name","limit":0}`, "less than the minimum 1"},
+		"over the bound":         {`{"column":"name","limit":201}`, "greater than the maximum 200"},
+		"no alternative fits":    {`{"column":"name","filter":3}`, "anyOf"},
+		"a name nobody declared": {`{"column":"name","sort":"asc"}`, "sort"},
+	} {
+		var arguments any
+		if err := json.Unmarshal([]byte(test.arguments), &arguments); err != nil {
+			t.Fatal(err)
+		}
+		fromGo, fromJSON := ai.ValidateValue(written, arguments, "arguments"), ai.ValidateValue(decoded, arguments, "arguments")
+		if fmt.Sprint(fromGo) != fmt.Sprint(fromJSON) {
+			t.Errorf("%s: written in Go says %v, its JSON says %v", name, fromGo, fromJSON)
+		}
+		if (fromGo == nil) != (test.want == "") || fromGo != nil && !strings.Contains(fromGo.Error(), test.want) {
+			t.Errorf("%s: error = %v, want %q", name, fromGo, test.want)
+		}
+	}
+	if _, untouched := written["required"].([]string); !untouched {
+		t.Error("the caller's schema was rewritten")
+	}
+}
+
+// One bad request must not be answered with a message many times its size.
+func TestValidateValueCountsTheViolationsPastTheFirstFifty(t *testing.T) {
+	options := make([]string, 200)
+	for index := range options {
+		options[index] = fmt.Sprintf("column_%d", index)
+	}
+	schema := map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": options}}
+	values := make([]any, 5000)
+	for index := range values {
+		values[index] = "nope"
+	}
+	err := ai.ValidateValue(schema, values, "arguments")
+	if err == nil {
+		t.Fatal("error = nil, want the values refused")
+	}
+	message := err.Error()
+	if len(message) > 64<<10 || !strings.HasSuffix(message, "and 4950 more") || !strings.Contains(message, `"column_49"] and 150 more`) {
+		t.Errorf("a %d byte message ending %q", len(message), message[max(0, len(message)-80):])
+	}
+	if err := ai.ValidateValue(schema, values[:2], "arguments"); err == nil || strings.Count(err.Error(), "nope") != 2 {
+		t.Errorf("two violations = %v, want both named", err)
 	}
 }

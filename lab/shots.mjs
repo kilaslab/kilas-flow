@@ -8,7 +8,7 @@ const require = createRequire(join(process.cwd(), 'e2e/package.json'));
 const { chromium } = require('@playwright/test');
 const roots = [['/kilas-flow/', 'docs/dist'], ['/lab/', 'lab/proto']];
 const mime = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.webm': 'video/webm', '.txt': 'text/plain', '.xml': 'application/xml', '.wasm': 'application/wasm' };
-const server = createServer(async (req, res) => {
+const serve = (roots) => createServer(async (req, res) => {
 	const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
 	for (const [prefix, dir] of roots) {
 		if (!path.startsWith(prefix)) continue;
@@ -30,7 +30,9 @@ const server = createServer(async (req, res) => {
 		}
 	}
 	res.writeHead(404); res.end('not found');
-}).listen(4600);
+});
+const server = serve(roots).listen(4600);
+const old = serve([['/kilas-flow/', 'old/docs/dist']]).listen(4601);
 if (process.env.SERVE_ONLY) await new Promise(() => {});
 const out = process.env.OUT ?? 'lab/out';
 await mkdir(out, { recursive: true });
@@ -44,7 +46,7 @@ const run = async (s) => {
 	page.on('pageerror', (e) => log.push(`${s.name}: PAGEERROR ${e.message}`));
 	page.on('response', (r) => { if (r.status() >= 400) log.push(`${s.name}: ${r.status()} ${r.url()}`); });
 	try {
-		await page.goto(`http://127.0.0.1:4600${s.url}`, { waitUntil: 'load' });
+		await page.goto(`http://127.0.0.1:${s.port ?? 4600}${s.url}`, { waitUntil: 'load' });
 		if (s.url.startsWith('/lab/')) await page.evaluate((t) => (document.documentElement.dataset.theme = t), s.theme ?? 'light');
 		await page.evaluate(async () => { await document.fonts.ready; for (const i of document.images) { i.loading = 'eager'; } });
 		await page.waitForTimeout(s.wait ?? 500);
@@ -65,6 +67,6 @@ const run = async (s) => {
 };
 const queue = [...shots];
 await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await run(queue.shift()); }));
-await browser.close(); server.close();
+await browser.close(); server.close(); old.close();
 await writeFile(join(out, 'log.txt'), log.join('\n') + '\n');
 console.log(log.join('\n'));

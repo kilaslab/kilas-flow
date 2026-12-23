@@ -106,7 +106,9 @@ def get(url):
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
-            if error.code == 404:
+            # A withdrawn template answers 404, or since 23 December 2026 a 400
+            # whose body says "Not found".
+            if error.code == 404 or (error.code == 400 and b"Not found" in error.read()):
                 raise LookupError(url)
             last = error
         except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as error:

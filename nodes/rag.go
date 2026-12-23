@@ -3,10 +3,12 @@ package nodes
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -53,8 +55,22 @@ func documentLoaderNode() node.Definition {
 		Outputs: []workflow.Port{{Name: "document", Kind: workflow.ConnectionDocument}},
 		Parameters: []node.PropertyDefinition{
 			{
+				Key: "text", Label: "Text", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{Rows: 3},
+				Description: "The document text for each item, such as {{ $json.body.text }}. An object or a list is written as JSON. Left empty, the text comes from Text field.",
+			},
+			{
 				Key: "textField", Label: "Text field", Kind: node.PropertyString, Default: "text",
 				Description: "JSON field holding the document text. Also accepts pageContent and content.",
+			},
+			{
+				Key: "metadata", Label: "Metadata", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Metadata"},
+				Description: "Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field.",
+				Groups: []node.PropertyGroup{{Key: "values", Label: "Metadata", Fields: []node.PropertyDefinition{
+					{Key: "name", Label: "Name", Kind: node.PropertyString, Required: true},
+					{Key: "value", Label: "Value", Kind: node.PropertyString},
+				}}},
 			},
 			{
 				Key: "metadataField", Label: "Metadata field", Kind: node.PropertyString, Default: "metadata",
@@ -111,7 +127,7 @@ func validateTextSplitter(n workflow.Node) error {
 	return nil
 }
 
-func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
+func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -126,9 +142,34 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 	metadataField := strings.TrimSpace(textValue(ir.Parameters["metadataField"], "metadata"))
 	splitter := splitterConfigOf(input["splitter"])
 	documents := make([]workflow.Item, 0, len(items))
+	// Only these two are evaluated: an imported node also keeps n8n options
+	// that nothing here reads, and one of those must not fail the run.
+	perItem := map[string]any{}
+	writtenText := !blankTemplate(ir.Parameters["text"])
+	if writtenText {
+		perItem["text"] = ir.Parameters["text"]
+	}
+	if ir.Parameters["metadata"] != nil {
+		perItem["metadata"] = ir.Parameters["metadata"]
+	}
 	for index, item := range items {
-		text := documentText(item.JSON, textField)
-		if strings.TrimSpace(text) == "" {
+		resolved := map[string]any{}
+		if len(perItem) > 0 {
+			var err error
+			if resolved, err = expression.Resolve(perItem, expressionContext(item, input, request, index)); err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			}
+		}
+		var text string
+		if writtenText {
+			var err error
+			if text, err = loaderText(resolved["text"]); err != nil {
+				return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
+			}
+			if text == "" {
+				return nil, fmt.Errorf("node %q: item %d carries no text: Text is empty for it", ir.Name, index+1)
+			}
+		} else if text = documentText(item.JSON, textField); strings.TrimSpace(text) == "" {
 			return nil, fmt.Errorf("node %q: item %d carries no text in %q, pageContent, content or data", ir.Name, index+1, textField)
 		}
 		metadata, err := vectorObject(item.JSON[metadataField])
@@ -137,6 +178,9 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		}
 		if metadata == nil {
 			metadata = map[string]any{}
+		}
+		if metadata, err = withLoaderMetadata(metadata, resolved["metadata"]); err != nil {
+			return nil, fmt.Errorf("node %q: item %d: %w", ir.Name, index+1, err)
 		}
 		copyDocumentIdentity(metadata, item.JSON)
 		for _, chunk := range splitter.split(text) {
@@ -152,6 +196,57 @@ func executeDocumentLoader(ctx context.Context, ir workflow.IRNode, input workfl
 		}
 	}
 	return workflow.NodeOutput{documents}, nil
+}
+
+// blankTemplate reports a parameter nobody filled in, as text or as an
+// expression.
+func blankTemplate(value any) bool {
+	if expression.IsExpression(value) {
+		value = value.(map[string]any)["value"]
+	}
+	text, isText := value.(string)
+	return value == nil || isText && strings.TrimSpace(text) == ""
+}
+
+// loaderText is an evaluated Text as a document holds it. An object or a list
+// is JSON with its <, > and & as they are, since the text is searched and read
+// by a model.
+func loaderText(value any) (string, error) {
+	switch value.(type) {
+	case map[string]any, []any:
+		encoded, err := encodeJSONFile(value, nil)
+		if err != nil {
+			return "", err
+		}
+		return string(encoded), nil
+	}
+	return strings.TrimSpace(textValue(value, "")), nil
+}
+
+// withLoaderMetadata is an item's metadata with the node's evaluated Metadata
+// rows on top. It is a copy, because the item's own object is shared with the
+// nodes that read the item. A row whose value is missing for the item adds
+// nothing.
+func withLoaderMetadata(metadata map[string]any, written any) (map[string]any, error) {
+	rows, err := fixedCollectionRows(written, "metadata", "metadata")
+	if err != nil || len(rows) == 0 {
+		return metadata, err
+	}
+	merged := maps.Clone(metadata)
+	for index, row := range rows {
+		name, value := strings.TrimSpace(textValue(row["name"], "")), row["value"]
+		if value == nil {
+			continue
+		}
+		if name == "" {
+			if value == "" {
+				continue
+			}
+			return nil, fmt.Errorf("metadata %d has a value and no name", index+1)
+		}
+		merged[name] = value
+	}
+	return merged, nil
 }
 
 func executeTextSplitter(ctx context.Context, ir workflow.IRNode, _ workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {

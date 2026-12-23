@@ -1,0 +1,56 @@
+# syntax=docker/dockerfile:1
+
+# KilasFlow with a shell, FFmpeg and fonts, for the Execute Command node. The
+# published image holds KilasFlow and nothing else, so no command can run in it;
+# there the node says so and points here.
+#
+# You build this image yourself, and KilasFlow publishes none: what your commands
+# call is yours to choose. Name more Debian packages when you build:
+#
+#   docker build -f Dockerfile.commands -t kilasflow-commands:local \
+#     --build-arg EXTRA_PACKAGES="imagemagick python3" .
+#
+# compose.commands.yaml builds and runs it in place of the published one.
+
+# The server's own image, so that both are the same version.
+ARG KILASFLOW_IMAGE=kilasflow:local
+FROM ${KILASFLOW_IMAGE} AS kilasflow
+
+
+FROM debian:trixie-slim
+
+# Noto draws most of the world's scripts, Thai among them. Chinese, Japanese and
+# Korean are a large package of their own: fonts-noto-cjk.
+ARG EXTRA_PACKAGES=""
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata ffmpeg fontconfig fonts-noto-core ${EXTRA_PACKAGES} \
+ && rm -rf /var/lib/apt/lists/* \
+ && fc-cache -f
+
+COPY --from=kilasflow /app /app
+
+# The user of the published image, so a volume it made stays writable here.
+RUN groupadd --gid 65532 kilasflow \
+ && useradd --uid 65532 --gid 65532 --home-dir /app/data --no-create-home --shell /usr/sbin/nologin kilasflow \
+ && mkdir -p /app/data && chown 65532:65532 /app/data
+VOLUME ["/app/data"]
+
+# files.root is one folder for the Read/Write Files from Disk node and for
+# commands. The size limits are eight times the default or more, since a video
+# rarely fits it; a file is held in memory while it is read.
+ENV KILASFLOW_SERVER_HOST=0.0.0.0 \
+    KILASFLOW_SERVER_PORT=8080 \
+    KILASFLOW_DATABASE_DSN=/app/data/kilasflow.db \
+    KILASFLOW_LOG_FORMAT=json \
+    KILASFLOW_FILES_ROOT=/app/data/files \
+    KILASFLOW_OUTBOUND_MAX_RESPONSE_BYTES=134217728 \
+    KILASFLOW_BINARY_MAX_BYTES=134217728 \
+    LANG=C.UTF-8
+
+EXPOSE 8080
+
+# Never root: a command runs as this user.
+USER 65532:65532
+WORKDIR /app
+
+ENTRYPOINT ["/app/kilasflow"]

@@ -1,30 +1,18 @@
 ---
 title: Example apps
-description: Two complete apps, in Next.js and SvelteKit, that put the editor, run history and data tables in front of two customers.
+description: Two complete apps, in Next.js and SvelteKit, that give two customers the editor, run history and data tables.
 ---
 
-Orderly is a pretend order-management product. Its customers build their own
-automations inside it, in KilasFlow's editor, under Orderly's brand. The
-repository holds the same app twice:
+The repository has a small product called Orderly, whose customers build automations in
+KilasFlow's editor under Orderly's brand. Start your own integration from it, or read how it
+does a thing. There are two copies:
 
-- `examples/nextjs`: Next.js 16 App Router with `@kilaslab/flow-react`.
+- `examples/nextjs`: Next.js 16 with `@kilaslab/flow-react`.
 - `examples/sveltekit`: SvelteKit 3 with `@kilaslab/flow-svelte`.
-
-Use them to see a whole integration working, or as a start for your own. The
-rule both follow is that the browser never holds an API key: only the app's
-backend does.
-
-Orderly has two customers, Acme Coffee and Birch Books. Each is a KilasFlow
-tenant with its own API key. Three people use the app: Ana (Acme admin), Vic
-(Acme viewer) and Bima (Birch admin).
-
-For the reasons behind each step, see the
-[SaaS integration playbook](/guides/saas-playbook/) and
-[Embedding and multi-tenancy](/guides/embedding/).
 
 ## Run the apps
 
-You need Node 22.17 or later, pnpm and Docker. From the repository root:
+You need Node 22.17 or later, pnpm and Docker. From the root of the repository:
 
 <!-- snippet: source examples/README.md -->
 ```sh
@@ -33,18 +21,17 @@ cd examples/nextjs && pnpm install && pnpm dev       # http://localhost:3000
 cd examples/sveltekit && pnpm install && pnpm dev    # http://localhost:3001
 ```
 
-`setup.mjs` builds the SDK and the wrappers from the checkout, starts KilasFlow
-with Docker Compose, creates both tenants with the operator key and writes each
-app's environment with the tenant keys. The apps never see the operator key.
-[The examples README](https://github.com/kilaslab/kilas-flow/tree/main/examples)
-has the details, and how to point the apps at a KilasFlow you already run.
+`setup.mjs` builds the packages, starts KilasFlow with Docker, creates a tenant for each
+customer and writes their keys into the apps' settings. To use a KilasFlow that you already
+run, see [the README](https://github.com/kilaslab/kilas-flow/tree/main/examples).
 
-## One module holds every KilasFlow call
+Sign in as Ana (admin at Acme Coffee), Vic (viewer at Acme Coffee) or Bima (admin at Birch
+Books).
 
-Both apps carry the same framework-neutral file, `lib/orderly/host.ts`, byte for
-byte (`make examples-core-check` fails when they differ). The rest of each app is
-routing and markup. It starts with one client per tenant, each fixed to that
-tenant's key:
+## One client per customer
+
+Every call to KilasFlow is in one file, `lib/orderly/host.ts`, which is the same in both apps.
+It starts with one client for each tenant, so no request can go out with another customer's key:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -59,15 +46,10 @@ for (const slug of Object.keys(TENANTS) as TenantSlug[]) {
 }
 ```
 
-There is no shared client whose key a request could swap, so a bug in a page
-cannot send a call as the wrong customer.
+## Sessions from your server
 
-## Mint sessions on the server
-
-The browser never holds an API key. Every frame gets a short-lived embed session
-that the backend mints after its own checks. `mint` puts in the parts the host
-decides: the origin is a configured constant (never a request header), and the
-branding and the user come from Orderly's own records.
+`mint` adds what the app decides itself. The origin is a setting, never a request header, and
+the brand and the user come from Orderly's own data:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -84,8 +66,7 @@ async function mint(user: User, subject: Pick<EmbedSessionRequest, 'workflowId' 
 }
 ```
 
-The scopes come from the user's role. A viewer gets read scopes only, so the same
-editor opens read-only:
+The user's role picks the scopes. A viewer gets the same editor, read-only:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -103,10 +84,8 @@ const SCOPES: Record<Role, { workflow: EmbedScope[]; workspace: EmbedScope[]; or
 };
 ```
 
-Opening one automation mints only after Orderly has checked the workflow is in
-this customer's folder. KilasFlow itself would refuse another tenant's workflow,
-because the tenant key cannot see it; the folder check is the host's own rule on
-top.
+Before it mints, the app checks that the workflow is in this customer's folder. `allow` limits
+the editor to the customer's orders table and the node types that Orderly offers:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -117,14 +96,10 @@ async editorSession(user: User, workflowId: string): Promise<EmbedSessionHandle>
 },
 ```
 
-`allow` narrows what the embedded editor offers: this tenant's orders table in
-the data table node, and only the node types Orderly sells.
+## The editor in a page
 
-## Render the frames
-
-In Next.js the editor is a client component, and a Server Component can render
-it directly: the session is plain data, and the refresher is a Server Function
-that mints again with the same checks.
+In Next.js a Server Component renders the editor. The function that renews the session is a
+Server Function with the same checks:
 
 <!-- snippet: source examples/nextjs/app/(app)/automations/[id]/page.tsx -->
 ```tsx
@@ -138,8 +113,7 @@ that mints again with the same checks.
 />
 ```
 
-In SvelteKit the page's server load mints the session, and the refresher asks
-the app's own endpoint, which checks the signed-in user again:
+In SvelteKit the page's server load mints the session, and an endpoint of the app renews it:
 
 <!-- snippet: source examples/sveltekit/src/routes/(app)/automations/[id]/+page.svelte -->
 ```svelte
@@ -153,9 +127,8 @@ the app's own endpoint, which checks the signed-in user again:
 />
 ```
 
-The run history (`<KilasFlowExecutions>`) and the orders grid
-(`<KilasFlowDatastore>`) are mounted the same way, each from its own session.
-The grid's session names one data table:
+`<KilasFlowExecutions>` shows the run history in the same way, and `<KilasFlowDatastore>` the
+orders. The orders need a session for their data table:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -165,12 +138,11 @@ async ordersSession(user: User): Promise<EmbedSessionHandle> {
 },
 ```
 
-## List a customer's automations with a workspace session
+## The list of automations
 
-A customer's automations are filed in a folder: the workflow's host metadata
-`orderly:workspace` holds the customer's folder name. A workspace session is a
-token for that folder only, so the automation list calls KilasFlow straight from
-the browser:
+Each customer's workflows carry the customer's folder in their metadata, under
+`orderly:workspace`. A [workspace session](/guides/embed-sessions/#workspace-sessions) lets the
+browser list, read, create and duplicate the workflows of that folder:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -180,11 +152,7 @@ async workspaceSession(user: User): Promise<EmbedSessionHandle> {
 },
 ```
 
-With it, the browser lists, reads, creates and duplicates workflows in the
-folder, and nothing else. A workflow it creates is filed in the folder by KilasFlow. Any
-workflow outside the folder, including another tenant's, answers 404. The call
-carries the token in `X-KilasFlow-Embed`, from the origin the session is bound
-to:
+The page then calls KilasFlow itself, with the token in a header:
 
 <!-- snippet: source examples/nextjs/lib/orderly/workspace.ts -->
 ```ts
@@ -196,10 +164,11 @@ const send = (token: string) =>
 	});
 ```
 
-## Brand every frame per customer
+## A brand for each customer
 
-Each tenant's branding travels in its sessions, so one KilasFlow serves an amber,
-light, English editor to Acme and a green, dark, Indonesian one to Birch:
+One KilasFlow shows Acme a light editor in English and Birch a dark one in Indonesian. The
+[brand](/guides/white-label/) goes into each session, and the language is the `locale` of the
+component:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -221,16 +190,11 @@ export const TENANTS: Record<TenantSlug, Tenant> = {
 };
 ```
 
-The language is the frame's `locale` property, and the accent, theme, font and
-corner radius are values only, never markup. See
-[White label](/guides/white-label/) for every field.
+## Events from your product
 
-## Send your events into workflows
-
-"Place a test order" publishes `order.created` once. Every active automation of
-that customer with a Host Event trigger for it runs, and the starter automation
-writes the order into the customer's `orders` table. The idempotency key makes a
-retried publish start nothing twice:
+**Place a test order** publishes `order.created`. Every active automation of that customer that
+listens for it runs, and the starter one writes the order into the `orders` table. With the
+idempotency key, a repeated request starts nothing twice:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -245,10 +209,9 @@ const outcome = await client(user).publishEvent(
 );
 ```
 
-## Show usage per customer
+## Usage for the bill
 
-KilasFlow meters runs per tenant, so the usage page reads the tenant's own
-totals for this month, ready for billing:
+The usage page reads what ran for this customer this month:
 
 <!-- snippet: source examples/nextjs/lib/orderly/host.ts -->
 ```ts
@@ -256,22 +219,16 @@ const usage = await client(user).getUsage({ granularity: 'total' });
 const totals = usage.totals;
 ```
 
-## Embedded chat
+## Use the published packages
 
-Not in the example apps. A workflow that starts from a public Chat Trigger has
-its own embed surface, the `<kilasflow-chat>` widget every instance serves; it
-needs no embed session. See [the chat widget](/guides/chat-widget/).
-
-## From the checkout to the published packages
-
-The apps install the SDK and the wrappers from the repository by path. The
-orders page uses `<KilasFlowDatastore>`, so the switch needs a release of the
-wrapper that has it: `npm view @kilaslab/flow-react version` (or `flow-svelte`)
-prints the newest one on npm, and the package's changelog says whether the
-component is in it. Then the switch is one command in the copied app:
+The apps install the SDK and the components from the repository. In your own copy, take them
+from npm:
 
 <!-- snippet: source examples/README.md -->
 ```sh
 pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-react@latest     # nextjs
 pnpm add @kilaslab/flow-sdk@latest @kilaslab/flow-svelte@latest    # sveltekit
 ```
+
+`npm view @kilaslab/flow-react version` prints the newest release. The orders page needs one
+that has `<KilasFlowDatastore>`, which the package's changelog tells you.

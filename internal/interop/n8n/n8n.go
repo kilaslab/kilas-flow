@@ -440,6 +440,7 @@ var mappings = []mapping{
 		// literal and the test below is what keeps it honest.
 		publishedVersions: []float64{1, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7},
 		toKilas:           postgresToKilas, toN8N: postgresToN8N,
+		importVersionFor: sqlImportVersion, minimumExportVersion: postgresMinimumVersion,
 	},
 	{
 		// Version 2, for the same reason PostgreSQL is: every MySQL node n8n
@@ -453,6 +454,7 @@ var mappings = []mapping{
 		exportTypeVersion: 2.5,
 		publishedVersions: []float64{1, 2, 2.1, 2.2, 2.3, 2.4, 2.5},
 		toKilas:           mysqlToKilas, toN8N: mysqlToN8N,
+		importVersionFor: sqlImportVersion,
 	},
 	{
 		n8nType: "n8n-nodes-base.stickyNote", kilasType: StickyNoteNodeType, kilasVersion: workflow.V(1),
@@ -532,6 +534,11 @@ var mappings = []mapping{
 		exportTypeVersion: 1.1, publishedVersions: []float64{1, 1.1},
 		toKilas: readWriteFileToKilas, toN8N: readWriteFileToN8N,
 		refuseKilas: refuseUnsupportedReadWriteFile,
+	},
+	// Commands on the server's own machine, for its owner's workspace.
+	{
+		n8nType: executeCommandN8NType, kilasType: ExecuteCommandNodeType, kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: executeCommandToKilas, toN8N: executeCommandToN8N,
 	},
 	{
 		n8nType: "n8n-nodes-base.editImage", kilasType: EditImageNodeType, kilasVersion: workflow.V(1),
@@ -926,7 +933,7 @@ var mappings = []mapping{
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.documentDefaultDataLoader", kilasType: DocumentLoaderNodeType, kilasVersion: workflow.V(1),
-		exportTypeVersion: 1.1, toKilas: packToKilas, toN8N: packToN8N,
+		exportTypeVersion: 1.1, toKilas: documentLoaderToKilas, toN8N: documentLoaderToN8N,
 	},
 	{
 		n8nType: "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter", kilasType: TextSplitterNodeType, kilasVersion: workflow.V(1),
@@ -1824,9 +1831,9 @@ func (refusal deliberateRefusal) cause(nodeType string) string {
 
 // deliberatelyUnavailable is the reason table for the server-local nodes:
 // the ones whose whole job is to touch the machine the engine runs on. They
-// are not gaps to be filled — a hosted, multi-tenant engine that ran shell
-// commands or read its own disk for a workflow would be handing every tenant
-// the host — so the diagnostic says that, and points at the nodes that do the
+// are not gaps to be filled — a hosted, multi-tenant engine that read its own disk
+// for a workflow would be handing every tenant the host — so the diagnostic says
+// that, and points at the nodes that do the
 // legitimate part of the work through a boundary the engine controls: Google
 // Drive for files, HTTP Request for services, and the Data table for records.
 //
@@ -1835,10 +1842,6 @@ func (refusal deliberateRefusal) cause(nodeType string) string {
 // node covers part of it, an entry in replacements), so this table never
 // excuses a gap.
 var deliberatelyUnavailable = map[string]deliberateRefusal{
-	"n8n-nodes-base.executeCommand": {
-		does:    "runs shell commands on the machine that hosts the engine",
-		exposes: "shell",
-	},
 	"n8n-nodes-base.writeBinaryFile": {
 		does:    "writes workflow binary data to a file on the host's disk",
 		exposes: "filesystem",
@@ -2115,7 +2118,15 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 				converted.TypeVersion = version
 			}
 		}
-		if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
+		if restricted, known := catalog.(workflow.RestrictedCatalog); known && restricted.Restricted(converted.Type) {
+			// The compiler refuses it too; said here, the reader of the report
+			// learns why before running anything.
+			unsupported = append(unsupported, ImportIssue{
+				Severity: SeverityBlocking, NodeName: name, NodeID: id, Field: "type",
+				Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
+				Reason: "this workspace may not use this node, so the workflow cannot run here with it. Whoever runs this server decides which nodes a workspace has",
+			})
+		} else if issue, mismatched := versionIssue(catalog, entry, name, id, node, converted); mismatched {
 			unsupported = append(unsupported, issue)
 		}
 		// A covered MCP listing is imported switched off, so it runs nothing and
@@ -2169,6 +2180,15 @@ func importDocument(payload []byte, catalog workflow.Catalog, switchOff bool) (I
 		// parameter map and would overwrite anything written ahead of it.
 		if issue, invented := webhookPathIssue(catalog, name, id, node, &converted); invented {
 			unsupported = append(unsupported, issue)
+		}
+		if !coveredListing {
+			// Last, so it sees the node as it will be saved and everything
+			// already said about it.
+			settleExpressions(node, &converted)
+			for _, issue := range lostExpressionIssues(definitionFor(catalog, entry, converted), node, converted, unsupported[reported:]) {
+				issue.NodeName, issue.NodeID = name, id
+				unsupported = append(unsupported, issue)
+			}
 		}
 		// Carried as itself. A disabled node is one the author switched off, and
 		// the runtime skips it — passing its input through and never starting a
@@ -3540,7 +3560,13 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		exported.Disabled = node.Disabled
 		if entry.toN8N != nil {
 			parameters, issues := entry.toN8N(node)
-			exported.Parameters = parameters
+			// A marker is this server's; one a translator copied inside a
+			// nested value would reach n8n as an object with a mode. The
+			// parameters themselves are never one, whatever they are called.
+			exported.Parameters = make(map[string]any, len(parameters))
+			for key, value := range parameters {
+				exported.Parameters[key] = toN8NTree(value)
+			}
 			for _, issue := range issues {
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)
