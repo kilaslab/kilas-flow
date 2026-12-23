@@ -122,6 +122,7 @@ test('a sort and a search keep the table on screen, and a search that finds noth
 	await expect(page.locator('[aria-busy="true"]').locator(rows(page))).toHaveCount(3);
 	await expect(page.locator('main .kf-skeleton')).toHaveCount(0);
 	await expect(page.getByRole('columnheader', { name: /points/ })).toHaveAttribute('aria-sort', 'ascending');
+	await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
 	await page.unroute(reads);
 
 	await page.getByLabel('Search rows').fill('nobody at all');

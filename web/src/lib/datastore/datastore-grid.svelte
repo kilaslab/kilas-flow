@@ -456,7 +456,7 @@
 		void load(id);
 	}
 
-	const cellKey = (rowID: string, column: string) => `${rowID}\u0000${column}`;
+	const cellKey = (rowID: string, column: string) => `${rowID}:${column}`;
 
 	function startCellEdit(rowID: string, column: GridColumn) {
 		if (!canWriteRows || column.system || isSystemColumn(column.name)) return;
@@ -477,7 +477,9 @@
 
 	async function commitCellEdit(rowID: string, column: GridColumn, draft: string, stay: boolean) {
 		const key = cellKey(rowID, column.name);
-		if (savingCell === key) return;
+		// The field that closes loses focus as it goes, and leaving a field saves
+		// it: an edit that has ended is not saved again.
+		if (savingCell === key || editingCell?.rowID !== rowID || editingCell.column !== column.name) return;
 		const declaration = userColumns.find((candidate) => candidate.name === column.name);
 		let next: unknown = draft;
 		if (declaration) {
