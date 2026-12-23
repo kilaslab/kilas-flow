@@ -3,227 +3,142 @@ title: JavaScript SDK
 description: Call KilasFlow from your server and open the editor in your pages with @kilaslab/flow-sdk.
 ---
 
-`@kilaslab/flow-sdk` is the TypeScript package for putting KilasFlow inside your
-own product. It has two halves:
-
-- **On your server**, a typed client with one method for each API operation:
-  create a workflow, run it, read its executions.
-- **In your page**, a function that opens the workflow editor in an iframe,
-  hands it a session token and tells you what happens in it, including when the
-  token needs renewing.
-
-Your API key belongs to the server half only. The browser half gets a
-short-lived session token instead. The package has no runtime dependencies and
-is ESM only. Its types are generated from the server's own OpenAPI document. The
-[Host SDK reference](/reference/sdk/) lists every method and type.
-
-On React, Vue 3 or Svelte 5, the [component
-packages](/guides/embedding/#react-vue-and-svelte-components) wrap the page half and
-renew the token for you.
+`@kilaslab/flow-sdk` has a typed client for your server, and functions that open the
+editor in your page.
 
 ## Install
-
-Install the released package and pin the exact version:
 
 ```sh
 npm install --save-exact @kilaslab/flow-sdk
 ```
 
-This takes the newest release. `npm view @kilaslab/flow-sdk versions` lists them
-all; use the one with your server's version number. Each release comes from an
-`sdk-vX.Y.Z` tag, with npm provenance attested (`npm audit signatures` checks
-it).
+Use the version of your KilasFlow server. `npm view @kilaslab/flow-sdk versions` lists them
+all. The package is ESM only, and has no dependencies.
 
-This page describes the SDK on `main`. The
-[SDK changelog](https://github.com/kilaslab/kilas-flow/blob/main/sdk/CHANGELOG.md)
-says which version added what: `0.1.0`, the first release, mounts the editor but not
-the run history or the data table grid. For anything newer than the release you can install, install from a
-checkout.
+These pages describe the SDK on `main`. `0.1.0` opens the editor, but not the run history or
+a data table. The [changelog](https://github.com/kilaslab/kilas-flow/blob/main/sdk/CHANGELOG.md)
+says what each version added.
 
 ### From a checkout
 
-To use an SDK change that is on `main` but not yet released, install a tarball
-packed from a checkout:
+For a change that has no release yet, pack the SDK yourself:
 
 ```sh
 git clone https://github.com/kilaslab/kilas-flow.git
 cd kilas-flow/sdk
 pnpm install
 pnpm pack --pack-destination /tmp
-npm install /tmp/kilaslab-flow-sdk-*.tgz
 ```
 
-The tarball carries the built output (`dist/`), the README and the licence.
-`pnpm pack` runs the build first, so what you install is what `prepack`
-produced. Re-pack after pulling: a checkout tracks `main`, and so do its
-types.
+Then run `npm install /tmp/kilaslab-flow-sdk-*.tgz` in your app. Pack it again after you
+pull.
 
-## Two entry points, on purpose
-
-The SDK's one design rule: **credentials live on the server, and the browser
-half cannot even import them.** Hence two subpaths, and no import path from
-the browser module back to the server one:
-
-| Import | For | Carries |
-| --- | --- | --- |
-| `@kilaslab/flow-sdk/server` | your backend | the host's API key, every operation |
-| `@kilaslab/flow-sdk/browser` | your page | no credential at all, only short-lived session tokens |
-| `@kilaslab/flow-sdk` | both, when the bundle is not browser-restricted | re-exports the two plus the generated model types |
-
-## The server client
+## Call the API from your server
 
 ```ts
-import { KilasFlowClient, KilasFlowError } from "@kilaslab/flow-sdk/server";
+import { KilasFlowClient } from "@kilaslab/flow-sdk/server";
 
 const client = new KilasFlowClient({
-  baseUrl: "https://flows.example", // no trailing path: the SDK adds /api/v1
-  apiKey: process.env.KILASFLOW_API_KEY // sent as Authorization: Bearer …
+  baseUrl: "https://flows.example.com", // the SDK adds /api/v1
+  apiKey: process.env.KILASFLOW_API_KEY
 });
 
-const { id: executionId } = await client.runWorkflow(workflowId, input);
+const { id: executionId } = await client.runWorkflow(workflowId, { customerId: "c_42" });
 ```
 
-Constructor options are the full surface of configuration: `baseUrl`
-(absolute), `apiKey` (a convenience over `headers.Authorization`, which wins
-if both are set), `headers` for anything else, `fetch` for tests or tracing,
-and `timeoutMs` (30 seconds by default). There is no retry loop and no
-state to refresh. A client is one credential for its whole life, which is
-what makes `tenantClientFactory` safe: build one fixed-credential client per
-tenant key, never a client that swaps credentials.
+| Option | What it does |
+| --- | --- |
+| `baseUrl` | The address of KilasFlow. Required. |
+| `apiKey` | Sent as `Authorization: Bearer …`. |
+| `headers` | More headers. An `Authorization` here wins over `apiKey`. |
+| `timeoutMs` | 30 seconds by default. |
+| `fetch` | Your own `fetch`, for tests or tracing. |
 
-Every non-success response is a `KilasFlowError` carrying `status`, the RFC
-9457 `problem` document, and `retryAfterSeconds` when the server asked for a
-wait (a `409` idempotency-in-flight). Branch on 401 versus 403 the way
-[the tenants guide](/operate/tenants/#401-and-403) describes: 401 means get a
-new credential, 403 means this credential may not, and no retry changes
-either. The writes that accept an idempotency key take it as an option:
-`client.runWorkflow(id, input, { idempotencyKey })`.
-[Idempotency](/guides/idempotency/) explains when you want one.
+A client keeps one key for its whole life. With many customers, make [a client for
+each](/guides/saas-playbook/#2-store-the-tenant-key). To change a key, make a new client.
+
+The API key belongs on your server. `@kilaslab/flow-sdk/browser` takes no key at all, so
+import only that one in a page.
 
 ### Which method for which job
 
-| Job | Methods | Guide |
-| --- | --- | --- |
-| Open the editor, a table or a folder in a page | `createEmbedSession` | [Embed sessions](/guides/embed-sessions/) |
-| Start workflows when something happens in your product | `publishEvent`, `listEventSubscriptions` | [Trigger workflows from your app](/guides/trigger-workflows/) |
-| Give your own AI agent workflows as tools | `listTools`, `callTool` | [Workflows as tools](/guides/agent-tools/) |
-| Run one workflow and read the result | `runWorkflow`, `getExecution`, `iterateExecutions` | [Get notified of results](/guides/get-notified/) |
-| Label your customers' workflows and list them by label | `setWorkflowMetadata`, `listWorkflows` | [Host metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow) |
-| Read and write data tables | `listDatastoreRows`, `upsertDatastoreRow`, `importDatastoreRows`, `uploadDatastoreFile` | [Data tables](/guides/data-tables/) |
-| Bill a customer for what ran | `getUsage`, `getTenantUsage` | [Integration playbook](/guides/saas-playbook/#11-watch-it-in-production) |
-| Create a customer and set their limits | `createTenant`, `createTenantApiKey`, `updateTenant` | [Tenants](/operate/tenants/) |
+| Job | Methods |
+| --- | --- |
+| [Open the editor](/guides/embedding/), a table or a folder in a page | `createEmbedSession` |
+| [Start workflows](/guides/trigger-workflows/) when something happens in your product | `publishEvent`, `listEventSubscriptions` |
+| [Give your AI agent workflows as tools](/guides/agent-tools/) | `listTools`, `callTool` |
+| Run one workflow and [read the result](/guides/get-notified/) | `runWorkflow`, `getExecution`, `iterateExecutions` |
+| [Label workflows](/guides/embedding/#put-your-own-labels-on-a-workflow) and list them by label | `setWorkflowMetadata`, `listWorkflows` |
+| Make and change [data tables](/guides/data-tables/) | `createDatastore`, `addDatastoreColumn` |
+| Read and write their rows | `listDatastoreRows`, `insertDatastoreRow`, `upsertDatastoreRow`, `importDatastoreRows`, `uploadDatastoreFile` |
+| [Bill a customer](/guides/saas-playbook/#11-watch-it-in-production) for what ran | `getUsage`, `getTenantUsage` |
+| [Create a customer](/operate/tenants/) and set their limits | `createTenant`, `createTenantApiKey`, `updateTenant` |
 
-## The browser half: mount, handshake, refresh
+The [SDK reference](/reference/sdk/) has every method and type.
 
-The browser entry point mounts the embedded editor. It can also mount the run
-history (`mountExecutions`) and a data table (`mountDatastore`):
+### Errors
+
+A call that fails throws a `KilasFlowError`, with `status`, the server's `problem` document
+and, if the server asked you to wait, `retryAfterSeconds`. A `401` needs a new key. A `403`
+means that this key may not do it, so do not retry.
+
+The client never retries by itself. Send an [idempotency key](/guides/idempotency/) with a
+call that you may repeat:
+
+```ts
+await client.runWorkflow(workflowId, input, { idempotencyKey });
+```
+
+### Lists
+
+`listWorkflows()` and most other lists return one page. `iterateExecutions` and
+`iterateDatastoreRows` go through all of them. For the rest, see
+[Pagination](/reference/api/pagination/).
+
+## Open the editor in a page
 
 ```ts
 import { mountWorkflowEditor } from "@kilaslab/flow-sdk/browser";
 
 const editor = mountWorkflowEditor({
   container: document.getElementById("editor")!,
-  baseUrl: "https://flows.example",
-  session,                       // what createEmbedSession returned
-  onEvent: (event) => { /* ready, saved, published, finished, … */ },
-  onError: (error) => { /* handshake timeouts land here */ },
+  baseUrl: "https://flows.example.com",
+  session // what createEmbedSession returned
 });
-
-await editor.save();             // a command; resolves with the outcome
-editor.unmount();                // removes the iframe and every listener
 ```
 
-The handshake is the part worth understanding, because it is where the
-security model lives. `mountWorkflowEditor` creates an iframe at
-`${baseUrl}/embed/${workflowId}` with `sandbox="allow-scripts
-allow-same-origin allow-forms"`, and then:
-
-1. The frame posts `kilasflow:embed-ready` to the *exact origin it was
-   framed from* (derived from its referrer, never `'*'`).
-2. Only then does the host post `kilasflow:embed-session`, which carries the
-   token, to the *editor's exact origin*. The token never travels in a URL.
-3. The frame attaches the token as an `X-KilasFlow-Embed` header on every
-   API request, plus `X-KilasFlow-Embed-Parent` naming the host origin it
-   verified, which the server re-checks per request.
-4. Every later message in both directions is checked against both `origin`
-   and `source` before its payload is read.
-
-A session token is short-lived (15 minutes by default, 30 at the cap), and
-protocol v2 refreshes it without reloading the editor. Sixty seconds before
-expiry the frame emits `session-expiring`, your page mints a fresh session
-server-side and hands it over with `editor.setSession(session)`, and the
-canvas, selection and viewport survive. A token that dies anyway latches a
-single `unauthorized` event, and the only recoveries are `setSession` or
-`unmount`.
-
-The events a host receives (`ready`, `workflow-saved`,
-`workflow-published`, `execution-started`, `execution-finished`,
-`dirty-changed`, `session-expiring`, `unauthorized`, `execution-selected`,
-`error`) and the
-commands it may send (`save`, `run`, `focusNode`) are tabulated with their
-payloads in the [generated reference](/reference/sdk/) and in the
-[embedding guide](/guides/embedding/)'s protocol section.
-
-The same handshake mounts the workflow's run history:
-`mountExecutions({ container, baseUrl, session, filters })` frames the run
-list (status and trigger filters, cursor paging), and
-`mountWorkflowEditor({ …, executionId })` opens one run's read-only trace
-instead of the editor. The [embedding guide](/guides/embedding/#execution-history-the-run-list-and-a-runs-trace)
-shows both.
+`mountExecutions` opens the run history and `mountDatastore` a data table. [The embedded
+editor](/guides/embedding/) has the options, the events, and components for React, Vue and
+Svelte.
 
 ## Watching a run: stream tickets
 
-The event stream is an SSE endpoint, and `EventSource` cannot send an
-`Authorization` header. On an authenticated server the ticket is the answer:
+Your page can follow a run while it goes:
 
 ```ts
 import { subscribeExecutionEvents } from "@kilaslab/flow-sdk/browser";
 
 const stop = subscribeExecutionEvents({
-  baseUrl: "https://flows.example",
+  baseUrl: "https://flows.example.com",
   executionId,
-  onEvent: (event) => { /* node.started, node.completed, execution.* */ },
-  onClose: () => { /* a terminal event closed the stream */ },
-  ticket: async () => (await backendClient.createStreamTicket(executionId)).ticket,
+  onEvent: (event) => console.log(event.type, event.nodeId),
+  onClose: () => console.log("the run has ended"),
+  ticket: async () => (await (await fetch(`/my-backend/stream-ticket?run=${executionId}`)).json()).ticket
 });
 ```
 
-The ticket mint is called before every (re)connect, because tickets are
-single-use and live for seconds. The SDK resumes via `?from=<lastEventId>` after
-its two-second reconnect delay. Terminal events (`execution.completed`,
-`.failed`, `.cancelled`) close the stream and fire `onClose`; a client must
-stop then.
+`ticket` asks your backend, which calls `client.createStreamTicket(executionId)`. **First
+check that the run belongs to this user's customer.** A ticket works once and only for
+seconds, so the SDK asks for a new one each time it connects.
 
-## Datastores: the embed half
+After a lost connection the SDK waits two seconds and goes on after the last event it had.
+The stream closes after `execution.completed`, `execution.failed` or
+`execution.cancelled`. Call `stop()` to leave earlier.
 
-A datastore-scoped embed session (`createEmbedSession({ datastoreId,
-scopes: ["datastore:read"] })`) may read its own datastore's definition and
-rows, count them, export them as CSV and download the files in file cells. With
-`datastore:write` it may also insert, upsert, increment, update, delete and
-import rows, and upload or clear a file. Nothing else: the listing of every
-datastore is denied to a session (it names sibling tables), schema work
-(columns, clear, rename, drop) is denied, and another datastore's id reads as
-`404` so ids cannot be probed. [Datastore
-sessions](/guides/embed-sessions/#datastore-sessions) has the full list, and
-`mountDatastore` shows the table [as a
-grid](/guides/embedding/#the-embedded-data-table-grid).
+## What has no method
 
-## What the SDK does not do
+The two calls of a new server's setup page, the **Connect** popup for Google and other
+accounts, and a reply in the editor's own chat need a person in KilasFlow's own pages.
 
-- **No pagination of the header-cursor listings.** `listWorkflows()` and
-  friends return one page; the body-cursor listings have
-  `iterateExecutions` and `iterateDatastoreRows`. See
-  [Pagination](/reference/api/pagination/).
-- **No credential storage or refresh callbacks.** Rotation is mint, build a
-  new client, move work to it.
-- **No OAuth popup handling.** Google Connect is a browser flow the SDK
-  deliberately leaves to the editor.
-- **A few operations have no method**, because only a browser can use them:
-  `start-credential-oauth` is bound to a nonce cookie,
-  `reply-to-execution-chat` to a member's session, and `get-setup` and
-  `create-owner` are the page a new server opens with.
-
-The [examples in the SDK directory](https://github.com/kilaslab/kilas-flow/tree/main/sdk/examples)
-are complete runnable hosts: `host-page` is the minimal loop, and
-`reference-host` is a two-tenant integration with provisioning, webhooks and
-isolated datastores.
+[`sdk/examples`](https://github.com/kilaslab/kilas-flow/tree/main/sdk/examples) has two
+complete apps. `host-page` is the smallest one, and `reference-host` has two customers.

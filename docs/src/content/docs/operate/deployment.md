@@ -1,29 +1,26 @@
 ---
 title: Deployment
-description: Three ways to run KilasFlow for real, and what each one gives up.
+description: Run KilasFlow as one container with SQLite, with PostgreSQL, or as several processes.
 sidebar:
   order: 1
 ---
 
-KilasFlow runs as one container. `make docker` builds the image, which is
-distroless and runs as a user that isn't root.
+KilasFlow runs as one container. Start with SQLite, and move to PostgreSQL when you
+need more than one process.
 
-- **Start with one container and SQLite.** The data is one file, so there is no
-  database to run.
-- **Move to PostgreSQL** when you need more than one process. SQLite allows only
-  one.
-- **Add worker processes** on the same PostgreSQL database to run more workflows
-  at once.
+| Setup | Use it when | What it gives up |
+| --- | --- | --- |
+| [One container, SQLite](#one-container-with-sqlite) | One server is enough | One process and one writer at a time, no replication |
+| [One container, PostgreSQL](#one-container-with-postgresql) | You already run PostgreSQL, or expect to grow | A database to look after |
+| [Several processes, PostgreSQL](#several-processes) | You need more runs at once, or no single point of failure | More to keep in step: versions, clocks, files |
 
-The settings, and what each setup gives up, are below. If KilasFlow will run
-beside your own product, read [Deploy for a SaaS](/operate/deploy-for-saas/) as
-well.
+If KilasFlow runs beside your own product, read [Deploy for a
+SaaS](/operate/deploy-for-saas/) too.
 
-## Single container with SQLite
+## One container with SQLite
 
-The default. The database is a file at `/app/data/kilasflow.db` inside the
-container, on a declared `VOLUME`, created with its parent directories on
-first boot:
+[Installation](/start/install/) does this with Docker Compose. Without Compose, build
+the image and run it:
 
 ```sh
 mkdir data
@@ -34,296 +31,175 @@ docker run -d --name kilasflow -p 127.0.0.1:8080:8080 \
   -v ./data:/app/data kilasflow:latest
 ```
 
-Open **http://localhost:8080** and create the owner account. The `PUBLISHED_ON`
-variable tells the server how its port is published, which it cannot see itself.
-Leave it out, or wait longer than an hour, and creating the owner takes the setup
-code from `docker logs kilasflow`; [Installation](/start/install/#on-a-server) has the rest about proxies
-and other computers.
+Open **http://localhost:8080** and create the owner account. If the page asks for a
+setup code, it is in `docker logs kilasflow`.
 
-`kilasflow:latest` is the tag `make docker` writes next to the versioned one, so
-this runs the code in your checkout. To run a release, skip `make docker` and use
-`ghcr.io/kilaslab/kilasflow:vX.Y.Z` with a version from the
-[tags page](https://github.com/kilaslab/kilas-flow/tags) in place of
-`kilasflow:latest`; see [Running a release](/start/install/#running-a-release).
+- `chmod` is needed because the container runs as a user that isn't root. That user has
+  to be able to write the directory.
+- `KILASFLOW_SERVER_PUBLISHED_ON` tells the server how its port is published. Without it,
+  creating the owner always takes the setup code.
+- `kilasflow:latest` is the code in your checkout. To run a release, skip `make docker`
+  and name `ghcr.io/kilaslab/kilasflow:vX.Y.Z`, with a version from the [tags
+  page](https://github.com/kilaslab/kilas-flow/tags).
 
-The `chmod` is load-bearing rather than ceremonial: the process runs as
-`nonroot`, so a bind mount owned by root with default permissions is a
-database the server cannot write to. `scripts/smoke-docker.sh` proves exactly
-this shape: non-root image, bind mount, health, OpenAPI document, SPA fallback,
-and the database file appearing on the host.
+The database is the file `/app/data/kilasflow.db`.
 
-Give the container a memory limit (`--memory`, or `resources.limits` in
-Kubernetes) and the server keeps itself to 70 per cent of it where it can,
-leaving the rest to JavaScript workers and the system. A run that needs more
-still gets it. Set `GOMEMLIMIT` to choose the number yourself, for instance
-where Code nodes hold a lot of data: what their workers may take is set by
-[`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
-and [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb).
-
-What it gives up: SQLite tolerates a single writer, so everything that writes
-shares one connection and every execution worker serialises on it. Reading has
-connections of its own and does not wait for that. One process, one
-file, no replication. Backups are file copies; see
-[Backups and upgrades](/operate/upgrades/).
-
-## Container with external PostgreSQL
-
-The Compose overlay `compose.postgres.yaml` is the working description:
+## One container with PostgreSQL
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml -f compose.postgres.yaml up -d --build
 ```
 
-This builds the code in your checkout. To run a release, name its image in `.env`
-as [Running a release](/start/install/#running-a-release) shows, and leave out
-`compose.build.yaml` and `--build`.
+This builds your checkout and starts a PostgreSQL container beside it. To run a
+[release](/start/install/#running-a-release), leave out `compose.build.yaml` and `--build`. The database's
+name, user and password come from `KILASFLOW_POSTGRES_DB`, `KILASFLOW_POSTGRES_USER` and
+`KILASFLOW_POSTGRES_PASSWORD`, which are all `kilasflow` until you set them.
 
-It sets `KILASFLOW_DATABASE_DRIVER=postgres` and the DSN from
-`KILASFLOW_POSTGRES_USER/PASSWORD/DB` (defaulting to `kilasflow` throughout). It
-waits on the database healthcheck before starting the app. KilasFlow applies its
-migrations at boot and exits if it cannot reach the database, so losing that
-race is a container that dies and restarts until PostgreSQL is ready. The stack
-also keeps the database port off the host, since nothing outside the stack needs
-it. `scripts/smoke-postgres.sh` proves this stack end to end.
+To use a PostgreSQL server you already have, set these on the container instead:
 
-Two facts that surprise operators coming from the SQLite default:
+```sh
+KILASFLOW_DATABASE_DRIVER=postgres
+KILASFLOW_DATABASE_DSN='postgres://kilasflow:change-me@db.internal:5432/kilasflow?sslmode=require'
+```
 
-- **Switching backends does not move data.** The schema is created fresh from
-  `migrations/postgres` and the stack comes up empty. Decide before the first
-  run, or export what matters first.
-- **The pool follows the workers.** With `max_open_conns` unset the pool
-  derives from `execution.max_concurrent` plus headroom for the scheduler, the
-  sweepers, the webhook receiver and the API (clamped to 4–50, idle matching
-  open). Raising the worker count raises the pool with it; setting either key
-  takes it over. SQLite always reports one, the connection that writes, because the single-writer pin and
-  the WAL pragma set are a pair and a configuration claiming otherwise would
-  send an operator hunting the wrong thing.
+[Vector search](/guides/vector-search/) needs [an extension](/start/install/#postgresql-requirements) in
+that database.
 
-Queue wakeups over `LISTEN`/`NOTIFY` and claim granularity over
-`FOR UPDATE SKIP LOCKED` are built into the PostgreSQL tier, as is the guard
-that refuses a workflow credential naming the installation's own database (see
-[Security](/operate/security/)). What is written here is what the tier does
-today.
+KilasFlow creates its tables when it starts, and exits if it cannot reach the database.
+Changing from SQLite to PostgreSQL does not move your data: the new database starts
+empty.
 
-## Multiple workers against one PostgreSQL database
+## Several processes
 
-Throughput scales by running more processes against the same database, not a
-bigger machine. Point two (or more) processes at the same PostgreSQL DSN and
-each runs its own worker pool over the same durable queue: every claim stamps
-a fenced lease owner, so of any number of workers racing for one execution
-exactly one wins, and every later write carries that fencing token. A worker
-whose lease was reclaimed cannot write over its successor.
+Point more processes at the same PostgreSQL database to run more workflows at once.
+They share one queue, and each run goes to one worker.
 
 ### Roles
 
-One binary, three shapes via `--role` (default `both`, today's behaviour):
+Every process runs the same image. `--role` says what it does:
 
-- `both` runs the API, the workers and the scheduler in one process.
-- `api` serves the API and the scheduler with no workers.
-- `worker` (or `workers`) runs workers with no API and no scheduler.
+| `--role` | API and editor | Scheduler | Workers |
+| --- | :---: | :---: | :---: |
+| `both` (default) | yes | yes | yes |
+| `api` | yes | yes | no |
+| `worker` | no | no | yes |
 
-A process that is `both` starts the run of a webhook or an API endpoint itself when
-it has a place free. Behind an `api` process every run passes the queue, which
-takes longer for each request and keeps the runs away from the process that
-answers. If your endpoints must answer quickly, run `both` processes behind the
-load balancer.
+The usual split is one `api` process and several `worker` processes. If your [API
+endpoints](/concepts/api-endpoints/) must answer quickly, run several `both` processes
+behind a load balancer instead. A `both` process can run a request itself, while an `api`
+process always hands it to the queue.
 
-A split deployment is one `api` process beside N `worker` processes. The
-scheduler stays single by role, since workers never run it. Several `api`/`both`
-processes stay safe anyway: the due claim advances `next_run_at` inside the same
-transaction that reads it, so one due time still queues exactly one execution. A
-split role on the SQLite driver is refused at startup: SQLite holds one writer,
-no `LISTEN`/`NOTIFY` and one file, so two processes on it are a corruption story
-rather than a scaling story.
+[Roles and sizing](/operate/deploy-for-saas/#roles-and-sizing) says how many database
+connections each process takes.
 
-These behaviours make it work:
+### What every process needs
 
-- **Distinct worker identities.** Each process identifies itself as
-  `kilasflow-<host>-<pid>-<random>` in `lease_owner` and the logs, so two
-  containers never share an identity even when both start at pid 1.
-  `--worker-id` overrides the default when an operator wants stable names.
-- **Push wake with a poll fallback.** Queuing an execution notifies every
-  listening process over PostgreSQL `LISTEN`/`NOTIFY`, so an idle worker in
-  another process picks work up in milliseconds rather than at its next
-  look at the queue. A process with idle workers still looks every 25 to 100 ms:
-  a dropped notification costs latency, never a
-  stuck execution.
-- **Live events fan out.** A worker publishes node progress into its own
-  broker and relays the event's identifiers (tenant, execution, node, sequence,
-  type, status, but never the node's output, which would exceed the ~8000-byte
-  NOTIFY cap) to every API process, which republishes them into its own broker.
-  A browser connected to the API process sees the run live; the durable trace
-  behind `GET` stays complete whether or not a notice lands.
-- **Cancel interrupts the holder.** `Cancel` persists `cancelling` in the
-  row and notifies the process holding the lease, which stops its run between
-  nodes. The runner checks the request before scheduling each node, and the
-  holder polls the row on its tick even when the notice is dropped. A node that
-  ignores its context still finishes its current attempt; the next node never
-  starts, and the terminal write records `cancelled` with the lease released.
-- **Shutdown drains, `kill -9` is reclaimed.** `SIGTERM` stops workers
-  claiming new work at once, so a queued execution stays queued for another
-  process. A run already executing keeps going: one that finishes inside
-  `server.shutdown_timeout` (less a settle margin of the smaller of 2 s and a
-  quarter of it) settles normally; one still running when that window closes
-  is interrupted and written as cancelled with its lease released, so
-  nothing is left running with a lease held. Size the orchestrator's
-  termination grace period above `server.shutdown_timeout`: Docker's default
-  is 10 s and Kubernetes' is 30 s, so `compose.yaml` sets
-  `stop_grace_period: 20s` for the default 15 s window.
-  A process that dies without settling (`kill -9`, power loss)
-  leaves the lease held until it expires, and then another worker reclaims the
-  execution and runs it, with the partial trace cleared and the dead worker's
-  writes fenced out.
-- **A held webhook is answered before the process exits.** At the signal
-  the HTTP server releases every open request, event streams included,
-  except a webhook whose caller waits for the workflow's answer. That one
-  keeps waiting for its run, inside `server.shutdown_timeout` less a
-  margin of a quarter of the window (at most one second), and answers with
-  the run's result or, when the window runs out first or the shutdown
-  interrupted the run, a `503`. It never answers an empty `200`. A process
-  that also runs the workers interrupts its own in-flight runs at the
-  signal (above), so the run's own answer reaches a held caller mainly when
-  a separate worker process runs it.
+- **PostgreSQL.** SQLite takes one process. A split role on SQLite is refused at startup.
+- **The same clock.** Run NTP on every machine. A worker whose clock is two thirds of a
+  [lease](#stopping-a-process) ahead takes over runs that are still going, and their HTTP
+  calls and messages happen twice.
+- **The same [`execution.default_timeout`](/operate/configuration-reference/#executiondefault_timeout).**
+  A worker judges the others by its own setting.
+- **The same keys and the same files.** Give them the same `KILASFLOW_` variables, and one
+  [shared volume](/operate/deploy-for-saas/#shared-files) for `binary.root`.
+- **`ai.memory_store: database`**, which is the default. With `memory`, each process
+  keeps its own agent conversations and a restart forgets them.
 
-What breaks it:
+A worker is called `kilasflow-<host>-<pid>-<random>` in the logs. `--worker-id` sets a
+name of your own.
 
-- **Clock skew.** Leases compare wall clocks across processes: a worker
-  whose clock runs ahead of the others by two thirds of a lease (twice
-  `execution.default_timeout`, 30 seconds at least, renewed every third of
-  that) considers their leases expired and reclaims executions that are still
-  running. Persistence stays at-most-once (fencing), but the graph's side
-  effects (HTTP calls, sent messages) happen twice. Run NTP on every worker,
-  and give them all the same `execution.default_timeout`: a worker judges the
-  others' leases by the length of its own. A clock that *jumps* ahead is another matter and is taken care of: when a
-  laptop wakes, a paused virtual machine resumes or NTP makes a large
-  correction, a process judges leases by the clock as it was for one lease
-  longer, so the workers that are alive have time to renew. A process that was
-  itself paused renews the leases of its own runs before it claims anything;
-  if it was paused for longer than its leases had left, another worker has taken them over
-  in the meantime, as it would for a process that died.
-- **SQLite.** One writer, no `LISTEN`/`NOTIFY`, one file: never point two
-  processes at the same SQLite database. Multi-worker topologies require
-  the PostgreSQL driver.
-- **`ai.memory_store: memory`.** Simple Memory's conversations are then
-  kept in each process alone, so consecutive turns of one chat that run on
-  different workers see different histories, and a restart forgets them.
-  The default, `database`, keeps them in the shared database, at most
-  `ai.max_memory_messages_per_tenant` messages per tenant; an `api` or
-  `worker` process started with `memory` logs a warning saying so.
+### Stopping a process
 
-## Shared customer database with the `kflow_` prefix
+On `SIGTERM` a process takes no new runs. Runs in progress have until
+[`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout)
+(15 seconds) to finish, less up to 2 seconds for writing the result. After that they are
+cancelled. A caller who still waits for a webhook's answer then gets a `503`.
 
-The topology the white-label operator most wants: KilasFlow's tables live
-alongside the host application's in one PostgreSQL database, distinguished by
-a table prefix. This is supported as a naming convention today and must be
-understood as exactly that: **a table prefix is a naming convention, not an
-isolation boundary**. It stops table-name collisions. What it does not stop is
-the *host application* reading `credentials`, `workflows` and every execution
-payload: both live in one database, and no prefix changes what the other
-client's role may read. KilasFlow does guard its own side: a
-`kilasflow.postgres` node whose credential names the installation's own host,
-port and database is refused before it dials, prefix or no prefix, and SQL
-targets are held to the instance egress policy like HTTP ones (see
-[Security](/operate/security/)).
+Set your orchestrator's grace period above that timeout. Docker's default of 10 seconds
+is too short, so `compose.yaml` sets `stop_grace_period: 20s`. Kubernetes waits 30
+seconds.
 
-The only deployment that genuinely isolates KilasFlow from its host database
-is a dedicated schema owned by a role with no rights outside it, with
-`search_path` set on the KilasFlow connection. A guard inside the process
-stops KilasFlow's own SQL nodes and nothing else; only database privileges
-stop everything else. The schema, role and DSN recipe, and the SaaS topology
-around it, are on [Deploy for SaaS](/operate/deploy-for-saas/).
+If a process is killed, another worker starts its runs again from the first step once
+their lease has run out. A lease is twice `execution.default_timeout`, so four minutes
+by default.
 
-## Logs and stored history
+## Sharing a database with your app
 
-The server logs to standard output, as text by default. The Docker image sets
-`log.format: json`, which is the format to use anywhere a collector reads the log.
-Every finished execution leaves one line with its status, workflow and failing
-node; `log.execution_level: warn` keeps only the failed ones.
+Give KilasFlow a schema and a role of its own, as [Deploy for a
+SaaS](/operate/deploy-for-saas/#a-schema-of-its-own) shows. A table prefix only prevents
+name collisions. It does not stop your app's database user from reading KilasFlow's
+credentials and runs.
 
-Runs and revisions are kept forever until you set a limit, so a busy install's
-database grows with every run:
+## Memory
 
-- [`execution.retention`](/operate/configuration-reference/#executionretention)
-  deletes a run, its trace and its files once it has been finished for that long,
-  such as `720h`.
+Give the container a memory limit, with `--memory` or Kubernetes' `resources.limits`.
+The server then keeps itself to 70% of it where it can, and a run that needs more still
+gets it. Set `GOMEMLIMIT` to choose the number yourself.
+
+JavaScript code runs in worker processes beside the server, so leave room for them. There
+are up to
+[`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
+(one per CPU by default). Each takes a few tens of MiB when idle, and up to
+[`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb)
+(1 GiB) while it runs. When memory runs out on Linux, the kernel stops a script before
+it stops the server.
+
+## Logs and stored runs
+
+The server logs to standard output, as JSON in the Docker image and as text elsewhere
+([`log.format`](/operate/configuration-reference/#logformat)). Each finished run is one
+line. `log.execution_level: warn` keeps only the failed ones.
+
+Runs and old workflow versions are kept forever until you set a limit:
+
+- [`execution.retention`](/operate/configuration-reference/#executionretention), such as
+  `720h`, deletes a run with its files that long after it finished.
 - [`history.retention`](/operate/configuration-reference/#historyretention) and
-  [`history.max_versions`](/operate/configuration-reference/#historymax_versions)
-  bound the revisions kept of each workflow. The active one, the newest one
-  and those a stored run used always stay.
+  [`history.max_versions`](/operate/configuration-reference/#historymax_versions) limit
+  the versions of each workflow. The active one, the newest one and those a stored run
+  used always stay.
 
-## Health endpoints
+## Health checks
 
-Two endpoints for a load balancer or orchestrator, and the distinction is
-deliberate:
+| Endpoint | Use it for | Answers `503` when |
+| --- | --- | --- |
+| `GET /api/v1/health` | Liveness | Never: it answers `200` as long as the process serves |
+| `GET /api/v1/ready` | Readiness | The database is unreachable, or a data table still has to be migrated |
 
-- `GET /api/v1/health` is liveness. It answers `200` for as long as the
-  process is serving and touches no dependency, so a database outage does not
-  get the process killed and restarted into the same outage.
-- `GET /api/v1/ready` is readiness. It answers `503` when the database is
-  unreachable, and also while a datastore migration is outstanding, which means
-  a datastore is below the schema version this build serves. Its `datastores`
-  block reports the schema-version spread as counts and versions only, and it is
-  served on the `200` body beside `status` and `database` and on the `503` a
-  migration in flight answers, so a monitor reads the spread from a field rather
-  than parsing `detail`. A `503` for an unreachable database carries no block:
-  it cannot read the catalogue. Note that `/ready` is public: the block
-  therefore discloses the installation's total datastore count to anyone who can
-  reach the port.
+Both are public. `/ready` has a `datastores` block with the number of data tables on
+the server and their schema versions, so anyone who can reach the port can read that
+number. The block is missing when the database is unreachable.
 
-For the series an operator alerts on (queue depth, claim latency, execution
-outcomes by trigger, webhook outcomes, per-node-type durations), see
-[Metrics](/operate/metrics/), the opt-in Prometheus endpoint served on its own
-listener, never on this API.
+For figures to alert on, turn on [Metrics](/operate/metrics/).
 
-The [Coding Agent](/guides/coding-agent/) node runs its agents in a container of
-their own, which the overlay `compose.agent-runner.yaml` adds to this stack.
+## Isolating JavaScript workers
 
-The opt-in JavaScript sidecar needs Node 24 in the image and the operator's
-community packages installed beside the binary: the catalogue is read from
-them at boot, so **every** process role that boots with `sidecar.enabled`
-must carry both. See [JavaScript sidecar](/operate/javascript-sidecar/).
+On Linux the server confines each JavaScript worker as far as the kernel allows, and
+logs once which layers it got. Docker's default seccomp profile refuses user namespaces,
+so in a plain `docker run` a worker has the server's user. Code that escaped the
+JavaScript engine could then change the server's resource limits and, before Linux 6.12,
+send it signals.
 
-The Code (JavaScript) node needs nothing in the image: its engine is linked into
-the binary. (`code.javascript_engine: node` runs it on a Node.js you install
-instead, for speed, and the server then boots only where the kernel lets it
-confine a worker fully; see
-[the Node.js engine](/guides/code-javascript/#the-nodejs-engine).) It runs each script in a worker process the server starts from its
-own executable, so `ps` shows the kilasflow binary more than once, and a
-process that runs workflows needs room for them. Budget up to
-`code.javascript_max_concurrent` workers (one per CPU by default) on top of the
-server, each idling at a few tens of MiB and allowed a live heap up to
-`code.javascript_heap_ceiling_mb` (1 GiB by default) while it runs. On Linux a
-worker tells the kernel to kill it first when memory runs out, so an undersized
-container loses a script rather than the server. See
-[safety boundaries](/concepts/safety-boundaries/#worker-processes), and
-[Code (JavaScript)](/guides/code-javascript/#limits-and-configuration) for every
-key that bounds the workers.
+Do one of these if you run code you don't trust:
 
-On Linux each worker is also confined as far as the kernel grants it, with user,
-PID, network and IPC namespaces of its own, and landlock. The server logs once
-which layers it got. Docker's default seccomp profile refuses user namespaces,
-so in a plain `docker run` the workers get landlock but not the namespaces; a
-seccomp profile that allows `clone` with `CLONE_NEWUSER` gives them both.
-Without the namespaces, a worker runs as the server's user: code that escaped
-the engine could change the server's resource limits on any kernel, and signal
-it on kernels before Linux 6.12. Allow user namespaces, or, on a server running
-as root, run every worker as a user of its own with `code.javascript_worker_uid`
-and `code.javascript_worker_gid` (not the server's user, and able to execute the
-kilasflow binary; the server refuses to boot when it cannot start a worker as
-that user). See [what confines a
-worker](/concepts/safety-boundaries/#what-confines-a-worker). Note that the
-`Code` node needs a Go toolchain at run time to compile source it has not seen
-before, and the distroless image does not have one. The server reports the node
-as unavailable through the node catalogue rather than failing at execution time,
-and the message names what to provide: mount a toolchain and set
-`code.go_binary` (`KILASFLOW_CODE_GO_BINARY`) to its `go` binary, or put its
-`bin` directory on the process's `PATH`. Nothing else is needed: the build runs
-with the network disabled against the standard library only.
+- Use a seccomp profile that allows `clone` with `CLONE_NEWUSER`.
+- On a server that runs as root, set `code.javascript_worker_uid` and
+  `code.javascript_worker_gid` to a user of its own. It must not be the server's user,
+  and it must be able to execute the kilasflow binary. The server refuses to start if it
+  cannot start a worker as that user.
 
-`code.cache_dir` (default `./data/codecache`, inside the data volume) is where a
-compiled artifact and wazero's translation of it are kept, so a restart reuses
-them instead of rebuilding; `code.cache_max_bytes` bounds that directory (default
-2 GiB, `0` unbounded). Those files are native machine code the server executes,
-so the directory must stay writable only by the kilasflow user. An empty
-`code.cache_dir` keeps every cache in memory, which is what a deployment with no
-writable volume should use.
+[Safety boundaries](/concepts/safety-boundaries/#what-confines-a-worker) lists the layers.
+
+## Optional parts
+
+| Part | What it needs |
+| --- | --- |
+| Code node in Go | A Go toolchain, which the image does not have. Mount one and set `code.go_binary` (`KILASFLOW_CODE_GO_BINARY`), or put it on `PATH`. Until then the node is listed as unavailable. |
+| [Coding Agent](/guides/coding-agent/) | A container of its own, from `compose.agent-runner.yaml`. |
+| [JavaScript on Node.js](/guides/code-javascript/#the-nodejs-engine) | Node.js in the image, and a kernel that lets the server confine its workers fully. Set `code.javascript_engine: node`. |
+| [JavaScript sidecar](/operate/javascript-sidecar/) | Node 24 and the npm packages, in every process that starts with `sidecar.enabled`. |
+
+Compiled Go code is cached in `code.cache_dir` (`./data/codecache`), up to
+`code.cache_max_bytes` (2 GiB, `0` for no limit). The server executes those files, so only
+its own user may write there. Without a writable volume, set `code.cache_dir` to an empty
+value.

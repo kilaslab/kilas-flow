@@ -1,46 +1,45 @@
 ---
 title: Work with files
-description: Download, receive, read, make, send and keep files in a workflow. With two complete examples, a CSV into a data table and a data table out as an Excel file.
+description: Download, receive, read, make, send and keep files in a workflow, with two complete examples.
 ---
 
-A file travels with an item, beside its JSON. It sits in a named field, `data`
-unless you choose another name, and an item can carry several:
+An item can carry files beside its JSON. Each file sits in a named field, which is
+`data` unless you choose another name:
 
 ```json
 {"json": {"sku": "KB-01"},
  "binary": {"data": {"id": "bin_…", "fileName": "products.csv", "mediaType": "text/csv", "size": 82}}}
 ```
 
-The item holds only the name, type and size. The bytes are in the server's file
-store, and a node that needs them asks for the field by name, in a parameter such
-as *Input binary field* or *Binary property*.
+A node that needs the file asks for that name in a parameter such as *Input binary
+field* or *Binary property*.
 
-- **Some nodes pass the file on, some don't.** Set, IF and Extract From File keep
-  it. HTTP Request, Send Email and Data table put out items of their own without
-  it. To have it again after such a node, add a **Merge** set to **Combine by
-  Position**, with the node that has the file on input 1 and the other on
-  input 2.
-- **Expressions can't read a file's name or type.** Read them in a
-  [Code node](/guides/code-javascript/):
-  `item.json.name = item.binary.data.fileName`. There the type is `mimeType` and
-  the size `fileSize`. The same node reads the bytes and makes files of its own.
+- **Some nodes drop the file.** HTTP Request, Send Email and Data table do. Set, IF and
+  Extract From File keep it. To get it back, add a **Merge** set to **Combine by
+  Position**, with the node that has the file on input 1 and the other on input 2.
+- **Expressions can't read a file's name or type.** A [Code
+  node](/guides/code-javascript/#read-and-make-files) can:
+  `item.json.name = item.binary.data.fileName`. There the type is `mimeType` and the
+  size `fileSize`.
 
 ## Get a file in
 
 | From | How | Field |
 | --- | --- | --- |
-| A web address | HTTP Request, *Response format* **File**. With **Autodetect**, a CSV, JSON or other text response becomes text in the item instead of a file. | `data` |
-| A [form](/concepts/webhooks/#form) or a [webhook](/concepts/webhooks/) | The file is inside the JSON, in base64: see below | none yet |
+| A web address | HTTP Request, *Response format* **File**. With **Autodetect**, a CSV, JSON or other text response becomes text. | `data` |
+| A [form](/concepts/webhooks/#form) or a [webhook](/concepts/webhooks/) | It arrives in the JSON, as [base64](#a-file-from-a-form) | none yet |
 | A [chat](/concepts/chat-trigger/#sending-a-message) | Turn on *Allow file uploads* | `data0`, `data1`, … |
 | Telegram | Telegram Trigger, *Download Images/Files* | `data` |
 | Google Drive | *Operation* **Download**. A Google Doc or Sheet comes as a PDF. | `data` |
 | Outlook | *Options*, *Download Attachments* | `attachment_0`, … |
 | Gmail, and its trigger | `"options": {"downloadAttachments": true}` in the workflow's JSON. The editor has no field for it. | `attachment_0`, … |
-| The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder there. | `data` |
+| The server's disk | Read/Write Files from Disk, once the operator has set [`files.root`](/operate/configuration-reference/#filesroot). A path such as `/in/*.csv` is inside your workspace's own folder. | `data` |
 
-A file sent to a webhook or a form arrives as
-`{"fileName": …, "mimeType": …, "fileSize": …, "data": "<base64>"}` under the name
-of its form field. Make a file of it with **Convert to File**:
+### A file from a form
+
+A file sent to a form or a webhook arrives under the name of its form field, as
+`{"fileName": …, "mimeType": …, "fileSize": …, "data": "<base64>"}`. Turn it into a file
+with **Convert to File**:
 
 | Field | Value, for a form field `CV` |
 | --- | --- |
@@ -49,28 +48,27 @@ of its form field. Make a file of it with **Convert to File**:
 | Options, File Name | `{{ $json.CV.fileName }}` |
 | Options, MIME Type | `{{ $json.CV.mimeType }}` |
 
-## Read it
+## Read a file
 
-**Extract From File** turns a file into data. CSV, XLSX and ODS give one item for
-each row, with the first row as field names and every value as text. *RAW data*
-keeps the numbers of a workbook as numbers. A workbook is read from its first
-sheet. PDF, text and JSON files go into one field, *Destination key*. A scanned
-PDF has no text to extract.
+**Extract From File** turns a file into data:
 
-## Make one
+- **CSV, XLSX and ODS** give one item for each row. The first row names the fields, and
+  every value is text. *RAW data* keeps a workbook's numbers as numbers. Only the first
+  sheet is read.
+- **PDF, text and JSON** go into one field, *Destination key*. A scanned PDF has no text
+  to extract.
 
-- **Convert to File**: CSV or XLSX with a row for each item, JSON, or a text file
-  from one field. The columns come out in alphabetical order.
-- **HTML** writes a page into the field `html`, or a table into the field `table`.
-  Convert to File, *Convert to Text File*, makes a file of it.
-- **Compression** packs several fields, named with commas, into one ZIP, and
-  unpacks a ZIP into `file_0`, `file_1` and so on.
-- **Edit Image** resizes, crops, writes text on a picture, or makes a blank one.
-- **Execute Command** runs a program on your own server, such as FFmpeg for a
-  video, on files of the server's disk. Its [guide](/guides/execute-command/) says
-  who has it.
+## Make a file
 
-## Send it on
+| Node | What it makes |
+| --- | --- |
+| **Convert to File** | CSV or XLSX with a row for each item, JSON, or a text file from one field. Columns come out in alphabetical order. |
+| **HTML** | A page in the field `html`, or a table in the field `table`. **Convert to File**, *Convert to Text File*, makes a file of it. |
+| **Compression** | One ZIP of several fields, named with commas. It also unpacks a ZIP into `file_0`, `file_1` and so on. |
+| **Edit Image** | A picture resized, cropped or with text on it, or a blank one. |
+| **[Execute Command](/guides/execute-command/)** | What a program on your own server makes, such as FFmpeg, on files on its disk. |
+
+## Send a file
 
 | To | How |
 | --- | --- |
@@ -81,32 +79,31 @@ PDF has no text to extract.
 | Telegram | `sendDocument` or `sendPhoto`, with the field in *Binary Property* and *File* left empty |
 | Google Drive | *Operation* **Upload** |
 
-## Keep it
+## Keep a file
 
-A run's files go when the run is deleted. To keep one, send it to Drive or to the
-disk, or put it in a [file column](/guides/data-tables/#file-columns) of a data
-table. The Data table node can't write a file column, but the API can: an HTTP
-Request with *Method* `PUT`, *Body type* **Binary file**, an API key as Bearer
-Auth, and the address
+A run's files go when the run is deleted. To keep one, send it to Drive or the disk, or
+put it in a [file column](/guides/data-tables/#file-columns) of a data table.
+
+The Data table node can't write a file column, so use an HTTP Request with *Method*
+`PUT`, *Body type* **Binary file** and an API key as Bearer Auth. The address is
 `https://<your server>/api/v1/datastores/<table>/rows/<row>/files/<column>?name=invoice.pdf`.
-A server on a private address has to be listed in
+If your server has a private address, list it in
 [`outbound.allowed_private_endpoints`](/operate/configuration-reference/#outboundallowed_private_endpoints)
 first.
 
-## Example: a CSV from a web address into a data table
+## Example: a CSV into a data table
 
 The file has the columns `sku`, `name`, `price` and `stock`. Make a [data
-table](/guides/data-tables/#make-a-table) `products` with the same columns: `sku`
-and `name` as `string`, `price` as `decimal`, `stock` as `integer`.
+table](/guides/data-tables/#make-a-table) `products` with the same columns: `sku` and
+`name` as `string`, `price` as `decimal`, `stock` as `integer`.
 
 1. **Manual Trigger**, or a Schedule.
 2. **HTTP Request**: *URL* the file's address, *Response format* **File**.
 3. **Extract From File**: *Operation* **Extract From CSV**.
-4. **Set**: *Input Fields to Include* **All Input Fields**, and one field, `stock`,
-   of type Number, `{{ $json.stock }}`. An `integer` column refuses text. A
-   `decimal` column takes it.
-5. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns*
-   automatic, and the condition `sku` equals `{{ $json.sku }}`.
+4. **Set**: *Input Fields to Include* **All Input Fields**, and one field, `stock`, of
+   type Number, `{{ $json.stock }}`. An `integer` column refuses text.
+5. **Data table**: *Operation* **Upsert**, *Data table* `products`, *Columns* automatic,
+   and the condition `sku` equals `{{ $json.sku }}`.
 
 Run it twice: the second run changes the rows and adds none.
 
@@ -121,16 +118,18 @@ Run it twice: the second run changes the rows and adds none.
    `products.xlsx`.
 5. **Respond to Webhook**: *Respond with* **Binary file**.
 
-Activate it and open the webhook's address in a browser: it downloads `products.xlsx`.
+Activate it and open the webhook's address in a browser.
 
 ## See the files of a run
 
-Open the run and select a node. **Attachments** lists its files, each with
-**Download**, and pictures, PDF, text, CSV and JSON also with **View**. Over the API it is
-`GET /api/v1/executions/{id}/binary/{binaryId}`, with the `id` from the item, and
-in the [CLI](/reference/cli/) `kilasflow exec binary`.
+Open the run and select a node. **Attachments** lists its files with a **Download**
+button, and **View** for pictures, PDF, text, CSV and JSON. Over the API, use
+`GET /api/v1/executions/{id}/binary/{binaryId}` with the `id` from the item. In the
+[CLI](/reference/cli/) it is `kilasflow exec binary`.
 
-## Limits and cleaning up
+## Limits
+
+A larger file fails the node. A webhook answers it with `413`.
 
 | What | Default | Setting |
 | --- | --- | --- |
@@ -139,9 +138,7 @@ in the [CLI](/reference/cli/) `kilasflow exec binary`.
 | One request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
 | One attachment of Send Email | 10 MiB | fixed |
 
-A larger file fails the node, or gets `413` at a webhook.
-
 Runs and their files are kept until you delete them or set
-[`execution.retention`](/operate/configuration-reference/#executionretention).
-Files in a data table stay. A workflow can also [keep no
+[`execution.retention`](/operate/configuration-reference/#executionretention). Files in
+a data table stay. A workflow can also [keep no
 runs](/concepts/execution-model/#which-runs-are-kept) that succeed.

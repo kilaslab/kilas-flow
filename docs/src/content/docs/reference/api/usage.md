@@ -1,59 +1,32 @@
 ---
 title: Usage
-description: "Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas. Generated from the live OpenAPI document."
+description: "Executions, run time, node runs and model tokens of a tenant, for billing and quotas."
 sidebar:
   order: 7
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## Get the workspace's usage
 
-Metered executions, run time, node runs, and model tokens per tenant, for billing and quotas.
+`GET /api/v1/usage` (`get-usage`)
 
-## Get the workspace's usage (`get-usage`)
+Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota.
 
-`GET /api/v1/usage`
+Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
 
-Returns the caller's tenant's executions, node runs, run time, model calls and tokens over a range of UTC days, for showing a customer what they used or checking a quota. Every execution is metered once, in the same transaction that ends it, into a ledger kept apart from the executions: retention, deleting a run or deleting a workflow never changes what was metered. A day is the UTC date the execution ended on. Model calls and tokens are read from the call logs of the execution's AI nodes; a provider that reports no usage adds calls with zero tokens. Runs still queued, running or waiting are not in the ledger yet.
+```sh
+curl "$KILASFLOW_HOST/api/v1/usage" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `from` | query | no | string | First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. |
-| `to` | query | no | string | Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. |
-| `granularity` | query | no | string | Group by UTC day, by UTC month, or into one total |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `UsageResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `UsageResource` body:
-
-| Field | Required | Type | Description |
+| Parameter | In | Type | Description |
 | --- | --- | --- | --- |
-| `executions` | yes | `array or null` | Executions by period, trigger and final status, ordered by period, then trigger, then status |
-| `from` | yes | `string` | First day of the range, inclusive, as a UTC date |
-| `granularity` | yes | `string` | How the rows are grouped |
-| `models` | yes | `array or null` | Model calls by period and model name, ordered by period, then model |
-| `to` | yes | `string` | Last day of the range, inclusive, as a UTC date |
-| `totals` | yes | `UsageTotals` | The whole range summed |
-| `totals.cancelled` | yes | `integer` | — |
-| `totals.completionTokens` | yes | `integer` | — |
-| `totals.durationMs` | yes | `integer` | Wall time of those executions, from queueing to their end, in milliseconds |
-| `totals.executions` | yes | `integer` | Executions that ended in the range, in any final status |
-| `totals.failed` | yes | `integer` | — |
-| `totals.modelCalls` | yes | `integer` | — |
-| `totals.nodeRuns` | yes | `integer` | Node runs those executions recorded |
-| `totals.promptTokens` | yes | `integer` | — |
-| `totals.succeeded` | yes | `integer` | — |
-| `totals.totalTokens` | yes | `integer` | — |
+| `from` | query | string | First UTC day, inclusive (YYYY-MM-DD). Defaults to the first day of the current month. |
+| `to` | query | string | Last UTC day, inclusive (YYYY-MM-DD). Defaults to today. At most 400 days after from. |
+| `granularity` | query | string | Group by UTC day, by UTC month, or into one total. One of `day`, `month` or `total`. |
 
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -95,9 +68,14 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/usage" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot read usage.”
+| Field | Description |
+| --- | --- |
+| `executions` | Executions by period, trigger and final status, ordered by period, then trigger, then status. |
+| `from` | First day of the range, inclusive, as a UTC date. |
+| `granularity` | How the rows are grouped. One of `day`, `month` or `total`. |
+| `models` | Model calls by period and model name, ordered by period, then model. |
+| `to` | Last day of the range, inclusive, as a UTC date. |
+| `totals` | The whole range summed. |
+| `totals.durationMs` | Wall time of those executions, from queueing to their end, in milliseconds. |
+| `totals.executions` | Executions that ended in the range, in any final status. |
+| `totals.nodeRuns` | Node runs those executions recorded. |
