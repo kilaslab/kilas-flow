@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
-	import { message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
+	import { errorStatus, message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -89,6 +89,8 @@
 	let saveError = $state<string | null>(null);
 	let saveIssues = $state<CanvasValidationIssue[]>([]);
 	let saveConflict = $state(false);
+	/** The save error on screen is only that the session had ended. */
+	let sessionEnded = false;
 	let runError = $state<string | null>(null);
 	let runIssues = $state<CanvasValidationIssue[]>([]);
 	let runMessage = $state<string | null>(null);
@@ -143,6 +145,11 @@
 		}
 	});
 
+	function retryLoad() {
+		if (workflow.isError) void workflow.refetch();
+		if (nodeTypes.isError) void nodeTypes.refetch();
+	}
+
 	/** Tells the host what happened, always to its exact origin, never '*'. */
 	function notifyHost(type: string, detail: Record<string, unknown> = {}) {
 		window.parent.postMessage({ type: `kilasflow:${type}`, workflowId: session.workflowId, ...detail }, session.origin);
@@ -157,9 +164,22 @@
 	// first refusal says everything later ones would repeat. A refreshed
 	// session (a new token over the same channel) re-arms it.
 	let unauthorizedAnnounced = false;
+	let heldToken = untrack(() => session.token);
 	$effect(() => {
-		void session.token;
+		const token = session.token;
 		unauthorizedAnnounced = false;
+		if (token === heldToken) return;
+		heldToken = token;
+		// The host renewed the session: what only the old one stood in the way
+		// of is asked again, and an error it caused is no longer true.
+		untrack(() => {
+			if (sessionEnded) {
+				sessionEnded = false;
+				saveError = null;
+			}
+			if (workflow.isError) void workflow.refetch();
+			if (nodeTypes.isError) void nodeTypes.refetch();
+		});
 	});
 
 	onMount(() => {
@@ -306,7 +326,10 @@
 			cacheWorkflow(queryClient, response.data);
 			notifyHost('workflow-saved', { revision: response.data.latestVersion.revision });
 		} catch (error) {
-			saveError = message(error);
+			// The host is told and renews the session; the person only needs to
+			// know that nothing on the canvas is lost.
+			sessionEnded = errorStatus(error) === 401;
+			saveError = sessionEnded ? m.embed_save_session_ended() : message(error);
 			saveIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
 			saveConflict = isConflictError(error);
 			// The host's own save button (protocol v2's `save` command aside)
@@ -500,6 +523,7 @@
 		<div role="alert" class="max-w-md rounded-xl border border-destructive/25 bg-destructive/5 p-5 text-center">
 			<h1 class="font-semibold">{m.embed_workflow_load_failed()}</h1>
 			<p class="mt-1 text-sm leading-6 text-muted-foreground">{message(workflow.isError ? workflow.error : nodeTypes.error)}</p>
+			<Button class="mt-4" variant="outline" onclick={retryLoad} disabled={workflow.isFetching || nodeTypes.isFetching}>{m.common_try_again()}</Button>
 		</div>
 	</div>
 {:else if nodeTypes.isPending || (workflow.isPending && !currentWorkflow)}

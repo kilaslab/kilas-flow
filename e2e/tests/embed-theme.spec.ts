@@ -113,3 +113,18 @@ test('a stored theme choice reaches an embed with no theme and never overrides a
 	expect(await rootTheme(hosted)).toBe('dark');
 	expect(await shellLightness(hosted)).toBeLessThan(0.2);
 });
+
+// Until the session arrives the frame knows only what it was told last time. A
+// light host saw a black box on every visit, and so did a reader who had chosen
+// dark in the dashboard, whose choice was written over the remembered one.
+test('a frame that waits for its session shows the colours its host named last', async ({ page, server, stub }) => {
+	const hosted = await openEmbed(page, server, stub, '&theme=light');
+	await hosted.evaluate(() => localStorage.setItem('kilasflow.theme', 'dark'));
+
+	// Opened without a host, so no session ever comes.
+	await page.goto(hosted.url());
+	const shell = page.locator('[data-embed-shell]');
+	await expect(shell).toHaveAttribute('data-theme', 'light');
+	const background = await shell.evaluate((el) => getComputedStyle(el).backgroundColor);
+	expect(lightness(background), background).toBeGreaterThan(0.7);
+});
