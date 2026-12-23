@@ -71,6 +71,7 @@ import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
+import GitFork from '@lucide/svelte/icons/git-fork';
 import Merge from '@lucide/svelte/icons/merge';
 import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
@@ -328,6 +329,7 @@ const GLYPHS: Record<string, Component> = {
 	form: ClipboardList,
 	'git-branch': Split,
 	'git-compare': GitCompare,
+	'git-fork': GitFork,
 	'git-merge': Merge,
 	'git-pull-request': GitPullRequest,
 	globe: Globe,
