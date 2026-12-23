@@ -15,6 +15,14 @@ import (
 // changes, and a workflow that names no zone.
 var luxonZones = []string{"", "Asia/Jakarta", "Asia/Kolkata", "America/New_York", "Europe/Berlin", "Australia/Sydney"}
 
+// toDateTimeOnLuxon gives text the toDateTime of an expression, which Luxon
+// doesn't have. n8n reads a pattern with fromFormat, so into the workflow's zone,
+// and text without one in the offset it has.
+const toDateTimeOnLuxon = `String.prototype.toDateTime = function (pattern) {
+	return pattern ? DateTime.fromFormat(String(this), pattern) : DateTime.fromISO(String(this), { setZone: true });
+};
+`
+
 // sameAsLuxon evaluates each source as an expression and as JavaScript on
 // Luxon itself, the bundle the Code node runs, in the same zone. The two have
 // to answer alike. A date Luxon calls invalid answers null; here it is an error.
@@ -33,7 +41,7 @@ func sameAsLuxon(t *testing.T, sources []string) {
 	for _, source := range sources {
 		list = append(list, "() => "+source)
 	}
-	code := "const sources = " + string(encoded) + "\nreturn [" + strings.Join(list, ",\n") + "].map((read, index) => ({ json: { source: sources[index], value: read() ?? null } }))"
+	code := toDateTimeOnLuxon + "const sources = " + string(encoded) + "\nreturn [" + strings.Join(list, ",\n") + "].map((read, index) => ({ json: { source: sources[index], value: read() ?? null } }))"
 	for _, zone := range luxonZones {
 		result, err := jsrun.NewRunner(jsrun.Options{}).Run(context.Background(), jsrun.Task{Source: code, Roots: jsrun.Roots{Timezone: zone}})
 		if err != nil {
@@ -241,31 +249,49 @@ func TestADateIsOnTheWorkflowsClock(t *testing.T) {
 	sameAsLuxon(t, sources)
 }
 
+// toDateTime keeps the offset of a text it reads by itself, and moves a text it
+// is given a pattern for to the workflow's zone.
+func TestToDateTimeReadsTextAsLuxonDoes(t *testing.T) {
+	t.Parallel()
+
+	var sources []string
+	for _, call := range []string{
+		"'2026-12-23T23:30:00+01:00'.toDateTime()", "'2026-12-23T23:30:00Z'.toDateTime()", "'2026-12-23T23:30'.toDateTime()", "'2026-12-23'.toDateTime()",
+		"'2026-12-23 23:30 +01:00'.toDateTime('yyyy-MM-dd HH:mm ZZ')", "'2026-12-23 23:30 -0800'.toDateTime('yyyy-MM-dd HH:mm ZZZ')",
+		"'23/12/2026 23:30 +9'.toDateTime('dd/MM/yyyy HH:mm Z')", "'2026-07-01 00:15 +00:00'.toDateTime('yyyy-MM-dd HH:mm ZZ')",
+		"'23/12/2026'.toDateTime('dd/MM/yyyy')", "'2026-07-01 08:15'.toDateTime('yyyy-MM-dd HH:mm')",
+	} {
+		sources = append(sources, call+".toISO()", call+".toISODate()", call+".hour", call+".toMillis()")
+	}
+	sameAsLuxon(t, sources)
+}
+
 // What makes no date keeps its zone: $now, $today and a zone somebody set are
-// as they were, and so is text with an offset under toDateTime, which n8n leaves
-// in it.
+// as they were, and so is text with an offset under toDateTime without a
+// pattern, which n8n leaves in it.
 func TestWhatAlreadyHasAZoneKeepsIt(t *testing.T) {
 	t.Parallel()
 
 	ctx := dateContext()
 	for template, want := range map[string]any{
-		"{{ $now.toISO() }}":                                                    "2026-09-05T21:30:00.250+07:00",
-		"{{ $today.toISO() }}":                                                  "2026-09-05T00:00:00.000+07:00",
-		"{{ DateTime.now().toISO() }}":                                          "2026-09-05T21:30:00.250+07:00",
-		"{{ DateTime.utc().toISO() }}":                                          "2026-09-05T14:30:00.250+00:00",
-		"{{ $now.setZone('America/New_York').toISO() }}":                        "2026-09-05T10:30:00.250-04:00",
-		"{{ $now.setZone('America/New_York').toDateTime().toISO() }}":           "2026-09-05T10:30:00.250-04:00",
-		"{{ $json.at.toDateTime().toISO() }}":                                   "2026-09-05T14:30:00.250+00:00",
-		"{{ $json.due.toDateTime().toISO() }}":                                  "2026-09-04T17:00:00.000+00:00",
-		"{{ '2026-12-23T09:30:00+01:00'.toDateTime().hour }}":                   float64(9),
-		"{{ (1766457000000).toDateTime().toISO() }}":                            "2025-12-23T09:30:00.000+07:00",
-		"{{ (1766457000).toDateTime('s').hour }}":                               float64(9),
-		"{{ DateTime.fromJSDate($json.at).toISO() }}":                           "2026-09-05T21:30:00.250+07:00",
-		"{{ DateTime.fromMillis(1766457000000).toFormat('HH:mm') }}":            "09:30",
-		"{{ DateTime.fromISO($json.due).toFormat('dd LLL yyyy HH:mm') }}":       "05 Sep 2026 00:00",
-		"{{ DateTime.fromISO($json.due).toISODate() }}":                         "2026-09-05",
-		"{{ DateTime.fromISO($json.due) }}":                                     time.Date(2026, 9, 5, 0, 0, 0, 0, mustZone(t, "Asia/Jakarta")),
-		"{{ DateTime.fromMillis(1766457000000).toMillis() === 1766457000000 }}": true,
+		"{{ $now.toISO() }}":                                                        "2026-09-05T21:30:00.250+07:00",
+		"{{ $today.toISO() }}":                                                      "2026-09-05T00:00:00.000+07:00",
+		"{{ DateTime.now().toISO() }}":                                              "2026-09-05T21:30:00.250+07:00",
+		"{{ DateTime.utc().toISO() }}":                                              "2026-09-05T14:30:00.250+00:00",
+		"{{ $now.setZone('America/New_York').toISO() }}":                            "2026-09-05T10:30:00.250-04:00",
+		"{{ $now.setZone('America/New_York').toDateTime().toISO() }}":               "2026-09-05T10:30:00.250-04:00",
+		"{{ $json.at.toDateTime().toISO() }}":                                       "2026-09-05T14:30:00.250+00:00",
+		"{{ $json.due.toDateTime().toISO() }}":                                      "2026-09-04T17:00:00.000+00:00",
+		"{{ '2026-12-23T09:30:00+01:00'.toDateTime().hour }}":                       float64(9),
+		"{{ '2026-12-23 23:30 +01:00'.toDateTime('yyyy-MM-dd HH:mm ZZ').toISO() }}": "2026-12-24T05:30:00.000+07:00",
+		"{{ (1766457000000).toDateTime().toISO() }}":                                "2025-12-23T09:30:00.000+07:00",
+		"{{ (1766457000).toDateTime('s').hour }}":                                   float64(9),
+		"{{ DateTime.fromJSDate($json.at).toISO() }}":                               "2026-09-05T21:30:00.250+07:00",
+		"{{ DateTime.fromMillis(1766457000000).toFormat('HH:mm') }}":                "09:30",
+		"{{ DateTime.fromISO($json.due).toFormat('dd LLL yyyy HH:mm') }}":           "05 Sep 2026 00:00",
+		"{{ DateTime.fromISO($json.due).toISODate() }}":                             "2026-09-05",
+		"{{ DateTime.fromISO($json.due) }}":                                         time.Date(2026, 9, 5, 0, 0, 0, 0, mustZone(t, "Asia/Jakarta")),
+		"{{ DateTime.fromMillis(1766457000000).toMillis() === 1766457000000 }}":     true,
 		// "Never" in many an API. Jakarta's year 10000 could not be saved as JSON.
 		"{{ DateTime.fromISO('9999-12-31T23:59:59Z').toISO() }}": "9999-12-31T23:59:59.000+00:00",
 		"{{ (253402300799000).toDateTime().toISO() }}":           "9999-12-31T23:59:59.000+00:00",

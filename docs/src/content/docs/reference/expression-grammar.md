@@ -386,11 +386,12 @@ A date from `fromISO`, `fromMillis`, `fromSeconds`, `fromFormat` or
 `fromJSDate` is in the workflow's zone, whatever offset the text had, so
 `DateTime.fromMillis($json.ts).hour` is the hour there. `{zone: 'Asia/Tokyo'}`
 as the last argument makes and reads it in another zone, and `{setZone: true}`
-keeps the offset of the text. `toDateTime()` on text always keeps it.
+keeps the offset of the text. `toDateTime()` without a format keeps it too.
 
 `toDateTime(format)` takes the format of its receiver: `'ms'`, `'s'`, `'us'` or
 `'excel'` for a number, and the tokens below for text.
-`{{ $json.created.toDateTime('s') }}` reads Unix seconds.
+`{{ $json.created.toDateTime('s') }}` reads Unix seconds. The date is in the
+workflow's zone, also when the text has an offset.
 
 ```
 {{ $now.year }}

@@ -54,8 +54,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   is 2. To keep the offset of a text, write `DateTime.fromISO(text, {setZone:
   true})`; for UTC, `{zone: 'utc'}` or `.toUTC()`. A column that stores no offset,
   such as `timestamp` in PostgreSQL or a Data Table's date without a time, now
-  gets the workflow's time. `.toDateTime()` on a text with an offset, `$now`,
-  `$today`, the Date & Time node and the Code node are as they were.
+  gets the workflow's time. `.toDateTime()` without a format on a text with an
+  offset, `$now`, `$today`, the Date & Time node and the Code node are as they
+  were. With a format, `.toDateTime()` reads as `DateTime.fromFormat()` does.
 
 ### Fixed
 
