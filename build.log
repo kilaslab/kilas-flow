@@ -2,363 +2,363 @@
 > kilasflow-docs@0.1.0 build /home/runner/work/kilas-flow/kilas-flow/docs
 > astro build && node scripts/check-links.mjs
 
-[2m18:52:35[22m [34m[content][39m Syncing content
-[33m[1m18:52:35[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m18:52:35[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m18:52:35[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m18:52:35[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m18:52:35[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[33m[1m18:52:36[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
-[2m18:52:38[22m [34m[content][39m Synced content
-[2m18:52:38[22m [34m[types][39m Generated [2m3.43s[22m
-[2m18:52:38[22m [34m[build][39m output: [34m"static"[39m
-[2m18:52:38[22m [34m[build][39m mode: [34m"static"[39m
-[2m18:52:38[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
-[2m18:52:38[22m [34m[build][39m Collecting build info...
-[2m18:52:38[22m [34m[build][39m [32m✓ Completed in 3.54s.[39m
-[2m18:52:38[22m [34m[build][39m Building static entrypoints...
-[2m18:52:39[22m [34m[vite][39m [32m✓ built in 897ms[39m
-[2m18:52:39[22m [34m[vite][39m [32m✓ built in 38ms[39m
-[2m18:52:39[22m [34m[build][39m Rearranging server assets...
+[2m19:04:29[22m [34m[content][39m Syncing content
+[33m[1m19:04:30[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "svelte" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/guides/embed-in-your-saas.md". The embedded language "elixir-heex" could not be found, so highlighting may be incomplete. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m19:04:32[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m19:04:32[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m19:04:32[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m19:04:32[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[33m[1m19:04:32[22m [WARN] [astro-expressive-code][39m Error while highlighting code block using language "promql" in document "/home/runner/work/kilas-flow/kilas-flow/docs/src/content/docs/operate/metrics.md". The language could not be found. Using "txt" instead. Ensure that all required languages are either part of the bundle or custom languages provided in the "langs" config option.
+[2m19:04:33[22m [34m[content][39m Synced content
+[2m19:04:33[22m [34m[types][39m Generated [2m3.74s[22m
+[2m19:04:33[22m [34m[build][39m output: [34m"static"[39m
+[2m19:04:33[22m [34m[build][39m mode: [34m"static"[39m
+[2m19:04:33[22m [34m[build][39m directory: [34m/home/runner/work/kilas-flow/kilas-flow/docs/dist/[39m
+[2m19:04:33[22m [34m[build][39m Collecting build info...
+[2m19:04:33[22m [34m[build][39m [32m✓ Completed in 3.86s.[39m
+[2m19:04:33[22m [34m[build][39m Building static entrypoints...
+[2m19:04:34[22m [34m[vite][39m [32m✓ built in 967ms[39m
+[2m19:04:34[22m [34m[vite][39m [32m✓ built in 98ms[39m
+[2m19:04:34[22m [34m[build][39m Rearranging server assets...
 
 [42m[30m generating static routes [39m[49m
-[2m18:52:39[22m   [34m├─[39m [2m/404.html[22m [2m(+42ms)[22m 
-[2m18:52:39[22m   [34m├─[39m [2m/llms-full.txt[22m [31m(+2.96s)[39m 
-[2m18:52:42[22m   [34m├─[39m [2m/llms-small.txt[22m [31m(+3.08s)[39m 
-[2m18:52:45[22m   [34m├─[39m [2m/llms.txt[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/api-endpoints/index.html[22m [2m(+8ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/architecture/index.html[22m [2m(+4ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/chat-trigger/index.html[22m [2m(+4ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/credentials/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/datastore-concurrency/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/execution-model/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/expressions/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/items-and-lineage/index.html[22m [2m(+4ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/node-registry/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/safety-boundaries/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/tenancy-and-embedding/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/concepts/webhooks/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/contributing/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/accessibility/index.html[22m [2m(+5ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/agent-tools/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/ai-agents/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/app-events/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/ask-a-person/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/build-nodes-for-your-api/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/build-with-a-coding-agent/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/chat-widget/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/code-javascript/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/coding-agent/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/community-nodes/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/data-tables/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/embed-in-your-saas/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/embed-quickstart/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/embed-sessions/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/embedding/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/execute-command/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/files/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/get-notified/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/idempotency/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/n8n-migration/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/node-authoring/index.html[22m [2m(+3ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/openapi-pack/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/saas-playbook/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/sdk/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/sign-up-and-log-in/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/tenant-scoped-nodes/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/test-and-debug/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/test-runs/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/trigger-workflows/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/vector-search/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/wasm-module-pack/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/guides/white-label/index.html[22m [2m(+2ms)[22m 
-[2m18:52:45[22m   [34m├─[39m [2m/index.html[22m [2m(+187ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/acceptance-capstone/index.html[22m [2m(+3ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/benchmark/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/capacity/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/configuration/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/configuration-reference/index.html[22m [2m(+4ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/deploy-for-saas/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/deployment/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/javascript-sidecar/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/key-rotation/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/limits/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/metrics/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/notifications/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/security/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/tenant-deletion/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/tenants/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/operate/upgrades/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api-contract/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/auth/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/credentials/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/datastores/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/embed/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/embed-permits/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/endpoints/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/errors/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/events/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/executions/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/host-events/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/interop/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/nodes/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/notifications/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/overview/index.html[22m [2m(+9ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/pagination/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/schedules/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/system/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/tenants/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/tools/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/usage/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/variables/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/webhooks/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/api/workflows/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/cli/index.html[22m [2m(+3ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/credential-types/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/expression-grammar/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/n8n-nodes/index.html[22m [2m(+3ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/node-catalogue/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/node-packs/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/agent-skill/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/aggregate/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/ai-agent/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/ai-agent-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/airtable/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/airtable-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/anthropic-chat-model/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/api-endpoint/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/apitemplate-io/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/azure-openai-chat-model/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/basic-llm-chain/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/calculator/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/calculator-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/character-text-splitter/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/chat-memory-manager/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/code/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/code-javascript/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/code-javascript-or-python/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/code-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/coding-agent/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/compare-datasets/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/compression/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/convert-to-file/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/crypto/index.html[22m [2m(+13ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/data-table/index.html[22m [2m(+6ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/data-table-tool/index.html[22m [2m(+6ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/date-time/index.html[22m [2m(+5ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/date-time-tool/index.html[22m [2m(+4ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/default-data-loader/index.html[22m [2m(+5ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/discord/index.html[22m [2m(+6ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/edit-image/index.html[22m [2m(+6ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/email-trigger-imap/index.html[22m [2m(+20ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings/index.html[22m [2m(+9ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-aws-bedrock/index.html[22m [2m(+5ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-azure-openai/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-cohere/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-google-vertex/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-hugging-face-inference/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/embeddings-mistral-cloud/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/error-trigger/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/execute-command/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/execute-sub-workflow/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/execution-data/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/extract-from-file/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/facebook-graph-api/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/filter/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/form/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/form-page/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/github/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/gmail/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/gmail-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/gmail-trigger/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-analytics/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-calendar/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-calendar-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-calendar-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-docs/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-docs-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-drive/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-drive-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-gemini/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-sheets/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-sheets-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-sheets-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-tasks/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/google-tasks-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/hacker-news/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/host-event/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/html/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/http-request/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/http-request-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/hugging-face-inference-model/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/human-review/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/if/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/information-extractor/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/jwt/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/kilasflow/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/limit/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/linkedin/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/loop-over-items/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/manual-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/markdown/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/mcp-client-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/mcp-server-trigger/index.html[22m [2m(+7ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/merge/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/microsoft-excel-365/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/microsoft-outlook/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/model-selector/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/mysql/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/no-operation/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/notion/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/openai/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/openai-chat-model/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/openai-compatible-chat-model/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/openrouter-chat-model/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/openweathermap/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/pinecone-vector-store/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/postgres-chat-memory/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/postgres-pgvector-store/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/postgresql/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/postgresql-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/qdrant-vector-store/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/question-and-answer-chain/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/read-write-files-from-disk/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/recursive-character-text-splitter/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/reddit/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/redis/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/redis-chat-memory/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/remove-duplicates/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/rename-keys/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/reranker-cohere/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/respond-to-chat/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/respond-to-webhook/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/rss-feed-trigger/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/rss-read/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/rss-read-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/schedule/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/send-email/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/sentiment-analysis/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/serpapi-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/set/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/simple-memory/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/slack/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/slack-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/slack-trigger/index.html[22m [2m(+13ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/sort/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/split-out/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/sqlite/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/sticky-note/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/stop-and-error/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/structured-output-parser/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/summarization-chain/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/summarize/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/supabase/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/supabase-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/supabase-vector-store/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/switch/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/telegram/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/telegram-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/telegram-trigger/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/text-classifier/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/think-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/token-splitter/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/tool-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/unsupported-node/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/vector-store/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/vector-store-retriever/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/vector-store-tool/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/waha/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/waha-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/wait/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/webhook/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/whatsapp-business-cloud/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/whatsapp-trigger/index.html[22m [2m(+1ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/when-chat-message-received/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/when-executed-by-another-workflow/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/wikipedia-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/wordpress/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/workflow-tool/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/xml/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/nodes/youtube/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/reference/sdk/index.html[22m [2m(+3ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/start/first-workflow/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/start/install/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m   [34m├─[39m [2m/start/what-kilasflow-is/index.html[22m [2m(+2ms)[22m 
-[2m18:52:46[22m [32m✓ Completed in 7.04s.
+[2m19:04:34[22m   [34m├─[39m [2m/404.html[22m [2m(+20ms)[22m 
+[2m19:04:34[22m   [34m├─[39m [2m/llms-full.txt[22m [31m(+3.33s)[39m 
+[2m19:04:37[22m   [34m├─[39m [2m/llms-small.txt[22m [31m(+3.52s)[39m 
+[2m19:04:41[22m   [34m├─[39m [2m/llms.txt[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/api-endpoints/index.html[22m [2m(+8ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/architecture/index.html[22m [2m(+4ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/chat-trigger/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/credentials/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/datastore-concurrency/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/execution-model/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/expressions/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/items-and-lineage/index.html[22m [2m(+4ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/node-registry/index.html[22m [2m(+4ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/safety-boundaries/index.html[22m [2m(+13ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/tenancy-and-embedding/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/concepts/webhooks/index.html[22m [2m(+11ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/contributing/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/accessibility/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/agent-tools/index.html[22m [2m(+5ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/ai-agents/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/app-events/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/ask-a-person/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/build-nodes-for-your-api/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/build-with-a-coding-agent/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/chat-widget/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/code-javascript/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/coding-agent/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/community-nodes/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/data-tables/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/embed-in-your-saas/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/embed-quickstart/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/embed-sessions/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/embedding/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/execute-command/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/files/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/get-notified/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/idempotency/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/n8n-migration/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/node-authoring/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/openapi-pack/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/saas-playbook/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/sdk/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/sign-up-and-log-in/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/tenant-scoped-nodes/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/test-and-debug/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/test-runs/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/trigger-workflows/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/vector-search/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/wasm-module-pack/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/guides/white-label/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/index.html[22m [2m(+201ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/acceptance-capstone/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/benchmark/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/capacity/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/configuration/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/configuration-reference/index.html[22m [2m(+4ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/deploy-for-saas/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/deployment/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/javascript-sidecar/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/key-rotation/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/limits/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/metrics/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/notifications/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/security/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/tenant-deletion/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/tenants/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/operate/upgrades/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api-contract/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/auth/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/credentials/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/datastores/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/embed/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/embed-permits/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/endpoints/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/errors/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/events/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/executions/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/host-events/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/interop/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/nodes/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/notifications/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/overview/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/pagination/index.html[22m [2m(+10ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/schedules/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/system/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/tenants/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/tools/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/usage/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/variables/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/webhooks/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/api/workflows/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/cli/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/credential-types/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/expression-grammar/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/n8n-nodes/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/node-catalogue/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/node-packs/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/agent-skill/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/aggregate/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/ai-agent/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/ai-agent-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/airtable/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/airtable-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/anthropic-chat-model/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/api-endpoint/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/apitemplate-io/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/azure-openai-chat-model/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/basic-llm-chain/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/calculator/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/calculator-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/character-text-splitter/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/chat-memory-manager/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/code/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/code-javascript/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/code-javascript-or-python/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/code-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/coding-agent/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/compare-datasets/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/compression/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/convert-to-file/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/crypto/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/data-table/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/data-table-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/date-time/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/date-time-tool/index.html[22m [2m(+11ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/default-data-loader/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/discord/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/edit-image/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/email-trigger-imap/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-aws-bedrock/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-azure-openai/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-cohere/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-google-vertex/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-hugging-face-inference/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/embeddings-mistral-cloud/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/error-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/execute-command/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/execute-sub-workflow/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/execution-data/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/extract-from-file/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/facebook-graph-api/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/filter/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/form/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/form-page/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/github/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/gmail/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/gmail-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/gmail-trigger/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-analytics/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-calendar/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-calendar-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-calendar-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-docs/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-docs-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-drive/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-drive-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-gemini/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-sheets/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-sheets-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-sheets-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-tasks/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/google-tasks-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/hacker-news/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/host-event/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/html/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/http-request/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/http-request-tool/index.html[22m [2m(+9ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/hugging-face-inference-model/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/human-review/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/if/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/information-extractor/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/jwt/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/kilasflow/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/limit/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/linkedin/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/loop-over-items/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/manual-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/markdown/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/mcp-client-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/mcp-server-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/merge/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/microsoft-excel-365/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/microsoft-outlook/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/model-selector/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/mysql/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/no-operation/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/notion/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/openai/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/openai-chat-model/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/openai-compatible-chat-model/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/openrouter-chat-model/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/openweathermap/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/pinecone-vector-store/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/postgres-chat-memory/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/postgres-pgvector-store/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/postgresql/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/postgresql-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/qdrant-vector-store/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/question-and-answer-chain/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/read-write-files-from-disk/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/recursive-character-text-splitter/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/reddit/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/redis/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/redis-chat-memory/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/remove-duplicates/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/rename-keys/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/reranker-cohere/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/respond-to-chat/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/respond-to-webhook/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/rss-feed-trigger/index.html[22m [2m(+10ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/rss-read/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/rss-read-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/schedule/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/send-email/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/sentiment-analysis/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/serpapi-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/set/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/simple-memory/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/slack/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/slack-tool/index.html[22m [2m(+3ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/slack-trigger/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/sort/index.html[22m [2m(+2ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/split-out/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/sqlite/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/sticky-note/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/stop-and-error/index.html[22m [2m(+1ms)[22m 
+[2m19:04:41[22m   [34m├─[39m [2m/reference/nodes/structured-output-parser/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/summarization-chain/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/summarize/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/supabase/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/supabase-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/supabase-vector-store/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/switch/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/telegram/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/telegram-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/telegram-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/text-classifier/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/think-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/token-splitter/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/tool-trigger/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/unsupported-node/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/vector-store/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/vector-store-retriever/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/vector-store-tool/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/waha/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/waha-trigger/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/wait/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/webhook/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/whatsapp-business-cloud/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/whatsapp-trigger/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/when-chat-message-received/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/when-executed-by-another-workflow/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/wikipedia-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/wordpress/index.html[22m [2m(+10ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/workflow-tool/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/xml/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/nodes/youtube/index.html[22m [2m(+1ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/reference/sdk/index.html[22m [2m(+4ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/start/first-workflow/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/start/install/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m   [34m├─[39m [2m/start/what-kilasflow-is/index.html[22m [2m(+2ms)[22m 
+[2m19:04:42[22m [32m✓ Completed in 7.79s.
 [39m
 [42m[30m generating optimized images [39m[49m
-[2m18:52:46[22m [34m[vite][39m [32m✓ built in 13ms[39m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_mVS37.webp [2m(before: 81kB, after: 14kB)[22m [2m(+102ms)[22m [2m(1/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_2t9j6B.webp [2m(before: 82kB, after: 16kB)[22m [2m(+102ms)[22m [2m(2/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_1dhc6D.webp [2m(before: 99kB, after: 16kB)[22m [2m(+108ms)[22m [2m(3/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_Z28HJFh.webp [2m(before: 92kB, after: 14kB)[22m [2m(+109ms)[22m [2m(4/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_Z1l7tpp.webp [2m(before: 81kB, after: 29kB)[22m [2m(+93ms)[22m [2m(5/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_ZuO99v.webp [2m(before: 82kB, after: 32kB)[22m [2m(+113ms)[22m [2m(6/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_ZcO5nJ.webp [2m(before: 99kB, after: 32kB)[22m [2m(+108ms)[22m [2m(7/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_2onzrq.webp [2m(before: 92kB, after: 29kB)[22m [2m(+115ms)[22m [2m(8/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_Z1asOmo.webp [2m(before: 81kB, after: 44kB)[22m [2m(+153ms)[22m [2m(9/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_Z123U3b.webp [2m(before: 99kB, after: 47kB)[22m [2m(+135ms)[22m [2m(10/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_1z8JLY.webp [2m(before: 92kB, after: 43kB)[22m [2m(+161ms)[22m [2m(11/64)[22m
-[2m18:52:46[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_1Mzg2w.webp [2m(before: 82kB, after: 46kB)[22m [2m(+170ms)[22m [2m(12/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_L0VNG.webp [2m(before: 81kB, after: 72kB)[22m [2m(+242ms)[22m [2m(13/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_ZiJtMA.webp [2m(before: 99kB, after: 67kB)[22m [2m(+262ms)[22m [2m(14/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_X8dxt.webp [2m(before: 82kB, after: 72kB)[22m [2m(+237ms)[22m [2m(15/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_2isb2z.webp [2m(before: 92kB, after: 61kB)[22m [2m(+252ms)[22m [2m(16/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_PsIbH.webp [2m(before: 86kB, after: 19kB)[22m [2m(+67ms)[22m [2m(17/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z2rt9Nz.webp [2m(before: 82kB, after: 18kB)[22m [2m(+60ms)[22m [2m(18/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_Z10kp2q.webp [2m(before: 85kB, after: 18kB)[22m [2m(+55ms)[22m [2m(19/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_Zqt8fC.webp [2m(before: 83kB, after: 17kB)[22m [2m(+63ms)[22m [2m(20/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_Z298jLE.webp [2m(before: 86kB, after: 31kB)[22m [2m(+95ms)[22m [2m(21/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_Z1QLmCw.webp [2m(before: 85kB, after: 31kB)[22m [2m(+92ms)[22m [2m(22/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z1duMw9.webp [2m(before: 82kB, after: 30kB)[22m [2m(+97ms)[22m [2m(23/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_Z1jDEWJ.webp [2m(before: 83kB, after: 31kB)[22m [2m(+89ms)[22m [2m(24/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_Z1ck1PE.webp [2m(before: 86kB, after: 47kB)[22m [2m(+141ms)[22m [2m(25/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z11EFvr.webp [2m(before: 82kB, after: 45kB)[22m [2m(+139ms)[22m [2m(26/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_fmugT.webp [2m(before: 85kB, after: 47kB)[22m [2m(+142ms)[22m [2m(27/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_1QAQXs.webp [2m(before: 83kB, after: 47kB)[22m [2m(+146ms)[22m [2m(28/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_Z2846aX.webp [2m(before: 88kB, after: 19kB)[22m [2m(+70ms)[22m [2m(29/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z1kYjRH.webp [2m(before: 83kB, after: 17kB)[22m [2m(+63ms)[22m [2m(30/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_2eOTYC.webp [2m(before: 88kB, after: 35kB)[22m [2m(+109ms)[22m [2m(31/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z2bEs3i.webp [2m(before: 83kB, after: 32kB)[22m [2m(+101ms)[22m [2m(32/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z2crR1k.webp [2m(before: 82kB, after: 66kB)[22m [2m(+222ms)[22m [2m(33/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_3Nrxn.webp [2m(before: 86kB, after: 70kB)[22m [2m(+240ms)[22m [2m(34/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_2gFlTt.webp [2m(before: 36kB, after: 13kB)[22m [2m(+39ms)[22m [2m(35/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_aNuLp.webp [2m(before: 34kB, after: 12kB)[22m [2m(+38ms)[22m [2m(36/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_1LLMTL.webp [2m(before: 88kB, after: 50kB)[22m [2m(+156ms)[22m [2m(37/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z4vA8R.webp [2m(before: 83kB, after: 47kB)[22m [2m(+147ms)[22m [2m(38/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_ZjPxoe.webp [2m(before: 36kB, after: 25kB)[22m [2m(+79ms)[22m [2m(39/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_Z2pHowi.webp [2m(before: 34kB, after: 23kB)[22m [2m(+80ms)[22m [2m(40/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_r3s1C.webp [2m(before: 48kB, after: 12kB)[22m [2m(+43ms)[22m [2m(41/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_Z28d5bO.webp [2m(before: 50kB, after: 14kB)[22m [2m(+52ms)[22m [2m(42/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_1Hydz5.webp [2m(before: 36kB, after: 32kB)[22m [2m(+91ms)[22m [2m(43/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_Z2eTwGJ.webp [2m(before: 34kB, after: 30kB)[22m [2m(+99ms)[22m [2m(44/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/node-light-phone.do7OgmkL_1iO5zL.webp [2m(before: 22kB, after: 12kB)[22m [2m(+27ms)[22m [2m(45/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_oOAWS.webp [2m(before: 48kB, after: 28kB)[22m [2m(+94ms)[22m [2m(46/64)[22m
-[2m18:52:47[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_Z19h8Qf.webp [2m(before: 50kB, after: 30kB)[22m [2m(+88ms)[22m [2m(47/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/node-dark-phone.Di5ppzXU_Z275OFO.webp [2m(before: 20kB, after: 11kB)[22m [2m(+38ms)[22m [2m(48/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/node-light-phone.do7OgmkL_Z13RSNL.webp [2m(before: 22kB, after: 20kB)[22m [2m(+50ms)[22m [2m(49/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/node-dark-phone.Di5ppzXU_1jlkLC.webp [2m(before: 20kB, after: 19kB)[22m [2m(+49ms)[22m [2m(50/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1Dae3n.webp [2m(before: 27kB, after: 8kB)[22m [2m(+45ms)[22m [2m(51/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_28peM2.webp [2m(before: 26kB, after: 8kB)[22m [2m(+34ms)[22m [2m(52/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_CmNv2.webp [2m(before: 48kB, after: 43kB)[22m [2m(+106ms)[22m [2m(53/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_10tcc4.webp [2m(before: 50kB, after: 44kB)[22m [2m(+107ms)[22m [2m(54/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1M2qkm.webp [2m(before: 27kB, after: 18kB)[22m [2m(+60ms)[22m [2m(55/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z1aUdIq.webp [2m(before: 51kB, after: 15kB)[22m [2m(+42ms)[22m [2m(56/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_ZxSoNV.webp [2m(before: 53kB, after: 16kB)[22m [2m(+56ms)[22m [2m(57/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_1NDSd6.webp [2m(before: 26kB, after: 18kB)[22m [2m(+74ms)[22m [2m(58/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1VANTJ.webp [2m(before: 27kB, after: 22kB)[22m [2m(+79ms)[22m [2m(59/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z2iafqS.webp [2m(before: 51kB, after: 32kB)[22m [2m(+87ms)[22m [2m(60/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_ZAKpWJ.webp [2m(before: 26kB, after: 22kB)[22m [2m(+76ms)[22m [2m(61/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_mSBds.webp [2m(before: 53kB, after: 33kB)[22m [2m(+86ms)[22m [2m(62/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z26RCwL.webp [2m(before: 51kB, after: 43kB)[22m [2m(+78ms)[22m [2m(63/64)[22m
-[2m18:52:48[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_ZUP1Bw.webp [2m(before: 53kB, after: 45kB)[22m [2m(+76ms)[22m [2m(64/64)[22m
-[2m18:52:48[22m [32m✓ Completed in 1.71s.
+[2m19:04:42[22m [34m[vite][39m [32m✓ built in 12ms[39m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_mVS37.webp [2m(before: 81kB, after: 14kB)[22m [2m(+99ms)[22m [2m(1/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_2t9j6B.webp [2m(before: 82kB, after: 16kB)[22m [2m(+103ms)[22m [2m(2/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_Z28HJFh.webp [2m(before: 92kB, after: 14kB)[22m [2m(+111ms)[22m [2m(3/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_1dhc6D.webp [2m(before: 99kB, after: 16kB)[22m [2m(+116ms)[22m [2m(4/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_ZuO99v.webp [2m(before: 82kB, after: 32kB)[22m [2m(+107ms)[22m [2m(5/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_Z1l7tpp.webp [2m(before: 81kB, after: 29kB)[22m [2m(+110ms)[22m [2m(6/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_2onzrq.webp [2m(before: 92kB, after: 29kB)[22m [2m(+117ms)[22m [2m(7/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_ZcO5nJ.webp [2m(before: 99kB, after: 32kB)[22m [2m(+121ms)[22m [2m(8/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_1Mzg2w.webp [2m(before: 82kB, after: 46kB)[22m [2m(+162ms)[22m [2m(9/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_Z1asOmo.webp [2m(before: 81kB, after: 44kB)[22m [2m(+162ms)[22m [2m(10/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_1z8JLY.webp [2m(before: 92kB, after: 43kB)[22m [2m(+169ms)[22m [2m(11/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_Z123U3b.webp [2m(before: 99kB, after: 47kB)[22m [2m(+181ms)[22m [2m(12/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-birch.xEUyjiEw_L0VNG.webp [2m(before: 81kB, after: 72kB)[22m [2m(+263ms)[22m [2m(13/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/embed-acme.ZsdA6x6S_X8dxt.webp [2m(before: 82kB, after: 72kB)[22m [2m(+265ms)[22m [2m(14/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-idle.QAIEDTWj_2isb2z.webp [2m(before: 92kB, after: 61kB)[22m [2m(+283ms)[22m [2m(15/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/run-done.BGpK5GGN_ZiJtMA.webp [2m(before: 99kB, after: 67kB)[22m [2m(+263ms)[22m [2m(16/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z2rt9Nz.webp [2m(before: 82kB, after: 18kB)[22m [2m(+66ms)[22m [2m(17/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_PsIbH.webp [2m(before: 86kB, after: 19kB)[22m [2m(+70ms)[22m [2m(18/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_Z10kp2q.webp [2m(before: 85kB, after: 18kB)[22m [2m(+65ms)[22m [2m(19/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_Zqt8fC.webp [2m(before: 83kB, after: 17kB)[22m [2m(+64ms)[22m [2m(20/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z1duMw9.webp [2m(before: 82kB, after: 30kB)[22m [2m(+99ms)[22m [2m(21/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_Z298jLE.webp [2m(before: 86kB, after: 31kB)[22m [2m(+99ms)[22m [2m(22/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_Z1jDEWJ.webp [2m(before: 83kB, after: 31kB)[22m [2m(+97ms)[22m [2m(23/64)[22m
+[2m19:04:42[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_Z1QLmCw.webp [2m(before: 85kB, after: 31kB)[22m [2m(+103ms)[22m [2m(24/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z11EFvr.webp [2m(before: 82kB, after: 45kB)[22m [2m(+145ms)[22m [2m(25/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_Z1ck1PE.webp [2m(before: 86kB, after: 47kB)[22m [2m(+149ms)[22m [2m(26/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-dark.Bb_iPIdY_1QAQXs.webp [2m(before: 83kB, after: 47kB)[22m [2m(+149ms)[22m [2m(27/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-light.-N7KMlzr_fmugT.webp [2m(before: 85kB, after: 47kB)[22m [2m(+153ms)[22m [2m(28/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_Z2846aX.webp [2m(before: 88kB, after: 19kB)[22m [2m(+70ms)[22m [2m(29/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z1kYjRH.webp [2m(before: 83kB, after: 17kB)[22m [2m(+63ms)[22m [2m(30/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z2bEs3i.webp [2m(before: 83kB, after: 32kB)[22m [2m(+106ms)[22m [2m(31/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_2eOTYC.webp [2m(before: 88kB, after: 35kB)[22m [2m(+109ms)[22m [2m(32/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-dark.graX3rLA_Z2crR1k.webp [2m(before: 82kB, after: 66kB)[22m [2m(+263ms)[22m [2m(33/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-light.DZbmbmFT_3Nrxn.webp [2m(before: 86kB, after: 70kB)[22m [2m(+258ms)[22m [2m(34/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_2gFlTt.webp [2m(before: 36kB, after: 13kB)[22m [2m(+39ms)[22m [2m(35/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_aNuLp.webp [2m(before: 34kB, after: 12kB)[22m [2m(+42ms)[22m [2m(36/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light.HoPUwRg-_1LLMTL.webp [2m(before: 88kB, after: 50kB)[22m [2m(+153ms)[22m [2m(37/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_ZjPxoe.webp [2m(before: 36kB, after: 25kB)[22m [2m(+81ms)[22m [2m(38/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_Z2pHowi.webp [2m(before: 34kB, after: 23kB)[22m [2m(+83ms)[22m [2m(39/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark.BKXgPM-j_Z4vA8R.webp [2m(before: 83kB, after: 47kB)[22m [2m(+169ms)[22m [2m(40/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_r3s1C.webp [2m(before: 48kB, after: 12kB)[22m [2m(+41ms)[22m [2m(41/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_Z28d5bO.webp [2m(before: 50kB, after: 14kB)[22m [2m(+41ms)[22m [2m(42/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-idle-phone.DPuTHSvh_Z2eTwGJ.webp [2m(before: 34kB, after: 30kB)[22m [2m(+100ms)[22m [2m(43/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/run-done-phone.can-E2ZS_1Hydz5.webp [2m(before: 36kB, after: 32kB)[22m [2m(+115ms)[22m [2m(44/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_oOAWS.webp [2m(before: 48kB, after: 28kB)[22m [2m(+101ms)[22m [2m(45/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-light-phone.do7OgmkL_1iO5zL.webp [2m(before: 22kB, after: 12kB)[22m [2m(+33ms)[22m [2m(46/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-dark-phone.Di5ppzXU_Z275OFO.webp [2m(before: 20kB, after: 11kB)[22m [2m(+35ms)[22m [2m(47/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_Z19h8Qf.webp [2m(before: 50kB, after: 30kB)[22m [2m(+104ms)[22m [2m(48/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-light-phone.do7OgmkL_Z13RSNL.webp [2m(before: 22kB, after: 20kB)[22m [2m(+55ms)[22m [2m(49/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/node-dark-phone.Di5ppzXU_1jlkLC.webp [2m(before: 20kB, after: 19kB)[22m [2m(+59ms)[22m [2m(50/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1Dae3n.webp [2m(before: 27kB, after: 8kB)[22m [2m(+38ms)[22m [2m(51/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_28peM2.webp [2m(before: 26kB, after: 8kB)[22m [2m(+38ms)[22m [2m(52/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-birch-phone.CeQfdM8V_CmNv2.webp [2m(before: 48kB, after: 43kB)[22m [2m(+121ms)[22m [2m(53/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/embed-acme-phone.DFBuq8r4_10tcc4.webp [2m(before: 50kB, after: 44kB)[22m [2m(+107ms)[22m [2m(54/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_ZxSoNV.webp [2m(before: 53kB, after: 16kB)[22m [2m(+43ms)[22m [2m(55/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1M2qkm.webp [2m(before: 27kB, after: 18kB)[22m [2m(+72ms)[22m [2m(56/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z1aUdIq.webp [2m(before: 51kB, after: 15kB)[22m [2m(+49ms)[22m [2m(57/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_1NDSd6.webp [2m(before: 26kB, after: 18kB)[22m [2m(+76ms)[22m [2m(58/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-light-phone.XqK8YfKr_1VANTJ.webp [2m(before: 27kB, after: 22kB)[22m [2m(+87ms)[22m [2m(59/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_mSBds.webp [2m(before: 53kB, after: 33kB)[22m [2m(+93ms)[22m [2m(60/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/api-dark-phone.BzYVwwvJ_ZAKpWJ.webp [2m(before: 26kB, after: 22kB)[22m [2m(+81ms)[22m [2m(61/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z2iafqS.webp [2m(before: 51kB, after: 32kB)[22m [2m(+99ms)[22m [2m(62/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-light-phone.CEB48sk2_ZUP1Bw.webp [2m(before: 53kB, after: 45kB)[22m [2m(+84ms)[22m [2m(63/64)[22m
+[2m19:04:43[22m   [32m▶[39m /_astro/chat-dark-phone.CbWuNyTY_Z26RCwL.webp [2m(before: 51kB, after: 43kB)[22m [2m(+80ms)[22m [2m(64/64)[22m
+[2m19:04:43[22m [32m✓ Completed in 1.82s.
 [39m
-[2m18:52:48[22m [34m[build][39m [32m✓ Completed in 9.77s.[39m
-[2m18:52:48[22m [34m[starlight:pagefind][39m Building search index with Pagefind...
-[2m18:52:48[22m [34m[starlight:pagefind][39m Found 260 HTML files.
-[2m18:52:48[22m [34m[starlight:pagefind][39m Finished building search index in 539ms.
+[2m19:04:43[22m [34m[build][39m [32m✓ Completed in 10.77s.[39m
+[2m19:04:43[22m [34m[starlight:pagefind][39m Building search index with Pagefind...
+[2m19:04:44[22m [34m[starlight:pagefind][39m Found 260 HTML files.
+[2m19:04:44[22m [34m[starlight:pagefind][39m Finished building search index in 563ms.
 
  validating links 
 
@@ -366,7 +366,7 @@
 · All internal links are valid. ·
 ╰─                             ─╯
 
-[2m18:52:48[22m [34m[@astrojs/sitemap][39m `sitemap-index.xml` created at `dist`
-[2m18:52:48[22m [34m[build][39m 260 page(s) built in [1m13.87s[22m
-[2m18:52:48[22m [34m[build][39m [1mComplete![22m
+[2m19:04:44[22m [34m[@astrojs/sitemap][39m `sitemap-index.xml` created at `dist`
+[2m19:04:44[22m [34m[build][39m 260 page(s) built in [1m15.23s[22m
+[2m19:04:44[22m [34m[build][39m [1mComplete![22m
 Checked 30844 links in 260 built pages: all resolve.
