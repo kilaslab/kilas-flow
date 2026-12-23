@@ -1,16 +1,16 @@
 {
  "pan": {
   "count": 141,
-  "worst": 17,
+  "worst": 33,
   "over34": 0,
   "over100": 0,
-  "ms": 2350
+  "ms": 2367
  },
  "mounted": 80,
  "stops": 609,
  "nodes": 300,
  "median": 6,
- "worst": 95,
+ "worst": 87,
  "last": [
   "node n299",
   "in n299",
