@@ -475,12 +475,59 @@ func unwrapCodeFence(raw string) string {
 //
 // Every violation is reported, not just the first, so one repair turn can
 // fix them all instead of spending a retry per mistake.
+//
+// The schema may be one a tool wrote in Go as well as one decoded from JSON, so
+// it means here exactly what its published JSON says.
 func ValidateValue(schema map[string]any, value any, path string) error {
-	violations := schemaViolations(schema, value, path)
+	violations := schemaViolations(decodedSchema(schema), value, path)
 	if len(violations) == 0 {
 		return nil
 	}
 	return errors.New(strings.Join(violations, "; "))
+}
+
+// decodedSchema is a schema in the types encoding/json decodes into, which are
+// the only ones the checks read. A tool declares its own schema as a Go literal,
+// with []string lists and int bounds in it: its enum refused every value, and
+// its required names and bounds were skipped. A schema that is already decoded,
+// which is every one a workflow author wrote, is returned as it is.
+func decodedSchema(schema map[string]any) map[string]any {
+	if isDecoded(schema) {
+		return schema
+	}
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		// A schema that does not encode cannot have been published either.
+		return schema
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		return schema
+	}
+	return decoded
+}
+
+// isDecoded reports a value made only of the types encoding/json decodes into.
+func isDecoded(value any) bool {
+	switch typed := value.(type) {
+	case nil, bool, float64, string:
+		return true
+	case []any:
+		for _, member := range typed {
+			if !isDecoded(member) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		for _, member := range typed {
+			if !isDecoded(member) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // schemaViolations lists every way value breaks schema, each prefixed with
