@@ -1,0 +1,84 @@
+[
+ {
+  "name": "new-runs-arrive",
+  "ms": 9050,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1164,
+  "who": [
+   {
+    "at": 5792,
+    "value": 0.0582,
+    "input": false,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 70->178",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 106->214",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 142->250"
+    ]
+   },
+   {
+    "at": 10838,
+    "value": 0.0582,
+    "input": false,
+    "who": [
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 70->178",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 106->214",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 142->250"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "poll-idle-requests",
+  "ms": 12008,
+  "result": 2,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "516->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "server-away",
+  "ms": 12005,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "516->516",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "server-away-refresh",
+  "ms": 107,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "516->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "back-again",
+  "ms": 8008,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ }
+]

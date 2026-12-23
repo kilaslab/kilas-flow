@@ -1,0 +1,37 @@
+{
+ "useful": 438,
+ "height": 800,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 253,
+    "ms": 74
+   }
+  ],
+  "shift": [
+   {
+    "at": 336,
+    "value": 0,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 76->76",
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738"
+    ]
+   },
+   {
+    "at": 374,
+    "value": 0.0008,
+    "input": false,
+    "who": [
+     "#text  265->265",
+     "#text  161->161",
+     "#text  213->213"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

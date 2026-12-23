@@ -1,0 +1,46 @@
+{
+ "useful": 1083,
+ "height": 931,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Slow step input main] under div[]",
+   "div[Slow step output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 408,
+    "ms": 129
+   },
+   {
+    "at": 734,
+    "ms": 83
+   }
+  ],
+  "shift": [
+   {
+    "at": 578,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 766,
+    "value": 0.0004,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 105->105"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

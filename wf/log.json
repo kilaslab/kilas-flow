@@ -1,0 +1,528 @@
+[
+ {
+  "tabs": [
+   "a[K KilasFlow] outline @12,12",
+   "button[Collapse sidebar] outline @167,8",
+   "a[Overview] outline @8,52",
+   "a[Workflows] outline @8,84",
+   "a[Executions] outline @8,116",
+   "a[Schedules] outline @8,148",
+   "a[Credentials] outline @8,180",
+   "a[Data tables] outline @8,212",
+   "a[API] outline @8,244",
+   "a[Settings] outline @8,276",
+   "button[Help] outline @8,800",
+   "button[Theme: Dark] outline @8,832",
+   "button[Language] outline @8,864",
+   "button[Import n8n] outline @1152,68",
+   "button[New workflow] outline @1265,68",
+   "input[Search] outline @264,136",
+   "button[State] outline @484,136",
+   "button[Tag] outline @608,136",
+   "button[Sort] outline @732,136",
+   "input[Select all workflows on this page] outline @277,190",
+   "button[Next] outline @1328,185",
+   "input[Select Place an order] outline @277,227",
+   "a[Place an order Active Active Revision r1] outline @299,214",
+   "button[Active: Place an order] outline @1311,225",
+   "button[Actions for Place an order] outline @1351,222",
+   "input[Select Read one product] outline @277,268"
+  ]
+ },
+ {
+  "name": "row-hover",
+  "ms": 103,
+  "focus": "input#[Select Read one product]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "row-menu",
+  "ms": 116,
+  "focus": "div#bits-c103[Actions for List products]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 2630,
+    "ms": 55
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "rename-dialog",
+  "ms": 163,
+  "focus": "input#rename-workflow-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 3304,
+    "ms": 70
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 3300,
+    "ms": 160,
+    "target": "HTML"
+   },
+   {
+    "type": "pointerover",
+    "at": 3300,
+    "ms": 160,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerenter",
+    "at": 3300,
+    "ms": 160
+   },
+   {
+    "type": "pointerenter",
+    "at": 3300,
+    "ms": 160
+   },
+   {
+    "type": "pointerenter",
+    "at": 3300,
+    "ms": 160
+   }
+  ]
+ },
+ {
+  "name": "rename-save",
+  "ms": 889,
+  "focus": "button#bits-c34[Actions for Renamed by the sweep]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0031,
+  "who": [
+   {
+    "at": 4440,
+    "value": 0.0031,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 214->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->296",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 560->560"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "beforeinput",
+    "at": 4260,
+    "ms": 176,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 4261,
+    "ms": 176,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 4268,
+    "ms": 168,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 4268,
+    "ms": 168,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 4269,
+    "ms": 168,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "activate-ok",
+  "ms": 95,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 5690,
+    "value": 0,
+    "input": true,
+    "who": [
+     "SPAN hidden shrink-0 text-2xs text-muted-foreground sm:inline 226->226"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "activate-draft-fails",
+  "ms": 70,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 6214,
+    "value": 0,
+    "input": true,
+    "who": [
+     "SPAN hidden shrink-0 text-2xs text-muted-foreground sm:inline 226->226"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-dialog",
+  "ms": 395,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 7001,
+    "ms": 104,
+    "target": "HTML"
+   },
+   {
+    "type": "pointerover",
+    "at": 7001,
+    "ms": 104,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerenter",
+    "at": 7001,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 7001,
+    "ms": 104
+   },
+   {
+    "type": "pointerenter",
+    "at": 7001,
+    "ms": 104
+   }
+  ]
+ },
+ {
+  "name": "delete",
+  "ms": 471,
+  "focus": "button#bits-c43[Actions for Slow nightly report]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0128,
+  "who": [
+   {
+    "at": 7995,
+    "value": 0.0128,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 419->378",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 460->419",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 501->460"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 7856,
+    "ms": 120,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 7856,
+    "ms": 120
+   },
+   {
+    "type": "pointerover",
+    "at": 7856,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 7856,
+    "ms": 120
+   },
+   {
+    "type": "pointerenter",
+    "at": 7856,
+    "ms": 120
+   }
+  ]
+ },
+ {
+  "name": "select-two",
+  "ms": 117,
+  "focus": "input#[Select Place an order]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0268,
+  "who": [
+   {
+    "at": 8751,
+    "value": 0.0268,
+    "input": true,
+    "who": [
+     "DIV mt-4 180->242"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "bulk-activate",
+  "ms": 47,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0288,
+  "who": [
+   {
+    "at": 9332,
+    "value": 0.0268,
+    "input": true,
+    "who": [
+     "DIV mt-4 242->180"
+    ]
+   },
+   {
+    "at": 9349,
+    "value": 0.002,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 255->214"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "bulk-delete-dialog",
+  "ms": 116,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0.0268,
+  "who": [
+   {
+    "at": 9786,
+    "value": 0.0268,
+    "input": true,
+    "who": [
+     "DIV mt-4 180->242"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "new-dialog",
+  "ms": 261,
+  "focus": "input#workflow-name[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 10507,
+    "ms": 112,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 10512,
+    "ms": 208,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "new-empty-submit",
+  "ms": 7,
+  "focus": "input#workflow-name[]",
+  "scroll": "0->0",
+  "toast": [
+   "   Deleted “Import the whole catalogue”   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 11349,
+    "ms": 144,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 11349,
+    "ms": 144,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 11350,
+    "ms": 144,
+    "target": "INPUT"
+   },
+   {
+    "type": "click",
+    "at": 11350,
+    "ms": 144,
+    "target": "BUTTON"
+   },
+   {
+    "type": "keyup",
+    "at": 11352,
+    "ms": 144,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "import-dialog",
+  "ms": 420,
+  "focus": "input#import-file[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0004,
+  "who": [
+   {
+    "at": 11921,
+    "value": 0.0004,
+    "input": true,
+    "who": [
+     "DIV -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex- 531->503"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 11850,
+    "ms": 168,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 11856,
+    "ms": 168,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "duplicate",
+  "ms": 1882,
+  "result": "http://127.0.0.1:23781/app/workflows/wf_01a2a094-40f5-7d4b-bea4-dab7d646d459",
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0414,
+  "who": [
+   {
+    "at": 13737,
+    "value": 0.0153,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 276->317",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 317->358",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 358->399"
+    ]
+   },
+   {
+    "at": 13769,
+    "value": 0.0261,
+    "input": true,
+    "who": [
+     "MAIN focus-region h-[calc(100dvh-2.75rem)] overflow-hidden lg:h-d 44->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 13813,
+    "ms": 79
+   }
+  ],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 13008,
+    "ms": 208,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 13026,
+    "ms": 192,
+    "target": "BUTTON"
+   }
+  ]
+ }
+]

@@ -1,0 +1,607 @@
+[
+ {
+  "name": "schedule-new",
+  "ms": 791,
+  "focus": "input#schedule-workflow[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "schedule-empty",
+  "ms": 90,
+  "focus": "input#schedule-workflow[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0015,
+  "who": [
+   {
+    "at": 2438,
+    "value": 0.0015,
+    "input": true,
+    "who": [
+     "DIV min-h-28 rounded-lg border border-border bg-muted/40 px-3 py 494->522",
+     "DIV -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex- 676->704",
+     "LABEL flex h-7 items-center gap-2 rounded-md border border-input p 632->660"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "schedule-save",
+  "ms": 1347,
+  "focus": "button#[New schedule]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0027,
+  "who": [
+   {
+    "at": 3461,
+    "value": 0.0025,
+    "input": true,
+    "who": [
+     "DIV grid gap-2 324->296",
+     "DIV min-h-28 rounded-lg border border-border bg-muted/40 px-3 py 536->508",
+     "DIV grid gap-2 464->436"
+    ]
+   },
+   {
+    "at": 3547,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 707->707"
+    ]
+   },
+   {
+    "at": 3676,
+    "value": 0.0001,
+    "input": true,
+    "who": [
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 707->707",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 707->707"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 3103,
+    "ms": 104,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerleave",
+    "at": 3103,
+    "ms": 104
+   },
+   {
+    "type": "pointerleave",
+    "at": 3103,
+    "ms": 104
+   },
+   {
+    "type": "pointerover",
+    "at": 3103,
+    "ms": 104,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerenter",
+    "at": 3103,
+    "ms": 104
+   }
+  ]
+ },
+ {
+  "name": "schedule-tz",
+  "ms": 864,
+  "focus": "input#schedule-timezone[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 5426,
+    "ms": 184
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 5425,
+    "ms": 264,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 5425,
+    "ms": 264
+   },
+   {
+    "type": "pointerover",
+    "at": 5425,
+    "ms": 264,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerenter",
+    "at": 5425,
+    "ms": 264
+   },
+   {
+    "type": "pointerenter",
+    "at": 5425,
+    "ms": 264
+   }
+  ]
+ },
+ {
+  "name": "cred-new",
+  "ms": 86,
+  "focus": "input#credential-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "cred-types",
+  "ms": 170,
+  "focus": "button#credential-type[Airtable Personal Access Token]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 1693,
+    "ms": 120,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 1693,
+    "ms": 120
+   },
+   {
+    "type": "pointerover",
+    "at": 1693,
+    "ms": 120,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 1693,
+    "ms": 120
+   },
+   {
+    "type": "pointerenter",
+    "at": 1693,
+    "ms": 120
+   }
+  ]
+ },
+ {
+  "name": "cred-edit",
+  "ms": 80,
+  "focus": "input#credential-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "cred-delete",
+  "ms": 320,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "cred-delete-500",
+  "ms": 35,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [
+   "unexpected error occurred"
+  ],
+  "shift": 0.0007,
+  "who": [
+   {
+    "at": 1718,
+    "value": 0,
+    "input": true,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 484->484"
+    ]
+   },
+   {
+    "at": 1789,
+    "value": 0.0007,
+    "input": true,
+    "who": [
+     "DIV -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex- 449->485"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "table-new",
+  "ms": 149,
+  "focus": "input#datastore-name[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "table-create",
+  "ms": 306,
+  "result": "http://127.0.0.1:30042/datastores",
+  "focus": "button#[New data table]",
+  "scroll": "0->0",
+  "toast": [
+   "   Saved “Customers”   "
+  ],
+  "alerts": [],
+  "shift": 0.007,
+  "who": [
+   {
+    "at": 1661,
+    "value": 0.007,
+    "input": true,
+    "who": [
+     "LI flex h-(--kf-row-h) items-center gap-3 px-3 117->157",
+     "LI flex h-(--kf-row-h) items-center gap-3 px-3 157->197",
+     "LI flex h-(--kf-row-h) items-center gap-3 px-3 197->237"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "api-pick-route",
+  "ms": 86,
+  "focus": "button#[GET /v1/products]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.3125,
+  "who": [
+   {
+    "at": 987,
+    "value": 0,
+    "input": true,
+    "who": [
+     "DIV min-w-0 406->399"
+    ]
+   },
+   {
+    "at": 1010,
+    "value": 0.3125,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 756->444",
+     "LI flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 0->496",
+     "LI flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 0->548"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "api-1h",
+  "ms": 16,
+  "focus": "button#[Last hour]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "ekey-new",
+  "ms": 48,
+  "focus": "input#endpoint-key-name[]",
+  "scroll": "0->257",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "ekey-empty",
+  "ms": 81,
+  "focus": "input#endpoint-key-name[]",
+  "scroll": "257->257",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0005,
+  "who": [
+   {
+    "at": 2393,
+    "value": 0.0005,
+    "input": true,
+    "who": [
+     "DIV -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex- 603->631"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 2379,
+    "ms": 136,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 2379,
+    "ms": 136
+   },
+   {
+    "type": "pointerover",
+    "at": 2379,
+    "ms": 136,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2379,
+    "ms": 136
+   },
+   {
+    "type": "pointerenter",
+    "at": 2379,
+    "ms": 136
+   }
+  ]
+ },
+ {
+  "name": "ekey-create",
+  "ms": 677,
+  "focus": "button#[Copy]",
+  "scroll": "257->257",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0056,
+  "who": [
+   {
+    "at": 2951,
+    "value": 0.0017,
+    "input": true,
+    "who": [
+     "DIV grid gap-2 457->429",
+     "FIELDSET grid gap-2 569->541",
+     "DIV -mx-4 -mb-4 rounded-b-xl border-t bg-muted/50 p-4 flex flex- 645->617"
+    ]
+   },
+   {
+    "at": 2966,
+    "value": 0,
+    "input": true,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 634->634"
+    ]
+   },
+   {
+    "at": 3074,
+    "value": 0.0039,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-2 805->874"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 2894,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2894,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2894,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2895,
+    "ms": 120,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2896,
+    "ms": 112,
+    "target": "INPUT"
+   }
+  ]
+ },
+ {
+  "name": "ekey-copy",
+  "ms": 27,
+  "focus": "button#[Copy]",
+  "scroll": "257->257",
+  "toast": [
+   "   Couldn’t copy. Select the text and copy it by hand.   "
+  ],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "key-new",
+  "ms": 59,
+  "focus": "input#api-key-label[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "key-create",
+  "ms": 515,
+  "focus": "button#[Copy]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0229,
+  "who": [
+   {
+    "at": 1600,
+    "value": 0.0229,
+    "input": true,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 526->578",
+     "LI flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1 328->380",
+     "LI flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1 380->432"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "keydown",
+    "at": 1492,
+    "ms": 104
+   },
+   {
+    "type": "keypress",
+    "at": 1492,
+    "ms": 104
+   },
+   {
+    "type": "beforeinput",
+    "at": 1492,
+    "ms": 104
+   },
+   {
+    "type": "input",
+    "at": 1493,
+    "ms": 104
+   },
+   {
+    "type": "keyup",
+    "at": 1494,
+    "ms": 104
+   }
+  ]
+ },
+ {
+  "name": "key-closed",
+  "ms": 0,
+  "focus": "button#bits-c5[New API key]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "var-bad",
+  "ms": 11,
+  "focus": "input#variable-new-key[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0035,
+  "who": [
+   {
+    "at": 2904,
+    "value": 0.0035,
+    "input": true,
+    "who": [
+     "DIV mt-4 739->767"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "var-add",
+  "ms": 19,
+  "focus": "input#variable-new-value[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0078,
+  "who": [
+   {
+    "at": 3304,
+    "value": 0.0035,
+    "input": true,
+    "who": [
+     "DIV mt-4 767->739"
+    ]
+   },
+   {
+    "at": 3338,
+    "value": 0.0043,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1 792->844",
+     "LI flex min-h-(--kf-row-h-2line) items-center gap-3 px-3 py-1 844->896"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ }
+]

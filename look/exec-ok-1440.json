@@ -1,0 +1,32 @@
+{
+ "useful": 504,
+ "height": 933,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Load orders input main] under div[]",
+   "div[Sum totals input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 262,
+    "ms": 111
+   }
+  ],
+  "shift": [
+   {
+    "at": 385,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

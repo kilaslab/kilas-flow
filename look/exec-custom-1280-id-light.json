@@ -1,0 +1,35 @@
+{
+ "useful": 548,
+ "height": 833,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Tag masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 255,
+    "ms": 125
+   },
+   {
+    "at": 469,
+    "ms": 54
+   }
+  ],
+  "shift": [
+   {
+    "at": 461,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

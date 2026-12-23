@@ -1,0 +1,31 @@
+{
+ "useful": 481,
+ "height": 933,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Tag input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 244,
+    "ms": 105
+   }
+  ],
+  "shift": [
+   {
+    "at": 419,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,385 @@
+[
+ {
+  "name": "refresh",
+  "ms": 449,
+  "result": {
+   "skeletonFrames": 1
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 1178,
+    "ms": 72
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "filter-failed-slow",
+  "ms": 902,
+  "result": "http://127.0.0.1:24826/executions?status=failed",
+  "focus": "button#execution-status[Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 2050,
+    "ms": 50
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "filter-done",
+  "ms": 2,
+  "result": {
+   "skeletonFrames": 44
+  },
+  "focus": "button#execution-status[Failed]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "filter-workflow-open",
+  "ms": 151,
+  "focus": "button#execution-workflow[All workflows]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [
+   {
+    "at": 4733,
+    "ms": 99
+   }
+  ],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 4732,
+    "ms": 120,
+    "target": "TD"
+   },
+   {
+    "type": "pointerleave",
+    "at": 4732,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4732,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4732,
+    "ms": 120
+   },
+   {
+    "type": "pointerleave",
+    "at": 4732,
+    "ms": 120
+   }
+  ]
+ },
+ {
+  "name": "load-more",
+  "ms": 521,
+  "result": 100,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->1227",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0242,
+  "who": [
+   {
+    "at": 5637,
+    "value": 0.0242,
+    "input": true,
+    "who": [
+     "DIV mt-4 flex justify-center 852->0"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 5550,
+    "ms": 61
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "open-and-back",
+  "ms": 653,
+  "result": {
+   "url": "http://127.0.0.1:24826/executions?status=failed",
+   "rows": 50
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "1227->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0165,
+  "who": [
+   {
+    "at": 6741,
+    "value": 0.0165,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 6628,
+    "ms": 80
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "select",
+  "ms": 92,
+  "focus": "input#[Select execution exec_01a2a094-5979-74bf-8dcd-b2a8]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete-dialog",
+  "ms": 56,
+  "focus": "button#[Cancel]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "delete",
+  "ms": 454,
+  "focus": "button#bits-c746[Actions for execution exec_01a2a094-5964-783f-abdb]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0334,
+  "who": [
+   {
+    "at": 8571,
+    "value": 0.0334,
+    "input": true,
+    "who": [
+     "DIV mt-6 196->246",
+     "DIV mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 124->174",
+     "TR border-b transition-colors hover:bg-muted/50 data-[state=sel 0->852"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": [
+   {
+    "type": "pointerout",
+    "at": 8514,
+    "ms": 128,
+    "target": "DIV"
+   },
+   {
+    "type": "pointerleave",
+    "at": 8514,
+    "ms": 128
+   },
+   {
+    "type": "pointerover",
+    "at": 8514,
+    "ms": 128,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 8514,
+    "ms": 128
+   },
+   {
+    "type": "pointerenter",
+    "at": 8514,
+    "ms": 128
+   }
+  ]
+ },
+ {
+  "name": "retry-menu",
+  "ms": 59,
+  "focus": "div#bits-c793[Actions for execution exec_01a2a094-8ec5-7bfe-89e7]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "retry",
+  "ms": 696,
+  "result": {
+   "skeletonFrames": 1
+  },
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0474,
+  "who": [
+   {
+    "at": 9881,
+    "value": 0.0242,
+    "input": true,
+    "who": [
+     "DIV mt-6 246->196",
+     "DIV mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 174->124",
+     "TH h-10 px-2 text-left align-middle font-medium whitespace-nowr 233->233"
+    ]
+   },
+   {
+    "at": 9898,
+    "value": 0.0232,
+    "input": true,
+    "who": [
+     "DIV mt-6 196->246",
+     "DIV mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 124->174"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 9900,
+    "ms": 61
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "dates",
+  "ms": 117,
+  "focus": "input#execution-to[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0337,
+  "who": [
+   {
+    "at": 10923,
+    "value": 0.0233,
+    "input": false,
+    "who": [
+     "DIV mt-6 246->196",
+     "DIV mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 174->124",
+     ""
+    ]
+   },
+   {
+    "at": 11025,
+    "value": 0.0104,
+    "input": false,
+    "who": [
+     "DIV mt-6 196->220",
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "date-focus",
+  "ms": 43,
+  "focus": "input#execution-from[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "custom-bad",
+  "ms": 14,
+  "focus": "input#execution-custom-data[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "clear",
+  "ms": 63,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0103,
+  "who": [
+   {
+    "at": 12364,
+    "value": 0.0103,
+    "input": true,
+    "who": [
+     "DIV mt-6 220->196",
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 12381,
+    "ms": 50
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "empty-filter",
+  "ms": 277,
+  "focus": "input#execution-custom-data[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "errors": []
+ }
+]

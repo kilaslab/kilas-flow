@@ -1,0 +1,27 @@
+{
+ "useful": 264,
+ "height": 844,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 162,
+    "ms": 50
+   }
+  ],
+  "shift": [
+   {
+    "at": 230,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

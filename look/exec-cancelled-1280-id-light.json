@@ -1,0 +1,34 @@
+{
+ "useful": 392,
+ "height": 833,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Wait a day masukan main] under div[]",
+   "div[Wait a day port keluaran main] under div[]",
+   "div[Refund masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 186,
+    "ms": 77
+   }
+  ],
+  "shift": [
+   {
+    "at": 273,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

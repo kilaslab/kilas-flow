@@ -1,0 +1,26 @@
+
+Running 22 tests using 3 workers, shard 2 of 3
+
+[1/22] sweep/look.spec.ts:33:4 › 1440 › grid-types
+[2/22] sweep/look.spec.ts:33:4 › 1440 › grid-wide
+[3/22] sweep/look.spec.ts:33:4 › 1440 › grid-orders
+[4/22] sweep/look.spec.ts:33:4 › 1440 › grid-empty
+[5/22] sweep/look.spec.ts:33:4 › 1440 › apis
+[6/22] sweep/look.spec.ts:33:4 › 1440 › settings
+[7/22] sweep/look.spec.ts:33:4 › 1280-id-light › overview
+[8/22] sweep/look.spec.ts:33:4 › 1280-id-light › workflows
+[9/22] sweep/look.spec.ts:33:4 › 1280-id-light › executions
+[10/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-ok
+[11/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-failed
+[12/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-waiting
+[13/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-running
+[14/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-cancelled
+[15/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-big
+[16/22] sweep/look.spec.ts:33:4 › 1280-id-light › exec-custom
+[17/22] sweep/look.spec.ts:33:4 › 1280-id-light › schedules
+[18/22] sweep/look.spec.ts:33:4 › 1280-id-light › credentials
+[19/22] sweep/look.spec.ts:33:4 › 1280-id-light › datastores
+[20/22] sweep/look.spec.ts:33:4 › 1280-id-light › grid-orders
+[21/22] sweep/look.spec.ts:33:4 › 1280-id-light › grid-wide
+[22/22] sweep/look.spec.ts:33:4 › 1280-id-light › grid-types
+  22 passed (52.8s)

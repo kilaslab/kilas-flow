@@ -1,0 +1,55 @@
+{
+ "useful": 632,
+ "height": 927,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Wait a day masukan main] under div[]",
+   "div[Wait a day port keluaran main] under div[]",
+   "div[Refund masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 291,
+    "ms": 138
+   },
+   {
+    "at": 504,
+    "ms": 54
+   }
+  ],
+  "shift": [
+   {
+    "at": 489,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 616,
+    "value": 0.0002,
+    "input": false,
+    "who": [
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 105->105"
+    ]
+   },
+   {
+    "at": 1331,
+    "value": 0.0002,
+    "input": true,
+    "who": [
+     "svg lucide lucide-arrow-left lucide-icon 0->70",
+     "svg lucide lucide-clock lucide-icon size-3.5 shrink-0  0->112"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,84 @@
+{
+ "useful": 1319,
+ "height": 2287,
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 14x14",
+   "input[Select every loaded execution] 14x14",
+   "input[Select execution exec_01a2a094-62b4-78e1-a39b-b4f0] 14x14",
+   "input[Select execution exec_01a2a094-62ad-7e47-8341-e421] 14x14",
+   "input[Select execution exec_01a2a094-62a6-7976-9331-f0fa] 14x14",
+   "input[Select execution exec_01a2a094-629a-7dc2-8772-c492] 14x14",
+   "input[Select execution exec_01a2a094-6292-7b31-843e-933d] 14x14",
+   "input[Select execution exec_01a2a094-628a-7e72-94ea-57df] 14x14",
+   "input[Select execution exec_01a2a094-6282-7a66-a25d-801b] 14x14",
+   "input[Select execution exec_01a2a094-6278-7720-8a48-626d] 14x14",
+   "input[Select execution exec_01a2a094-6272-7064-a977-3ecd] 14x14",
+   "input[Select execution exec_01a2a094-626b-7602-b941-9d6e] 14x14",
+   "input[Select execution exec_01a2a094-6261-7aac-a282-347e] 14x14",
+   "input[Select execution exec_01a2a094-625a-71b8-8c8a-3862] 14x14",
+   "input[Select execution exec_01a2a094-6252-7d81-9bda-d4c0] 14x14",
+   "input[Select execution exec_01a2a094-6249-7389-9cc5-963f] 14x14",
+   "input[Select execution exec_01a2a094-6233-7b65-a0b9-b350] 14x14",
+   "input[Select execution exec_01a2a094-622e-7b46-a29d-1be2] 14x14",
+   "input[Select execution exec_01a2a094-622a-7397-9558-e2aa] 14x14",
+   "input[Select execution exec_01a2a094-6225-7da6-aed2-3b59] 14x14",
+   "input[Select execution exec_01a2a094-621f-7cda-be5f-775a] 14x14",
+   "input[Select execution exec_01a2a094-621a-7a65-a313-afd5] 14x14",
+   "input[Select execution exec_01a2a094-6216-7421-badb-a060] 14x14",
+   "input[Select execution exec_01a2a094-620e-75d2-9aff-5849] 14x14",
+   "input[Select execution exec_01a2a094-6209-7dbb-994d-5155] 14x14",
+   "input[Select execution exec_01a2a094-6204-7555-b18e-3eeb] 14x14",
+   "input[Select execution exec_01a2a094-61fe-721f-ae35-c5fb] 14x14",
+   "input[Select execution exec_01a2a094-61f9-7222-8d99-6c77] 14x14",
+   "input[Select execution exec_01a2a094-61f5-7921-95ab-3f5e] 14x14",
+   "input[Select execution exec_01a2a094-61f0-7bb6-8e91-dbcf] 14x14",
+   "input[Select execution exec_01a2a094-61eb-705e-a70a-12e6] 14x14",
+   "input[Select execution exec_01a2a094-61e3-7bd9-a709-8345] 14x14",
+   "input[Select execution exec_01a2a094-5d28-7c59-b8c2-699c] 14x14",
+   "input[Select execution exec_01a2a094-5d22-7b7a-a53b-0c59] 14x14",
+   "input[Select execution exec_01a2a094-5d21-7518-a78a-ddf1] 14x14",
+   "input[Select execution exec_01a2a094-5a60-7883-8cf7-e472] 14x14",
+   "input[Select execution exec_01a2a094-5a55-7b12-a649-9e64] 14x14",
+   "input[Select execution exec_01a2a094-55d5-759d-a474-9a53] 14x14",
+   "input[Select execution exec_01a2a094-555c-7da4-9e9b-d7f8] 14x14",
+   "input[Select execution exec_01a2a093-fd70-7342-9fe2-4fdc] 14x14"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 524,
+    "ms": 181
+   },
+   {
+    "at": 752,
+    "ms": 375
+   }
+  ],
+  "shift": [
+   {
+    "at": 743,
+    "value": 0.0003,
+    "input": false,
+    "who": [
+     "DIV grid gap-1 232->232",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 128->128",
+     ""
+    ]
+   },
+   {
+    "at": 1271,
+    "value": 0.0222,
+    "input": false,
+    "who": [
+     "DIV grid gap-1 284->284",
+     "DIV grid gap-1 232->232",
+     "DIV grid gap-1 232->284"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "useful": 862,
+ "height": 967,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load 2,000 products input main] under div[]",
+   "div[Load 2,000 products output main] under div[]",
+   "div[Done input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 368,
+    "ms": 231
+   },
+   {
+    "at": 739,
+    "ms": 56
+   }
+  ],
+  "shift": [
+   {
+    "at": 642,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

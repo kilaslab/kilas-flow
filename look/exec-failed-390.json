@@ -1,0 +1,46 @@
+{
+ "useful": 606,
+ "height": 1153,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load orders input main] under div[]",
+   "div[Load orders output main] under div[]",
+   "div[Push to ledger input main] under div[]",
+   "div[Push to ledger output main] under div[]",
+   "div[Mark synced input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 343,
+    "ms": 103
+   }
+  ],
+  "shift": [
+   {
+    "at": 469,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 1425,
+    "value": 0.7233,
+    "input": true,
+    "who": [
+     "DIV grid gap-3 lg:grid-cols-[minmax(0,1fr)_var(--rail)] 0->479",
+     "DIV rounded-xl border border-destructive/25 bg-destructive/5 p-4 568->293",
+     "DL grid grid-cols-3 gap-x-6 gap-y-1 text-sm 456->221"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

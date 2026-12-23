@@ -1,0 +1,46 @@
+{
+ "useful": 727,
+ "height": 1003,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Load orders masukan main] under div[]",
+   "div[Load orders port keluaran main] under div[]",
+   "div[Push to ledger masukan main] under div[]",
+   "div[Push to ledger port keluaran main] under div[]",
+   "div[Mark synced masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 304,
+    "ms": 190
+   }
+  ],
+  "shift": [
+   {
+    "at": 526,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   },
+   {
+    "at": 1547,
+    "value": 0.0003,
+    "input": true,
+    "who": [
+     "svg lucide lucide-arrow-left lucide-icon 0->70",
+     "svg lucide lucide-x lucide-icon size-3.5 shrink-0  0->112",
+     "svg lucide lucide-chevron-down lucide-icon size-3.5 0->112"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "useful": 247,
+ "height": 1298,
+ "errors": [],
+ "audit": {
+  "pageOverflow": [
+   "page is 1937px wide in 390px"
+  ],
+  "outside": [
+   "button[New API key] right=1920 of 390",
+   "button[Actions for The nightly job on the finance server ] right=1907 of 390",
+   "button[Actions for Mobile app] right=1907 of 390",
+   "button[Actions for Storefront backend] right=1907 of 390",
+   "input[] right=1920 of 390",
+   "input[] right=1920 of 390",
+   "button[Add variable] right=1920 of 390",
+   "button[Edit API_BASE] right=1879 of 390",
+   "button[Actions for API_BASE] right=1907 of 390",
+   "button[Edit LONG] right=1879 of 390",
+   "button[Actions for LONG] right=1907 of 390",
+   "button[Edit REGION] right=1879 of 390",
+   "button[Actions for REGION] right=1907 of 390"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 152,
+    "ms": 60
+   }
+  ],
+  "shift": [
+   {
+    "at": 238,
+    "value": 0.6387,
+    "input": false,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 238->242",
+     "SECTION rounded-xl border border-border bg-card p-4 522->582",
+     "svg lucide lucide-key-round lucide-icon 337->0"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

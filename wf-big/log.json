@@ -1,0 +1,174 @@
+[
+ {
+  "name": "type-search",
+  "ms": 570,
+  "result": "http://127.0.0.1:21129/app/workflows?q=invoices",
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1848,
+  "who": [
+   {
+    "at": 1439,
+    "value": 0.0337,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 296->214",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 337->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->296"
+    ]
+   },
+   {
+    "at": 1533,
+    "value": 0.1269,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 378->214",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 501->255",
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 542->296"
+    ]
+   },
+   {
+    "at": 1657,
+    "value": 0.0242,
+    "input": true,
+    "who": [
+     "LI flex min-h-(--kf-row-h) items-center gap-2 transition-colors 0->214"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 1577,
+    "ms": 78
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "no-match",
+  "ms": 29,
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "clear-filters",
+  "ms": 10004,
+  "error": "TimeoutError: locator.click: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for getByRole('button', { name: 'Clear filters', exact: true })\u001b[22m",
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "scroll",
+  "ms": 631,
+  "result": {
+   "count": 37,
+   "worst": 17,
+   "over34": 0,
+   "over100": 0,
+   "ms": 617
+  },
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "next-page-bottom",
+  "ms": 10002,
+  "error": "TimeoutError: locator.click: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for getByRole('button', { name: 'Next', exact: true }).last()\u001b[22m",
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "open-row",
+  "ms": 10003,
+  "error": "TimeoutError: locator.click: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for locator('main ul li a').nth(3)\u001b[22m",
+  "focus": "input#workflow-search[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "back",
+  "ms": 10025,
+  "error": "TimeoutError: locator.waitFor: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for locator('main ul li a').first() to be visible\u001b[22m",
+  "focus": "body#[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "state-draft",
+  "ms": 10003,
+  "error": "TimeoutError: locator.click: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for getByLabel('State')\u001b[22m",
+  "focus": "body#[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "state-open",
+  "ms": 10002,
+  "error": "TimeoutError: locator.click: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for getByLabel('Sort')\u001b[22m",
+  "focus": "body#[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "reload",
+  "ms": 10014,
+  "error": "TimeoutError: locator.waitFor: Timeout 10000ms exceeded. | Call log: | \u001b[2m  - waiting for locator('main ul li a').first() to be visible\u001b[22m",
+  "focus": "body#[]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "errors": []
+ }
+]

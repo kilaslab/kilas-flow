@@ -1,0 +1,32 @@
+{
+ "useful": 497,
+ "height": 933,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Wait a day input main] under div[]",
+   "div[Refund input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 243,
+    "ms": 106
+   }
+  ],
+  "shift": [
+   {
+    "at": 415,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

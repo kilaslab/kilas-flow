@@ -1,0 +1,46 @@
+{
+ "useful": 626,
+ "height": 1103,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Load orders input main] under div[]",
+   "div[Load orders output main] under div[]",
+   "div[Push to ledger input main] under div[]",
+   "div[Push to ledger output main] under div[]",
+   "div[Mark synced input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 314,
+    "ms": 146
+   }
+  ],
+  "shift": [
+   {
+    "at": 473,
+    "value": 0,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "#text  839->838",
+     "SPAN text-xs font-normal 838->838"
+    ]
+   },
+   {
+    "at": 1420,
+    "value": 0.0002,
+    "input": true,
+    "who": [
+     "svg lucide lucide-arrow-left lucide-icon 0->70",
+     "svg lucide lucide-x lucide-icon size-3.5 shrink-0  0->112",
+     "svg lucide lucide-chevron-down lucide-icon size-3.5 0->112"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

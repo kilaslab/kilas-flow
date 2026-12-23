@@ -1,0 +1,22 @@
+{
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "error: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ],
+ "url": "http://127.0.0.1:29948/login?next=%2Fexecutions%3Fstatus%3Dfailed",
+ "focus": "BODY",
+ "tabs": [
+  "input[Email] outline @569,436",
+  "input[Password] outline @569,508",
+  "button[Sign in] outline @569,552",
+  "BODY",
+  "input[Email] outline @569,436"
+ ],
+ "afterEmpty": "BUTTON",
+ "wrong": "email address or password is incorrect",
+ "afterWrong": "login-password",
+ "after": "http://127.0.0.1:29948/executions?status=failed",
+ "expired": "http://127.0.0.1:29948/login?next=%2Fdatastores",
+ "backAfterExpiry": "http://127.0.0.1:29948/datastores"
+}

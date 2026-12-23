@@ -1,0 +1,98 @@
+{
+ "useful": 1184,
+ "height": 2133,
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 14x14",
+   "input[Pilih semua eksekusi yang dimuat] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7ada-7cd1-b2ab-b8a51f] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7ace-7592-a53c-2155de] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7ac1-7df9-8761-1cd0ba] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7ab8-756c-8105-c74405] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7aa1-7bc6-be75-d1f76e] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a97-78ec-9fd1-2164b6] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a8e-703a-9f3a-f867cd] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a80-7016-9842-411928] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a78-798f-bfa8-eac122] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a6e-72e0-8942-808084] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a5a-7bbb-8417-e4ce53] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a46-7ea5-988d-8a6d9a] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a40-7046-9bf4-0f622f] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a35-714e-a83e-8d3e68] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a29-70de-8d4c-f28bf5] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a21-792c-a93a-449e9d] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a18-7f23-9281-5769ce] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7a0e-77de-9583-4c273b] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79f9-70a6-9b89-a8673b] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79e7-7d8e-8866-4235fa] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79dc-7020-9b9f-ee09f5] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79d4-7d1a-bac6-2f7719] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79c9-7800-b0d8-a776e0] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79c0-74eb-88b0-1ebb55] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79b6-746f-b74e-6571cc] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-79a8-7a90-8f36-6243e5] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-799b-721e-8a2d-c38dac] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-798e-7576-b664-ca21c7] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-7976-7d27-b949-70bbd6] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-796c-7dea-9e8a-caa70c] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-71b3-7614-bb3d-1f5919] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-71ac-711f-8443-8f2dd8] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-71a9-721d-b2e1-555532] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-6ee6-7222-8688-491ba8] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-6e75-7a49-863e-81883e] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-6c3a-7ee9-87c0-b412e6] 14x14",
+   "input[Pilih eksekusi exec_01a2a094-6bc7-7442-ae00-c3be2b] 14x14",
+   "input[Pilih eksekusi exec_01a2a093-fff5-762b-96ac-c423fa] 14x14"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 210,
+    "ms": 64
+   },
+   {
+    "at": 487,
+    "ms": 159
+   },
+   {
+    "at": 693,
+    "ms": 195
+   }
+  ],
+  "shift": [
+   {
+    "at": 680,
+    "value": 0.003,
+    "input": false,
+    "who": [
+     "DIV mt-6 212->196",
+     "DIV mt-6 flex flex-wrap items-end gap-x-3 gap-y-1 140->124",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 76->68"
+    ]
+   },
+   {
+    "at": 1011,
+    "value": 0.0187,
+    "input": false,
+    "who": [
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124"
+    ]
+   },
+   {
+    "at": 1832,
+    "value": 0.0009,
+    "input": true,
+    "who": [
+     "svg lucide lucide-refresh-cw lucide-icon 0->74",
+     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 0->150",
+     "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 0->150"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

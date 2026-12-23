@@ -1,0 +1,38 @@
+{
+ "useful": 928,
+ "height": 833,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger port keluaran main] under div[]",
+   "div[Load 2,000 products masukan main] under div[]",
+   "div[Load 2,000 products port keluaran main] under div[]",
+   "div[Done masukan main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 184,
+    "ms": 104
+   },
+   {
+    "at": 424,
+    "ms": 66
+   }
+  ],
+  "shift": [
+   {
+    "at": 325,
+    "value": 0,
+    "input": false,
+    "who": [
+     "#text  739->738",
+     "SPAN text-xs font-normal 738->738",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

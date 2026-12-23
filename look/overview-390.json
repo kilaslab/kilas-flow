@@ -1,0 +1,25 @@
+{
+ "useful": 771,
+ "height": 950,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 454,
+    "ms": 198
+   }
+  ],
+  "shift": [
+   {
+    "at": 686,
+    "value": 0,
+    "input": false,
+    "who": [
+     "svg lucide lucide-refresh-cw lucide-icon 118->118"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

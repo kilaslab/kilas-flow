@@ -1,0 +1,46 @@
+{
+ "useful": 654,
+ "height": 2403,
+ "errors": [],
+ "audit": {},
+ "perf": {
+  "long": [
+   {
+    "at": 342,
+    "ms": 113
+   }
+  ],
+  "shift": [
+   {
+    "at": 617,
+    "value": 0.2035,
+    "input": false,
+    "who": [
+     "DIV mt-6 318->0",
+     "BUTTON rounded-lg border bg-clip-padding text-sm font-medium active 76->76",
+     "#text  739->738"
+    ]
+   },
+   {
+    "at": 656,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "#text  460->459",
+     "#text  512->511",
+     "#text  564->563"
+    ]
+   },
+   {
+    "at": 1530,
+    "value": 0.0005,
+    "input": true,
+    "who": [
+     "svg lucide lucide-refresh-cw lucide-icon 0->82",
+     "svg lucide lucide-key-round lucide-icon 0->0"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

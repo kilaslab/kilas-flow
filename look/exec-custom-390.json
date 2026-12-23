@@ -1,0 +1,32 @@
+{
+ "useful": 1249,
+ "height": 1039,
+ "errors": [],
+ "audit": {
+  "covered": [
+   "div[Manual Trigger output main] under div[]",
+   "div[Tag input main] under div[]"
+  ]
+ },
+ "perf": {
+  "long": [
+   {
+    "at": 392,
+    "ms": 327
+   }
+  ],
+  "shift": [
+   {
+    "at": 748,
+    "value": 0.0001,
+    "input": false,
+    "who": [
+     "LI min-w-0 truncate font-mono text-muted-foreground 14->14",
+     "LI shrink-0 text-muted-foreground 14->14",
+     "#text  15->14"
+    ]
+   }
+  ],
+  "event": []
+ }
+}

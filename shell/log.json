@@ -1,0 +1,319 @@
+[
+ {
+  "name": "collapse",
+  "ms": 59,
+  "focus": "button#[Expand sidebar]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1064,
+  "who": [
+   {
+    "at": 1043,
+    "value": 0.1064,
+    "input": true,
+    "who": [
+     "SECTION min-w-0 0->0",
+     "DIV flex-1 px-1 py-2 44->69",
+     "BUTTON gap-2 rounded-lg border h-7 pr-2 pl-2 transition-colors sele 864->864"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "collapsed-hover",
+  "ms": 45,
+  "focus": "button#[Expand sidebar]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "expand",
+  "ms": 35,
+  "focus": "button#[Collapse sidebar]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.1064,
+  "who": [
+   {
+    "at": 2520,
+    "value": 0.1064,
+    "input": true,
+    "who": [
+     "SECTION min-w-0 0->0",
+     "DIV flex-1 px-2 py-2 69->44",
+     "BUTTON gap-2 rounded-lg border h-7 pr-2 pl-2 transition-colors sele 864->864"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "help",
+  "ms": 71,
+  "focus": "div#bits-c5[Documentation  (opens in a new tab)API referenceOp]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "whats-new",
+  "ms": 59,
+  "focus": "a#[Full changelog  (opens in a new tab)]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "theme",
+  "ms": 246,
+  "focus": "div#bits-c8[Theme   System  Light  Dark]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": [
+   {
+    "type": "keyup",
+    "at": 3949,
+    "ms": 136,
+    "target": "BUTTON"
+   }
+  ]
+ },
+ {
+  "name": "theme-light",
+  "ms": 49,
+  "focus": "button#bits-c2[Theme: Light]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [
+   {
+    "at": 4639,
+    "value": 0,
+    "input": true,
+    "who": [
+     "SPAN text-xs font-normal 838->838"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "locale",
+  "ms": 48,
+  "focus": "button#bits-c3[Language]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "locale-id",
+  "ms": 287,
+  "focus": "button#bits-c3[Bahasa]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0002,
+  "who": [
+   {
+    "at": 5515,
+    "value": 0.0002,
+    "input": true,
+    "who": [
+     "#text  669->669",
+     "#text  669->669",
+     "DIV flex w-full shrink-0 items-center gap-2 sm:w-auto 68->68"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-appworkflows",
+  "ms": 49,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0008,
+  "who": [
+   {
+    "at": 6296,
+    "value": 0.0008,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 116->116"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-executions",
+  "ms": 46,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.003,
+  "who": [
+   {
+    "at": 6773,
+    "value": 0.003,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124",
+     "DIV grid gap-1 124->124"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 6675,
+    "ms": 79
+   }
+  ],
+  "slow": []
+ },
+ {
+  "name": "nav-schedules",
+  "ms": 30,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-credentials",
+  "ms": 31,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-datastores",
+  "ms": 21,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-apis",
+  "ms": 33,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "nav-settings",
+  "ms": 15,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.2052,
+  "who": [
+   {
+    "at": 8830,
+    "value": 0.2052,
+    "input": true,
+    "who": [
+     "SECTION rounded-xl border border-border bg-card p-4 490->542",
+     "SECTION rounded-xl border border-border bg-card p-4 798->0",
+     "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 607->0"
+    ]
+   }
+  ],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "phone-menu",
+  "ms": 32,
+  "focus": "a#[K KilasFlow]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0,
+  "who": [],
+  "long": [],
+  "slow": []
+ },
+ {
+  "name": "phone-nav",
+  "ms": 310,
+  "focus": "body#[{\n\t\t\t\t\t__sveltekit_1w1iyl6 = {\n\t\t\t\t\t\tbase: \"\",\n\t\t\t]",
+  "scroll": "0->0",
+  "toast": [],
+  "alerts": [],
+  "shift": 0.0199,
+  "who": [
+   {
+    "at": 10046,
+    "value": 0.0199,
+    "input": true,
+    "who": [
+     "DIV grid gap-1 284->284",
+     "DIV grid gap-1 232->232",
+     "DIV grid gap-1 232->284"
+    ]
+   }
+  ],
+  "long": [
+   {
+    "at": 9969,
+    "ms": 60
+   }
+  ],
+  "slow": []
+ }
+]
