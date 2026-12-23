@@ -34,4 +34,4 @@ Running 33 tests using 2 workers, shard 2 of 4
 [31/33] [chromium] › tests/js-code.spec.ts:521:1 › constructs the server does not run are refused before the run, in one sentence
 [32/33] [chromium] › tests/js-code.spec.ts:534:1 › an n8n Code node imports runnable, runs in both modes, and exports its source byte for byte
 [33/33] [chromium] › tests/js-code.spec.ts:577:1 › a workflow saved with the old JavaScript placeholder runs without being imported again
-  33 passed (48.0s)
+  33 passed (38.8s)

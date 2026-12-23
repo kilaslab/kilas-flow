@@ -1,8 +1,8 @@
 
 Running 33 tests using 2 workers, shard 1 of 4
 
-[1/33] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
-[2/33] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[1/33] [chromium] › tests/auth-picker.spec.ts:7:1 › HTTP Request asks for the way to sign in, then shows that one credential picker
+[2/33] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
 [3/33] [chromium] › tests/code-editor.spec.ts:35:1 › a Go body pasted into the Code node keeps its lines, takes Enter, compiles and runs
 [4/33] [chromium] › tests/code-editor.spec.ts:84:1 › workflow JSON pasted into a code editor is code, not nodes for the canvas
 [5/33] [chromium] › tests/code-editor.spec.ts:110:1 › moving between two nodes whose code fields share a key never carries one node's code or undo into the other
@@ -35,4 +35,4 @@ Running 33 tests using 2 workers, shard 1 of 4
 [32/33] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
 [33/33] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
   3 skipped
-  30 passed (49.8s)
+  30 passed (51.4s)

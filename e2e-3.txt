@@ -1,8 +1,8 @@
 
 Running 33 tests using 2 workers, shard 3 of 4
 
-[1/33] [chromium] › tests/js-code.spec.ts:594:1 › code runs in worker processes of the server, never in Node.js, and the workers end with it
-[2/33] [chromium] › tests/js-code.spec.ts:624:2 › no Node.js process › an imported n8n workflow runs its Code nodes in both modes with no Node.js process anywhere during the run
+[1/33] [chromium] › tests/js-code.spec.ts:624:2 › no Node.js process › an imported n8n workflow runs its Code nodes in both modes with no Node.js process anywhere during the run
+[2/33] [chromium] › tests/js-code.spec.ts:594:1 › code runs in worker processes of the server, never in Node.js, and the workers end with it
 [3/33] [chromium] › tests/js-code.spec.ts:662:1 › Code (JavaScript) is picked from the palette, written, saved and run from the editor
 [4/33] [chromium] › tests/js-code.spec.ts:633:2 › no Node.js process › the process-table sampler reports a Node.js process that appears outside the harness
 [5/33] [chromium] › tests/live-backend-datastore.spec.ts:57:1 › the datastore REST surface serves tables, columns, rows, filters, paging and CSV
@@ -35,4 +35,4 @@ Running 33 tests using 2 workers, shard 3 of 4
 [32/33] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
 [33/33] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
   1 skipped
-  32 passed (2.3m)
+  32 passed (2.1m)

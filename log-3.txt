@@ -2,8 +2,8 @@
 Running 11 tests using 3 workers, shard 3 of 4
 
 [1/11] sweep/panels.spec.ts:36:2 › panels 14
-[2/11] sweep/panels.spec.ts:36:2 › panels 21
-[3/11] sweep/panels.spec.ts:36:2 › panels 28
+[2/11] sweep/panels.spec.ts:36:2 › panels 28
+[3/11] sweep/panels.spec.ts:36:2 › panels 21
 [4/11] sweep/panels.spec.ts:36:2 › panels 35
 [5/11] sweep/panels.spec.ts:36:2 › panels 42
 [6/11] sweep/panels.spec.ts:36:2 › panels 49
@@ -12,4 +12,4 @@ Running 11 tests using 3 workers, shard 3 of 4
 [9/11] sweep/panels.spec.ts:36:2 › panels 70
 [10/11] sweep/panels.spec.ts:36:2 › panels 77
 [11/11] sweep/panels.spec.ts:36:2 › panels 84
-  11 passed (1.5m)
+  11 passed (1.4m)
