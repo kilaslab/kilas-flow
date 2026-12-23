@@ -1,5 +1,0 @@
-{
- "immediate": "200 application/json {\"message\":\"Workflow was started\"}\n",
- "text": "200 text/html; charset=utf-8 Thank you, we got it.",
- "failing": "500 application/json {\"message\":\"Error in workflow\"}\n"
-}
