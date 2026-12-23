@@ -27,8 +27,8 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Stream output<br />`stream` | boolean, default `true` |
 | Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
 | Timeout<br />`options.timeout` | number<br />How long one model request may wait, in milliseconds. A slower local model needs a larger value; above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
-| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again, with exponential backoff. At least 0. |
+| Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again, with exponential backoff. At least 0. |
 | Top P<br />`options.topP` | number |
-| Frequency Penalty<br />`options.frequencyPenalty` | number |
-| Presence Penalty<br />`options.presencePenalty` | number |
-| Reasoning Effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
+| Frequency penalty<br />`options.frequencyPenalty` | number |
+| Presence penalty<br />`options.presencePenalty` | number |
+| Reasoning effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |

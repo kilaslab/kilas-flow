@@ -36,14 +36,14 @@ test.describe('switched on', () => {
 		const permission = panel.getByRole('combobox', { name: 'Permission', exact: true });
 		await expectSelectValue(permission, 'edit');
 		expect(await listedOptions(page, permission)).toEqual(['Read files', 'Edit files', 'Edit files and run listed commands', 'Edit files and run any command']);
-		const commands = panel.getByRole('textbox', { name: 'Allowed Commands' });
+		const commands = panel.getByRole('textbox', { name: 'Allowed commands' });
 		await expect(commands).toHaveCount(0);
 		await pickOption(page, permission, 'Edit files and run listed commands');
 		await commands.fill('npm test');
 
-		await expect(panel.getByRole('combobox', { name: 'Model Provider' })).toHaveCount(0);
+		await expect(panel.getByRole('combobox', { name: 'Model provider' })).toHaveCount(0);
 		await pickOption(page, panel.getByRole('combobox', { name: 'Agent', exact: true }), 'OpenCode');
-		await expect(panel.getByRole('combobox', { name: 'Model Provider' })).toBeVisible();
+		await expect(panel.getByRole('combobox', { name: 'Model provider' })).toBeVisible();
 	});
 
 	test('a run shows the answer, the files and what the agent did', async ({ page }) => {

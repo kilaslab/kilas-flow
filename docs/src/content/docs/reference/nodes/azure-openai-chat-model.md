@@ -14,7 +14,7 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `model` (`ai_languageModel`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.lmChatAzureOpenAi` |
 
-**Connect this to an AI Agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
+**Connect this to an AI agent.** A chat model is configuration for an agent rather than a step of its own. Wire its Model output into an agent's Chat Model input.
 
 ## Parameters
 
@@ -22,13 +22,13 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Model (Deployment) Name<br />`model` | string, required<br />The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
+| Model (deployment) name<br />`model` | string, required<br />The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini. |
 | Stream output<br />`stream` | boolean, default `true` |
 | Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
-| Frequency Penalty<br />`options.frequencyPenalty` | number, default `0`<br />Positive values discourage the model from repeating a line it has already produced. -2 to 2. |
-| Maximum Number of Tokens<br />`options.maxTokens` | number, default `-1`<br />How many tokens the completion may run to. -1 leaves it to the model. |
-| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again. At least 0. |
-| Presence Penalty<br />`options.presencePenalty` | number, default `0`<br />Positive values push the model towards topics it has not raised yet. -2 to 2. |
-| Sampling Temperature<br />`options.temperature` | number, default `0.7`<br />Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. 0 to 2. |
+| Frequency penalty<br />`options.frequencyPenalty` | number, default `0`<br />Positive values discourage the model from repeating a line it has already produced. -2 to 2. |
+| Maximum number of tokens<br />`options.maxTokens` | number, default `-1`<br />How many tokens the completion may run to. -1 leaves it to the model. |
+| Max retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again. At least 0. |
+| Presence penalty<br />`options.presencePenalty` | number, default `0`<br />Positive values push the model towards topics it has not raised yet. -2 to 2. |
+| Sampling temperature<br />`options.temperature` | number, default `0.7`<br />Lower is less random. Zero is as close to deterministic as the model gets, and is sent as zero rather than treated as unset. 0 to 2. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
 | Top P<br />`options.topP` | number, default `1`<br />Nucleus sampling. Alter this or the temperature, not both. 0 to 1. |

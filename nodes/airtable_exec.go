@@ -725,7 +725,7 @@ func (run *airtableRun) searchItem(index int) error {
 		}
 		records := airtableRecords(answer)
 		if err := run.keep(len(records), "the search"); err != nil {
-			return fmt.Errorf("%w; narrow it with Filter By Formula or a view, or turn off Return All and set a limit", err)
+			return fmt.Errorf("%w; narrow it with Filter by formula or a view, or turn off Return all and set a limit", err)
 		}
 		for _, record := range records {
 			if limit > 0 && produced >= limit {

@@ -76,7 +76,7 @@ func anthropicChatModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI Agent", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},
@@ -130,22 +130,22 @@ func anthropicModelOptions(provider chatModelProvider) node.PropertyDefinition {
 			"The newest Claude models refuse Temperature, Top K and Top P; leave them out for those.",
 		Fields: []node.PropertyDefinition{
 			{
-				Key: AnthropicOptionMaxTokens, Label: "Maximum Number of Tokens", Kind: node.PropertyNumber,
+				Key: AnthropicOptionMaxTokens, Label: "Maximum number of tokens", Kind: node.PropertyNumber,
 				Default:     float64(ai.DefaultAnthropicMaxTokens),
 				Description: "How many tokens the answer may run to, thinking included. Anthropic requires a bound, so a node that sets none sends 4096.",
 			},
 			{
-				Key: ModelOptionMaxRetries, Label: "Max Retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
+				Key: ModelOptionMaxRetries, Label: "Max retries", Kind: node.PropertyNumber, Default: float64(defaultModelMaxRetries),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 				Description: "How many times a rate-limited, overloaded or failed request is sent again.",
 			},
 			{
-				Key: ModelOptionTemperature, Label: "Sampling Temperature", Kind: node.PropertyNumber, Default: float64(0.7),
+				Key: ModelOptionTemperature, Label: "Sampling temperature", Kind: node.PropertyNumber, Default: float64(0.7),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0), MaxValue: numberBound(1)},
 				Description: "Lower is less random. Not sent while thinking is on, which Anthropic refuses.",
 			},
 			{
-				Key: AnthropicOptionThinking, Label: "Enable Thinking", Kind: node.PropertyBoolean, Default: false,
+				Key: AnthropicOptionThinking, Label: "Enable thinking", Kind: node.PropertyBoolean, Default: false,
 				Description: "Let the model think before it answers. Its thinking is kept across the agent's tool calls, as Anthropic requires.",
 			},
 			{
@@ -153,7 +153,7 @@ func anthropicModelOptions(provider chatModelProvider) node.PropertyDefinition {
 				// budget, so the field's default has to be the value that
 				// model accepts. A budget is for the older models that
 				// require one.
-				Key: AnthropicOptionThinkingBudget, Label: "Thinking Budget (Tokens)", Kind: node.PropertyNumber, Default: float64(0),
+				Key: AnthropicOptionThinkingBudget, Label: "Thinking budget (tokens)", Kind: node.PropertyNumber, Default: float64(0),
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(0)},
 				Description: "How many tokens the model may think for. 0 lets the model decide (adaptive thinking), which Claude 4.7 and later require; " +
 					"models before Claude 4.6 need a budget of at least 1024.",
@@ -242,7 +242,7 @@ func azureOpenAIChatModelNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "model", Kind: workflow.ConnectionLanguageModel}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to an AI Agent", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to an AI agent", Kind: node.PropertyNotice,
 				Description: "A chat model is configuration for an agent rather than a step of its own. " +
 					"Wire its Model output into an agent's Chat Model input.",
 			},
@@ -250,7 +250,7 @@ func azureOpenAIChatModelNode() node.Definition {
 				// A deployment name, which is the resource owner's own label
 				// and need not match the model behind it, so it is typed
 				// rather than chosen from a model catalogue.
-				Key: "model", Label: "Model (Deployment) Name", Kind: node.PropertyString, Required: true,
+				Key: "model", Label: "Model (deployment) name", Kind: node.PropertyString, Required: true,
 				Description: "The name of the deployment in your Azure OpenAI resource, as Deployments in Azure AI Foundry lists it, such as gpt-4o-mini.",
 			},
 			{Key: "stream", Label: "Stream output", Kind: node.PropertyBoolean, Default: true},

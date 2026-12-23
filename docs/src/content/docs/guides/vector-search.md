@@ -12,7 +12,7 @@ that turns text into vectors.
 1. Start with a node that gives items with a `text` field, such as [Extract from
    File](/guides/files/), an HTTP Request or a data table. A `metadata` object on the
    item is stored beside the text.
-2. Add a **Vector Store** after it. Set **Mode** to *Insert Documents* first, because
+2. Add a **Vector Store** after it. Set **Mode** to *Insert documents* first, because
    the mode decides which inputs the node has. Then give a name in **Collection**.
 3. Connect a **Default Data Loader** to **Document**. If the text is somewhere else on the
    item, write an expression such as `{{ $json.body.text }}` in its **Text** field. The
@@ -22,10 +22,10 @@ that turns text into vectors.
    returns whole chunks.
 5. Connect an **Embeddings** node to **Embedding**.
 
-Each run adds to the collection. Turn on **Clear Store** to replace what is there, once
+Each run adds to the collection. Turn on **Clear store** to replace what is there, once
 the new documents are ready.
 
-In a loop, leave **Clear Store** off, or only the last batch stays. Connect one loader to a
+In a loop, leave **Clear store** off, or only the last batch stays. Connect one loader to a
 store in a loop. With two, the loop can stop at the store.
 
 Use the same embeddings model to fill and to search, because vectors of two models can't
@@ -37,8 +37,8 @@ Use the same store node with another **Mode**:
 
 | Mode | What it is for |
 | --- | --- |
-| Get Many | A step that searches. **Query** is the text to look for. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
-| Retrieve as Tool | A tool of an **AI Agent**, which decides when to search. Say in **Tool description** what is in the collection. |
+| Get many | A step that searches. **Query** is the text to look for. Left empty, it is the first item's `text`. **Top K** or **Limit** is how many to return. |
+| Retrieve as tool | A tool of an **AI Agent**, which decides when to search. Say in **Tool description** what is in the collection. |
 | Retrieve | For the two nodes below. |
 
 - **Question and Answer Chain** answers one question without an agent. Connect a chat
@@ -46,7 +46,7 @@ Use the same store node with another **Mode**:
 - **Vector Store Tool** is a tool for an agent with a chat model of its own. That model
   reads the documents and gives the agent only the answer.
 
-*Get Many* gives one item with the matches in it, closest first:
+*Get many* gives one item with the matches in it, closest first:
 
 ```json
 {
@@ -62,10 +62,10 @@ Use the same store node with another **Mode**:
 }
 ```
 
-**Metadata Filter** narrows a search to documents with the values you give, such as
+**Metadata filter** narrows a search to documents with the values you give, such as
 `{"source": "handbook"}`.
 
-For better matches, turn on **Rerank Results** and connect **Reranker Cohere**. The
+For better matches, turn on **Rerank results** and connect **Reranker Cohere**. The
 store finds **Top K** candidates, and the reranker keeps its **Top N** best. For
 example, find 20 and keep 3 of them.
 
@@ -93,7 +93,7 @@ Documents do not move from one store to another, so store them again after a swi
 
 ### KilasFlow's own database
 
-A document belongs to one tenant and one collection. The *Delete Documents* operation
+A document belongs to one tenant and one collection. The *Delete documents* operation
 takes the ids that an insert or a search gave you.
 
 On SQLite, a search reads every vector in the collection. On a laptop that took about

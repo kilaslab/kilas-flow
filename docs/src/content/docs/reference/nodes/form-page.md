@@ -20,17 +20,17 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Page Type<br />`operation` | options, required, default `page`<br />A page waits for the person to fill it in; the ending is the last screen they see. One of `page` or `completion`. |
-| Define Form<br />`defineForm` | options, default `fields`<br />One of `fields` or `json`. |
-| Form Fields (JSON)<br />`jsonOutput` | json<br />An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
-| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
-| On Form Submission<br />`respondWith` | options, default `text`<br />One of `text`, `redirect` or `showText`. |
+| Page type<br />`operation` | options, required, default `page`<br />A page waits for the person to fill it in; the ending is the last screen they see. One of `page` or `completion`. |
+| Define form<br />`defineForm` | options, default `fields`<br />One of `fields` or `json`. |
+| Form fields (JSON)<br />`jsonOutput` | json<br />An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
+| Form fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| On form submission<br />`respondWith` | options, default `text`<br />One of `text`, `redirect` or `showText`. |
 | URL<br />`redirectUrl` | string<br />Where the browser is sent. Only an absolute http or https address is followed. |
-| Completion Title<br />`completionTitle` | string |
-| Completion Message<br />`completionMessage` | string |
+| Completion title<br />`completionTitle` | string |
+| Completion message<br />`completionMessage` | string |
 | Text<br />`responseText` | string<br />Shown as text: markup is not rendered. |
 | Options<br />`options` | collection |
-| Form Title<br />`options.formTitle` | string<br />The page's heading and its browser title. |
-| Form Description<br />`options.formDescription` | string<br />Shown under the title on a page. |
-| Button Label<br />`options.buttonLabel` | string, default `Submit` |
-| Append Attribution<br />`options.appendAttribution` | boolean, default `true` |
+| Form title<br />`options.formTitle` | string<br />The page's heading and its browser title. |
+| Form description<br />`options.formDescription` | string<br />Shown under the title on a page. |
+| Button label<br />`options.buttonLabel` | string, default `Submit` |
+| Append attribution<br />`options.appendAttribution` | boolean, default `true` |

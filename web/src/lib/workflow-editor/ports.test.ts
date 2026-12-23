@@ -568,7 +568,7 @@ describe('a node on continue-using-error-output', () => {
 		expect(outputs.map((port) => port.displayName)).toEqual(['Success', 'Error']);
 	});
 
-	it('keeps the plain shape for every other On Error mode', () => {
+	it('keeps the plain shape for every other On error mode', () => {
 		expect(resolvedPorts(node, definition).outputs.map((port) => port.name)).toEqual(['main']);
 		expect(resolvedPorts({ ...node, settings: { onError: 'continueRegularOutput' } }, definition).outputs.map((port) => port.name)).toEqual(['main']);
 		expect(resolvedPorts({ ...node, settings: { onError: 'stopWorkflow' } }, definition).outputs.map((port) => port.name)).toEqual(['main']);

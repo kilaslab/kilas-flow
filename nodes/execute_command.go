@@ -76,7 +76,7 @@ func executeCommandNode() node.Definition {
 			},
 			{
 				Key: "arguments", Label: "Arguments", Kind: node.PropertyFixedCollection, VisibleWhen: asProgram,
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Argument"},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add argument"},
 				Description: "One argument to a row, without quotes around it. Many programs read an argument that starts with - as an option of theirs.",
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Argument", Fields: []node.PropertyDefinition{
 					{Key: "value", Label: "Value", Kind: node.PropertyString},
@@ -84,7 +84,7 @@ func executeCommandNode() node.Definition {
 			},
 			{
 				Key: "variables", Label: "Variables", Kind: node.PropertyFixedCollection,
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Variable"},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add variable"},
 				Description: "Environment variables for the command. A value may be any text: the shell does not read it, as long as the command has the name in quotes, as in \"$TITLE\".",
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Variable", Fields: []node.PropertyDefinition{
 					{Key: "name", Label: "Name", Kind: node.PropertyString, Required: true, Description: "Letters, digits and _, such as TITLE."},
@@ -92,23 +92,23 @@ func executeCommandNode() node.Definition {
 				}}},
 			},
 			{
-				Key: "executeOnce", Label: "Execute Once", Kind: node.PropertyBoolean, Default: true,
+				Key: "executeOnce", Label: "Execute once", Kind: node.PropertyBoolean, Default: true,
 				Description: "Runs the command for the first item only. Off, it runs for each item, one after another.",
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection, Default: map[string]any{},
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "input", Label: "Standard Input", Kind: node.PropertyString, Default: "",
+						Key: "input", Label: "Standard input", Kind: node.PropertyString, Default: "",
 						TypeOptions: &node.TypeOptions{Rows: 3},
 						Description: "Text the command reads as if it was typed in.",
 					},
 					{
-						Key: "timeoutSeconds", Label: "Time Limit (seconds)", Kind: node.PropertyNumber,
+						Key: "timeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber,
 						Description: "Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too.",
 					},
 					{
-						Key: "neverError", Label: "Never Error", Kind: node.PropertyBoolean, Default: false,
+						Key: "neverError", Label: "Never error", Kind: node.PropertyBoolean, Default: false,
 						Description: "Go on when the command ends with an exit code other than 0, and return the code.",
 					},
 				},
@@ -123,7 +123,7 @@ func executeCommandNode() node.Definition {
 }
 
 func validateExecuteCommand(n workflow.Node) error {
-	for key, label := range map[string]string{"run": "how it runs", "executeOnce": "Execute Once", "program": "the program"} {
+	for key, label := range map[string]string{"run": "how it runs", "executeOnce": "Execute once", "program": "the program"} {
 		if expression.IsExpression(n.Parameters[key]) {
 			return fmt.Errorf("choose %s; it cannot be an expression", label)
 		}

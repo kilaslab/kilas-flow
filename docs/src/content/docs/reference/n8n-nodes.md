@@ -90,7 +90,7 @@ Not in the report:
 - Paste the webhook address into the Slack app's Event Subscriptions page. Put the app's
   Signing Secret in the `slackApi` credential, or the trigger refuses every request.
 - What the Slack app itself posts does not start the workflow. In n8n
-  it does. Turn on **Include the App's Own Messages** to have it back.
+  it does. Turn on **Include the app's own messages** to have it back.
 
 ### WhatsApp Trigger
 
@@ -427,7 +427,7 @@ in
 
 ### Long lists
 
-Not in the report: **Return All** has a limit. Above it the node fails with an error,
+Not in the report: **Return all** has a limit. Above it the node fails with an error,
 except Google Drive and Gmail, which stop there without one. Narrow the filters, or
 split the read.
 
@@ -457,7 +457,7 @@ Not in the report:
 
 ### PostgreSQL and MySQL
 
-- Query Replacement becomes **Query Parameters**, split at every comma as n8n does it. A
+- Query Replacement becomes **Query parameters**, split at every comma as n8n does it. A
   value with a comma in it was two values in n8n too. Write the values as a JSON array.
 - A write that maps its columns automatically is `blocking` when the file doesn't list
   them. Attach the credential, open **Columns** and load them.
@@ -496,7 +496,7 @@ Not in the report:
 - A number too long for JavaScript, such as a large `bigint` ID, comes out as text.
 - A parameter in a filter string stands only for a value, as in `name=eq.$1`. In another
   place, such as `id=$1`, it is refused.
-- Set **Order By** when you read more than 1,000 rows, or rows can repeat or go missing
+- Set **Order by** when you read more than 1,000 rows, or rows can repeat or go missing
   between pages.
 
 ### Data table
@@ -559,7 +559,7 @@ credential asks Google for no more than `drive.file`.
 
 ### Google Tasks
 
-Not in the report: **After Task** on an update moves the task. In n8n it has no effect.
+Not in the report: **After task** on an update moves the task. In n8n it has no effect.
 
 ### YouTube
 
@@ -594,7 +594,7 @@ workflow, so rebuild that node at version 2.
 
 ### WhatsApp
 
-- **Download** gives a link that works for a few minutes, as in n8n. **Download Media**
+- **Download** gives a link that works for a few minutes, as in n8n. **Download media**
   gives the file itself.
 - Not in the report: an upload is at most 25 MiB.
 
@@ -611,12 +611,12 @@ workflow, so rebuild that node at version 2.
 
 There is no Connect button. Paste a member access token with the scopes `openid`,
 `profile` and `w_member_social`, and `w_organization_social` to post as a page. It lasts
-about 60 days. When LinkedIn answers 426, set **LinkedIn API Version** to a newer month.
+about 60 days. When LinkedIn answers 426, set **LinkedIn API version** to a newer month.
 
 ### Facebook Graph API
 
 - It signs in with an access token. OAuth2 is `blocking`.
-- With **On Error** set to continue, the error is under `error`. Read `$json.error.code`
+- With **On error** set to continue, the error is under `error`. Read `$json.error.code`
   and `$json.error.httpCode`, where n8n has `$json.code` and `$json.statusCode`.
 
 Not in the report:
@@ -827,7 +827,7 @@ n8n's nodes that ask a person before a tool runs become **Human Review**
 Not in the report:
 
 - When a tool fails, the model is told and goes on. In n8n the node fails.
-- A run makes at most 100 model calls, also with **Max Tool Calls Iterations** at 0.
+- A run makes at most 100 model calls, also with **Max tool calls iterations** at 0.
   When it stops at its limit, `maxToolsIterationsReached` is set and `output` can be
   missing.
 
@@ -894,7 +894,7 @@ A prompt without `{text}`, or a Refine Prompt without `{existing_answer}`, is
 
 - A Word or EPUB file fails the node. Extract its text first. An item without text fails
   it too.
-- An item that splits into more than 100 chunks fails. Raise **Max Chunks**, up to
+- An item that splits into more than 100 chunks fails. Raise **Max chunks**, up to
   1,000.
 - With JSON input, the fields are read in the order of their names, not in the item's
   order.
@@ -926,7 +926,7 @@ You decide what kind of call a tool makes. The model only fills in values, throu
 - `$fromAI` or an expression in the resource, the operation, a column name or another
   choice of yours is `blocking`.
 - The PostgreSQL tool never runs SQL that the model wrote. Put `$1` in the query and the
-  value in **Query Parameters**. Version 1 of the node is `blocking` as a tool.
+  value in **Query parameters**. Version 1 of the node is `blocking` as a tool.
 - PostgreSQL, Google Sheets, Airtable and Supabase tools can't map columns
   automatically. Map each one.
 - The Google Sheets tool can't clear a sheet, or create and delete sheets.

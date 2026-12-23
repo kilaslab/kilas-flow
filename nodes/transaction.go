@@ -119,7 +119,7 @@ func validateTransactionConfiguration(n workflow.Node) error {
 		return fmt.Errorf("the time limit must be between 1 and %d seconds", maxTransactionSeconds)
 	}
 	if textParameter(n.Settings, "onError") == "continueRegularOutput" {
-		return errors.New("On Error cannot continue on the regular output, which carries only what was saved. Use the error output")
+		return errors.New("On error cannot continue on the regular output, which carries only what was saved. Use the error output")
 	}
 	if isolation := textParameter(n.Parameters, "isolation"); !sqlnode.ValidIsolation(sqlnode.Isolation(isolation)) {
 		return fmt.Errorf("isolation level %q is not supported", isolation)

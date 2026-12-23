@@ -16,7 +16,7 @@ Guide: [Vector search](/guides/vector-search/).
 | Outputs | `embedding` (`ai_embedding`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.embeddingsMistralCloud` |
 
-**Connect this to a Vector Store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
+**Connect this to a vector store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
 
 ## Parameters
 
@@ -26,5 +26,5 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | --- | --- |
 | Model<br />`model` | string, default `mistral-embed`<br />The Mistral embeddings model, such as mistral-embed. |
 | Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
-| Batch Size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 512. 1 to 512. |
-| Strip New Lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |
+| Batch size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 512. 1 to 512. |
+| Strip new lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |

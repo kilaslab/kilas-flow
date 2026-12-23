@@ -82,19 +82,19 @@ func kafkaTriggerNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "fromBeginning", Label: "Read From Beginning", Kind: node.PropertyBoolean, Default: false,
+						Key: "fromBeginning", Label: "Read from beginning", Kind: node.PropertyBoolean, Default: false,
 						Description: "Where a group that has no offsets yet starts: at the oldest message the topic still has, or, when off, at the next one. A group that has offsets goes on from them either way.",
 					},
 					{
-						Key: "jsonParseMessage", Label: "JSON Parse Message", Kind: node.PropertyBoolean, Default: false,
+						Key: "jsonParseMessage", Label: "JSON parse message", Kind: node.PropertyBoolean, Default: false,
 						Description: "Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text.",
 					},
 					{
-						Key: "onlyMessage", Label: "Only Message", Kind: node.PropertyBoolean, Default: false,
+						Key: "onlyMessage", Label: "Only message", Kind: node.PropertyBoolean, Default: false,
 						Description: "Start with the message alone, without its topic, key and place. One that is not a JSON object is put under message.",
 					},
 					{
-						Key: "returnHeaders", Label: "Return Headers", Kind: node.PropertyBoolean, Default: false,
+						Key: "returnHeaders", Label: "Return headers", Kind: node.PropertyBoolean, Default: false,
 						Description: "Add the message's headers.",
 					},
 				},

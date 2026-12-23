@@ -17,7 +17,7 @@ const table: PropertyDefinition = {
 	required: true,
 	modes: [
 		{ name: 'list', label: 'From list', kind: 'options', loadOptions: { source: 'internal', name: 'sql.tables' } },
-		{ name: 'name', label: 'By Name', kind: 'string' },
+		{ name: 'name', label: 'By name', kind: 'string' },
 		{ name: 'id', label: 'By ID', kind: 'string' }
 	]
 };
@@ -65,7 +65,7 @@ describe('writeLocator', () => {
 
 describe('currentMode', () => {
 	it('finds the declared mode', () => {
-		expect(currentMode(table, { mode: 'name', value: '' })?.label).toBe('By Name');
+		expect(currentMode(table, { mode: 'name', value: '' })?.label).toBe('By name');
 	});
 
 	// A workflow saved against a newer node can name a mode this build has

@@ -66,7 +66,7 @@ A request may have 1 MiB (`webhook.max_body_bytes`), files included. A larger on
 
 ## Request validation
 
-Under *Options*, give a JSON Schema for the **Body Schema**, **Query Schema** or **Path
+Under *Options*, give a JSON Schema for the **Body schema**, **Query schema** or **Path
 Parameter Schema**. A request that does not match gets a `400` and starts no run:
 
 ```json
@@ -116,7 +116,7 @@ does a very large pattern such as `[a-z]{1000}`. Query and path schemas have `"t
 | **Immediately, without waiting for the run** | An answer before the run starts |
 | **Streaming AI output as it is generated** | [A stream of events](#streaming-ai-output) |
 
-*Response Code*, under *Options*, sets the status when no Respond to Webhook node does.
+*Response code*, under *Options*, sets the status when no Respond to Webhook node does.
 Set a cookie or another header under *Headers* of the Respond to Webhook node. [Four ways
 to answer](/concepts/webhooks/#four-ways-to-answer) says what a failed or empty run
 answers.
@@ -198,7 +198,7 @@ data: {"text":"Halo, apa kabar?"}
 
 - The model needs **Stream output** on, which is the default. For an AI Agent, **Enable
   streaming** does the same.
-- **Stream From Nodes**, under *Options*, names the AI nodes whose text may go out,
+- **Stream from nodes**, under *Options*, names the AI nodes whose text may go out,
   separated by commas. Empty means all of them, so name one if another node's text is
   private.
 - A Respond to Webhook node is ignored, and AI nodes in a sub-workflow do not stream.
@@ -218,8 +218,8 @@ A Webhook trigger does not have this mode.
 | [HMAC signature](#hmac-signatures) | A signature of the request |
 
 To let users sign in with their own accounts, [build the endpoints that hand out a
-token](/guides/sign-up-and-log-in/) and check it with JWT auth. *Allowed Origins (CORS)* and
-*IP Allow-list* [work as on a webhook](/concepts/webhooks/#limiting-who-may-call).
+token](/guides/sign-up-and-log-in/) and check it with JWT auth. *Allowed origins (CORS)* and
+*IP allow-list* [work as on a webhook](/concepts/webhooks/#limiting-who-may-call).
 
 ### API keys
 
@@ -259,11 +259,11 @@ Attach an **HMAC Signature** credential (`hmacAuth`):
 | Field | Default | Meaning |
 | --- | --- | --- |
 | Secret | | The secret you share with the caller. |
-| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Signature header | `X-Signature` | Where the caller puts the signature. |
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
-| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. |
+| Timestamp header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
-| Signed Content | Body | **Body**, or **Method, path, query and body**. |
+| Signed content | Body | **Body**, or **Method, path, query and body**. |
 
 The dashboard fills in those defaults. `POST /api/v1/credentials` does not: send
 `signatureHeader`, `algorithm` and `timestampHeader` yourself.
@@ -293,7 +293,7 @@ curl "$KILASFLOW$target" -H "X-Signature-Timestamp: $ts" -H "X-Signature: sha256
 :::caution[What a signature does not cover]
 - With **Body**, the method, path and query are not signed. Put what the workflow acts on
   in the body, or sign the request too.
-- With an empty *Timestamp Header*, for senders such as GitHub (`X-Hub-Signature-256`), a
+- With an empty *Timestamp header*, for senders such as GitHub (`X-Hub-Signature-256`), a
   captured request can be sent again for good. Each copy runs.
 - A signature is valid on every endpoint with the same credential. Give each sender its
   own.
@@ -313,7 +313,7 @@ with a new timestamp.
 
 ### Rate limit per caller
 
-*Rate Limit (per caller, per minute)*, under *Options*, limits one caller on this endpoint.
+*Rate limit (per caller, per minute)*, under *Options*, limits one caller on this endpoint.
 Past it the answer is `429` with `Retry-After`. A caller is an API key, or else a network
 address. An IPv6 address counts by its `/64`, and `X-Forwarded-For` is not read.
 

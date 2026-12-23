@@ -16,7 +16,7 @@ func labelProperties() []property.PropertyDefinition {
 		{Key: "url", Label: "URL", Kind: property.KindString},
 		{Key: "nameless", Kind: property.KindString},
 		{
-			Key: "assignments", Label: "Fields to Set", Kind: property.KindAssignmentCollection,
+			Key: "assignments", Label: "Fields to set", Kind: property.KindAssignmentCollection,
 		},
 		{
 			Key: "options", Label: "Options", Kind: property.KindCollection,
@@ -89,11 +89,11 @@ func TestParameterLabelNamesEachStepTheWayTheEditorDoes(t *testing.T) {
 	}{
 		{"a top-level field", []any{"url"}, "URL"},
 		{"a field with no label is named by its key", []any{"nameless"}, "nameless"},
-		{"an assignment is named by its row's name", []any{"assignments", "assignments", 0, "value"}, "Fields to Set → x"},
-		{"an assignment with no name is named by its position", []any{"assignments", "assignments", 1, "value"}, "Fields to Set → row 2"},
-		{"an assignment whose name is an expression is named by its position", []any{"assignments", "assignments", 2, "name"}, "Fields to Set → row 3"},
-		{"a name with quotes and unicode is kept as written", []any{"assignments", "assignments", 3, "value"}, "Fields to Set → Grüße – \"quoted\""},
-		{"an assignment past the end is named by its position", []any{"assignments", "assignments", 9, "value"}, "Fields to Set → row 10"},
+		{"an assignment is named by its row's name", []any{"assignments", "assignments", 0, "value"}, "Fields to set → x"},
+		{"an assignment with no name is named by its position", []any{"assignments", "assignments", 1, "value"}, "Fields to set → row 2"},
+		{"an assignment whose name is an expression is named by its position", []any{"assignments", "assignments", 2, "name"}, "Fields to set → row 3"},
+		{"a name with quotes and unicode is kept as written", []any{"assignments", "assignments", 3, "value"}, "Fields to set → Grüße – \"quoted\""},
+		{"an assignment past the end is named by its position", []any{"assignments", "assignments", 9, "value"}, "Fields to set → row 10"},
 		{"a collection's field", []any{"options", "timeout"}, "Options → Timeout"},
 		{"a collection inside a collection", []any{"options", "retry", "wait"}, "Options → Retry → Wait Between Tries"},
 		{"a field the collection does not declare stops at the collection", []any{"options", "undeclared"}, "Options"},
@@ -145,7 +145,7 @@ func TestParameterLabelNamesAnExpressionInPlaceOfAGroupOrAList(t *testing.T) {
 		path []any
 		want string
 	}{
-		{"an assignments list that is an expression", []any{"assignments", "assignments"}, "Fields to Set"},
+		{"an assignments list that is an expression", []any{"assignments", "assignments"}, "Fields to set"},
 		{"a lone group that is an expression", []any{"formParts", "parameters"}, "Form parts"},
 		{"one of several groups that is an expression", []any{"sort", "expression"}, "Sort → Expression"},
 		{"a list collection that is an expression", []any{"rows"}, "Rows"},

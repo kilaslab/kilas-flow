@@ -20,19 +20,19 @@ import {
 /** The Schedule Trigger's rule, cut down to the fields this test needs. */
 const rule: PropertyDefinition = {
 	key: 'rule',
-	label: 'Trigger Rules',
+	label: 'Trigger rules',
 	kind: 'fixedCollection',
 	required: false,
 	typeOptions: { multipleValues: true },
 	groups: [
 		{
 			key: 'interval',
-			label: 'Trigger Interval',
+			label: 'Trigger interval',
 			fields: [
-				{ key: 'field', label: 'Trigger Interval', kind: 'options', required: false, default: 'days' },
+				{ key: 'field', label: 'Trigger interval', kind: 'options', required: false, default: 'days' },
 				{
 					key: 'secondsInterval',
-					label: 'Seconds Between Triggers',
+					label: 'Seconds between triggers',
 					kind: 'number',
 					required: false,
 					default: 30,
@@ -40,7 +40,7 @@ const rule: PropertyDefinition = {
 				},
 				{
 					key: 'triggerAtHour',
-					label: 'Trigger at Hour',
+					label: 'Trigger at hour',
 					kind: 'number',
 					required: false,
 					default: 0,

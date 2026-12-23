@@ -17,18 +17,18 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Connection Type<br />`authentication` | options, default `botToken`<br />A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in. One of `botToken` or `webhook`. |
+| Connection type<br />`authentication` | options, default `botToken`<br />A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in. One of `botToken` or `webhook`. |
 | Resource<br />`resource` | options, default `message`<br />One of `message`. |
 | Operation<br />`operation` | options, default `send`<br />Send is the bot's operation; a webhook connection always sends through the webhook. One of `send` or `sendLegacy`. |
 | Server<br />`guildId` | resourceLocator<br />The server the channel is in. Kept for imported workflows; a channel ID is enough to send. Mode: `id`. |
-| Send To<br />`sendTo` | options, default `channel`<br />One of `channel` or `user`. |
+| Send to<br />`sendTo` | options, default `channel`<br />One of `channel` or `user`. |
 | Channel<br />`channelId` | resourceLocator<br />Modes: `id` and `url`. |
-| User<br />`userId` | resourceLocator<br />The member to message directly, when Send To is User. Mode: `id`. |
+| User<br />`userId` | resourceLocator<br />The member to message directly, when Send to is User. Mode: `id`. |
 | Message<br />`content` | string<br />Up to 2000 characters. |
 | Options<br />`options` | collection |
-| Text-to-Speech<br />`options.tts` | boolean, default `false` |
+| Text-to-speech<br />`options.tts` | boolean, default `false` |
 | Flags<br />`options.flags` | multiOptions<br />Any of `SUPPRESS_EMBEDS` or `SUPPRESS_NOTIFICATIONS`. |
-| Message to Reply to<br />`options.message_reference` | string<br />The ID of the message this one answers. Bot connection only. |
+| Message to reply to<br />`options.message_reference` | string<br />The ID of the message this one answers. Bot connection only. |
 | Username<br />`options.username` | string<br />Post under this name. Webhook connection only. |
 | Avatar URL<br />`options.avatar_url` | string<br />Post with this avatar. Webhook connection only. |
 | Embeds<br />`embeds` | fixedCollection<br />Cards shown under the message, up to 10. |

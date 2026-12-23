@@ -10,7 +10,7 @@ it holds no worker, and a restart of the server does not end the wait.
 
 | Use | Who is asked | What the next node reads |
 | --- | --- | --- |
-| **Send Email**, *Operation* **Send and Wait for Response** | One or more addresses. The first answer counts. | `data.approved`, `data.text`, or one field per form field: `data.Decision` |
+| **Send Email**, *Operation* **Send and wait for response** | One or more addresses. The first answer counts. | `data.approved`, `data.text`, or one field per form field: `data.Decision` |
 | **Gmail**, the same operation | One address | The same |
 | **Telegram**, *Operation* **sendAndWait** | A chat or a group. Anybody in it can press the button. | `data.approved` or `data.text`; no form |
 | **Form Page** after a **Form** trigger | The person who sent the form | That page's fields: `Phone` |
@@ -41,16 +41,16 @@ need an [SMTP credential](/concepts/credentials/) and the server's public addres
 
    | Field | Value |
    | --- | --- |
-   | Operation | Send and Wait for Response |
-   | From Email, To Email | Your shop's address, the manager's address |
+   | Operation | Send and wait for response |
+   | From email, To email | Your shop's address, the manager's address |
    | Subject | `Order {{ $json.body.id }} needs a yes` |
    | Message | `{{ $json.body.customer }} ordered for {{ $json.body.total }}. Go ahead?` |
-   | Response Type | Custom Form |
-   | Form Fields, first | *Label* `Decision`, *Field Type* Radio Buttons, *Required Field* on, *Options* `Approve` and `Reject` |
-   | Form Fields, second | *Label* `Reason`, *Field Type* Textarea |
+   | Response type | Custom form |
+   | Form fields, first | *Label* `Decision`, *Field type* Radio buttons, *Required field* on, *Options* `Approve` and `Reject` |
+   | Form fields, second | *Label* `Reason`, *Field type* Textarea |
    | Options, Limit wait time | 2 days |
 
-4. **Switch**, with *Fallback Output* **Extra output** and these *Routing Rules*:
+4. **Switch**, with *Fallback output* **Extra output** and these *Routing rules*:
 
    ```json
    [
@@ -75,7 +75,7 @@ mailbox at hand, open the run and press **Review**: it is the same page.
 
 ### One press instead of a form
 
-*Response Type* **Approval** puts an Approve button in the message and gives
+*Response type* **Approval** puts an Approve button in the message and gives
 `data.approved`. A second button that says no needs
 `"approvalOptions": {"values": {"approvalType": "double"}}` in the node's parameters.
 The editor has no field for it, so write it in the [workflow's

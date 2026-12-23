@@ -149,7 +149,7 @@ func TestReadWriteFileTreatsBracketsAsLiteralByDefault(t *testing.T) {
 	}
 	// A miss with brackets in the selector says which way the option points.
 	_, err := fixture.run(t, "tenant-a", readParameters("/data/report[3].csv"))
-	wantErrorContaining(t, err, "no file(s) found", "turn off Treat Brackets and Parentheses as Literal")
+	wantErrorContaining(t, err, "no file(s) found", "turn off Treat brackets and parentheses as literal")
 }
 
 func TestReadWriteFileReportsTheFileType(t *testing.T) {

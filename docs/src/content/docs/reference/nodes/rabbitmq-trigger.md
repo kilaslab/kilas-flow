@@ -20,8 +20,8 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Field | What it takes |
 | --- | --- |
 | Queue<br />`queue` | string, required<br />The queue to consume. Its name as it is: an expression is not read here. |
-| Create Queue If Missing<br />`createQueue` | boolean, default `false`<br />Create a durable queue of this name if there is none. One that exists is used as it is. |
+| Create queue if missing<br />`createQueue` | boolean, default `false`<br />Create a durable queue of this name if there is none. One that exists is used as it is. |
 | Options<br />`options` | collection |
-| JSON Parse Body<br />`options.jsonParseBody` | boolean, default `false`<br />Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
-| Only Content<br />`options.onlyContent` | boolean, default `false`<br />Start with the message's content alone, without its fields and properties. Content that is not a JSON object is put under content. |
-| Messages Ahead<br />`options.parallelMessages` | number, default `10`<br />How many messages RabbitMQ hands over before the first of them is stored (its prefetch). Runs are stored one after the other whatever it is; use 1 to share a queue evenly with other consumers. 1 to 100. |
+| JSON parse body<br />`options.jsonParseBody` | boolean, default `false`<br />Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
+| Only content<br />`options.onlyContent` | boolean, default `false`<br />Start with the message's content alone, without its fields and properties. Content that is not a JSON object is put under content. |
+| Messages ahead<br />`options.parallelMessages` | number, default `10`<br />How many messages RabbitMQ hands over before the first of them is stored (its prefetch). Runs are stored one after the other whatever it is; use 1 to share a queue evenly with other consumers. 1 to 100. |

@@ -26,17 +26,17 @@ Guide: [AI agents](/guides/ai-agents/).
 | Project<br />`projectRef` | options<br />Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | Resource<br />`resource` | options, default `row`<br />One of `row`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
-| Use Custom Schema<br />`useCustomSchema` | boolean, default `false`<br />Work in a schema other than public. The schema must be exposed in the project's API settings. |
+| Use custom schema<br />`useCustomSchema` | boolean, default `false`<br />Work in a schema other than public. The schema must be exposed in the project's API settings. |
 | Schema<br />`schema` | string, default `public`<br />The schema the table is in, sent as Accept-Profile on a read and Content-Profile on a write. |
-| Table Name<br />`tableId` | string, required<br />The table (or view) to work on, by its name as PostgreSQL has it, capitals included. An expression is read for each item. |
+| Table name<br />`tableId` | string, required<br />The table (or view) to work on, by its name as PostgreSQL has it, capitals included. An expression is read for each item. |
 | Filter<br />`filterType` | options, default `manual`<br />Which rows to work on. Update and Delete need a filter: an empty one would change every row, so it is refused. One of `none`, `manual` or `string`. |
-| Must Match<br />`matchType` | options, default `anyFilter`<br />One of `anyFilter` or `allFilters`. |
+| Must match<br />`matchType` | options, default `anyFilter`<br />One of `anyFilter` or `allFilters`. |
 | Conditions<br />`filters` | fixedCollection<br />For Get, the columns that identify the row, each matched with Equals. For the others, the conditions a row must meet. |
-| Filters (String)<br />`filterString` | string<br />PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; they are encoded for you. $1, $2 and so on stand for the parameters below. |
-| Filters (String) Parameters<br />`filterStringParameters` | fixedCollection<br />Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted. |
-| Data to Send<br />`dataToSend` | options, default `defineBelow`<br />Auto-map sends each of the item's fields as the column of the same name. One of `autoMapInputData` or `defineBelow`. |
-| Inputs to Ignore<br />`inputsToIgnore` | string<br />The item's fields not to send, separated by commas. Empty sends them all. |
-| Fields to Send<br />`fieldsUi` | fixedCollection |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every row, a thousand to a request, instead of stopping at the limit. A read stops with an error past 100000 rows. |
+| Filters (string)<br />`filterString` | string<br />PostgREST filters as query parameters, such as name=eq.Ada&age=gte.18 or or=(a.eq.1,b.eq.2). Write values as text; they are encoded for you. $1, $2 and so on stand for the parameters below. |
+| Filters (string) parameters<br />`filterStringParameters` | fixedCollection<br />Values for $1, $2 and so on in the filter string, encoded as values so that they cannot add a filter. A parameter goes where a value goes: after an operator (name=eq.$1), after a condition's operator inside or=(...) or and=(...), or in an in list; one put anywhere else is refused. One used inside parentheses is also quoted. |
+| Data to send<br />`dataToSend` | options, default `defineBelow`<br />Auto-map sends each of the item's fields as the column of the same name. One of `autoMapInputData` or `defineBelow`. |
+| Inputs to ignore<br />`inputsToIgnore` | string<br />The item's fields not to send, separated by commas. Empty sends them all. |
+| Fields to send<br />`fieldsUi` | fixedCollection |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every row, a thousand to a request, instead of stopping at the limit. A read stops with an error past 100000 rows. |
 | Limit<br />`limit` | number, default `50`<br />The most rows to return. |
-| Order By<br />`orderBy` | string<br />PostgREST's order, such as id or created_at.desc,id. Set one when reading more than a page, or rows may repeat or go missing between pages. |
+| Order by<br />`orderBy` | string<br />PostgREST's order, such as id or created_at.desc,id. Set one when reading more than a page, or rows may repeat or go missing between pages. |

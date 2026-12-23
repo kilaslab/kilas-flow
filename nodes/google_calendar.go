@@ -84,40 +84,40 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 		{Key: "summary", Label: "Summary", Kind: node.PropertyString, Description: "The event's title."},
 		{Key: "description", Label: "Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}},
 		{Key: "location", Label: "Location", Kind: node.PropertyString},
-		{Key: "allday", Label: "All Day", Kind: node.PropertyOptions, Default: "no",
+		{Key: "allday", Label: "All day", Kind: node.PropertyOptions, Default: "no",
 			Options:     []node.PropertyOption{{Label: "Yes", Value: "yes"}, {Label: "No", Value: "no"}},
 			Description: "An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event."},
 		{Key: "attendees", Label: "Attendees", Kind: node.PropertyString,
 			TypeOptions: &node.TypeOptions{MultipleValues: true},
 			Description: "Email addresses of the people to invite; one per entry, or several separated by commas."},
 		{Key: "color", Label: "Color ID", Kind: node.PropertyString, Description: "One of Google Calendar's event colour IDs, 1 to 11."},
-		{Key: "conferenceDataUi", Label: "Video Call", Kind: node.PropertyFixedCollection,
+		{Key: "conferenceDataUi", Label: "Video call", Kind: node.PropertyFixedCollection,
 			Description: "Adds a link to a video call to the event.",
 			Groups: []node.PropertyGroup{{Key: "conferenceDataValues", Label: "Video call", Fields: []node.PropertyDefinition{
 				{Key: "conferenceSolution", Label: "Service", Kind: node.PropertyOptions, Default: "hangoutsMeet",
 					Options: []node.PropertyOption{{Label: "Google Meet", Value: "hangoutsMeet"}}},
 			}}}},
-		{Key: "guestsCanInviteOthers", Label: "Guests Can Invite Others", Kind: node.PropertyBoolean, Default: true},
-		{Key: "guestsCanModify", Label: "Guests Can Modify", Kind: node.PropertyBoolean, Default: false},
-		{Key: "guestsCanSeeOtherGuests", Label: "Guests Can See Other Guests", Kind: node.PropertyBoolean, Default: true},
-		{Key: "maxAttendees", Label: "Max Attendees", Kind: node.PropertyNumber,
+		{Key: "guestsCanInviteOthers", Label: "Guests can invite others", Kind: node.PropertyBoolean, Default: true},
+		{Key: "guestsCanModify", Label: "Guests can modify", Kind: node.PropertyBoolean, Default: false},
+		{Key: "guestsCanSeeOtherGuests", Label: "Guests can see other guests", Kind: node.PropertyBoolean, Default: true},
+		{Key: "maxAttendees", Label: "Max attendees", Kind: node.PropertyNumber,
 			Description: "How many attendees the answer lists at most."},
 		// n8n's key, spelling included, so an imported recurring event
 		// keeps its rule; repeatFrequency is read too.
-		{Key: "repeatFrecuency", Label: "Repeat Frequency", Kind: node.PropertyOptions,
+		{Key: "repeatFrecuency", Label: "Repeat frequency", Kind: node.PropertyOptions,
 			Options: []node.PropertyOption{
 				{Label: "Daily", Value: "Daily"}, {Label: "Weekly", Value: "weekly"},
 				{Label: "Monthly", Value: "monthly"}, {Label: "Yearly", Value: "yearly"},
 			}},
-		{Key: "repeatHowManyTimes", Label: "Repeat How Many Times", Kind: node.PropertyNumber},
-		{Key: "repeatUntil", Label: "Repeat Until", Kind: node.PropertyDateTime},
+		{Key: "repeatHowManyTimes", Label: "Repeat how many times", Kind: node.PropertyNumber},
+		{Key: "repeatUntil", Label: "Repeat until", Kind: node.PropertyDateTime},
 		{Key: "rrule", Label: "RRULE", Kind: node.PropertyString,
 			Description: "A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields."},
-		{Key: "sendUpdates", Label: "Send Updates", Kind: node.PropertyOptions,
+		{Key: "sendUpdates", Label: "Send updates", Kind: node.PropertyOptions,
 			Options: []node.PropertyOption{
-				{Label: "All", Value: "all"}, {Label: "External Only", Value: "externalOnly"}, {Label: "None", Value: "none"},
+				{Label: "All", Value: "all"}, {Label: "External only", Value: "externalOnly"}, {Label: "None", Value: "none"},
 			}},
-		{Key: "showMeAs", Label: "Show Me As", Kind: node.PropertyOptions,
+		{Key: "showMeAs", Label: "Show me as", Kind: node.PropertyOptions,
 			Options:     []node.PropertyOption{{Label: "Available", Value: "transparent"}, {Label: "Busy", Value: "opaque"}},
 			Description: "Whether the event blocks time on the calendar."},
 		{Key: "visibility", Label: "Visibility", Kind: node.PropertyOptions,
@@ -125,7 +125,7 @@ func calendarEventFields(update bool) []node.PropertyDefinition {
 				{Label: "Default", Value: "default"}, {Label: "Confidential", Value: "confidential"},
 				{Label: "Private", Value: "private"}, {Label: "Public", Value: "public"},
 			}},
-		{Key: "timezone", Label: "Time Zone", Kind: node.PropertyString,
+		{Key: "timezone", Label: "Time zone", Kind: node.PropertyString,
 			Description: "The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone."},
 	}
 	if update {
@@ -172,7 +172,7 @@ func googleCalendarNode() node.Definition {
 					{Label: "Create", Value: "create"},
 					{Label: "Delete", Value: "delete"},
 					{Label: "Get", Value: "get"},
-					{Label: "Get Many", Value: "getAll"},
+					{Label: "Get many", Value: "getAll"},
 					{Label: "Update", Value: "update"},
 					{Label: "Availability", Value: "availability"},
 				}),
@@ -193,7 +193,7 @@ func googleCalendarNode() node.Definition {
 				VisibleWhen: calendarShownFor("create"),
 			},
 			{
-				Key: "useDefaultReminders", Label: "Use Default Reminders", Kind: node.PropertyBoolean, Default: true,
+				Key: "useDefaultReminders", Label: "Use default reminders", Kind: node.PropertyBoolean, Default: true,
 				VisibleWhen: calendarShownFor("create", "update"),
 			},
 			{
@@ -202,30 +202,30 @@ func googleCalendarNode() node.Definition {
 				Groups: []node.PropertyGroup{{Key: "remindersValues", Label: "Reminder", Fields: []node.PropertyDefinition{
 					{Key: "method", Label: "Method", Kind: node.PropertyOptions, Default: "popup",
 						Options: []node.PropertyOption{{Label: "Notification", Value: "popup"}, {Label: "Email", Value: "email"}}},
-					{Key: "minutes", Label: "Minutes Before", Kind: node.PropertyNumber, Default: float64(10)},
+					{Key: "minutes", Label: "Minutes before", Kind: node.PropertyNumber, Default: float64(10)},
 				}}},
 				VisibleWhen: []node.VisibilityCondition{{Key: "useDefaultReminders", Equals: false}},
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				VisibleWhen: calendarShownFor("create"),
 				Fields:      calendarEventFields(false),
 			},
 			{
 				Key: "modifyTarget", Label: "Modify", Kind: node.PropertyOptions, Default: "instance",
 				Options: []node.PropertyOption{
-					{Label: "Occurrence", Value: "instance"}, {Label: "Recurring Event", Value: "event"},
+					{Label: "Occurrence", Value: "instance"}, {Label: "Recurring event", Value: "event"},
 				},
 				Description: "For an occurrence of a recurring event: change only it, or the whole series.",
 				VisibleWhen: calendarShownFor("update"),
 			},
 			{
-				Key: "updateFields", Label: "Update Fields", Kind: node.PropertyCollection,
+				Key: "updateFields", Label: "Update fields", Kind: node.PropertyCollection,
 				VisibleWhen: calendarShownFor("update"),
 				Fields:      calendarEventFields(true),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: calendarShownFor("getAll"),
 			},
 			{
@@ -247,31 +247,31 @@ func googleCalendarNode() node.Definition {
 				VisibleWhen: calendarShownFor("get", "getAll", "delete", "availability"),
 				Fields: []node.PropertyDefinition{
 					{Key: "query", Label: "Query", Kind: node.PropertyString, Description: "Free text the events must match."},
-					{Key: "singleEvents", Label: "Single Events", Kind: node.PropertyBoolean, Default: false,
+					{Key: "singleEvents", Label: "Single events", Kind: node.PropertyBoolean, Default: false,
 						Description: "Expand recurring events into their occurrences."},
-					{Key: "recurringEventHandling", Label: "Recurring Event Handling", Kind: node.PropertyOptions,
+					{Key: "recurringEventHandling", Label: "Recurring event handling", Kind: node.PropertyOptions,
 						Options: []node.PropertyOption{
-							{Label: "All Occurrences", Value: "expand"},
-							{Label: "First Occurrence", Value: "first"},
-							{Label: "Next Occurrence", Value: "next"},
+							{Label: "All occurrences", Value: "expand"},
+							{Label: "First occurrence", Value: "first"},
+							{Label: "Next occurrence", Value: "next"},
 						}},
-					{Key: "orderBy", Label: "Order By", Kind: node.PropertyOptions,
-						Options: []node.PropertyOption{{Label: "Start Time", Value: "startTime"}, {Label: "Updated", Value: "updated"}}},
-					{Key: "showDeleted", Label: "Show Deleted", Kind: node.PropertyBoolean, Default: false},
-					{Key: "showHiddenInvitations", Label: "Show Hidden Invitations", Kind: node.PropertyBoolean, Default: false},
+					{Key: "orderBy", Label: "Order by", Kind: node.PropertyOptions,
+						Options: []node.PropertyOption{{Label: "Start time", Value: "startTime"}, {Label: "Updated", Value: "updated"}}},
+					{Key: "showDeleted", Label: "Show deleted", Kind: node.PropertyBoolean, Default: false},
+					{Key: "showHiddenInvitations", Label: "Show hidden invitations", Kind: node.PropertyBoolean, Default: false},
 					{Key: "iCalUID", Label: "iCalUID", Kind: node.PropertyString},
-					{Key: "updatedMin", Label: "Updated Min", Kind: node.PropertyDateTime},
-					{Key: "maxAttendees", Label: "Max Attendees", Kind: node.PropertyNumber},
-					{Key: "timeZone", Label: "Time Zone", Kind: node.PropertyString,
+					{Key: "updatedMin", Label: "Updated min", Kind: node.PropertyDateTime},
+					{Key: "maxAttendees", Label: "Max attendees", Kind: node.PropertyNumber},
+					{Key: "timeZone", Label: "Time zone", Kind: node.PropertyString,
 						Description: "The zone times are answered in. Empty uses the workflow's time zone."},
-					{Key: "sendUpdates", Label: "Send Updates", Kind: node.PropertyOptions,
+					{Key: "sendUpdates", Label: "Send updates", Kind: node.PropertyOptions,
 						Options: []node.PropertyOption{
-							{Label: "All", Value: "all"}, {Label: "External Only", Value: "externalOnly"}, {Label: "None", Value: "none"},
+							{Label: "All", Value: "all"}, {Label: "External only", Value: "externalOnly"}, {Label: "None", Value: "none"},
 						}},
-					{Key: "outputFormat", Label: "Output Format", Kind: node.PropertyOptions, Default: "availability",
+					{Key: "outputFormat", Label: "Output format", Kind: node.PropertyOptions, Default: "availability",
 						Options: []node.PropertyOption{
 							{Label: "Availability", Value: "availability"},
-							{Label: "Booked Slots", Value: "bookedSlots"},
+							{Label: "Booked slots", Value: "bookedSlots"},
 							{Label: "RAW", Value: "raw"},
 						}},
 				},
@@ -299,19 +299,19 @@ func googleCalendarTrigger() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			calendarLocator("calendarId"),
 			{
-				Key: "triggerOn", Label: "Trigger On", Kind: node.PropertyOptions, Required: true, Default: CalendarEventCreated,
+				Key: "triggerOn", Label: "Trigger on", Kind: node.PropertyOptions, Required: true, Default: CalendarEventCreated,
 				Options: []node.PropertyOption{
-					{Label: "Event Cancelled", Value: CalendarEventCancelled},
-					{Label: "Event Created", Value: CalendarEventCreated},
-					{Label: "Event Ended", Value: CalendarEventEnded},
-					{Label: "Event Started", Value: CalendarEventStarted},
-					{Label: "Event Updated", Value: CalendarEventUpdated},
+					{Label: "Event cancelled", Value: CalendarEventCancelled},
+					{Label: "Event created", Value: CalendarEventCreated},
+					{Label: "Event ended", Value: CalendarEventEnded},
+					{Label: "Event started", Value: CalendarEventStarted},
+					{Label: "Event updated", Value: CalendarEventUpdated},
 				},
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "matchTerm", Label: "Match Term", Kind: node.PropertyString,
+					{Key: "matchTerm", Label: "Match term", Kind: node.PropertyString,
 						Description: "Only events whose text contains this."},
 				},
 			},
@@ -598,7 +598,7 @@ func calendarRecurrence(fields map[string]any, location *time.Location) (string,
 		return "", fmt.Errorf("repeat until: %w", err)
 	}
 	if count > 0 && hasUntil {
-		return "", fmt.Errorf("set either Repeat How Many Times or Repeat Until, not both")
+		return "", fmt.Errorf("set either Repeat how many times or Repeat until, not both")
 	}
 	if count > 0 {
 		rule += ";COUNT=" + strconv.Itoa(count)

@@ -125,14 +125,14 @@ func cryptoNode() node.Definition {
 				Key: "action", Label: "Action", Kind: node.PropertyOptions, Required: true, Default: CryptoActionHash,
 				Options: []node.PropertyOption{
 					{Label: "Hash", Value: CryptoActionHash},
-					{Label: "Hash Password", Value: CryptoActionHashPassword},
-					{Label: "Verify Password", Value: CryptoActionVerifyPassword},
+					{Label: "Hash password", Value: CryptoActionHashPassword},
+					{Label: "Verify password", Value: CryptoActionVerifyPassword},
 					{Label: "Hmac", Value: CryptoActionHmac},
 					{Label: "Sign", Value: CryptoActionSign},
 					{Label: "Generate", Value: CryptoActionGenerate},
 				},
 				Description: "Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. " +
-					"For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through.",
+					"For a password use Hash password and Verify password: they are slow on purpose, so a stolen table is hard to guess through.",
 			},
 			{
 				Key: "password", Label: "Password", Kind: node.PropertyString,
@@ -140,7 +140,7 @@ func cryptoNode() node.Definition {
 				VisibleWhen: whenAction(CryptoActionHashPassword, CryptoActionVerifyPassword),
 			},
 			{
-				Key: "passwordHash", Label: "Password Hash", Kind: node.PropertyString,
+				Key: "passwordHash", Label: "Password hash", Kind: node.PropertyString,
 				Description: "The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account.",
 				VisibleWhen: whenAction(CryptoActionVerifyPassword),
 			},
@@ -156,7 +156,7 @@ func cryptoNode() node.Definition {
 				VisibleWhen: whenAction(CryptoActionHash, CryptoActionHmac, CryptoActionSign),
 			},
 			{
-				Key: "dataPropertyName", Label: "Property Name", Kind: node.PropertyString, Default: "data",
+				Key: "dataPropertyName", Label: "Property name", Kind: node.PropertyString, Default: "data",
 				Description: "The field the result is written to. Dot notation reaches a nested field.",
 			},
 			{
@@ -183,13 +183,13 @@ func cryptoNode() node.Definition {
 				VisibleWhen: whenAction(CryptoActionHash, CryptoActionHmac, CryptoActionSign),
 			},
 			{
-				Key: "privateKey", Label: "Private Key", Kind: node.PropertyString,
+				Key: "privateKey", Label: "Private key", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Password: true, Rows: 4},
 				Description: "A PEM private key (PKCS#1, PKCS#8 or SEC1).",
 				VisibleWhen: whenAction(CryptoActionSign),
 			},
 			{
-				Key: "encodingType", Label: "Encoding Type", Kind: node.PropertyOptions, Default: "uuid",
+				Key: "encodingType", Label: "Encoding type", Kind: node.PropertyOptions, Default: "uuid",
 				Options: []node.PropertyOption{
 					{Label: "ASCII", Value: "ascii"},
 					{Label: "BASE64", Value: "base64"},
@@ -200,7 +200,7 @@ func cryptoNode() node.Definition {
 				VisibleWhen: whenAction(CryptoActionGenerate),
 			},
 			{
-				Key: "stringLength", Label: "String Length", Kind: node.PropertyNumber, Default: 32,
+				Key: "stringLength", Label: "String length", Kind: node.PropertyNumber, Default: 32,
 				Description: "How many characters to generate.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "action", Equals: CryptoActionGenerate},

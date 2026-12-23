@@ -16,7 +16,7 @@ Guide: [Vector search](/guides/vector-search/).
 | Outputs | `embedding` (`ai_embedding`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.embeddingsHuggingFaceInference` |
 
-**Connect this to a Vector Store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
+**Connect this to a vector store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
 
 ## Parameters
 
@@ -24,7 +24,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Model Name<br />`modelName` | string, default `sentence-transformers/distilbert-base-nli-mean-tokens`<br />A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
+| Model name<br />`modelName` | string, default `sentence-transformers/distilbert-base-nli-mean-tokens`<br />A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
 | Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
-| Custom Inference Endpoint<br />`options.endpointUrl` | string<br />The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
+| Custom inference endpoint<br />`options.endpointUrl` | string<br />The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
 | Provider<br />`options.provider` | options, default `auto`<br />Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. One of `auto` or `hf-inference`. |

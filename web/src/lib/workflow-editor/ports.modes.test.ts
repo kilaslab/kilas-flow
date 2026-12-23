@@ -51,8 +51,8 @@ describe('vector store ports follow the mode', () => {
 
 	const modes: Array<{ parameters: Node['parameters']; inputs: Port[]; outputs: Port[]; why: string }> = [
 		{ parameters: { mode: 'insert' }, inputs: [EMBEDDING, DOCUMENT], outputs: [MAIN], why: 'insert takes its embeddings and its documents on typed ports, never items on main' },
-		{ parameters: { mode: 'getMany' }, inputs: [MAIN, EMBEDDING], outputs: [MAIN], why: 'Get Many takes the query items on main and the embeddings beside them' },
-		{ parameters: { mode: 'load' }, inputs: [MAIN, EMBEDDING], outputs: [MAIN], why: "load is n8n's own value for Get Many" },
+		{ parameters: { mode: 'getMany' }, inputs: [MAIN, EMBEDDING], outputs: [MAIN], why: 'Get many takes the query items on main and the embeddings beside them' },
+		{ parameters: { mode: 'load' }, inputs: [MAIN, EMBEDDING], outputs: [MAIN], why: "load is n8n's own value for Get many" },
 		{ parameters: { mode: 'retrieve' }, inputs: [RETRIEVE_EMBEDDING], outputs: [VECTOR_STORE], why: 'retrieve hands the store to a Vector Store Tool: embeddings in, vectorStore out, no items' },
 		{ parameters: { mode: 'retrieve-as-tool' }, inputs: [EMBEDDING], outputs: [TOOL], why: 'retrieve-as-tool is the store seen as an agent tool' },
 		{ parameters: { mode: 'delete' }, inputs: [MAIN], outputs: [MAIN], why: 'delete is a native sequential operation and stays on main' }

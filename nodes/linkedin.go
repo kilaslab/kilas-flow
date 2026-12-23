@@ -117,7 +117,7 @@ func linkedInNode() node.Definition {
 				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: linkedInAuthStandard,
 				Options: []node.PropertyOption{
 					{Label: "Standard", Value: linkedInAuthStandard},
-					{Label: "Community Management", Value: linkedInAuthCommunityManagement},
+					{Label: "Community management", Value: linkedInAuthCommunityManagement},
 				},
 				Description: "Kept from n8n, where it picks the kind of LinkedIn app. Both sign in with the access token of a LinkedIn OAuth2 credential.",
 			},
@@ -130,7 +130,7 @@ func linkedInNode() node.Definition {
 				Options: []node.PropertyOption{{Label: "Create", Value: linkedInDefaultOperation}},
 			},
 			{
-				Key: "postAs", Label: "Post As", Kind: node.PropertyOptions, Default: linkedInPostAsPerson,
+				Key: "postAs", Label: "Post as", Kind: node.PropertyOptions, Default: linkedInPostAsPerson,
 				Options: []node.PropertyOption{
 					{Label: "Person", Value: linkedInPostAsPerson},
 					{Label: "Organization", Value: linkedInPostAsOrganization},
@@ -153,7 +153,7 @@ func linkedInNode() node.Definition {
 				Description: "The post's text. LinkedIn's markup characters are escaped so they show as typed; a # before a word still starts a hashtag.",
 			},
 			{
-				Key: "shareMediaCategory", Label: "Media Category", Kind: node.PropertyOptions, Default: linkedInMediaNone,
+				Key: "shareMediaCategory", Label: "Media category", Kind: node.PropertyOptions, Default: linkedInMediaNone,
 				Options: []node.PropertyOption{
 					{Label: "None", Value: linkedInMediaNone},
 					{Label: "Article", Value: linkedInMediaArticle},
@@ -161,12 +161,12 @@ func linkedInNode() node.Definition {
 				},
 			},
 			{
-				Key: "binaryPropertyName", Label: "Input Binary Field", Kind: node.PropertyString, Default: "data", Required: true,
+				Key: "binaryPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data", Required: true,
 				Description:    "The item's binary field holding the image.",
 				DisplayOptions: linkedInShown(linkedInIs("shareMediaCategory", linkedInMediaImage)),
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "description", Label: "Description", Kind: node.PropertyString, Default: "",
@@ -177,7 +177,7 @@ func linkedInNode() node.Definition {
 						Description: "The http or https address of the article. Required for an article.",
 					},
 					{
-						Key: "thumbnailBinaryPropertyName", Label: "Thumbnail Binary Field", Kind: node.PropertyString, Default: "data",
+						Key: "thumbnailBinaryPropertyName", Label: "Thumbnail binary field", Kind: node.PropertyString, Default: "data",
 						Description: "The item's binary field holding an image to upload as the article's thumbnail. Sent for an article only.",
 					},
 					{
@@ -192,7 +192,7 @@ func linkedInNode() node.Definition {
 				},
 			},
 			{
-				Key: "apiVersion", Label: "LinkedIn API Version", Kind: node.PropertyString, Default: "",
+				Key: "apiVersion", Label: "LinkedIn API version", Kind: node.PropertyString, Default: "",
 				Description: "The LinkedIn-Version header, as YYYYMM. Empty sends " + LinkedInAPIVersion + "; set a newer one when LinkedIn answers that the version is not active.",
 			},
 		},
@@ -638,7 +638,7 @@ func (call linkedInCall) refusal(action string, response *http.Response, content
 	case status == http.StatusForbidden:
 		hint = "; the token lacks the scope this needs (w_member_social to post as a member, w_organization_social and an admin role to post as an organization)"
 	case status == http.StatusUpgradeRequired:
-		hint = "; LinkedIn no longer serves API version " + call.version + ": set a newer one in LinkedIn API Version"
+		hint = "; LinkedIn no longer serves API version " + call.version + ": set a newer one in LinkedIn API version"
 	case status == http.StatusTooManyRequests:
 		hint = "; LinkedIn's rate limit was reached, try again later"
 	}

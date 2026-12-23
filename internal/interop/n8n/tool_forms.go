@@ -213,7 +213,7 @@ func postgresToolToKilas(node Node) (map[string]any, []Unsupported) {
 			Severity: SeverityBlocking, Field: "query",
 			Reason: "this tool builds its SQL from an expression, so the model (through $fromAI) or upstream data " +
 				"writes part of the statement. This server's PostgreSQL tool only runs SQL the author wrote: put $1, $2 " +
-				"placeholders in the query and the values in Query Parameters, or use the select, insert, update or " +
+				"placeholders in the query and the values in Query parameters, or use the select, insert, update or " +
 				"delete operation, before activating.",
 		})
 	}
@@ -272,7 +272,7 @@ func googleSheetsToolToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, Field: "cellFormat",
 			Reason: "n8n writes a tool's values as typed, so a value that starts with = becomes a formula. This server's " +
-				"Google Sheets tool always writes RAW, whatever Cell Format says, so a value a model supplies stays text.",
+				"Google Sheets tool always writes RAW, whatever Cell format says, so a value a model supplies stays text.",
 		})
 		if columns, _ := parameters["columns"].(map[string]any); columns["mappingMode"] == "autoMapInputData" {
 			issues = append(issues, Unsupported{
@@ -1003,7 +1003,7 @@ func gmailMultipleChoiceLossy(node workflow.Node) []Lossy {
 		issues = append(issues, Lossy{
 			Severity: SeverityLossy, Field: fmt.Sprintf("formFields.values[%d].multiselect", index),
 			Reason: fmt.Sprintf("the field %q is a multiple-choice dropdown; this form goes out at Gmail 2.3, whose custom form "+
-				"has no Multiple Choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"])),
+				"has no Multiple choice switch, so n8n's editor drops it: make it a Checkboxes field instead", textOf(row["fieldLabel"])),
 		})
 	}
 	return issues

@@ -243,7 +243,7 @@ func TestAVersion1ReadsOptionsCrossOrAreAlreadyMet(t *testing.T) {
 		`{"authentication":"oAuth2","sheetId":"d","options":{"valueRenderMode":"FORMATTED_VALUE","continue":true}}`)
 	options, _ := imported.Parameters["options"].(map[string]any)
 	wantParameter(t, options, "outputFormatting", map[string]any{"values": map[string]any{"general": "FORMATTED_VALUE", "date": "SERIAL_NUMBER"}})
-	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["options.continue"], "Always Output Data") {
+	if lossy := sheetsIssues(result, n8n.SeverityLossy); !strings.Contains(lossy["options.continue"], "Always output data") {
 		t.Errorf("lossy issues = %v, want the empty-item option named", lossy)
 	}
 
@@ -254,7 +254,7 @@ func TestAVersion1ReadsOptionsCrossOrAreAlreadyMet(t *testing.T) {
 	  "connections":{"Manual":{"main":[[{"node":"Legacy","type":"main","index":0}]]}}}`
 	result = importFixture(t, fixture)
 	lossy := sheetsIssues(result, n8n.SeverityLossy)
-	if strings.Contains(lossy["operation"], "Execute Once") || lossy["options.continue"] != "" {
+	if strings.Contains(lossy["operation"], "Execute once") || lossy["options.continue"] != "" {
 		t.Errorf("lossy issues = %v, want nothing said of settings the step already has", lossy)
 	}
 	settings := nodeByName(result.Document, "Legacy").Settings

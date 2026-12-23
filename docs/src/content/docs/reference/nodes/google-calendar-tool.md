@@ -30,67 +30,67 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Event ID<br />`eventId` | string, required |
 | Start<br />`start` | dateTime, required<br />When the event starts. A time without an offset is read in the workflow's time zone. |
 | End<br />`end` | dateTime, required<br />When the event ends. |
-| Use Default Reminders<br />`useDefaultReminders` | boolean, default `true` |
+| Use default reminders<br />`useDefaultReminders` | boolean, default `true` |
 | Reminders<br />`remindersUi` | fixedCollection |
-| Additional Fields<br />`additionalFields` | collection |
+| Additional fields<br />`additionalFields` | collection |
 | Summary<br />`additionalFields.summary` | string<br />The event's title. |
 | Description<br />`additionalFields.description` | string |
 | Location<br />`additionalFields.location` | string |
-| All Day<br />`additionalFields.allday` | options, default `no`<br />An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. One of `yes` or `no`. |
+| All day<br />`additionalFields.allday` | options, default `no`<br />An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. One of `yes` or `no`. |
 | Attendees<br />`additionalFields.attendees` | list of string<br />Email addresses of the people to invite; one per entry, or several separated by commas. |
 | Color ID<br />`additionalFields.color` | string<br />One of Google Calendar's event colour IDs, 1 to 11. |
-| Video Call<br />`additionalFields.conferenceDataUi` | fixedCollection<br />Adds a link to a video call to the event. |
-| Guests Can Invite Others<br />`additionalFields.guestsCanInviteOthers` | boolean, default `true` |
-| Guests Can Modify<br />`additionalFields.guestsCanModify` | boolean, default `false` |
-| Guests Can See Other Guests<br />`additionalFields.guestsCanSeeOtherGuests` | boolean, default `true` |
-| Max Attendees<br />`additionalFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
-| Repeat Frequency<br />`additionalFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
-| Repeat How Many Times<br />`additionalFields.repeatHowManyTimes` | number |
-| Repeat Until<br />`additionalFields.repeatUntil` | dateTime |
+| Video call<br />`additionalFields.conferenceDataUi` | fixedCollection<br />Adds a link to a video call to the event. |
+| Guests can invite others<br />`additionalFields.guestsCanInviteOthers` | boolean, default `true` |
+| Guests can modify<br />`additionalFields.guestsCanModify` | boolean, default `false` |
+| Guests can see other guests<br />`additionalFields.guestsCanSeeOtherGuests` | boolean, default `true` |
+| Max attendees<br />`additionalFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
+| Repeat frequency<br />`additionalFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
+| Repeat how many times<br />`additionalFields.repeatHowManyTimes` | number |
+| Repeat until<br />`additionalFields.repeatUntil` | dateTime |
 | RRULE<br />`additionalFields.rrule` | string<br />A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
-| Send Updates<br />`additionalFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
-| Show Me As<br />`additionalFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
+| Send updates<br />`additionalFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
+| Show me as<br />`additionalFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
 | Visibility<br />`additionalFields.visibility` | options<br />One of `default`, `confidential`, `private` or `public`. |
-| Time Zone<br />`additionalFields.timezone` | string<br />The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| Time zone<br />`additionalFields.timezone` | string<br />The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | ID<br />`additionalFields.id` | string<br />Your own event ID: 5 to 1024 characters of a to v and 0 to 9. |
 | Modify<br />`modifyTarget` | options, default `instance`<br />For an occurrence of a recurring event: change only it, or the whole series. One of `instance` or `event`. |
-| Update Fields<br />`updateFields` | collection |
+| Update fields<br />`updateFields` | collection |
 | Summary<br />`updateFields.summary` | string<br />The event's title. |
 | Description<br />`updateFields.description` | string |
 | Location<br />`updateFields.location` | string |
-| All Day<br />`updateFields.allday` | options, default `no`<br />An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. One of `yes` or `no`. |
+| All day<br />`updateFields.allday` | options, default `no`<br />An all-day event spans whole days: only the dates of Start and End are used. End is the day after the last day, as in Google Calendar; an End on or before Start makes a one-day event. One of `yes` or `no`. |
 | Attendees<br />`updateFields.attendees` | list of string<br />Email addresses of the people to invite; one per entry, or several separated by commas. |
 | Color ID<br />`updateFields.color` | string<br />One of Google Calendar's event colour IDs, 1 to 11. |
-| Video Call<br />`updateFields.conferenceDataUi` | fixedCollection<br />Adds a link to a video call to the event. |
-| Guests Can Invite Others<br />`updateFields.guestsCanInviteOthers` | boolean, default `true` |
-| Guests Can Modify<br />`updateFields.guestsCanModify` | boolean, default `false` |
-| Guests Can See Other Guests<br />`updateFields.guestsCanSeeOtherGuests` | boolean, default `true` |
-| Max Attendees<br />`updateFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
-| Repeat Frequency<br />`updateFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
-| Repeat How Many Times<br />`updateFields.repeatHowManyTimes` | number |
-| Repeat Until<br />`updateFields.repeatUntil` | dateTime |
+| Video call<br />`updateFields.conferenceDataUi` | fixedCollection<br />Adds a link to a video call to the event. |
+| Guests can invite others<br />`updateFields.guestsCanInviteOthers` | boolean, default `true` |
+| Guests can modify<br />`updateFields.guestsCanModify` | boolean, default `false` |
+| Guests can see other guests<br />`updateFields.guestsCanSeeOtherGuests` | boolean, default `true` |
+| Max attendees<br />`updateFields.maxAttendees` | number<br />How many attendees the answer lists at most. |
+| Repeat frequency<br />`updateFields.repeatFrecuency` | options<br />One of `Daily`, `weekly`, `monthly` or `yearly`. |
+| Repeat how many times<br />`updateFields.repeatHowManyTimes` | number |
+| Repeat until<br />`updateFields.repeatUntil` | dateTime |
 | RRULE<br />`updateFields.rrule` | string<br />A recurrence rule such as FREQ=WEEKLY;BYDAY=MO,WE. It wins over the repeat fields. |
-| Send Updates<br />`updateFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
-| Show Me As<br />`updateFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
+| Send updates<br />`updateFields.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
+| Show me as<br />`updateFields.showMeAs` | options<br />Whether the event blocks time on the calendar. One of `transparent` or `opaque`. |
 | Visibility<br />`updateFields.visibility` | options<br />One of `default`, `confidential`, `private` or `public`. |
-| Time Zone<br />`updateFields.timezone` | string<br />The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
+| Time zone<br />`updateFields.timezone` | string<br />The zone Start and End are read in when they carry no offset. Empty uses the workflow's time zone. |
 | Start<br />`updateFields.start` | dateTime |
 | End<br />`updateFields.end` | dateTime |
 | Attendees (add or replace)<br />`updateFields.attendeesUi` | fixedCollection |
-| Return All<br />`returnAll` | boolean, default `false` |
+| Return all<br />`returnAll` | boolean, default `false` |
 | Limit<br />`limit` | number, default `50` |
 | After<br />`timeMin` | dateTime<br />Events that end after this moment. For Availability, the start of the window checked. |
 | Before<br />`timeMax` | dateTime<br />Events that start before this moment. For Availability, the end of the window checked. |
 | Options<br />`options` | collection |
 | Query<br />`options.query` | string<br />Free text the events must match. |
-| Single Events<br />`options.singleEvents` | boolean, default `false`<br />Expand recurring events into their occurrences. |
-| Recurring Event Handling<br />`options.recurringEventHandling` | options<br />One of `expand`, `first` or `next`. |
-| Order By<br />`options.orderBy` | options<br />One of `startTime` or `updated`. |
-| Show Deleted<br />`options.showDeleted` | boolean, default `false` |
-| Show Hidden Invitations<br />`options.showHiddenInvitations` | boolean, default `false` |
+| Single events<br />`options.singleEvents` | boolean, default `false`<br />Expand recurring events into their occurrences. |
+| Recurring event handling<br />`options.recurringEventHandling` | options<br />One of `expand`, `first` or `next`. |
+| Order by<br />`options.orderBy` | options<br />One of `startTime` or `updated`. |
+| Show deleted<br />`options.showDeleted` | boolean, default `false` |
+| Show hidden invitations<br />`options.showHiddenInvitations` | boolean, default `false` |
 | iCalUID<br />`options.iCalUID` | string |
-| Updated Min<br />`options.updatedMin` | dateTime |
-| Max Attendees<br />`options.maxAttendees` | number |
-| Time Zone<br />`options.timeZone` | string<br />The zone times are answered in. Empty uses the workflow's time zone. |
-| Send Updates<br />`options.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
-| Output Format<br />`options.outputFormat` | options, default `availability`<br />One of `availability`, `bookedSlots` or `raw`. |
+| Updated min<br />`options.updatedMin` | dateTime |
+| Max attendees<br />`options.maxAttendees` | number |
+| Time zone<br />`options.timeZone` | string<br />The zone times are answered in. Empty uses the workflow's time zone. |
+| Send updates<br />`options.sendUpdates` | options<br />One of `all`, `externalOnly` or `none`. |
+| Output format<br />`options.outputFormat` | options, default `availability`<br />One of `availability`, `bookedSlots` or `raw`. |

@@ -26,10 +26,10 @@ const VECTOR_STORE = 'ai_vectorStore';
 
 /** The Mode options both stores declare in Go (nodes/pgvector.go, nodes/pgvector_customer.go). */
 const MODE_OPTIONS = [
-	{ label: 'Insert Documents', value: 'insert' },
-	{ label: 'Get Many', value: 'getMany' },
-	{ label: 'Retrieve as Tool', value: 'retrieve-as-tool' },
-	{ label: 'Retrieve (for Vector Store Tool)', value: 'retrieve' }
+	{ label: 'Insert documents', value: 'insert' },
+	{ label: 'Get many', value: 'getMany' },
+	{ label: 'Retrieve as tool', value: 'retrieve-as-tool' },
+	{ label: 'Retrieve (for vector store tool)', value: 'retrieve' }
 ];
 
 function modeProperty(options = MODE_OPTIONS, defaultValue?: string): PropertyDefinition {
@@ -57,7 +57,7 @@ function definitionOf(type: string, displayName: string, parameters: PropertyDef
 // default and defaults Operation to insert; PGVector defaults Mode to insert.
 const nativeStore = definitionOf('kilasflow.vectorStore', 'Vector Store', [
 	modeProperty(),
-	{ key: 'operation', label: 'Operation', kind: 'options', required: true, default: 'insert', options: [{ label: 'Insert Documents', value: 'insert' }] },
+	{ key: 'operation', label: 'Operation', kind: 'options', required: true, default: 'insert', options: [{ label: 'Insert documents', value: 'insert' }] },
 	{ key: 'collection', label: 'Collection', kind: 'string', required: true }
 ]);
 const pgvector = definitionOf('kilasflow.vectorStorePGVector', 'Postgres PGVector Store', [
@@ -77,7 +77,7 @@ const forSlot = (kind: string) => catalogEntries(registry, { acceptsMain: true, 
 const summary = (entries: CatalogEntry[]) => entries.map((entry) => `${entry.type}${entry.variant ? `:${entry.variant.mode}` : ''}`);
 
 describe('catalogEntries for a slot a store fits only in some mode', () => {
-	it("offers every store in Retrieve as Tool mode under an Agent's Tools slot, beside the plain tools", () => {
+	it("offers every store in Retrieve as tool mode under an Agent's Tools slot, beside the plain tools", () => {
 		expect(summary(forSlot(TOOL))).toEqual(['kilasflow.httpTool', 'kilasflow.vectorStorePGVector:retrieve-as-tool', 'kilasflow.vectorStore:retrieve-as-tool', 'kilasflow.vectorStoreTool']);
 	});
 

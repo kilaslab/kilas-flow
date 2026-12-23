@@ -71,10 +71,10 @@ func vectorStorePineconeNode() node.Definition {
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: VectorModeInsert,
 				Options: []node.PropertyOption{
-					{Label: "Insert Documents", Value: VectorModeInsert},
-					{Label: "Get Many", Value: VectorModeGetMany},
-					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
-					{Label: "Retrieve (for Vector Store Tool)", Value: VectorModeRetrieve},
+					{Label: "Insert documents", Value: VectorModeInsert},
+					{Label: "Get many", Value: VectorModeGetMany},
+					{Label: "Retrieve as tool", Value: VectorModeRetrieveAsTool},
+					{Label: "Retrieve (for vector store tool)", Value: VectorModeRetrieve},
 				},
 			},
 			{
@@ -95,7 +95,7 @@ func vectorStorePineconeNode() node.Definition {
 			},
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
-				Description: "Get Many: the text to search for. Empty reads each input item's text.",
+				Description: "Get many: the text to search for. Empty reads each input item's text.",
 			},
 			{
 				Key: "topK", Label: "Top K", Kind: node.PropertyNumber, Default: float64(DefaultVectorTopK),
@@ -104,7 +104,7 @@ func vectorStorePineconeNode() node.Definition {
 			useRerankerProperty("Top K"),
 			{
 				Key: "includeDocumentMetadata", Label: "Include metadata", Kind: node.PropertyBoolean, Default: true,
-				Description: "Get Many: whether each document carries its metadata.",
+				Description: "Get many: whether each document carries its metadata.",
 			},
 			{
 				Key: "embeddingBatchSize", Label: "Embedding batch size", Kind: node.PropertyNumber, Default: float64(DefaultPineconeEmbeddingBatch),

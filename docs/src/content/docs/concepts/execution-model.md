@@ -101,16 +101,16 @@ node's `settings`:
 
 | In the editor | Key | What it does |
 | --- | --- | --- |
-| Retry on Fail | `retryOnFail` | Tries the node again. Off by default. |
-| Maximum Attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
-| Wait Between Attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
+| Retry on fail | `retryOnFail` | Tries the node again. Off by default. |
+| Maximum attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
+| Wait between attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
-| On Error | `onError` | What to do when the last attempt failed, below. |
-| Always Output Data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+| On error | `onError` | What to do when the last attempt failed, below. |
+| Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
 
-| On Error | What happens |
+| On error | What happens |
 | --- | --- |
-| **Stop Workflow** (`stopWorkflow`, the default) | The run ends as `failed`, and its [error workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend) starts. |
+| **Stop workflow** (`stopWorkflow`, the default) | The run ends as `failed`, and its [error workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend) starts. |
 | **Continue (regular output)** (`continueRegularOutput`) | A failed item leaves by the usual output with only an `error` field. |
 | **Continue (using error output)** (`continueErrorOutput`) | A failed item leaves by an extra **Error** output (port `error`), with its own fields and `error`. The others go on as usual. |
 

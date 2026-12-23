@@ -1056,7 +1056,7 @@ func (executor *MicrosoftOutlookExecutor) reply(ctx context.Context, ir workflow
 		// the draft below, as for a reply to the sender.
 		for _, key := range []string{"bodyContent", "bodyContentType"} {
 			if _, present := fields[key]; present {
-				return nil, fmt.Errorf("node %q: a reply to everyone takes its text from Message, so additionalFields.%s is not used: remove it, or turn on Reply to Sender Only", ir.Name, key)
+				return nil, fmt.Errorf("node %q: a reply to everyone takes its text from Message, so additionalFields.%s is not used: remove it, or turn on Reply to sender only", ir.Name, key)
 			}
 		}
 		body["comment"] = text

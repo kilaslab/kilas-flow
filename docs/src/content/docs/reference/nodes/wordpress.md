@@ -25,7 +25,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Title<br />`title` | string, required |
 | Post ID<br />`postId` | string, required |
 | Page ID<br />`pageId` | string, required |
-| Additional Fields<br />`additionalFields` | collection |
+| Additional fields<br />`additionalFields` | collection |
 | Author ID<br />`additionalFields.authorId` | string<br />The ID of the WordPress user to credit, a whole number of at least 1. |
 | Parent ID<br />`additionalFields.parent` | number<br />The ID of the page this one sits under, a whole number of at least 1. |
 | Content<br />`additionalFields.content` | string |
@@ -33,17 +33,17 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Password<br />`additionalFields.password` | string<br />A password readers must give to see the content. Not the credential's password. |
 | Status<br />`additionalFields.status` | options, default `draft`<br />One of `draft`, `future`, `pending`, `private` or `publish`. |
 | Date<br />`additionalFields.date` | dateTime<br />When it is published, in the site's time zone. |
-| Comment Status<br />`additionalFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
-| Ping Status<br />`additionalFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Comment status<br />`additionalFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Ping status<br />`additionalFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
 | Format<br />`additionalFields.format` | options, default `standard`<br />One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
 | Sticky<br />`additionalFields.sticky` | boolean, default `false`<br />Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
 | Category IDs<br />`additionalFields.categories` | string<br />The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | Tag IDs<br />`additionalFields.tags` | string<br />The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | Template<br />`additionalFields.postTemplate` | fixedCollection |
 | Template<br />`additionalFields.pageTemplate` | fixedCollection |
-| Menu Order<br />`additionalFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
-| Featured Media ID<br />`additionalFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
-| Update Fields<br />`updateFields` | collection |
+| Menu order<br />`additionalFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
+| Featured media ID<br />`additionalFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
+| Update fields<br />`updateFields` | collection |
 | Author ID<br />`updateFields.authorId` | string<br />The ID of the WordPress user to credit, a whole number of at least 1. |
 | Title<br />`updateFields.title` | string |
 | Parent ID<br />`updateFields.parent` | number<br />The ID of the page this one sits under, a whole number of at least 1. |
@@ -52,17 +52,17 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Password<br />`updateFields.password` | string<br />A password readers must give to see the content. Not the credential's password. |
 | Status<br />`updateFields.status` | options, default `draft`<br />One of `draft`, `future`, `pending`, `private` or `publish`. |
 | Date<br />`updateFields.date` | dateTime<br />When it is published, in the site's time zone. |
-| Comment Status<br />`updateFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
-| Ping Status<br />`updateFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Comment status<br />`updateFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Ping status<br />`updateFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
 | Format<br />`updateFields.format` | options, default `standard`<br />One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
 | Sticky<br />`updateFields.sticky` | boolean, default `false`<br />Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
 | Category IDs<br />`updateFields.categories` | string<br />The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | Tag IDs<br />`updateFields.tags` | string<br />The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
 | Template<br />`updateFields.postTemplate` | fixedCollection |
 | Template<br />`updateFields.pageTemplate` | fixedCollection |
-| Menu Order<br />`updateFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
-| Featured Media ID<br />`updateFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every match, a hundred to a request, instead of stopping at the limit. |
+| Menu order<br />`updateFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
+| Featured media ID<br />`updateFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every match, a hundred to a request, instead of stopping at the limit. |
 | Limit<br />`limit` | number, default `5`<br />The most to return. |
 | Options<br />`options` | collection |
 | Password<br />`options.password` | string<br />The password of a password-protected post or page. |
@@ -71,15 +71,15 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Before<br />`options.before` | dateTime<br />Only those published before this date. |
 | Author IDs<br />`options.author` | string<br />Only those by these users: their IDs, separated by commas, or an expression that gives them. |
 | Category IDs<br />`options.categories` | string<br />Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
-| Exclude Category IDs<br />`options.excludedCategories` | string<br />Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| Exclude category IDs<br />`options.excludedCategories` | string<br />Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
 | Tag IDs<br />`options.tags` | string<br />Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
-| Exclude Tag IDs<br />`options.excludedTags` | string<br />Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| Exclude tag IDs<br />`options.excludedTags` | string<br />Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
 | Sticky<br />`options.sticky` | boolean, default `false`<br />Only sticky posts. |
-| Menu Order<br />`options.menuOrder` | number, default `0`<br />Only pages with this menu order. |
+| Menu order<br />`options.menuOrder` | number, default `0`<br />Only pages with this menu order. |
 | Parent ID<br />`options.parent` | number<br />Only pages under this page: its ID, a whole number of at least 1. |
 | Page<br />`options.page` | number, default `1`<br />Which page of results to start from when not returning all. |
 | Order<br />`options.order` | options, default `desc`<br />One of `asc` or `desc`. |
-| Order By<br />`options.orderBy` | options, default `id`<br />One of `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug` or `title`. |
+| Order by<br />`options.orderBy` | options, default `id`<br />One of `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug` or `title`. |
 | Search<br />`options.search` | string<br />Only those matching this text. |
 | Status<br />`options.status` | options, default `publish`<br />Only those in this state. One of `draft`, `future`, `pending`, `private` or `publish`. |
 | Force<br />`options.force` | boolean, default `false`<br />Delete it for good instead of moving it to the trash. |

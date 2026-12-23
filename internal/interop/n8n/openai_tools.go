@@ -121,7 +121,7 @@ func boundUnversionedToolLoops(imported []workflow.Node, connections []workflow.
 		issues = append(issues, Unsupported{
 			Severity: SeverityLossy, NodeName: node.Name, NodeID: node.ID, Field: "options." + appOptionMaxToolsIterations,
 			Reason: fmt.Sprintf("n8n's OpenAI node before version %v called tools with no bound on the number of model calls; "+
-				"Max Tool Calls Iterations was set to 0, which here stops at this server's cap of %d model calls",
+				"Max tool calls iterations was set to 0, which here stops at this server's cap of %d model calls",
 				openAiToolBoundSince, nodes.OpenAIAppMaxToolsIterations),
 		})
 	}

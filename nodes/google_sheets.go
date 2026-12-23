@@ -53,7 +53,7 @@ func sheetsAuthentication(oauthValue string) node.PropertyDefinition {
 	return node.PropertyDefinition{
 		Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: oauthValue,
 		Options: []node.PropertyOption{
-			{Label: "Service Account", Value: SheetsAuthServiceAccount},
+			{Label: "Service account", Value: SheetsAuthServiceAccount},
 			{Label: "OAuth2 (recommended)", Value: oauthValue},
 		},
 		Description: "OAuth2 acts as the Google account you connect. A service account acts as itself, " +
@@ -164,7 +164,7 @@ func sheetsSheetLocator(credentialType string) node.PropertyDefinition {
 				PatternHint: "The link must end with #gid= and the number of the tab",
 			},
 			{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "gid=0 or 0"},
-			{Name: "name", Label: "By Name", Kind: node.PropertyString, Placeholder: "Sheet1"},
+			{Name: "name", Label: "By name", Kind: node.PropertyString, Placeholder: "Sheet1"},
 		},
 	}
 }
@@ -222,21 +222,21 @@ func googleSheetsNode() node.Definition {
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: SheetsResourceSheet,
 				Options: []node.PropertyOption{
 					{Label: "Document", Value: SheetsResourceSpreadsheet},
-					{Label: "Sheet Within Document", Value: SheetsResourceSheet},
+					{Label: "Sheet within document", Value: SheetsResourceSheet},
 				},
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: SheetsOperationRead,
 				Options: offeredBy(googleSheetsOperations, []node.PropertyOption{
-					{Label: "Append Row", Value: SheetsOperationAppend},
-					{Label: "Append or Update Row", Value: SheetsOperationAppendOrUpdate},
+					{Label: "Append row", Value: SheetsOperationAppend},
+					{Label: "Append or update row", Value: SheetsOperationAppendOrUpdate},
 					{Label: "Clear", Value: SheetsOperationClear},
 					{Label: "Create", Value: SheetsOperationCreate},
-					{Label: "Delete Rows or Columns", Value: SheetsOperationDelete},
-					{Label: "Delete Document", Value: SheetsOperationDeleteSpreadsheet},
-					{Label: "Delete Sheet", Value: SheetsOperationRemove},
-					{Label: "Get Row(s)", Value: SheetsOperationRead},
-					{Label: "Update Row", Value: SheetsOperationUpdate},
+					{Label: "Delete rows or columns", Value: SheetsOperationDelete},
+					{Label: "Delete document", Value: SheetsOperationDeleteSpreadsheet},
+					{Label: "Delete sheet", Value: SheetsOperationRemove},
+					{Label: "Get row(s)", Value: SheetsOperationRead},
+					{Label: "Update row", Value: SheetsOperationUpdate},
 				}),
 			},
 			sheetsActionDocumentLocator(),
@@ -269,7 +269,7 @@ func googleSheetsNode() node.Definition {
 						DependsOn:      []string{"documentId", "sheetName", "operation", "options"},
 					},
 					SupportsAutoMap: true,
-					ValuesLabel:     "Values to Send",
+					ValuesLabel:     "Values to send",
 				},
 				Description: "What goes into each column. Automatic maps incoming fields by name; manual sets each column. " +
 					"Update and Append or Update need one column to match rows on; for Update, row_number addresses a row directly.",
@@ -289,7 +289,7 @@ func googleSheetsNode() node.Definition {
 				VisibleWhen: shownFor(SheetsOperationRead),
 			},
 			{
-				Key: "combineFilters", Label: "Combine Filters", Kind: node.PropertyOptions, Default: "AND",
+				Key: "combineFilters", Label: "Combine filters", Kind: node.PropertyOptions, Default: "AND",
 				Options: []node.PropertyOption{
 					{Label: "AND", Value: "AND"},
 					{Label: "OR", Value: "OR"},
@@ -308,15 +308,15 @@ func googleSheetsNode() node.Definition {
 			{
 				Key: "clear", Label: "Clear", Kind: node.PropertyOptions, Default: "wholeSheet",
 				Options: []node.PropertyOption{
-					{Label: "Whole Sheet", Value: "wholeSheet"},
-					{Label: "Specific Rows", Value: "specificRows"},
-					{Label: "Specific Columns", Value: "specificColumns"},
-					{Label: "Specific Range", Value: "specificRange"},
+					{Label: "Whole sheet", Value: "wholeSheet"},
+					{Label: "Specific rows", Value: "specificRows"},
+					{Label: "Specific columns", Value: "specificColumns"},
+					{Label: "Specific range", Value: "specificRange"},
 				},
 				VisibleWhen: shownFor(SheetsOperationClear),
 			},
 			{
-				Key: "keepFirstRow", Label: "Keep First Row", Kind: node.PropertyBoolean, Default: false,
+				Key: "keepFirstRow", Label: "Keep first row", Kind: node.PropertyBoolean, Default: false,
 				Description: "Leave the header row in place when clearing the whole sheet.",
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "operation", Values: []any{SheetsOperationClear}},
@@ -330,18 +330,18 @@ func googleSheetsNode() node.Definition {
 				VisibleWhen: shownFor(SheetsOperationDelete, SheetsOperationClear),
 			},
 			{
-				Key: "numberToDelete", Label: "Number to Delete", Kind: node.PropertyNumber, Default: 1,
+				Key: "numberToDelete", Label: "Number to delete", Kind: node.PropertyNumber, Default: 1,
 				VisibleWhen: shownFor(SheetsOperationDelete),
 			},
 			{
-				Key: "rowsToDelete", Label: "Number of Rows to Clear", Kind: node.PropertyNumber, Default: 1,
+				Key: "rowsToDelete", Label: "Number of rows to clear", Kind: node.PropertyNumber, Default: 1,
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "operation", Values: []any{SheetsOperationClear}},
 					{Key: "clear", Values: []any{"specificRows"}},
 				}},
 			},
 			{
-				Key: "columnsToDelete", Label: "Number of Columns to Clear", Kind: node.PropertyNumber, Default: 1,
+				Key: "columnsToDelete", Label: "Number of columns to clear", Kind: node.PropertyNumber, Default: 1,
 				DisplayOptions: node.Visibility{Show: []node.Condition{
 					{Key: "operation", Values: []any{SheetsOperationClear}},
 					{Key: "clear", Values: []any{"specificColumns"}},
@@ -391,10 +391,10 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 				DisplayOptions: sheetsSpreadsheetCreate(),
 			},
 			{
-				Key: "autoRecalc", Label: "Recalculation Interval", Kind: node.PropertyOptions, Default: "",
+				Key: "autoRecalc", Label: "Recalculation interval", Kind: node.PropertyOptions, Default: "",
 				Options: []node.PropertyOption{
 					{Label: "Default", Value: ""},
-					{Label: "On Change", Value: "ON_CHANGE"},
+					{Label: "On change", Value: "ON_CHANGE"},
 					{Label: "Minute", Value: "MINUTE"},
 					{Label: "Hour", Value: "HOUR"},
 				},
@@ -403,38 +403,38 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 			},
 			{Key: "hidden", Label: "Hidden", Kind: node.PropertyBoolean, Default: false,
 				Description: "Create the tab hidden.", DisplayOptions: tabCreate},
-			{Key: "rightToLeft", Label: "Right To Left", Kind: node.PropertyBoolean, Default: false,
+			{Key: "rightToLeft", Label: "Right to left", Kind: node.PropertyBoolean, Default: false,
 				Description: "Lay the tab out right to left.", DisplayOptions: tabCreate},
 			{Key: "sheetId", Label: "Sheet ID", Kind: node.PropertyNumber,
 				Description: "The gid to give the tab, a whole number not used by another tab. Empty lets Google choose.", DisplayOptions: tabCreate},
-			{Key: "index", Label: "Sheet Index", Kind: node.PropertyNumber,
+			{Key: "index", Label: "Sheet index", Kind: node.PropertyNumber,
 				Description: "Where the tab goes among the others, counted from 0. Empty adds it at the end.", DisplayOptions: tabCreate},
-			{Key: "tabColor", Label: "Tab Color", Kind: node.PropertyString,
+			{Key: "tabColor", Label: "Tab color", Kind: node.PropertyString,
 				Description: "The tab's color as a hex code, such as #0aa55c.", DisplayOptions: tabCreate},
 			{
-				Key: "dataLocationOnSheet", Label: "Data Location on Sheet", Kind: node.PropertyFixedCollection,
+				Key: "dataLocationOnSheet", Label: "Data location on sheet", Kind: node.PropertyFixedCollection,
 				DisplayOptions: readOnly,
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Values",
 					Fields: []node.PropertyDefinition{
 						{
-							Key: "rangeDefinition", Label: "Range Definition", Kind: node.PropertyOptions, Default: "detectAutomatically",
+							Key: "rangeDefinition", Label: "Range definition", Kind: node.PropertyOptions, Default: "detectAutomatically",
 							Options: []node.PropertyOption{
-								{Label: "Detect Automatically", Value: "detectAutomatically"},
-								{Label: "Specify Range (A1 Notation)", Value: "specifyRangeA1"},
-								{Label: "Specify Range (Rows)", Value: "specifyRange"},
+								{Label: "Detect automatically", Value: "detectAutomatically"},
+								{Label: "Specify range (A1 notation)", Value: "specifyRangeA1"},
+								{Label: "Specify range (rows)", Value: "specifyRange"},
 							},
 						},
 						{
-							Key: "readRowsUntil", Label: "Read Rows Until", Kind: node.PropertyOptions, Default: "lastRowInSheet",
+							Key: "readRowsUntil", Label: "Read rows until", Kind: node.PropertyOptions, Default: "lastRowInSheet",
 							Options: []node.PropertyOption{
-								{Label: "First Empty Row", Value: "firstEmptyRow"},
-								{Label: "Last Row In Sheet", Value: "lastRowInSheet"},
+								{Label: "First empty row", Value: "firstEmptyRow"},
+								{Label: "Last row in sheet", Value: "lastRowInSheet"},
 							},
 						},
-						{Key: "headerRow", Label: "Header Row", Kind: node.PropertyNumber, Default: 1,
+						{Key: "headerRow", Label: "Header row", Kind: node.PropertyNumber, Default: 1,
 							Description: "The row holding the column names, counted from the first row read."},
-						{Key: "firstDataRow", Label: "First Data Row", Kind: node.PropertyNumber, Default: 2,
+						{Key: "firstDataRow", Label: "First data row", Kind: node.PropertyNumber, Default: 2,
 							Description: "The first row of data, counted from the first row read."},
 						{Key: "range", Label: "Range", Kind: node.PropertyString,
 							Description: "The table range to read, for example C4:E7."},
@@ -442,13 +442,13 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 				}},
 			},
 			{
-				Key: "outputFormatting", Label: "Output Formatting", Kind: node.PropertyFixedCollection,
+				Key: "outputFormatting", Label: "Output formatting", Kind: node.PropertyFixedCollection,
 				DisplayOptions: readOnly,
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Values",
 					Fields: []node.PropertyDefinition{
 						{
-							Key: "general", Label: "General Formatting", Kind: node.PropertyOptions, Default: "UNFORMATTED_VALUE",
+							Key: "general", Label: "General formatting", Kind: node.PropertyOptions, Default: "UNFORMATTED_VALUE",
 							Options: []node.PropertyOption{
 								{Label: "Values (unformatted)", Value: "UNFORMATTED_VALUE"},
 								{Label: "Values (formatted)", Value: "FORMATTED_VALUE"},
@@ -456,22 +456,22 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 							},
 						},
 						{
-							Key: "date", Label: "Date Formatting", Kind: node.PropertyOptions, Default: "FORMATTED_STRING",
+							Key: "date", Label: "Date formatting", Kind: node.PropertyOptions, Default: "FORMATTED_STRING",
 							Options: []node.PropertyOption{
-								{Label: "Formatted Text", Value: "FORMATTED_STRING"},
-								{Label: "Serial Number", Value: "SERIAL_NUMBER"},
+								{Label: "Formatted text", Value: "FORMATTED_STRING"},
+								{Label: "Serial number", Value: "SERIAL_NUMBER"},
 							},
 						},
 					},
 				}},
 			},
 			{
-				Key: "returnFirstMatch", Label: "Return only First Matching Row", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnFirstMatch", Label: "Return only first matching row", Kind: node.PropertyBoolean, Default: false,
 				Description:    "With filters, stop at the first matching row instead of returning every match.",
 				DisplayOptions: readOnly,
 			},
 			{
-				Key: "cellFormat", Label: "Cell Format", Kind: node.PropertyOptions, Default: "USER_ENTERED",
+				Key: "cellFormat", Label: "Cell format", Kind: node.PropertyOptions, Default: "USER_ENTERED",
 				Options: []node.PropertyOption{
 					{Label: "Let Google Sheets format", Value: "USER_ENTERED"},
 					{Label: "Let KilasFlow keep the input types", Value: "RAW"},
@@ -479,14 +479,14 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 				DisplayOptions: writes,
 			},
 			{
-				Key: "locationDefine", Label: "Data Location on Sheet", Kind: node.PropertyFixedCollection,
+				Key: "locationDefine", Label: "Data location on sheet", Kind: node.PropertyFixedCollection,
 				DisplayOptions: writes,
 				Groups: []node.PropertyGroup{{
 					Key: "values", Label: "Values",
 					Fields: []node.PropertyDefinition{
-						{Key: "headerRow", Label: "Header Row", Kind: node.PropertyNumber, Default: 1,
+						{Key: "headerRow", Label: "Header row", Kind: node.PropertyNumber, Default: 1,
 							Description: "The row holding the column names."},
-						{Key: "firstDataRow", Label: "First Data Row", Kind: node.PropertyNumber, Default: 2,
+						{Key: "firstDataRow", Label: "First data row", Kind: node.PropertyNumber, Default: 2,
 							Description: "The first row of data."},
 					},
 				}},
@@ -494,15 +494,15 @@ func sheetsOptionsCollection() node.PropertyDefinition {
 			{
 				Key: "handlingExtraData", Label: "Handling extra fields in input", Kind: node.PropertyOptions, Default: "insertInNewColumn",
 				Options: []node.PropertyOption{
-					{Label: "Insert in New Column(s)", Value: "insertInNewColumn"},
-					{Label: "Ignore Them", Value: "ignoreIt"},
+					{Label: "Insert in new column(s)", Value: "insertInNewColumn"},
+					{Label: "Ignore them", Value: "ignoreIt"},
 					{Label: "Error", Value: "error"},
 				},
 				Description:    "What to do with fields that match no column of the sheet, when the columns are mapped automatically.",
 				DisplayOptions: writes,
 			},
 			{
-				Key: "useAppend", Label: "Minimise API Calls", Kind: node.PropertyBoolean, Default: false,
+				Key: "useAppend", Label: "Minimise API calls", Kind: node.PropertyBoolean, Default: false,
 				Description: "Append through Google's append call instead of writing the rows after the last used row. " +
 					"Cheaper, but rows can land misaligned if the sheet has gaps between rows or columns.",
 				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{
@@ -533,16 +533,16 @@ func googleSheetsTrigger() node.Definition {
 			sheetsDocumentLocator(GoogleSheetsTriggerCredentialType),
 			sheetsSheetLocator(GoogleSheetsTriggerCredentialType),
 			{
-				Key: "event", Label: "Trigger On", Kind: node.PropertyOptions, Default: SheetsEventAnyUpdate,
+				Key: "event", Label: "Trigger on", Kind: node.PropertyOptions, Default: SheetsEventAnyUpdate,
 				Options: []node.PropertyOption{
-					{Label: "Row Added", Value: SheetsEventRowAdded},
-					{Label: "Row Updated", Value: SheetsEventRowUpdate},
-					{Label: "Row Added or Updated", Value: SheetsEventAnyUpdate},
+					{Label: "Row added", Value: SheetsEventRowAdded},
+					{Label: "Row updated", Value: SheetsEventRowUpdate},
+					{Label: "Row added or updated", Value: SheetsEventAnyUpdate},
 				},
 			},
 			{
-				Key: "includeInOutput", Label: "Include in Output", Kind: node.PropertyOptions, Default: "new",
-				Options: []node.PropertyOption{{Label: "New Version", Value: "new"}},
+				Key: "includeInOutput", Label: "Include in output", Kind: node.PropertyOptions, Default: "new",
+				Options: []node.PropertyOption{{Label: "New version", Value: "new"}},
 				Description: "The trigger compares fingerprints of the rows and does not keep their previous values, so only the " +
 					"new version can be produced. An imported workflow that asked for the old or both versions arrives set to new, " +
 					"and one that still carries either is refused.",
@@ -552,7 +552,7 @@ func googleSheetsTrigger() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "columnsToWatch", Label: "Columns to Watch", Kind: node.PropertyMultiOptions,
+						Key: "columnsToWatch", Label: "Columns to watch", Kind: node.PropertyMultiOptions,
 						LoadOptions: &node.OptionsLoader{
 							Source: property.LoaderInternal, Name: loadoptions.GoogleSheetsHeadingsLoader,
 							CredentialType: GoogleSheetsTriggerCredentialType,
@@ -561,25 +561,25 @@ func googleSheetsTrigger() node.Definition {
 						Description: "Only a change in one of these columns counts as an update. Leave empty to watch every column.",
 					},
 					{
-						Key: "dataLocationOnSheet", Label: "Data Location on Sheet", Kind: node.PropertyFixedCollection,
+						Key: "dataLocationOnSheet", Label: "Data location on sheet", Kind: node.PropertyFixedCollection,
 						Groups: []node.PropertyGroup{{
 							Key: "values", Label: "Values",
 							Fields: []node.PropertyDefinition{
 								{
-									Key: "rangeDefinition", Label: "Range Definition", Kind: node.PropertyOptions, Default: "specifyRangeA1",
+									Key: "rangeDefinition", Label: "Range definition", Kind: node.PropertyOptions, Default: "specifyRangeA1",
 									Options: []node.PropertyOption{
-										{Label: "Specify Range (A1 Notation)", Value: "specifyRangeA1"},
-										{Label: "Specify Range (Rows)", Value: "specifyRange"},
+										{Label: "Specify range (A1 notation)", Value: "specifyRangeA1"},
+										{Label: "Specify range (rows)", Value: "specifyRange"},
 									},
 								},
 								{Key: "range", Label: "Range", Kind: node.PropertyString, Description: "The table range to watch, for example A:F."},
-								{Key: "headerRow", Label: "Header Row", Kind: node.PropertyNumber, Default: 1},
-								{Key: "firstDataRow", Label: "First Data Row", Kind: node.PropertyNumber, Default: 2},
+								{Key: "headerRow", Label: "Header row", Kind: node.PropertyNumber, Default: 1},
+								{Key: "firstDataRow", Label: "First data row", Kind: node.PropertyNumber, Default: 2},
 							},
 						}},
 					},
 					{
-						Key: "valueRender", Label: "Value Render", Kind: node.PropertyOptions, Default: "UNFORMATTED_VALUE",
+						Key: "valueRender", Label: "Value render", Kind: node.PropertyOptions, Default: "UNFORMATTED_VALUE",
 						Options: []node.PropertyOption{
 							{Label: "Values (unformatted)", Value: "UNFORMATTED_VALUE"},
 							{Label: "Values (formatted)", Value: "FORMATTED_VALUE"},
@@ -587,10 +587,10 @@ func googleSheetsTrigger() node.Definition {
 						},
 					},
 					{
-						Key: "dateTimeRenderOption", Label: "Date Render", Kind: node.PropertyOptions, Default: "FORMATTED_STRING",
+						Key: "dateTimeRenderOption", Label: "Date render", Kind: node.PropertyOptions, Default: "FORMATTED_STRING",
 						Options: []node.PropertyOption{
-							{Label: "Formatted Text", Value: "FORMATTED_STRING"},
-							{Label: "Serial Number", Value: "SERIAL_NUMBER"},
+							{Label: "Formatted text", Value: "FORMATTED_STRING"},
+							{Label: "Serial number", Value: "SERIAL_NUMBER"},
 						},
 					},
 				},

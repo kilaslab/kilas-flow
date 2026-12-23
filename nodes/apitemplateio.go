@@ -85,7 +85,7 @@ func apiTemplateIoNode() node.Definition {
 				DisplayOptions: show(on("resource", APITemplateIoResourcePDF)),
 			},
 			{
-				Key: "jsonParameters", Label: "JSON Parameters", Kind: node.PropertyBoolean, Default: false,
+				Key: "jsonParameters", Label: "JSON parameters", Kind: node.PropertyBoolean, Default: false,
 				Description: "Give the overrides or the properties as JSON instead of row by row.",
 			},
 			{
@@ -93,7 +93,7 @@ func apiTemplateIoNode() node.Definition {
 				Description: "Download the file APITemplate.io produced into the item's binary data.",
 			},
 			{
-				Key: "binaryProperty", Label: "Put Output File in Field", Kind: node.PropertyString, Required: true,
+				Key: "binaryProperty", Label: "Put output file in field", Kind: node.PropertyString, Required: true,
 				Default:        APITemplateIoDefaultBinaryProperty,
 				Description:    "The binary field the downloaded file goes in.",
 				DisplayOptions: show(on("download", true)),
@@ -129,7 +129,7 @@ func apiTemplateIoNode() node.Definition {
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{{
-					Key: "fileName", Label: "File Name", Kind: node.PropertyString, Default: "",
+					Key: "fileName", Label: "File name", Kind: node.PropertyString, Default: "",
 					Description: "The downloaded file's name, with its extension, such as report.pdf. Empty keeps the name APITemplate.io gave it.",
 				}},
 				DisplayOptions: show(on("download", true)),

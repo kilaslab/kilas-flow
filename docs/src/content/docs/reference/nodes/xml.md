@@ -17,22 +17,22 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Field | What it takes |
 | --- | --- |
 | Mode<br />`mode` | options, required, default `xmlToJson`<br />XML to JSON replaces the item with the parsed document. JSON to XML replaces the item with one field holding the document. One of `xmlToJson` or `jsonToxml`. |
-| Property Name<br />`dataPropertyName` | string, default `data`<br />XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to. |
+| Property name<br />`dataPropertyName` | string, default `data`<br />XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to. |
 | Options<br />`options` | collection |
-| Attribute Key<br />`options.attrkey` | string, default `$`<br />The key an element's attributes are collected under (when they are not merged into the element). |
-| Character Key<br />`options.charkey` | string, default `_`<br />The key an element's text is stored under when the element also has attributes or children. |
-| Explicit Array<br />`options.explicitArray` | boolean, default `false`<br />Always wrap an element's children in an array, even when there is only one. |
-| Explicit Root<br />`options.explicitRoot` | boolean, default `true`<br />Keep the root element's name as the top-level key. |
-| Ignore Attributes<br />`options.ignoreAttrs` | boolean, default `false`<br />Drop element attributes. |
-| Merge Attributes<br />`options.mergeAttrs` | boolean, default `true`<br />Write attributes as fields of the element, beside its children, instead of under the attribute key. |
+| Attribute key<br />`options.attrkey` | string, default `$`<br />The key an element's attributes are collected under (when they are not merged into the element). |
+| Character key<br />`options.charkey` | string, default `_`<br />The key an element's text is stored under when the element also has attributes or children. |
+| Explicit array<br />`options.explicitArray` | boolean, default `false`<br />Always wrap an element's children in an array, even when there is only one. |
+| Explicit root<br />`options.explicitRoot` | boolean, default `true`<br />Keep the root element's name as the top-level key. |
+| Ignore attributes<br />`options.ignoreAttrs` | boolean, default `false`<br />Drop element attributes. |
+| Merge attributes<br />`options.mergeAttrs` | boolean, default `true`<br />Write attributes as fields of the element, beside its children, instead of under the attribute key. |
 | Normalize<br />`options.normalize` | boolean, default `false`<br />Collapse runs of whitespace in text to one space. |
-| Normalize Tags<br />`options.normalizeTags` | boolean, default `false`<br />Lower-case every element name. |
+| Normalize tags<br />`options.normalizeTags` | boolean, default `false`<br />Lower-case every element name. |
 | Trim<br />`options.trim` | boolean, default `false`<br />Trim whitespace from the start and end of text. |
-| Include White Space Text Nodes<br />`options.includeWhiteChars` | boolean, default `false`<br />Keep text that is only whitespace, which is dropped otherwise. |
+| Include white space text nodes<br />`options.includeWhiteChars` | boolean, default `false`<br />Keep text that is only whitespace, which is dropped otherwise. |
 | CDATA<br />`options.cdata` | boolean, default `false`<br />Wrap text that contains &, \< or > in a CDATA section instead of escaping it. |
 | Headless<br />`options.headless` | boolean, default `false`<br />Leave out the XML declaration at the top of the document. |
-| Root Name<br />`options.rootName` | string, default `root`<br />The root element's name. An item with a single top-level field uses that field as the root instead. |
-| Render Options<br />`options.renderOpts` | collection<br />How the document is laid out. |
+| Root name<br />`options.rootName` | string, default `root`<br />The root element's name. An item with a single top-level field uses that field as the root instead. |
+| Render options<br />`options.renderOpts` | collection<br />How the document is laid out. |
 | Pretty<br />`options.renderOpts.pretty` | boolean, default `true`<br />Put each element on its own line, indented. |
 | Indent<br />`options.renderOpts.indent` | string, default `  `<br />What one level of indent is, when pretty. |
 | Newline<br />`options.renderOpts.newline` | string, default below<br />The line break, when pretty. |
