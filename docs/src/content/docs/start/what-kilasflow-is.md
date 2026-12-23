@@ -29,8 +29,9 @@ editor are all in the same file, so there is one thing to deploy.
 
 It stores everything in one database: SQLite by default, PostgreSQL when you
 choose it. The queue is a table in that database, so there is no Redis and no
-message broker to run. (Your workflows can also talk to MySQL and MariaDB, but
-KilasFlow does not keep its own data there.)
+message broker to run. (Your workflows can also talk to MySQL and MariaDB, or
+[start on the messages](/guides/message-queues/) of a RabbitMQ you already have,
+but KilasFlow does not keep its own data there.)
 
 When a workflow starts, its run goes into the queue and a worker picks it up. By
 default KilasFlow records what went into every step and what came out, and you

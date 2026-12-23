@@ -62,6 +62,7 @@ const sidebar = [
 		collapsed: true,
 		items: [
 			{ label: 'Triggers and webhooks', slug: 'concepts/webhooks' },
+			{ label: 'Message queues', slug: 'guides/message-queues' },
 			{ label: 'Expressions', slug: 'concepts/expressions' },
 			{ label: 'Items between steps', slug: 'concepts/items-and-lineage' },
 			{ label: 'Credentials', slug: 'concepts/credentials' },

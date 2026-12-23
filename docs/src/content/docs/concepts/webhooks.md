@@ -35,6 +35,7 @@ active.
 | **Schedule** | a [time comes due](#scheduling) |
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service delivers an event: see [Triggers a service calls](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **RabbitMQ** trigger | a message arrives in a queue: see [Message queues](/guides/message-queues/) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 
@@ -133,7 +134,9 @@ worker as `execution.max_queued_per_tenant` allows, it is `429` with
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
 Trigger refuses a tool list or tool call the same way and still answers the
-handshake. Polling triggers, Telegram's included, are never refused. Workflows
+handshake. Polling triggers, Telegram's included, are never refused. A trigger
+that reads a [message queue](/guides/message-queues/) waits, and its messages with
+the broker. Workflows
 started [in the background](/concepts/execution-model/) wait in the same queue
 and count toward the same bound.
 

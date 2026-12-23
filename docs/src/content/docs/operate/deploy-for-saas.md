@@ -208,7 +208,10 @@ whatever worker is free. There is no tenant-to-worker pinning.
   `rate_limited` problem code before any execution exists. Deliveries and tool
   calls that stay under the rate but outrun the workers are refused the same way
   once the tenant has `execution.max_queued_per_tenant` runs waiting (default
-  10,000). With more than one
+  10,000). Triggers that read a [message
+  queue](/guides/message-queues/#several-servers-and-limits) are not rate limited,
+  wait at the same bound, and number at most `execution.max_consumers_per_tenant`
+  per tenant (default 50). With more than one
   server process behind a load balancer, set `ratelimit.store: database` so the
   processes share one allowance; in-memory buckets would each grant the full
   rate. A tenant's own allowances override these defaults through its

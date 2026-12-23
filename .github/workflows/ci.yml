@@ -181,6 +181,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 30
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -221,6 +230,7 @@ jobs:
           KILASFLOW_TEST_POSTGRES_DSN: postgres://kilas:hunter2@127.0.0.1:5432/kilasflow?sslmode=disable
           KILASFLOW_TEST_MYSQL_DSN: mysql://kilas:hunter2@127.0.0.1:3306/kilasflow
           KILASFLOW_TEST_MARIADB_DSN: mysql://kilas:hunter2@127.0.0.1:3307/kilasflow
+          KILASFLOW_TEST_RABBITMQ_URL: amqp://guest:guest@127.0.0.1:5672/
           KILASFLOW_TEST_REQUIRE_NODE: "1"
         run: make test
 

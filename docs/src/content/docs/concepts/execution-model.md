@@ -157,7 +157,8 @@ or a workflow that may wait, it is queued like the others.
 
 (*) when the receiving process does not start it itself.
 
-Nothing here is a message broker. The queue is a table in the same database as
+Nothing here is a message broker, though a workflow can [start on the messages of
+one](/guides/message-queues/). The queue is a table in the same database as
 everything else. For most deployments that is one fewer thing to run. It is also
 a ceiling worth knowing about before you reach it.
 
