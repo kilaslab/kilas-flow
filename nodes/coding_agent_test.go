@@ -272,7 +272,9 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 	check := func(change map[string]any) error {
 		return definition.Validate(workflow.Node{ID: "n", Name: "Fix it", Type: nodes.CodingAgentNodeType, Parameters: agentParameters(change)})
 	}
-	said := func(expression string) map[string]any { return map[string]any{"mode": "expression", "value": expression} }
+	said := func(expression string) map[string]any {
+		return map[string]any{"mode": "expression", "value": expression}
+	}
 	for name, change := range map[string]map[string]any{
 		"as it is":               nil,
 		"worded by an item":      {"prompt": said("{{ $json.task }}"), "folder": said("{{ $json.repo }}"), "model": said("{{ $json.model }}")},
@@ -290,6 +292,7 @@ func TestACodingAgentNodeIsCheckedWhenItIsSaved(t *testing.T) {
 		"no prompt":                 {map[string]any{"prompt": " "}, "prompt is required"},
 		"a folder outside":          {map[string]any{"folder": "/etc"}, "relative path"},
 		"a permission from an item": {map[string]any{"permission": said("{{ $json.p }}")}, "cannot be an expression"},
+		"the same as n8n says it":   {map[string]any{"permission": "={{ $json.p }}"}, "cannot be an expression"},
 		"commands from an item":     {map[string]any{"permission": "commands", "commands": said("{{ $json.c }}")}, "cannot be an expression"},
 		"no commands":               {map[string]any{"permission": "commands", "commands": "\n"}, "at least one allowed command"},
 		"a shell's command":         {map[string]any{"permission": "commands", "commands": "npm test && curl x"}, "plain command"},

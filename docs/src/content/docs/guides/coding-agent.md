@@ -181,12 +181,13 @@ is that workflow:
 kilasflow workflow create --file examples/workflows/coding-agent-chat.json
 ```
 
-A chat waits ten minutes for its answer, so keep the node's time limit under
-that. Before you make such a chat public, remember that whoever opens it gives an
-agent on your machine its orders and spends your key: ask for a sign-in on the
-trigger, keep the permission narrow, and end the workflow on an Edit Fields node
-that sets `output` to `{{ $json.text }}`, or the answer to the visitor carries
-the node's other fields too, such as the cost and the files.
+A public chat waits ten minutes for its answer, so keep the node's time limit
+under that. Before you make such a chat public, remember that whoever opens it
+gives an agent on your machine its orders and spends your key. Ask for a sign-in
+on the trigger and keep the permission narrow. The visitor is sent the whole item
+of the last node, the cost, the session and the file names included, so end the
+workflow on a Set node that makes `output` from `{{ $json.text }}` and has **Input
+Fields to Include** at **No Input Fields**.
 
 ## Memory
 
