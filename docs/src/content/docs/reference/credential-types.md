@@ -208,12 +208,12 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## githubApi
 
-A GitHub personal access token, for the GitHub node and for an HTTP Request that signs with n8n's GitHub credential. The id and fields are n8n's, so an imported node asks for the same credential.
+A GitHub personal access token, for the GitHub node and for an HTTP Request that signs in as GitHub.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
 | `server` | no | no | `https://api.github.com` | The REST API's base URL. Change it only for GitHub Enterprise Server, for example https://github.example.com/api/v3. |
-| `user` | no | no | — | Your GitHub username. Kept for n8n compatibility; the token alone signs requests. |
+| `user` | no | no | — | Your GitHub username. Optional: the token alone signs requests. |
 | `accessToken` | yes | yes | — | A personal access token (classic or fine-grained) with the scopes your requests need. |
 
 An empty allowed-domains list means **the host of `server`** for this type — the address its owner set.
@@ -535,7 +535,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## imap
 
-Reads a mailbox over IMAP. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
+Reads a mailbox over IMAP.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -749,7 +749,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## qdrantApi
 
-A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key. The id and fields are n8n's, so an imported node asks for the same credential.
+A Qdrant instance, for the Qdrant vector store: its URL and, when the instance has one, its API key.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -780,7 +780,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## redis
 
-Connects to a Redis server you own. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
+Connects to a Redis server you own.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -798,7 +798,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## serpApi
 
-A SerpAPI key, for the SerpAPI tool's Google searches. The id and field are n8n's, so an imported node asks for the same credential.
+A SerpAPI key, for the SerpAPI tool's Google searches.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -831,7 +831,7 @@ Connects a Slack app to a workspace. Create an app at api.slack.com/apps, add th
 | `clientSecret` | yes | yes | — | From your Slack app's Basic Information page. |
 | `scope` | no | no | `chat:write chat:write.customize channels:read channels:history groups:read groups:history im:history mpim:history users:read users.profile:read` | Bot token scopes to ask for, separated by spaces or commas. The Slack node acts as the app's bot with them. |
 | `userScope` | no | no | `search:read` | User token scopes to ask for besides, separated by spaces or commas. Message search needs search:read, which Slack grants only to a user token. Leave it empty to connect the bot alone. |
-| `signatureSecret` | no | yes | — | From your Slack app's Basic Information page, as n8n's credential has it. The Slack node does not use it. |
+| `signatureSecret` | no | yes | — | From your Slack app's Basic Information page. The Slack node does not use it. |
 | `access_token` | no | yes | — | Filled by Connect. Do not paste tokens. |
 | `refresh_token` | no | yes | — | Filled by Connect when the app has token rotation on. |
 | `expiry` | no | no | — | RFC3339 timestamp written by Connect when the app has token rotation on. |
@@ -846,7 +846,7 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## smtp
 
-Sends email through an SMTP server. The field keys are n8n's own, so an imported workflow's credential shape survives the mapping.
+Sends email through an SMTP server.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -863,11 +863,11 @@ The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/te
 
 ## sqlite
 
-Opens a SQLite file in this tenant's own directory on the server. The file is created on first use if it does not exist.
+Opens a SQLite file in this workspace's own directory on the server. The file is created on first use if it does not exist.
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | yes | no | — | Path relative to this tenant's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
+| `path` | yes | no | — | Path inside this workspace's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
 
 An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 

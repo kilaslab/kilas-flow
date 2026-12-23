@@ -13,7 +13,7 @@
 	} from '#lib/api/generated/credentials/credentials.js';
 	import type { CredentialResource, CredentialTypeResource, Field } from '#lib/api/generated/models/index.js';
 	import CredentialField from '#lib/components/dashboard/credential-field.svelte';
-	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
+	import SearchSelect from '#lib/components/dashboard/search-select.svelte';
 	import FieldError from '#lib/components/dashboard/field-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -456,15 +456,18 @@
 			</div>
 			<div class="grid gap-2">
 				<label for="credential-type" class="text-sm font-medium">{m.credentials_type()}</label>
-				<OptionSelect
+				<!-- Sixty types and more: typing finds one. -->
+				<SearchSelect
 					id="credential-type"
 					value={typeID}
 					options={typeOptions}
 					disabled={Boolean(editing) || typeLocked}
-					aria-invalid={errors.of('type') ? 'true' : undefined}
-					aria-describedby={describedBy(errors.of('type') && 'credential-type-error', definition?.description && 'credential-type-description')}
+					placeholder={m.credentials_type_placeholder()}
+					emptyText={m.credentials_type_no_match()}
+					toggleLabel={m.credentials_type_toggle()}
+					invalid={Boolean(errors.of('type'))}
+					describedby={describedBy(errors.of('type') && 'credential-type-error', definition?.description && 'credential-type-description')}
 					onchange={onTypeChange}
-					class="w-full text-xs"
 					contentClass={POPUP_ABOVE_DIALOG}
 				/>
 				<FieldError id="credential-type-error" text={errors.of('type')} />

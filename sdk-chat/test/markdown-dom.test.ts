@@ -14,13 +14,18 @@ describe('renderMarkdown', () => {
 	it('builds paragraphs, emphasis, code, lists, headings and quotes as elements', () => {
 		const html = render('## Plan\n\nIs **bold** and *soft* with `code`.\n\n3. third\n4. fourth\n\n- a\n- b\n\n> quoted\n\n```js\nconst a = 1;\n```').innerHTML;
 		expect(html).toBe(
-			'<h4>Plan</h4>' +
+			'<h3 data-level="2">Plan</h3>' +
 				'<p>Is <strong>bold</strong> and <em>soft</em> with <code>code</code>.</p>' +
 				'<ol start="3"><li>third</li><li>fourth</li></ol>' +
 				'<ul><li>a</li><li>b</li></ul>' +
 				'<blockquote>quoted</blockquote>' +
 				'<pre><code data-language="js">const a = 1;</code></pre>'
 		);
+	});
+
+	it('skips no heading level, whatever the reply starts at, and keeps the size it was written at', () => {
+		const headings = [...render('## Plan\n\n#### Detail\n\n## Next').children].map((heading) => `${heading.tagName}${heading.getAttribute('data-level')}`);
+		expect(headings).toEqual(['H32', 'H43', 'H32']);
 	});
 
 	it('keeps a line break inside a paragraph', () => {

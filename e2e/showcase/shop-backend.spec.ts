@@ -250,7 +250,7 @@ test('55 a request that failed, found, explained and run again', async ({ page }
 		await shop.sql('ALTER TABLE products RENAME COLUMN price_cents TO price');
 		await page.getByTestId('retry-execution').click();
 		await page.getByRole('menuitem').first().click();
-		await expect(page.getByTestId('retry-of')).toContainText(failed);
+		await expect(page.getByTestId('retry-of').getByRole('link')).toHaveAttribute('href', `/executions/${failed}`);
 		await expect(page.getByText('Succeeded').first()).toBeVisible();
 		await shoot(page, '57-failed-request-retried');
 	} finally {

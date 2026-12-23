@@ -10,10 +10,10 @@
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
-	import { message } from '#lib/api/http.js';
+	import { holdPage, message } from '#lib/api/http.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
 	import { createGetExpressionGrammar, createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
-	import { getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
+	import { cancelExecution, getExecution, replyToExecutionChat } from '#lib/api/generated/executions/executions.js';
 	import { workflowDiagnostics } from '#lib/api/generated/interop/interop.js';
 	import { activateWorkflow, deactivateWorkflow, runWorkflow, runWorkflowDraft } from '#lib/api/generated/workflow-lifecycle/workflow-lifecycle.js';
 	import { followRun } from '#lib/workflow-editor/follow-run.js';
@@ -24,7 +24,8 @@
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
 	import { setExpressionGrammar } from '#lib/workflow-editor/expression-grammar.js';
 	import { diagnosticSummaryLabel, summarizeDiagnostics, setImportDiagnostics } from '#lib/workflow-editor/import-diagnostics.js';
-	import WorkflowEditor, { type RunSelection, type WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
+	import type WorkflowEditorComponent from '#lib/components/workflow-editor/workflow-editor.svelte';
+	import type { RunSelection, WorkflowHistoryHost } from '#lib/components/workflow-editor/workflow-editor.svelte';
 	import EditorSkeleton from '#lib/components/workflow-editor/editor-skeleton.svelte';
 	import ExportDialog from './export-dialog.svelte';
 	import ImportReportDrawer from '../import-report-drawer.svelte';
@@ -33,11 +34,27 @@
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { runFailureLine } from '#lib/workflow-editor/execution.js';
+	import { createRunStop } from '#lib/workflow-editor/run-stop.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	const queryClient = useQueryClient();
+
+	// The editor is most of the app's code. Fetched from here rather than with
+	// the page, "Create workflow" lands on the editor's outline at once on a
+	// slow line, and the workflow and the node list are asked for meanwhile.
+	let WorkflowEditor = $state.raw<typeof WorkflowEditorComponent | null>(null);
+	let editorFailed = $state(false);
+	async function loadEditor() {
+		editorFailed = false;
+		try {
+			WorkflowEditor = (await import('#lib/components/workflow-editor/workflow-editor.svelte')).default;
+		} catch {
+			editorFailed = true;
+		}
+	}
+	onMount(loadEditor);
 
 	const workflow = createGetWorkflow<WorkflowResource>(() => page.params.id ?? '', () => ({
 		query: {
@@ -258,7 +275,7 @@
 	let leaveSaving = $state(false);
 	/** Lets the navigation this page starts itself past the guard. Not state: nothing renders from it. */
 	let leaving = false;
-	let editor = $state<ReturnType<typeof WorkflowEditor>>();
+	let editor = $state<ReturnType<typeof WorkflowEditorComponent>>();
 
 	/**
 	 * "Debug in editor" (FEAT-ry8scj): `?debug=<execution id>` loads that run's
@@ -327,7 +344,11 @@
 			event.returnValue = '';
 		};
 		window.addEventListener('beforeunload', onBeforeUnload);
-		return () => window.removeEventListener('beforeunload', onBeforeUnload);
+		const letGo = holdPage();
+		return () => {
+			window.removeEventListener('beforeunload', onBeforeUnload);
+			letGo();
+		};
 	});
 
 	/**
@@ -517,6 +538,9 @@
 		adoptFromServer(workflow);
 		activationError = null;
 		notices = [];
+		toast.success(m.versions_restored_toast());
+		// The panel that asked closed and the canvas was built again.
+		void tick().then(() => document.querySelector<HTMLElement>('[data-testid="workflow-canvas"]')?.focus());
 	}
 
 	/**
@@ -533,6 +557,16 @@
 		activationError = null;
 	}
 
+	/** Stops the run being followed. One that ended meanwhile (409) needs no stopping. */
+	const runStop = createRunStop(async (executionID) => {
+		try {
+			const response = await cancelExecution(executionID);
+			if (response.status !== 202) throw new Error(m.workflows_unexpected_execution());
+		} catch (error) {
+			if (!hasStatus(error, 409)) throw error;
+		}
+	});
+
 	async function run(selection?: RunSelection): Promise<ExecutionResource | undefined> {
 		if (!currentWorkflow) return;
 		running = true;
@@ -541,6 +575,7 @@
 		runMessage = null;
 		// Keep prior lastExecutionId until the new run is queued so the link stays useful mid-flight.
 		const token = ++pollingRun;
+		runStop.begin();
 		try {
 			// Naming the trigger is what keeps Execute from firing every trigger of
 			// a multi-trigger workflow: the editor sends one only when the user
@@ -560,6 +595,9 @@
 					: await runWorkflow(currentWorkflow.id, request.body);
 			if (queued.status !== 202) throw new Error(m.workflows_unexpected_workflow_run());
 			lastExecutionId = queued.data.id;
+			if (token === pollingRun) {
+				runStop.named(queued.data.id);
+			}
 			runMessage = m.workflows_run_queued();
 			// A run the chat resumes is followed from its pause on: what it sent
 			// before was shown when it asked.
@@ -571,6 +609,11 @@
 				chat: selection?.chat,
 				current: () => token === pollingRun
 			});
+			if (outcome.kind === 'finished' && outcome.execution.status === 'cancelled') {
+				// Stopped, from here or elsewhere: nothing failed.
+				runMessage = m.workflows_run_stopped();
+				return outcome.execution;
+			}
 			if (outcome.kind === 'finished') {
 				if (outcome.execution.status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				return outcome.execution;
@@ -587,7 +630,10 @@
 			runIssues = withNodeNames(validationIssuesFromApiError(error), currentWorkflow.latestVersion.document.nodes);
 			throw error;
 		} finally {
-			if (token === pollingRun) running = false;
+			if (token === pollingRun) {
+				running = false;
+				runStop.ended();
+			}
 		}
 	}
 </script>
@@ -617,7 +663,7 @@
 					onclick={() => (reportOpen = true)}
 				>
 					<TriangleAlert aria-hidden="true" class="size-3.5" />
-					{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}
+					<span class="max-sm:sr-only">{importIssues.length > 0 ? m.workflows_import_report_count({ count: importIssues.length }) : m.workflows_imported_from_n8n()}</span>
 				</Button>
 			{/if}
 			<ExportDialog workflowID={currentWorkflow.id} workflowName={currentWorkflow.name} />
@@ -626,11 +672,11 @@
 {/snippet}
 
 <section class="flex h-full min-h-0 flex-col">
-	{#if nodeTypes.isPending || (workflow.isPending && !currentWorkflow)}
+	{#if !(workflow.isError || nodeTypes.isError || editorFailed) && (!WorkflowEditor || nodeTypes.isPending || (workflow.isPending && !currentWorkflow))}
 		<!-- The editor's frame drawn in skeleton blocks, box for box, so the
 		     toolbar and canvas land where the placeholders were. -->
 		<EditorSkeleton />
-	{:else if (workflow.isError || nodeTypes.isError) && !currentWorkflow}
+	{:else if !WorkflowEditor || ((workflow.isError || nodeTypes.isError) && !currentWorkflow)}
 		<div class="grid flex-1 place-items-center p-6">
 			<div class="max-w-lg rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 				<!-- A workflow that is not there will not come back on a retry, so a 404
@@ -644,9 +690,9 @@
 					</Button>
 				{:else}
 					<h1 class="font-semibold">{m.workflows_editor_load_failed()}</h1>
-					<p class="mt-1 text-xs leading-5 text-muted-foreground">{message(workflow.isError ? workflow.error : nodeTypes.error)}</p>
+					<p class="mt-1 text-xs leading-5 text-muted-foreground">{workflow.isError || nodeTypes.isError ? message(workflow.isError ? workflow.error : nodeTypes.error) : m.workflows_editor_code_failed()}</p>
 					<div class="mt-4 flex flex-wrap gap-2">
-						<Button variant="outline" onclick={() => { void workflow.refetch(); void nodeTypes.refetch(); }}>{m.common_try_again()}</Button>
+						<Button variant="outline" onclick={() => { if (!WorkflowEditor) void loadEditor(); if (workflow.isError) void workflow.refetch(); if (nodeTypes.isError) void nodeTypes.refetch(); }}>{m.common_try_again()}</Button>
 						<Button variant="ghost" href="/app/workflows">{m.workflows_back_to_workflows()}</Button>
 					</div>
 				{/if}
@@ -704,6 +750,7 @@
 				onSave={save}
 				onSaveConfirmed={() => toast.success(m.workflows_saved_toast())}
 				onRun={run}
+				onStop={runStop.stop}
 				onActivate={activate}
 				onDeactivate={deactivate}
 				onPublishLatest={activate}

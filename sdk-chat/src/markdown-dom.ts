@@ -11,19 +11,25 @@ import { type ChatBlock, type ChatInline, parseChatMarkdown, SAFE_HREF } from '.
 /** The rendered form of a reply's markdown. */
 export function renderMarkdown(doc: Document, source: string): DocumentFragment {
 	const fragment = doc.createDocumentFragment();
-	for (const block of parseChatMarkdown(source)) fragment.append(renderBlock(doc, block));
+	const blocks = parseChatMarkdown(source);
+	// A reply that opens with "## Title" has no level above it: its headings are
+	// numbered from the first one it uses, so none is skipped, and keep the
+	// size of the level they were written at.
+	const levels = [...new Set(blocks.flatMap((block) => (block.kind === 'heading' ? [block.level] : [])))].sort();
+	for (const block of blocks) fragment.append(renderBlock(doc, block, levels));
 	return fragment;
 }
 
-function renderBlock(doc: Document, block: ChatBlock): Node {
+function renderBlock(doc: Document, block: ChatBlock, levels: number[]): Node {
 	switch (block.kind) {
 		case 'paragraph':
 			return withInline(doc.createElement('p'), block.inline);
 		case 'heading': {
-			// The widget's own title is an h2, so a reply's headings start below
-			// it and keep the panel's outline intact.
-			const tag = block.level === 1 ? 'h3' : block.level === 2 ? 'h4' : 'h5';
-			return withInline(doc.createElement(tag), block.inline);
+			// The widget's own title is an h2 (an h1 where the chat is the whole
+			// page), so a reply's headings start below it.
+			const heading = doc.createElement(`h${3 + levels.indexOf(block.level)}`);
+			heading.dataset.level = String(block.level);
+			return withInline(heading, block.inline);
 		}
 		case 'quote':
 			return withInline(doc.createElement('blockquote'), block.inline);
@@ -46,6 +52,33 @@ function renderBlock(doc: Document, block: ChatBlock): Node {
 			}
 			for (const item of block.items) list.append(withInline(doc.createElement('li'), item));
 			return list;
+		}
+		case 'rule':
+			return doc.createElement('hr');
+		case 'table': {
+			// In a box of its own, which scrolls: a wide table must not widen
+			// the bubble, and squeezing its columns makes it unreadable.
+			const box = doc.createElement('div');
+			box.className = 'kf-table';
+			const table = doc.createElement('table');
+			const row = (cells: ChatInline[][], tag: 'th' | 'td') => {
+				const line = doc.createElement('tr');
+				cells.forEach((inline, column) => {
+					const cell = withInline(doc.createElement(tag), inline);
+					if (tag === 'th') cell.setAttribute('scope', 'col');
+					const align = block.align[column];
+					if (align && align !== 'start') cell.style.textAlign = align;
+					line.append(cell);
+				});
+				return line;
+			};
+			const head = doc.createElement('thead');
+			head.append(row(block.head, 'th'));
+			const body = doc.createElement('tbody');
+			for (const cells of block.rows) body.append(row(cells, 'td'));
+			table.append(head, body);
+			box.append(table);
+			return box;
 		}
 	}
 }
@@ -70,6 +103,8 @@ function renderInline(doc: Document, node: ChatInline): Node {
 			return withInline(doc.createElement('strong'), node.children);
 		case 'em':
 			return withInline(doc.createElement('em'), node.children);
+		case 'strike':
+			return withInline(doc.createElement('s'), node.children);
 		case 'link': {
 			// The parser only produces safe targets; checking again here keeps
 			// that property local to the one place an attribute is written.

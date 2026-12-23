@@ -331,7 +331,7 @@ func sortNode() node.Definition {
 				TypeOptions: &node.TypeOptions{Rows: 10, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
 				Description: "The body of a function of two items, a and b, that returns a number: below 0 puts a first, above 0 puts b first, " +
 					"0 keeps their order. `items` is the whole list. It runs as a Code (JavaScript) node's code does, with the same limits. " +
-					"Left out, the default sorts by `myField`, as n8n's does.",
+					"Left out, items are sorted by `myField`.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "code"}},
 			},
 		},
@@ -534,12 +534,21 @@ func summarizeNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "fieldsToSummarize", Label: "Fields to Summarize", Kind: node.PropertyJSON, Required: true,
-				Description: "A list of `{aggregation, field, includeEmpty}` rows, one per summary column.",
+				Key: "fieldsToSummarize", Label: "Fields to Summarize", Kind: node.PropertyFixedCollection, Required: true,
+				Description: "Each one is a column of the summary.",
+				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
+					{Key: "aggregation", Label: "Aggregation", Kind: node.PropertyOptions, Default: "count", Options: summarizeAggregations},
+					{Key: "field", Label: "Field", Kind: node.PropertyString, Required: true, Description: "The field's name, such as total or order.total."},
+				}}},
 			},
 			{
 				Key: "fieldsToSplitBy", Label: "Fields to Split By", Kind: node.PropertyString,
 				Description: "Comma-separated field names to group on. Empty summarises everything into one row.",
+			},
+			{
+				Key: "separator", Label: "Separator", Kind: node.PropertyString,
+				Description: "What stands between the values a Concatenate joins. A comma unless set.",
 			},
 		},
 		SharedSettings: sharedSettings(),

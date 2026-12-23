@@ -1,4 +1,4 @@
-import { statusToken, type StatusToken } from '#lib/workflow-editor/execution.js';
+import { statusToken, type StatusToken } from '#lib/workflow-editor/run-words.js';
 
 /**
  * A workflow's Executions view: its runs in a list on the left and the run

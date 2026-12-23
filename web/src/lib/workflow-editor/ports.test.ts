@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Connection, Definition, Document, Node } from '#lib/api/generated/models/index.js';
 
-import { canConnect, connectionFromCanvas, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
+import { canConnect, connectTargets, connectionFromCanvas, connectionToNode, portLabel, removeNodesReconnecting, resolvedPorts } from './ports';
 
 const manual: Definition = {
 	type: 'kilasflow.manual',
@@ -119,6 +119,19 @@ describe('canConnect port limits', () => {
 		{ id: 'm2', name: 'M2', type: 'test.model', typeVersion: 1, position: { x: 0, y: 80 } },
 		{ id: 'agent', name: 'Agent', type: 'test.agent', typeVersion: 1, position: { x: 200, y: 0 } }
 	];
+
+	it('wires a drop on a node’s body to the first port that can take it', () => {
+		const drop = (from: { nodeID: string; port: string; type: 'source' | 'target' }, nodeID: string, existing: Connection[] = []) => connectionToNode(from, nodeID, agentNodes, agentDefinitions, existing);
+		const wire = { source: 'm1', sourceHandle: 'model', target: 'agent', targetHandle: 'model' };
+		expect(drop({ nodeID: 'm1', port: 'model', type: 'source' }, 'agent')).toEqual(wire);
+		// Dragged the other way, from the slot to the node that fills it.
+		expect(drop({ nodeID: 'agent', port: 'model', type: 'target' }, 'm1')).toEqual(wire);
+		// The slot is full, the node takes nothing, or it is the node itself.
+		const full = [{ id: 'e', kind: 'ai_languageModel', source: { nodeId: 'm1', port: 'model' }, target: { nodeId: 'agent', port: 'model' } }];
+		expect(drop({ nodeID: 'm2', port: 'model', type: 'source' }, 'agent', full)).toBeNull();
+		expect(drop({ nodeID: 'agent', port: 'main', type: 'source' }, 'm1')).toBeNull();
+		expect(drop({ nodeID: 'agent', port: 'main', type: 'source' }, 'agent')).toBeNull();
+	});
 
 	it('accepts the first connection to a single-slot port', () => {
 		expect(
@@ -805,5 +818,31 @@ describe('resolvedPorts for the Text Classifier', () => {
 			'1',
 			'error',
 		]);
+	});
+});
+
+// The menu that draws a wire without a drag (WCAG 2.5.7) offers what a drag
+// would be allowed to do, and nothing else.
+describe('connectTargets', () => {
+	const branch: Definition = { ...set, type: 'kilasflow.if', displayName: 'IF', outputs: [{ name: 'true', kind: 'main' }, { name: 'false', kind: 'main' }] };
+	const at = (id: string, type: string, x: number): Node => ({ id, name: id, type, typeVersion: 1, position: { x, y: 0 } });
+	const all = [manual, set, toolConsumer, branch];
+
+	it('lists the steps that take the output, the nearest first, and never the node itself or a trigger', () => {
+		const canvas = [at('start', manual.type, 0), at('far', set.type, 900), at('near', set.type, 300), at('agent', toolConsumer.type, 100)];
+		expect(connectTargets('start', canvas, all, []).map((target) => target.name)).toEqual(['near', 'far']);
+		expect(connectTargets('near', canvas, all, []).map((target) => target.name)).toEqual(['far']);
+	});
+
+	it('leaves out a wire that is there already, and offers a branch by each of its outputs', () => {
+		const canvas = [at('check', branch.type, 0), at('next', set.type, 300)];
+		const wire: Connection = { id: 'c', kind: 'main', source: { nodeId: 'check', port: 'true' }, target: { nodeId: 'next', port: 'main' } };
+		expect(connectTargets('check', canvas, all, []).map((target) => target.output.name)).toEqual(['true', 'false']);
+		expect(connectTargets('check', canvas, all, [wire]).map((target) => target.output.name)).toEqual(['false']);
+	});
+
+	it('is empty for a node the catalogue does not know', () => {
+		expect(connectTargets('x', [at('x', 'pack.gone', 0), at('next', set.type, 300)], all, [])).toEqual([]);
+		expect(connectTargets('nobody', [], all, [])).toEqual([]);
 	});
 });

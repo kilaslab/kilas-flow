@@ -20,12 +20,15 @@
 		previewRequest,
 		type WorkflowIdChoices
 	} from '#lib/dashboard/workflow-id-map.js';
-	import { toast } from 'svelte-sonner';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import ImportReport from '#lib/components/workflow-editor/import-report.svelte';
 	import CalledWorkflows from '#lib/components/dashboard/called-workflows.svelte';
 	import FilePicker from '#lib/components/dashboard/file-picker.svelte';
+
+	// Read when somebody opens the dialog: the report brings the node
+	// catalogue's looks along, a quarter of what the workflow list would
+	// otherwise load before it shows anything.
+	const loadReport = () => import('#lib/components/workflow-editor/import-report.svelte');
 
 	/**
 	 * n8n import beside workflow creation: a file upload, a URL and a paste box
@@ -140,6 +143,14 @@
 			return null;
 		}
 	}
+
+	// What was refused is about the text that was there: changing it takes the
+	// sentence away.
+	$effect(() => {
+		void url;
+		void pasted;
+		error = null;
+	});
 
 	// Previews the document again whenever it or the map changes.
 	$effect(() => {
@@ -274,7 +285,6 @@
 			);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_import());
 			result = response.data;
-			toast.success(m.workflows_imported_toast({ name: response.data.workflow.name }));
 			onImported();
 		} catch (thrown) {
 			error = message(thrown);
@@ -318,13 +328,14 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if result}
-			<ImportReport
-				issues={result.unsupported ?? []}
-				workflowName={result.workflow.name}
-				webhooks={result.webhooks ?? []}
-				nodeNames={importedNodeNames}
-				onOpenWorkflow={() => void openWorkflow()}
-			/>
+			{#await loadReport() then { default: ImportReport }}
+				<ImportReport
+					issues={result.unsupported ?? []}
+					workflowName={result.workflow.name}
+					webhooks={result.webhooks ?? []}
+					nodeNames={importedNodeNames}
+				/>
+			{/await}
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={reset}>{m.workflows_import_another()}</Button>
 				<Button type="button" onclick={() => void openWorkflow()}>{m.workflows_open_in_editor()}</Button>

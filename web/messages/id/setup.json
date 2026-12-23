@@ -13,6 +13,7 @@
 	"setup_optional": "opsional",
 	"setup_email_placeholder": "anda@example.com",
 	"setup_email_required": "Isi alamat email yang akan Anda pakai untuk masuk.",
+	"setup_email_invalid": "Isi alamat email yang lengkap, misalnya anda@example.com.",
 	"setup_password_hint": "Minimal 8 karakter.",
 	"setup_password_short": "Pakai minimal 8 karakter.",
 	"setup_code": "Kode setup",

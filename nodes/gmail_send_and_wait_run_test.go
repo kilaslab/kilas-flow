@@ -359,7 +359,7 @@ func TestGmailSendAndWaitCustomFormResumesWithTheSubmittedFields(t *testing.T) {
 			t.Fatalf("%s = %d %s", method, shown.Code, shown.Body)
 		}
 		if method == http.MethodGet && (!strings.Contains(shown.Body.String(), `<input type="text" id="Name" name="Name" required>`) ||
-			!strings.Contains(shown.Body.String(), `<input type="number" id="How many" name="How many">`)) {
+			!strings.Contains(shown.Body.String(), `<input type="number" id="How many" name="How many" step="any">`)) {
 			t.Fatalf("custom-form page = %s", shown.Body)
 		}
 	}

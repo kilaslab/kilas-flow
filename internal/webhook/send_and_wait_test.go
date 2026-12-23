@@ -105,6 +105,10 @@ func TestARefusalCarriesItsReasonWhenThePageAsksForOne(t *testing.T) {
 			if got := strings.Count(shown, "<textarea"); (got == 1) != test.asks {
 				t.Errorf("the page shows %d reason boxes, asks = %v", got, test.asks)
 			}
+			if test.asks && (!strings.Contains(shown, `name="note" form="refusal"`) ||
+				!strings.Contains(shown, "id=\"refusal\">\n<input type=\"hidden\" name=\"approved\" value=\"false\">")) {
+				t.Errorf("the reason box does not belong to the refusal: %s", shown)
+			}
 			answered := customFormRequest(t, pages, http.MethodPost, url.Values{"approved": {test.approved}, "note": {test.note}}, nil)
 			if answered.Code != http.StatusOK || len(waits.resumed) != 1 {
 				t.Fatalf("answer = %d, resumed %d times", answered.Code, len(waits.resumed))

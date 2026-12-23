@@ -749,7 +749,7 @@ func sameParameterOptions(left, right []property.PropertyOption) bool {
 		return false
 	}
 	for index := range left {
-		if left[index] != right[index] {
+		if left[index].Label != right[index].Label || left[index].Value != right[index].Value {
 			return false
 		}
 	}

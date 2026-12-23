@@ -19,12 +19,12 @@
 		}
 	],
 	"datastores_empty_title": "Belum ada tabel data",
-	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil run, berbagi data antar otomasi, dan melacak metrik untuk evaluasi.",
+	"datastores_empty_body": "Tabel data menyimpan baris yang bisa dibaca dan diisi otomasi Anda, misalnya pelanggan, pesanan, atau daftar tamu.",
 	"datastores_rename_title": "Ganti nama tabel data",
 	"datastores_rename_description": "Nama kolom tetap; hanya tabel yang diganti namanya.",
 	"datastores_create_description": "Cukup beri nama — kolom ditambahkan setelahnya.",
 	"datastores_name_label": "Nama",
-	"datastores_name_placeholder": "mis. Skor evaluasi",
+	"datastores_name_placeholder": "mis. Pelanggan",
 	"datastores_create_submit": "Buat tabel data",
 	"datastores_cancel": "Batal",
 	"datastores_saving": "Menyimpan…",
@@ -41,21 +41,6 @@
 	"datastores_not_found": "Tabel data ini tidak ada",
 	"datastores_not_found_body": "Mungkin sudah dihapus, atau link-nya menunjuk ke tabel yang tidak pernah dibuat di sini.",
 	"datastores_back_to_datastores": "Kembali ke tabel data",
-	"datastores_columns_summary": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "{count} kolom · 20 baris per halaman",
-				"countPlural=other": "{count} kolom · 20 baris per halaman"
-			}
-		}
-	],
 	"datastores_import": "Impor",
 	"datastores_export": "Ekspor",
 	"datastores_add_row": "Tambah baris",
@@ -95,15 +80,44 @@
 		}
 	],
 	"datastores_rows": "Baris",
-	"datastores_rows_caption": "Baris di {name}, urutan id",
+	"datastores_rows_caption": "Baris di {name}",
 	"datastores_select_all_rows": "Pilih semua baris di halaman ini",
 	"datastores_select_row_aria": "Pilih baris {row}",
 	"datastores_sort_by": "Urutkan menurut {column}",
 	"datastores_sort_by_ascending": "Urutkan menurut {column} menaik",
 	"datastores_sort_by_descending": "Urutkan menurut {column} menurun",
-	"datastores_rename_column_aria": "Ganti nama kolom {column}",
-	"datastores_delete_column_aria": "Hapus kolom {column}",
+	"datastores_column_actions": "Tindakan untuk kolom {column}",
+	"datastores_rename_column": "Ganti nama kolom",
+	"datastores_rename_column_description": "Nilainya tetap. Otomasi dan formulir yang memakai nama lama perlu diganti ke nama baru.",
+	"datastores_make_unique": "Jadikan unik",
+	"datastores_allow_repeats": "Izinkan nilai berulang",
+	"datastores_column_added": "Kolom {column} ditambahkan",
+	"datastores_column_renamed": "Nama kolom diganti menjadi {column}",
+	"datastores_column_deleted": "Kolom {column} dihapus",
+	"datastores_column_made_unique": "{column} sekarang unik",
+	"datastores_column_repeats_allowed": "{column} sekarang boleh berisi nilai berulang",
+	"datastores_row_added": "Baris ditambahkan",
+	"datastores_rows_deleted": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} baris dihapus",
+				"countPlural=other": "{count} baris dihapus"
+			}
+		}
+	],
+	"datastores_no_match_title": "Tidak ada baris yang cocok",
+	"datastores_no_match_body": "Tidak ada isi tabel ini yang cocok dengan pencarian dan filter.",
+	"datastores_no_match_clear": "Hapus pencarian dan filter",
+	"datastores_empty_columns_body": "Tambahkan kolom dulu, lalu baris untuk mengisinya.",
 	"datastores_edit_cell_aria": "Ubah {column} di baris {row}",
+	"datastores_cell_not_saved": "{column} di baris {row} tidak tersimpan ({error}). Buka selnya untuk melanjutkan yang tadi diketik.",
 	"datastores_cell_empty_aria": "{column} kosong",
 	"datastores_cell_readonly_title": "Kolom sistem — hanya baca",
 	"datastores_cell_empty_title": "Kosong — klik untuk mengubah",
@@ -116,22 +130,21 @@
 	"datastores_load_more": "Muat lebih banyak",
 	"datastores_loading_more": "Memuat…",
 	"datastores_empty_rows_title": "Belum ada baris",
-	"datastores_empty_rows_body": "Tambahkan baris pertama untuk mulai menyimpan data di tabel ini.",
+	"datastores_empty_rows_body": "Tambahkan baris pertama, atau biarkan otomasi yang mengisi tabel ini.",
 	"datastores_add_row_description": "Isi nilai untuk setiap kolom. Kolom yang dibiarkan kosong tetap Null; id dan stempel waktu diisi otomatis.",
 	"datastores_checked_means_true": "Tercentang berarti true.",
 	"datastores_adding": "Menambahkan…",
 	"datastores_add_column_description": "Beri nama kolom dan pilih jenis nilai yang disimpannya. Untuk baris yang sudah ada, kolom ini dimulai kosong.",
-	"datastores_column_name_placeholder": "mis. skor",
+	"datastores_column_name_placeholder": "mis. email",
 	"datastores_type_label": "Tipe",
 	"datastores_unique_label": "Nilai unik",
 	"datastores_unique_note": "Tidak ada dua baris dengan nilai yang sama; sel kosong boleh. Upsert yang mencocokkan kolom ini tetap aman saat beberapa otomasi jalan bersamaan.",
 	"datastores_unique_badge": "unik",
 	"datastores_unique_title": "Tidak ada dua baris dengan nilai yang sama",
-	"datastores_unique_on_aria": "Jadikan {column} unik",
-	"datastores_unique_off_aria": "Izinkan nilai berulang di {column}",
 	"datastores_error_column_unique_response": "Respons perubahan kolom unik tidak terduga",
 	"datastores_error_column_name_required": "Beri nama kolom ini.",
 	"datastores_column_name_hint": "Awali dengan huruf, lalu gunakan huruf, angka, dan garis bawah. Maksimal 63 karakter, tanpa spasi.",
+	"datastores_column_name_use": "Pakai {name}",
 	"datastores_error_column_name_start": "Awali nama dengan huruf.",
 	"datastores_error_column_name_characters": "Gunakan hanya huruf, angka, dan garis bawah, tanpa spasi.",
 	"datastores_error_column_name_length": "Gunakan paling banyak 63 karakter.",

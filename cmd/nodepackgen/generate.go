@@ -468,6 +468,10 @@ func (b *builder) mergeParameter(candidate nodepack.Parameter, resource, operati
 	}
 }
 
+// textRows are the parameters a person writes sentences in, and how tall
+// their box starts. An OpenAPI document calls a message a string like any id.
+var textRows = map[string]int{"text": 4, "caption": 2, "description": 2}
+
 func (b *builder) parameters() []nodepack.Parameter {
 	keys := append([]string(nil), b.order...)
 	sort.Strings(keys)
@@ -485,6 +489,9 @@ func (b *builder) parameters() []nodepack.Parameter {
 			// A parameter that always has a value is not one a user must fill.
 			parameter.Required = false
 			b.report.note("Parameter %q uses the manifest's default rather than the document's.", key)
+		}
+		if rows := textRows[key]; rows > 0 && parameter.Kind == property.KindString && parameter.TypeOptions == nil {
+			parameter.TypeOptions = &property.TypeOptions{Rows: rows}
 		}
 		parameter.Resources = sortedKeys(merged.resources)
 		parameter.Operations = sortedKeys(merged.operations)
@@ -559,7 +566,7 @@ func sameOptions(left, right []property.PropertyOption) bool {
 		return false
 	}
 	for index := range left {
-		if left[index] != right[index] {
+		if left[index].Label != right[index].Label || left[index].Value != right[index].Value {
 			return false
 		}
 	}

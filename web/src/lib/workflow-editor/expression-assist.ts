@@ -6,6 +6,8 @@
  * (item stepping over a resolved value list). The panel owns fetching and
  * focus; this module owns the decisions.
  */
+import * as m from '#lib/paraglide/messages.js';
+
 import { expressionFunctions, expressionRoots } from './expression-grammar';
 
 export interface CompletionCandidate {
@@ -44,22 +46,53 @@ export function expressionCompletions(
 
 	const rootCandidates = roots
 		.filter((root) => root !== '$(')
-		.map((root) => ({ insert: root, detail: 'expression root' }));
+		.map((root) => ({ insert: root, detail: m.properties_suggest_root() }));
 	const nodeCandidates = (options.nodeNames ?? []).map((name) => ({
 		insert: ` ${nodeReference(name)} `,
-		detail: 'upstream node'
+		detail: m.properties_suggest_node()
 	}));
 	const fieldCandidates = (options.fieldPaths ?? []).map((path) => ({
 		insert: ` $json.${path} `,
-		detail: 'input field'
+		detail: m.properties_suggest_field()
 	}));
-	const functionCandidates = functions.map((name) => ({ insert: `${name}()`, detail: 'expression function' }));
+	const functionCandidates = functions.map((name) => ({ insert: `${name}()`, detail: m.properties_suggest_function() }));
+	// The step's own input first: it is what most expressions read, and the
+	// list shows only its first few rows.
 	return [
+		...take(fieldCandidates),
 		...take(rootCandidates),
 		...take(nodeCandidates),
-		...take(fieldCandidates),
 		...take(functionCandidates)
 	].slice(0, 24);
+}
+
+/**
+ * What the suggestions are for, given the template and where the caret is:
+ * the reference being typed right before it (`$json.cus`), or '' inside empty
+ * braces, where anything may come. Null where nothing can be completed.
+ *
+ * It reads up to the caret and not to the end of the text, because typing
+ * `{{` closes the braces and leaves the caret between them.
+ */
+export function assistPrefixAt(template: string, caret: number): string | null {
+	const before = template.slice(0, caret);
+	const typed = /(\$\('[^'{}]*|\$\(?[A-Za-z0-9_.]*)$/.exec(before);
+	if (typed) return typed[1];
+	return /\{\{\s*$/.test(before) && /^\s*(?:\}\}|$)/.test(template.slice(caret)) ? '' : null;
+}
+
+/**
+ * The template and caret after a candidate is taken at the caret: the typed
+ * prefix is replaced, what follows is kept, and braces left open are closed.
+ */
+export function acceptCompletion(template: string, caret: number, prefix: string, insert: string): { value: string; caret: number } {
+	const head = completionInsertion(template.slice(0, caret), prefix, insert);
+	const rest = template.slice(caret);
+	const closes = rest.indexOf('}}');
+	const opens = rest.indexOf('{{');
+	const closed = closes >= 0 && (opens < 0 || closes < opens);
+	if (closed) return { value: head + (rest.startsWith('}}') ? ' ' : '') + rest, caret: head.length };
+	return { value: `${head} }}${rest}`, caret: head.length };
 }
 
 /**

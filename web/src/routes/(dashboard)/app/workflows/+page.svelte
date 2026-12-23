@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { goto, preloadCode } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
 
 	import { message } from '#lib/api/http.js';
@@ -50,8 +51,10 @@
 	import { describedBy, focusFirstInvalid, FormErrors } from '#lib/dashboard/form-errors.svelte.js';
 	import { RequestGuard } from '#lib/dashboard/request-guard.js';
 	import { RowFocus } from '#lib/dashboard/row-focus.svelte.js';
+	import { exactly, when } from '#lib/dashboard/when.js';
 	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
 	import { toast } from 'svelte-sonner';
+	import { cn } from '#lib/utils.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
 	import SampleWorkflows from './sample-workflows.svelte';
@@ -117,7 +120,8 @@
 	let creating = $state(false);
 	let sampleBusyKey = $state<string | null>(null);
 	let sampleError = $state<string | null>(null);
-	let togglingID = $state<string | null>(null);
+	/** The rows whose switch is being saved. Each waits only for its own answer. */
+	const toggling = new SvelteSet<string>();
 	let notices = $state<ActivationNoticeView[]>([]);
 	// Names the workflow the notices below belong to. On a list, "the trigger
 	// node" is not enough to find the thing that needs configuring.
@@ -192,6 +196,13 @@
 		createErrors.reset();
 	}
 
+	// The editor's own files, asked for as soon as somebody is about to need
+	// them: naming the workflow takes about as long as they do.
+	const warmEditor = () => void preloadCode('/(dashboard)/app/workflows/[id]').catch(() => {});
+	$effect(() => {
+		if (createOpen) warmEditor();
+	});
+
 	async function createNewWorkflow() {
 		const trimmedName = name.trim();
 		createErrors.reset();
@@ -212,9 +223,9 @@
 			};
 			const response = await createWorkflow(document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
-			await loadWorkflows();
-			createOpen = false;
-			resetCreateDialog();
+			// The dialog stays, busy, until the editor is there: on a slow
+			// connection it would otherwise close on a list where nothing
+			// happened. Leaving the page takes it away.
 			await goto(`/app/workflows/${response.data.id}`);
 		} catch (error) {
 			createErrors.fail(error);
@@ -230,6 +241,7 @@
 		if (sampleBusyKey) return;
 		sampleBusyKey = sample.key;
 		sampleError = null;
+		warmEditor();
 		try {
 			const response = await createWorkflow(sample.document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
@@ -242,8 +254,8 @@
 	}
 
 	async function toggleActivation(workflow: WorkflowSummary) {
-		if (togglingID) return;
-		togglingID = workflow.id;
+		if (toggling.has(workflow.id)) return;
+		toggling.add(workflow.id);
 		activationError = null;
 		rowError = null;
 		// The previous workflow's notices are about a workflow the user has
@@ -255,24 +267,28 @@
 			if (workflow.active) {
 				const response = await deactivateWorkflow(workflow.id);
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_deactivate());
+				toast.success(m.workflows_deactivated_toast({ name: workflow.name }));
 			} else {
 				const response = await activateWorkflow(workflow.id);
 				if (response.status !== 200) throw new Error(m.workflows_unexpected_workflow_activate());
 				notices = activationNotices(response.data.notices, response.data.latestVersion.document.nodes);
 				noticesFor = response.data.name;
+				toast.success(m.workflows_activated_toast({ name: workflow.name }));
 			}
+			// In place, under the time it had: re-sorting the list by "recently
+			// updated" would move the row out from under the pointer.
+			allRows = allRows.map((row) => (row.id === workflow.id ? { ...row, active: !workflow.active } : row));
 		} catch (error) {
 			// At the row, not only at the top: a row below the fold whose
 			// button briefly spins and returns looks like it did nothing.
 			rowError = { id: workflow.id, text: activationFailure(error) };
 			activationError = `${workflow.name} — ${activationFailure(error)}`;
-		} finally {
-			togglingID = null;
-			// The row's dot is the only thing on this page that says whether a
-			// workflow is live, so it is re-read from the server either way: a
-			// failed activation the server rolled back must not leave the row
-			// claiming otherwise.
+			// The row is what says whether a workflow is live, so after a failure
+			// it is read again: one the server rolled back must not go on claiming
+			// otherwise.
 			await loadWorkflows();
+		} finally {
+			toggling.delete(workflow.id);
 		}
 	}
 
@@ -313,6 +329,7 @@
 			await loadWorkflows();
 			renameOpen = false;
 			renaming = null;
+			toast.success(m.workflows_renamed_toast({ name: trimmed }));
 		} catch (error) {
 			renameErrors.fail(error);
 		} finally {
@@ -375,14 +392,17 @@
 		bulkBusy = true;
 		bulkError = null;
 		try {
+			const count = selected.size;
 			for (const id of selected) {
 				const response = active ? await activateWorkflow(id) : await deactivateWorkflow(id);
 				if (response.status !== 200) throw new Error(
 					active ? m.workflows_unexpected_bulk_activate() : m.workflows_unexpected_bulk_deactivate()
 				);
 			}
-			selected = new Set();
+			clearSelection();
 			await loadWorkflows();
+			if (active) toast.success(count === 1 ? m.workflows_bulk_activated_one_toast() : m.workflows_bulk_activated_toast({ count }));
+			else toast.success(count === 1 ? m.workflows_bulk_deactivated_one_toast() : m.workflows_bulk_deactivated_toast({ count }));
 		} catch (error) {
 			bulkError = message(error);
 		} finally {
@@ -444,23 +464,6 @@
 		selected = new Set(on ? [...new Set([...selected, ...ids])] : [...selected].filter((id) => !ids.includes(id)));
 	}
 
-	function formatUpdatedAt(value: string): string {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '—';
-		const now = Date.now();
-		const diffMs = now - date.getTime();
-		const dayMs = 86_400_000;
-		// Relative within the week ("3d ago"), absolute beyond it: a bare
-		// "Sep 17" hides the year on old rows and the time on fresh ones.
-		if (diffMs >= 0 && diffMs < 7 * dayMs) {
-			const days = Math.floor(diffMs / dayMs);
-			if (days <= 0) return m.workflows_updated_today();
-			if (days === 1) return m.workflows_updated_yesterday();
-			return m.workflows_updated_days_ago({ count: days });
-		}
-		return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-	}
-
 	function resetListQuery() {
 		const defaults = defaultWorkflowListQuery();
 		search = defaults.search;
@@ -468,6 +471,16 @@
 		sort = defaults.sort;
 		listPage = defaults.page;
 		tagFilter = defaults.tag;
+		// The button that was pressed goes away with the filters.
+		document.getElementById('workflow-active')?.focus();
+	}
+
+	/** Unticks every row. The bar that held the button goes, so focus is given to the box that ticks them. */
+	function clearSelection() {
+		selected = new Set();
+		void tick().then(() => {
+			if (document.activeElement === document.body) document.getElementById('workflows-select-all')?.focus();
+		});
 	}
 </script>
 
@@ -534,24 +547,26 @@
 		onDismiss={(key) => (notices = dismissNotice(notices, key))}
 	/>
 
-	<div class="mt-4 flex flex-wrap items-end gap-3">
-		<div class="grid gap-1">
+	<!-- On a phone the tag filter joins the row it is in: it comes with the data,
+	     and a row of its own would push the list down. -->
+	<div class={cn('mt-4 grid items-end gap-3 sm:flex sm:flex-wrap', tagOptions.length > 0 ? 'grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)]' : 'grid-cols-2')}>
+		<div class="col-span-full grid gap-1">
 			<label for="workflow-search" class="text-xs font-medium text-muted-foreground">{m.workflows_search_label()}</label>
-			<input id="workflow-search" type="search" bind:value={search} placeholder={m.workflows_search_placeholder()} class="h-7 w-52 rounded-md border border-input bg-background px-2 text-xs" oninput={() => (listPage = 1)} />
+			<input id="workflow-search" type="search" bind:value={search} placeholder={m.workflows_search_placeholder()} class="h-7 w-full rounded-lg border border-input bg-transparent px-2 text-xs transition-colors hover:border-(--kf-border-hover) sm:w-60 dark:bg-input/30" oninput={() => (listPage = 1)} />
 		</div>
 		<div class="grid gap-1">
 			<label for="workflow-active" class="text-xs font-medium text-muted-foreground">{m.workflows_state_label()}</label>
-			<OptionSelect id="workflow-active" bind:value={activeFilter} options={activeOptions} class="min-w-28" onchange={() => (listPage = 1)} />
+			<OptionSelect id="workflow-active" bind:value={activeFilter} options={activeOptions} class="w-full sm:w-auto sm:min-w-28" onchange={() => (listPage = 1)} />
 		</div>
 		{#if tagOptions.length > 0}
 			<div class="grid gap-1">
 				<label for="workflow-tag" class="text-xs font-medium text-muted-foreground">{m.workflows_tag_filter_label()}</label>
-				<OptionSelect id="workflow-tag" bind:value={tagFilter} options={tagSelectOptions} class="min-w-28 max-w-40" onchange={() => (listPage = 1)} />
+				<OptionSelect id="workflow-tag" bind:value={tagFilter} options={tagSelectOptions} class="w-full sm:w-auto sm:min-w-28 sm:max-w-40" onchange={() => (listPage = 1)} />
 			</div>
 		{/if}
 		<div class="grid gap-1">
 			<label for="workflow-sort" class="text-xs font-medium text-muted-foreground">{m.workflows_sort_label()}</label>
-			<OptionSelect id="workflow-sort" bind:value={sort} options={sortOptions} class="min-w-28" onchange={() => (listPage = 1)} />
+			<OptionSelect id="workflow-sort" bind:value={sort} options={sortOptions} class="w-full sm:w-auto sm:min-w-28" onchange={() => (listPage = 1)} />
 		</div>
 	</div>
 	{#if bulkError}
@@ -560,10 +575,10 @@
 	{#if selected.size > 0}
 		<div class="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
 			<p class="text-xs font-medium">{m.workflows_selected({ count: selected.size })}</p>
-			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(true)}>{m.workflows_activate()}</Button>
-			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(false)}>{m.workflows_deactivate()}</Button>
+			<Button variant="outline" aria-disabled={bulkBusy} onclick={() => void bulkSetActive(true)}>{m.workflows_activate()}</Button>
+			<Button variant="outline" aria-disabled={bulkBusy} onclick={() => void bulkSetActive(false)}>{m.workflows_deactivate()}</Button>
 			<Button variant="ghost" class="text-destructive" disabled={bulkBusy} onclick={askBulkDelete}>{m.workflows_delete()}</Button>
-			<Button variant="ghost" disabled={bulkBusy} onclick={() => (selected = new Set())}>{m.workflows_clear()}</Button>
+			<Button variant="ghost" disabled={bulkBusy} onclick={clearSelection}>{m.workflows_clear()}</Button>
 		</div>
 	{/if}
 
@@ -596,7 +611,7 @@
 		<div class="overflow-hidden rounded-lg border border-border">
 			<ul bind:this={rowFocus.list} aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
-					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
+					<input id="workflows-select-all" type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
 					<span class="text-2xs tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
 					{#if totalPages > 1}
 						<span class="ml-auto flex items-center gap-1">
@@ -614,13 +629,10 @@
 								<WorkflowTagChips tags={workflow.tags ?? []} />
 								<span class="hidden shrink-0 text-2xs text-muted-foreground sm:inline">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
 								<span class="sr-only sm:hidden">{workflow.active ? m.workflows_state_active() : m.workflows_state_draft()}</span>
-								<!-- A fixed width, right-aligned: revision numbers of different
-								     lengths line up down the list like a column. -->
-								<span class="hidden min-w-10 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground md:inline-block" data-testid="workflow-revision">
-									<span class="sr-only">{m.workflows_revision_label()}{' '}</span>{m.workflows_revision_abbrev()}{workflow.latestRevision}
-								</span>
-								<span class="hidden shrink-0 text-2xs text-muted-foreground lg:inline" title={workflow.updatedAt}>
-									<span class="sr-only">{m.workflows_updated_label()}{' '}</span>{formatUpdatedAt(workflow.updatedAt)}
+								<!-- A fixed width, right-aligned, so the times line up down the
+								     list like a column. -->
+								<span class="hidden w-36 shrink-0 text-right text-2xs tabular-nums text-muted-foreground md:inline-block" title={exactly(workflow.updatedAt)} data-testid="workflow-updated">
+									<span class="sr-only">{m.workflows_updated_label()}{' '}</span>{when(workflow.updatedAt)}
 								</span>
 							</a>
 							{#if rowError?.id === workflow.id}
@@ -628,10 +640,9 @@
 							{/if}
 							<!-- On and off is one switch, as a list of workflows reads at a
 							     glance; the label beside the name says which state it is in. -->
-							<span class="inline-flex shrink-0 items-center" title={togglingID === workflow.id ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
+							<span class="inline-flex shrink-0 items-center" title={toggling.has(workflow.id) ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
 								<Switch
 									bind:checked={() => workflow.active, () => void toggleActivation(workflow)}
-									disabled={togglingID !== null}
 									aria-label={m.workflows_active_switch({ name: workflow.name })}
 									data-testid="workflow-active-switch"
 								/>

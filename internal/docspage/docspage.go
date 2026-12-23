@@ -4,6 +4,7 @@
 package docspage
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 )
@@ -30,6 +31,16 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
     <link rel="icon" href="/favicon.svg" />
     <style>
       body { margin: 0; }
+      /* The reader's colours from the first paint: the bundle takes a moment
+         to arrive, and its own page colour comes only with it. Once it runs it
+         marks the body, and its toggle moves this along. */
+      html { color-scheme: light; background: #fff; color: #1b1b1b; }
+      html[data-theme="dark"]:not(:has(body.light-mode)),
+      html:has(body.dark-mode) { color-scheme: dark; background: #0f0f0f; color: #e7e7e7; }
+      /* The viewer's quiet text, and the green and red of its methods, come under 4.5:1 on
+         its own surfaces. */
+      html body.dark-mode { --scalar-color-3: #8c8c8c; --scalar-color-red: #ff5c5c; }
+      html body.light-mode { --scalar-color-3: #6b6b6b; --scalar-color-green: #007f4f; --scalar-color-red: #c80000; }
       /* Shown only if the bundle fails to load, which means the SPA assets
          were not built into the binary. */
       #docs-fallback { display: none; }
@@ -40,7 +51,8 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
         padding: 0 1.5rem;
         font: 15px/1.6 ui-sans-serif, system-ui, sans-serif;
       }
-      code { background: #eee; padding: .15em .4em; border-radius: 4px; }
+      #docs-fallback a { color: inherit; }
+      code { background: rgb(128 128 128 / .2); padding: .15em .4em; border-radius: 4px; }
     </style>
   </head>
   <body>
@@ -63,6 +75,7 @@ var page = template.Must(template.New("docs").Parse(`<!doctype html>
       id="api-reference"
       data-url="{{.SpecPath}}"
       data-configuration='{{.Configuration}}'></script>
+    <script>{{.ThemeScript}}</script>
     <script src="{{.BundlePath}}" onerror="document.body.classList.add('docs-failed')"></script>
   </body>
 </html>
@@ -76,6 +89,7 @@ type data struct {
 	Configuration template.JS
 	Sandboxed     bool
 	StorageShim   template.JS
+	ThemeScript   template.JS
 }
 
 // storageShim stands in for Web Storage on a sandboxed page. Without
@@ -102,6 +116,25 @@ const storageShim = `(function () {
   });
 })();`
 
+// themeScript opens the reference in the reader's colours. The instance's own
+// reference shares an origin with the app, so it reads the choice the app keeps
+// (kilasflow.theme, dark when nobody chose, as web/src/app.html has it), unless
+// the reader has used the reference's own toggle, which Scalar keeps in
+// colorMode. A sandboxed reference has no storage to read and readers who never
+// saw the app, so it follows the device.
+const themeScript = `(function () {
+  function stored(name) { try { return localStorage.getItem(name); } catch (e) { return null; } }
+  var theme = stored("colorMode") || %s;
+  if (theme !== "light" && theme !== "dark") {
+    theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  document.documentElement.setAttribute("data-theme", theme);
+  var reference = document.getElementById("api-reference");
+  var configuration = JSON.parse(reference.getAttribute("data-configuration"));
+  configuration.darkMode = theme === "dark";
+  reference.setAttribute("data-configuration", JSON.stringify(configuration));
+})();`
+
 // configuration is Scalar's inline configuration.
 //
 // withDefaultFonts:false stops it requesting webfonts from fonts.scalar.com.
@@ -116,8 +149,9 @@ const storageShim = `(function () {
 // ChatGPT, Claude and others when the instance has a public one.
 // showDeveloperTools:never removes the toolbar Scalar shows on localhost, whose
 // Share and Deploy menus publish the document to Scalar's registry.
-// darkMode opens the page dark like the app; its toggle still switches.
-const configuration = `{"withDefaultFonts":false,"hideModels":false,"agent":{"disabled":true},"mcp":{"disabled":true},"hideOpenInAiLinks":true,"showDeveloperTools":"never","darkMode":true}`
+// hideClientButton removes "Open API Client", which links out to
+// client.scalar.com with the document's address. The colours are themeScript's.
+const configuration = `{"withDefaultFonts":false,"hideModels":false,"agent":{"disabled":true},"mcp":{"disabled":true},"hideOpenInAiLinks":true,"showDeveloperTools":"never","hideClientButton":true}`
 
 // CSP confines the documentation page to same-origin resources.
 //
@@ -166,6 +200,10 @@ func handler(title, specPath, yamlPath string, sandboxed bool) http.Handler {
 	if sandboxed {
 		policy += "; " + SandboxPolicy
 	}
+	theme := `(stored("kilasflow.theme") || "dark")`
+	if sandboxed {
+		theme = `"system"`
+	}
 	values := data{
 		Sandboxed:     sandboxed,
 		StorageShim:   template.JS(storageShim),
@@ -174,6 +212,7 @@ func handler(title, specPath, yamlPath string, sandboxed bool) http.Handler {
 		SpecPathYAML:  yamlPath,
 		BundlePath:    BundlePath,
 		Configuration: template.JS(configuration),
+		ThemeScript:   template.JS(fmt.Sprintf(themeScript, theme)),
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

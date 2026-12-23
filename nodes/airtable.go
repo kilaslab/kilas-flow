@@ -218,7 +218,7 @@ func airtableNode() node.Definition {
 					{Label: "Fields Beside id", Value: AirtableLayoutFlattened},
 				},
 				Description: "Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields " +
-					"next to id and createdTime, which is what n8n's Airtable versions 2 and 2.1 gave; a field named id or createdTime then replaces the record's own.",
+					"next to id and createdTime; a field named id or createdTime then replaces the record's own.",
 				VisibleWhen: airtableShownFor(AirtableOperationGet, AirtableOperationSearch),
 			},
 			{

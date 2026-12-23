@@ -8,6 +8,7 @@ import {
 	removeOption,
 	setOption,
 	setOptions,
+	nothingToSet,
 	strandedOptions,
 	unreadable
 } from './collection';
@@ -144,5 +145,22 @@ describe('strandedOptions', () => {
 
 	it('names nothing when every stored option is shown', () => {
 		expect(strandedOptions(options, { skipOnConflict: true }, { operation: 'insert' })).toEqual([]);
+	});
+});
+
+describe('nothingToSet', () => {
+	const bare: PropertyDefinition = { key: 'options', label: 'Options', kind: 'collection', required: false };
+	const forInsert: PropertyDefinition = { ...bare, fields: [{ key: 'skip', label: 'Skip', kind: 'boolean', required: false, visibleWhen: [{ key: 'operation', equals: 'insert' }] }] };
+
+	it('is true only where the panel would show a heading over nothing', () => {
+		expect(nothingToSet(bare, undefined, {})).toBe(true);
+		expect(nothingToSet(forInsert, {}, { operation: 'select' })).toBe(true);
+		expect(nothingToSet(forInsert, {}, { operation: 'insert' })).toBe(false);
+	});
+
+	it('is false while anything is stored, so nothing set goes unseen', () => {
+		expect(nothingToSet(bare, { ccList: 'a@example.com' }, {})).toBe(false);
+		expect(nothingToSet(forInsert, { skip: true }, { operation: 'select' })).toBe(false);
+		expect(nothingToSet(bare, 'not settings', {})).toBe(false);
 	});
 });

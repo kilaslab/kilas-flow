@@ -108,16 +108,16 @@ func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// ending's destination above all — is told the address it came from.
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	if handler.waits == nil {
-		writePage(w, http.StatusServiceUnavailable, RenderFormMessage("Form unavailable", "Hosted forms are not available on this instance.", false))
+		writeMessage(w, r, http.StatusServiceUnavailable, "Form unavailable", "Hosted forms are not available on this instance.", false)
 		return
 	}
 	token := strings.Trim(strings.TrimPrefix(r.URL.Path, engine.FormWaitingPrefix), "/")
 	if token == "" || strings.Contains(token, "/") {
-		writeFormGone(w, http.StatusNotFound)
+		writeFormGone(w, r, http.StatusNotFound)
 		return
 	}
 	if handler.embedded != nil && handler.embedded(r.Context()) {
-		writePage(w, http.StatusForbidden, RenderFormMessage("Form unavailable", "This form cannot be answered from an embedded session.", false))
+		writeMessage(w, r, http.StatusForbidden, "Form unavailable", "This form cannot be answered from an embedded session.", false)
 		return
 	}
 	switch r.Method {
@@ -127,7 +127,7 @@ func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		handler.submit(w, r, token)
 	default:
 		w.Header().Set("Allow", "GET, HEAD, POST")
-		writePage(w, http.StatusMethodNotAllowed, RenderFormMessage("Form unavailable", "A form page answers GET and POST.", false))
+		writeMessage(w, r, http.StatusMethodNotAllowed, "Form unavailable", "A form page answers GET and POST.", false)
 	}
 }
 
@@ -137,36 +137,36 @@ func (handler *FormWaiting) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // and confirming that some other kind of wait exists would be an oracle.
 //
 // When there is no page to show, lookup has answered the request.
-func (handler *FormWaiting) lookup(ctx context.Context, w http.ResponseWriter, token string) (repository.Wait, FormPage, bool) {
-	wait, err := handler.waits.WaitInfo(ctx, "", token)
+func (handler *FormWaiting) lookup(w http.ResponseWriter, r *http.Request, token string) (repository.Wait, FormPage, bool) {
+	wait, err := handler.waits.WaitInfo(r.Context(), "", token)
 	if err != nil && !errors.Is(err, repository.ErrWaitNotFound) && !errors.Is(err, repository.ErrNotFound) {
 		// The form may well be there: telling the person who holds the link
 		// that it is gone would have them give up on it.
 		handler.logger.Error("a hosted form page could not be read", "error", err)
 		w.Header().Set("Retry-After", strconv.Itoa(int(shutdown.RetryAfter/time.Second)))
-		writePage(w, http.StatusServiceUnavailable, RenderFormMessage("Form unavailable", "This form could not be opened just now. Please try again in a moment.", false))
+		writeMessage(w, r, http.StatusServiceUnavailable, "Form unavailable", "This form could not be opened just now. Please try again in a moment.", false)
 		return repository.Wait{}, FormPage{}, false
 	}
 	if err != nil {
-		writeFormGone(w, http.StatusNotFound)
+		writeFormGone(w, r, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	raw, ok := engine.FormPageOf(wait)
 	if !ok {
-		writeFormGone(w, http.StatusNotFound)
+		writeFormGone(w, r, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	var page FormPage
 	if err := json.Unmarshal(raw, &page); err != nil {
 		handler.logger.Error("a hosted form page could not be decoded", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
-		writeFormGone(w, http.StatusNotFound)
+		writeFormGone(w, r, http.StatusNotFound)
 		return repository.Wait{}, FormPage{}, false
 	}
 	return wait, page, true
 }
 
 func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, token string) {
-	wait, page, found := handler.lookup(r.Context(), w, token)
+	wait, page, found := handler.lookup(w, r, token)
 	if !found {
 		return
 	}
@@ -183,14 +183,14 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 		// would have been answerable: a link copied from a browser history
 		// does not lead into the run's later pages for good.
 		if !handler.clock().Before(wait.ExpiresAt) {
-			writeFormGone(w, http.StatusNotFound)
+			writeFormGone(w, r, http.StatusNotFound)
 			return
 		}
 		handler.follow(w, r, wait.TenantID, wait.ExecutionID, token, 2*time.Second, page.Form.Attribution)
 		return
 	}
 	if !handler.clock().Before(wait.ExpiresAt) {
-		writeFormGone(w, http.StatusGone)
+		writeFormGone(w, r, http.StatusGone)
 		return
 	}
 	if page.Ending != nil {
@@ -207,16 +207,16 @@ func (handler *FormWaiting) servePage(w http.ResponseWriter, r *http.Request, to
 			!errors.Is(err, repository.ErrWaitConsumed) && !errors.Is(err, repository.ErrWaitExpired) {
 			handler.logger.Error("a form ending could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
 		}
-		writeEnding(w, *page.Ending)
+		writeEnding(w, r, *page.Ending)
 		return
 	}
 	// Posts back to its own address: the page needs nothing but its token.
-	writePage(w, http.StatusOK, RenderForm(page.Form, ""))
+	writePage(w, http.StatusOK, renderForm(pageLanguage(r), page.Form, "", nil, nil))
 }
 
 func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token string) {
 	ctx := r.Context()
-	wait, page, found := handler.lookup(ctx, w, token)
+	wait, page, found := handler.lookup(w, r, token)
 	if !found {
 		return
 	}
@@ -231,19 +231,18 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		return
 	}
 	if !handler.clock().Before(wait.ExpiresAt) {
-		writeFormGone(w, http.StatusGone)
+		writeFormGone(w, r, http.StatusGone)
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, handler.limits.MaxBodyBytes+1))
 	if err != nil || int64(len(raw)) > handler.limits.MaxBodyBytes {
-		writePage(w, http.StatusRequestEntityTooLarge, RenderFormMessage("Submission rejected", "The submission is larger than this form accepts.", page.Form.Attribution))
+		writeMessage(w, r, http.StatusRequestEntityTooLarge, "Submission rejected", "The submission is larger than this form accepts.", page.Form.Attribution)
 		return
 	}
 	fields := SubmissionFields(decodeBody(raw, r.Header.Get("Content-Type")), handler.clock())
 	pinHiddenFields(page.Form, fields)
 	if missing := MissingRequiredFields(page.Form, fields); len(missing) > 0 {
-		writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected",
-			"these fields are required: "+strings.Join(missing, ", "), page.Form.Attribution))
+		writePage(w, http.StatusBadRequest, renderForm(pageLanguage(r), page.Form, "", fields, missing))
 		return
 	}
 	// The checked fields go to the run as items, on the server's own path:
@@ -254,14 +253,14 @@ func (handler *FormWaiting) submit(w http.ResponseWriter, r *http.Request, token
 		case errors.Is(err, repository.ErrWaitConsumed), errors.Is(err, engine.ErrWaitConsumed):
 			http.Redirect(w, r, engine.FormWaitingPath(token), http.StatusSeeOther)
 		case errors.Is(err, repository.ErrWaitExpired), errors.Is(err, engine.ErrWaitExpired):
-			writeFormGone(w, http.StatusGone)
+			writeFormGone(w, r, http.StatusGone)
 		case errors.Is(err, repository.ErrWaitNotFound), errors.Is(err, engine.ErrWaitNotFound):
-			writeFormGone(w, http.StatusNotFound)
+			writeFormGone(w, r, http.StatusNotFound)
 		case errors.Is(err, engine.ErrWaitBadOutput):
-			writePage(w, http.StatusBadRequest, RenderFormMessage("Submission rejected", "The submission could not be read.", page.Form.Attribution))
+			writeMessage(w, r, http.StatusBadRequest, "Submission rejected", "The submission could not be read.", page.Form.Attribution)
 		default:
 			handler.logger.Error("a hosted form submission could not resume its run", "execution", wait.ExecutionID, "node", wait.NodeID, "error", err)
-			writePage(w, http.StatusInternalServerError, RenderFormMessage("Submission failed", "Your answers could not be recorded. Please try again.", page.Form.Attribution))
+			writeMessage(w, r, http.StatusInternalServerError, "Submission failed", "Your answers could not be recorded. Please try again.", page.Form.Attribution)
 		}
 		return
 	}
@@ -355,6 +354,53 @@ func awaitFormStep(ctx context.Context, follower FormFollower, tenant repository
 	}
 }
 
+// awaitFormAnswer is awaitFormStep for a form that a Respond to Webhook node
+// may answer, which it does the moment it runs, whatever the run does after.
+//
+// The answer is read off the node's run too, once the watching ends: an event
+// from another process carries no body (see respondFromExecution).
+func (handler *Handler) awaitFormAnswer(ctx context.Context, follower FormFollower, binding repository.WebhookBinding, executionID string) (formStep, nodeResponse, bool) {
+	tenant := repository.TenantScope{ID: binding.TenantID}
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	published := make(chan nodeResponse, 1)
+	if handler.events != nil {
+		// Subscribing replays the events already retained for this run, so an
+		// answer published before this line is not missed.
+		subscription := handler.events.Subscribe(binding.TenantID, executionID, 0)
+		defer subscription.Close()
+		go func() {
+			for {
+				select {
+				case event, open := <-subscription.Events():
+					if !open {
+						return
+					}
+					if response, found := responseFromEvent(event); found {
+						published <- response
+						stop()
+						return
+					}
+				case <-watching.Done():
+					return
+				}
+			}
+		}()
+	}
+	step := awaitFormStep(watching, follower, tenant, executionID, handler.limits.ResponseTimeout)
+	select {
+	case response := <-published:
+		return step, handler.withFile(response, binding.TenantID, executionID), true
+	default:
+	}
+	if record, err := handler.runner.Get(ctx, tenant, executionID); err == nil {
+		if response, found := findResponse(record.NodeRuns); found {
+			return step, handler.withFile(response, binding.TenantID, executionID), true
+		}
+	}
+	return step, nodeResponse{}, false
+}
+
 // answerFormStep writes the answer for where the run stood. A next page is a
 // 303 to its own address, so a reload never re-posts the page just submitted.
 // follow is the spent token the browser can reload from while the run is still
@@ -367,25 +413,25 @@ func answerFormStep(w http.ResponseWriter, r *http.Request, step formStep, follo
 		http.Redirect(w, r, engine.FormWaitingPath(step.token), http.StatusSeeOther)
 	case formStepFinished:
 		if step.status != execution.StatusSucceeded {
-			writePage(w, http.StatusInternalServerError, RenderFormMessage("Problem submitting response",
-				"Your answers were received, but the workflow behind this form did not finish.", attribution))
+			writeMessage(w, r, http.StatusInternalServerError, "Problem submitting response",
+				"Your answers were received, but the workflow behind this form did not finish.", attribution)
 			return
 		}
-		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+		writeMessage(w, r, http.StatusOK, title, message, attribution)
 	case formStepWorking:
 		if follow != "" {
-			writePage(w, http.StatusAccepted, RenderFormWorking(engine.FormWaitingPath(follow)))
+			writePage(w, http.StatusAccepted, renderFormWorking(pageLanguage(r), engine.FormWaitingPath(follow)))
 			return
 		}
-		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+		writeMessage(w, r, http.StatusOK, title, message, attribution)
 	default:
-		writePage(w, http.StatusOK, RenderFormMessage(title, message, attribution))
+		writeMessage(w, r, http.StatusOK, title, message, attribution)
 	}
 }
 
 // writeEnding answers with a form's ending: a redirect to the author's address
 // when it is one a page may send a person to, the ending page otherwise.
-func writeEnding(w http.ResponseWriter, ending FormEnding) {
+func writeEnding(w http.ResponseWriter, r *http.Request, ending FormEnding) {
 	if ending.RespondWith == FormEndingRedirect {
 		if target := ending.RedirectTarget(); target != "" {
 			w.Header().Set("Cache-Control", "no-store")
@@ -394,16 +440,16 @@ func writeEnding(w http.ResponseWriter, ending FormEnding) {
 			return
 		}
 	}
-	writePage(w, http.StatusOK, RenderFormEnding(ending))
+	writePage(w, http.StatusOK, renderFormEnding(pageLanguage(r), ending))
 }
 
 // writeFormGone answers a page that cannot be shown. Unknown, not-a-form and
 // spent-beyond-following all read the same, so a link reveals nothing about
 // the execution it once belonged to.
-func writeFormGone(w http.ResponseWriter, status int) {
+func writeFormGone(w http.ResponseWriter, r *http.Request, status int) {
 	message := "This form is not available. The link may be wrong, or the form was already answered."
 	if status == http.StatusGone {
 		message = "This form has expired and can no longer be submitted."
 	}
-	writePage(w, status, RenderFormMessage("Form unavailable", message, false))
+	writeMessage(w, r, status, "Form unavailable", message, false)
 }

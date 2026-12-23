@@ -2,6 +2,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 
 	import type { AICallMessage } from '#lib/api/generated/models/index.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { payloadText, totalTokens, type AiCall } from '#lib/workflow-editor/ai-log.svelte.js';
 	import { formatBytes, formatDuration, formatTimestamp } from '#lib/workflow-editor/execution.js';
@@ -14,7 +15,7 @@
 	 * opens short, and anything the server cut to fit the log says so beside
 	 * the text it cut, with both sizes.
 	 */
-	let { call }: { call: AiCall } = $props();
+	let { call, level = 3 }: { call: AiCall; /** Of its heading, which is one below what the detail stands under. */ level?: 2 | 3 } = $props();
 
 	/** Text longer than this opens clamped, behind "Show all". */
 	const LONG_TEXT_CHARS = 600;
@@ -105,7 +106,7 @@
 
 <div class="space-y-3" data-testid="ai-call-detail">
 	<div>
-		<h3 class="truncate text-sm font-medium" title={call.name}>{call.name}</h3>
+		<svelte:element this={`h${level}`} class="truncate text-sm font-medium" title={call.name}>{call.name}</svelte:element>
 		<dl class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
 			<div class="flex gap-1">
 				<dt class="text-muted-foreground">{m.executions_duration()}</dt>
@@ -115,7 +116,7 @@
 				<div class="flex gap-1">
 					<dt class="text-muted-foreground">{m.executions_ai_tokens_label()}</dt>
 					<dd class="tabular-nums">
-						{m.executions_ai_tokens_split({ total: tokens.toLocaleString(), prompt: (call.usage?.promptTokens ?? 0).toLocaleString(), completion: (call.usage?.completionTokens ?? 0).toLocaleString() })}
+						{m.executions_ai_tokens_split({ total: tokens.toLocaleString(dateLocale()), prompt: (call.usage?.promptTokens ?? 0).toLocaleString(dateLocale()), completion: (call.usage?.completionTokens ?? 0).toLocaleString(dateLocale()) })}
 					</dd>
 				</div>
 			{/if}
@@ -147,7 +148,7 @@
 	{#if call.kind !== 'tool'}
 		{#if call.messages?.length || call.previousMessages || call.omittedMessages}
 			<section class="space-y-2">
-				<h4 class="text-xs font-medium">{m.executions_ai_messages()}</h4>
+				<svelte:element this={`h${level + 1}`} class="text-xs font-medium">{m.executions_ai_messages()}</svelte:element>
 				{#if call.previousMessages}
 					<p class="text-xs leading-5 text-muted-foreground">{m.executions_ai_previous_messages({ count: call.previousMessages })}</p>
 				{/if}
@@ -161,20 +162,20 @@
 		{/if}
 		{#if call.response}
 			<section class="space-y-2">
-				<h4 class="text-xs font-medium">{m.executions_ai_response()}</h4>
+				<svelte:element this={`h${level + 1}`} class="text-xs font-medium">{m.executions_ai_response()}</svelte:element>
 				{@render turn('out', call.response)}
 			</section>
 		{/if}
 	{:else}
 		{#if call.input !== undefined && call.input !== null}
 			<section>
-				<h4 class="text-xs font-medium">{m.executions_input()}</h4>
+				<svelte:element this={`h${level + 1}`} class="text-xs font-medium">{m.executions_input()}</svelte:element>
 				<div class="mt-1">{@render block('input', payloadText(call.input), call.truncated?.input, 'plain')}</div>
 			</section>
 		{/if}
 		{#if call.output}
 			<section>
-				<h4 class="text-xs font-medium">{m.executions_output()}</h4>
+				<svelte:element this={`h${level + 1}`} class="text-xs font-medium">{m.executions_output()}</svelte:element>
 				<div class="mt-1">{@render block('result', call.output, call.truncated?.output, 'plain')}</div>
 			</section>
 		{/if}
@@ -182,7 +183,7 @@
 
 	{#if call.error}
 		<section>
-			<h4 class="text-xs font-medium text-destructive">{m.executions_error()}</h4>
+			<svelte:element this={`h${level + 1}`} class="text-xs font-medium text-destructive">{m.executions_error()}</svelte:element>
 			<div class="mt-1">{@render block('error', call.error, call.truncated?.error, 'danger')}</div>
 		</section>
 	{:else if call.status === 'waiting'}

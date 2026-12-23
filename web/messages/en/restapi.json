@@ -31,6 +31,7 @@
 	"endpoints_show_requests": "Show requests for {route}",
 	"endpoints_requests_heading": "Recent requests",
 	"endpoints_requests_for": "Showing {route}",
+	"endpoints_requests_showing_all": "Showing every route",
 	"endpoints_requests_all_routes": "All routes",
 	"endpoints_outcome_all": "All",
 	"endpoints_outcome_success": "Succeeded",

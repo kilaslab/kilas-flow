@@ -7,6 +7,9 @@
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 
+	import { toast } from 'svelte-sonner';
+
+	import { setSignedOutListener } from '#lib/api/http.js';
 	import { logout } from '#lib/api/generated/auth/auth.js';
 	import { authMode } from '#lib/dashboard/auth-mode.js';
 	import type { PrincipalResource } from '#lib/api/generated/models/index.js';
@@ -18,6 +21,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { EDITOR_SIDEBAR_BREAKPOINT, isEditorRoute, sidebarCollapsed as collapsedFor } from '#lib/dashboard/sidebar.js';
+	import { crumbName } from '#lib/dashboard/crumb.svelte.js';
 	import { sectionForPath, sectionLabel } from '#lib/dashboard/nav-sections.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { DEFAULT_THEME_COLOR, watchThemeColor } from '#lib/design-system/theme-color.js';
@@ -52,6 +56,19 @@
 	let themeColor = $state(DEFAULT_THEME_COLOR);
 	onMount(() => watchThemeColor((hex) => (themeColor = hex)));
 
+	// The session ended where something would be lost by leaving.
+	onMount(() => {
+		setSignedOutListener(() =>
+			toast.warning(m.auth_session_ended(), {
+				id: 'signed-out',
+				duration: Infinity,
+				description: m.auth_session_ended_body(),
+				action: { label: m.auth_sign_in(), onClick: () => void window.open('/login', '_blank', 'noopener') }
+			})
+		);
+		return () => setSignedOutListener(null);
+	});
+
 	onMount(() => {
 		// Auth-off deployments never reach /auth/me: the health probe says the
 		// mode, so the shell shows no user menu without a failed request.
@@ -81,15 +98,26 @@
 	// The top bar carries only the breadcrumb (FEAT-npc3ge): the page's title
 	// is the H1 in the content, so a section is named once per screen. The
 	// trail runs from the workspace root through the section; a detail route
-	// (an execution, a datastore) adds its id as the current crumb.
+	// (an execution, a data table) adds its name as the current crumb.
 	const section = $derived(sectionForPath(page.url.pathname));
-	const detailCrumb = $derived(['executions', 'datastores'].includes(section) ? (page.params.id ?? '') : '');
+	const detailID = $derived(['executions', 'datastores'].includes(section) ? (page.params.id ?? '') : '');
+	const detailCrumb = $derived(crumbName(detailID) ?? detailID);
 </script>
 
 <svelte:head>
 	<meta name="theme-color" content={themeColor} />
 </svelte:head>
 
+<!-- The first Tab stop: past the menu to the page itself. A button, because a
+     link to #dashboard-content would put the hash in the address, and with it
+     in the page a reader goes back to. -->
+<button
+	type="button"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:h-7 focus:rounded-md focus:border focus:border-border focus:bg-popover focus:px-3 focus:text-sm focus:font-medium focus:text-popover-foreground"
+	onclick={() => document.getElementById('dashboard-content')?.focus()}
+>
+	{m.common_skip_to_content()}
+</button>
 <div
 	data-dashboard-shell
 	data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
@@ -170,7 +198,7 @@
 		     sidebar's one job and every detail route keeps its own back
 		     control, so a clickable crumb would be a second link named exactly
 		     like the sidebar's — two affordances pretending to be one. The
-		     trail states the current section, then the item's id. -->
+		     trail states the current section, then the item's name. -->
 		<nav aria-label={m.common_breadcrumb()} class="min-w-0 flex-1">
 			<ol class="flex min-w-0 items-center gap-1 text-xs">
 				<li class="shrink-0 truncate font-medium text-muted-foreground" aria-current={detailCrumb ? undefined : 'page'}>
@@ -178,7 +206,7 @@
 				</li>
 				{#if detailCrumb}
 					<li aria-hidden="true" class="shrink-0 text-muted-foreground">/</li>
-					<li class="min-w-0 truncate font-mono text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
+					<li class="min-w-0 truncate text-muted-foreground" aria-current="page" title={detailCrumb}>{detailCrumb}</li>
 				{/if}
 			</ol>
 		</nav>

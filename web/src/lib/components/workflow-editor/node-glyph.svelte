@@ -8,7 +8,8 @@
 	 * inspector, so a node draws the same artwork everywhere. In order:
 	 *
 	 * 1. the service's own logo (brand-marks.ts);
-	 * 2. artwork the node type serves from the icon route;
+	 * 2. artwork the node type serves from the icon route, ours in the node's
+	 *    colour and a pack's as it is;
 	 * 3. the node's lucide glyph, in its family or brand colour.
 	 *
 	 * nodeGlyphKind explains why the logo outranks served artwork.
@@ -38,6 +39,8 @@
 	<img src={visual.brand.src} alt="" decoding="async" class={className} data-brand-mark={visual.brand.name} />
 {:else if kind === 'artwork' && visual.iconURL}
 	<img src={visual.iconURL} alt="" loading="lazy" decoding="async" class={className} />
+{:else if kind === 'artwork-mono' && visual.iconURL}
+	<span class="inline-block {className}" style="background-color: var(--node-accent); mask: url('{visual.iconURL}') center / contain no-repeat" data-node-artwork aria-hidden="true"></span>
 {:else}
 	<!-- Stroke comes from the global lucide rule in app.css (1.5 px, non-scaling). -->
 	<visual.icon class={iconClass} style="color: var(--node-accent)" aria-hidden="true" />

@@ -30,6 +30,26 @@ export class ApiError extends Error {
 }
 
 /**
+ * No answer at all: the server is away, or the connection is. The browser's
+ * own words for it ("Failed to fetch") say nothing to the person reading them.
+ */
+export class ServerUnreachableError extends Error {
+	constructor(cause: unknown) {
+		super(m.common_server_unreachable(), { cause });
+		this.name = 'ServerUnreachableError';
+	}
+}
+
+/** fetch rejects with a TypeError when no answer came; an abort is a DOMException and passes through. */
+async function answered(request: Promise<Response>): Promise<Response> {
+	try {
+		return await request;
+	} catch (error) {
+		throw error instanceof TypeError ? new ServerUnreachableError(error) : error;
+	}
+}
+
+/**
  * Orval detects this named mutator export and applies it as the generated
  * TanStack Query error type. HTTP failures always throw ApiError rather than
  * a success/error response body from the OpenAPI schema.
@@ -56,6 +76,28 @@ let embedUnauthorizedListener: (() => void) | null = null;
 
 export function setEmbedUnauthorizedListener(listener: (() => void) | null): void {
 	embedUnauthorizedListener = listener;
+}
+
+/**
+ * What says that a session ended on a page that has something to lose: an edit
+ * not saved yet, or the form whose request was refused. Leaving for the sign-in
+ * page would drop it, so the page stays and offers the sign-in beside it.
+ */
+let signedOutListener: (() => void) | null = null;
+let heldPages = 0;
+
+export function setSignedOutListener(listener: (() => void) | null): void {
+	signedOutListener = listener;
+}
+
+/** Keeps this page open while it holds unsaved edits. Returns what lets it go again. */
+export function holdPage(): () => void {
+	heldPages += 1;
+	let held = true;
+	return () => {
+		if (held) heldPages -= 1;
+		held = false;
+	};
 }
 
 /**
@@ -124,15 +166,18 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 		requestHeaders.set('Content-Type', 'application/json');
 	}
 
-	const response = await fetch(url, {
-		...init,
-		headers: requestHeaders,
-		...(body === undefined ? {} : { body: jsonBody ? JSON.stringify(body) : body })
-	});
+	const response = await answered(
+		fetch(url, {
+			...init,
+			headers: requestHeaders,
+			...(body === undefined ? {} : { body: jsonBody ? JSON.stringify(body) : body })
+		})
+	);
 
 	// Auth-enabled deployments answer 401 to every unauthenticated call.
 	// The SPA owns a sign-in route, so a 401 redirects there with the
-	// current location as `next` and the existing error block still throws.
+	// current location as `next` and the existing error block still throws. A
+	// page with something to lose stays instead (setSignedOutListener).
 	// Skipped for auth calls themselves, the login and setup pages, embeds (which tell
 	// the host the token is dead instead of navigating the iframe), and
 	// while an embed token is attached — approved shape per WebEditorCore.
@@ -148,7 +193,9 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 		const isEmbed = pathname.startsWith('/embed/');
 		const isAuthCall = url.includes('/auth/');
 		if (!isAuthCall && !onLoginPage && !isEmbed) {
-			window.location.assign(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
+			const losesWork = heldPages > 0 || (init.method ?? 'GET').toUpperCase() !== 'GET';
+			if (losesWork && signedOutListener) signedOutListener();
+			else window.location.assign(`/login?next=${encodeURIComponent(pathname + window.location.search)}`);
 		}
 	}
 
@@ -184,7 +231,7 @@ export async function apiDownload(url: string, headers?: HeadersInit, signal?: A
 	requestHeaders.set('Accept', requestHeaders.get('Accept') ?? 'text/csv');
 	attachEmbedHeaders(requestHeaders);
 
-	const response = await fetch(url, { headers: requestHeaders, signal });
+	const response = await answered(fetch(url, { headers: requestHeaders, signal }));
 
 	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListener?.();
 	if (!response.ok) {
@@ -241,9 +288,15 @@ async function readProblem(response: Response): Promise<ProblemDetail | undefine
  * thrown string, a rejected promise carrying a response object. Rendering
  * String(error) there is how "[object Object]" reaches a user. It also covers
  * an API failure whose body was not a problem document and whose status line
- * was empty, which HTTP/2 always is.
+ * was empty, which HTTP/2 always is. And it covers a mistake in the app
+ * itself: "Cannot read properties of undefined" is for the console, not for
+ * the person whose list did not load.
  */
 export function message(error: unknown): string {
+	if (error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError) {
+		console.error(error);
+		return m.common_request_failed();
+	}
 	if (error instanceof Error && error.message.trim()) return error.message;
 	return m.common_request_failed();
 }

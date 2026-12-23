@@ -24,7 +24,7 @@ export {
 	type SendMessageInput,
 	type SendMessageOptions
 } from './protocol.js';
-export { defaultI18n } from './i18n.js';
+export { defaultI18n, indonesianI18n } from './i18n.js';
 export type {
 	ChatConnectionOptions,
 	ChatErrorInfo,

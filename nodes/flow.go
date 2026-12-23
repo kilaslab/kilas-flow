@@ -57,8 +57,21 @@ func switchNode() node.Definition {
 		Outputs: []workflow.Port{{Name: "0", DisplayName: "Rule 1", Kind: workflow.ConnectionMain}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "rules", Label: "Routing Rules", Kind: node.PropertyJSON, Required: true,
-				Description: "One rule per output, each `{conditions, outputKey}`. The first match wins unless Send to All Matching Outputs is on.",
+				Key: "rules", Label: "Routing Rules", Kind: node.PropertyFixedCollection, Required: true,
+				Description: "Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on.",
+				TypeOptions: &node.TypeOptions{MultipleValues: true},
+				Groups: []node.PropertyGroup{{Key: "values", Label: "Rule", Fields: []node.PropertyDefinition{
+					{
+						Key: "conditions", Label: "Conditions", Kind: node.PropertyConditions,
+						Default: map[string]any{"combinator": "and", "conditions": []any{map[string]any{
+							"leftValue": "", "operator": map[string]any{"type": "string", "operation": "equals"}, "rightValue": "",
+						}}},
+					},
+					{
+						Key: "outputKey", Label: "Output Name", Kind: node.PropertyString,
+						Description: "What the output is called on the canvas. Empty numbers it: Rule 1, Rule 2.",
+					},
+				}}},
 			},
 			{
 				Key: "fallbackOutput", Label: "Fallback Output", Kind: node.PropertyOptions, Default: "none",
@@ -66,7 +79,7 @@ func switchNode() node.Definition {
 					{Label: "None — drop unmatched items", Value: "none"},
 					{Label: "Extra output", Value: "extra"},
 				},
-				Description: "Where an item that matched no rule goes. Without one it is dropped, which is what n8n does.",
+				Description: "Where an item that matched no rule goes. Without one it is dropped.",
 			},
 			{
 				Key: "allMatchingOutputs", Label: "Send to All Matching Outputs", Kind: node.PropertyBoolean, Default: false,

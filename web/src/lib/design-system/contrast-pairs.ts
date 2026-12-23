@@ -79,6 +79,8 @@ export const RUN_STATE_PAIRS: ContrastPair[] = [
 export const PAGE_PAIRS: ContrastPair[] = [
 	...STATUSES.map((s) => text(`--kf-${s}`, `--kf-${s}-subtle`, '--kf-bg')),
 	text('--kf-fg-muted', '--kf-canvas'),
+	// The Delete button of a confirmation: danger on its own wash, in a dialog.
+	text('--kf-danger', '--kf-danger-subtle', '--kf-overlay'),
 	// FEAT-f3hx3a criterion 4: a skeleton row reads as a placeholder on the
 	// page, at least 1.3:1, in both themes.
 	{ fg: '--kf-skeleton', bg: '--kf-bg', min: 1.3, kind: 'state' }
@@ -105,7 +107,9 @@ export const ALIAS_PAIRS: ContrastPair[] = [
 	// fill (1.7:1 in light) or on shadcn's --accent hover surface.
 	text('--kf-accent-text', '--background'),
 	text('--kf-accent-text', '--card'),
-	text('--kf-accent-text', '--popover')
+	text('--kf-accent-text', '--popover'),
+	// The edge of a field, on the page, a card, a dialog and the side panel.
+	...['--background', '--card', '--popover', '--kf-panel'].map((bg) => line('--input', bg))
 	// --primary as text is deliberately absent: the kunyit fill is 1.7:1 on
 	// white in light. Text that should read in the accent moved to
 	// --kf-accent-text under FEAT-r8ph93, and palette-lint.test.ts refuses

@@ -91,7 +91,7 @@ func chainSystemPromptOption(defaultPrompt string) node.PropertyDefinition {
 		Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 		Fields: []node.PropertyDefinition{
 			{
-				Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
+				Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Default:     defaultPrompt,
 				Description: "The system turn sent before the prompt. Supports expressions.",
 			},
@@ -255,7 +255,7 @@ func informationExtractorNode() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText), as with the summarization chain's text.
-				Key: "text", Label: "Text", Kind: node.PropertyString,
+				Key: "text", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to extract from. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
@@ -439,7 +439,7 @@ func textClassifierNode() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText).
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString,
+				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to classify. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
@@ -464,7 +464,7 @@ func textClassifierNode() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
+						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 						Default:     classifierSystemPrompt,
 						Description: "The system turn sent before the text. Supports expressions.",
 					},
@@ -475,7 +475,7 @@ func textClassifierNode() node.Definition {
 							{Label: "Output on Extra 'Other' Branch", Value: ClassifierFallbackOther},
 						},
 						Description: "Hold the model to the categories, or let it answer other, which routes the item to an " +
-							"extra Other output after the categories, as n8n's option does.",
+							"extra Other output after the categories.",
 					},
 					{
 						Key: "fallbackCategory", Label: "Fallback Category", Kind: node.PropertyString,
@@ -768,7 +768,7 @@ func chainSummarizationNode() node.Definition {
 				Description: "Summarize every item's text into one summary, or summarize each item separately.",
 			},
 			{
-				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString,
+				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to summarize. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			chainSystemPromptOption(summarySystemPrompt),
@@ -893,7 +893,7 @@ func chainRetrievalQaNode() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
+						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 						Default: qaSystemPrompt,
 						Description: "The system turn sent before the question. Supports expressions. Write {context} where the " +
 							"retrieved documents (or the context field) go, and the question is then sent alone as the user turn; " +
@@ -1170,7 +1170,7 @@ func sentimentAnalysisNode() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText).
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString,
+				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to analyse. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			chainSystemPromptOption(sentimentSystemPrompt),
