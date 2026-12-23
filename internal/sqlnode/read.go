@@ -42,9 +42,9 @@ func (connection *Connection) readInOneTrip(ctx context.Context, statement strin
 		return Result{}, errNotRead
 	}
 	var result Result
-	err := connection.withSession(ctx, func(session *pgx.Conn) error {
+	err := withPostgres(ctx, connection.db, func(session *pgx.Conn) error {
 		server := session.PgConn()
-		if session != connection.session || server.TxStatus() != 'I' {
+		if session != connection.postgres || server.TxStatus() != 'I' {
 			return errNotRead
 		}
 		err := func() (err error) {

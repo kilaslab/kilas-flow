@@ -67,6 +67,7 @@ Under each type you see where its secret may go. **Allowed hosts** on a credenti
 | [SMTP](#smtp) | `smtp` | yes |
 | [SQLite file](#sqlite-file) | `sqlite` | yes |
 | [Supabase](#supabase) | `supabaseApi` | yes |
+| [Supabase OAuth2 API](#supabase-oauth2-api) | `supabaseOAuth2Api` | yes |
 | [Telegram](#telegram) | `telegramApi` | yes |
 | [Todoist](#todoist) | `todoistApi` | yes |
 | [VirusTotal](#virustotal) | `virusTotalApi` | yes |
@@ -922,6 +923,23 @@ Sent only to the host in **Host**.
 | --- | --- |
 | Host<br />`host` | string, required<br />The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address). |
 | Service role secret<br />`serviceRole` | string, required, secret<br />The legacy service_role key or a secret key (sb_secret\_…). It bypasses row-level security, so it is only ever sent to the host above. |
+
+<a id="supabaseoauth2api"></a>
+
+## Supabase OAuth2 API
+
+Connects to a Supabase account, for the Supabase node. In your Supabase organization's settings, add an OAuth app with this instance's redirect URL and read access to Projects and Secrets, then enter its client ID and secret and press Connect.
+
+Sent only to `api.supabase.com`.
+
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string, required<br />From the OAuth app in your Supabase organization's settings. |
+| Client secret<br />`clientSecret` | string, required, secret<br />The OAuth app's client secret. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Connected account<br />`account` | string<br />The Supabase organization that was connected. Written by Connect; a value sent by a client is ignored. |
 
 <a id="telegramapi"></a>
 

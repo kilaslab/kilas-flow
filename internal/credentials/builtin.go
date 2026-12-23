@@ -866,6 +866,9 @@ func RegisterAll(registry *Registry) error {
 			// Nor over plain http to anywhere but this machine.
 			HTTPSOnly: true,
 		},
+		// The sign-in to a Supabase account, n8n's second one for its Supabase
+		// node, with the same Connect popup.
+		supabaseOAuthType(),
 		{
 			ID: "smtp", DisplayName: "SMTP",
 			Description: "Sends email through an SMTP server.",

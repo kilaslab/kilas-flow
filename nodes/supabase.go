@@ -7,25 +7,32 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/loadoptions"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
 // The Supabase node: the rows of a table in a Supabase project, through the
-// project's REST API (PostgREST). It signs with the supabaseApi credential
-// the Supabase Vector Store uses, so the key is only ever sent to the
-// project's own host. Parameter names, option values and collection shapes
+// project's REST API (PostgREST). It signs with the project's key, from the
+// supabaseApi credential the Supabase Vector Store uses, or read from the
+// Supabase account a supabaseOAuth2Api credential is connected to
+// (supabase_oauth.go). Either way the key is only ever sent to the project's
+// own host. Parameter names, option values and collection shapes
 // are those of n8n's Supabase node at version 1, so an imported workflow runs
 // with its parameters as they were written.
 const (
 	SupabaseExecutorID = "core.supabase"
 	SupabaseNodeType   = "kilasflow.supabase"
-	// SupabaseSecretKey is the one authentication the node signs in with: the
-	// project URL and a service role or secret key in a supabaseApi
-	// credential. n8n's other choice, OAuth2 through Supabase's management
-	// API, has no credential type here.
+	// SupabaseSecretKey signs in with the project URL and a service role or
+	// secret key in a supabaseApi credential.
 	SupabaseSecretKey = "secretKey"
+	// SupabaseOAuth2 signs in with a connected Supabase account in a
+	// supabaseOAuth2Api credential, on the project projectRef names.
+	SupabaseOAuth2 = "oAuth2"
+	// SupabaseOAuthCredentialType is the credential of SupabaseOAuth2.
+	SupabaseOAuthCredentialType = credentials.SupabaseOAuthType
 	// SupabaseResourceRow is the node's one resource.
 	SupabaseResourceRow = "row"
 	// SupabaseDefaultLimit is n8n's limit for a Get Many whose node leaves
@@ -74,7 +81,7 @@ var supabaseIsValues = map[string]bool{"null": true, "not_null": true, "true": t
 // SupabaseSupports reports whether the node runs an authentication, resource
 // and operation. The importer asks before it maps a node here.
 func SupabaseSupports(authentication, resource, operation string) bool {
-	if authentication != SupabaseSecretKey || resource != SupabaseResourceRow {
+	if (authentication != SupabaseSecretKey && authentication != SupabaseOAuth2) || resource != SupabaseResourceRow {
 		return false
 	}
 	for _, known := range supabaseOperations {
@@ -175,8 +182,21 @@ func supabaseNode() node.Definition {
 	parameters := []node.PropertyDefinition{
 		{
 			Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: SupabaseSecretKey,
-			Options:     []node.PropertyOption{{Label: "Secret Key", Value: SupabaseSecretKey}},
-			Description: "The project URL and a service role or secret key in a Supabase credential. OAuth2 sign-in is not supported.",
+			Options: []node.PropertyOption{{Label: "Secret Key", Value: SupabaseSecretKey}, {Label: "OAuth2", Value: SupabaseOAuth2}},
+			Description: "The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in " +
+				"with Connect, whose projects you choose from.",
+		},
+		{
+			// Not marked required: the mark would also hold for an authentication
+			// given by an expression, which may well say Secret Key.
+			// validateSupabase asks for it.
+			Key: "projectRef", Label: "Project", Kind: node.PropertyOptions,
+			Description: "Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the " +
+				"20 letters and digits before .supabase.co in its URL.",
+			LoadOptions: &node.OptionsLoader{
+				Source: property.LoaderInternal, Name: loadoptions.SupabaseProjectsLoader, CredentialType: SupabaseOAuthCredentialType,
+			},
+			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "authentication", Values: []any{SupabaseOAuth2}}}},
 		},
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: SupabaseResourceRow,
@@ -317,14 +337,17 @@ func supabaseNode() node.Definition {
 		DisplayName: "Supabase",
 		Description: "Creates, reads, updates and deletes rows in a table of your Supabase project through its REST API, " +
 			"with filters built from conditions or written as PostgREST query parameters.",
-		Category:       "Database",
-		Group:          []node.NodeGroup{node.GroupInput},
-		Icon:           &node.NodeIcon{Light: "builtin:table-properties"},
-		IconColor:      "#3ecf8e",
-		Subtitle:       "{{ $parameter.operation }}: {{ $parameter.resource }}",
-		Inputs:         mainInput(),
-		Outputs:        mainOutput(),
-		Credentials:    []node.CredentialRequirement{{Type: SupabaseCredentialType, Required: true}},
+		Category:  "Database",
+		Group:     []node.NodeGroup{node.GroupInput},
+		Icon:      &node.NodeIcon{Light: "builtin:table-properties"},
+		IconColor: "#3ecf8e",
+		Subtitle:  "{{ $parameter.operation }}: {{ $parameter.resource }}",
+		Inputs:    mainInput(),
+		Outputs:   mainOutput(),
+		Credentials: []node.CredentialRequirement{
+			{Type: SupabaseCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseSecretKey}}},
+			{Type: SupabaseOAuthCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseOAuth2}}},
+		},
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
 		ExecutorID:     SupabaseExecutorID,
@@ -336,8 +359,25 @@ func supabaseNode() node.Definition {
 // parts written as fixed values: an expression is judged when it runs.
 func validateSupabase(n workflow.Node) error {
 	parameters := n.Parameters
-	if authentication, literal := wordPressLiteral(parameters, "authentication", SupabaseSecretKey); literal && authentication != SupabaseSecretKey {
-		return fmt.Errorf("authentication %q is not supported: this node signs in with a project URL and secret key (secretKey) in a supabaseApi credential", authentication)
+	if authentication, literal := wordPressLiteral(parameters, "authentication", SupabaseSecretKey); literal {
+		switch authentication {
+		case SupabaseSecretKey:
+		case SupabaseOAuth2:
+			if supabaseBlankValue(parameters["projectRef"]) {
+				return fmt.Errorf("projectRef is required: choose the Supabase project to work in")
+			}
+			if ref, literal := wordPressLiteral(parameters, "projectRef", ""); literal {
+				if _, err := credentials.SupabaseProjectURL(ref); err != nil {
+					return fmt.Errorf("projectRef: %w", err)
+				}
+			}
+		default:
+			return unsupportedSupabaseAuthentication(authentication)
+		}
+	} else if strings.TrimSpace(n.Credentials[SupabaseCredentialType]) == "" && strings.TrimSpace(n.Credentials[SupabaseOAuthCredentialType]) == "" {
+		// Which of the two it needs is known when it runs; that it needs one is
+		// known now.
+		return fmt.Errorf("authentication is an expression: attach the credential it chooses, supabaseApi for secretKey or supabaseOAuth2Api for oAuth2")
 	}
 	if resource, literal := wordPressLiteral(parameters, "resource", SupabaseResourceRow); literal && resource != SupabaseResourceRow {
 		return fmt.Errorf("resource %q is not supported: the node works on rows (row)", resource)
@@ -398,6 +438,11 @@ func validateSupabase(n workflow.Node) error {
 		}
 	}
 	return nil
+}
+
+func unsupportedSupabaseAuthentication(authentication string) error {
+	return fmt.Errorf("authentication %q is not supported: this node signs in with a project URL and secret key (secretKey) in a supabaseApi "+
+		"credential, or with a connected Supabase account (oAuth2) in a supabaseOAuth2Api credential", authentication)
 }
 
 func validateSupabaseRow(parameters map[string]any) error {

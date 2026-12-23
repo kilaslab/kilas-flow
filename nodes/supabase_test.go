@@ -1047,7 +1047,7 @@ func TestSupabaseRefusesAnOperationItDoesNotRun(t *testing.T) {
 	}{
 		{map[string]any{"operation": "upsert"}, "does not implement row: upsert"},
 		{map[string]any{"resource": "bucket"}, "does not implement bucket: create"},
-		{map[string]any{"authentication": "oAuth2"}, `authentication "oAuth2" is not supported`},
+		{map[string]any{"authentication": "serviceAccount"}, `authentication "serviceAccount" is not supported`},
 	} {
 		test.parameters["tableId"] = "orders"
 		_, err := runSupabase(t, fake, test.parameters)
@@ -1079,7 +1079,10 @@ func TestSupabaseValidatesTheNode(t *testing.T) {
 		{map[string]any{}, "tableId is required"},
 		{map[string]any{"tableId": "a/b"}, "tableId: the table name \"a/b\" holds a character"},
 		{map[string]any{"tableId": "={{ $json.t }}"}, ""},
-		{map[string]any{"tableId": "orders", "authentication": "oAuth2"}, `authentication "oAuth2" is not supported`},
+		{map[string]any{"tableId": "orders", "authentication": "serviceAccount"}, `authentication "serviceAccount" is not supported`},
+		{map[string]any{"tableId": "orders", "authentication": "oAuth2"}, "projectRef is required"},
+		{map[string]any{"tableId": "orders", "authentication": "oAuth2", "projectRef": "evil.example"}, "not a Supabase project reference"},
+		{map[string]any{"tableId": "orders", "authentication": "oAuth2", "projectRef": "abcdefghijklmnopqrst"}, ""},
 		{map[string]any{"tableId": "orders", "resource": "bucket"}, `resource "bucket" is not supported`},
 		{map[string]any{"tableId": "orders", "operation": "upsert"}, `operation "upsert" is not one of the row resource's`},
 		{map[string]any{"tableId": "orders", "operation": "={{ $json.op }}"}, ""},

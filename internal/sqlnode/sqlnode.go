@@ -24,7 +24,6 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -157,8 +156,8 @@ type Guard struct {
 	// SQLite confines SQLite credential files to one directory per tenant, or
 	// disables them. The zero value disables them; see SQLiteFiles.
 	SQLite SQLiteFiles
-	// Pool keeps PostgreSQL connections open between node runs. Nil opens one
-	// for each run and closes it after.
+	// Pool keeps PostgreSQL and MySQL connections open between node runs. Nil
+	// opens one for each run and closes it after.
 	Pool *Pool
 	// Tenant is the tenant the credential being opened belongs to, set per
 	// call with ForTenant. A confined SQLite path is relative to this
@@ -342,10 +341,12 @@ type Connection struct {
 	pool   *Pool
 	key    poolKey
 	server string
+	user   string
 	opened time.Time
-	// session is the driver's connection the pool cares for. database/sql may
-	// replace it behind the handle, and what replaced it was never reset.
-	session *pgx.Conn
+	// session is the driver's connection the pool cares for, and postgres the
+	// same one for readInOneTrip.
+	session  session
+	postgres *pgx.Conn
 	// unclean says the run left something no reset removes.
 	unclean bool
 	// used says the run sent something the session may have to be reset for,
@@ -393,7 +394,7 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 		}
 		return &Connection{db: db, driver: driver, dialect: guardDialect(driver)}, nil
 	}
-	if driver != DriverPostgres || guard.Pool == nil {
+	if guard.Pool == nil {
 		return openConnection(ctx, driver, fields, guard)
 	}
 	key := guard.Pool.key(driver, fields, guard)
@@ -405,45 +406,51 @@ func Open(ctx context.Context, driver Driver, fields map[string]string, guard Gu
 			guard.Pool.leave(key)
 		}
 	}()
-	connection, err := guard.Pool.open(ctx, key, fields, guard)
+	connection, err := guard.Pool.open(ctx, driver, key, fields, guard)
 	opened = err == nil
 	return connection, err
 }
 
 // open answers with an idle connection, or a new one that the pool keeps when
 // its run is done.
-func (pool *Pool) open(ctx context.Context, key poolKey, fields map[string]string, guard Guard) (*Connection, error) {
+func (pool *Pool) open(ctx context.Context, driver Driver, key poolKey, fields map[string]string, guard Guard) (*Connection, error) {
 	if waiting := pool.take(ctx, key); waiting != nil {
 		return waiting, nil
 	}
-	server := net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
-	connection, err := openConnection(ctx, DriverPostgres, fields, guard)
-	for try := 0; try < poolRoomTries && serverFull(err); try++ {
-		if returned := pool.makeRoom(ctx, key, server); returned != nil {
+	server := string(driver) + " " + net.JoinHostPort(strings.ToLower(fields["host"]), fields["port"])
+	connection, err := openConnection(ctx, driver, fields, guard)
+	for range poolRoomTries {
+		full, onlyUser := serverFull(err)
+		if !full {
+			break
+		}
+		of := ""
+		if onlyUser {
+			of = fields["user"]
+		}
+		if returned := pool.makeRoom(ctx, key, server, of); returned != nil {
 			return returned, nil
 		}
-		connection, err = openConnection(ctx, DriverPostgres, fields, guard)
+		connection, err = openConnection(ctx, driver, fields, guard)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := connection.withSession(ctx, func(session *pgx.Conn) error {
-		connection.session = session
-		return nil
-	}); err != nil {
+	if err := connection.keepable(ctx); err != nil {
 		_ = connection.db.Close()
-		return nil, fmt.Errorf("connect to %s database: %w", DriverPostgres, err)
+		return nil, fmt.Errorf("connect to %s database: %w", driver, err)
 	}
-	connection.pool, connection.key, connection.server, connection.opened = pool, key, server, pool.now()
+	// The pool ends it between two runs. database/sql would end it between two
+	// statements of one, and the second would go to a session without the lock
+	// or the temporary table of the first.
+	connection.db.SetConnMaxLifetime(0)
+	connection.pool, connection.key, connection.opened = pool, key, pool.now()
+	connection.server, connection.user = server, fields["user"]
 	return connection, nil
 }
 
-// serverFull reports PostgreSQL's too_many_connections, for the server or for
-// the role.
-func serverFull(err error) bool {
-	var refusal *pgconn.PgError
-	return errors.As(err, &refusal) && refusal.Code == "53300"
-}
+// connectionLife ends a connection that no pool looks after.
+var connectionLife = 5 * time.Minute
 
 // openConnection dials a new connection.
 func openConnection(ctx context.Context, driver Driver, fields map[string]string, guard Guard) (*Connection, error) {
@@ -454,7 +461,7 @@ func openConnection(ctx context.Context, driver Driver, fields map[string]string
 	// One connection per node run keeps transaction scope obvious.
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxLifetime(connectionLife)
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()

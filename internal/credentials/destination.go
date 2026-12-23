@@ -116,7 +116,7 @@ func testTargetFields(credentialType Type) []string {
 // stored must have been sent in the update — typed again, or cleared with an
 // empty string. Each one that was not is refused with a field error located on
 // it, so the form shows the sentence under the input that has to be filled.
-// The tokens Connect wrote for an OAuth2 or Google credential are not typed by
+// The tokens Connect wrote for an OAuth2, Google or Supabase account credential are not typed by
 // anyone, so a move clears them instead, and the credential must be connected
 // again. Nothing is refused when nothing is stored.
 //
@@ -288,11 +288,11 @@ func scopeAdmits(scope []string, entry string) bool {
 }
 
 // forgetConnectedTokens clears the tokens Connect or a token request wrote,
-// and the account Connect recorded, from an OAuth2 or Google credential about
-// to be stored. Nobody types them, so they cannot be sent again; a token
+// and the account Connect recorded, from an OAuth2, Google or Supabase account
+// credential about to be stored. Nobody types them, so they cannot be sent again; a token
 // issued while the credential pointed elsewhere is dropped instead.
 func forgetConnectedTokens(typeID string, merged map[string]string) {
-	if !IsOAuth2(typeID) && !IsGoogleOAuth(typeID) {
+	if !IsOAuth2(typeID) && !IsGoogleOAuth(typeID) && !IsSupabaseOAuth(typeID) {
 		return
 	}
 	for _, key := range []string{"access_token", "refresh_token", "expiry", GoogleAccountField} {
