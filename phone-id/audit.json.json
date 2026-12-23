@@ -111,10 +111,7 @@
     "button[Ganti nama Answer Shape] under input[Deskripsi Jawaban field 1]",
     "button[Nonaktifkan Answer Shape] under input[Deskripsi Jawaban field 1]",
     "button[Hapus Answer Shape] under input[Deskripsi Jawaban field 1]",
-    "button[canvas-execute] under div[Teks Wajib Angka Wajib Tambah field]",
-    "input[Nama order field 2] under div[Answer Shape]",
-    "button[Tipe order field 2] under div[Answer Shape]",
-    "button[Hapus total] under a[Svelte Flow attribution]"
+    "button[canvas-execute] under input[Nama order field 2]"
    ]
   },
   "empty": {

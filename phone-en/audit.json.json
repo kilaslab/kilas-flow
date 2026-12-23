@@ -111,10 +111,7 @@
     "button[Rename Answer Shape] under input[Description of Answer field 1]",
     "button[Disable Answer Shape] under input[Description of Answer field 1]",
     "button[Delete Answer Shape] under input[Description of Answer field 1]",
-    "button[canvas-execute] under div[String Required Number Required Add field]",
-    "input[Name of order field 2] under div[Answer Shape]",
-    "button[Type of order field 2] under div[Answer Shape]",
-    "button[Remove total] under a[Svelte Flow attribution]"
+    "button[canvas-execute] under input[Name of order field 2]"
    ]
   },
   "empty": {
