@@ -39,6 +39,7 @@ var runCallsThatAddNoShippedNode = map[string]string{
 	"(registry).ApplyVisibility":   "narrows who may see definitions that are already registered",
 	"(registry).ApplyAvailability": "hides built-ins that are already registered from some tenants, through nodes.allow and nodes.deny",
 	"(registry).RegisterSettings":  "registers the tenant-settings \"nodes\" section; it adds no node definition",
+	"webhook.NewFormFollow":        "reads the registry to see which nodes serve a page of a form",
 }
 
 // registryCalls lists, sorted and without repeats, the calls in the function

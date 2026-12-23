@@ -73,7 +73,8 @@ var indonesianPageWords = map[string]string{
 	"Problem submitting response":                                                          "Ada masalah setelah formulir dikirim",
 	"Your answers were received, but the workflow behind this form did not finish.":        "Jawaban Anda sudah diterima, tetapi proses di balik formulir ini tidak selesai.",
 	"One moment": "Tunggu sebentar",
-	"Your answers were received and the next step is being prepared. This page reloads on its own.": "Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini memuat ulang sendiri.",
+	"Your answers were received and the next step is being prepared. This page continues by itself.": "Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini lanjut sendiri.",
+	"Check now":                        "Cek sekarang",
 	"Approval required":                "Perlu persetujuan",
 	"Approve":                          "Setujui",
 	"Disapprove":                       "Tolak",
@@ -243,6 +244,7 @@ a { color: var(--focus); font-weight: 600; text-underline-offset: 3px; }
 .working { margin-top: 24px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
 .working::before { content: ""; display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--accent); animation: working 1.4s ease-in-out infinite; }
 @keyframes working { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.again { margin: 20px 0 0; font-size: 14px; }
 .attribution { max-width: 560px; margin: 16px auto 0; color: var(--quiet); font-size: 13px; text-align: center; }
 @media (max-width: 520px) {
   body { padding: 16px 12px 32px; }
