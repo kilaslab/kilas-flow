@@ -329,7 +329,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	}()
 	bench.Split, bench.Workers = scenario.workers > 0, scenario.workers
 	reach(bench.Deployment, stub)
-	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": 6, "wait_sweep_interval": "1s"}
+	bench.Settings["execution"] = object{"default_timeout": "15s", "max_concurrent": 10, "wait_sweep_interval": "1s"}
 	maps.Copy(bench.Settings, scenario.settings)
 	if scenario.clock {
 		if bench.binary, err = buildWithClock(ctx, bench.Dir); err != nil {
@@ -364,8 +364,10 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	broken := scenario.act(ctx, bench)
 	report.check("the breakage went as planned, and every process came back", broken)
 	mended := time.Now()
-	// Load goes on for a while, on an installation that should be whole.
+	// Load goes on for a while, on an installation that should be whole. It may
+	// have a queue to work off first.
 	pause(ctx, 5*time.Second)
+	report.check("the endpoints answer again when it is over", eventually(ctx, time.Minute, func() error { return ledger.answeredSince(mended) }))
 	stopLoad()
 	unanswered := ledger.wait()
 	report.check("every request is answered in the end", unanswered)
@@ -375,15 +377,29 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		lost = fmt.Errorf("%d processes of %d are running; see %s", alive, want, bench.Dir)
 	}
 	report.check("no process ended by itself", lost)
+	ledger.judge(ctx, report)
+	return report, nil
+}
+
+// endpoints are the workflows whose caller waits for the answer, and how often
+// each is called.
+var endpoints = map[string]time.Duration{
+	"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
+	"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
+	"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
+}
+
+// answeredSince tells which endpoints have not answered since then.
+func (ledger *ledger) answeredSince(then time.Time) error {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
 	var deaf error
-	for _, name := range []string{"order", "later", "tolerant", "catching", "auto", "read", "fast"} {
-		if !ledger.answered[name].After(mended) {
+	for _, name := range sortedKeys(endpoints) {
+		if !ledger.answered[name].After(then) {
 			deaf = errors.Join(deaf, fmt.Errorf("%s answered nothing since; last at %s, of %v", name, ledger.answered[name].Format(time.TimeOnly), ledger.refusals))
 		}
 	}
-	report.check("the endpoints answer again when it is over", deaf)
-	ledger.judge(ctx, report)
-	return report, nil
+	return deaf
 }
 
 func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
@@ -518,11 +534,11 @@ func (ledger *ledger) start(ctx context.Context) {
 			return reply, err
 		}
 	}
-	for name, every := range map[string]time.Duration{
-		"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
-		"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
-		"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
-	} {
+	for name, every := range endpoints {
+		if ledger.bench.Split {
+			// All of them are queued there, like the jobs beside them.
+			every *= 3
+		}
 		ledger.pending.Go(func() { ledger.ask(ctx, name, every) })
 	}
 	for name, traffic := range map[string]struct {
@@ -776,7 +792,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		for id, row := range tables["executions"] {
 			// A run that found no database fails, and says so to its caller; the
 			// ones that said it went well, or had begun, are looked at elsewhere.
-			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc([]string{"order", "later", "tolerant", "catching", "auto", "read", "fast"}, func(name string) bool {
+			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc(sortedKeys(endpoints), func(name string) bool {
 				return row["workflow_id"] == ledger.bench.tenant.Workflows[name]
 			}) {
 				continue
