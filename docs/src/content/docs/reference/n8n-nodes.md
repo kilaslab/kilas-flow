@@ -45,6 +45,7 @@ export writes another n8n type. Your own server has the live list in
 | `n8n-nodes-base.googleSheetsTrigger` (1) | `kilasflow.googleSheetsTrigger` |
 | `n8n-nodes-base.rssFeedReadTrigger` (1) | `kilasflow.rssFeedReadTrigger` |
 | `n8n-nodes-base.rabbitmqTrigger` | `kilasflow.rabbitmqTrigger` |
+| `n8n-nodes-base.kafkaTrigger` (1 to 2) | `kilasflow.kafkaTrigger` |
 
 ### Webhook and Form Trigger
 
@@ -113,6 +114,15 @@ trigger.
   run ends or later in the workflow, it becomes a placeholder.
 - A limit on parallel messages, binary content and binding the queue to an exchange make
   it a placeholder too.
+
+### Kafka Trigger
+
+- It commits an offset once the message's run is stored, and never waits for the run to end.
+  Set to commit for certain outcomes only, it becomes a placeholder.
+- The consumer group goes on where n8n left it. Switch the workflow off in n8n first, or
+  both share the messages.
+- A schema registry makes it a placeholder. So does an option other than Read Messages From
+  Beginning, JSON Parse Message, Only Message and Return Headers.
 
 ## Core and flow control
 
