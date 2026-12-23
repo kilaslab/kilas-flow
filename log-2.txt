@@ -1,0 +1,6 @@
+
+Running 2 tests using 2 workers, shard 2 of 2
+
+[1/2] sweep/canvas3.spec.ts:97:2 › phone 390
+[2/2] sweep/canvas3.spec.ts:135:1 › keyboard on 300
+  2 passed (14.4s)

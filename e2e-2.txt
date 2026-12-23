@@ -1,0 +1,84 @@
+
+Running 74 tests using 2 workers, shard 2 of 2
+
+[1/74] [chromium] › tests/embed-theme.spec.ts:120:1 › a frame that waits for its session shows the colours its host named last
+[2/74] [chromium] › tests/first-hour.spec.ts:14:1 › a form, a table made halfway, and the answers in its columns
+[3/74] [chromium] › tests/first-hour.spec.ts:70:1 › closing braces the editor already wrote are stepped over
+[4/74] [chromium] › tests/first-hour.spec.ts:100:1 › a chat made public shows its address as it is saved
+[5/74] [chromium] › tests/first-hour.spec.ts:118:1 › the picker is searched in the words people have, and offers the memory that needs no account first
+[6/74] [chromium] › tests/first-workflow.spec.ts:45:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[7/74] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[8/74] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[9/74] [chromium] › tests/import-report-groups.spec.ts:47:1 › the import report reads a cause once, wraps inside its drawer, and shows a node from its name
+[10/74] [chromium] › tests/import-report-groups.spec.ts:96:1 › a pasted node is shown from the paste report, and a deleted one is left as text
+[11/74] [chromium] › tests/import-report-groups.spec.ts:132:1 › the post-import dialog opens on its report without scrolling sideways
+[12/74] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
+[13/74] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
+[14/74] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
+[15/74] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
+[16/74] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
+[17/74] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
+[18/74] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[19/74] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+[20/74] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[21/74] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[22/74] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[23/74] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[24/74] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
+[25/74] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
+[26/74] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[27/74] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[28/74] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[29/74] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[30/74] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[31/74] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[32/74] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[33/74] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[34/74] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[35/74] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[36/74] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[37/74] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[38/74] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[39/74] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[40/74] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node once, badges it, and opens it
+[41/74] [chromium] › tests/node-states.spec.ts:697:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[42/74] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[43/74] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[44/74] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[45/74] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[46/74] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[47/74] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[48/74] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[49/74] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[50/74] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[51/74] [chromium] › tests/picker-keyboard.spec.ts:54:1 › the arrow keys, End and Home keep the highlighted node in sight
+[52/74] [chromium] › tests/picker-keyboard.spec.ts:83:1 › End works while the list is still being drawn, and going back up takes no row down again
+[53/74] [chromium] › tests/picker-keyboard.spec.ts:122:1 › pointing at a row highlights it without scrolling the list
+[54/74] [chromium] › tests/picker-keyboard.spec.ts:149:1 › the list opens with the steps most workflows need, and finds the step before the tool
+[55/74] [chromium] › tests/replace-unsupported-node.spec.ts:35:1 › Replace puts a real node in the placeholder’s place, keeps its name and wires, and Undo brings it back
+[56/74] [chromium] › tests/replace-unsupported-node.spec.ts:93:1 › the panel says why the placeholder cannot run and what replaces it, and Replace offers that node first
+[57/74] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
+[58/74] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
+[59/74] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
+[60/74] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
+[61/74] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
+[62/74] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
+[63/74] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
+[64/74] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
+[65/74] [chromium] › tests/vector-store-ports.spec.ts:50:1 › a vector store and an embeddings node draw the ports their mode resolves, and choosing another mode redraws them
+[66/74] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[67/74] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[68/74] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[69/74] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[70/74] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[71/74] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[72/74] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+[73/74] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[74/74] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 35 (worst 33 ms), 0 of 36 (worst 33 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 33 (worst 117 ms), 1 of 33 (worst 133 ms), 1 of 31 (worst 150 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+  74 passed (2.0m)

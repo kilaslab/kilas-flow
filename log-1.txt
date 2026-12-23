@@ -1,9 +1,7 @@
 
-Running 5 tests using 3 workers, shard 1 of 1
+Running 3 tests using 3 workers, shard 1 of 2
 
-[1/5] sweep/canvas3.spec.ts:97:2 › phone 360
-[2/5] sweep/canvas3.spec.ts:62:2 › fans dark
-[3/5] sweep/canvas3.spec.ts:62:2 › fans light
-[4/5] sweep/canvas3.spec.ts:97:2 › phone 390
-[5/5] sweep/canvas3.spec.ts:135:1 › keyboard on 300
-  5 passed (26.0s)
+[1/3] sweep/canvas3.spec.ts:62:2 › fans light
+[2/3] sweep/canvas3.spec.ts:97:2 › phone 360
+[3/3] sweep/canvas3.spec.ts:62:2 › fans dark
+  3 passed (16.9s)
