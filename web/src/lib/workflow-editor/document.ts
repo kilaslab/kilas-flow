@@ -479,6 +479,11 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 	};
 }
 
+function tidyNumber(value: number): number {
+	const rounded = Math.round(value);
+	return Math.abs(value - rounded) < 1e-6 ? rounded : value;
+}
+
 export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges: EditorFlowEdge[]): Document {
 	// A node or wire that did not change is carried over by reference, as every
 	// other edit does it. Copying them all made letting go of one node of 300
@@ -488,7 +493,9 @@ export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges:
 	const wireByID = new Map((base.connections ?? []).map((wire) => [wire.id, wire]));
 	return {
 		...base,
-		nodes: nodes.map(({ id, position, data }) => {
+		nodes: nodes.map(({ id, position: drawn, data }) => {
+			// A tile that grows around its middle hands back sums such as -56.00000000000001.
+			const position = { x: tidyNumber(drawn.x), y: tidyNumber(drawn.y) };
 			const held = nodeByID.get(id) ?? data.workflowNode;
 			return samePoint(held.position, position) ? held : { ...held, position: { x: position.x, y: position.y } };
 		}),

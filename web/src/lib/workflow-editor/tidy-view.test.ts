@@ -27,6 +27,14 @@ describe('the view of a Tidy up', () => {
 		expect(views.between(laidOut, from, { ...after, y: after.y - 48 })).toEqual(before);
 	});
 
+	it('stays after a pan by hand that only went up or down', () => {
+		const own = createTidyViews();
+		own.keep(laidOut, { from, before, after });
+		own.letGo();
+		expect(own.between(laidOut, from, { ...after, y: after.y - 900 })).toBeNull();
+		expect(own.between(from, laidOut, before)).toBeNull();
+	});
+
 	it('is left alone by the undo of anything else', () => {
 		expect(views.between(edited, laidOut, after)).toBeNull();
 		expect(views.between(laidOut, edited, after)).toBeNull();

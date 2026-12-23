@@ -110,6 +110,30 @@ test('Tab pressed faster than the canvas draws loses no step', async ({ page, se
 	await expect(tile(page, 'n15')).toBeFocused();
 });
 
+test('a pan that the wheel cuts short does not bring the focus back later', async ({ page, server }) => {
+	const ids = Array.from({ length: 20 }, (_, i) => `s${i}`);
+	await open(page, server.baseURL, flow('Row', ids.map((id, i) => node(id, i ? `Step ${i}` : 'Manual Trigger', i ? 'noOp' : 'manual', i * 200, 0)), ids.slice(1).map((id, i) => wire(ids[i]!, 'main', id))));
+	await page.keyboard.press('0');
+	await page.keyboard.press('Home');
+	await expect(tile(page, 's0')).toBeFocused();
+	const area = (await canvas(page).boundingBox())!;
+	await page.mouse.move(area.x + area.width / 2, area.y + area.height * 0.7);
+	// Far enough that some of these steps are out of sight and the view pans to them.
+	for (let i = 0; i < 16; i += 1) {
+		await page.keyboard.press('Tab');
+		await page.mouse.wheel(0, 3);
+	}
+	await page.waitForFunction(() => document.activeElement !== document.body);
+	const came = await page.evaluate(async () => {
+		// The longest a walk may still wait for its pan, and then the focus is let go.
+		await new Promise((done) => setTimeout(done, 700));
+		(document.activeElement as HTMLElement).blur();
+		for (let i = 0; i < 40; i += 1) await new Promise(requestAnimationFrame);
+		return document.activeElement === document.body;
+	});
+	expect(came, 'the focus stays where the person left it').toBe(true);
+});
+
 test('Shift+Tab leaves a selected step, and comes back to it from its panel', async ({ page, server }) => {
 	await open(page, server.baseURL, flow('Three', [node('a', 'Manual Trigger', 'manual', 0, 0), node('b', 'Second', 'noOp', 200, 0), node('c', 'Third', 'noOp', 400, 0)], [wire('a', 'main', 'b'), wire('b', 'main', 'c')]));
 	await tile(page, 'b').focus();

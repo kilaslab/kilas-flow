@@ -113,6 +113,8 @@ const ITEM = '.svelte-flow__node[data-id], .svelte-flow__edge[data-id]';
 const VIEWPORT = '.svelte-flow__viewport';
 /** About half a second: a tile drawn for the first time can take the focus once it was measured. */
 const SETTLE_FRAMES = 30;
+/** The longest a pan is waited for. One that is cut short, by the wheel or by a panel that opens, never says that it ended. */
+const PAN_MS = 400;
 
 export type WalkHost = {
 	region: () => HTMLElement | null | undefined;
@@ -181,7 +183,8 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 			// In view already is the usual case, and there the focus moves within
 			// the key press, as the browser's own would.
 			let moving = true;
-			const moved = Promise.resolve(node ? host.reveal(node, drawn) : undefined).finally(() => (moving = false));
+			const pan = node ? host.reveal(node, drawn) : undefined;
+			const moved = Promise.race([Promise.resolve(pan), ...(pan ? [new Promise<void>((done) => setTimeout(done, PAN_MS))] : [])]).finally(() => (moving = false));
 			if (!drawn) await moved;
 			for (let tries = stop.kind === 'edge' ? 2 : SETTLE_FRAMES; going === mine && !take(stop, direction) && tries > 0; tries -= 1) await frame();
 			if (going !== mine) return;
@@ -191,7 +194,7 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 			mine.landed = true;
 			for (let still = 0; still < 2; still = moving ? 0 : still + 1) {
 				await frame();
-				if (going !== mine) return;
+				if (going !== mine || !host.region()) return;
 				if (focusIsNowhere()) take(stop, direction);
 			}
 			break;

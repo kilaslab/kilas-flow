@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -63,10 +64,10 @@ func askMCP(t *testing.T, ir workflow.IR, request webhook.MCPRequest) webhook.MC
 
 // askMCPRun is askMCP as the execution executionID, returning the trigger's
 // own run as well, which is the owner's record of the call.
-func askMCPRun(t *testing.T, ir workflow.IR, request webhook.MCPRequest, executionID string) (webhook.MCPAnswer, engine.NodeRun) {
+func askMCPRun(t *testing.T, ir workflow.IR, request webhook.MCPRequest, executionID string, options ...nodes.ExecutorOption) (webhook.MCPAnswer, engine.NodeRun) {
 	t.Helper()
 	executors := engine.NewRegistry()
-	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
+	if err := nodes.RegisterExecutors(executors, safehttp.DefaultPolicy(), sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil, options...); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
 	encoded, _ := json.Marshal(request)
@@ -74,7 +75,7 @@ func askMCPRun(t *testing.T, ir workflow.IR, request webhook.MCPRequest, executi
 	_ = json.Unmarshal(encoded, &asked)
 	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
 		TriggerNodeID: "mcp", Input: workflow.Item{JSON: map[string]any{webhook.MCPRequestKey: asked}},
-		Execution: engine.ExecutionContext{ID: executionID},
+		Execution: engine.ExecutionContext{ID: executionID, TenantID: mcpTenant},
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -342,6 +343,72 @@ func TestMCPArgumentErrorsSayOnlyWhatTheSchemaPublishes(t *testing.T) {
 		}
 		if calls := toolCalls(t, run); len(calls) != 1 || calls[0].Status != ai.CallFailed {
 			t.Errorf("%s: call log = %#v, want the refused call", name, calls)
+		}
+	}
+}
+
+// mcpTenant owns every run askMCPRun makes.
+const mcpTenant = "tenant-mcp"
+
+// A read tool over a data table publishes a schema this server wrote itself,
+// options and bounds included, and a caller that follows it gets its rows. Every
+// call with a condition or a sort used to be refused, whatever the column.
+func TestADataTableToolAnswersAnMCPCallersConditions(t *testing.T) {
+	ctx, tables := context.Background(), datastoreEngine(t)
+	table, err := tables.Create(ctx, mcpTenant, "products", []datastore.ColumnInput{{Name: "name", Type: "string"}, {Name: "price", Type: "number"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, price := range map[string]float64{"Palm sugar coffee": 78000, "Black coffee": 60000, "Jasmine tea": 30000} {
+		if _, err := tables.Insert(ctx, mcpTenant, table.ID, map[string]any{"name": name, "price": price}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catalog := node.NewRegistry()
+	if err := nodes.RegisterAll(catalog); err != nil {
+		t.Fatal(err)
+	}
+	ir, err := workflow.Compile(workflow.Document{
+		SchemaVersion: workflow.CurrentSchemaVersion, ID: "wf_mcp_table", Name: "MCP table", Settings: map[string]any{},
+		Nodes: []workflow.Node{
+			{ID: "mcp", Name: "MCP Server Trigger", Type: nodes.MCPTriggerNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"path": "tools", "authentication": "none"}},
+			{ID: "find", Name: "Find products", Type: nodes.DatastoreToolNodeType, TypeVersion: workflow.V(1),
+				Parameters: map[string]any{"toolName": "find_products", "toolDescription": "Finds products.", "operation": "get",
+					"dataTableId": map[string]any{"__rl": true, "mode": "name", "value": "products"}}},
+		},
+		Connections: []workflow.Connection{{ID: "c1", Kind: workflow.ConnectionTool,
+			Source: workflow.Endpoint{NodeID: "find", Port: "tool"}, Target: workflow.Endpoint{NodeID: "mcp", Port: "tools"}}},
+	}, catalog)
+	if err != nil {
+		t.Fatalf("Compile() error = %v", err)
+	}
+	ask := func(arguments map[string]any) (string, bool) {
+		answer, _ := askMCPRun(t, ir, webhook.MCPRequest{Method: webhook.MCPMethodCall, Name: "find_products", Arguments: arguments}, "exec_table",
+			nodes.WithDatastoreEngine(tables))
+		if answer.Result == nil {
+			t.Fatalf("answer = %#v, want a result", answer)
+		}
+		return answer.Result.Content[0].Text, answer.Result.IsError
+	}
+
+	text, failed := ask(map[string]any{
+		"conditions": []any{map[string]any{"columnName": "name", "condition": "ilike", "value": "%coffee%"}},
+		"sort":       []any{map[string]any{"column": "price", "direction": "asc"}}, "limit": 1,
+	})
+	if failed || !strings.Contains(text, "Black coffee") || strings.Contains(text, "Palm sugar") || strings.Contains(text, "tea") {
+		t.Errorf("the cheapest coffee = %s (error %v), want Black coffee alone", text, failed)
+	}
+	for name, test := range map[string]struct {
+		arguments map[string]any
+		want      string
+	}{
+		"a column the table lacks": {map[string]any{"conditions": []any{map[string]any{"columnName": "stock", "condition": "eq", "value": 1}}}, `["name","price"]`},
+		"too many rows":            {map[string]any{"limit": 5000}, "maximum 200"},
+		"half a condition":         {map[string]any{"conditions": []any{map[string]any{"columnName": "name"}}}, "condition"},
+	} {
+		if text, failed := ask(test.arguments); !failed || !strings.Contains(text, test.want) {
+			t.Errorf("%s: answer = %s (error %v), want it refused naming %s", name, text, failed, test.want)
 		}
 	}
 }

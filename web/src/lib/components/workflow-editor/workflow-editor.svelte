@@ -2141,6 +2141,7 @@
 		const sizes: Record<string, { width: number; height: number }> = {};
 		const extraWidth: Record<string, number> = {};
 		const above: Record<string, number> = {};
+		const rows: Record<string, string[]> = {};
 		const annotations: string[] = [];
 		for (const node of draft.nodes ?? []) {
 			const measured = flow?.getInternalNode(node.id)?.measured;
@@ -2151,6 +2152,7 @@
 			// past them instead of through them.
 			const outputs = mainOutputCount(node, definitions);
 			if (outputs > 1) extraWidth[node.id] = columnAfter(0, outputs) - columnAfter(0, 1);
+			if (outputs > 1 && definition) rows[node.id] = resolvedPorts(node, definition).outputs.map((port) => port.name);
 			above[node.id] = reachAbove(node);
 		}
 
@@ -2158,7 +2160,7 @@
 		// canvas. They are two now: a frame is painted between them, unless
 		// something is pressed first, which then finds the canvas tidied.
 		const from = draft;
-		const options = { sizes, annotations, extraWidth, above };
+		const options = { sizes, annotations, extraWidth, above, outputs: rows };
 		const laidOut = tidyDocument(from, options);
 		cancelTidy?.();
 		cancelTidy = afterNextPaintOrPress(() => {
@@ -3346,7 +3348,10 @@
 				onedgecontextmenu={({ edge, event }) => showCanvasMenu(event, edge.id)}
 				onpanecontextmenu={({ event }) => showCanvasMenu(event, null)}
 				onmovestart={(event) => {
-					if (event) viewUnderway = null;
+					if (event) {
+						viewUnderway = null;
+						tidyViews.letGo();
+					}
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });

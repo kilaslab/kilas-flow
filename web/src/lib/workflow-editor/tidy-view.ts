@@ -13,14 +13,17 @@ import type { Box, Viewport } from './canvas-chrome';
 export type TidyViews = {
 	/** Keeps the view of a Tidy up that turned `from` into `laidOut`. */
 	keep: (laidOut: object, view: { from: object; before: Viewport; after: Viewport }) => void;
+	/** The person moved the view by hand: from here on it is theirs. */
+	letGo: () => void;
 	/** The view for going from document `left` to `now`, or null where it stays as it is. */
 	between: (left: object, now: object, shown: Viewport) => Viewport | null;
 };
 
 export function createTidyViews(): TidyViews {
 	// Keyed by the document, which the undo history holds: it goes when that does.
-	const held = new WeakMap<object, { from: object; before: Viewport; after: Viewport }>();
+	let held = new WeakMap<object, { from: object; before: Viewport; after: Viewport }>();
 	return {
+		letGo: () => void (held = new WeakMap()),
 		keep: (laidOut, view) => void held.set(laidOut, view),
 		between: (left, now, shown) => {
 			const undone = held.get(left);
@@ -35,7 +38,8 @@ export function createTidyViews(): TidyViews {
 /**
  * Whether two views show the same place. Height is left out: a notice that
  * comes or goes above the canvas moves the view by as much, so that the steps
- * stay where they are on screen, and nobody moved it.
+ * stay where they are on screen, and nobody moved it. A pan by hand that only
+ * goes up or down is told apart by letGo.
  */
 function sameView(left: Viewport, right: Viewport): boolean {
 	return Math.abs(left.x - right.x) < 1 && Math.abs(left.zoom - right.zoom) < 0.001;
