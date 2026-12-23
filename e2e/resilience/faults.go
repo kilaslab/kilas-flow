@@ -376,7 +376,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	}
 	report.check("no process ended by itself", lost)
 	var deaf error
-	for _, name := range []string{"order", "later", "auto", "read", "fast"} {
+	for _, name := range []string{"order", "later", "tolerant", "catching", "auto", "read", "fast"} {
 		if !ledger.answered[name].After(mended) {
 			deaf = errors.Join(deaf, fmt.Errorf("%s answered nothing since; last at %s, of %v", name, ledger.answered[name].Format(time.TimeOnly), ledger.refusals))
 		}
@@ -441,6 +441,15 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			// Time for a kill between the answer and the work.
 			javascript("think", `const until = Date.now() + 120; while (Date.now() < until); return items;`),
 			callStub("last", stub, "later-last", fromHook, 0)),
+		// Two that go on when a step fails. What they answer is still true: the
+		// first says whether its call went out, the second catches in code.
+		"tolerant": chain("Tolerant", endpointNode("/tolerant", "POST", ""), tolerant(callStub("call", stub, "tolerant", fromHook, 0)),
+			set("answer", object{"key": expr(fromHook), "sent": expr("$('call').first().json.ok === true")})),
+		"catching": chain("Catching", endpointNode("/catching", "POST", ""), javascript("call", fmt.Sprintf(`
+			let sent = false;
+			const key = $execution.id + '~' + items[0].json.body.key;
+			try { await this.helpers.httpRequest({url: '%s?name=catching&key=' + key, json: true}); sent = true; } catch (error) {}
+			return [{json: {key, sent}}];`, stub.URL("/call")))),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
 		"fast":   chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
@@ -483,6 +492,7 @@ type ledger struct {
 	slowest  time.Duration
 	answered map[string]time.Time // when an endpoint last answered
 	decided  map[string]decision  // by the run that asked
+	unsent   []string             // endpoint requests answered as if all were well, whose call never went out
 	mixedUp  []string             // endpoint requests answered with somebody else's answer
 	gaveUp   []string
 	pending  sync.WaitGroup
@@ -510,6 +520,7 @@ func (ledger *ledger) start(ctx context.Context) {
 	}
 	for name, every := range map[string]time.Duration{
 		"order": 500 * time.Millisecond, "later": 500 * time.Millisecond,
+		"tolerant": 250 * time.Millisecond, "catching": 250 * time.Millisecond,
 		"auto": 200 * time.Millisecond, "read": 200 * time.Millisecond, "fast": 100 * time.Millisecond,
 	} {
 		ledger.pending.Go(func() { ledger.ask(ctx, name, every) })
@@ -566,6 +577,9 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 				ledger.refusals[fmt.Sprintf("%s %d", name, reply.Status)]++
 			case !strings.HasSuffix("~"+text(reply.JSON(), "key"), "~"+key):
 				ledger.mixedUp = append(ledger.mixedUp, fmt.Sprintf("%s was answered %s", key, reply.text()))
+			case reply.JSON()["sent"] == false:
+				ledger.unsent = append(ledger.unsent, key)
+				fallthrough
 			default:
 				ledger.accepted[name] = append(ledger.accepted[name], text(reply.JSON(), "key"))
 				ledger.answered[name] = time.Now()
@@ -646,6 +660,15 @@ func (ledger *ledger) checkReviews() error {
 	}
 	if len(wrong) > 0 {
 		return fmt.Errorf("%d of %d: %s", len(wrong), len(ledger.decided), strings.Join(wrong[:min(5, len(wrong))], ", "))
+	}
+	return nil
+}
+
+// checkSent looks for endpoints that answered well about a call that was never
+// made. The other system is there all the time, so nothing else can stop it.
+func (ledger *ledger) checkSent() error {
+	if len(ledger.unsent) > 0 {
+		return fmt.Errorf("%d answered 200 and their call was never made, such as %s", len(ledger.unsent), strings.Join(ledger.unsent[:min(5, len(ledger.unsent))], ", "))
 	}
 	return nil
 }
@@ -753,7 +776,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 		for id, row := range tables["executions"] {
 			// A run that found no database fails, and says so to its caller; the
 			// ones that said it went well, or had begun, are looked at elsewhere.
-			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc([]string{"order", "later", "auto", "read", "fast"}, func(name string) bool {
+			if ledger.bench.scenario.starves && row["status"] == "failed" && slices.ContainsFunc([]string{"order", "later", "tolerant", "catching", "auto", "read", "fast"}, func(name string) bool {
 				return row["workflow_id"] == ledger.bench.tenant.Workflows[name]
 			}) {
 				continue
@@ -785,7 +808,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "review-tool", "review-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "tolerant", "catching", "review-tool", "review-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {
@@ -819,6 +842,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("every endpoint request is answered with its own answer", err)
 	report.check("an endpoint that writes wrote and recorded what it answered, and nothing twice by itself", ledger.checkEndpoint(ctx, tables, "auto"))
 	report.check("a fast endpoint too, but for the records a kill took along", ledger.checkEndpoint(ctx, tables, "fast"))
+	report.check("one that goes on when a step fails too", errors.Join(ledger.checkEndpoint(ctx, tables, "tolerant"), ledger.checkEndpoint(ctx, tables, "catching"), ledger.checkSent()))
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
 	report.check("a tool behind a review runs after a yes, and only then", ledger.checkReviews())
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
@@ -871,7 +895,7 @@ func (ledger *ledger) checkEndpoint(ctx context.Context, tables Tables, name str
 		}
 	}
 	// Beside separate workers every endpoint is queued.
-	mayLose := ledger.bench.scenario.kills && ledger.bench.scenario.workers == 0 && name != "auto"
+	mayLose := ledger.bench.scenario.kills && ledger.bench.scenario.workers == 0 && (name == "fast" || name == "read")
 	for _, cell := range ledger.accepted[name] {
 		execution, key, _ := strings.Cut(cell, "~")
 		if ledger.bench.rows[name] != "" && written[key] == 0 {
