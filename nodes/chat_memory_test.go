@@ -676,7 +676,7 @@ func TestANewPostgresChatMemoryNamesItsOwnTableAndAStoredOneKeepsItsOld(t *testi
 	if err := nodes.RegisterAll(registry); err != nil {
 		t.Fatal(err)
 	}
-	definition, found := registry.Lookup(nodes.MemoryPostgresChatNodeType, workflow.V(1))
+	definition, found := registry.Resolve(nodes.MemoryPostgresChatNodeType, workflow.V(1))
 	if !found {
 		t.Fatal("Postgres Chat Memory is not registered")
 	}

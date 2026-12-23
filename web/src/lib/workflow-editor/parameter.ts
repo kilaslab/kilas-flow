@@ -148,7 +148,7 @@ export function typeOver(text: string, caret: number, typed: string): { value: s
 	return { value: text, caret: caret + blanks.length + 1 };
 }
 
-/** How many `{` an expression's text leaves open, those inside a string aside. */
+/** How many `{` an expression's text leaves open, those in a string aside; NaN inside one. */
 function openBraces(body: string): number {
 	let depth = 0;
 	let quote = '';
@@ -161,7 +161,7 @@ function openBraces(body: string): number {
 		else if (char === '{') depth += 1;
 		else if (char === '}') depth -= 1;
 	}
-	return depth;
+	return quote === '' ? depth : Number.NaN;
 }
 
 /**
