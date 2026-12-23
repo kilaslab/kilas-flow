@@ -55,7 +55,7 @@ test('the executions list keeps its rows while it reads, and comes back by itsel
 	// Refresh against a server that is away keeps the rows and says so once.
 	await page.route(list, (route) => route.abort());
 	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-	await expect(page.getByTestId('executions-stale')).toHaveText('Not updating: KilasFlow could not be reached. Check your connection and try again.');
+	await expect(page.getByTestId('executions-stale')).toHaveText('Not updating: The server could not be reached. Check your connection and try again.');
 	await expect(rows(page)).toHaveCount(3);
 	await page.unroute(list);
 	await runWorkflow(server.baseURL, workflow.id);

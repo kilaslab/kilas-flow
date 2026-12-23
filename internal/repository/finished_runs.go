@@ -67,7 +67,7 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			ids = append(ids, run.Record.ID)
 		}
 	}
-	var settled map[string]string
+	var settled, before map[string]string
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := withdraw(tx, withdrawn); err != nil {
 			return err
@@ -98,6 +98,9 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 			var err error
 			if settled, err = settleRunning(tx, running, owners); err != nil {
 				return fmt.Errorf("settle running executions: %w", err)
+			}
+			if before, err = settledBefore(tx, running, settled); err != nil {
+				return fmt.Errorf("find settled executions: %w", err)
 			}
 		}
 		for index, run := range runs {
@@ -174,11 +177,45 @@ func (store *GORMExecutionStore) RecordFinished(ctx context.Context, runs []Fini
 		return err
 	}
 	for _, run := range runs {
-		if status, held := settled[run.Record.ID]; held && run.Settled != nil {
+		status, held := settled[run.Record.ID]
+		if !held {
+			status, held = before[run.Record.ID]
+		}
+		if held && run.Settled != nil {
 			*run.Settled = execution.Status(status)
 		}
 	}
 	return nil
+}
+
+// settledBefore finds the runs that an earlier call settled whose answer from
+// the database was lost: ended, at the very time they are to end now. All of
+// their rows were written then. Without it they would pass for another
+// process's, and what follows a run's end would be left out.
+func settledBefore(tx *gorm.DB, models []executionModel, settled map[string]string) (map[string]string, error) {
+	ended := map[string]*time.Time{}
+	ids := []string{}
+	for _, model := range models {
+		if _, held := settled[model.ID]; !held {
+			ids = append(ids, model.ID)
+			ended[model.ID] = model.FinishedAt
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var rows []executionModel
+	if err := tx.Select("id", "status", "finished_at").Where("id IN ? AND lease_owner = '' AND finished_at IS NOT NULL", ids).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	found := map[string]string{}
+	for _, row := range rows {
+		// PostgreSQL keeps microseconds.
+		if at := ended[row.ID]; at != nil && row.FinishedAt.Sub(*at).Abs() <= time.Microsecond {
+			found[row.ID] = row.Status
+		}
+	}
+	return found, nil
 }
 
 func splitWithdrawn(runs []FinishedRun) (finished, withdrawn []FinishedRun) {

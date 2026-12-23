@@ -768,8 +768,7 @@
 		],
 		"kilasflow.googleSheets": [
 			"lembar kerja",
-			"tabel",
-			"baris"
+			"sel"
 		],
 		"kilasflow.chatTrigger": [
 			"obrolan",

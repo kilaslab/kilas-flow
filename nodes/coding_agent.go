@@ -77,7 +77,7 @@ func codingAgentNode() node.Definition {
 		Description: "Gives Claude Code or OpenCode a task to do in a folder, and returns its answer and the files it changed.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:folder-code"},
+		Icon:        &node.NodeIcon{Light: "builtin:code-bot"},
 		IconColor:   "#0f766e",
 		Inputs: []workflow.Port{
 			{Name: "main", Kind: workflow.ConnectionMain},

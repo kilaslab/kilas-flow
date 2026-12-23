@@ -941,7 +941,7 @@ Parameters:
 | `operation` | options | yes | `insert` |  Options: `insert`, `get`, `update`, `upsert`, `increment`, `delete`, `ifExists`, `ifNotExists`, `create`, `list`, `rename`, `deleteTable`, …. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -976,7 +976,7 @@ Parameters:
 | `legacyInsertNotice` | notice | no | — | An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. |
 | `dataTableId` | resourceLocator | yes | — | Which data table this acts on. Modes: `list`, `name`, `id`. |
 | `name` | string | no | — | The table's name. |
-| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name; manual sets each column. |
+| `columns` | resourceMapper | no | — | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
 | `counterColumn` | string | yes | — | The number column to add to. A column name, never an expression. |
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
@@ -1603,18 +1603,18 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 | `formTitle` | string | yes | `Form` |  |
 | `formDescription` | string | no | — | Shown under the title on the page. |
 | `formFields` | fixedCollection | no | — | One row per field. Each field's label is the key the submitted value arrives under. |
 | `responseMode` | options | yes | `immediate` |  Options: `immediate`, `lastNode`, `responseNode`. |
 | `appendAttribution` | boolean | no | `true` | Add a line naming KilasFlow under the form. |
-| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
 | `options` | collection | no | — |  |
-| `options.responseData` | string | no | — | The thank-you text shown after a submission. |
+| `options.responseData` | string | no | — | What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
 | `options.allowedOrigins` | string | no | `*` |  |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+| `authentication` | options | yes | `none` |  Options: `none`, `basicAuth`, `headerAuth`. |
+| `path` | string | yes | — | A label of your own. It is not part of the form's address, which is at the top of this panel. |
+| `formMethods` | multiOptions | no | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Options: `GET`, `POST`. |
 
 ## kilasflow.github
 
@@ -3260,7 +3260,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
-| `tableName` | string | no | `n8n_chat_histories` | Created with n8n's shape (id serial, session_id, message jsonb) if it does not exist, so n8n and this server can share it. Read in lower case, as PostgreSQL reads the unquoted name n8n uses. |
+| `tableName` | string | no | `n8n_chat_histories` | Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name. |
 | `contextWindowLength` | number | no | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
 
 ## kilasflow.memoryRedisChat

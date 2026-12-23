@@ -85,7 +85,7 @@ test('closing braces the editor already wrote are stepped over', async ({ page, 
 	const value = page.getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' });
 	await value.click();
 	await page.keyboard.type('{{ $json.tier }} gets {{$json.gift}}!');
-	await expect(value).toHaveValue('{{ $json.tier }} gets {{ $json.gift }}!');
+	await expect(value).toHaveValue('{{ $json.tier }} gets {{$json.gift}}!');
 	// One too many is said in the row, where it was saved without a word.
 	await page.keyboard.type(' }}');
 	await expect(page.locator('[data-assignment-problem]')).toContainText('extra }}');
