@@ -71,7 +71,7 @@ func TestMaxToolsIterationsIsBoundedAtTheServersCap(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("the OpenAI node declares no Max Tool Calls Iterations option")
+		t.Fatal("the OpenAI node declares no Max tool calls iterations option")
 	}
 	for value, want := range map[float64]int{0: maxAppToolsIterations, 4: 4, 100: 100, 101: maxAppToolsIterations, 5000: maxAppToolsIterations} {
 		parameters := map[string]any{modelOptionsKey: map[string]any{appOptionMaxToolsIterations: value}}

@@ -20,23 +20,23 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Field | What it takes |
 | --- | --- |
 | Path<br />`path` | string, required<br />A label for this endpoint, for you to recognise it by. The public URL uses an opaque route minted on activation, so several workflows may share a label. |
-| Delivery ID Header<br />`deliveryIdHeader` | string<br />Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
+| Delivery ID header<br />`deliveryIdHeader` | string<br />Header carrying the sender's own identifier for a delivery, such as X-Webhook-Request-Id. When set, a repeated delivery with the same identifier is answered without running the workflow again. Leave empty to run every request. |
 | HTTP method<br />`httpMethod` | options, required, default `GET`<br />One of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
-| Allow Multiple HTTP Methods<br />`multipleMethods` | boolean, default `false`<br />Answer several methods on one endpoint. |
+| Allow multiple HTTP methods<br />`multipleMethods` | boolean, default `false`<br />Answer several methods on one endpoint. |
 | HTTP methods<br />`httpMethods` | multiOptions, default `["GET"]`<br />Every method this endpoint answers. One binding is created per method. Any of `GET`, `POST`, `PUT`, `PATCH`, `DELETE` or `HEAD`. |
 | Authentication<br />`authentication` | options, required, default `none`<br />An authenticated endpoint needs a credential of the matching type attached to the node before the workflow can be activated. One of `none`, `basicAuth`, `headerAuth` or `jwtAuth`. |
 | Respond<br />`responseMode` | options, required, default `immediate`<br />One of `immediate`, `lastNode` or `responseNode`. |
 | Immediate response code<br />`responseCode` | number, default `200` |
 | Response data<br />`responseData` | options, default `firstEntryJson`<br />What the last node's items become in the response body. One of `firstEntryJson`, `allEntries` or `noData`. |
 | Options<br />`options` | collection |
-| Response Code<br />`options.responseCode` | number<br />The status the caller is answered with. |
-| Response Data<br />`options.responseData` | string<br />A custom acknowledgement body, sent instead of the default message. |
-| Response Headers<br />`options.responseHeaders` | keyValue<br />Headers added to the acknowledgement. |
-| No Response Body<br />`options.noResponseBody` | boolean, default `false`<br />Acknowledge with the status and no body at all. |
-| Allowed Origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins allowed to call this endpoint from a browser. `*` accepts any. |
-| IP Allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. The check uses the connection's own peer address and deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list should also be enforced there. |
-| Ignore Bots<br />`options.ignoreBots` | boolean, default `false`<br />Deliveries whose User-Agent names a crawler are acknowledged and not run. |
-| Raw Body<br />`options.rawBody` | boolean, default `false`<br />Send the acknowledgement with the body exactly as configured rather than as JSON. |
-| Receive Files<br />`options.receiveFiles` | boolean, default `false`<br />Hand a file in the request to the workflow as a file, in the binary property named after its form field, or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64. |
-| File Property Prefix<br />`options.binaryPropertyName` | string<br />With Receive Files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields. |
+| Response code<br />`options.responseCode` | number<br />The status the caller is answered with. |
+| Response data<br />`options.responseData` | string<br />A custom acknowledgement body, sent instead of the default message. |
+| Response headers<br />`options.responseHeaders` | keyValue<br />Headers added to the acknowledgement. |
+| No response body<br />`options.noResponseBody` | boolean, default `false`<br />Acknowledge with the status and no body at all. |
+| Allowed origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins allowed to call this endpoint from a browser. `*` accepts any. |
+| IP allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. The check uses the connection's own peer address and deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list should also be enforced there. |
+| Ignore bots<br />`options.ignoreBots` | boolean, default `false`<br />Deliveries whose User-Agent names a crawler are acknowledged and not run. |
+| Raw body<br />`options.rawBody` | boolean, default `false`<br />Send the acknowledgement with the body exactly as configured rather than as JSON. |
+| Receive files<br />`options.receiveFiles` | boolean, default `false`<br />Hand a file in the request to the workflow as a file, in the binary property named after its form field, or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64. |
+| File property prefix<br />`options.binaryPropertyName` | string<br />With Receive files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields. |
 | Only run when<br />`triggerFilter` | conditions<br />Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |

@@ -301,7 +301,7 @@ func foreignCodeNode() node.Definition {
 			},
 			{
 				Key:         "functionCode",
-				Label:       "n8n Function",
+				Label:       "n8n function",
 				Kind:        node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 12, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJavaScript},
 				Description: "The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run.",

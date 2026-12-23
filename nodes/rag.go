@@ -65,7 +65,7 @@ func documentLoaderNode() node.Definition {
 			},
 			{
 				Key: "metadata", Label: "Metadata", Kind: node.PropertyFixedCollection,
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Metadata"},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add metadata"},
 				Description: "Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field.",
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Metadata", Fields: []node.PropertyDefinition{
 					{Key: "name", Label: "Name", Kind: node.PropertyString, Required: true},

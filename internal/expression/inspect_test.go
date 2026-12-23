@@ -218,10 +218,10 @@ func TestResolveNamesTheParameterAnExpressionFailedIn(t *testing.T) {
 	var askedTemplate string
 	labelled := expression.Context{ParameterLabel: func(path []any, template string) string {
 		asked, askedTemplate = path, template
-		return "Fields to Set → x"
+		return "Fields to set → x"
 	}}
 	_, err = expression.Resolve(parameters, labelled)
-	if want := `parameter "Fields to Set → x": $('Nope') names a node that has not produced output in this run`; err == nil || err.Error() != want {
+	if want := `parameter "Fields to set → x": $('Nope') names a node that has not produced output in this run`; err == nil || err.Error() != want {
 		t.Errorf("Resolve() with labels error = %v, want %q", err, want)
 	}
 	if expression.PathString(asked) != "assignments.assignments[1].value" || askedTemplate != `{{ $('Nope').item.json.x }}` {

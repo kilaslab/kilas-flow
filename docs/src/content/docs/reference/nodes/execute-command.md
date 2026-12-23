@@ -25,8 +25,8 @@ The editor shows a field when it applies, and a field is required only then. A k
 | Program<br />`program` | string, required<br />A program's name, such as ffmpeg, or its path. It cannot be an expression. |
 | Arguments<br />`arguments` | fixedCollection<br />One argument to a row, without quotes around it. Many programs read an argument that starts with - as an option of theirs. |
 | Variables<br />`variables` | fixedCollection<br />Environment variables for the command. A value may be any text: the shell does not read it, as long as the command has the name in quotes, as in "$TITLE". |
-| Execute Once<br />`executeOnce` | boolean, default `true`<br />Runs the command for the first item only. Off, it runs for each item, one after another. |
+| Execute once<br />`executeOnce` | boolean, default `true`<br />Runs the command for the first item only. Off, it runs for each item, one after another. |
 | Options<br />`options` | collection |
-| Standard Input<br />`options.input` | string<br />Text the command reads as if it was typed in. |
-| Time Limit (seconds)<br />`options.timeoutSeconds` | number<br />Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too. |
-| Never Error<br />`options.neverError` | boolean, default `false`<br />Go on when the command ends with an exit code other than 0, and return the code. |
+| Standard input<br />`options.input` | string<br />Text the command reads as if it was typed in. |
+| Time limit (seconds)<br />`options.timeoutSeconds` | number<br />Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too. |
+| Never error<br />`options.neverError` | boolean, default `false`<br />Go on when the command ends with an exit code other than 0, and return the code. |

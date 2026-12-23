@@ -94,22 +94,22 @@ func TestARunSaysWhichMistakeAMissingNodeReadIsAndWhere(t *testing.T) {
 		{
 			name:     "a name the workflow does not have",
 			template: `{{ $('Nope').item.json.x }}`,
-			want:     `execute node "Missing node": parameter "Fields to Set → x": $('Nope'): no node named "Nope" in this workflow`,
+			want:     `execute node "Missing node": parameter "Fields to set → x": $('Nope'): no node named "Nope" in this workflow`,
 		},
 		{
 			name:     "a node on the branch this run did not take",
 			template: `{{ $('Yes').first().json.x }}`,
-			want:     `execute node "Missing node": parameter "Fields to Set → x": $('Yes'): node "Yes" did not run before this one in this execution, so it has no output to read`,
+			want:     `execute node "Missing node": parameter "Fields to set → x": $('Yes'): node "Yes" did not run before this one in this execution, so it has no output to read`,
 		},
 		{
 			name:     "a node that runs after this one",
 			template: `{{ $items('Later')[0].json.x }}`,
-			want:     `execute node "Missing node": parameter "Fields to Set → x": $items('Later'): node "Later" did not run before this one in this execution, so it has no output to read`,
+			want:     `execute node "Missing node": parameter "Fields to set → x": $items('Later'): node "Later" did not run before this one in this execution, so it has no output to read`,
 		},
 		{
 			name:     "a template that does not parse",
 			template: `{{ $json.path + }}`,
-			want:     `execute node "Missing node": parameter "Fields to Set → x": expression ends where a value is expected`,
+			want:     `execute node "Missing node": parameter "Fields to set → x": expression ends where a value is expected`,
 		},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -162,7 +162,7 @@ func TestARunReportsAFailingExpressionInPlaceOfTheAssignmentsList(t *testing.T) 
 		}
 	}
 	_, err := runDocument(t, document)
-	want := `execute node "Missing node": parameter "Fields to Set": $('Nope'): no node named "Nope" in this workflow`
+	want := `execute node "Missing node": parameter "Fields to set": $('Nope'): no node named "Nope" in this workflow`
 	if err == nil || err.Error() != want {
 		t.Errorf("Run() error = %v, want %q", err, want)
 	}

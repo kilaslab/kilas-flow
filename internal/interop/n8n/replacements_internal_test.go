@@ -185,7 +185,7 @@ func TestAVectorStoreSuggestionKeepsTheStoresMode(t *testing.T) {
 	}{
 		{"no mode is n8n's default, retrieve", map[string]any{}, map[string]any{"mode": nodes.VectorModeRetrieve}},
 		{"retrieve as tool", map[string]any{"mode": "retrieve-as-tool"}, map[string]any{"mode": nodes.VectorModeRetrieveAsTool}},
-		{"load is Get Many", map[string]any{"mode": "load"}, map[string]any{"mode": nodes.VectorModeGetMany}},
+		{"load is Get many", map[string]any{"mode": "load"}, map[string]any{"mode": nodes.VectorModeGetMany}},
 		{"insert", map[string]any{"mode": " insert "}, map[string]any{"mode": nodes.VectorModeInsert}},
 		{"update has no native mode", map[string]any{"mode": "update"}, nil},
 		{"an expression is not a mode", map[string]any{"mode": map[string]any{"__expression": "x"}}, nil},

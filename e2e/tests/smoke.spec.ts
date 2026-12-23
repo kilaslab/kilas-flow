@@ -166,7 +166,7 @@ test('the embedded editor saves and runs from a host page on another origin', as
 		.click({ timeout: 30_000 });
 	const panel = frame.getByRole('region', { name: 'Set One properties' });
 	await expect(panel).toBeVisible();
-	await panel.getByRole('textbox', { name: 'Fields to Set field value' }).fill('after');
+	await panel.getByRole('textbox', { name: 'Fields to set field value' }).fill('after');
 
 	const save = frame.getByRole('button', { name: 'Save', exact: true });
 	await expect(save).toBeEnabled();

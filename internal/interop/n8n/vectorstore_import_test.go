@@ -197,7 +197,7 @@ func TestNativePGVectorStoresExportInAModeN8NReadsTheSameWay(t *testing.T) {
 	}
 	search := exportedNode(t, exported.Document, "Search Store")
 	if search.Parameters["mode"] != "load" || search.Parameters["tableName"] != "policies" {
-		t.Errorf("Get Many exported as %#v, want n8n's load and its own table", search.Parameters)
+		t.Errorf("Get many exported as %#v, want n8n's load and its own table", search.Parameters)
 	}
 	noted := false
 	for _, issue := range exported.Lossy {

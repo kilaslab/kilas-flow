@@ -9876,12 +9876,12 @@
             }
           },
           {
-            "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+            "description": "Any condition matches any, All conditions matches all; default Any condition",
             "explode": false,
             "in": "query",
             "name": "match",
             "schema": {
-              "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+              "description": "Any condition matches any, All conditions matches all; default Any condition",
               "type": "string"
             }
           },
@@ -10153,12 +10153,12 @@
             }
           },
           {
-            "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+            "description": "Any condition matches any, All conditions matches all; default Any condition",
             "explode": false,
             "in": "query",
             "name": "match",
             "schema": {
-              "description": "Any Condition matches any, All Conditions matches all; default Any Condition",
+              "description": "Any condition matches any, All conditions matches all; default Any condition",
               "type": "string"
             }
           },

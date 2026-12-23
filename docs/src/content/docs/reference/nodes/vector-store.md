@@ -21,12 +21,12 @@ Guide: [Vector search](/guides/vector-search/).
 | Tool name<br />`toolName` | string<br />Name the agent calls when mode is retrieve-as-tool. |
 | Tool description<br />`toolDescription` | string<br />What the vector store tool retrieves, written for the model. |
 | Top K<br />`topK` | number, default `4`<br />How many matches a similarity search or retrieve-as-tool call returns. |
-| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| Query<br />`query` | string<br />The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
-| Clear Store<br />`clearStore` | boolean, default `false`<br />Empty the collection before an insert writes its documents. |
+| Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Query<br />`query` | string<br />The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| Clear store<br />`clearStore` | boolean, default `false`<br />Empty the collection before an insert writes its documents. |
 | Collection<br />`collection` | string, required<br />The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |
 | Distance<br />`distance` | options, default `cosine`<br />Recorded when the collection is created; an index built for one distance does not serve another. A SQLite install searches by cosine only. One of `cosine`, `l2` or `ip`. |
-| Index Type<br />`indexType` | options, default `hnsw`<br />Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. A SQLite install has no index and reads every vector. One of `hnsw` or `ivfflat`. |
-| Query Vector<br />`queryVector` | json<br />The query embedding as a JSON array, for example `{{ $json.embedding }}` from an Embeddings node. |
-| Metadata Filter<br />`metadataFilter` | json<br />A JSON object every match's metadata must contain, for example `{"source": "handbook"}`. |
+| Index type<br />`indexType` | options, default `hnsw`<br />Recorded when the collection is created. Both exist for every distance from the migration, so either choice is indexed. A SQLite install has no index and reads every vector. One of `hnsw` or `ivfflat`. |
+| Query vector<br />`queryVector` | json<br />The query embedding as a JSON array, for example `{{ $json.embedding }}` from an Embeddings node. |
+| Metadata filter<br />`metadataFilter` | json<br />A JSON object every match's metadata must contain, for example `{"source": "handbook"}`. |
 | Document IDs<br />`ids` | json<br />A JSON array of document ids the delete operation removes. |

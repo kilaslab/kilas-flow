@@ -73,10 +73,10 @@ func vectorStorePGVectorNode() node.Definition {
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: VectorModeInsert,
 				Options: []node.PropertyOption{
-					{Label: "Insert Documents", Value: VectorModeInsert},
-					{Label: "Get Many", Value: VectorModeGetMany},
-					{Label: "Retrieve as Tool", Value: VectorModeRetrieveAsTool},
-					{Label: "Retrieve (for Vector Store Tool)", Value: VectorModeRetrieve},
+					{Label: "Insert documents", Value: VectorModeInsert},
+					{Label: "Get many", Value: VectorModeGetMany},
+					{Label: "Retrieve as tool", Value: VectorModeRetrieveAsTool},
+					{Label: "Retrieve (for vector store tool)", Value: VectorModeRetrieve},
 				},
 			},
 			{
@@ -103,7 +103,7 @@ func vectorStorePGVectorNode() node.Definition {
 				Key: "distanceStrategy", Label: "Distance strategy", Kind: node.PropertyOptions, Default: PGVectorDistanceCosine,
 				Options: []node.PropertyOption{
 					{Label: "Cosine", Value: PGVectorDistanceCosine},
-					{Label: "Inner Product", Value: PGVectorDistanceInnerProduct},
+					{Label: "Inner product", Value: PGVectorDistanceInnerProduct},
 					{Label: "Euclidean", Value: PGVectorDistanceEuclidean},
 				},
 				Description: "How a search ranks rows: pgvector's <=> (cosine), <#> (negative inner product) or <-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index.",
@@ -120,7 +120,7 @@ func vectorStorePGVectorNode() node.Definition {
 			useRerankerProperty("Top K"),
 			{
 				Key: "query", Label: "Query", Kind: node.PropertyString,
-				Description: "Search text used with an embeddings sub-node in Get Many mode.",
+				Description: "Search text used with an embeddings sub-node in Get many mode.",
 			},
 		},
 		SharedSettings: sharedSettings(),

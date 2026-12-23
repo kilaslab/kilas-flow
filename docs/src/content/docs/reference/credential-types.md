@@ -461,11 +461,11 @@ Holds the shared secret that verifies HMAC-signed requests arriving at an API en
 | Field | What it takes |
 | --- | --- |
 | Secret<br />`secret` | string, required, secret<br />The shared secret the caller signs each request with. |
-| Signature Header<br />`signatureHeader` | string, required, default `X-Signature`<br />The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
+| Signature header<br />`signatureHeader` | string, required, default `X-Signature`<br />The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
 | Algorithm<br />`algorithm` | options, required, default `sha256`<br />One of `sha256` or `sha512`. |
-| Timestamp Header<br />`timestampHeader` | string, default `X-Signature-Timestamp`<br />The header carrying the time of signing in unix seconds. The signature then covers "\<timestamp>.\<body>" (with Signed Content set to the request, a first "\<timestamp>\\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| Timestamp header<br />`timestampHeader` | string, default `X-Signature-Timestamp`<br />The header carrying the time of signing in unix seconds. The signature then covers "\<timestamp>.\<body>" (with Signed content set to the request, a first "\<timestamp>\\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
 | Tolerance (seconds)<br />`tolerance` | number, default `300`<br />How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
-| Signed Content<br />`signedContent` | options, default `body`<br />What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "\<timestamp>\\n\<METHOD>\\n\<path?query>\\n\<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. One of `body` or `request`. |
+| Signed content<br />`signedContent` | options, default `body`<br />What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "\<timestamp>\\n\<METHOD>\\n\<path?query>\\n\<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. One of `body` or `request`. |
 
 <a id="httpbasicauth"></a>
 
@@ -555,7 +555,7 @@ Sent only to the server in **Host**.
 | Host<br />`host` | string, required |
 | Port<br />`port` | number, default `993` |
 | SSL/TLS<br />`secure` | boolean, default `true`<br />On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it. |
-| Allow Self-Signed Certificates<br />`allowUnauthorizedCerts` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. |
+| Allow self-signed certificates<br />`allowUnauthorizedCerts` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. |
 
 <a id="jwtauth"></a>
 
@@ -565,10 +565,10 @@ Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT 
 
 | Field | What it takes |
 | --- | --- |
-| Key Type<br />`keyType` | options, required, default `passphrase`<br />One of `passphrase` or `pemKey`. |
+| Key type<br />`keyType` | options, required, default `passphrase`<br />One of `passphrase` or `pemKey`. |
 | Secret<br />`secret` | string, secret<br />The shared secret tokens are signed and verified with. Use at least 32 random characters. |
-| Public Key<br />`publicKey` | multiline<br />PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
-| Private Key<br />`privateKey` | string, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
+| Public key<br />`publicKey` | multiline<br />PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
+| Private key<br />`privateKey` | string, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
 | Algorithm<br />`algorithm` | options, required, default `HS256`<br />One of `HS256`, `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384` or `PS512`. |
 
 ## Kafka
@@ -582,14 +582,14 @@ Connects to a Kafka cluster, or one that speaks its protocol, such as Redpanda.
 | Client ID<br />`clientId` | string<br />What the cluster's logs and quotas call this client. Empty is kilasflow. |
 | Brokers<br />`brokers` | string, required<br />host:port of one or more brokers, separated by commas. They name the rest of the cluster, and this server must reach every address they name. |
 | SSL<br />`ssl` | boolean, default `true`<br />Connect with TLS and check each broker's certificate and host name. |
-| CA Certificates<br />`ca` | multiline<br />PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on. |
-| Client Certificate<br />`cert` | multiline<br />PEM, for a cluster that asks clients for one. Only read when SSL is on. |
-| Client Private Key<br />`key` | multiline, secret<br />PEM, without a passphrase. Only read when SSL is on. |
-| Disable TLS Verification (insecure)<br />`allowUnauthorizedCerts` | boolean, default `false`<br />Connect even when a broker's certificate cannot be verified. Only read when SSL is on. |
+| CA certificates<br />`ca` | multiline<br />PEM certificates to trust instead of the public authorities, for a cluster with certificates of your own. Only read when SSL is on. |
+| Client certificate<br />`cert` | multiline<br />PEM, for a cluster that asks clients for one. Only read when SSL is on. |
+| Client private key<br />`key` | multiline, secret<br />PEM, without a passphrase. Only read when SSL is on. |
+| Disable TLS verification (insecure)<br />`allowUnauthorizedCerts` | boolean, default `false`<br />Connect even when a broker's certificate cannot be verified. Only read when SSL is on. |
 | Authentication<br />`authentication` | boolean, default `false`<br />Log in with a user and password (SASL). |
 | Username<br />`username` | string |
 | Password<br />`password` | string, secret |
-| SASL Mechanism<br />`saslMechanism` | options, default `plain`<br />Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it. One of `plain`, `scram-sha-256` or `scram-sha-512`. |
+| SASL mechanism<br />`saslMechanism` | options, default `plain`<br />Plain sends the password as it is: without SSL, anyone on the way can read it. SCRAM never sends it. One of `plain`, `scram-sha-256` or `scram-sha-512`. |
 
 <a id="linkedinoauth2api"></a>
 
@@ -692,11 +692,11 @@ A generic OAuth2 client for any service: authorization code (with Connect), PKCE
 
 | Field | What it takes |
 | --- | --- |
-| Grant type<br />`grantType` | options, default `authorizationCode`<br />Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. One of `authorizationCode`, `pkce` or `clientCredentials`. |
+| Grant type<br />`grantType` | options, default `authorizationCode`<br />Authorization code and PKCE sign a person in with Connect; Client credentials fetches a token with the client alone. One of `authorizationCode`, `pkce` or `clientCredentials`. |
 | Authorization URL<br />`authUrl` | string<br />Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
 | Access token URL<br />`accessTokenUrl` | string, required<br />The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
 | Client ID<br />`clientId` | string, required |
-| Client secret<br />`clientSecret` | string, secret<br />Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
+| Client secret<br />`clientSecret` | string, secret<br />Required by Authorization code and Client credentials; optional for a PKCE public client. |
 | Scope<br />`scope` | string<br />Space-separated scopes to ask for. Leave empty for the provider's default. |
 | Auth URI query parameters<br />`authQueryParameters` | string<br />Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
 | Authentication<br />`authentication` | options, default `header`<br />How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. One of `header` or `body`. |
@@ -797,8 +797,8 @@ Connects to a RabbitMQ server over AMQP 0-9-1.
 | Password<br />`password` | string, required, secret |
 | Vhost<br />`vhost` | string, default `/`<br />The virtual host. A hosted RabbitMQ often names it after the user. |
 | SSL<br />`ssl` | boolean, default `false`<br />Connect with TLS and check the server's certificate and host name. |
-| CA Certificates<br />`ca` | multiline<br />PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on. |
-| Disable TLS Verification (insecure)<br />`disableTlsVerification` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
+| CA certificates<br />`ca` | multiline<br />PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on. |
+| Disable TLS verification (insecure)<br />`disableTlsVerification` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
 
 <a id="redditoauth2api"></a>
 
@@ -830,9 +830,9 @@ Sent only to the server in **Host**.
 | User<br />`user` | string<br />The ACL user. Leave it empty to log in with the password alone. |
 | Host<br />`host` | string, required |
 | Port<br />`port` | number, default `6379` |
-| Database Number<br />`database` | number, default `0` |
+| Database number<br />`database` | number, default `0` |
 | SSL<br />`ssl` | boolean, default `false`<br />Connect with TLS and check the server's certificate and host name. |
-| Disable TLS Verification (insecure)<br />`disableTlsVerification` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
+| Disable TLS verification (insecure)<br />`disableTlsVerification` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
 
 ## SerpAPI
 

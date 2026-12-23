@@ -110,21 +110,21 @@ func waitNode() node.Definition {
 					"them park the execution in storage, so nothing holds a worker while they wait.",
 			},
 			{
-				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Default: "Form",
+				Key: "formTitle", Label: "Form title", Kind: node.PropertyString, Default: "Form",
 				VisibleWhen: shownFor(waitResumeForm),
 			},
 			{
-				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
+				Key: "formDescription", Label: "Form description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page. Supports expressions.",
 				VisibleWhen: shownFor(waitResumeForm),
 			},
 			formFieldsProperty(shownFor(waitResumeForm)),
 			{
-				Key: "buttonLabel", Label: "Button Label", Kind: node.PropertyString, Default: "Submit",
+				Key: "buttonLabel", Label: "Button label", Kind: node.PropertyString, Default: "Submit",
 				VisibleWhen: shownFor(waitResumeForm),
 			},
 			{
-				Key: "appendAttribution", Label: "Append Attribution", Kind: node.PropertyBoolean, Default: true,
+				Key: "appendAttribution", Label: "Append attribution", Kind: node.PropertyBoolean, Default: true,
 				VisibleWhen: shownFor(waitResumeForm),
 			},
 			{

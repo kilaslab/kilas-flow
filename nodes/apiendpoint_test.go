@@ -129,14 +129,14 @@ func TestAnEndpointsRequestSchemasAreCheckedOnSave(t *testing.T) {
 		"empty schemas":                   {"GET", "/users", map[string]any{"bodySchema": "", "querySchema": " ", "paramsSchema": nil}, ""},
 		"a query schema on GET":           {"GET", "/users", map[string]any{"querySchema": `{"type":"object","properties":{"limit":{"type":"integer","maximum":100}}}`}, ""},
 		"a parameter the path declares":   {"GET", "/users/:id", map[string]any{"paramsSchema": object}, ""},
-		"a body schema on GET":            {"GET", "/users", map[string]any{"bodySchema": object}, "Body Schema: a GET request has no body"},
-		"a body schema that is not JSON":  {"POST", "/users", map[string]any{"bodySchema": `{"type":`}, "Body Schema:"},
-		"a misspelt type":                 {"POST", "/users", map[string]any{"bodySchema": `{"type":"strin"}`}, "Body Schema:"},
+		"a body schema on GET":            {"GET", "/users", map[string]any{"bodySchema": object}, "Body schema: a GET request has no body"},
+		"a body schema that is not JSON":  {"POST", "/users", map[string]any{"bodySchema": `{"type":`}, "Body schema:"},
+		"a misspelt type":                 {"POST", "/users", map[string]any{"bodySchema": `{"type":"strin"}`}, "Body schema:"},
 		"an unchecked keyword":            {"POST", "/users", map[string]any{"bodySchema": `{"oneOf":[{"type":"string"}]}`}, "oneOf"},
-		"an expression":                   {"POST", "/users", map[string]any{"bodySchema": map[string]any{"mode": "expression", "value": "{{ $json }}"}}, "Body Schema:"},
-		"a query schema that is a string": {"GET", "/users", map[string]any{"querySchema": `{"type":"string"}`}, "Query Schema:"},
+		"an expression":                   {"POST", "/users", map[string]any{"bodySchema": map[string]any{"mode": "expression", "value": "{{ $json }}"}}, "Body schema:"},
+		"a query schema that is a string": {"GET", "/users", map[string]any{"querySchema": `{"type":"string"}`}, "Query schema:"},
 		"a parameter the path lacks":      {"GET", "/users/:id", map[string]any{"paramsSchema": `{"type":"object","properties":{"userId":{"type":"string"}}}`}, "does not have"},
-		"params on a path without any":    {"GET", "/users", map[string]any{"paramsSchema": object}, "Path Parameter Schema:"},
+		"params on a path without any":    {"GET", "/users", map[string]any{"paramsSchema": object}, "Path parameter schema:"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -270,7 +270,7 @@ func TestStreamingIsAnEndpointResponseMode(t *testing.T) {
 			return
 		}
 	}
-	t.Error("the endpoint offers no Stream From Nodes option")
+	t.Error("the endpoint offers no Stream from nodes option")
 }
 
 // An endpoint nobody chose Execution for stores none, so that one whose author

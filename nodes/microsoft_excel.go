@@ -92,11 +92,11 @@ func excelLocator(key, label, description, placeholder string, shown node.Visibi
 func excelRawFields(shown node.Visibility, withFields bool) []node.PropertyDefinition {
 	fields := []node.PropertyDefinition{
 		{
-			Key: "rawData", Label: "RAW Data", Kind: node.PropertyBoolean, Default: false,
-			Description: "Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header.",
+			Key: "rawData", Label: "RAW data", Kind: node.PropertyBoolean, Default: false,
+			Description: "Output Microsoft Graph's answer as it came, under Data property, instead of one item for each row keyed by its header.",
 		},
 		{
-			Key: "dataProperty", Label: "Data Property", Kind: node.PropertyString, Default: "data",
+			Key: "dataProperty", Label: "Data property", Kind: node.PropertyString, Default: "data",
 			Description:    "The field the RAW answer is written to.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "rawData", Values: []any{true}}}},
 		},
@@ -133,12 +133,12 @@ func microsoftExcelNode() node.Definition {
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: ExcelOperationGetAll,
 			Options: offeredBy(operationLists(excelOperations), []node.PropertyOption{
-				{Label: "Add Sheet", Value: ExcelOperationAddWorksheet},
+				{Label: "Add sheet", Value: ExcelOperationAddWorksheet},
 				{Label: "Append", Value: ExcelOperationAppend},
-				{Label: "Get Columns", Value: ExcelOperationGetColumns},
-				{Label: "Get Many", Value: ExcelOperationGetAll},
-				{Label: "Get Rows", Value: ExcelOperationGetRows},
-				{Label: "Get Sheet Rows", Value: ExcelOperationReadRows},
+				{Label: "Get columns", Value: ExcelOperationGetColumns},
+				{Label: "Get many", Value: ExcelOperationGetAll},
+				{Label: "Get rows", Value: ExcelOperationGetRows},
+				{Label: "Get sheet rows", Value: ExcelOperationReadRows},
 				{Label: "Lookup", Value: ExcelOperationLookup},
 			}),
 		},
@@ -153,10 +153,10 @@ func microsoftExcelNode() node.Definition {
 			}}, true),
 		excelLocator("table", "Table", "The table's ID or its name.", "Table1", excelShown(tables, ExcelOperationAppend, ExcelOperationGetRows, ExcelOperationGetColumns, ExcelOperationLookup), true),
 		{
-			Key: "dataMode", Label: "Data Mode", Kind: node.PropertyOptions, Default: ExcelDataModeDefine,
+			Key: "dataMode", Label: "Data mode", Kind: node.PropertyOptions, Default: ExcelDataModeDefine,
 			Options: []node.PropertyOption{
-				{Label: "Auto-Map Input Data to Columns", Value: ExcelDataModeAutoMap},
-				{Label: "Map Each Column Below", Value: ExcelDataModeDefine},
+				{Label: "Auto-map input data to columns", Value: ExcelDataModeAutoMap},
+				{Label: "Map each column below", Value: ExcelDataModeDefine},
 				{Label: "Raw", Value: ExcelDataModeRaw},
 			},
 			DisplayOptions: appends,
@@ -167,7 +167,7 @@ func microsoftExcelNode() node.Definition {
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{ExcelOperationAppend}}, {Key: "dataMode", Values: []any{ExcelDataModeRaw}}}},
 		},
 		{
-			Key: "fieldsUi", Label: "Values to Send", Kind: node.PropertyFixedCollection,
+			Key: "fieldsUi", Label: "Values to send", Kind: node.PropertyFixedCollection,
 			TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add field"},
 			Groups: []node.PropertyGroup{{
 				Key: "values", Label: "Field",
@@ -179,34 +179,34 @@ func microsoftExcelNode() node.Definition {
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{ExcelOperationAppend}}, {Key: "dataMode", Values: []any{ExcelDataModeDefine}}}},
 		},
 		{
-			Key: "useRange", Label: "Select a Range", Kind: node.PropertyBoolean, Default: false,
+			Key: "useRange", Label: "Select a range", Kind: node.PropertyBoolean, Default: false,
 			DisplayOptions: excelShown(worksheets, ExcelOperationReadRows),
 		},
 		{
 			Key: "range", Label: "Range", Kind: node.PropertyString, Default: "",
-			Description:    "The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a Range off to read the sheet's used range.",
+			Description:    "The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a range off to read the sheet's used range.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{ExcelOperationReadRows}}, {Key: "useRange", Values: []any{true}}}},
 		},
 		{
-			Key: "keyRow", Label: "Header Row", Kind: node.PropertyNumber, Default: 0,
+			Key: "keyRow", Label: "Header row", Kind: node.PropertyNumber, Default: 0,
 			Description:    "The row of the range that holds the column names, counted from 0.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{ExcelOperationReadRows}}, {Key: "useRange", Values: []any{true}}}},
 		},
 		{
-			Key: "dataStartRow", Label: "First Data Row", Kind: node.PropertyNumber, Default: 1,
+			Key: "dataStartRow", Label: "First data row", Kind: node.PropertyNumber, Default: 1,
 			Description:    "The first row of the range that holds data, counted from 0.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "operation", Values: []any{ExcelOperationReadRows}}, {Key: "useRange", Values: []any{true}}}},
 		},
 		{
-			Key: "lookupColumn", Label: "Lookup Column", Kind: node.PropertyString, Required: true, Default: "",
+			Key: "lookupColumn", Label: "Lookup column", Kind: node.PropertyString, Required: true, Default: "",
 			Description: "The table column to look in.", DisplayOptions: excelShown(tables, ExcelOperationLookup),
 		},
 		{
-			Key: "lookupValue", Label: "Lookup Value", Kind: node.PropertyString, Required: true, Default: "",
+			Key: "lookupValue", Label: "Lookup value", Kind: node.PropertyString, Required: true, Default: "",
 			Description: "The value a row's cell must equal, compared as text.", DisplayOptions: excelShown(tables, ExcelOperationLookup),
 		},
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description:    fmt.Sprintf("Read every result, %d to a request, instead of stopping at the limit.", excelPageSize),
 			DisplayOptions: listing,
 		},
@@ -225,14 +225,14 @@ func microsoftExcelNode() node.Definition {
 			Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{Key: "fields", Label: "Fields", Kind: node.PropertyString, Default: "",
-					Description: "The properties to ask for, separated by commas. For rows, only with RAW Data."},
+					Description: "The properties to ask for, separated by commas. For rows, only with RAW data."},
 				{Key: "column", Label: "Columns", Kind: node.PropertyString, Default: "",
-					Description: "Keep only these columns of each row, named and separated by commas. Get Rows only."},
+					Description: "Keep only these columns of each row, named and separated by commas. Get rows only."},
 			},
 			DisplayOptions: listing,
 		},
 		node.PropertyDefinition{
-			Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+			Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{Key: "name", Label: "Name", Kind: node.PropertyString, Default: ""},
 			},
@@ -246,7 +246,7 @@ func microsoftExcelNode() node.Definition {
 					Description: "Where in the table the rows go, counted from 0. Empty or 0 adds them at the end.",
 				},
 				{
-					Key: "returnAllMatches", Label: "Return All Matches", Kind: node.PropertyBoolean, Default: false,
+					Key: "returnAllMatches", Label: "Return all matches", Kind: node.PropertyBoolean, Default: false,
 					Description: "Output every matching row instead of the first.",
 				},
 			}, excelRawFields(node.Visibility{}, true)...),

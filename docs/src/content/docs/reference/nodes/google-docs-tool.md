@@ -32,4 +32,4 @@ The editor shows a field when it applies, and a field is required only then.
 | Doc ID or URL<br />`documentURL` | string, required<br />The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
 | Simplify<br />`simple` | boolean, default `true`<br />Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
 | Actions<br />`actionsUi` | fixedCollection<br />What to change in the document. They run from top to bottom. |
-| Write Control<br />`updateFields` | fixedCollection<br />Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is. |
+| Write control<br />`updateFields` | fixedCollection<br />Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is. |

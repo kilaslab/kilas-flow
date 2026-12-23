@@ -16,7 +16,7 @@ Guide: [Vector search](/guides/vector-search/).
 | Outputs | `embedding` (`ai_embedding`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.embeddingsAzureOpenAi` |
 
-**Connect this to a Vector Store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
+**Connect this to a vector store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
 
 ## Parameters
 
@@ -24,9 +24,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Model (Deployment) Name<br />`model` | string, required<br />The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
+| Model (deployment) name<br />`model` | string, required<br />The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
 | Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
-| Batch Size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 2048. 1 to 2048. |
-| Strip New Lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |
+| Batch size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 2048. 1 to 2048. |
+| Strip new lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |
 | Timeout<br />`options.timeout` | number, default `-1`<br />How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
 | Dimensions<br />`options.dimensions` | number, default `1536`<br />How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. At least 1. |

@@ -64,7 +64,7 @@ func validateEndpointStreamNodes(ir IR, issues *ValidationErrors) {
 		}
 		issues.add(ValidationError{
 			Code: ErrorInvalidConfig, Path: fmt.Sprintf("/nodes/%d/parameters/options/streamNodes", index), NodeID: node.ID,
-			Message: fmt.Sprintf("Stream From Nodes names no node in this workflow: %s", strings.Join(missing, ", ")),
+			Message: fmt.Sprintf("Stream from nodes names no node in this workflow: %s", strings.Join(missing, ", ")),
 		})
 	}
 }

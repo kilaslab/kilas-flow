@@ -57,17 +57,17 @@ func aggregateNode() node.Definition {
 			{
 				Key: "aggregate", Label: "Aggregate", Kind: node.PropertyOptions, Default: "aggregateIndividualFields",
 				Options: []node.PropertyOption{
-					{Label: "Individual Fields", Value: "aggregateIndividualFields"},
-					{Label: "All Item Data (into a single list)", Value: "aggregateAllItemData"},
+					{Label: "Individual fields", Value: "aggregateIndividualFields"},
+					{Label: "All item data (into a single list)", Value: "aggregateAllItemData"},
 				},
 			},
 			{
-				Key: "fieldsToAggregate", Label: "Fields to Aggregate", Kind: node.PropertyString,
+				Key: "fieldsToAggregate", Label: "Fields to aggregate", Kind: node.PropertyString,
 				Description: "Comma-separated field names. Each becomes a list on the single output item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateIndividualFields"}},
 			},
 			{
-				Key: "destinationFieldName", Label: "Put Output in Field", Kind: node.PropertyString, Default: "data",
+				Key: "destinationFieldName", Label: "Put output in field", Kind: node.PropertyString, Default: "data",
 				VisibleWhen: []node.VisibilityCondition{{Key: "aggregate", Equals: "aggregateAllItemData"}},
 			},
 		},
@@ -144,24 +144,24 @@ func splitOutNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "fieldToSplitOut", Label: "Fields to Split Out", Kind: node.PropertyString, Required: true,
+				Key: "fieldToSplitOut", Label: "Fields to split out", Kind: node.PropertyString, Required: true,
 				Description: "The list field to split. Dot notation reaches into nested objects.",
 			},
 			{
 				Key: "include", Label: "Include", Kind: node.PropertyOptions, Default: "noOtherFields",
 				Options: []node.PropertyOption{
-					{Label: "No Other Fields", Value: "noOtherFields"},
-					{Label: "All Other Fields", Value: "allOtherFields"},
-					{Label: "Selected Other Fields", Value: "selectedOtherFields"},
+					{Label: "No other fields", Value: "noOtherFields"},
+					{Label: "All other fields", Value: "allOtherFields"},
+					{Label: "Selected other fields", Value: "selectedOtherFields"},
 				},
 				Description: "Which of the source item's other fields each split item carries.",
 			},
 			{
-				Key: "fieldsToInclude", Label: "Fields to Include", Kind: node.PropertyString,
+				Key: "fieldsToInclude", Label: "Fields to include", Kind: node.PropertyString,
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selectedOtherFields"}},
 			},
 			{
-				Key: "destinationFieldName", Label: "Destination Field Name", Kind: node.PropertyString,
+				Key: "destinationFieldName", Label: "Destination field name", Kind: node.PropertyString,
 				Description: "Where a non-object element lands on the output item. Empty uses the source field's own name.",
 			},
 		},
@@ -312,7 +312,7 @@ func sortNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "type", Label: "Sort Type", Kind: node.PropertyOptions, Default: "simple",
+				Key: "type", Label: "Sort type", Kind: node.PropertyOptions, Default: "simple",
 				Options: []node.PropertyOption{
 					{Label: "Simple", Value: "simple"},
 					{Label: "Random", Value: "random"},
@@ -321,7 +321,7 @@ func sortNode() node.Definition {
 				Description: "Simple sorts by fields; Code sorts with a JavaScript comparator, run on the server's own engine as a Code (JavaScript) node is.",
 			},
 			{
-				Key: "sortFieldsUI", Label: "Fields to Sort By", Kind: node.PropertyString,
+				Key: "sortFieldsUI", Label: "Fields to sort by", Kind: node.PropertyString,
 				Description: "Comma-separated field names, each optionally suffixed with `:desc`.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "type", Equals: "simple"}},
 			},
@@ -514,7 +514,7 @@ var summarizeAggregations = []node.PropertyOption{
 	{Label: "Average", Value: "average"},
 	{Label: "Concatenate", Value: "concatenate"},
 	{Label: "Count", Value: "count"},
-	{Label: "Count Unique", Value: "countUnique"},
+	{Label: "Count unique", Value: "countUnique"},
 	{Label: "Max", Value: "max"},
 	{Label: "Min", Value: "min"},
 	{Label: "Sum", Value: "sum"},
@@ -534,7 +534,7 @@ func summarizeNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "fieldsToSummarize", Label: "Fields to Summarize", Kind: node.PropertyFixedCollection, Required: true,
+				Key: "fieldsToSummarize", Label: "Fields to summarize", Kind: node.PropertyFixedCollection, Required: true,
 				Description: "Each one is a column of the summary.",
 				TypeOptions: &node.TypeOptions{MultipleValues: true},
 				Groups: []node.PropertyGroup{{Key: "values", Label: "Field", Fields: []node.PropertyDefinition{
@@ -543,7 +543,7 @@ func summarizeNode() node.Definition {
 				}}},
 			},
 			{
-				Key: "fieldsToSplitBy", Label: "Fields to Split By", Kind: node.PropertyString,
+				Key: "fieldsToSplitBy", Label: "Fields to split by", Kind: node.PropertyString,
 				Description: "Comma-separated field names to group on. Empty summarises everything into one row.",
 			},
 			{
@@ -783,49 +783,49 @@ func removeDuplicatesNode() node.Definition {
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "removeDuplicateInputItems",
 				Options: []node.PropertyOption{
-					{Label: "Remove Items Repeated Within Current Input", Value: "removeDuplicateInputItems"},
-					{Label: "Remove Items Processed in Previous Executions", Value: dedupeOperationSeen},
-					{Label: "Clear Deduplication History", Value: dedupeOperationClear},
+					{Label: "Remove items repeated within current input", Value: "removeDuplicateInputItems"},
+					{Label: "Remove items processed in previous executions", Value: dedupeOperationSeen},
+					{Label: "Clear deduplication history", Value: dedupeOperationClear},
 				},
 			},
 			{
 				Key: "compare", Label: "Compare", Kind: node.PropertyOptions, Default: "allFields",
 				Options: []node.PropertyOption{
-					{Label: "All Fields", Value: "allFields"},
-					{Label: "All Fields Except", Value: "allFieldsExcept"},
-					{Label: "Selected Fields", Value: "selectedFields"},
+					{Label: "All fields", Value: "allFields"},
+					{Label: "All fields except", Value: "allFieldsExcept"},
+					{Label: "Selected fields", Value: "selectedFields"},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}},
 			},
 			{
-				Key: "fieldsToExclude", Label: "Fields to Exclude", Kind: node.PropertyString,
+				Key: "fieldsToExclude", Label: "Fields to exclude", Kind: node.PropertyString,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "allFieldsExcept"}},
 			},
 			{
-				Key: "fieldsToCompare", Label: "Fields to Compare", Kind: node.PropertyString,
+				Key: "fieldsToCompare", Label: "Fields to compare", Kind: node.PropertyString,
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: "removeDuplicateInputItems"}, {Key: "compare", Equals: "selectedFields"}},
 			},
 			{
-				Key: "logic", Label: "Keep Items Where", Kind: node.PropertyOptions, Default: dedupeLogicKeys,
+				Key: "logic", Label: "Keep items where", Kind: node.PropertyOptions, Default: dedupeLogicKeys,
 				Options: []node.PropertyOption{
-					{Label: "Value Is New", Value: dedupeLogicKeys},
-					{Label: "Value Is Higher than Any Previous Value", Value: dedupeLogicIncremental},
-					{Label: "Value Is a Date Later than Any Previous Date", Value: dedupeLogicDate},
+					{Label: "Value is new", Value: dedupeLogicKeys},
+					{Label: "Value is higher than any previous value", Value: dedupeLogicIncremental},
+					{Label: "Value is a date later than any previous date", Value: dedupeLogicDate},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}},
 			},
 			{
-				Key: "dedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyString, Required: true,
+				Key: "dedupeValue", Label: "Value to dedupe on", Kind: node.PropertyString, Required: true,
 				Description: "An expression giving each item's value, such as {{ $json.id }}. An item whose value an earlier run let through is dropped.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicKeys}},
 			},
 			{
-				Key: "incrementalDedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyNumber, Required: true,
+				Key: "incrementalDedupeValue", Label: "Value to dedupe on", Kind: node.PropertyNumber, Required: true,
 				Description: "An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicIncremental}},
 			},
 			{
-				Key: "dateDedupeValue", Label: "Value to Dedupe On", Kind: node.PropertyDateTime, Required: true,
+				Key: "dateDedupeValue", Label: "Value to dedupe on", Kind: node.PropertyDateTime, Required: true,
 				Description: "An expression giving each item's date. Only items dated later than any an earlier run let through are kept.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicDate}},
 			},
@@ -839,7 +839,7 @@ func removeDuplicatesNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "operation", Equals: dedupeOperationClear}},
 			},
 			{
-				Key: "historySize", Label: "History Size", Kind: node.PropertyNumber, Default: float64(dedupeDefaultHistory),
+				Key: "historySize", Label: "History size", Kind: node.PropertyNumber, Default: float64(dedupeDefaultHistory),
 				Description: "How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: dedupeOperationSeen}, {Key: "logic", Equals: dedupeLogicKeys}},
 			},

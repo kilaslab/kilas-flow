@@ -120,7 +120,7 @@ func gitHubLocator(key, label, description, namePlaceholder, urlPlaceholder stri
 		Key: key, Label: label, Kind: node.PropertyResourceLocator, Required: true,
 		Description: description,
 		Modes: []node.PropertyMode{
-			{Name: "name", Label: "By Name", Kind: node.PropertyString, Placeholder: namePlaceholder},
+			{Name: "name", Label: "By name", Kind: node.PropertyString, Placeholder: namePlaceholder},
 			{
 				Name: "url", Label: "By URL", Kind: node.PropertyString, Placeholder: urlPlaceholder,
 				Pattern: `^https?://[^/\s]+/[^/\s]+`, PatternHint: "A link on GitHub, such as " + urlPlaceholder,
@@ -147,7 +147,7 @@ func gitHubListingFields() []node.PropertyDefinition {
 	listing := []string{"getIssues", "getPullRequests", "getAll", "getRepositories"}
 	return []node.PropertyDefinition{
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description:    "Read every page, a hundred to a request, instead of stopping at the limit. A listing stops with an error past 10,000 results.",
 			DisplayOptions: gitHubShown(nil, listing...),
 		},
@@ -189,14 +189,14 @@ func gitHubNode() node.Definition {
 			Options: []node.PropertyOption{{Label: "Closed", Value: "closed"}, {Label: "Open", Value: "open"}},
 		},
 		node.PropertyDefinition{
-			Key: "state_reason", Label: "State Reason", Kind: node.PropertyOptions, Default: "completed",
+			Key: "state_reason", Label: "State reason", Kind: node.PropertyOptions, Default: "completed",
 			Options: []node.PropertyOption{
-				{Label: "Completed", Value: "completed"}, {Label: "Not Planned", Value: "not_planned"}, {Label: "Reopened", Value: "reopened"},
+				{Label: "Completed", Value: "completed"}, {Label: "Not planned", Value: "not_planned"}, {Label: "Reopened", Value: "reopened"},
 			},
 			Description: "Why the state changed. GitHub reads it only beside a state.",
 		},
 		node.PropertyDefinition{
-			Key: "milestone", Label: "Milestone Number", Kind: node.PropertyNumber,
+			Key: "milestone", Label: "Milestone number", Kind: node.PropertyNumber,
 			Description: "The number of the milestone to put the issue in.",
 		},
 	)
@@ -209,7 +209,7 @@ func gitHubNode() node.Definition {
 	parameters := []node.PropertyDefinition{
 		{
 			Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: GitHubAccessToken,
-			Options:     []node.PropertyOption{{Label: "Access Token", Value: GitHubAccessToken}},
+			Options:     []node.PropertyOption{{Label: "Access token", Value: GitHubAccessToken}},
 			Description: "A personal access token in a GitHub credential. OAuth2 sign-in is not supported.",
 		},
 		{
@@ -225,29 +225,29 @@ func gitHubNode() node.Definition {
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "create",
 			Options: offeredBy(gitHubOperations, []node.PropertyOption{
 				{Label: "Create", Value: "create"},
-				{Label: "Create Comment", Value: "createComment"},
+				{Label: "Create comment", Value: "createComment"},
 				{Label: "Delete", Value: "delete"},
 				{Label: "Edit", Value: "edit"},
 				{Label: "Get", Value: "get"},
-				{Label: "Get Many", Value: "getAll"},
-				{Label: "Get Issues", Value: "getIssues"},
-				{Label: "Get License", Value: "getLicense"},
-				{Label: "Get Profile", Value: "getProfile"},
-				{Label: "Get Pull Requests", Value: "getPullRequests"},
-				{Label: "Get Repositories", Value: "getRepositories"},
+				{Label: "Get many", Value: "getAll"},
+				{Label: "Get issues", Value: "getIssues"},
+				{Label: "Get license", Value: "getLicense"},
+				{Label: "Get profile", Value: "getProfile"},
+				{Label: "Get pull requests", Value: "getPullRequests"},
+				{Label: "Get repositories", Value: "getRepositories"},
 				{Label: "Invite", Value: "invite"},
 				{Label: "List", Value: "list"},
-				{Label: "List Popular Paths", Value: "listPopularPaths"},
-				{Label: "List Referrers", Value: "listReferrers"},
+				{Label: "List popular paths", Value: "listPopularPaths"},
+				{Label: "List referrers", Value: "listReferrers"},
 				{Label: "Lock", Value: "lock"},
 				{Label: "Update", Value: "update"},
 			}),
 		},
-		gitHubLocator("owner", "Repository Owner",
-			"The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list.",
+		gitHubLocator("owner", "Repository owner",
+			"The user or organization that owns the repository; for Get repositories, the user or organization whose repositories to list.",
 			"octocat", "https://github.com/octocat",
 			node.Visibility{Hide: []node.Condition{{Key: "operation", Values: []any{"invite"}}}}),
-		gitHubLocator("repository", "Repository Name", "The repository's name, without its owner.",
+		gitHubLocator("repository", "Repository name", "The repository's name, without its owner.",
 			"hello-world", "https://github.com/octocat/hello-world",
 			node.Visibility{Hide: []node.Condition{
 				{Key: "resource", Values: []any{GitHubResourceUser, GitHubResourceOrganization}},
@@ -256,17 +256,17 @@ func gitHubNode() node.Definition {
 
 		// Files.
 		{
-			Key: "filePath", Label: "File Path", Kind: node.PropertyString, Default: "",
+			Key: "filePath", Label: "File path", Kind: node.PropertyString, Default: "",
 			Description:    "The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository.",
 			DisplayOptions: gitHubShown(file),
 		},
 		{
-			Key: "binaryData", Label: "Binary File", Kind: node.PropertyBoolean, Default: false,
+			Key: "binaryData", Label: "Binary file", Kind: node.PropertyBoolean, Default: false,
 			Description:    "Commit the file held in one of the item's binary fields instead of text typed here.",
 			DisplayOptions: gitHubShown(file, "create", "edit"),
 		},
 		{
-			Key: "fileContent", Label: "File Content", Kind: node.PropertyString, Default: "", TypeOptions: &node.TypeOptions{Rows: 5},
+			Key: "fileContent", Label: "File content", Kind: node.PropertyString, Default: "", TypeOptions: &node.TypeOptions{Rows: 5},
 			Description: "The file's whole new content, as text. It is sent as UTF-8.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{GitHubResourceFile}},
@@ -275,12 +275,12 @@ func gitHubNode() node.Definition {
 			}},
 		},
 		{
-			Key: "asBinaryProperty", Label: "As Binary Property", Kind: node.PropertyBoolean, Default: true,
+			Key: "asBinaryProperty", Label: "As binary property", Kind: node.PropertyBoolean, Default: true,
 			Description:    "Put the file in a binary field of the item, keeping the item's own JSON, instead of returning GitHub's answer with the content in base64.",
 			DisplayOptions: gitHubShown(file, "get"),
 		},
 		{
-			Key: "binaryPropertyName", Label: "Binary Property", Kind: node.PropertyString, Default: "data",
+			Key: "binaryPropertyName", Label: "Binary property", Kind: node.PropertyString, Default: "data",
 			Description: "The binary field that holds the file to commit, or that receives the file read.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{GitHubResourceFile}},
@@ -288,11 +288,11 @@ func gitHubNode() node.Definition {
 			}},
 		},
 		{
-			Key: "commitMessage", Label: "Commit Message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Default: "",
+			Key: "commitMessage", Label: "Commit message", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}, Default: "",
 			DisplayOptions: gitHubShown(file, "create", "delete", "edit"),
 		},
 		{
-			Key: "additionalParameters", Label: "Additional Parameters", Kind: node.PropertyCollection,
+			Key: "additionalParameters", Label: "Additional parameters", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				gitHubPeople("author", "Author", "Who wrote the change. GitHub uses the committer, or the token's user, when it is not set."),
 				{
@@ -318,7 +318,7 @@ func gitHubNode() node.Definition {
 		},
 		{
 			Key: "body", Label: "Body", Kind: node.PropertyString, Default: "", TypeOptions: &node.TypeOptions{Rows: 5},
-			Description: "Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces.",
+			Description: "Markdown. For a review, the review's comment, which Request changes and Comment need and Update replaces.",
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{GitHubResourceIssue, GitHubResourceReview}},
 				{Key: "operation", Values: []any{"create", "createComment", "update"}},
@@ -328,18 +328,18 @@ func gitHubNode() node.Definition {
 	parameters = append(parameters, issueLists(gitHubShown(issue, "create"))...)
 	parameters = append(parameters,
 		node.PropertyDefinition{
-			Key: "issueNumber", Label: "Issue Number", Kind: node.PropertyNumber, Required: true,
+			Key: "issueNumber", Label: "Issue number", Kind: node.PropertyNumber, Required: true,
 			Description:    "The issue's number in the repository, as shown after the # on GitHub.",
 			DisplayOptions: gitHubShown(issue, "createComment", "edit", "get", "lock"),
 		},
 		node.PropertyDefinition{
-			Key: "editFields", Label: "Edit Fields", Kind: node.PropertyCollection,
+			Key: "editFields", Label: "Edit fields", Kind: node.PropertyCollection,
 			Fields: editFields, DisplayOptions: gitHubShown(issue, "edit"),
 		},
 		node.PropertyDefinition{
-			Key: "lockReason", Label: "Lock Reason", Kind: node.PropertyOptions, Default: "resolved",
+			Key: "lockReason", Label: "Lock reason", Kind: node.PropertyOptions, Default: "resolved",
 			Options: []node.PropertyOption{
-				{Label: "Off-Topic", Value: "off-topic"}, {Label: "Too Heated", Value: "too heated"},
+				{Label: "Off-topic", Value: "off-topic"}, {Label: "Too heated", Value: "too heated"},
 				{Label: "Resolved", Value: "resolved"}, {Label: "Spam", Value: "spam"},
 			},
 			DisplayOptions: gitHubShown(issue, "lock"),
@@ -348,7 +348,7 @@ func gitHubNode() node.Definition {
 		// Releases.
 		node.PropertyDefinition{
 			Key: "releaseTag", Label: "Tag", Kind: node.PropertyString, Required: true,
-			Description:    "The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist.",
+			Description:    "The tag to release, such as v1.2.0. GitHub creates it at Target commitish when it does not exist.",
 			DisplayOptions: gitHubShown(release, "create"),
 		},
 		node.PropertyDefinition{
@@ -359,13 +359,13 @@ func gitHubNode() node.Definition {
 
 		// Reviews.
 		node.PropertyDefinition{
-			Key: "pullRequestNumber", Label: "Pull Request Number", Kind: node.PropertyNumber, Required: true,
+			Key: "pullRequestNumber", Label: "Pull request number", Kind: node.PropertyNumber, Required: true,
 			DisplayOptions: gitHubShown(review),
 		},
 		node.PropertyDefinition{
 			Key: "event", Label: "Event", Kind: node.PropertyOptions, Default: "approve",
 			Options: []node.PropertyOption{
-				{Label: "Approve", Value: "approve"}, {Label: "Request Changes", Value: "requestChanges"},
+				{Label: "Approve", Value: "approve"}, {Label: "Request changes", Value: "requestChanges"},
 				{Label: "Comment", Value: "comment"}, {Label: "Pending", Value: "pending"},
 			},
 			Description:    "What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub.",
@@ -376,7 +376,7 @@ func gitHubNode() node.Definition {
 			DisplayOptions: gitHubShown(review, "get", "update"),
 		},
 		node.PropertyDefinition{
-			Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+			Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{Key: "name", Label: "Name", Kind: node.PropertyString, Default: "", DisplayOptions: gitHubShown(release)},
 				{Key: "body", Label: "Body", Kind: node.PropertyString, Default: "", TypeOptions: &node.TypeOptions{Rows: 5}, DisplayOptions: gitHubShown(release)},
@@ -387,7 +387,7 @@ func gitHubNode() node.Definition {
 					Description: "A new tag for the release.", DisplayOptions: gitHubShown(release, "update"),
 				},
 				{
-					Key: "target_commitish", Label: "Target Commitish", Kind: node.PropertyString, Default: "",
+					Key: "target_commitish", Label: "Target commitish", Kind: node.PropertyString, Default: "",
 					Description:    "The branch or commit SHA a new tag is made at. The default branch when it is not set.",
 					DisplayOptions: gitHubShown(release),
 				},
@@ -423,7 +423,7 @@ func gitHubNode() node.Definition {
 				{Key: "creator", Label: "Creator", Kind: node.PropertyString, Default: "", Description: "The login of the person who opened them."},
 				{Key: "mentioned", Label: "Mentioned", Kind: node.PropertyString, Default: "", Description: "A login mentioned in them."},
 				{Key: "labels", Label: "Labels", Kind: node.PropertyString, Default: "", Description: "Label names separated by commas; an issue must have all of them."},
-				{Key: "since", Label: "Updated Since", Kind: node.PropertyDateTime, Default: "", Description: "Only issues updated at or after this time."},
+				{Key: "since", Label: "Updated since", Kind: node.PropertyDateTime, Default: "", Description: "Only issues updated at or after this time."},
 				{
 					Key: "state", Label: "State", Kind: node.PropertyOptions, Default: "open",
 					Options: []node.PropertyOption{{Label: "All", Value: "all"}, {Label: "Closed", Value: "closed"}, {Label: "Open", Value: "open"}},
@@ -453,7 +453,7 @@ func gitHubNode() node.Definition {
 					Key: "sort", Label: "Sort", Kind: node.PropertyOptions, Default: "created",
 					Options: []node.PropertyOption{
 						{Label: "Created", Value: "created"}, {Label: "Updated", Value: "updated"},
-						{Label: "Popularity", Value: "popularity"}, {Label: "Long-Running", Value: "long-running"},
+						{Label: "Popularity", Value: "popularity"}, {Label: "Long-running", Value: "long-running"},
 					},
 				},
 				{

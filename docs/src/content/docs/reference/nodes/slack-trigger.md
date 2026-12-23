@@ -24,9 +24,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Field | What it takes |
 | --- | --- |
 | Path<br />`path` | string, required<br />A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| Trigger On<br />`trigger` | multiOptions, required, default `["message"]`<br />Which events start the workflow. Slack only delivers the events the app is subscribed to. Any of `any_event`, `app_mention`, `file_public`, `file_share`, `message`, `channel_created`, `team_join` or `reaction_added`. |
-| Watch Whole Workspace<br />`watchWorkspace` | boolean, default `false`<br />Act on events from every channel the app can see. Off, only the channel below is watched. |
+| Trigger on<br />`trigger` | multiOptions, required, default `["message"]`<br />Which events start the workflow. Slack only delivers the events the app is subscribed to. Any of `any_event`, `app_mention`, `file_public`, `file_share`, `message`, `channel_created`, `team_join` or `reaction_added`. |
+| Watch whole workspace<br />`watchWorkspace` | boolean, default `false`<br />Act on events from every channel the app can see. Off, only the channel below is watched. |
 | Channel<br />`channelId` | resourceLocator<br />The channel to act on. The bot must be a member of it. Modes: `id`, `name` and `url`. |
 | Options<br />`options` | collection |
-| Users to Ignore<br />`options.userIds` | string<br />Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run. |
-| Include the App's Own Messages<br />`options.ownEvents` | boolean, default `false`<br />Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again. |
+| Users to ignore<br />`options.userIds` | string<br />Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run. |
+| Include the app's own messages<br />`options.ownEvents` | boolean, default `false`<br />Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again. |

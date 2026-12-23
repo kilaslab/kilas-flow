@@ -71,7 +71,7 @@ var hackerNewsDefaultOperation = map[string]string{
 var hackerNewsTagOptions = []node.PropertyOption{
 	{Label: "Ask HN", Value: "ask_hn"},
 	{Label: "Comment", Value: "comment"},
-	{Label: "Front Page", Value: "front_page"},
+	{Label: "Front page", Value: "front_page"},
 	{Label: "Poll", Value: "poll"},
 	{Label: "Show HN", Value: "show_hn"},
 	{Label: "Story", Value: "story"},
@@ -161,7 +161,7 @@ func hackerNewsNode() node.Definition {
 					HackerNewsResourceUser:    {HackerNewsOperationGet},
 				}, []node.PropertyOption{
 					{Label: "Get", Value: HackerNewsOperationGet},
-					{Label: "Get Many", Value: HackerNewsOperationGetAll},
+					{Label: "Get many", Value: HackerNewsOperationGetAll},
 				}),
 			},
 			{
@@ -175,7 +175,7 @@ func hackerNewsNode() node.Definition {
 				DisplayOptions: outlookShown(users),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				Description: fmt.Sprintf("Read every result, %d to a request, instead of stopping at the limit. "+
 					"The search API stops paging on its own after its first thousand results; a search also stops after %d pages.",
 					hackerNewsPageSize, HackerNewsMaxPages),
@@ -188,7 +188,7 @@ func hackerNewsNode() node.Definition {
 					node.Condition{Key: "returnAll", Values: []any{false}})},
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				DisplayOptions: outlookShown([]string{HackerNewsResourceAll, HackerNewsResourceArticle}),
 				Fields: []node.PropertyDefinition{
 					{
@@ -202,7 +202,7 @@ func hackerNewsNode() node.Definition {
 						DisplayOptions: outlookShown(all),
 					},
 					{
-						Key: "includeComments", Label: "Include Comments", Kind: node.PropertyBoolean, Default: false,
+						Key: "includeComments", Label: "Include comments", Kind: node.PropertyBoolean, Default: false,
 						Description:    "Keep the item's comment tree in children. Off, children is left out.",
 						DisplayOptions: outlookShown(articles),
 					},

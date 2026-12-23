@@ -206,7 +206,7 @@ func (handler *GoogleSheetsPoller) poll(ctx context.Context, claim poller.Claim)
 		rows = append(rows, polledRow{number: firstRowRead + index, cells: cells, hash: rowFingerprint(cells, watched)})
 		if len(rows) > GoogleSheetsTriggerRowCap {
 			return nil, "", fmt.Errorf("node %q: %q has more than %d data rows, which is the most the Google Sheets Trigger watches. "+
-				"Set Options > Data Location on Sheet to a smaller range", node.Name, tab.title, GoogleSheetsTriggerRowCap)
+				"Set Options > Data location on sheet to a smaller range", node.Name, tab.title, GoogleSheetsTriggerRowCap)
 		}
 	}
 
@@ -335,7 +335,7 @@ func watchedColumns(raw any, header []string) ([]int, error) {
 			}
 		}
 		if position < 0 {
-			return nil, fmt.Errorf("Columns to Watch names %q, which is not a column of the sheet", name)
+			return nil, fmt.Errorf("Columns to watch names %q, which is not a column of the sheet", name)
 		}
 		indexes = append(indexes, position)
 	}

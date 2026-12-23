@@ -50,7 +50,7 @@ func TestRetrieveModeDeclaresAnEmbeddingInputAndAVectorStoreOutput(t *testing.T)
 			loadInputs, loadOutputs := definition.PortsFor(map[string]any{"mode": "load"}, workflow.V(1))
 			getManyInputs, getManyOutputs := definition.PortsFor(map[string]any{"mode": "getMany"}, workflow.V(1))
 			if !reflect.DeepEqual(loadInputs, getManyInputs) || !reflect.DeepEqual(loadOutputs, getManyOutputs) {
-				t.Errorf("load ports = %+v -> %+v, want the Get Many ports %+v -> %+v", loadInputs, loadOutputs, getManyInputs, getManyOutputs)
+				t.Errorf("load ports = %+v -> %+v, want the Get many ports %+v -> %+v", loadInputs, loadOutputs, getManyInputs, getManyOutputs)
 			}
 
 			// Stored native graphs: `operation` is not `mode`. An operation

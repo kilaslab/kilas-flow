@@ -20,7 +20,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Topic<br />`topic` | string, required<br />The topic to consume. Its name as it is: an expression is not read here. |
 | Group ID<br />`groupId` | string, required<br />The consumer group whose offsets say what was consumed. Give each workflow its own: members of one group share the topic's partitions, so each of them sees only some of the messages. |
 | Options<br />`options` | collection |
-| Read From Beginning<br />`options.fromBeginning` | boolean, default `false`<br />Where a group that has no offsets yet starts: at the oldest message the topic still has, or, when off, at the next one. A group that has offsets goes on from them either way. |
-| JSON Parse Message<br />`options.jsonParseMessage` | boolean, default `false`<br />Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
-| Only Message<br />`options.onlyMessage` | boolean, default `false`<br />Start with the message alone, without its topic, key and place. One that is not a JSON object is put under message. |
-| Return Headers<br />`options.returnHeaders` | boolean, default `false`<br />Add the message's headers. |
+| Read from beginning<br />`options.fromBeginning` | boolean, default `false`<br />Where a group that has no offsets yet starts: at the oldest message the topic still has, or, when off, at the next one. A group that has offsets goes on from them either way. |
+| JSON parse message<br />`options.jsonParseMessage` | boolean, default `false`<br />Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
+| Only message<br />`options.onlyMessage` | boolean, default `false`<br />Start with the message alone, without its topic, key and place. One that is not a JSON object is put under message. |
+| Return headers<br />`options.returnHeaders` | boolean, default `false`<br />Add the message's headers. |

@@ -26,27 +26,27 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Sheets<br />`sheetsUi` | fixedCollection<br />The tabs the new spreadsheet starts with. With none it starts with one tab, Sheet1. |
 | Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name; manual sets each column. Update and Append or Update need one column to match rows on; for Update, row_number addresses a row directly. |
 | Filters<br />`filtersUI` | fixedCollection<br />Rows whose column holds exactly this text. Without a filter every row is returned. |
-| Combine Filters<br />`combineFilters` | options, default `AND`<br />AND needs every filter to match; OR needs one. One of `AND` or `OR`. |
+| Combine filters<br />`combineFilters` | options, default `AND`<br />AND needs every filter to match; OR needs one. One of `AND` or `OR`. |
 | Delete<br />`toDelete` | options, default `rows`<br />One of `rows` or `columns`. |
 | Clear<br />`clear` | options, default `wholeSheet`<br />One of `wholeSheet`, `specificRows`, `specificColumns` or `specificRange`. |
-| Keep First Row<br />`keepFirstRow` | boolean, default `false`<br />Leave the header row in place when clearing the whole sheet. |
+| Keep first row<br />`keepFirstRow` | boolean, default `false`<br />Leave the header row in place when clearing the whole sheet. |
 | Start<br />`startIndex` | string<br />For rows, the 1-based row number to start from (2 for Delete, 1 for Clear when empty). For columns, the column letter (A when empty). |
-| Number to Delete<br />`numberToDelete` | number, default `1` |
-| Number of Rows to Clear<br />`rowsToDelete` | number, default `1` |
-| Number of Columns to Clear<br />`columnsToDelete` | number, default `1` |
+| Number to delete<br />`numberToDelete` | number, default `1` |
+| Number of rows to clear<br />`rowsToDelete` | number, default `1` |
+| Number of columns to clear<br />`columnsToDelete` | number, default `1` |
 | Range<br />`range` | string, default `A:F`<br />The range to clear, in A1 notation. A sheet name before ! is ignored: the tab chosen above is used. |
 | Options<br />`options` | collection |
 | Locale<br />`options.locale` | string<br />The new spreadsheet's locale, such as en_US or de_DE, which sets how dates and numbers are shown. Empty uses the account's. |
-| Recalculation Interval<br />`options.autoRecalc` | options<br />How often volatile functions such as NOW and RAND are recalculated. One of `ON_CHANGE`, `MINUTE` or `HOUR`. |
+| Recalculation interval<br />`options.autoRecalc` | options<br />How often volatile functions such as NOW and RAND are recalculated. One of `ON_CHANGE`, `MINUTE` or `HOUR`. |
 | Hidden<br />`options.hidden` | boolean, default `false`<br />Create the tab hidden. |
-| Right To Left<br />`options.rightToLeft` | boolean, default `false`<br />Lay the tab out right to left. |
+| Right to left<br />`options.rightToLeft` | boolean, default `false`<br />Lay the tab out right to left. |
 | Sheet ID<br />`options.sheetId` | number<br />The gid to give the tab, a whole number not used by another tab. Empty lets Google choose. |
-| Sheet Index<br />`options.index` | number<br />Where the tab goes among the others, counted from 0. Empty adds it at the end. |
-| Tab Color<br />`options.tabColor` | string<br />The tab's color as a hex code, such as #0aa55c. |
-| Data Location on Sheet<br />`options.dataLocationOnSheet` | fixedCollection |
-| Output Formatting<br />`options.outputFormatting` | fixedCollection |
-| Return only First Matching Row<br />`options.returnFirstMatch` | boolean, default `false`<br />With filters, stop at the first matching row instead of returning every match. |
-| Cell Format<br />`options.cellFormat` | options, default `USER_ENTERED`<br />One of `USER_ENTERED` or `RAW`. |
-| Data Location on Sheet<br />`options.locationDefine` | fixedCollection |
+| Sheet index<br />`options.index` | number<br />Where the tab goes among the others, counted from 0. Empty adds it at the end. |
+| Tab color<br />`options.tabColor` | string<br />The tab's color as a hex code, such as #0aa55c. |
+| Data location on sheet<br />`options.dataLocationOnSheet` | fixedCollection |
+| Output formatting<br />`options.outputFormatting` | fixedCollection |
+| Return only first matching row<br />`options.returnFirstMatch` | boolean, default `false`<br />With filters, stop at the first matching row instead of returning every match. |
+| Cell format<br />`options.cellFormat` | options, default `USER_ENTERED`<br />One of `USER_ENTERED` or `RAW`. |
+| Data location on sheet<br />`options.locationDefine` | fixedCollection |
 | Handling extra fields in input<br />`options.handlingExtraData` | options, default `insertInNewColumn`<br />What to do with fields that match no column of the sheet, when the columns are mapped automatically. One of `insertInNewColumn`, `ignoreIt` or `error`. |
-| Minimise API Calls<br />`options.useAppend` | boolean, default `false`<br />Append through Google's append call instead of writing the rows after the last used row. Cheaper, but rows can land misaligned if the sheet has gaps between rows or columns. |
+| Minimise API calls<br />`options.useAppend` | boolean, default `false`<br />Append through Google's append call instead of writing the rows after the last used row. Cheaper, but rows can land misaligned if the sheet has gaps between rows or columns. |

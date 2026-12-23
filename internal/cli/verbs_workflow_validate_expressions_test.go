@@ -46,7 +46,7 @@ func TestWorkflowValidateReportsUnknownNodesAndBrokenExpressions(t *testing.T) {
 	}
 	for _, want := range []string{
 		"false",
-		`missing: blocking: node "Missing node": parameter "Fields to Set → x": no node named "Nope" in this workflow`,
+		`missing: blocking: node "Missing node": parameter "Fields to set → x": no node named "Nope" in this workflow`,
 		`call: blocking: node "Call API": parameter "URL": expression ends where a value is expected`,
 	} {
 		if !strings.Contains(stdout, want) {

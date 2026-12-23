@@ -76,11 +76,11 @@ func renameKeysNode() node.Definition {
 					Key: "key", Label: "Rename",
 					Fields: []node.PropertyDefinition{
 						{
-							Key: "currentKey", Label: "Current Key Name", Kind: node.PropertyString, Required: true,
+							Key: "currentKey", Label: "Current key name", Kind: node.PropertyString, Required: true,
 							Description: "The field to rename. Dot notation (`a.b`) reaches a nested field.",
 						},
 						{
-							Key: "newKey", Label: "New Key Name", Kind: node.PropertyString, Required: true,
+							Key: "newKey", Label: "New key name", Kind: node.PropertyString, Required: true,
 							Description: "What to call it. Dot notation moves the value into a nested object.",
 						},
 					},
@@ -261,23 +261,23 @@ func compareDatasetsNode() node.Definition {
 		},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "mergeByFields", Label: "Fields to Match", Kind: node.PropertyFixedCollection, Required: true,
+				Key: "mergeByFields", Label: "Fields to match", Kind: node.PropertyFixedCollection, Required: true,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add fields to match"},
 				Description: "Pairs of fields that must be equal for an A item and a B item to be the same record. Dot notation reaches nested fields.",
 				Groups: []node.PropertyGroup{{
-					Key: "values", Label: "Fields to Match",
+					Key: "values", Label: "Fields to match",
 					Fields: []node.PropertyDefinition{
-						{Key: "field1", Label: "Input A Field", Kind: node.PropertyString, Required: true},
-						{Key: "field2", Label: "Input B Field", Kind: node.PropertyString, Required: true},
+						{Key: "field1", Label: "Input A field", Kind: node.PropertyString, Required: true},
+						{Key: "field2", Label: "Input B field", Kind: node.PropertyString, Required: true},
 					},
 				}},
 			},
 			{
-				Key: "resolve", Label: "When There Are Differences", Kind: node.PropertyOptions, Default: CompareResolveBoth,
+				Key: "resolve", Label: "When there are differences", Kind: node.PropertyOptions, Default: CompareResolveBoth,
 				Options: []node.PropertyOption{
-					{Label: "Include Both Versions", Value: CompareResolveBoth},
-					{Label: "Use Input A Version", Value: CompareResolveInputA},
-					{Label: "Use Input B Version", Value: CompareResolveInputB},
+					{Label: "Include both versions", Value: CompareResolveBoth},
+					{Label: "Use Input A version", Value: CompareResolveInputA},
+					{Label: "Use Input B version", Value: CompareResolveInputB},
 				},
 				Description: "What the Different output carries for a matched pair that disagrees: a report of both versions, or the whole item from one input.",
 			},
@@ -285,11 +285,11 @@ func compareDatasetsNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "skipFields", Label: "Fields to Skip Comparing", Kind: node.PropertyString,
+						Key: "skipFields", Label: "Fields to skip comparing", Kind: node.PropertyString,
 						Description: "Comma-separated field names left out of the comparison, so a changing timestamp does not make every pair different.",
 					},
 					{
-						Key: "disableDotNotation", Label: "Disable Dot Notation", Kind: node.PropertyBoolean, Default: false,
+						Key: "disableDotNotation", Label: "Disable dot notation", Kind: node.PropertyBoolean, Default: false,
 						Description: "On, a field named `a.b` is a field whose name contains a dot rather than a path into `a`.",
 					},
 				},

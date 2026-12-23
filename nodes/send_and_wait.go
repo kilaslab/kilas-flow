@@ -310,11 +310,11 @@ func sendAndWaitAnswerProperties(also ...node.VisibilityCondition) []node.Proper
 	form := node.VisibilityCondition{Key: "responseType", Equals: "customForm"}
 	return []node.PropertyDefinition{
 		{
-			Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
+			Key: "responseType", Label: "Response type", Kind: node.PropertyOptions, Default: "approval",
 			Options: []node.PropertyOption{
 				{Label: "Approval", Value: "approval"},
-				{Label: "Free Text", Value: "freeText"},
-				{Label: "Custom Form", Value: "customForm"},
+				{Label: "Free text", Value: "freeText"},
+				{Label: "Custom form", Value: "customForm"},
 			},
 			Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
 				"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
@@ -322,22 +322,22 @@ func sendAndWaitAnswerProperties(also ...node.VisibilityCondition) []node.Proper
 			VisibleWhen: shown(),
 		},
 		{
-			Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
+			Key: "defineForm", Label: "Define form", Kind: node.PropertyOptions, Default: formDefineFields,
 			Options: []node.PropertyOption{
-				{Label: "Using Fields Below", Value: formDefineFields},
+				{Label: "Using fields below", Value: formDefineFields},
 				{Label: "Using JSON", Value: formDefineJSON},
 			},
 			VisibleWhen: shown(form),
 		},
 		{
-			Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
+			Key: "jsonOutput", Label: "Form fields (JSON)", Kind: node.PropertyJSON,
 			Description: "An array of fields in the same shape as the rows below, such as " +
 				"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
 			VisibleWhen: shown(form, node.VisibilityCondition{Key: "defineForm", Equals: formDefineJSON}),
 		},
 		formFieldsProperty(shown(form, node.VisibilityCondition{Key: "defineForm", Equals: formDefineFields})),
 		{
-			Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyFixedCollection,
+			Key: "approvalOptions", Label: "Approval options", Kind: node.PropertyFixedCollection,
 			Description: "The buttons in the mail. Without this there is one, Approve.",
 			VisibleWhen: shown(node.VisibilityCondition{Key: "responseType", Equals: "approval"}),
 			Groups: []node.PropertyGroup{{Key: "values", Label: "Buttons",

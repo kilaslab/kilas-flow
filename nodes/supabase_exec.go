@@ -153,7 +153,7 @@ func (executor *SupabaseExecutor) runItem(ctx context.Context, ir workflow.IRNod
 // header, or "" when it can.
 func supabaseSchemaProblem(schema string) string {
 	if schema == "" {
-		return "Use Custom Schema is on but no schema is named"
+		return "Use custom schema is on but no schema is named"
 	}
 	if len(schema) > supabaseMaxTableName {
 		return fmt.Sprintf("the schema name is %d bytes long, and PostgreSQL names are at most %d", len(schema), supabaseMaxTableName)
@@ -497,7 +497,7 @@ func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) 
 	if order != "" {
 		for _, pair := range filter {
 			if pair.key == "order" {
-				return nil, call.fail(errors.New("the filter string sets order and so does Order By; keep one"))
+				return nil, call.fail(errors.New("the filter string sets order and so does Order by; keep one"))
 			}
 		}
 	}
@@ -544,7 +544,7 @@ func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) 
 		largest = max(largest, len(answer))
 		rows = append(rows, answer...)
 		if returnAll && len(rows) > supabaseMaxRows {
-			return nil, call.fail(fmt.Errorf("the table holds more than %d rows matching the filter, more than one read returns; narrow it with a filter, or turn Return All off and set a limit", supabaseMaxRows))
+			return nil, call.fail(fmt.Errorf("the table holds more than %d rows matching the filter, more than one read returns; narrow it with a filter, or turn Return all off and set a limit", supabaseMaxRows))
 		}
 		if !returnAll && len(rows) >= limit {
 			return rows, nil
@@ -760,7 +760,7 @@ func (call *supabaseCall) refusal(status int, contents []byte, maybeMade bool) e
 	case code == "PGRST205" || code == "42P01" || (status == http.StatusNotFound && code == ""):
 		advice := "check the name, capitals included"
 		if call.schema == "" {
-			advice += "; a table outside the public schema needs Use Custom Schema"
+			advice += "; a table outside the public schema needs Use custom schema"
 		}
 		return fmt.Errorf("node %q: table %q was not found%s (%s).%s", call.ir.Name, call.table, where, advice, said)
 	case code == "PGRST106" && call.schema != "":
@@ -816,7 +816,7 @@ func supabaseRecord(parameters map[string]any, item workflow.Item, update bool) 
 		for index, row := range rows {
 			column := strings.TrimSpace(textValue(row["fieldId"], ""))
 			if column == "" {
-				return nil, fmt.Errorf("field %d of Fields to Send names no column", index+1)
+				return nil, fmt.Errorf("field %d of Fields to send names no column", index+1)
 			}
 			record[column] = row["fieldValue"]
 		}
@@ -827,7 +827,7 @@ func supabaseRecord(parameters map[string]any, item workflow.Item, update bool) 
 		if dataToSend == SupabaseAutoMap {
 			return nil, errors.New("the item has no fields to write once the ignored ones are left out, so there is nothing to update")
 		}
-		return nil, errors.New("Fields to Send is empty, so there is nothing to update")
+		return nil, errors.New("Fields to send is empty, so there is nothing to update")
 	}
 	return record, nil
 }
@@ -939,7 +939,7 @@ func supabaseStringFilter(text string, rawParameters any, paged bool) ([]supabas
 			return nil, fmt.Errorf("the filter string's part %q is not a column=operator.value filter", part)
 		}
 		if paged && (key == "limit" || key == "offset") {
-			return nil, fmt.Errorf("the filter string sets %s, which Get Many sets itself from Return All and Limit", key)
+			return nil, fmt.Errorf("the filter string sets %s, which Get many sets itself from Return all and Limit", key)
 		}
 		if len(values) > 0 {
 			substituted, err := supabaseSubstitute(value, values)

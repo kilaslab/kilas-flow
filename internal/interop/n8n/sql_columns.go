@@ -250,7 +250,7 @@ func sqlComputedColumnIssue(field, name string) Unsupported {
 	return Unsupported{
 		Severity: SeverityBlocking, Field: field,
 		Reason: fmt.Sprintf("the column to write is the expression %s, and a column here is a fixed name, so it was not carried; "+
-			"map it under Columns, or write the statement with Execute Query, before activating", shownText(name)),
+			"map it under Columns, or write the statement with Execute query, before activating", shownText(name)),
 	}
 }
 
@@ -279,7 +279,7 @@ func sqlVersionOneOptions(node Node, operation string, parameters map[string]any
 	default:
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "additionalFields.mode",
-			Reason: fmt.Sprintf("the query mode %s is not one this server knows; choose Query Batching before activating", shownText(mode)),
+			Reason: fmt.Sprintf("the query mode %s is not one this server knows; choose Query batching before activating", shownText(mode)),
 		})
 	}
 	if names, _ := additional["queryParams"].(string); operation == nodes.PostgresOperationExecuteQuery && strings.TrimSpace(names) != "" {
@@ -318,7 +318,7 @@ func sqlQueryIssue(node Node, query any) []Unsupported {
 	return []Unsupported{{
 		Severity: SeverityBlocking, Field: "query",
 		Reason: "this query's text is built by an expression, so a value from an earlier node would become SQL, and the node " +
-			"refuses to run it. Write the query with $1, $2 placeholders and put the values in Query Parameters before activating",
+			"refuses to run it. Write the query with $1, $2 placeholders and put the values in Query parameters before activating",
 	}}
 }
 

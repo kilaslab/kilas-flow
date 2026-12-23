@@ -76,12 +76,12 @@ func toolTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "name", Label: "Tool Name", Kind: node.PropertyString, Required: true,
+				Key: "name", Label: "Tool name", Kind: node.PropertyString, Required: true,
 				Description: "The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, " +
 					"and no other active workflow of the workspace may use it.",
 			},
 			{
-				Key: "description", Label: "When to Use It", Kind: node.PropertyString, Required: true,
+				Key: "description", Label: "When to use it", Kind: node.PropertyString, Required: true,
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				Description: "What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. " +
 					"The agent decides from this text alone.",
@@ -103,8 +103,8 @@ func toolTrigger() node.Definition {
 							Options: []node.PropertyOption{
 								{Label: "Text", Value: toolInputString},
 								{Label: "Number", Value: toolInputNumber},
-								{Label: "Whole Number", Value: toolInputInteger},
-								{Label: "Yes or No", Value: toolInputBoolean},
+								{Label: "Whole number", Value: toolInputInteger},
+								{Label: "Yes or no", Value: toolInputBoolean},
 							},
 						},
 						{Key: "required", Label: "Required", Kind: node.PropertyBoolean, Default: true},

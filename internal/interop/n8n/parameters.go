@@ -2173,7 +2173,7 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 		// "unauthenticated" is an endpoint somebody will leave open.
 		parameters["authentication"] = "jwtAuth"
 		issues = append(issues, Unsupported{
-			Reason: "this Webhook used n8n JWT auth. Attach a KilasFlow jwtAuth credential (Key Type Passphrase or PEM Key, with the matching algorithm) before activating the workflow.",
+			Reason: "this Webhook used n8n JWT auth. Attach a KilasFlow jwtAuth credential (Key type Passphrase or PEM key, with the matching algorithm) before activating the workflow.",
 		})
 	default:
 		parameters["authentication"] = "none"
@@ -4738,7 +4738,7 @@ func queryReplacementToKilas(value any, perSegment bool) (any, []Unsupported) {
 				"already two values there and is two here", len(bound))}}
 	default:
 		return nil, []Unsupported{{Field: "options.queryReplacement", Severity: SeverityDropped, Reason: fmt.Sprintf(
-			"n8n query replacements of type %T were not imported; set Query Parameters to a JSON array", value)}}
+			"n8n query replacements of type %T were not imported; set Query parameters to a JSON array", value)}}
 	}
 }
 
@@ -5596,8 +5596,8 @@ func telegramTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 
 	additional, _ := node.Parameters["additionalFields"].(map[string]any)
 	for key, reason := range map[string]string{
-		"restrictToChatIds": "KilasFlow names this Restrict to Chat IDs and reads it from `additionalFields.chatIds`",
-		"restrictToUserIds": "KilasFlow names this Restrict to User IDs and reads it from `additionalFields.userIds`",
+		"restrictToChatIds": "KilasFlow names this Restrict to chat IDs and reads it from `additionalFields.chatIds`",
+		"restrictToUserIds": "KilasFlow names this Restrict to user IDs and reads it from `additionalFields.userIds`",
 	} {
 		if _, present := additional[key]; present {
 			issues = append(issues, Unsupported{Field: "additionalFields." + key, Reason: reason})
@@ -7510,7 +7510,7 @@ func chatModelToN8N(node workflow.Node, asLocator bool, defaultBaseURL string) (
 				lossy = append(lossy, Lossy{
 					Severity: SeverityLossy, Field: "options." + n8nReasoningEffortOption,
 					Reason: fmt.Sprintf("this model was given a reasoning effort of %q. n8n's OpenRouter Chat Model has no "+
-						"Reasoning Effort option, so the export leaves it out and the model uses its own default.", effort),
+						"Reasoning effort option, so the export leaves it out and the model uses its own default.", effort),
 				})
 			}
 		}
@@ -8239,7 +8239,7 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 			issues = append(issues, Unsupported{
 				Severity: SeverityBlocking, Field: "match",
 				Reason: fmt.Sprintf("this tool writes, and it matched rows with %q, which this server's data table tool does not take on a write. "+
-					"It was imported matching all conditions, the narrower of the two: set Must Match before activating.", match),
+					"It was imported matching all conditions, the narrower of the two: set Must match before activating.", match),
 			})
 			break
 		}
@@ -8255,8 +8255,8 @@ func dataTableParams(node Node, tool bool) (map[string]any, []Unsupported) {
 		} else {
 			issues = append(issues, Unsupported{
 				Severity: SeverityLossy, Field: "returnAll",
-				Reason: "this node carried Return All in a shape this server does not read. " +
-					"It was dropped: set Return All again before activating.",
+				Reason: "this node carried Return all in a shape this server does not read. " +
+					"It was dropped: set Return all again before activating.",
 			})
 		}
 	}
@@ -9723,15 +9723,15 @@ func refuseUnbuildableSentimentCategories(node Node) string {
 	text, isText := value.(string)
 	if !isText {
 		return "this analyser's categories are not a comma-separated text, so its outputs cannot be built from them. " +
-			"Set Sentiment Categories to the categories, separated by commas, before activating"
+			"Set Sentiment categories to the categories, separated by commas, before activating"
 	}
 	if strings.HasPrefix(text, "=") {
 		return "this analyser's categories are an expression, which this server's Sentiment Analysis cannot follow: " +
-			"each category is one of its outputs. Set Sentiment Categories to fixed text before activating"
+			"each category is one of its outputs. Set Sentiment categories to fixed text before activating"
 	}
 	entries := strings.Split(text, ",")
 	if strings.TrimSpace(text) == "" {
-		return "this analyser names no category. Set Sentiment Categories, or remove the option to use Positive, Neutral, Negative"
+		return "this analyser names no category. Set Sentiment categories, or remove the option to use Positive, Neutral, Negative"
 	}
 	if len(entries) > sentimentMaxCategories {
 		return fmt.Sprintf("this analyser names %d categories; this server's Sentiment Analysis builds at most %d outputs. "+
@@ -9742,7 +9742,7 @@ func refuseUnbuildableSentimentCategories(node Node) string {
 		name := strings.TrimSpace(entry)
 		if name == "" {
 			return fmt.Sprintf("this analyser's category %d is blank, which gives it an output no item can reach. "+
-				"Remove the empty entry from Sentiment Categories before activating", index+1)
+				"Remove the empty entry from Sentiment categories before activating", index+1)
 		}
 		if seen[strings.ToLower(name)] {
 			return fmt.Sprintf("this analyser names the category %q twice, so an answer could not tell its outputs apart. "+

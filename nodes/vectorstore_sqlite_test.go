@@ -401,15 +401,15 @@ func TestRAGRunsEndToEndOnSQLite(t *testing.T) {
 	}}, ragEdge("c-main", workflow.ConnectionMain, "trigger", "main", "store", "main"))
 	result, err := runRAG(t, store, provider, tenant("exec-get-many"), getMany, map[string]any{})
 	if err != nil {
-		t.Fatalf("Get Many: Run() error = %v", err)
+		t.Fatalf("Get many: Run() error = %v", err)
 	}
 	if texts := ragMatchTexts(t, result); len(texts) != 2 || texts[0] != leave {
-		t.Fatalf("Get Many matches = %q, want two with the leave policy first", texts)
+		t.Fatalf("Get many matches = %q, want two with the leave policy first", texts)
 	}
 
 	// Another tenant runs the same workflow against the same collection name.
 	if _, err := runRAG(t, store, provider, engine.ExecutionContext{ID: "exec-other", TenantID: "tenant-other"}, getMany, map[string]any{}); err == nil || !strings.Contains(err.Error(), "does not exist") {
-		t.Fatalf("Get Many as another tenant: error = %v, want the collection not to exist for it", err)
+		t.Fatalf("Get many as another tenant: error = %v, want the collection not to exist for it", err)
 	}
 
 	// Retrieve-as-tool: the agent calls the store directly.
@@ -470,9 +470,9 @@ func TestRAGRunsEndToEndOnSQLite(t *testing.T) {
 	}
 	result, err = runRAG(t, store, provider, tenant("exec-after-clear"), getMany, map[string]any{})
 	if err != nil {
-		t.Fatalf("Get Many after clearStore: Run() error = %v", err)
+		t.Fatalf("Get many after clearStore: Run() error = %v", err)
 	}
 	if texts := ragMatchTexts(t, result); len(texts) != 1 || texts[0] != "Parking is free for staff." {
-		t.Fatalf("Get Many after clearStore = %q, want only the document ingested with it", texts)
+		t.Fatalf("Get many after clearStore = %q, want only the document ingested with it", texts)
 	}
 }

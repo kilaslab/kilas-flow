@@ -71,7 +71,7 @@ func rerankerCohereNode() node.Definition {
 		Version:     workflow.V(1),
 		Credentials: []node.CredentialRequirement{{Type: CohereCredentialType, Required: true}},
 		DisplayName: "Reranker Cohere",
-		Description: "Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank Results on.",
+		Description: "Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank results on.",
 		Category:    "AI",
 		Group:       []node.NodeGroup{node.GroupTransform},
 		Icon:        &node.NodeIcon{Light: "builtin:arrow-down-wide-narrow"},
@@ -80,9 +80,9 @@ func rerankerCohereNode() node.Definition {
 		Outputs:     []workflow.Port{{Name: "reranker", Kind: workflow.ConnectionReranker}},
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "notice", Label: "Connect this to a Vector Store", Kind: node.PropertyNotice,
+				Key: "notice", Label: "Connect this to a vector store", Kind: node.PropertyNotice,
 				Description: "A reranker is configuration for a vector store rather than a step of its own. " +
-					"Turn on Rerank Results on the store and wire this node's Reranker output into the store's Reranker input.",
+					"Turn on Rerank results on the store and wire this node's Reranker output into the store's Reranker input.",
 			},
 			{
 				Key: "modelName", Label: "Model", Kind: node.PropertyOptions, Default: DefaultCohereRerankModel,
@@ -207,9 +207,9 @@ func resolvedNumber(raw any) any {
 // store's own topK parameter (Top K or Limit), which the description names.
 func useRerankerProperty(limitLabel string) node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: "useReranker", Label: "Rerank Results", Kind: node.PropertyBoolean, Default: false,
+		Key: "useReranker", Label: "Rerank results", Kind: node.PropertyBoolean, Default: false,
 		Description: "Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. " +
-			"Applies in Get Many, Retrieve as Tool and Retrieve modes; " + limitLabel + " is how many candidates are reranked.",
+			"Applies in Get many, Retrieve as tool and Retrieve modes; " + limitLabel + " is how many candidates are reranked.",
 	}
 }
 
@@ -235,10 +235,10 @@ func validateUseReranker(parameters map[string]any) error {
 		return nil
 	}
 	if expression.IsExpression(raw) {
-		return fmt.Errorf("useReranker (Rerank Results) cannot be an expression: it decides whether the store has a Reranker input, so set it on or off")
+		return fmt.Errorf("useReranker (Rerank results) cannot be an expression: it decides whether the store has a Reranker input, so set it on or off")
 	}
 	if _, isBool := raw.(bool); !isBool {
-		return fmt.Errorf("useReranker (Rerank Results) must be on or off, got %v", raw)
+		return fmt.Errorf("useReranker (Rerank results) must be on or off, got %v", raw)
 	}
 	return nil
 }
@@ -268,7 +268,7 @@ func storeReranker(ir workflow.IRNode, input workflow.NodeInput) (map[string]any
 		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 	}
 	if !found {
-		return nil, fmt.Errorf("node %q: Rerank Results is on, so connect a reranker such as Reranker Cohere to the reranker port", ir.Name)
+		return nil, fmt.Errorf("node %q: Rerank results is on, so connect a reranker such as Reranker Cohere to the reranker port", ir.Name)
 	}
 	if textValue(descriptor["kind"], "") != rerankerDescriptorKind {
 		return nil, fmt.Errorf("node %q: the reranker port accepts only a reranker; %q is not one", ir.Name, textValue(descriptor["nodeName"], ""))

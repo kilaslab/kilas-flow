@@ -24,4 +24,4 @@ Guide: [JavaScript code](/guides/code-javascript/).
 | Mode<br />`mode` | string<br />n8n's runOnceForAllItems or runOnceForEachItem, kept as it was written. |
 | JavaScript<br />`jsCode` | string<br />The original JavaScript, kept exactly as it arrived. It runs. |
 | Python<br />`pythonCode` | string<br />The original Python, kept exactly as it arrived. It is not run. |
-| n8n Function<br />`functionCode` | string<br />The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |
+| n8n function<br />`functionCode` | string<br />The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |

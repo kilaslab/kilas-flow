@@ -363,7 +363,7 @@ func TestFacebookGraphSendsTheJSONQueryParametersLast(t *testing.T) {
 
 	for _, broken := range []string{`{"caption":`, `["caption"]`} {
 		_, err := setup.run(t, map[string]any{"node": "me", "options": map[string]any{"queryParametersJson": broken}}, nil)
-		if err == nil || !strings.Contains(err.Error(), "Query Parameters JSON") {
+		if err == nil || !strings.Contains(err.Error(), "Query parameters JSON") {
 			t.Errorf("JSON %s: error = %v, want the JSON named", broken, err)
 		}
 	}

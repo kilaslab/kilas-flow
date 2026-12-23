@@ -831,7 +831,7 @@ func whatsAppToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	delete(parameters, "mediaPropertyName")
 	return parameters, []Lossy{{
 		Severity: SeverityLossy, Field: "operation",
-		Reason: "n8n's WhatsApp node has no Download Media: it was exported as Download, which returns the media URL; " +
+		Reason: "n8n's WhatsApp node has no Download media: it was exported as Download, which returns the media URL; " +
 			"add an HTTP Request node that fetches that URL with the WhatsApp credential to get the file",
 	}}
 }
@@ -852,7 +852,7 @@ func whatsAppTriggerToKilas(node Node) (map[string]any, []Unsupported) {
 		Reason: "n8n registers this trigger's callback with Meta on activation; here you enter the workflow's webhook URL and the credential's verify token in the Meta app's WhatsApp configuration yourself",
 	}}
 	if options, _ := node.Parameters["options"].(map[string]any); options["messageStatusUpdates"] == nil {
-		issues[0].Reason += "; and what became of a message you sent (sent, delivered, read) starts it only when Message Status Updates names that status, where n8n starts on every one"
+		issues[0].Reason += "; and what became of a message you sent (sent, delivered, read) starts it only when Message status updates names that status, where n8n starts on every one"
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok {
 		kept := map[string]any{}

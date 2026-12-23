@@ -16,4 +16,4 @@ Guide: [Custom execution data](/concepts/execution-model/#custom-execution-data)
 
 | Field | What it takes |
 | --- | --- |
-| Data to Save<br />`dataToSave` | fixedCollection<br />Up to 10 pairs. A key is 1 to 50 characters from A-Z, a-z, 0-9 and \_; a value longer than 255 characters is cut to that length. Both support expressions, resolved for every item: when several items set one key, the last item's value is saved. |
+| Data to save<br />`dataToSave` | fixedCollection<br />Up to 10 pairs. A key is 1 to 50 characters from A-Z, a-z, 0-9 and \_; a value longer than 255 characters is cut to that length. Both support expressions, resolved for every item: when several items set one key, the last item's value is saved. |

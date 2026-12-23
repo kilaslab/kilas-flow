@@ -22,33 +22,33 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Authentication<br />`authentication` | options, default `accessToken`<br />An access token pasted from the Slack app's settings, or the app connected to the workspace with Connect. OAuth2 acts as the app's bot, and searches with the user token Connect was granted. One of `accessToken` or `oAuth2`. |
 | Resource<br />`resource` | options, default `message`<br />One of `message`, `channel` or `user`. |
 | Operation<br />`operation` | options, default `post`<br />One of `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence` or `getProfile`. |
-| Send Message To<br />`select` | options, default `channel`<br />One of `channel` or `user`. |
+| Send message to<br />`select` | options, default `channel`<br />One of `channel` or `user`. |
 | Channel<br />`channelId` | resourceLocator<br />The channel to act on. The bot must be a member of it. Modes: `id`, `name` and `url`. |
-| User<br />`user` | resourceLocator<br />The member to read, or to message directly when Send Message To is User. Modes: `id` and `username`. |
-| Message Timestamp<br />`ts` | string<br />The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
-| Search Query<br />`query` | string<br />What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
-| Sort By<br />`sort` | options, default `desc`<br />One of `desc`, `asc` or `relevance`. |
-| Message Type<br />`messageType` | options, default `text`<br />One of `text`, `block` or `attachment`. |
-| Message Text<br />`text` | string<br />The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
+| User<br />`user` | resourceLocator<br />The member to read, or to message directly when Send message to is User. Modes: `id` and `username`. |
+| Message timestamp<br />`ts` | string<br />The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
+| Search query<br />`query` | string<br />What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
+| Sort by<br />`sort` | options, default `desc`<br />One of `desc`, `asc` or `relevance`. |
+| Message type<br />`messageType` | options, default `text`<br />One of `text`, `block` or `attachment`. |
+| Message text<br />`text` | string<br />The message, in Slack's mrkdwn. With blocks or attachments it is the fallback shown in notifications. |
 | Blocks<br />`blocksUi` | json<br />Block Kit JSON: either a list of blocks or an object with a `blocks` list, as Slack's Block Kit Builder writes it. |
 | Attachments<br />`attachments` | json<br />A list of Slack attachment objects. An attachment's fields may be a list, or n8n's `{"item": [...]}` collection of them. |
 | Options<br />`otherOptions` | collection |
-| Reply to a Message<br />`otherOptions.thread_ts` | json<br />`{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
+| Reply to a message<br />`otherOptions.thread_ts` | json<br />`{"replyValues": {"thread_ts": "…", "reply_broadcast": false}}`: the timestamp of the message to reply to, and whether the reply is also shown in the channel. |
 | Use Markdown<br />`otherOptions.mrkdwn` | boolean, default `true` |
-| Link User and Channel Names<br />`otherOptions.link_names` | boolean, default `false` |
-| Unfurl Links<br />`otherOptions.unfurl_links` | boolean, default `false` |
-| Unfurl Media<br />`otherOptions.unfurl_media` | boolean, default `true` |
-| Custom Bot Username<br />`otherOptions.sendAsUser` | string<br />Post under this name. It needs the chat:write.customize scope. |
-| Custom Bot Profile Photo<br />`otherOptions.botProfile` | json<br />`{"imageValues": {"profilePhotoType": "emoji", "icon_emoji": ":robot_face:"}}` or the same with `"image"` and an `icon_url`. |
-| Update Fields<br />`updateFields` | collection |
-| Link User and Channel Names<br />`updateFields.link_names` | boolean, default `false` |
+| Link user and channel names<br />`otherOptions.link_names` | boolean, default `false` |
+| Unfurl links<br />`otherOptions.unfurl_links` | boolean, default `false` |
+| Unfurl media<br />`otherOptions.unfurl_media` | boolean, default `true` |
+| Custom bot username<br />`otherOptions.sendAsUser` | string<br />Post under this name. It needs the chat:write.customize scope. |
+| Custom bot profile photo<br />`otherOptions.botProfile` | json<br />`{"imageValues": {"profilePhotoType": "emoji", "icon_emoji": ":robot_face:"}}` or the same with `"image"` and an `icon_url`. |
+| Update fields<br />`updateFields` | collection |
+| Link user and channel names<br />`updateFields.link_names` | boolean, default `false` |
 | Parse<br />`updateFields.parse` | options, default `none`<br />One of `none` or `full`. |
-| Return All<br />`returnAll` | boolean, default `false` |
+| Return all<br />`returnAll` | boolean, default `false` |
 | Limit<br />`limit` | number, default `100`<br />How many to return: messages (a channel's newest first), members or search matches. |
 | Filters<br />`filters` | collection |
 | Inclusive<br />`filters.inclusive` | boolean, default `false`<br />Include messages whose timestamp equals Latest or Oldest. |
 | Latest<br />`filters.latest` | string<br />Only messages up to this moment: a date and time, or a Slack timestamp. |
 | Oldest<br />`filters.oldest` | string<br />Only messages from this moment on: a date and time, or a Slack timestamp. |
 | Options<br />`options` | collection |
-| Search in Channel<br />`options.searchChannel` | json<br />Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
-| Include Labels<br />`options.include_labels` | boolean, default `false`<br />Get Profile only: include the labels of the workspace's custom profile fields. |
+| Search in channel<br />`options.searchChannel` | json<br />Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
+| Include labels<br />`options.include_labels` | boolean, default `false`<br />Get profile only: include the labels of the workspace's custom profile fields. |

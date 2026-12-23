@@ -539,7 +539,7 @@ func compile(document Document, catalog Catalog, rule requiredRule) (IR, error) 
 				// on in a searching mode, so a wire left after it was turned
 				// off (or set by an expression) lands on a port that is not
 				// there. Say which store and what to do about it.
-				message = fmt.Sprintf("node %q has no Reranker input: turn on Rerank Results on %q (in Get Many, Retrieve or Retrieve as Tool mode) or remove the reranker connection",
+				message = fmt.Sprintf("node %q has no Reranker input: turn on Rerank results on %q (in Get many, Retrieve or Retrieve as tool mode) or remove the reranker connection",
 					target.ID, nodeLabel(target))
 			}
 			issues.add(ValidationError{

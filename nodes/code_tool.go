@@ -132,25 +132,25 @@ func codeToolNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "language", Equals: CodeToolLanguagePython}},
 			},
 			{
-				Key: "specifyInputSchema", Label: "Specify Input Schema", Kind: node.PropertyBoolean, Default: false,
+				Key: "specifyInputSchema", Label: "Specify input schema", Kind: node.PropertyBoolean, Default: false,
 				Description: "Ask the model for structured input. Its arguments are checked against the schema, and `query` is then the object it sent.",
 			},
 			{
-				Key: "schemaType", Label: "Schema Type", Kind: node.PropertyOptions, Default: CodeToolSchemaFromExample,
+				Key: "schemaType", Label: "Schema type", Kind: node.PropertyOptions, Default: CodeToolSchemaFromExample,
 				Options: []node.PropertyOption{
-					{Label: "Generate From JSON Example", Value: CodeToolSchemaFromExample},
-					{Label: "Define Using JSON Schema", Value: CodeToolSchemaManual},
+					{Label: "Generate from JSON example", Value: CodeToolSchemaFromExample},
+					{Label: "Define using JSON Schema", Value: CodeToolSchemaManual},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}},
 			},
 			{
-				Key: "jsonSchemaExample", Label: "JSON Example", Kind: node.PropertyString, Default: DefaultCodeToolSchemaExample,
+				Key: "jsonSchemaExample", Label: "JSON example", Kind: node.PropertyString, Default: DefaultCodeToolSchemaExample,
 				TypeOptions: &node.TypeOptions{Rows: 6, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
 				Description: "One example of the input; the schema is inferred from it.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}, {Key: "schemaType", Equals: CodeToolSchemaFromExample}},
 			},
 			{
-				Key: "inputSchema", Label: "Input Schema", Kind: node.PropertyString, Default: DefaultCodeToolInputSchema,
+				Key: "inputSchema", Label: "Input schema", Kind: node.PropertyString, Default: DefaultCodeToolInputSchema,
 				TypeOptions: &node.TypeOptions{Rows: 8, Editor: node.EditorCode, EditorLanguage: node.EditorLanguageJSON},
 				Description: "The input as a JSON Schema object.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "specifyInputSchema", Equals: true}, {Key: "schemaType", Equals: CodeToolSchemaManual}},

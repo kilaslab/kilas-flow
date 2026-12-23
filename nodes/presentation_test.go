@@ -86,7 +86,7 @@ func TestEveryBuiltinCanAlwaysOutputData(t *testing.T) {
 		// so; there is no empty result for the setting to replace.
 		if definition.Type == nodes.TransactionNodeType {
 			if len(definition.SharedSettings) != 1 || definition.SharedSettings[0].Key != "onError" {
-				t.Errorf("%s offers %v, want On Error alone", definition.Type, definition.SharedSettings)
+				t.Errorf("%s offers %v, want On error alone", definition.Type, definition.SharedSettings)
 			}
 			continue
 		}

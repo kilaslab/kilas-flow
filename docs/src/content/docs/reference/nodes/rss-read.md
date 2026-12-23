@@ -16,4 +16,4 @@ description: "Reads the entries of an RSS or Atom feed into items."
 | --- | --- |
 | URL<br />`url` | string, required<br />The feed's address. Supports expressions, so one node can read a feed per item. |
 | Options<br />`options` | collection |
-| Custom Fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |
+| Custom fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |

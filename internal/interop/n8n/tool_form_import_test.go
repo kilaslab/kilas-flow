@@ -224,7 +224,7 @@ func TestAPostgresToolWhoseModelWritesSQLIsBlocked(t *testing.T) {
 	  "parameters":{"descriptionType":"manual","toolDescription":"Runs SQL",
 	    "operation":"executeQuery","query":"={{ $fromAI('sql', 'the SQL to run') }}"}}`))
 	issue, found := issueOn(result, "query")
-	if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "Query Parameters") {
+	if !found || issue.Severity != n8n.SeverityBlocking || !strings.Contains(issue.Reason, "Query parameters") {
 		t.Fatalf("query issue = %+v (found %v), want a blocking issue naming the rule", issue, found)
 	}
 }

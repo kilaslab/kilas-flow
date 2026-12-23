@@ -53,9 +53,9 @@ func SendAndWaitApprovalFields(approve, disapprove string) []property.PropertyDe
 				{Label: "Approve and disapprove", Value: "double"},
 			},
 		},
-		{Key: "approveLabel", Label: "Approve Label", Kind: property.KindString, Default: approve},
-		{Key: "buttonApprovalStyle", Label: "Approve Style", Kind: property.KindOptions, Default: "primary", Options: style},
-		{Key: "disapproveLabel", Label: "Disapprove Label", Kind: property.KindString, Default: disapprove, VisibleWhen: double},
-		{Key: "buttonDisapprovalStyle", Label: "Disapprove Style", Kind: property.KindOptions, Default: "secondary", Options: style, VisibleWhen: double},
+		{Key: "approveLabel", Label: "Approve label", Kind: property.KindString, Default: approve},
+		{Key: "buttonApprovalStyle", Label: "Approve style", Kind: property.KindOptions, Default: "primary", Options: style},
+		{Key: "disapproveLabel", Label: "Disapprove label", Kind: property.KindString, Default: disapprove, VisibleWhen: double},
+		{Key: "buttonDisapprovalStyle", Label: "Disapprove style", Kind: property.KindOptions, Default: "secondary", Options: style, VisibleWhen: double},
 	}
 }

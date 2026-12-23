@@ -94,7 +94,7 @@ failure](/concepts/execution-model/#failure-retries-and-tolerance).
 | The webhook answers `404`, `No active workflow is bound to this webhook.` | The workflow is not active, the method is wrong, or the address is. | Switch the workflow on, compare the **HTTP method**, and copy the **Webhook URL** again. |
 | The workflow never starts, and **Executions** is empty | Nothing reached the trigger. | Check that it is **Active** and shows no notice about a trigger. For a webhook, look at the sender's own log. See [which trigger to use](/concepts/webhooks/#which-trigger-to-use). |
 | Your change works with **Execute**, and callers still get the old answer | Saving does not change what an active workflow runs. | Open **History**, select the new revision and **Publish** it. |
-| The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always Output Data** in its **Settings** lets the branch go on with one empty item. |
+| The nodes after one are **Not reached** | That node put out no items, or they went down the other branch. | Read its **Output**. **Always output data** in its **Settings** lets the branch go on with one empty item. |
 | The run stays **Queued** | Every worker is busy, or none is running. | Stop runs that hang, or ask whoever runs the server about [`execution.max_concurrent`](/concepts/execution-model/#timeouts-and-concurrency). |
 | The run stays **Waiting** | It waits for a time, a call or a person. | Its page says which. **Stop waiting run** ends it. |
 | `context deadline exceeded` | The run or a node reached its time limit. A run gets two minutes by default. | Raise **Execution timeout** in **Workflow settings**, or **Timeout** in the node's **Settings**. |

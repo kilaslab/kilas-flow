@@ -25,9 +25,9 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Options<br />`options` | collection<br />An option you do not add is not sent, so SerpAPI applies its own default. |
 | Country<br />`options.gl` | string, default `us`<br />Two-letter country code for the search, such as us or id. |
 | Language<br />`options.hl` | string, default `en`<br />Two-letter language code for the results, such as en or id. |
-| Google Domain<br />`options.google_domain` | string, default `google.com`<br />The Google domain to search, such as google.com or google.co.id. |
+| Google domain<br />`options.google_domain` | string, default `google.com`<br />The Google domain to search, such as google.com or google.co.id. |
 | Device<br />`options.device` | options, default `desktop`<br />The device SerpAPI searches as. One of `desktop`, `mobile` or `tablet`. |
-| No Cache<br />`options.no_cache` | boolean, default `false`<br />Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed. |
+| No cache<br />`options.no_cache` | boolean, default `false`<br />Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed. |
 
 The default of `toolDescription`:
 

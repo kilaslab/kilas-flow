@@ -16,7 +16,7 @@ Guide: [Vector search](/guides/vector-search/).
 | Outputs | `embedding` (`ai_embedding`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.embeddingsAwsBedrock` |
 
-**Connect this to a Vector Store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
+**Connect this to a vector store.** An embeddings model is configuration for a vector store rather than a step of its own. Wire its Embedding output into a Vector Store's Embedding input.
 
 ## Parameters
 
@@ -26,6 +26,6 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | --- | --- |
 | Model<br />`model` | string, required<br />The ID of a Titan or Cohere embedding model, such as amazon.titan-embed-text-v2:0, or of an inference profile, such as us.cohere.embed-v4:0. The model has to be available in the credential's region. |
 | Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
-| Additional Model Request Fields<br />`options.additionalModelRequestFields` | json, default `{}`<br />A JSON object added to each request, such as `{"dimensions": 512}` for Titan v2 or `{"output_dimension": 512}` for Cohere v4. |
-| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many more times a throttled or failed request is sent, 10 at most. At least 0. |
+| Additional model request fields<br />`options.additionalModelRequestFields` | json, default `{}`<br />A JSON object added to each request, such as `{"dimensions": 512}` for Titan v2 or `{"output_dimension": 512}` for Cohere v4. |
+| Max retries<br />`options.maxRetries` | number, default `2`<br />How many more times a throttled or failed request is sent, 10 at most. At least 0. |
 | Timeout<br />`options.timeout` | number, default `60000`<br />How long one request may take, in milliseconds. 0 allows this deployment's model ceiling; more than that is refused. At least 0. |
