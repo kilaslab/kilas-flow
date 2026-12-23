@@ -29,10 +29,13 @@
 	 */
 	let {
 		columns,
+		titleOf = (column) => column.name,
 		active = 0,
 		onApply
 	}: {
 		columns: GridColumn[];
+		/** What a column is called on screen; the filter still names it by its own name. */
+		titleOf?: (column: GridColumn) => string;
 		/** How many conditions the grid is filtered by now, for the toggle's count. */
 		active?: number;
 		onApply: (match: FilterMatch, conditions: ApiFilterCondition[]) => void;
@@ -96,7 +99,7 @@
 		{ value: 'and', label: m.datastores_filter_match_all() },
 		{ value: 'or', label: m.datastores_filter_match_any() }
 	]);
-	const columnOptions = $derived(columns.map((column) => ({ value: column.name, label: column.name })));
+	const columnOptions = $derived(columns.map((column) => ({ value: column.name, label: titleOf(column) })));
 
 	function conditionOptions(column: GridColumn | undefined): { value: FilterConditionName; label: string }[] {
 		return (column ? conditionsFor(column) : []).map((condition) => ({ value: condition, label: conditionLabel(condition) }));

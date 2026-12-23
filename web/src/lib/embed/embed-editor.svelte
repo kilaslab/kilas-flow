@@ -3,6 +3,8 @@
 
 	import { useQueryClient } from '@tanstack/svelte-query';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message, setEmbedUnauthorizedListener } from '#lib/api/http.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { listCredentials } from '#lib/api/generated/credentials/credentials.js';
@@ -20,6 +22,7 @@
 	import { DRAIN_PAGE_LIMIT, drainPages, headerCursor, readPage } from '#lib/dashboard/cursor-page.js';
 	import { activationFailure, activationNotices, dismissNotice, type ActivationNoticeView } from '#lib/workflow-editor/activation.js';
 	import { cacheWorkflow } from '#lib/workflow-editor/workflow-cache.js';
+	import { runFailureLine } from '#lib/workflow-editor/execution.js';
 	import { runRequest } from '#lib/workflow-editor/run-trigger.js';
 	import { followRun, isFinished } from '#lib/workflow-editor/follow-run.js';
 	import { validationIssuesFromApiError, withNodeNames, type CanvasValidationIssue } from '#lib/workflow-editor/validation.js';
@@ -51,9 +54,13 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: { select: (response) => (response.status === 200 ? (response.data ?? []) : []) }
-	}));
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: { select: (response) => (response.status === 200 ? localizeDefinitions(response.data ?? [], locale) : []) }
+		};
+	});
 	// The listing is paged by the server, so it is read to the end: a credential
 	// past the first page is still one this workflow may select. A failure —
 	// credential storage is optional, and an embedded session may not be allowed
@@ -456,7 +463,7 @@
 			});
 			if (outcome.kind === 'finished') {
 				const status = outcome.execution.status;
-				if (status !== 'succeeded') runError = m.workflows_execution_status({ status });
+				if (status !== 'succeeded') runError = runFailureLine(outcome.execution);
 				notifyHost('execution-finished', { executionId: queued.data.id, status });
 				return outcome.execution;
 			}
@@ -523,6 +530,7 @@
 			readOnly={!canWrite}
 			hideRun={!canRun || branding.hideRun === true}
 			hideSave={branding.hideSave === true}
+			toolbarRun={false}
 			testRunsOnly={session.testRuns === true}
 			{saving}
 			{running}
