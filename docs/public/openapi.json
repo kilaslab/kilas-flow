@@ -6911,7 +6911,9 @@
         "properties": {
           "editor": {
             "enum": [
-              "code"
+              "code",
+              "color",
+              "jsonSchema"
             ],
             "type": "string"
           },
@@ -6923,6 +6925,9 @@
               "json"
             ],
             "type": "string"
+          },
+          "jsonValue": {
+            "type": "boolean"
           },
           "maxValue": {
             "format": "double",
