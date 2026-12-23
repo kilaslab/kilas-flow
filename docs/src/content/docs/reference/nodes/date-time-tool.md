@@ -17,18 +17,18 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Operation | `operation` | options, required | `getCurrentDate` | One of `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate` or `getTimeBetweenDates`. |
-| Date | `date` | string | `={{ $json.date }}` | The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
-| Second date | `endDate` | string |  | The date the first is compared against. Supports expressions. |
-| Amount | `duration` | number | `1` |  |
-| Unit | `unit` | options | `days` | One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
-| Round to | `roundTo` | options | `days` | One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
-| Direction | `roundMode` | options | `roundDown` | One of `roundDown` or `roundUp`. |
-| Part | `part` | options | `year` | One of `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute` or `second`. |
-| Format | `format` | string | `yyyy-MM-dd'T'HH:mm:ssZZ` | Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
-| Timezone | `timezone` | string | `UTC` | IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
-| Output field | `outputField` | string | `date` | Which field on the outgoing item the result is written to. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Operation<br />`operation` | options, required, default `getCurrentDate`<br />One of `getCurrentDate`, `addToDate`, `subtractFromDate`, `formatDate`, `roundDate`, `extractDate` or `getTimeBetweenDates`. |
+| Date<br />`date` | string, default `={{ $json.date }}`<br />The date to work on. Accepts ISO 8601, a Unix timestamp in seconds or milliseconds, and the common human forms. Supports expressions. |
+| Second date<br />`endDate` | string<br />The date the first is compared against. Supports expressions. |
+| Amount<br />`duration` | number, default `1` |
+| Unit<br />`unit` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
+| Round to<br />`roundTo` | options, default `days`<br />One of `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` or `milliseconds`. |
+| Direction<br />`roundMode` | options, default `roundDown`<br />One of `roundDown` or `roundUp`. |
+| Part<br />`part` | options, default `year`<br />One of `year`, `quarter`, `month`, `week`, `dayOfYear`, `day`, `weekday`, `hour`, `minute` or `second`. |
+| Format<br />`format` | string, default `yyyy-MM-dd'T'HH:mm:ssZZ`<br />Format tokens: yyyy-MM-dd for the date, cccc for the weekday, HH:mm for the time. Text inside single quotes is kept as written. |
+| Timezone<br />`timezone` | string, default `UTC`<br />IANA zone name, such as UTC or Asia/Jakarta. A date that already carries an offset keeps the instant it names; only a date without one is read in this zone. |
+| Output field<br />`outputField` | string, default `date`<br />Which field on the outgoing item the result is written to. |

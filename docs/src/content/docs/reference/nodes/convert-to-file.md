@@ -16,18 +16,18 @@ Guide: [Work with files](/guides/files/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options, required | `csv` | CSV and XLSX write one file with a row per item. JSON writes the items' data. Text file and Base64 write one file per item from one field. One of `csv`, `xlsx`, `toJson`, `toText` or `toBinary`. |
-| Mode | `mode` | options | `once` | One of `once` or `each`. |
-| Source Property | `sourceProperty` | string |  | The field that holds the text, or the base64 string. Dot notation reaches a nested field. |
-| Put Output File in Field | `binaryPropertyName` | string | `data` | The binary field the file is written to. |
-| Options | `options` | collection |  |  |
-| File Name | `options.fileName` | string |  | The file's name. Empty names it file.csv, file.xlsx, file.json, file.txt or file. |
-| Delimiter | `options.delimiter` | string | `,` | The character that separates the columns. |
-| Header Row | `options.headerRow` | boolean | `true` | Write the field names as the first row. |
-| Sheet Name | `options.sheetName` | string | `Sheet` | The worksheet's name, up to 31 characters and without \[\]:\*?/\\. |
-| Format | `options.format` | boolean | `false` | Indent the JSON so it reads easily. |
-| Encoding | `options.encoding` | options | `utf8` | Text files are written as UTF-8. One of `utf8`. |
-| Add BOM | `options.addBOM` | boolean | `false` | Start a text file with a byte order mark, which some spreadsheet programs need to read UTF-8. |
-| MIME Type | `options.mimeType` | string |  | The file's media type. Empty detects it from the bytes. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, required, default `csv`<br />CSV and XLSX write one file with a row per item. JSON writes the items' data. Text file and Base64 write one file per item from one field. One of `csv`, `xlsx`, `toJson`, `toText` or `toBinary`. |
+| Mode<br />`mode` | options, default `once`<br />One of `once` or `each`. |
+| Source Property<br />`sourceProperty` | string<br />The field that holds the text, or the base64 string. Dot notation reaches a nested field. |
+| Put Output File in Field<br />`binaryPropertyName` | string, default `data`<br />The binary field the file is written to. |
+| Options<br />`options` | collection |
+| File Name<br />`options.fileName` | string<br />The file's name. Empty names it file.csv, file.xlsx, file.json, file.txt or file. |
+| Delimiter<br />`options.delimiter` | string, default `,`<br />The character that separates the columns. |
+| Header Row<br />`options.headerRow` | boolean, default `true`<br />Write the field names as the first row. |
+| Sheet Name<br />`options.sheetName` | string, default `Sheet`<br />The worksheet's name, up to 31 characters and without \[\]:\*?/\\. |
+| Format<br />`options.format` | boolean, default `false`<br />Indent the JSON so it reads easily. |
+| Encoding<br />`options.encoding` | options, default `utf8`<br />Text files are written as UTF-8. One of `utf8`. |
+| Add BOM<br />`options.addBOM` | boolean, default `false`<br />Start a text file with a byte order mark, which some spreadsheet programs need to read UTF-8. |
+| MIME Type<br />`options.mimeType` | string<br />The file's media type. Empty detects it from the bytes. |

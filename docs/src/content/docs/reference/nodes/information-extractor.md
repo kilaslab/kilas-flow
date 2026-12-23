@@ -15,12 +15,12 @@ description: "Extracts the attributes you name from text, as a JSON object the m
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Text | `text` | string |  | The text to extract from. Supports expressions. Left empty, the item's chatInput field is read. |
-| Attributes | `attributes` | fixedCollection, required |  | The attributes to extract, each with the type the model must answer in. |
-| Options | `options` | collection |  |  |
-| System Prompt Template | `options.systemPromptTemplate` | string | below | The system turn sent before the prompt. Supports expressions. |
+| Field | What it takes |
+| --- | --- |
+| Text<br />`text` | string<br />The text to extract from. Supports expressions. Left empty, the item's chatInput field is read. |
+| Attributes<br />`attributes` | fixedCollection, required<br />The attributes to extract, each with the type the model must answer in. |
+| Options<br />`options` | collection |
+| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the prompt. Supports expressions. |
 
 The default of `options.systemPromptTemplate`:
 

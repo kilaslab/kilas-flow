@@ -15,11 +15,11 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required | below | What the tool does, written for the model. |
-| Language | `language` | string | `en` | The Wikipedia edition to search, by language code: en, id, de, ja. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required, default below<br />What the tool does, written for the model. |
+| Language<br />`language` | string, default `en`<br />The Wikipedia edition to search, by language code: en, id, de, ja. |
 
 The default of `toolDescription`:
 

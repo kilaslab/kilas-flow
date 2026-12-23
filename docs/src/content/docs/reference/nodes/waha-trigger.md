@@ -19,12 +19,12 @@ Guide: [Triggers a service calls](/concepts/webhooks/#triggers-a-service-calls).
 
 These are the parameters of version 202502.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Path | `path` | string, required |  | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| Session | `session` | string | `default` | The WAHA session this trigger belongs to. Used when registering the webhook. |
-| Webhook HMAC secret | `hmacSecret` | string |  | When set, every delivery must carry a matching X-Webhook-Hmac header (SHA-512 over the raw body) or it is refused before an execution exists. |
-| Register this URL with WAHA | `autoRegister` | boolean | `false` | Install this workflow's webhook URL into the WAHA session on activation and remove it on deactivation. Off by default: activation would otherwise write to your WAHA instance as a side effect. |
-| Delivery ID header | `deliveryIdHeader` | string | `X-Webhook-Request-Id` | Header carrying WAHA's own identifier for a delivery. A repeated delivery with the same identifier is answered without running the workflow again, since WAHA retries. |
-| Download media | `downloadMedia` | boolean | `false` | Fetch the media a delivery links to and attach it to the item, instead of leaving a URL that expires behind WAHA's own auth. Off by default: a busy session downloads a lot. |
-| Only run when | `triggerFilter` | conditions |  | Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |
+| Field | What it takes |
+| --- | --- |
+| Path<br />`path` | string, required<br />A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| Session<br />`session` | string, default `default`<br />The WAHA session this trigger belongs to. Used when registering the webhook. |
+| Webhook HMAC secret<br />`hmacSecret` | string<br />When set, every delivery must carry a matching X-Webhook-Hmac header (SHA-512 over the raw body) or it is refused before an execution exists. |
+| Register this URL with WAHA<br />`autoRegister` | boolean, default `false`<br />Install this workflow's webhook URL into the WAHA session on activation and remove it on deactivation. Off by default: activation would otherwise write to your WAHA instance as a side effect. |
+| Delivery ID header<br />`deliveryIdHeader` | string, default `X-Webhook-Request-Id`<br />Header carrying WAHA's own identifier for a delivery. A repeated delivery with the same identifier is answered without running the workflow again, since WAHA retries. |
+| Download media<br />`downloadMedia` | boolean, default `false`<br />Fetch the media a delivery links to and attach it to the item, instead of leaving a URL that expires behind WAHA's own auth. Off by default: a busy session downloads a lot. |
+| Only run when<br />`triggerFilter` | conditions<br />Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |

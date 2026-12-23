@@ -17,10 +17,10 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Calendar | `calendarId` | resourceLocator, required | `primary` | The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Mode: `id`. |
-| Trigger On | `triggerOn` | options, required | `eventCreated` | One of `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted` or `eventUpdated`. |
-| Options | `options` | collection |  |  |
-| Match Term | `options.matchTerm` | string |  | Only events whose text contains this. |
-| Poll Times | `pollTimes` | fixedCollection |  | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Field | What it takes |
+| --- | --- |
+| Calendar<br />`calendarId` | resourceLocator, required, default `primary`<br />The calendar's ID, which is its owner's email address for a personal calendar, or primary for the signed-in account's own. Mode: `id`. |
+| Trigger On<br />`triggerOn` | options, required, default `eventCreated`<br />One of `eventCancelled`, `eventCreated`, `eventEnded`, `eventStarted` or `eventUpdated`. |
+| Options<br />`options` | collection |
+| Match Term<br />`options.matchTerm` | string<br />Only events whose text contains this. |
+| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

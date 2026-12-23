@@ -17,13 +17,13 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Trigger On | `triggerOn` | options | `specificFolder` | One of `specificFile`, `specificFolder` or `anyFileFolder`. |
-| Event | `event` | options | `fileUpdated` | One of `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated` or `watchFolderUpdated`. |
-| File to watch | `fileToWatch` | string |  | The file's ID: the long code in its link. |
-| Folder to watch | `folderToWatch` | string |  | The folder's ID: the long code in its link. |
-| Drive to watch | `driveToWatch` | string |  | A shared drive's ID; empty or My Drive watches My Drive. |
-| Options | `options` | collection |  |  |
-| File Type | `options.fileType` | string | `all` | Only files of this MIME type, such as application/pdf, or all. |
-| Poll Times | `pollTimes` | fixedCollection |  | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Field | What it takes |
+| --- | --- |
+| Trigger On<br />`triggerOn` | options, default `specificFolder`<br />One of `specificFile`, `specificFolder` or `anyFileFolder`. |
+| Event<br />`event` | options, default `fileUpdated`<br />One of `fileCreated`, `fileUpdated`, `folderCreated`, `folderUpdated` or `watchFolderUpdated`. |
+| File to watch<br />`fileToWatch` | string<br />The file's ID: the long code in its link. |
+| Folder to watch<br />`folderToWatch` | string<br />The folder's ID: the long code in its link. |
+| Drive to watch<br />`driveToWatch` | string<br />A shared drive's ID; empty or My Drive watches My Drive. |
+| Options<br />`options` | collection |
+| File Type<br />`options.fileType` | string, default `all`<br />Only files of this MIME type, such as application/pdf, or all. |
+| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

@@ -22,9 +22,9 @@ Guide: [Vector search](/guides/vector-search/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model Name | `modelName` | string | `sentence-transformers/distilbert-base-nli-mean-tokens` | A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
-| Options | `options` | collection |  | An option you do not add keeps the provider's usual setting. |
-| Custom Inference Endpoint | `options.endpointUrl` | string |  | The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
-| Provider | `options.provider` | options | `auto` | Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. One of `auto` or `hf-inference`. |
+| Field | What it takes |
+| --- | --- |
+| Model Name<br />`modelName` | string, default `sentence-transformers/distilbert-base-nli-mean-tokens`<br />A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2. |
+| Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
+| Custom Inference Endpoint<br />`options.endpointUrl` | string<br />The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it. |
+| Provider<br />`options.provider` | options, default `auto`<br />Who runs the model. Only Hugging Face's own inference (hf-inference) serves feature extraction here; auto means it. One of `auto` or `hf-inference`. |

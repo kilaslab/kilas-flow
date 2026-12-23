@@ -15,30 +15,30 @@ description: "Creates, reads, searches and deletes posts, writes, reads and dele
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options | `post` | One of `post`, `postComment`, `profile`, `subreddit` or `user`. |
-| Operation | `operation` | options | `create` | One of `create`, `delete`, `get`, `getAll`, `reply` or `search`. |
-| Location | `location` | options | `subreddit` | Search one subreddit, or the whole of Reddit. One of `allReddit` or `subreddit`. |
-| Subreddit | `subreddit` | string |  | The subreddit's name, without r/. A search of All Reddit ignores it. |
-| Kind | `kind` | options | `self` | One of `self` or `link`. |
-| Title | `title` | string, required |  | The post's title, up to 300 characters. |
-| URL | `url` | string |  | The address a link post points to. |
-| Text | `text` | string |  | The body of a text post, in Markdown. |
-| Resubmit | `resubmit` | boolean | `false` | Post the link even if it was posted to the subreddit before; otherwise Reddit refuses it. |
-| Post ID | `postId` | string |  | The post's ID, as in its address: /r/\<subreddit>/comments/\<post ID>/\<title>. A t3\_ prefix is read as well. |
-| Keyword | `keyword` | string |  | What to search for. |
-| Comment Text | `commentText` | string |  | The comment, in Markdown. |
-| Comment ID | `commentId` | string |  | The comment's ID. A t1\_ prefix is read as well. |
-| Reply Text | `replyText` | string |  | The reply, in Markdown. |
-| Content | `content` | options | `about` | One of `about` or `rules`. |
-| Trending | `trending` | boolean | `false` | List the subreddits Reddit marks as trending instead of the popular ones or those matching a keyword. |
-| Username | `username` | string |  | The user's name, without u/. |
-| Details | `details` | options |  | What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. User: about (when empty), comments, gilded, overview or submitted. One of `about`, `comments`, `gilded`, `identity`, `karma`, `overview`, `prefs`, `submitted` or `trophies`. |
-| Return All | `returnAll` | boolean | `false` | Read every result, 100 to a request, instead of stopping at the limit. Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only. |
-| Limit | `limit` | number | `100` | The most to return. |
-| Filters | `filters` | collection |  |  |
-| Category | `filters.category` | options | `top` | The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot. One of `hot`, `new`, `rising` or `top`. |
-| Keyword | `filters.keyword` | string |  | Subreddits matching this; without it, the popular ones. Subreddit Get Many only. |
-| Additional Fields | `additionalFields` | collection |  |  |
-| Sort | `additionalFields.sort` | options | `relevance` | One of `comments`, `hot`, `new`, `relevance` or `top`. |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, default `post`<br />One of `post`, `postComment`, `profile`, `subreddit` or `user`. |
+| Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll`, `reply` or `search`. |
+| Location<br />`location` | options, default `subreddit`<br />Search one subreddit, or the whole of Reddit. One of `allReddit` or `subreddit`. |
+| Subreddit<br />`subreddit` | string<br />The subreddit's name, without r/. A search of All Reddit ignores it. |
+| Kind<br />`kind` | options, default `self`<br />One of `self` or `link`. |
+| Title<br />`title` | string, required<br />The post's title, up to 300 characters. |
+| URL<br />`url` | string<br />The address a link post points to. |
+| Text<br />`text` | string<br />The body of a text post, in Markdown. |
+| Resubmit<br />`resubmit` | boolean, default `false`<br />Post the link even if it was posted to the subreddit before; otherwise Reddit refuses it. |
+| Post ID<br />`postId` | string<br />The post's ID, as in its address: /r/\<subreddit>/comments/\<post ID>/\<title>. A t3\_ prefix is read as well. |
+| Keyword<br />`keyword` | string<br />What to search for. |
+| Comment Text<br />`commentText` | string<br />The comment, in Markdown. |
+| Comment ID<br />`commentId` | string<br />The comment's ID. A t1\_ prefix is read as well. |
+| Reply Text<br />`replyText` | string<br />The reply, in Markdown. |
+| Content<br />`content` | options, default `about`<br />One of `about` or `rules`. |
+| Trending<br />`trending` | boolean, default `false`<br />List the subreddits Reddit marks as trending instead of the popular ones or those matching a keyword. |
+| Username<br />`username` | string<br />The user's name, without u/. |
+| Details<br />`details` | options<br />What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. User: about (when empty), comments, gilded, overview or submitted. One of `about`, `comments`, `gilded`, `identity`, `karma`, `overview`, `prefs`, `submitted` or `trophies`. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only. |
+| Limit<br />`limit` | number, default `100`<br />The most to return. |
+| Filters<br />`filters` | collection |
+| Category<br />`filters.category` | options, default `top`<br />The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot. One of `hot`, `new`, `rising` or `top`. |
+| Keyword<br />`filters.keyword` | string<br />Subreddits matching this; without it, the popular ones. Subreddit Get Many only. |
+| Additional Fields<br />`additionalFields` | collection |
+| Sort<br />`additionalFields.sort` | options, default `relevance`<br />One of `comments`, `hot`, `new`, `relevance` or `top`. |

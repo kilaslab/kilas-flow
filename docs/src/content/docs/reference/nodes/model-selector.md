@@ -18,7 +18,7 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Number of Models | `numberInputs` | number, required | `2` | How many models to choose from. Each has an input of its own. 2 to 10. |
-| Rules | `rules` | fixedCollection, required |  | Read from the top: the first rule that matches decides the model. A rule with no conditions always matches, so put one last for everything else. An item that matches no rule fails. |
+| Field | What it takes |
+| --- | --- |
+| Number of Models<br />`numberInputs` | number, required, default `2`<br />How many models to choose from. Each has an input of its own. 2 to 10. |
+| Rules<br />`rules` | fixedCollection, required<br />Read from the top: the first rule that matches decides the model. A rule with no conditions always matches, so put one last for everything else. An item that matches no rule fails. |

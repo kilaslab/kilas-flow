@@ -13,11 +13,11 @@ description: "Prompts a language model once per item, with an optional output pa
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Source for Prompt | `promptType` | options | `auto` | Take the user message from a field of the incoming item, or define it with text and an ordered message list. One of `auto` or `define`. |
-| Input Field | `inputField` | string | `chatInput` | The field of the incoming item holding the user message. |
-| Prompt (User Message) | `text` | string |  | The user message. Supports expressions. |
-| Chat Messages | `messages` | fixedCollection |  | Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
-| Passthrough binary images | `passthroughBinaryImages` | boolean | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
-| Use a fallback model | `needsFallback` | boolean | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
+| Field | What it takes |
+| --- | --- |
+| Source for Prompt<br />`promptType` | options, default `auto`<br />Take the user message from a field of the incoming item, or define it with text and an ordered message list. One of `auto` or `define`. |
+| Input Field<br />`inputField` | string, default `chatInput`<br />The field of the incoming item holding the user message. |
+| Prompt (User Message)<br />`text` | string<br />The user message. Supports expressions. |
+| Chat Messages<br />`messages` | fixedCollection<br />Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
+| Passthrough binary images<br />`passthroughBinaryImages` | boolean, default `true`<br />Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| Use a fallback model<br />`needsFallback` | boolean, default `false`<br />Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |

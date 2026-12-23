@@ -15,34 +15,34 @@ description: "Lists workbooks and sheets, adds sheets, reads rows from a sheet o
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options | `workbook` | One of `table`, `workbook` or `worksheet`. |
-| Operation | `operation` | options | `getAll` | One of `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows` or `lookup`. |
-| Workbook | `workbook` | resourceLocator |  | The workbook's drive item ID, as Microsoft Graph gives it. Listing workbooks ignores it. Mode: `id`. |
-| Sheet | `worksheet` | resourceLocator, required |  | The sheet's ID or its name. Mode: `id`. |
-| Table | `table` | resourceLocator, required |  | The table's ID or its name. Mode: `id`. |
-| Data Mode | `dataMode` | options | `define` | One of `autoMap`, `define` or `raw`. |
-| Data | `data` | json |  | The rows to append, a list of lists of text: \[`["a", "b"]`, `["c", "d"]`\]. |
-| Values to Send | `fieldsUi` | fixedCollection |  |  |
-| Select a Range | `useRange` | boolean | `false` |  |
-| Range | `range` | string |  | The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a Range off to read the sheet's used range. |
-| Header Row | `keyRow` | number | `0` | The row of the range that holds the column names, counted from 0. |
-| First Data Row | `dataStartRow` | number | `1` | The first row of the range that holds data, counted from 0. |
-| Lookup Column | `lookupColumn` | string, required |  | The table column to look in. |
-| Lookup Value | `lookupValue` | string, required |  | The value a row's cell must equal, compared as text. |
-| Return All | `returnAll` | boolean | `false` | Read every result, 100 to a request, instead of stopping at the limit. |
-| Limit | `limit` | number | `100` | The most to return. |
-| RAW Data | `rawData` | boolean | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
-| Data Property | `dataProperty` | string | `data` | The field the RAW answer is written to. |
-| Filters | `filters` | collection |  |  |
-| Fields | `filters.fields` | string |  | The properties to ask for, separated by commas. For rows, only with RAW Data. |
-| Columns | `filters.column` | string |  | Keep only these columns of each row, named and separated by commas. Get Rows only. |
-| Additional Fields | `additionalFields` | collection |  |  |
-| Name | `additionalFields.name` | string |  |  |
-| Options | `options` | collection |  |  |
-| Index | `options.index` | number | `0` | Where in the table the rows go, counted from 0. Empty or 0 adds them at the end. |
-| Return All Matches | `options.returnAllMatches` | boolean | `false` | Output every matching row instead of the first. |
-| RAW Data | `options.rawData` | boolean | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
-| Data Property | `options.dataProperty` | string | `data` | The field the RAW answer is written to. |
-| Fields | `options.fields` | string |  | The properties of the RAW answer to ask for, separated by commas. |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, default `workbook`<br />One of `table`, `workbook` or `worksheet`. |
+| Operation<br />`operation` | options, default `getAll`<br />One of `addWorksheet`, `append`, `getColumns`, `getAll`, `getRows`, `readRows` or `lookup`. |
+| Workbook<br />`workbook` | resourceLocator<br />The workbook's drive item ID, as Microsoft Graph gives it. Listing workbooks ignores it. Mode: `id`. |
+| Sheet<br />`worksheet` | resourceLocator, required<br />The sheet's ID or its name. Mode: `id`. |
+| Table<br />`table` | resourceLocator, required<br />The table's ID or its name. Mode: `id`. |
+| Data Mode<br />`dataMode` | options, default `define`<br />One of `autoMap`, `define` or `raw`. |
+| Data<br />`data` | json<br />The rows to append, a list of lists of text: \[`["a", "b"]`, `["c", "d"]`\]. |
+| Values to Send<br />`fieldsUi` | fixedCollection |
+| Select a Range<br />`useRange` | boolean, default `false` |
+| Range<br />`range` | string<br />The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a Range off to read the sheet's used range. |
+| Header Row<br />`keyRow` | number, default `0`<br />The row of the range that holds the column names, counted from 0. |
+| First Data Row<br />`dataStartRow` | number, default `1`<br />The first row of the range that holds data, counted from 0. |
+| Lookup Column<br />`lookupColumn` | string, required<br />The table column to look in. |
+| Lookup Value<br />`lookupValue` | string, required<br />The value a row's cell must equal, compared as text. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. |
+| Limit<br />`limit` | number, default `100`<br />The most to return. |
+| RAW Data<br />`rawData` | boolean, default `false`<br />Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| Data Property<br />`dataProperty` | string, default `data`<br />The field the RAW answer is written to. |
+| Filters<br />`filters` | collection |
+| Fields<br />`filters.fields` | string<br />The properties to ask for, separated by commas. For rows, only with RAW Data. |
+| Columns<br />`filters.column` | string<br />Keep only these columns of each row, named and separated by commas. Get Rows only. |
+| Additional Fields<br />`additionalFields` | collection |
+| Name<br />`additionalFields.name` | string |
+| Options<br />`options` | collection |
+| Index<br />`options.index` | number, default `0`<br />Where in the table the rows go, counted from 0. Empty or 0 adds them at the end. |
+| Return All Matches<br />`options.returnAllMatches` | boolean, default `false`<br />Output every matching row instead of the first. |
+| RAW Data<br />`options.rawData` | boolean, default `false`<br />Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| Data Property<br />`options.dataProperty` | string, default `data`<br />The field the RAW answer is written to. |
+| Fields<br />`options.fields` | string<br />The properties of the RAW answer to ask for, separated by commas. |

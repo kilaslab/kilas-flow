@@ -14,26 +14,26 @@ description: "Converts Markdown to HTML, or HTML to Markdown, and writes the res
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options, required | `markdownToHtml` | One of `markdownToHtml` or `htmlToMarkdown`. |
-| Markdown | `markdown` | string |  | The Markdown to convert. |
-| HTML | `html` | string |  | The HTML to convert. |
-| Destination Key | `destinationKey` | string | `data` | The field the result is written to. Dot notation reaches a nested field. The rest of the item is kept. |
-| Options | `options` | collection |  |  |
-| Open Links in New Window | `options.openLinksInNewWindow` | boolean | `false` | Give every link target="\_blank". |
-| Simple Line Breaks | `options.simpleLineBreaks` | boolean | `false` | Turn a single line break inside a paragraph into \<br>. |
-| Strikethrough | `options.strikethrough` | boolean | `true` | Read ~~text~~ as struck-through text. |
-| Tables | `options.tables` | boolean | `true` | Read pipe tables. |
-| Task Lists | `options.tasklists` | boolean | `true` | Read - \[ \] and - \[x\] as check boxes. |
-| Simplified Auto Link | `options.simplifiedAutoLink` | boolean | `false` | Turn a bare web address into a link. |
-| No Header ID | `options.noHeaderId` | boolean | `false` | Leave the id attribute off headings. |
-| Complete HTML Document | `options.completeHTMLDocument` | boolean | `false` | Wrap the result in a full HTML page. |
-| Allow Raw HTML | `options.allowRawHtml` | boolean | `true` | Keep HTML written inside the Markdown, as Markdown specifies. Turn off to replace it with a comment when the Markdown comes from someone you do not trust. |
-| Heading Style | `options.headingStyle` | options | `atx` | One of `atx` or `setext`. |
-| Bullet List Marker | `options.bulletMarker` | options | `-` | One of `-`, `*` or `+`. |
-| Emphasis Delimiter | `options.emDelimiter` | options | `*` | One of `*` or `_`. |
-| Strong Delimiter | `options.strongDelimiter` | options | `**` | One of `**` or `__`. |
-| Code Block Fence | `options.fence` | options | `` ``` `` | One of `` ``` `` or `~~~`. |
-| Horizontal Rule | `options.hr` | string | `* * *` | What a horizontal rule is written as. |
-| Code Block Style | `options.codeBlockStyle` | options | `fenced` | Code blocks are always fenced. One of `fenced`. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, required, default `markdownToHtml`<br />One of `markdownToHtml` or `htmlToMarkdown`. |
+| Markdown<br />`markdown` | string<br />The Markdown to convert. |
+| HTML<br />`html` | string<br />The HTML to convert. |
+| Destination Key<br />`destinationKey` | string, default `data`<br />The field the result is written to. Dot notation reaches a nested field. The rest of the item is kept. |
+| Options<br />`options` | collection |
+| Open Links in New Window<br />`options.openLinksInNewWindow` | boolean, default `false`<br />Give every link target="\_blank". |
+| Simple Line Breaks<br />`options.simpleLineBreaks` | boolean, default `false`<br />Turn a single line break inside a paragraph into \<br>. |
+| Strikethrough<br />`options.strikethrough` | boolean, default `true`<br />Read ~~text~~ as struck-through text. |
+| Tables<br />`options.tables` | boolean, default `true`<br />Read pipe tables. |
+| Task Lists<br />`options.tasklists` | boolean, default `true`<br />Read - \[ \] and - \[x\] as check boxes. |
+| Simplified Auto Link<br />`options.simplifiedAutoLink` | boolean, default `false`<br />Turn a bare web address into a link. |
+| No Header ID<br />`options.noHeaderId` | boolean, default `false`<br />Leave the id attribute off headings. |
+| Complete HTML Document<br />`options.completeHTMLDocument` | boolean, default `false`<br />Wrap the result in a full HTML page. |
+| Allow Raw HTML<br />`options.allowRawHtml` | boolean, default `true`<br />Keep HTML written inside the Markdown, as Markdown specifies. Turn off to replace it with a comment when the Markdown comes from someone you do not trust. |
+| Heading Style<br />`options.headingStyle` | options, default `atx`<br />One of `atx` or `setext`. |
+| Bullet List Marker<br />`options.bulletMarker` | options, default `-`<br />One of `-`, `*` or `+`. |
+| Emphasis Delimiter<br />`options.emDelimiter` | options, default `*`<br />One of `*` or `_`. |
+| Strong Delimiter<br />`options.strongDelimiter` | options, default `**`<br />One of `**` or `__`. |
+| Code Block Fence<br />`options.fence` | options, default `` ``` ``<br />One of `` ``` `` or `~~~`. |
+| Horizontal Rule<br />`options.hr` | string, default `* * *`<br />What a horizontal rule is written as. |
+| Code Block Style<br />`options.codeBlockStyle` | options, default `fenced`<br />Code blocks are always fenced. One of `fenced`. |

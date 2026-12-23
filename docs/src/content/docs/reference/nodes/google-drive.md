@@ -15,34 +15,34 @@ description: "Searches, downloads, moves and manages files in Google Drive, My D
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options | `file` | One of `file`, `folder`, `fileFolder` or `drive`. |
-| Operation | `operation` | options | `search` | Delete Permanently skips the trash: what it deletes cannot be brought back. One of `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, `deleteFolder`, `delete` or `deleteDrive`. |
-| File ID | `fileId` | string |  | The file to act on: the long code in its link. Empty takes the id of the incoming item. |
-| Name | `name` | string |  | What the result is called. Empty keeps the name it has, or the incoming item's. |
-| Content | `content` | string |  | The text the file holds. |
-| Folder ID | `folderId` | string |  | To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
-| Folder to Delete | `folderNoRootId` | string |  | The folder an imported workflow deletes. It is used instead of Folder ID. |
-| Drive | `driveId` | string |  | A shared drive's ID. Empty, root or My Drive work in My Drive. |
-| Binary Property | `binaryPropertyName` | string | `data` | The name of the item's file: the one to upload, or the one a download makes. |
-| Permission | `permissions` | json |  | The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
-| Share With | `type` | options | `user` | One of `user`, `group`, `domain` or `anyone`. |
-| Email Address | `emailAddress` | string |  | The person's or the group's address. |
-| Domain | `domain` | string |  | The Google Workspace domain, such as example.com. |
-| Role | `role` | options | `reader` | One of `reader`, `commenter` or `writer`. |
-| Search Method | `searchMethod` | options | `query` | One of `name` or `query`. |
-| Query | `queryString` | string |  | Part of the name, or a Drive search query such as name contains 'invoice' and mimeType = 'application/pdf'. |
-| Search In | `corpora` | options | `user` | Which files a search covers. A shared drive in Drive searches that drive alone. One of `user`, `domain`, `drive` or `allDrives`. |
-| Filter | `filter` | collection |  |  |
-| Folder ID | `filter.folderId` | string |  | Only what is directly in this folder. |
-| Drive | `filter.driveId` | string |  | Only this shared drive, when Drive above is empty. |
-| What to Search | `filter.whatToSearch` | options | `files` | One of `files`, `folders` or `all`. |
-| File Types | `filter.fileTypes` | list of string |  | Only these MIME types, such as application/pdf. |
-| Include Trashed Items | `filter.includeTrashed` | boolean | `true` |  |
-| Return All | `returnAll` | boolean | `false` |  |
-| Limit | `limit` | number | `100` |  |
-| Options | `options` | collection |  |  |
-| Delete Permanently | `options.deletePermanently` | boolean | `false` | Skip the trash. What is deleted this way cannot be brought back. |
-| Query | `options.q` | string |  | Only shared drives this query finds, such as name contains 'Team'. |
-| Colour | `options.colorRgb` | string |  | The shared drive's colour, such as #4285f4. |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, default `file`<br />One of `file`, `folder`, `fileFolder` or `drive`. |
+| Operation<br />`operation` | options, default `search`<br />Delete Permanently skips the trash: what it deletes cannot be brought back. One of `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, `deleteFolder`, `delete` or `deleteDrive`. |
+| File ID<br />`fileId` | string<br />The file to act on: the long code in its link. Empty takes the id of the incoming item. |
+| Name<br />`name` | string<br />What the result is called. Empty keeps the name it has, or the incoming item's. |
+| Content<br />`content` | string<br />The text the file holds. |
+| Folder ID<br />`folderId` | string<br />To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. In a search with nothing else to look for, the folder to list. |
+| Folder to Delete<br />`folderNoRootId` | string<br />The folder an imported workflow deletes. It is used instead of Folder ID. |
+| Drive<br />`driveId` | string<br />A shared drive's ID. Empty, root or My Drive work in My Drive. |
+| Binary Property<br />`binaryPropertyName` | string, default `data`<br />The name of the item's file: the one to upload, or the one a download makes. |
+| Permission<br />`permissions` | json<br />The permission this step was saved with. What it names is used instead of the fields below: empty it to use them. |
+| Share With<br />`type` | options, default `user`<br />One of `user`, `group`, `domain` or `anyone`. |
+| Email Address<br />`emailAddress` | string<br />The person's or the group's address. |
+| Domain<br />`domain` | string<br />The Google Workspace domain, such as example.com. |
+| Role<br />`role` | options, default `reader`<br />One of `reader`, `commenter` or `writer`. |
+| Search Method<br />`searchMethod` | options, default `query`<br />One of `name` or `query`. |
+| Query<br />`queryString` | string<br />Part of the name, or a Drive search query such as name contains 'invoice' and mimeType = 'application/pdf'. |
+| Search In<br />`corpora` | options, default `user`<br />Which files a search covers. A shared drive in Drive searches that drive alone. One of `user`, `domain`, `drive` or `allDrives`. |
+| Filter<br />`filter` | collection |
+| Folder ID<br />`filter.folderId` | string<br />Only what is directly in this folder. |
+| Drive<br />`filter.driveId` | string<br />Only this shared drive, when Drive above is empty. |
+| What to Search<br />`filter.whatToSearch` | options, default `files`<br />One of `files`, `folders` or `all`. |
+| File Types<br />`filter.fileTypes` | list of string<br />Only these MIME types, such as application/pdf. |
+| Include Trashed Items<br />`filter.includeTrashed` | boolean, default `true` |
+| Return All<br />`returnAll` | boolean, default `false` |
+| Limit<br />`limit` | number, default `100` |
+| Options<br />`options` | collection |
+| Delete Permanently<br />`options.deletePermanently` | boolean, default `false`<br />Skip the trash. What is deleted this way cannot be brought back. |
+| Query<br />`options.q` | string<br />Only shared drives this query finds, such as name contains 'Team'. |
+| Colour<br />`options.colorRgb` | string<br />The shared drive's colour, such as #4285f4. |

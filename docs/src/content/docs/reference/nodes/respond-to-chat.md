@@ -18,10 +18,10 @@ Guide: [Respond to Chat](/concepts/chat-trigger/#respond-to-chat).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options | `send` | Sending passes this node's items on at once. Waiting pauses the workflow until the person answers in the same chat; their reply becomes this node's output, with the text in chatInput. One of `send` or `sendAndWait`. |
-| Message | `message` | string, required |  | What the chat shows. Read from the first item. |
-| Options | `options` | collection |  |  |
-| Add the message to memory | `options.memoryConnection` | boolean | `false` | Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. |
-| Limit wait time | `options.limitWaitTime` | fixedCollection |  | How long to wait for the reply, 7 days at most. When the limit passes the workflow goes on with this node's items, and the person's next message starts a new run. Without a limit, a wait nobody answers fails the run after 24 hours. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, default `send`<br />Sending passes this node's items on at once. Waiting pauses the workflow until the person answers in the same chat; their reply becomes this node's output, with the text in chatInput. One of `send` or `sendAndWait`. |
+| Message<br />`message` | string, required<br />What the chat shows. Read from the first item. |
+| Options<br />`options` | collection |
+| Add the message to memory<br />`options.memoryConnection` | boolean, default `false`<br />Adds a memory input. The message is stored there as the AI's turn, so an agent using the same memory knows it was said. |
+| Limit wait time<br />`options.limitWaitTime` | fixedCollection<br />How long to wait for the reply, 7 days at most. When the limit passes the workflow goes on with this node's items, and the person's next message starts a new run. Without a limit, a wait nobody answers fails the run after 24 hours. |

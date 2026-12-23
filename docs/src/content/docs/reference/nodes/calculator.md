@@ -11,6 +11,6 @@ description: "Evaluates an arithmetic expression per item."
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Expression | `expression` | string, required | The arithmetic to evaluate, for example (19 - 32) \* 5 / 9. Supports expressions; the incoming item is available as $json. |
+| Field | What it takes |
+| --- | --- |
+| Expression<br />`expression` | string, required<br />The arithmetic to evaluate, for example (19 - 32) \* 5 / 9. Supports expressions; the incoming item is available as $json. |

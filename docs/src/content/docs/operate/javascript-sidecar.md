@@ -1,6 +1,6 @@
 ---
 title: JavaScript sidecar
-description: Run community nodes from npm in Node.js processes beside KilasFlow, and what that costs you.
+description: Add n8n's community nodes from npm, and know what that costs you.
 sidebar:
   order: 6
 ---

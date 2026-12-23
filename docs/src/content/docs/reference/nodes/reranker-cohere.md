@@ -20,7 +20,7 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `modelName` | options | `rerank-v3.5` | The Cohere rerank model. One of `rerank-v3.5`, `rerank-english-v3.0` or `rerank-multilingual-v3.0`. |
-| Top N | `topN` | number | `3` | How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. 1 to 100. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`modelName` | options, default `rerank-v3.5`<br />The Cohere rerank model. One of `rerank-v3.5`, `rerank-english-v3.0` or `rerank-multilingual-v3.0`. |
+| Top N<br />`topN` | number, default `3`<br />How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. 1 to 100. |

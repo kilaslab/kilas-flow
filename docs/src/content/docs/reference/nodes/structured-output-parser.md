@@ -15,9 +15,9 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Schema source | `schemaType` | options | `jsonSchema` | Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them. One of `jsonSchema`, `exampleJson` or `itemList`. |
-| JSON Schema | `jsonSchema` | string |  | The output shape as a JSON Schema object. |
-| Example JSON | `exampleJson` | string |  | One example of the output; the shape is inferred from it. |
-| Maximum retries | `maxRetries` | number | `2` | How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails. |
+| Field | What it takes |
+| --- | --- |
+| Schema source<br />`schemaType` | options, default `jsonSchema`<br />Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them. One of `jsonSchema`, `exampleJson` or `itemList`. |
+| JSON Schema<br />`jsonSchema` | string<br />The output shape as a JSON Schema object. |
+| Example JSON<br />`exampleJson` | string<br />One example of the output; the shape is inferred from it. |
+| Maximum retries<br />`maxRetries` | number, default `2`<br />How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails. |

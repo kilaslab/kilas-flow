@@ -13,8 +13,8 @@ Guide: [Workflows as tools of your AI agent](/guides/agent-tools/).
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Tool Name | `name` | string, required | The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, and no other active workflow of the workspace may use it. |
-| When to Use It | `description` | string, required | What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. The agent decides from this text alone. |
-| Inputs | `inputs` | fixedCollection | What the agent fills in when it calls the tool. The workflow reads each one as `{{ $json.input.<name> }}`. A call that leaves out a required input, or sends the wrong type, is refused before the workflow runs. |
+| Field | What it takes |
+| --- | --- |
+| Tool Name<br />`name` | string, required<br />The name the agent calls, such as check_order_status. Small letters, numbers and underscores, starting with a letter, up to 64, and no other active workflow of the workspace may use it. |
+| When to Use It<br />`description` | string, required<br />What the tool does and when to call it, such as: Looks up a repair by its receipt number. Use it when the customer asks if their item is ready. The agent decides from this text alone. |
+| Inputs<br />`inputs` | fixedCollection<br />What the agent fills in when it calls the tool. The workflow reads each one as `{{ $json.input.<name> }}`. A call that leaves out a required input, or sends the wrong type, is refused before the workflow runs. |

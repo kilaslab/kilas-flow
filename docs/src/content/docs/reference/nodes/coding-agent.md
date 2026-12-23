@@ -19,23 +19,23 @@ Guide: [Coding Agent](/guides/coding-agent/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Agent | `agent` | options | `claudeCode` | The program that does the work. The server's operator installs it. One of `claudeCode` or `openCode`. |
-| Prompt | `prompt` | string, required |  | The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item. |
-| Sign In With | `authentication` | options | `apiKey` | A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys. One of `apiKey` or `subscription`. |
-| Subscription | `subscription` | options | `chatGpt` | One of `chatGpt` or `githubCopilot`. |
-| Model Provider | `provider` | options | `anthropic` | One of `anthropic`, `openAi` or `openRouter`. |
-| Model | `model` | string |  | A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one. |
-| Folder | `folder` | string, required | `workspace` | The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs. |
-| Permission | `permission` | options | `readOnly` | What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows. One of `readOnly`, `edit`, `commands` or `full`. |
-| Allowed Commands | `commands` | string |  | One command to a line, such as npm test or go test \*; end it with a space and \* to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder. |
-| Continue Session | `sessionId` | string |  | The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one, or goes on with what a connected memory holds. |
-| Options | `options` | collection |  |  |
-| Instructions | `options.instructions` | string |  | Standing rules added to the agent's own, such as how to write code here. |
-| Clone Repository | `options.repositoryUrl` | string |  | A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is. |
-| Branch | `options.branch` | string |  | The branch to clone. Empty is the repository's default. |
-| Output Schema | `options.outputSchema` | json |  | A JSON Schema the answer has to fit, returned as `structured`. An Output Parser connected to the node says the same and is used in its place. |
-| Maximum Turns | `options.maxTurns` | number | `20` | How many times the agent may call the model. It can lower the server's limit, never raise it. |
-| Maximum Cost (USD) | `options.maxBudgetUsd` | number | `1` | Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know. |
-| Time Limit (seconds) | `options.runTimeoutSeconds` | number | `600` |  |
+| Field | What it takes |
+| --- | --- |
+| Agent<br />`agent` | options, default `claudeCode`<br />The program that does the work. The server's operator installs it. One of `claudeCode` or `openCode`. |
+| Prompt<br />`prompt` | string, required<br />The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item. |
+| Sign In With<br />`authentication` | options, default `apiKey`<br />A subscription is the server owner's own, signed in to with the agent's program on the machine that runs it, and only their workspace may use it. A shared server uses API keys. One of `apiKey` or `subscription`. |
+| Subscription<br />`subscription` | options, default `chatGpt`<br />One of `chatGpt` or `githubCopilot`. |
+| Model Provider<br />`provider` | options, default `anthropic`<br />One of `anthropic`, `openAi` or `openRouter`. |
+| Model<br />`model` | string<br />A model name of the provider's, such as claude-sonnet-5-6. Claude Code also takes sonnet, opus or haiku, and picks its own when this is empty. OpenCode needs one. |
+| Folder<br />`folder` | string, required, default `workspace`<br />The folder the agent works in, inside this workspace's own directory on the machine that runs it. It is made when it does not exist and kept between runs. |
+| Permission<br />`permission` | options, default `readOnly`<br />What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows. One of `readOnly`, `edit`, `commands` or `full`. |
+| Allowed Commands<br />`commands` | string<br />One command to a line, such as npm test or go test \*; end it with a space and \* to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder. |
+| Continue Session<br />`sessionId` | string<br />The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one, or goes on with what a connected memory holds. |
+| Options<br />`options` | collection |
+| Instructions<br />`options.instructions` | string<br />Standing rules added to the agent's own, such as how to write code here. |
+| Clone Repository<br />`options.repositoryUrl` | string<br />A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is. |
+| Branch<br />`options.branch` | string<br />The branch to clone. Empty is the repository's default. |
+| Output Schema<br />`options.outputSchema` | json<br />A JSON Schema the answer has to fit, returned as `structured`. An Output Parser connected to the node says the same and is used in its place. |
+| Maximum Turns<br />`options.maxTurns` | number, default `20`<br />How many times the agent may call the model. It can lower the server's limit, never raise it. |
+| Maximum Cost (USD)<br />`options.maxBudgetUsd` | number, default `1`<br />Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know. |
+| Time Limit (seconds)<br />`options.runTimeoutSeconds` | number, default `600` |

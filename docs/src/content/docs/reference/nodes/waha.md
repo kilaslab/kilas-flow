@@ -16,71 +16,71 @@ description: "WhatsApp through a self-hosted WAHA instance."
 
 These are the parameters of version 202502.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options, required | `Auth` | One of `Auth`, `Channels`, `Chats`, `Chatting`, `Contacts`, `Groups`, `Labels`, `Observability`, `Presence`, `Profile`, `Screenshot`, `Sessions` or `Status`. |
-| Operation | `operation` | options, required | `Get QR` | One of `Add Participants`, `Archive Chat`, `Block`, `Check`, `Check Exists`, `Clear Messages`, `Create`, `Create Group`, `DEPRACATED Start`, `DEPRECATED Check Number Status`, `DEPRECATED Logout`, `DEPRECATED Stop`, `Delete`, `Delete Chat`, `Delete Group`, `Delete Message`, `Delete Picture`, `Delete Profile Picture`, `Delete Status`, `Demote To Admin`, `Edit Message`, `Environment`, `Follow`, `Forward Message`, `Get`, `Get About`, `Get All`, `Get Chat Labels`, `Get Chat Message`, `Get Chat Messages` and 81 more. |
-| Admins Only | `adminsOnly` | boolean, required | `true` |  |
-| All | `all` | boolean |  | Include all environment variables. |
-| As Note | `asNote` | boolean |  | Send as video note (aka instant or round video). |
-| Background Color | `backgroundColor` | string, required | `#38b42f` |  |
-| Body | `body` | string, required |  |  |
-| Buttons | `buttons` | json, required |  |  |
-| Caption | `caption` | string |  |  |
-| Categories | `categories` | json, required |  |  |
-| Chat Id | `chatId` | string | `{{ $json.payload.from }}` | Chat ID. |
-| Code | `code` | string, required |  | Group code (123) or url (https://chat.whatsapp.com/123). |
-| Color | `color` | number |  | Color number, not hex. |
-| Color Hex | `colorHex` | string |  | Color in hex. |
-| Config | `config` | json |  |  |
-| Contact Id | `contactId` | string, required |  |  |
-| Contacts | `contacts` | json |  | Contact list to send the status to. |
-| Countries | `countries` | json, required | `["US"]` |  |
-| Description | `description` | string |  |  |
-| Download Media | `downloadMedia` | boolean |  | Download media for messages. |
-| Duration | `duration` | number, required |  | Duration in seconds. 24 hours (86400), 7 days (604800), 30 days (2592000). |
-| File | `file` | json, required |  |  |
-| Filter From Me | `filter.fromMe` | boolean |  | From me filter (by default shows all messages). |
-| Filter Timestamp Gte | `filter.timestamp.gte` | number |  | Filter messages after this timestamp (inclusive). |
-| Filter Timestamp Lte | `filter.timestamp.lte` | number |  | Filter messages before this timestamp (inclusive). |
-| Font | `font` | number, required | `0` |  |
-| Footer | `footer` | string, required |  |  |
-| Force | `force` | boolean | `false` | By default, it gracefully stops the server, but you can force it to terminate immediately. |
-| Format | `format` | options, required | `image` | One of `image` or `raw`. |
-| Header | `header` | string, required |  |  |
-| Header Image | `headerImage` | json |  |  |
-| Id | `id` | string, required |  | WhatsApp Channel ID or invite code from invite link https://www.whatsapp.com/channel/11111. |
-| Label Id | `labelId` | string, required |  |  |
-| Labels | `labels` | json, required |  |  |
-| Latitude | `latitude` | number, required |  |  |
-| Limit | `limit` | number |  |  |
-| Link Preview | `linkPreview` | boolean | `true` |  |
-| Logout | `logout` | boolean | `false` | Stop and logout from the session. |
-| Longitude | `longitude` | number, required |  |  |
-| Message Id | `messageId` | string |  | NOWEB engine only - it's important to mark ALL messages as seen. |
-| Method | `method` | string |  | How would you like to receive the one time code for registration? \|sms\|voice. Leave empty for Web pairing. |
-| Name | `name` | string |  | Session name (id). |
-| Offset | `offset` | number |  |  |
-| Participant | `participant` | string |  | NOWEB engine only - the ID of the user that sent the message (undefined for individual chats). |
-| Participants | `participants` | json, required |  |  |
-| Phone | `phone` | string, required |  | The phone number to check. |
-| Phone Number | `phoneNumber` | string, required |  | Mobile phone number in international format. |
-| Picture | `picture` | json |  |  |
-| Poll | `poll` | json, required |  |  |
-| Presence | `presence` | options, required |  | One of `offline`, `online`, `typing`, `recording` or `paused`. |
-| Reaction | `reaction` | string, required |  | Emoji to react with. Send an empty string to remove the reaction. |
-| Refresh | `refresh` | boolean | `false` | Refresh the picture from the server (24h cache by default). Do not refresh if not needed, you can get rate limit error. |
-| Reply To | `reply_to` | string |  | The ID of the message to reply to - false_11111111111@c.us_AAAAAAAAAAAAAAAAAAAA. |
-| Role | `role` | options |  | One of `OWNER`, `ADMIN` or `SUBSCRIBER`. |
-| Session | `session` | string | `{{ $json.session }}` | Session name. |
-| Sort By | `sortBy` | string |  | Sort by field. |
-| Sort Order | `sortOrder` | options |  | Sort order - \<b>desc\</b>ending (Z => A, New first) or \<b>asc\</b>ending (A => Z, Old first). One of `desc` or `asc`. |
-| Star | `star` | boolean, required |  |  |
-| Start | `start` | boolean | `true` | Start session after creation. |
-| Start Cursor | `startCursor` | string, required |  |  |
-| Status | `status` | string, required |  |  |
-| Subject | `subject` | string, required |  |  |
-| Text | `text` | string, required |  |  |
-| Title | `title` | string, required |  |  |
-| Url | `url` | string, required |  |  |
-| View | `view` | string, required | `RECOMMENDED` |  |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, required, default `Auth`<br />One of `Auth`, `Channels`, `Chats`, `Chatting`, `Contacts`, `Groups`, `Labels`, `Observability`, `Presence`, `Profile`, `Screenshot`, `Sessions` or `Status`. |
+| Operation<br />`operation` | options, required, default `Get QR`<br />One of `Add Participants`, `Archive Chat`, `Block`, `Check`, `Check Exists`, `Clear Messages`, `Create`, `Create Group`, `DEPRACATED Start`, `DEPRECATED Check Number Status`, `DEPRECATED Logout`, `DEPRECATED Stop`, `Delete`, `Delete Chat`, `Delete Group`, `Delete Message`, `Delete Picture`, `Delete Profile Picture`, `Delete Status`, `Demote To Admin`, `Edit Message`, `Environment`, `Follow`, `Forward Message`, `Get`, `Get About`, `Get All`, `Get Chat Labels`, `Get Chat Message`, `Get Chat Messages` and 81 more. |
+| Admins Only<br />`adminsOnly` | boolean, required, default `true` |
+| All<br />`all` | boolean<br />Include all environment variables. |
+| As Note<br />`asNote` | boolean<br />Send as video note (aka instant or round video). |
+| Background Color<br />`backgroundColor` | string, required, default `#38b42f` |
+| Body<br />`body` | string, required |
+| Buttons<br />`buttons` | json, required |
+| Caption<br />`caption` | string |
+| Categories<br />`categories` | json, required |
+| Chat Id<br />`chatId` | string, default `{{ $json.payload.from }}`<br />Chat ID. |
+| Code<br />`code` | string, required<br />Group code (123) or url (https://chat.whatsapp.com/123). |
+| Color<br />`color` | number<br />Color number, not hex. |
+| Color Hex<br />`colorHex` | string<br />Color in hex. |
+| Config<br />`config` | json |
+| Contact Id<br />`contactId` | string, required |
+| Contacts<br />`contacts` | json<br />Contact list to send the status to. |
+| Countries<br />`countries` | json, required, default `["US"]` |
+| Description<br />`description` | string |
+| Download Media<br />`downloadMedia` | boolean<br />Download media for messages. |
+| Duration<br />`duration` | number, required<br />Duration in seconds. 24 hours (86400), 7 days (604800), 30 days (2592000). |
+| File<br />`file` | json, required |
+| Filter From Me<br />`filter.fromMe` | boolean<br />From me filter (by default shows all messages). |
+| Filter Timestamp Gte<br />`filter.timestamp.gte` | number<br />Filter messages after this timestamp (inclusive). |
+| Filter Timestamp Lte<br />`filter.timestamp.lte` | number<br />Filter messages before this timestamp (inclusive). |
+| Font<br />`font` | number, required, default `0` |
+| Footer<br />`footer` | string, required |
+| Force<br />`force` | boolean, default `false`<br />By default, it gracefully stops the server, but you can force it to terminate immediately. |
+| Format<br />`format` | options, required, default `image`<br />One of `image` or `raw`. |
+| Header<br />`header` | string, required |
+| Header Image<br />`headerImage` | json |
+| Id<br />`id` | string, required<br />WhatsApp Channel ID or invite code from invite link https://www.whatsapp.com/channel/11111. |
+| Label Id<br />`labelId` | string, required |
+| Labels<br />`labels` | json, required |
+| Latitude<br />`latitude` | number, required |
+| Limit<br />`limit` | number |
+| Link Preview<br />`linkPreview` | boolean, default `true` |
+| Logout<br />`logout` | boolean, default `false`<br />Stop and logout from the session. |
+| Longitude<br />`longitude` | number, required |
+| Message Id<br />`messageId` | string<br />NOWEB engine only - it's important to mark ALL messages as seen. |
+| Method<br />`method` | string<br />How would you like to receive the one time code for registration? \|sms\|voice. Leave empty for Web pairing. |
+| Name<br />`name` | string<br />Session name (id). |
+| Offset<br />`offset` | number |
+| Participant<br />`participant` | string<br />NOWEB engine only - the ID of the user that sent the message (undefined for individual chats). |
+| Participants<br />`participants` | json, required |
+| Phone<br />`phone` | string, required<br />The phone number to check. |
+| Phone Number<br />`phoneNumber` | string, required<br />Mobile phone number in international format. |
+| Picture<br />`picture` | json |
+| Poll<br />`poll` | json, required |
+| Presence<br />`presence` | options, required<br />One of `offline`, `online`, `typing`, `recording` or `paused`. |
+| Reaction<br />`reaction` | string, required<br />Emoji to react with. Send an empty string to remove the reaction. |
+| Refresh<br />`refresh` | boolean, default `false`<br />Refresh the picture from the server (24h cache by default). Do not refresh if not needed, you can get rate limit error. |
+| Reply To<br />`reply_to` | string<br />The ID of the message to reply to - false_11111111111@c.us_AAAAAAAAAAAAAAAAAAAA. |
+| Role<br />`role` | options<br />One of `OWNER`, `ADMIN` or `SUBSCRIBER`. |
+| Session<br />`session` | string, default `{{ $json.session }}`<br />Session name. |
+| Sort By<br />`sortBy` | string<br />Sort by field. |
+| Sort Order<br />`sortOrder` | options<br />Sort order - \<b>desc\</b>ending (Z => A, New first) or \<b>asc\</b>ending (A => Z, Old first). One of `desc` or `asc`. |
+| Star<br />`star` | boolean, required |
+| Start<br />`start` | boolean, default `true`<br />Start session after creation. |
+| Start Cursor<br />`startCursor` | string, required |
+| Status<br />`status` | string, required |
+| Subject<br />`subject` | string, required |
+| Text<br />`text` | string, required |
+| Title<br />`title` | string, required |
+| Url<br />`url` | string, required |
+| View<br />`view` | string, required, default `RECOMMENDED` |

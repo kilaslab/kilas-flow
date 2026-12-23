@@ -17,11 +17,11 @@ Guide: [Replace a placeholder](/guides/n8n-migration/#replace-a-placeholder).
 
 These are the parameters of version 8.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Original node type | `originalType` | string, required |  |
-| Original type version | `originalTypeVersion` | number |  |
-| Original definition | `original` | keyValue | The imported node exactly as n8n wrote it, kept so an export returns it whole. |
-| Why it cannot run | `reason` | notice | Why the import kept this node as a placeholder, as the import report said it when the workflow was imported. |
-| Suggested replacement | `replacement` | notice | What to use instead, when a KilasFlow node does this node's work, as the importer suggested it when the workflow was imported. |
-| Suggested node type | `replacementType` | notice | The KilasFlow node type the Replace action offers first. Written by the importer; not a setting. |
+| Field | What it takes |
+| --- | --- |
+| Original node type<br />`originalType` | string, required |
+| Original type version<br />`originalTypeVersion` | number |
+| Original definition<br />`original` | keyValue<br />The imported node exactly as n8n wrote it, kept so an export returns it whole. |
+| Why it cannot run<br />`reason` | notice<br />Why the import kept this node as a placeholder, as the import report said it when the workflow was imported. |
+| Suggested replacement<br />`replacement` | notice<br />What to use instead, when a KilasFlow node does this node's work, as the importer suggested it when the workflow was imported. |
+| Suggested node type<br />`replacementType` | notice<br />The KilasFlow node type the Replace action offers first. Written by the importer; not a setting. |

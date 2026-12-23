@@ -22,9 +22,9 @@ Guide: [Vector search](/guides/vector-search/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `model` | string | `mistral-embed` | The Mistral embeddings model, such as mistral-embed. |
-| Options | `options` | collection |  | An option you do not add keeps the provider's usual setting. |
-| Batch Size | `options.batchSize` | number | `512` | How many texts one request carries, at most 512. 1 to 512. |
-| Strip New Lines | `options.stripNewLines` | boolean | `true` | Replace every line break with a space before the text is embedded. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`model` | string, default `mistral-embed`<br />The Mistral embeddings model, such as mistral-embed. |
+| Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
+| Batch Size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 512. 1 to 512. |
+| Strip New Lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |

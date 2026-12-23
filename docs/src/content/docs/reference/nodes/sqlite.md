@@ -14,12 +14,12 @@ description: "Runs SQL against a SQLite database you configure with a credential
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options, required | `query` | One of `query`, `execute` or `transaction`. |
-| SQL | `statement` | string, required |  | One statement. Use placeholders and the Parameters field; never build SQL from an expression. |
-| SQL | `executeStatement` | string |  | One statement. Use placeholders and the Parameters field. |
-| Statements | `statements` | string |  | JSON array of {sql, parameters, returning}, run in order inside one transaction. Set returning on a statement whose rows you want back, such as INSERT … RETURNING id. |
-| Parameters | `parameters` | string |  | JSON array bound to the statement's placeholders, in order. Supports expressions. A transaction binds parameters per statement instead, inside Statements. |
-| Statement timeout (seconds) | `statementTimeoutSeconds` | number | `30` | Bounds one statement. An execute over several input items runs them in one transaction, and this bounds each of them rather than the batch. |
-| Maximum rows | `maxRows` | number | `10000` |  |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, required, default `query`<br />One of `query`, `execute` or `transaction`. |
+| SQL<br />`statement` | string, required<br />One statement. Use placeholders and the Parameters field; never build SQL from an expression. |
+| SQL<br />`executeStatement` | string<br />One statement. Use placeholders and the Parameters field. |
+| Statements<br />`statements` | string<br />JSON array of {sql, parameters, returning}, run in order inside one transaction. Set returning on a statement whose rows you want back, such as INSERT … RETURNING id. |
+| Parameters<br />`parameters` | string<br />JSON array bound to the statement's placeholders, in order. Supports expressions. A transaction binds parameters per statement instead, inside Statements. |
+| Statement timeout (seconds)<br />`statementTimeoutSeconds` | number, default `30`<br />Bounds one statement. An execute over several input items runs them in one transaction, and this bounds each of them rather than the batch. |
+| Maximum rows<br />`maxRows` | number, default `10000` |

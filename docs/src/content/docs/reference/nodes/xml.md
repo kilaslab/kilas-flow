@@ -14,28 +14,28 @@ description: "Converts an XML document held in a field into JSON, or an item's J
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options, required | `xmlToJson` | XML to JSON replaces the item with the parsed document. JSON to XML replaces the item with one field holding the document. One of `xmlToJson` or `jsonToxml`. |
-| Property Name | `dataPropertyName` | string | `data` | XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to. |
-| Options | `options` | collection |  |  |
-| Attribute Key | `options.attrkey` | string | `$` | The key an element's attributes are collected under (when they are not merged into the element). |
-| Character Key | `options.charkey` | string | `_` | The key an element's text is stored under when the element also has attributes or children. |
-| Explicit Array | `options.explicitArray` | boolean | `false` | Always wrap an element's children in an array, even when there is only one. |
-| Explicit Root | `options.explicitRoot` | boolean | `true` | Keep the root element's name as the top-level key. |
-| Ignore Attributes | `options.ignoreAttrs` | boolean | `false` | Drop element attributes. |
-| Merge Attributes | `options.mergeAttrs` | boolean | `true` | Write attributes as fields of the element, beside its children, instead of under the attribute key. |
-| Normalize | `options.normalize` | boolean | `false` | Collapse runs of whitespace in text to one space. |
-| Normalize Tags | `options.normalizeTags` | boolean | `false` | Lower-case every element name. |
-| Trim | `options.trim` | boolean | `false` | Trim whitespace from the start and end of text. |
-| Include White Space Text Nodes | `options.includeWhiteChars` | boolean | `false` | Keep text that is only whitespace, which is dropped otherwise. |
-| CDATA | `options.cdata` | boolean | `false` | Wrap text that contains &, \< or > in a CDATA section instead of escaping it. |
-| Headless | `options.headless` | boolean | `false` | Leave out the XML declaration at the top of the document. |
-| Root Name | `options.rootName` | string | `root` | The root element's name. An item with a single top-level field uses that field as the root instead. |
-| Render Options | `options.renderOpts` | collection |  | How the document is laid out. |
-| Pretty | `options.renderOpts.pretty` | boolean | `true` | Put each element on its own line, indented. |
-| Indent | `options.renderOpts.indent` | string | `  ` | What one level of indent is, when pretty. |
-| Newline | `options.renderOpts.newline` | string | below | The line break, when pretty. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, required, default `xmlToJson`<br />XML to JSON replaces the item with the parsed document. JSON to XML replaces the item with one field holding the document. One of `xmlToJson` or `jsonToxml`. |
+| Property Name<br />`dataPropertyName` | string, default `data`<br />XML to JSON: the field that holds the XML text. JSON to XML: the field the XML text is written to. |
+| Options<br />`options` | collection |
+| Attribute Key<br />`options.attrkey` | string, default `$`<br />The key an element's attributes are collected under (when they are not merged into the element). |
+| Character Key<br />`options.charkey` | string, default `_`<br />The key an element's text is stored under when the element also has attributes or children. |
+| Explicit Array<br />`options.explicitArray` | boolean, default `false`<br />Always wrap an element's children in an array, even when there is only one. |
+| Explicit Root<br />`options.explicitRoot` | boolean, default `true`<br />Keep the root element's name as the top-level key. |
+| Ignore Attributes<br />`options.ignoreAttrs` | boolean, default `false`<br />Drop element attributes. |
+| Merge Attributes<br />`options.mergeAttrs` | boolean, default `true`<br />Write attributes as fields of the element, beside its children, instead of under the attribute key. |
+| Normalize<br />`options.normalize` | boolean, default `false`<br />Collapse runs of whitespace in text to one space. |
+| Normalize Tags<br />`options.normalizeTags` | boolean, default `false`<br />Lower-case every element name. |
+| Trim<br />`options.trim` | boolean, default `false`<br />Trim whitespace from the start and end of text. |
+| Include White Space Text Nodes<br />`options.includeWhiteChars` | boolean, default `false`<br />Keep text that is only whitespace, which is dropped otherwise. |
+| CDATA<br />`options.cdata` | boolean, default `false`<br />Wrap text that contains &, \< or > in a CDATA section instead of escaping it. |
+| Headless<br />`options.headless` | boolean, default `false`<br />Leave out the XML declaration at the top of the document. |
+| Root Name<br />`options.rootName` | string, default `root`<br />The root element's name. An item with a single top-level field uses that field as the root instead. |
+| Render Options<br />`options.renderOpts` | collection<br />How the document is laid out. |
+| Pretty<br />`options.renderOpts.pretty` | boolean, default `true`<br />Put each element on its own line, indented. |
+| Indent<br />`options.renderOpts.indent` | string, default `  `<br />What one level of indent is, when pretty. |
+| Newline<br />`options.renderOpts.newline` | string, default below<br />The line break, when pretty. |
 
 The default of `options.renderOpts.newline`:
 

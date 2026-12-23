@@ -13,9 +13,9 @@ Guide: [JavaScript code](/guides/code-javascript/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Go code | `code` | string, required | `return items, nil` | The body of func run(items \[\]Item) (\[\]Item, error). The standard library is available; the filesystem, network, and environment are not. |
-| Mode | `mode` | options | `runOnceForAllItems` | Running once for each item calls the same compiled artifact per item, so it costs one build either way — only the number of sandbox calls changes. One of `runOnceForAllItems` or `runOnceForEachItem`. |
-| Time limit (seconds) | `scriptTimeoutSeconds` | number | `10` |  |
-| Memory limit (MB) | `memoryMB` | number | `16` |  |
+| Field | What it takes |
+| --- | --- |
+| Go code<br />`code` | string, required, default `return items, nil`<br />The body of func run(items \[\]Item) (\[\]Item, error). The standard library is available; the filesystem, network, and environment are not. |
+| Mode<br />`mode` | options, default `runOnceForAllItems`<br />Running once for each item calls the same compiled artifact per item, so it costs one build either way — only the number of sandbox calls changes. One of `runOnceForAllItems` or `runOnceForEachItem`. |
+| Time limit (seconds)<br />`scriptTimeoutSeconds` | number, default `10` |
+| Memory limit (MB)<br />`memoryMB` | number, default `16` |

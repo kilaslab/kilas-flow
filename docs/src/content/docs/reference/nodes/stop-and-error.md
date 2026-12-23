@@ -13,7 +13,7 @@ description: "Stops the workflow and fails it with the message you give."
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Error Message | `errorMessage` | string | The message the execution fails with. Expressions are resolved per item. |
-| Error Object | `errorObject` | string | Error object imported from n8n as JSON text, carried so an imported workflow's own message and description survive. Used when no message is set. |
+| Field | What it takes |
+| --- | --- |
+| Error Message<br />`errorMessage` | string<br />The message the execution fails with. Expressions are resolved per item. |
+| Error Object<br />`errorObject` | string<br />Error object imported from n8n as JSON text, carried so an imported workflow's own message and description survive. Used when no message is set. |

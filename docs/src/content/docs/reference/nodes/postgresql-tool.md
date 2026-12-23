@@ -20,33 +20,33 @@ Guide: [AI agents](/guides/ai-agents/).
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Operation | `operation` | options, required | `executeQuery` | One of `deleteTable`, `executeQuery`, `insert`, `upsert`, `select` or `update`. |
-| Query | `query` | string |  | Consider using query parameters to prevent SQL injection attacks. Put the values in Query Parameters and reference them as $1, $2 and so on. |
-| Query Parameters | `queryParameters` | string |  | JSON array bound to the query's placeholders, in order. Supports expressions. |
-| Schema | `schema` | resourceLocator |  | The schema the table is in. Left empty, the table name is not qualified and the connection's search_path decides (usually public). Modes: `list` and `name`. |
-| Table | `table` | resourceLocator, required |  | Modes: `list` and `name`. |
-| Columns | `columns` | resourceMapper |  |  |
-| Command | `deleteCommand` | options | `delete` | One of `delete`, `truncate` or `drop`. |
-| Conditions | `where` | conditions |  | Which rows this acts on. Deleting rows needs at least one; use the truncate command to empty the whole table. |
-| Combine conditions | `combineConditions` | options | `AND` | One of `AND` or `OR`. |
-| Return all | `returnAll` | boolean | `false` |  |
-| Limit | `limit` | number | `50` |  |
-| Statement timeout (seconds) | `statementTimeoutSeconds` | number | `30` |  |
-| Maximum rows | `maxRows` | number | `10000` |  |
-| Sort | `sort` | fixedCollection |  | The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |
-| Restart sequences | `restartSequences` | boolean | `false` | Reset the table's identity columns to where they started, so the next inserted row takes the first number again rather than carrying on from the highest one used. |
-| Options | `options` | collection |  | Settings that change how the statement is sent and how its results come back. |
-| Cascade | `options.cascade` | boolean | `false` | Drop everything that depends on the table — views, sequences — along with it. |
-| Connection Timeout | `options.connectionTimeout` | number | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
-| Delay Closing Idle Connection | `options.delayClosingIdleConnection` | number | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
-| Query Batching | `options.queryBatching` | options | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. One of `single`, `independently` or `transaction`. |
-| Query Parameters (n8n) | `options.queryReplacement` | string |  | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
-| Treat Query Parameters in Single Quotes as Text | `options.treatQueryParametersInSingleQuotesAsText` | boolean | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
-| Output Columns | `options.outputColumns` | multiOptions |  | Which columns come back. Empty returns them all. |
-| Output Large-Format Numbers As | `options.largeNumbersOutput` | options | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. One of `text` or `numbers`. |
-| Skip on Conflict | `options.skipOnConflict` | boolean | `false` | Pass over a row that violates a unique constraint instead of failing the node. |
-| Replace Empty Strings with NULL | `options.replaceEmptyStrings` | boolean | `false` | Useful when the data came from a spreadsheet, where a blank cell arrives as an empty string rather than as nothing at all. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Operation<br />`operation` | options, required, default `executeQuery`<br />One of `deleteTable`, `executeQuery`, `insert`, `upsert`, `select` or `update`. |
+| Query<br />`query` | string<br />Consider using query parameters to prevent SQL injection attacks. Put the values in Query Parameters and reference them as $1, $2 and so on. |
+| Query Parameters<br />`queryParameters` | string<br />JSON array bound to the query's placeholders, in order. Supports expressions. |
+| Schema<br />`schema` | resourceLocator<br />The schema the table is in. Left empty, the table name is not qualified and the connection's search_path decides (usually public). Modes: `list` and `name`. |
+| Table<br />`table` | resourceLocator, required<br />Modes: `list` and `name`. |
+| Columns<br />`columns` | resourceMapper |
+| Command<br />`deleteCommand` | options, default `delete`<br />One of `delete`, `truncate` or `drop`. |
+| Conditions<br />`where` | conditions<br />Which rows this acts on. Deleting rows needs at least one; use the truncate command to empty the whole table. |
+| Combine conditions<br />`combineConditions` | options, default `AND`<br />One of `AND` or `OR`. |
+| Return all<br />`returnAll` | boolean, default `false` |
+| Limit<br />`limit` | number, default `50` |
+| Statement timeout (seconds)<br />`statementTimeoutSeconds` | number, default `30` |
+| Maximum rows<br />`maxRows` | number, default `10000` |
+| Sort<br />`sort` | fixedCollection<br />The order rows come back in. Several rules may be added, and they apply in the order they are listed — without one, the database is free to return the rows in any order at all, which is what makes an unsorted Limit return an arbitrary subset. |
+| Restart sequences<br />`restartSequences` | boolean, default `false`<br />Reset the table's identity columns to where they started, so the next inserted row takes the first number again rather than carrying on from the highest one used. |
+| Options<br />`options` | collection<br />Settings that change how the statement is sent and how its results come back. |
+| Cascade<br />`options.cascade` | boolean, default `false`<br />Drop everything that depends on the table — views, sequences — along with it. |
+| Connection Timeout<br />`options.connectionTimeout` | number, default `30`<br />Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
+| Delay Closing Idle Connection<br />`options.delayClosingIdleConnection` | number, default `0`<br />Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
+| Query Batching<br />`options.queryBatching` | options, default `single`<br />How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. One of `single`, `independently` or `transaction`. |
+| Query Parameters (n8n)<br />`options.queryReplacement` | string<br />Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
+| Treat Query Parameters in Single Quotes as Text<br />`options.treatQueryParametersInSingleQuotesAsText` | boolean, default `false`<br />Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
+| Output Columns<br />`options.outputColumns` | multiOptions<br />Which columns come back. Empty returns them all. |
+| Output Large-Format Numbers As<br />`options.largeNumbersOutput` | options, default `text`<br />A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. One of `text` or `numbers`. |
+| Skip on Conflict<br />`options.skipOnConflict` | boolean, default `false`<br />Pass over a row that violates a unique constraint instead of failing the node. |
+| Replace Empty Strings with NULL<br />`options.replaceEmptyStrings` | boolean, default `false`<br />Useful when the data came from a spreadsheet, where a blank cell arrives as an empty string rather than as nothing at all. |

@@ -15,9 +15,9 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Tool name | `toolName` | string | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required | What the tool does, written for the model. |
-| Workflow | `workflowId` | resourceLocator, required | The workflow to run. It must belong to this tenant and be active. The model's arguments become the sub-workflow's input item. Modes: `list` and `id`. |
-| Workflow inputs | `workflowInputs` | resourceMapper | What the sub-workflow receives, one column per field its trigger declares. A column set to the model is filled in by the model when it calls the tool, typed as the field is declared. A column you fix is sent exactly as you wrote it (expressions are allowed) and is not offered to the model. A field you leave out stays the model's. Plain JSON written in this property by an earlier version still works: each key in it is fixed. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Workflow<br />`workflowId` | resourceLocator, required<br />The workflow to run. It must belong to this tenant and be active. The model's arguments become the sub-workflow's input item. Modes: `list` and `id`. |
+| Workflow inputs<br />`workflowInputs` | resourceMapper<br />What the sub-workflow receives, one column per field its trigger declares. A column set to the model is filled in by the model when it calls the tool, typed as the field is declared. A column you fix is sent exactly as you wrote it (expressions are allowed) and is not offered to the model. A field you leave out stays the model's. Plain JSON written in this property by an earlier version still works: each key in it is fixed. |

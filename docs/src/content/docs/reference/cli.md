@@ -1,13 +1,12 @@
 ---
 title: Command line
-description: Create, run and inspect KilasFlow workflows from a shell or a coding agent, with JSON output and exit codes a script can branch on.
+description: Create, run and inspect KilasFlow workflows from a shell, a script or a coding agent.
 sidebar:
   order: 5
 ---
 
-Create, run and inspect workflows from a shell. A command calls the [HTTP
-API](/reference/api/), prints one JSON document when a script reads it, and ends with an
-exit code the script can branch on.
+Each command calls the [HTTP API](/reference/api/). On a terminal it prints for people, and
+one JSON document when a script reads it.
 
 ## Set it up
 

@@ -15,7 +15,7 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Chunk size | `chunkSize` | number | `1000` | Maximum characters in one chunk. |
-| Chunk overlap | `chunkOverlap` | number | `200` | Characters repeated from the previous chunk so a split does not lose a sentence. |
+| Field | What it takes |
+| --- | --- |
+| Chunk size<br />`chunkSize` | number, default `1000`<br />Maximum characters in one chunk. |
+| Chunk overlap<br />`chunkOverlap` | number, default `200`<br />Characters repeated from the previous chunk so a split does not lose a sentence. |

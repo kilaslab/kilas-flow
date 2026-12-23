@@ -17,69 +17,69 @@ Users, media and comments are not in this node.
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Authentication | `authType` | options | `basicAuth` | Basic auth with an application password; WordPress.com's OAuth2 is not supported. One of `basicAuth`. |
-| Resource | `resource` | options | `post` | One of `post` or `page`. |
-| Operation | `operation` | options | `create` | One of `create`, `delete`, `get`, `getAll` or `update`. |
-| Title | `title` | string, required |  |  |
-| Post ID | `postId` | string, required |  |  |
-| Page ID | `pageId` | string, required |  |  |
-| Additional Fields | `additionalFields` | collection |  |  |
-| Author ID | `additionalFields.authorId` | string |  | The ID of the WordPress user to credit, a whole number of at least 1. |
-| Parent ID | `additionalFields.parent` | number |  | The ID of the page this one sits under, a whole number of at least 1. |
-| Content | `additionalFields.content` | string |  |  |
-| Slug | `additionalFields.slug` | string |  | The name in its address, unique among its kind. |
-| Password | `additionalFields.password` | string |  | A password readers must give to see the content. Not the credential's password. |
-| Status | `additionalFields.status` | options | `draft` | One of `draft`, `future`, `pending`, `private` or `publish`. |
-| Date | `additionalFields.date` | dateTime |  | When it is published, in the site's time zone. |
-| Comment Status | `additionalFields.commentStatus` | options | `open` | One of `open` or `closed`. |
-| Ping Status | `additionalFields.pingStatus` | options | `open` | One of `open` or `closed`. |
-| Format | `additionalFields.format` | options | `standard` | One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
-| Sticky | `additionalFields.sticky` | boolean | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
-| Category IDs | `additionalFields.categories` | string |  | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
-| Tag IDs | `additionalFields.tags` | string |  | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
-| Template | `additionalFields.postTemplate` | fixedCollection |  |  |
-| Template | `additionalFields.pageTemplate` | fixedCollection |  |  |
-| Menu Order | `additionalFields.menuOrder` | number | `0` | Where the page sits among its siblings. |
-| Featured Media ID | `additionalFields.featuredMediaId` | number |  | The ID of the media item to feature, a whole number of at least 1. |
-| Update Fields | `updateFields` | collection |  |  |
-| Author ID | `updateFields.authorId` | string |  | The ID of the WordPress user to credit, a whole number of at least 1. |
-| Title | `updateFields.title` | string |  |  |
-| Parent ID | `updateFields.parent` | number |  | The ID of the page this one sits under, a whole number of at least 1. |
-| Content | `updateFields.content` | string |  |  |
-| Slug | `updateFields.slug` | string |  | The name in its address, unique among its kind. |
-| Password | `updateFields.password` | string |  | A password readers must give to see the content. Not the credential's password. |
-| Status | `updateFields.status` | options | `draft` | One of `draft`, `future`, `pending`, `private` or `publish`. |
-| Date | `updateFields.date` | dateTime |  | When it is published, in the site's time zone. |
-| Comment Status | `updateFields.commentStatus` | options | `open` | One of `open` or `closed`. |
-| Ping Status | `updateFields.pingStatus` | options | `open` | One of `open` or `closed`. |
-| Format | `updateFields.format` | options | `standard` | One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
-| Sticky | `updateFields.sticky` | boolean | `false` | Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
-| Category IDs | `updateFields.categories` | string |  | The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
-| Tag IDs | `updateFields.tags` | string |  | The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
-| Template | `updateFields.postTemplate` | fixedCollection |  |  |
-| Template | `updateFields.pageTemplate` | fixedCollection |  |  |
-| Menu Order | `updateFields.menuOrder` | number | `0` | Where the page sits among its siblings. |
-| Featured Media ID | `updateFields.featuredMediaId` | number |  | The ID of the media item to feature, a whole number of at least 1. |
-| Return All | `returnAll` | boolean | `false` | Read every match, a hundred to a request, instead of stopping at the limit. |
-| Limit | `limit` | number | `5` | The most to return. |
-| Options | `options` | collection |  |  |
-| Password | `options.password` | string |  | The password of a password-protected post or page. |
-| Context | `options.context` | options | `view` | Which of its fields WordPress returns. Edit needs a user allowed to edit it. One of `view`, `embed` or `edit`. |
-| After | `options.after` | dateTime |  | Only those published after this date. |
-| Before | `options.before` | dateTime |  | Only those published before this date. |
-| Author IDs | `options.author` | string |  | Only those by these users: their IDs, separated by commas, or an expression that gives them. |
-| Category IDs | `options.categories` | string |  | Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
-| Exclude Category IDs | `options.excludedCategories` | string |  | Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
-| Tag IDs | `options.tags` | string |  | Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
-| Exclude Tag IDs | `options.excludedTags` | string |  | Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
-| Sticky | `options.sticky` | boolean | `false` | Only sticky posts. |
-| Menu Order | `options.menuOrder` | number | `0` | Only pages with this menu order. |
-| Parent ID | `options.parent` | number |  | Only pages under this page: its ID, a whole number of at least 1. |
-| Page | `options.page` | number | `1` | Which page of results to start from when not returning all. |
-| Order | `options.order` | options | `desc` | One of `asc` or `desc`. |
-| Order By | `options.orderBy` | options | `id` | One of `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug` or `title`. |
-| Search | `options.search` | string |  | Only those matching this text. |
-| Status | `options.status` | options | `publish` | Only those in this state. One of `draft`, `future`, `pending`, `private` or `publish`. |
-| Force | `options.force` | boolean | `false` | Delete it for good instead of moving it to the trash. |
+| Field | What it takes |
+| --- | --- |
+| Authentication<br />`authType` | options, default `basicAuth`<br />Basic auth with an application password; WordPress.com's OAuth2 is not supported. One of `basicAuth`. |
+| Resource<br />`resource` | options, default `post`<br />One of `post` or `page`. |
+| Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
+| Title<br />`title` | string, required |
+| Post ID<br />`postId` | string, required |
+| Page ID<br />`pageId` | string, required |
+| Additional Fields<br />`additionalFields` | collection |
+| Author ID<br />`additionalFields.authorId` | string<br />The ID of the WordPress user to credit, a whole number of at least 1. |
+| Parent ID<br />`additionalFields.parent` | number<br />The ID of the page this one sits under, a whole number of at least 1. |
+| Content<br />`additionalFields.content` | string |
+| Slug<br />`additionalFields.slug` | string<br />The name in its address, unique among its kind. |
+| Password<br />`additionalFields.password` | string<br />A password readers must give to see the content. Not the credential's password. |
+| Status<br />`additionalFields.status` | options, default `draft`<br />One of `draft`, `future`, `pending`, `private` or `publish`. |
+| Date<br />`additionalFields.date` | dateTime<br />When it is published, in the site's time zone. |
+| Comment Status<br />`additionalFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Ping Status<br />`additionalFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Format<br />`additionalFields.format` | options, default `standard`<br />One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
+| Sticky<br />`additionalFields.sticky` | boolean, default `false`<br />Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| Category IDs<br />`additionalFields.categories` | string<br />The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| Tag IDs<br />`additionalFields.tags` | string<br />The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| Template<br />`additionalFields.postTemplate` | fixedCollection |
+| Template<br />`additionalFields.pageTemplate` | fixedCollection |
+| Menu Order<br />`additionalFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
+| Featured Media ID<br />`additionalFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
+| Update Fields<br />`updateFields` | collection |
+| Author ID<br />`updateFields.authorId` | string<br />The ID of the WordPress user to credit, a whole number of at least 1. |
+| Title<br />`updateFields.title` | string |
+| Parent ID<br />`updateFields.parent` | number<br />The ID of the page this one sits under, a whole number of at least 1. |
+| Content<br />`updateFields.content` | string |
+| Slug<br />`updateFields.slug` | string<br />The name in its address, unique among its kind. |
+| Password<br />`updateFields.password` | string<br />A password readers must give to see the content. Not the credential's password. |
+| Status<br />`updateFields.status` | options, default `draft`<br />One of `draft`, `future`, `pending`, `private` or `publish`. |
+| Date<br />`updateFields.date` | dateTime<br />When it is published, in the site's time zone. |
+| Comment Status<br />`updateFields.commentStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Ping Status<br />`updateFields.pingStatus` | options, default `open`<br />One of `open` or `closed`. |
+| Format<br />`updateFields.format` | options, default `standard`<br />One of `aside`, `audio`, `chat`, `gallery`, `image`, `link`, `quote`, `standard`, `status` or `video`. |
+| Sticky<br />`updateFields.sticky` | boolean, default `false`<br />Keep the post at the top of the front page. Only true is sent, so this cannot unstick a post. |
+| Category IDs<br />`updateFields.categories` | string<br />The IDs of the categories to file it under, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| Tag IDs<br />`updateFields.tags` | string<br />The IDs of the tags to give it, separated by commas, or an expression that gives them as a list or as comma-separated text. |
+| Template<br />`updateFields.postTemplate` | fixedCollection |
+| Template<br />`updateFields.pageTemplate` | fixedCollection |
+| Menu Order<br />`updateFields.menuOrder` | number, default `0`<br />Where the page sits among its siblings. |
+| Featured Media ID<br />`updateFields.featuredMediaId` | number<br />The ID of the media item to feature, a whole number of at least 1. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Read every match, a hundred to a request, instead of stopping at the limit. |
+| Limit<br />`limit` | number, default `5`<br />The most to return. |
+| Options<br />`options` | collection |
+| Password<br />`options.password` | string<br />The password of a password-protected post or page. |
+| Context<br />`options.context` | options, default `view`<br />Which of its fields WordPress returns. Edit needs a user allowed to edit it. One of `view`, `embed` or `edit`. |
+| After<br />`options.after` | dateTime<br />Only those published after this date. |
+| Before<br />`options.before` | dateTime<br />Only those published before this date. |
+| Author IDs<br />`options.author` | string<br />Only those by these users: their IDs, separated by commas, or an expression that gives them. |
+| Category IDs<br />`options.categories` | string<br />Only posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| Exclude Category IDs<br />`options.excludedCategories` | string<br />Leave out posts in these categories: their IDs, separated by commas, or an expression that gives them. |
+| Tag IDs<br />`options.tags` | string<br />Only posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| Exclude Tag IDs<br />`options.excludedTags` | string<br />Leave out posts with these tags: their IDs, separated by commas, or an expression that gives them. |
+| Sticky<br />`options.sticky` | boolean, default `false`<br />Only sticky posts. |
+| Menu Order<br />`options.menuOrder` | number, default `0`<br />Only pages with this menu order. |
+| Parent ID<br />`options.parent` | number<br />Only pages under this page: its ID, a whole number of at least 1. |
+| Page<br />`options.page` | number, default `1`<br />Which page of results to start from when not returning all. |
+| Order<br />`options.order` | options, default `desc`<br />One of `asc` or `desc`. |
+| Order By<br />`options.orderBy` | options, default `id`<br />One of `author`, `date`, `id`, `include`, `include_slugs`, `modified`, `parent`, `relevance`, `slug` or `title`. |
+| Search<br />`options.search` | string<br />Only those matching this text. |
+| Status<br />`options.status` | options, default `publish`<br />Only those in this state. One of `draft`, `future`, `pending`, `private` or `publish`. |
+| Force<br />`options.force` | boolean, default `false`<br />Delete it for good instead of moving it to the trash. |

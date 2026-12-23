@@ -14,20 +14,20 @@ description: "Extracts values from HTML with CSS selectors, writes an HTML table
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options, required | `generateHtmlTemplate` | One of `generateHtmlTemplate`, `extractHtmlContent` or `convertToHtmlTable`. |
-| HTML Template | `html` | string |  | The HTML to write to the html field. Expressions such as `{{ $json.name }}` are filled in per item. |
-| Source Data | `sourceData` | options | `json` | Where the HTML comes from: a field of the item, or a binary file. One of `json` or `binary`. |
-| Input Field | `dataPropertyName` | string | `data` | The JSON field, or the binary field, that holds the HTML. |
-| Extraction Values | `extractionValues` | fixedCollection |  | What to read out of the HTML. Each row becomes one field of the output item. |
-| Options | `options` | collection |  |  |
-| Trim Values | `options.trimValues` | boolean | `true` | Remove whitespace from the start and end of each value. |
-| Clean Up Text | `options.cleanUpText` | boolean | `true` | Trim each value and turn every run of whitespace and line breaks into one space. |
-| Capitalize Headers | `options.capitalize` | boolean | `false` | Capitalise the first letter of each column header. |
-| Custom Styling | `options.customStyling` | boolean | `false` | Add the attribute options below to the table. Off, the table is written without attributes. |
-| Caption | `options.caption` | string |  | A caption for the table. |
-| Table Attributes | `options.tableAttributes` | string |  | Attributes for the table element, written as they would be in HTML: class="data" id="report". |
-| Header Attributes | `options.headerAttributes` | string |  | Attributes for each header cell. |
-| Row Attributes | `options.rowAttributes` | string |  | Attributes for each body row. |
-| Cell Attributes | `options.cellAttributes` | string |  | Attributes for each body cell. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, required, default `generateHtmlTemplate`<br />One of `generateHtmlTemplate`, `extractHtmlContent` or `convertToHtmlTable`. |
+| HTML Template<br />`html` | string<br />The HTML to write to the html field. Expressions such as `{{ $json.name }}` are filled in per item. |
+| Source Data<br />`sourceData` | options, default `json`<br />Where the HTML comes from: a field of the item, or a binary file. One of `json` or `binary`. |
+| Input Field<br />`dataPropertyName` | string, default `data`<br />The JSON field, or the binary field, that holds the HTML. |
+| Extraction Values<br />`extractionValues` | fixedCollection<br />What to read out of the HTML. Each row becomes one field of the output item. |
+| Options<br />`options` | collection |
+| Trim Values<br />`options.trimValues` | boolean, default `true`<br />Remove whitespace from the start and end of each value. |
+| Clean Up Text<br />`options.cleanUpText` | boolean, default `true`<br />Trim each value and turn every run of whitespace and line breaks into one space. |
+| Capitalize Headers<br />`options.capitalize` | boolean, default `false`<br />Capitalise the first letter of each column header. |
+| Custom Styling<br />`options.customStyling` | boolean, default `false`<br />Add the attribute options below to the table. Off, the table is written without attributes. |
+| Caption<br />`options.caption` | string<br />A caption for the table. |
+| Table Attributes<br />`options.tableAttributes` | string<br />Attributes for the table element, written as they would be in HTML: class="data" id="report". |
+| Header Attributes<br />`options.headerAttributes` | string<br />Attributes for each header cell. |
+| Row Attributes<br />`options.rowAttributes` | string<br />Attributes for each body row. |
+| Cell Attributes<br />`options.cellAttributes` | string<br />Attributes for each body cell. |

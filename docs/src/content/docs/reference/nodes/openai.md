@@ -16,31 +16,31 @@ description: "Calls OpenAI directly: message a model, read or draw an image, tra
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options, required | `text` | Which kind of call to make. One of `text`, `image` or `audio`. |
-| Operation | `operation` | options |  | What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. One of `message`, `analyze`, `transcribe`, `translate` or `generate`. |
-| Model | `modelId` | resourceLocator, required | `gpt-4o-mini` | Choose from the provider's catalogue, or type a model name. Modes: `list` and `id`. |
-| Base URL | `baseUrl` | string | `https://api.openai.com/v1` | Change this only to reach the provider through a gateway or a proxy. |
-| Messages | `messages` | fixedCollection, required |  | The conversation sent to the model, in order. Each row's content supports expressions. |
-| Output Content as JSON | `jsonOutput` | boolean | `false` | Ask the model for a JSON object. The parsed object is also written to the item's output field. |
-| Prompt | `text` | string, required |  | What to ask about the image, or the picture to draw. Supports expressions. |
-| Input Binary Field | `binaryInput` | string | `data` | The binary field of the incoming item holding the image, or the audio file. |
-| Language | `language` | string |  | The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
-| Text Input | `input` | string, required |  | The text to speak. Supports expressions. |
-| Voice | `voice` | options | `alloy` | The voice the text is spoken in. One of `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer` or `verse`. |
-| Response Format | `audioFormat` | options | `mp3` | The encoding of the audio file. One of `mp3`, `opus`, `aac`, `flac`, `wav` or `pcm`. |
-| Audio Speed | `audioSpeed` | number | `1` | How fast the text is spoken, from 0.25 to 4. 0.25 to 4. |
-| Number of Images | `imageCount` | number | `1` | How many pictures to draw. Each is its own item. 1 to 10. |
-| Resolution | `imageSize` | options |  | The picture's size. Left unset, the model picks. One of `auto`, `1024x1024`, `1536x1024` or `1024x1536`. |
-| Quality | `imageQuality` | options |  | Higher quality takes longer and costs more. Left unset, the model picks. One of `auto`, `low`, `medium` or `high`. |
-| Put Output in Field | `binaryOutput` | string | `data` | The binary field the produced file is written to. |
-| Options | `options` | collection |  | An option you do not add is not sent, so the provider applies its own default. |
-| Frequency Penalty | `options.frequencyPenalty` | number | `0` | -2 to 2. |
-| Maximum Number of Tokens | `options.maxTokens` | number | `-1` | How many tokens the completion may run to. -1 leaves it to the model. |
-| Max Retries | `options.maxRetries` | number | `2` | How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. At least 0. |
-| Presence Penalty | `options.presencePenalty` | number | `0` | -2 to 2. |
-| Sampling Temperature | `options.temperature` | number | `0.7` | 0 to 2. |
-| Timeout | `options.timeout` | number | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
-| Top P | `options.topP` | number | `1` | 0 to 1. |
-| Max Tool Calls Iterations | `options.maxToolsIterations` | number | `15` | With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most 100: a larger value, and 0, mean 100, this server's own bound; the run also stops at the deployment's model time limit. 0 to 100. |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, required, default `text`<br />Which kind of call to make. One of `text`, `image` or `audio`. |
+| Operation<br />`operation` | options<br />What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1. One of `message`, `analyze`, `transcribe`, `translate` or `generate`. |
+| Model<br />`modelId` | resourceLocator, required, default `gpt-4o-mini`<br />Choose from the provider's catalogue, or type a model name. Modes: `list` and `id`. |
+| Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Change this only to reach the provider through a gateway or a proxy. |
+| Messages<br />`messages` | fixedCollection, required<br />The conversation sent to the model, in order. Each row's content supports expressions. |
+| Output Content as JSON<br />`jsonOutput` | boolean, default `false`<br />Ask the model for a JSON object. The parsed object is also written to the item's output field. |
+| Prompt<br />`text` | string, required<br />What to ask about the image, or the picture to draw. Supports expressions. |
+| Input Binary Field<br />`binaryInput` | string, default `data`<br />The binary field of the incoming item holding the image, or the audio file. |
+| Language<br />`language` | string<br />The spoken language of the audio, as an ISO-639-1 code such as en or nl. Leave it empty to auto-detect. |
+| Text Input<br />`input` | string, required<br />The text to speak. Supports expressions. |
+| Voice<br />`voice` | options, default `alloy`<br />The voice the text is spoken in. One of `alloy`, `ash`, `ballad`, `cedar`, `coral`, `echo`, `fable`, `marin`, `nova`, `onyx`, `sage`, `shimmer` or `verse`. |
+| Response Format<br />`audioFormat` | options, default `mp3`<br />The encoding of the audio file. One of `mp3`, `opus`, `aac`, `flac`, `wav` or `pcm`. |
+| Audio Speed<br />`audioSpeed` | number, default `1`<br />How fast the text is spoken, from 0.25 to 4. 0.25 to 4. |
+| Number of Images<br />`imageCount` | number, default `1`<br />How many pictures to draw. Each is its own item. 1 to 10. |
+| Resolution<br />`imageSize` | options<br />The picture's size. Left unset, the model picks. One of `auto`, `1024x1024`, `1536x1024` or `1024x1536`. |
+| Quality<br />`imageQuality` | options<br />Higher quality takes longer and costs more. Left unset, the model picks. One of `auto`, `low`, `medium` or `high`. |
+| Put Output in Field<br />`binaryOutput` | string, default `data`<br />The binary field the produced file is written to. |
+| Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
+| Frequency Penalty<br />`options.frequencyPenalty` | number, default `0`<br />-2 to 2. |
+| Maximum Number of Tokens<br />`options.maxTokens` | number, default `-1`<br />How many tokens the completion may run to. -1 leaves it to the model. |
+| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed model request is sent again. A media request (an image, speech, a transcription) is sent once. At least 0. |
+| Presence Penalty<br />`options.presencePenalty` | number, default `0`<br />-2 to 2. |
+| Sampling Temperature<br />`options.temperature` | number, default `0.7`<br />0 to 2. |
+| Timeout<br />`options.timeout` | number, default `60000`<br />How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
+| Top P<br />`options.topP` | number, default `1`<br />0 to 1. |
+| Max Tool Calls Iterations<br />`options.maxToolsIterations` | number, default `15`<br />With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most 100: a larger value, and 0, mean 100, this server's own bound; the run also stops at the deployment's model time limit. 0 to 100. |

@@ -16,23 +16,23 @@ Guide: [API endpoints](/concepts/api-endpoints/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Method | `method` | options, required | `GET` | One of `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. |
-| Version | `version` | string | `v1` | The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
-| Path | `path` | string, required | `/` | The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as `{{ $json.params.id }}`. |
-| Summary | `summary` | string |  | One line describing the endpoint, shown in the endpoint list and the API docs. |
-| Authentication | `authentication` | options, required | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as `{{ $json.apiKey.name }}`. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. One of `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth` or `hmacAuth`. |
-| Respond | `responseMode` | options, required | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. One of `responseNode`, `lastNode`, `immediate` or `streaming`. |
-| Response data | `responseData` | options | `firstEntryJson` | One of `firstEntryJson`, `allEntries` or `noData`. |
-| Options | `options` | collection |  |  |
-| Response Code | `options.responseCode` | number |  | The status the caller is answered with when the workflow does not choose one. |
-| Response Headers | `options.responseHeaders` | keyValue |  | Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
-| Allowed Origins (CORS) | `options.allowedOrigins` | string | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
-| IP Allow-list | `options.ipWhitelist` | string |  | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
-| Body Schema | `options.bodySchema` | json |  | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
-| Query Schema | `options.querySchema` | json |  | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
-| Path Parameter Schema | `options.paramsSchema` | json |  | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
-| Stream From Nodes | `options.streamNodes` | string |  | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
-| Rate Limit (per caller, per minute) | `options.rateLimit` | number |  | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
-| Execution | `options.execution` | options | `automatic` | Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. Durable saves every run before it starts and after every step. Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, so do not choose it where that costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. One of `automatic`, `durable` or `fast`. |
+| Field | What it takes |
+| --- | --- |
+| Method<br />`method` | options, required, default `GET`<br />One of `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. |
+| Version<br />`version` | string, default `v1`<br />The first path segment, so v1 and v2 of one endpoint can be live together. Leave empty for none. |
+| Path<br />`path` | string, required, default `/`<br />The path after the version. Name a variable segment with a colon, as in /users/:id; the workflow reads it as `{{ $json.params.id }}`. |
+| Summary<br />`summary` | string<br />One line describing the endpoint, shown in the endpoint list and the API docs. |
+| Authentication<br />`authentication` | options, required, default `none`<br />API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as `{{ $json.apiKey.name }}`. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. One of `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth` or `hmacAuth`. |
+| Respond<br />`responseMode` | options, required, default `responseNode`<br />Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. One of `responseNode`, `lastNode`, `immediate` or `streaming`. |
+| Response data<br />`responseData` | options, default `firstEntryJson`<br />One of `firstEntryJson`, `allEntries` or `noData`. |
+| Options<br />`options` | collection |
+| Response Code<br />`options.responseCode` | number<br />The status the caller is answered with when the workflow does not choose one. |
+| Response Headers<br />`options.responseHeaders` | keyValue<br />Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
+| Allowed Origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
+| IP Allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
+| Body Schema<br />`options.bodySchema` | json<br />A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
+| Query Schema<br />`options.querySchema` | json<br />A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
+| Path Parameter Schema<br />`options.paramsSchema` | json<br />A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
+| Stream From Nodes<br />`options.streamNodes` | string<br />Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
+| Rate Limit (per caller, per minute)<br />`options.rateLimit` | number<br />How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
+| Execution<br />`options.execution` | options, default `automatic`<br />Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. Durable saves every run before it starts and after every step. Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, so do not choose it where that costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. One of `automatic`, `durable` or `fast`. |

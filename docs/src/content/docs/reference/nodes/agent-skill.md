@@ -16,13 +16,13 @@ Guide: [Coding Agent](/guides/coding-agent/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Source | `source` | options | `written` | One of `written` or `repository`. |
-| SKILL.md | `skill` | string | below | The whole file: a name and a description between two lines of ---, then the instructions. The agent chooses a skill by its description, so say when to use it. |
-| Repository | `repositoryUrl` | string |  | A public repository, as https://github.com/owner/repository. |
-| Folder | `path` | string |  | The folder that holds the skill's SKILL.md, such as skills/pdf. Empty is the repository's root. |
-| Commit | `commit` | string |  | The whole 40 character commit ID. The skill stays as it was at that commit until you change it here. |
+| Field | What it takes |
+| --- | --- |
+| Source<br />`source` | options, default `written`<br />One of `written` or `repository`. |
+| SKILL.md<br />`skill` | string, default below<br />The whole file: a name and a description between two lines of ---, then the instructions. The agent chooses a skill by its description, so say when to use it. |
+| Repository<br />`repositoryUrl` | string<br />A public repository, as https://github.com/owner/repository. |
+| Folder<br />`path` | string<br />The folder that holds the skill's SKILL.md, such as skills/pdf. Empty is the repository's root. |
+| Commit<br />`commit` | string<br />The whole 40 character commit ID. The skill stays as it was at that commit until you change it here. |
 
 The default of `skill`:
 

@@ -16,11 +16,11 @@ Guide: [JavaScript code](/guides/code-javascript/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `runOnceForAllItems` | Once for all items gives the code `items` and `$input.all()`; once for each item gives it `$json` and `$itemIndex` and calls it per item. One of `runOnceForAllItems` or `runOnceForEachItem`. |
-| JavaScript | `jsCode` | string, required | below | The body of an async function: `await` works, and what it returns becomes the node's items. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy. |
-| Time limit (seconds) | `scriptTimeoutSeconds` | number | `10` | Bounds the code's own running time. It can lower the server's limit, never raise it. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `runOnceForAllItems`<br />Once for all items gives the code `items` and `$input.all()`; once for each item gives it `$json` and `$itemIndex` and calls it per item. One of `runOnceForAllItems` or `runOnceForEachItem`. |
+| JavaScript<br />`jsCode` | string, required, default below<br />The body of an async function: `await` works, and what it returns becomes the node's items. require() offers crypto, lodash, luxon, util, buffer and url; there is no npm, filesystem or Node.js process. this.helpers.httpRequest is sent by the server under its egress policy. |
+| Time limit (seconds)<br />`scriptTimeoutSeconds` | number, default `10`<br />Bounds the code's own running time. It can lower the server's limit, never raise it. |
 
 The default of `jsCode`:
 

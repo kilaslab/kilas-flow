@@ -20,17 +20,17 @@ Guide: [AI agents](/guides/ai-agents/).
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Resource | `resource` | options | `document` | One of `document`. |
-| Operation | `operation` | options | `create` | One of `create`, `get` or `update`. |
-| Drive | `driveId` | string | `myDrive` | myDrive for the signed-in account's own Drive, or a shared drive's ID. |
-| Folder | `folderId` | string | `default` | The ID of the folder the document goes into; default puts it at the top of the drive. |
-| Title | `title` | string, required |  |  |
-| Doc ID or URL | `documentURL` | string, required |  | The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
-| Simplify | `simple` | boolean | `true` | Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
-| Actions | `actionsUi` | json |  | `{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
-| Update Fields | `updateFields` | collection |  |  |
-| Write Control | `updateFields.writeControlObject` | json |  | `{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Resource<br />`resource` | options, default `document`<br />One of `document`. |
+| Operation<br />`operation` | options, default `create`<br />One of `create`, `get` or `update`. |
+| Drive<br />`driveId` | string, default `myDrive`<br />myDrive for the signed-in account's own Drive, or a shared drive's ID. |
+| Folder<br />`folderId` | string, default `default`<br />The ID of the folder the document goes into; default puts it at the top of the drive. |
+| Title<br />`title` | string, required |
+| Doc ID or URL<br />`documentURL` | string, required<br />The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
+| Simplify<br />`simple` | boolean, default `true`<br />Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
+| Actions<br />`actionsUi` | json<br />`{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
+| Update Fields<br />`updateFields` | collection |
+| Write Control<br />`updateFields.writeControlObject` | json<br />`{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |

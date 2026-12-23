@@ -14,18 +14,18 @@ description: "Adds or replaces fields on every incoming item."
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `manual` | Set fields one at a time, or replace the whole item with a JSON object. One of `manual` or `raw`. |
-| Fields to Set | `assignments` | assignmentCollection, required |  | The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row. |
-| JSON | `jsonOutput` | json, required |  | The whole output item, as a JSON object. Supports expressions. |
-| Input Fields to Include | `include` | options | `all` | Which of the incoming item's own fields survive into the output. One of `all`, `none`, `selected` or `except`. |
-| Fields to Include | `includeFields` | string |  | Comma-separated field names to keep from the incoming item. |
-| Fields to Exclude | `excludeFields` | string |  | Comma-separated field names to drop from the incoming item. |
-| Duplicate Item | `duplicateItem` | boolean | `false` | Emit each incoming item several times. Useful for testing; it multiplies everything downstream. |
-| Duplicate Count | `duplicateCount` | number | `1` |  |
-| Options | `options` | collection |  |  |
-| Support Dot Notation | `options.dotNotation` | boolean | `true` | On, a field named `a.b` writes `{"a": {"b": …}}`. Off, it writes a field whose name contains a dot. |
-| Ignore Type Conversion Errors | `options.ignoreConversionErrors` | boolean | `false` | Keep a value that does not match its declared type instead of failing the node. |
-| Include Binary File | `options.includeBinary` | boolean | `true` | Carry the incoming item's attachments through. |
-| Strip Binary File | `options.stripBinary` | boolean | `false` | Drop the incoming item's attachments. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `manual`<br />Set fields one at a time, or replace the whole item with a JSON object. One of `manual` or `raw`. |
+| Fields to Set<br />`assignments` | assignmentCollection, required<br />The fields to add to every item, in order, each with its own type. A field set twice takes the value of the later row. |
+| JSON<br />`jsonOutput` | json, required<br />The whole output item, as a JSON object. Supports expressions. |
+| Input Fields to Include<br />`include` | options, default `all`<br />Which of the incoming item's own fields survive into the output. One of `all`, `none`, `selected` or `except`. |
+| Fields to Include<br />`includeFields` | string<br />Comma-separated field names to keep from the incoming item. |
+| Fields to Exclude<br />`excludeFields` | string<br />Comma-separated field names to drop from the incoming item. |
+| Duplicate Item<br />`duplicateItem` | boolean, default `false`<br />Emit each incoming item several times. Useful for testing; it multiplies everything downstream. |
+| Duplicate Count<br />`duplicateCount` | number, default `1` |
+| Options<br />`options` | collection |
+| Support Dot Notation<br />`options.dotNotation` | boolean, default `true`<br />On, a field named `a.b` writes `{"a": {"b": …}}`. Off, it writes a field whose name contains a dot. |
+| Ignore Type Conversion Errors<br />`options.ignoreConversionErrors` | boolean, default `false`<br />Keep a value that does not match its declared type instead of failing the node. |
+| Include Binary File<br />`options.includeBinary` | boolean, default `true`<br />Carry the incoming item's attachments through. |
+| Strip Binary File<br />`options.stripBinary` | boolean, default `false`<br />Drop the incoming item's attachments. |

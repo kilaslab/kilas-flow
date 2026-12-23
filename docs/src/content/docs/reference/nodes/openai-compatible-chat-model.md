@@ -18,17 +18,17 @@ Guide: [AI agents](/guides/ai-agents/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `model` | options, required | `gpt-4o-mini` |  |
-| Base URL | `baseUrl` | string | `https://api.openai.com/v1` | Any OpenAI-compatible endpoint. |
-| Temperature | `temperature` | number |  |  |
-| Maximum tokens | `maxTokens` | number |  |  |
-| Stream output | `stream` | boolean | `true` |  |
-| Options | `options` | collection |  | An option you do not add is not sent, so the provider applies its own default. |
-| Timeout | `options.timeout` | number |  | How long one model request may wait, in milliseconds. A slower local model needs a larger value; above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
-| Max Retries | `options.maxRetries` | number | `2` | How many times a rate-limited or failed request is sent again, with exponential backoff. At least 0. |
-| Top P | `options.topP` | number |  |  |
-| Frequency Penalty | `options.frequencyPenalty` | number |  |  |
-| Presence Penalty | `options.presencePenalty` | number |  |  |
-| Reasoning Effort | `options.reasoningEffort` | options | `medium` | How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`model` | options, required, default `gpt-4o-mini` |
+| Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Any OpenAI-compatible endpoint. |
+| Temperature<br />`temperature` | number |
+| Maximum tokens<br />`maxTokens` | number |
+| Stream output<br />`stream` | boolean, default `true` |
+| Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
+| Timeout<br />`options.timeout` | number<br />How long one model request may wait, in milliseconds. A slower local model needs a larger value; above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
+| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again, with exponential backoff. At least 0. |
+| Top P<br />`options.topP` | number |
+| Frequency Penalty<br />`options.frequencyPenalty` | number |
+| Presence Penalty<br />`options.presencePenalty` | number |
+| Reasoning Effort<br />`options.reasoningEffort` | options, default `medium`<br />How long a reasoning model may think before it answers. None turns thinking off, which makes a local thinking model many times faster. One of `none`, `low`, `medium` or `high`. |

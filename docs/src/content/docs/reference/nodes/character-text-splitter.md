@@ -15,8 +15,8 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Separator | `separator` | string |  | Text the document is split on before pieces are joined into chunks. Empty splits between every character. |
-| Chunk size | `chunkSize` | number | `1000` | Maximum characters in one chunk. A single piece longer than this stays one chunk. |
-| Chunk overlap | `chunkOverlap` | number | `0` | Characters of whole pieces repeated from the previous chunk. |
+| Field | What it takes |
+| --- | --- |
+| Separator<br />`separator` | string<br />Text the document is split on before pieces are joined into chunks. Empty splits between every character. |
+| Chunk size<br />`chunkSize` | number, default `1000`<br />Maximum characters in one chunk. A single piece longer than this stays one chunk. |
+| Chunk overlap<br />`chunkOverlap` | number, default `0`<br />Characters of whole pieces repeated from the previous chunk. |

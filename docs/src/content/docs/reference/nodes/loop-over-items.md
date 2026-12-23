@@ -15,7 +15,7 @@ Guide: [Loops](/concepts/execution-model/#loops).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Batch Size | `batchSize` | number | `1` | How many items each iteration receives. |
-| Maximum Iterations | `maxIterations` | number | `100` | Fails the execution rather than looping forever. A truncated loop that reported success would be worse. |
+| Field | What it takes |
+| --- | --- |
+| Batch Size<br />`batchSize` | number, default `1`<br />How many items each iteration receives. |
+| Maximum Iterations<br />`maxIterations` | number, default `100`<br />Fails the execution rather than looping forever. A truncated loop that reported success would be worse. |

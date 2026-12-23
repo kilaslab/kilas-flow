@@ -20,38 +20,38 @@ Guide: [AI agents](/guides/ai-agents/).
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Resource | `resource` | options | `task` | One of `task`. |
-| Operation | `operation` | options | `create` | One of `create`, `delete`, `get`, `getAll` or `update`. |
-| Task List | `task` | string, required | `@default` | The ID of the task list. @default is the signed-in account's own default list. |
-| Title | `title` | string, required |  |  |
-| Task ID | `taskId` | string, required |  |  |
-| Additional Fields | `additionalFields` | collection |  |  |
-| Notes | `additionalFields.notes` | string |  |  |
-| Due Date | `additionalFields.dueDate` | dateTime |  | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
-| Status | `additionalFields.status` | options |  | One of `needsAction` or `completed`. |
-| Completed At | `additionalFields.completed` | dateTime |  | When the task was done. Set Status to Done as well. |
-| Deleted | `additionalFields.deleted` | boolean | `false` | Marks the task as deleted without removing it. |
-| After Task | `additionalFields.previous` | string |  | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
-| Parent Task | `additionalFields.parent` | string |  | The ID of the task this one becomes a subtask of. |
-| Include Done Tasks | `additionalFields.showCompleted` | boolean | `true` | Get Many: list the tasks marked done. |
-| Include Hidden Tasks | `additionalFields.showHidden` | boolean | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
-| Include Deleted Tasks | `additionalFields.showDeleted` | boolean | `false` | Get Many: list the tasks marked deleted. |
-| Due On Or After | `additionalFields.dueMin` | dateTime |  | Get Many: the earliest due date listed. |
-| Due Before | `additionalFields.dueMax` | dateTime |  | Get Many: list only tasks due before this. |
-| Done On Or After | `additionalFields.completedMin` | dateTime |  | Get Many: the earliest completion listed. |
-| Done Before | `additionalFields.completedMax` | dateTime |  | Get Many: list only tasks done before this. |
-| Changed On Or After | `additionalFields.updatedMin` | dateTime |  | Get Many: list only tasks changed since this. |
-| Update Fields | `updateFields` | collection |  |  |
-| Title | `updateFields.title` | string |  |  |
-| Notes | `updateFields.notes` | string |  |  |
-| Due Date | `updateFields.dueDate` | dateTime |  | The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
-| Status | `updateFields.status` | options |  | One of `needsAction` or `completed`. |
-| Completed At | `updateFields.completed` | dateTime |  | When the task was done. Set Status to Done as well. |
-| Deleted | `updateFields.deleted` | boolean | `false` | Marks the task as deleted without removing it. |
-| After Task | `updateFields.previous` | string |  | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
-| Return All | `returnAll` | boolean | `false` |  |
-| Limit | `limit` | number | `20` |  |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Resource<br />`resource` | options, default `task`<br />One of `task`. |
+| Operation<br />`operation` | options, default `create`<br />One of `create`, `delete`, `get`, `getAll` or `update`. |
+| Task List<br />`task` | string, required, default `@default`<br />The ID of the task list. @default is the signed-in account's own default list. |
+| Title<br />`title` | string, required |
+| Task ID<br />`taskId` | string, required |
+| Additional Fields<br />`additionalFields` | collection |
+| Notes<br />`additionalFields.notes` | string |
+| Due Date<br />`additionalFields.dueDate` | dateTime<br />The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| Status<br />`additionalFields.status` | options<br />One of `needsAction` or `completed`. |
+| Completed At<br />`additionalFields.completed` | dateTime<br />When the task was done. Set Status to Done as well. |
+| Deleted<br />`additionalFields.deleted` | boolean, default `false`<br />Marks the task as deleted without removing it. |
+| After Task<br />`additionalFields.previous` | string<br />The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| Parent Task<br />`additionalFields.parent` | string<br />The ID of the task this one becomes a subtask of. |
+| Include Done Tasks<br />`additionalFields.showCompleted` | boolean, default `true`<br />Get Many: list the tasks marked done. |
+| Include Hidden Tasks<br />`additionalFields.showHidden` | boolean, default `false`<br />Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| Include Deleted Tasks<br />`additionalFields.showDeleted` | boolean, default `false`<br />Get Many: list the tasks marked deleted. |
+| Due On Or After<br />`additionalFields.dueMin` | dateTime<br />Get Many: the earliest due date listed. |
+| Due Before<br />`additionalFields.dueMax` | dateTime<br />Get Many: list only tasks due before this. |
+| Done On Or After<br />`additionalFields.completedMin` | dateTime<br />Get Many: the earliest completion listed. |
+| Done Before<br />`additionalFields.completedMax` | dateTime<br />Get Many: list only tasks done before this. |
+| Changed On Or After<br />`additionalFields.updatedMin` | dateTime<br />Get Many: list only tasks changed since this. |
+| Update Fields<br />`updateFields` | collection |
+| Title<br />`updateFields.title` | string |
+| Notes<br />`updateFields.notes` | string |
+| Due Date<br />`updateFields.dueDate` | dateTime<br />The day the task is due. Google keeps the date only, so any time of day is dropped; a value without an offset is read in the workflow's time zone. |
+| Status<br />`updateFields.status` | options<br />One of `needsAction` or `completed`. |
+| Completed At<br />`updateFields.completed` | dateTime<br />When the task was done. Set Status to Done as well. |
+| Deleted<br />`updateFields.deleted` | boolean, default `false`<br />Marks the task as deleted without removing it. |
+| After Task<br />`updateFields.previous` | string<br />The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
+| Return All<br />`returnAll` | boolean, default `false` |
+| Limit<br />`limit` | number, default `20` |

@@ -17,23 +17,23 @@ Writes go ten records to a request, as Airtable allows. Attachments are not down
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Authentication | `authentication` | options | `airtableTokenApi` | One of `airtableTokenApi`. |
-| Resource | `resource` | options | `record` | One of `record`. |
-| Operation | `operation` | options | `get` | One of `create`, `upsert`, `deleteRecord`, `get`, `search` or `update`. |
-| Base | `base` | resourceLocator, required |  | The base the table is in. Modes: `list`, `url` and `id`. |
-| Table | `table` | resourceLocator, required |  | The table, by ID or by name. Modes: `list`, `url` and `id`. |
-| Columns | `columns` | resourceMapper |  | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or Update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
-| Record ID | `id` | string, required |  | The record's ID, which starts with rec. |
-| Filter By Formula | `filterByFormula` | string |  | An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record. |
-| Return All | `returnAll` | boolean | `true` | Read every matching record, a page of a hundred at a time. |
-| Limit | `limit` | number | `100` | The most records to return. |
-| Sort | `sort` | fixedCollection |  |  |
-| Output Layout | `outputLayout` | options | `nested` | Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. One of `nested` or `flattened`. |
-| Options | `options` | collection |  |  |
-| Typecast | `options.typecast` | boolean | `false` | Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
-| Ignore Fields From Input | `options.ignoreFields` | string |  | Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
-| Update All Matches | `options.updateAllMatches` | boolean | `false` | Update every record the matching columns find, not only the first. |
-| Output Fields | `options.fields` | multiOptions |  | Only these fields in each record. Empty returns every field. |
-| View | `options.view` | resourceLocator |  | Return the records in this view, filtered and sorted as it is. Modes: `id` and `url`. |
+| Field | What it takes |
+| --- | --- |
+| Authentication<br />`authentication` | options, default `airtableTokenApi`<br />One of `airtableTokenApi`. |
+| Resource<br />`resource` | options, default `record`<br />One of `record`. |
+| Operation<br />`operation` | options, default `get`<br />One of `create`, `upsert`, `deleteRecord`, `get`, `search` or `update`. |
+| Base<br />`base` | resourceLocator, required<br />The base the table is in. Modes: `list`, `url` and `id`. |
+| Table<br />`table` | resourceLocator, required<br />The table, by ID or by name. Modes: `list`, `url` and `id`. |
+| Columns<br />`columns` | resourceMapper<br />What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or Update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
+| Record ID<br />`id` | string, required<br />The record's ID, which starts with rec. |
+| Filter By Formula<br />`filterByFormula` | string<br />An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record. |
+| Return All<br />`returnAll` | boolean, default `true`<br />Read every matching record, a page of a hundred at a time. |
+| Limit<br />`limit` | number, default `100`<br />The most records to return. |
+| Sort<br />`sort` | fixedCollection |
+| Output Layout<br />`outputLayout` | options, default `nested`<br />Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields next to id and createdTime; a field named id or createdTime then replaces the record's own. One of `nested` or `flattened`. |
+| Options<br />`options` | collection |
+| Typecast<br />`options.typecast` | boolean, default `false`<br />Let Airtable convert text into the field's type, such as a linked record's name or a new select option. |
+| Ignore Fields From Input<br />`options.ignoreFields` | string<br />Comma-separated fields of the incoming item not to send, when the columns are mapped automatically. |
+| Update All Matches<br />`options.updateAllMatches` | boolean, default `false`<br />Update every record the matching columns find, not only the first. |
+| Output Fields<br />`options.fields` | multiOptions<br />Only these fields in each record. Empty returns every field. |
+| View<br />`options.view` | resourceLocator<br />Return the records in this view, filtered and sorted as it is. Modes: `id` and `url`. |

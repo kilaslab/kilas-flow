@@ -223,11 +223,19 @@ function flatten(fields, prefix = '') {
 	return fields.flatMap((field) => [{ ...field, path: `${prefix}${field.key}` }, ...flatten(field.fields ?? [], `${prefix}${field.key}.`)]);
 }
 
+// renderValue is a line with the kind and the default, and the description
+// under it. Two columns fit the page; five pushed the description off it.
+function renderValue(field) {
+	const fallback = renderDefault(field.default);
+	const first = [renderKind(field), fallback && `default ${fallback}`].filter(Boolean).join(', ');
+	return [first, renderDescription(field)].filter(Boolean).join('<br />');
+}
+
 function renderFields(fields) {
 	const flat = flatten(fields);
 	const lines = table(
-		['Name', 'Key', 'Kind', 'Default', 'Description'],
-		flat.map((field) => [markdown(field.label || field.key), code(field.path), renderKind(field), renderDefault(field.default), renderDescription(field)])
+		['Field', 'What it takes'],
+		flat.map((field) => [`${markdown(field.label || field.key)}<br />${code(field.path)}`, renderValue(field)])
 	);
 	for (const field of flat) {
 		const value = defaultValue(field.default);

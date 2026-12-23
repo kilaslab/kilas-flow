@@ -18,17 +18,17 @@ Guide: [Work with files](/guides/files/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options, required | `read` | Every path is inside this tenant's folder: a leading / means that folder, never the server's own root. One of `read` or `write`. |
-| File(s) Selector | `fileSelector` | string |  | For example /data/\*.csv. A file path, or a pattern: \* and ? match within one folder, and \*\* matches any number of folders. \[ \] and ( ) are literal unless Treat Brackets and Parentheses as Literal is off, when \[abc\] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow No Match is on. |
-| File Path and Name | `fileName` | string |  | For example /data/report.csv: where the file is written. Missing folders are created. |
-| Input Binary Field | `dataPropertyName` | string | `data` | The binary field on the item that holds the file to write. |
-| Options | `options` | collection |  |  |
-| File Extension | `options.fileExtension` | string |  | Report this extension instead of the one in the file's name. |
-| File Name | `options.fileName` | string |  | Name the file this instead of its name on disk. |
-| MIME Type | `options.mimeType` | string |  | The file's media type. Empty detects it from the name and the bytes. |
-| Put Output File in Field | `options.dataPropertyName` | string | `data` | The binary field each file is read into. |
-| Treat Brackets and Parentheses as Literal | `options.literalBrackets` | boolean | `true` | Match \[ \] and ( ) as the characters themselves. Off, \[abc\] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
-| Allow No Match | `options.allowNoMatch` | boolean | `false` | Return no items for a selector that matches no file, instead of failing the item. |
-| Append | `options.append` | boolean | `false` | Add to the end of an existing file instead of replacing it. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, required, default `read`<br />Every path is inside this tenant's folder: a leading / means that folder, never the server's own root. One of `read` or `write`. |
+| File(s) Selector<br />`fileSelector` | string<br />For example /data/\*.csv. A file path, or a pattern: \* and ? match within one folder, and \*\* matches any number of folders. \[ \] and ( ) are literal unless Treat Brackets and Parentheses as Literal is off, when \[abc\] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow No Match is on. |
+| File Path and Name<br />`fileName` | string<br />For example /data/report.csv: where the file is written. Missing folders are created. |
+| Input Binary Field<br />`dataPropertyName` | string, default `data`<br />The binary field on the item that holds the file to write. |
+| Options<br />`options` | collection |
+| File Extension<br />`options.fileExtension` | string<br />Report this extension instead of the one in the file's name. |
+| File Name<br />`options.fileName` | string<br />Name the file this instead of its name on disk. |
+| MIME Type<br />`options.mimeType` | string<br />The file's media type. Empty detects it from the name and the bytes. |
+| Put Output File in Field<br />`options.dataPropertyName` | string, default `data`<br />The binary field each file is read into. |
+| Treat Brackets and Parentheses as Literal<br />`options.literalBrackets` | boolean, default `true`<br />Match \[ \] and ( ) as the characters themselves. Off, \[abc\] matches one of the characters, and a (a\|b) group is refused rather than expanded. |
+| Allow No Match<br />`options.allowNoMatch` | boolean, default `false`<br />Return no items for a selector that matches no file, instead of failing the item. |
+| Append<br />`options.append` | boolean, default `false`<br />Add to the end of an existing file instead of replacing it. |

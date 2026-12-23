@@ -18,16 +18,16 @@ Guide: [AI agents](/guides/ai-agents/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required | below | What the tool does, written for the model. |
-| Options | `options` | collection |  | An option you do not add is not sent, so SerpAPI applies its own default. |
-| Country | `options.gl` | string | `us` | Two-letter country code for the search, such as us or id. |
-| Language | `options.hl` | string | `en` | Two-letter language code for the results, such as en or id. |
-| Google Domain | `options.google_domain` | string | `google.com` | The Google domain to search, such as google.com or google.co.id. |
-| Device | `options.device` | options | `desktop` | The device SerpAPI searches as. One of `desktop`, `mobile` or `tablet`. |
-| No Cache | `options.no_cache` | boolean | `false` | Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required, default below<br />What the tool does, written for the model. |
+| Options<br />`options` | collection<br />An option you do not add is not sent, so SerpAPI applies its own default. |
+| Country<br />`options.gl` | string, default `us`<br />Two-letter country code for the search, such as us or id. |
+| Language<br />`options.hl` | string, default `en`<br />Two-letter language code for the results, such as en or id. |
+| Google Domain<br />`options.google_domain` | string, default `google.com`<br />The Google domain to search, such as google.com or google.co.id. |
+| Device<br />`options.device` | options, default `desktop`<br />The device SerpAPI searches as. One of `desktop`, `mobile` or `tablet`. |
+| No Cache<br />`options.no_cache` | boolean, default `false`<br />Ask SerpAPI for a fresh search instead of a cached one. Every fresh search is billed. |
 
 The default of `toolDescription`:
 

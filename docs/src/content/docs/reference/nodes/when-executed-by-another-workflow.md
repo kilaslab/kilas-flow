@@ -14,7 +14,7 @@ Guide: [Sub-workflows](/concepts/execution-model/#sub-workflows).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Input | `inputSource` | options | `passthrough` | One of `passthrough` or `fields`. |
-| Expected fields | `workflowInputs` | fixedCollection |  | The fields a caller is expected to send. They are documentation and a check, never a filter: an item carrying more than this still arrives whole, because silently dropping a caller's field is worse than receiving one nobody declared. |
+| Field | What it takes |
+| --- | --- |
+| Input<br />`inputSource` | options, default `passthrough`<br />One of `passthrough` or `fields`. |
+| Expected fields<br />`workflowInputs` | fixedCollection<br />The fields a caller is expected to send. They are documentation and a check, never a filter: an item carrying more than this still arrives whole, because silently dropping a caller's field is worse than receiving one nobody declared. |

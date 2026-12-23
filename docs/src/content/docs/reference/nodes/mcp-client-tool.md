@@ -16,9 +16,9 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Server URL | `serverUrl` | string, required |  | The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
-| Tools to expose | `tools` | string |  | Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
-| Tools to hide | `excludeTools` | string |  | Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
-| Request timeout (seconds) | `requestTimeoutSeconds` | number | `30` | Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |
+| Field | What it takes |
+| --- | --- |
+| Server URL<br />`serverUrl` | string, required<br />The MCP server's streamable HTTP endpoint (often ending in /mcp). The older SSE transport is not supported. Supports expressions. |
+| Tools to expose<br />`tools` | string<br />Comma-separated server tool names to expose. Leave empty to expose every tool the server lists. |
+| Tools to hide<br />`excludeTools` | string<br />Comma-separated server tool names the agent must not see, applied after Tools to expose. A name the server does not list is ignored. |
+| Request timeout (seconds)<br />`requestTimeoutSeconds` | number, default `30`<br />Time budget for listing the server's tools and for each tool call. It can only tighten the deployment's ceiling, never raise it. |

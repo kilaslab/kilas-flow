@@ -14,14 +14,14 @@ Guide: [Four ways to answer](/concepts/webhooks/#four-ways-to-answer).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Respond with | `respondWith` | options, required | `firstIncomingItem` | One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect` or `binary`. |
-| Status code | `responseCode` | number, required | `200` |  |
-| Body | `responseBody` | string |  | JSON or text returned to the caller. Supports expressions. |
-| Body | `responseBodyJSON` | json |  | The JSON returned to the caller. Supports expressions. |
-| Redirect to | `redirectURL` | string |  | Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
-| File to send | `responseDataSource` | options | `automatic` | Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. One of `automatic` or `set`. |
-| Binary property | `inputFieldName` | string | `data` | The binary property of the first item that holds the file to send. |
-| Headers | `responseHeaders` | keyValue |  |  |
-| Response key | `responseKey` | string |  | Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |
+| Field | What it takes |
+| --- | --- |
+| Respond with<br />`respondWith` | options, required, default `firstIncomingItem`<br />One of `text`, `json`, `allIncomingItems`, `firstIncomingItem`, `noData`, `redirect` or `binary`. |
+| Status code<br />`responseCode` | number, required, default `200` |
+| Body<br />`responseBody` | string<br />JSON or text returned to the caller. Supports expressions. |
+| Body<br />`responseBodyJSON` | json<br />The JSON returned to the caller. Supports expressions. |
+| Redirect to<br />`redirectURL` | string<br />Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
+| File to send<br />`responseDataSource` | options, default `automatic`<br />Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. One of `automatic` or `set`. |
+| Binary property<br />`inputFieldName` | string, default `data`<br />The binary property of the first item that holds the file to send. |
+| Headers<br />`responseHeaders` | keyValue |
+| Response key<br />`responseKey` | string<br />Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |

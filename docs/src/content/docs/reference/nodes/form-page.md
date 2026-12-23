@@ -18,19 +18,19 @@ Guide: [Multi-page forms](/concepts/webhooks/#multi-page-forms).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Page Type | `operation` | options, required | `page` | A page waits for the person to fill it in; the ending is the last screen they see. One of `page` or `completion`. |
-| Define Form | `defineForm` | options | `fields` | One of `fields` or `json`. |
-| Form Fields (JSON) | `jsonOutput` | json |  | An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
-| Form Fields | `formFields` | fixedCollection |  | One row per field. Each field's label is the key the submitted value arrives under. |
-| On Form Submission | `respondWith` | options | `text` | One of `text`, `redirect` or `showText`. |
-| URL | `redirectUrl` | string |  | Where the browser is sent. Only an absolute http or https address is followed. |
-| Completion Title | `completionTitle` | string |  |  |
-| Completion Message | `completionMessage` | string |  |  |
-| Text | `responseText` | string |  | Shown as text: markup is not rendered. |
-| Options | `options` | collection |  |  |
-| Form Title | `options.formTitle` | string |  | The page's heading and its browser title. |
-| Form Description | `options.formDescription` | string |  | Shown under the title on a page. |
-| Button Label | `options.buttonLabel` | string | `Submit` |  |
-| Append Attribution | `options.appendAttribution` | boolean | `true` |  |
+| Field | What it takes |
+| --- | --- |
+| Page Type<br />`operation` | options, required, default `page`<br />A page waits for the person to fill it in; the ending is the last screen they see. One of `page` or `completion`. |
+| Define Form<br />`defineForm` | options, default `fields`<br />One of `fields` or `json`. |
+| Form Fields (JSON)<br />`jsonOutput` | json<br />An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
+| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| On Form Submission<br />`respondWith` | options, default `text`<br />One of `text`, `redirect` or `showText`. |
+| URL<br />`redirectUrl` | string<br />Where the browser is sent. Only an absolute http or https address is followed. |
+| Completion Title<br />`completionTitle` | string |
+| Completion Message<br />`completionMessage` | string |
+| Text<br />`responseText` | string<br />Shown as text: markup is not rendered. |
+| Options<br />`options` | collection |
+| Form Title<br />`options.formTitle` | string<br />The page's heading and its browser title. |
+| Form Description<br />`options.formDescription` | string<br />Shown under the title on a page. |
+| Button Label<br />`options.buttonLabel` | string, default `Submit` |
+| Append Attribution<br />`options.appendAttribution` | boolean, default `true` |

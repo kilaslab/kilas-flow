@@ -3,7 +3,7 @@ title: Your first workflow
 description: Build a small API that takes an order, works out the total and answers. It takes ten minutes.
 ---
 
-In ten minutes you have a small API that prices an order. For a total over 100 it
+The API you build prices an order. For a total over 100 it
 answers `202` and `"status": "review"`, and for the rest `200` and
 `"status": "accepted"`.
 

@@ -14,11 +14,11 @@ Guide: [Work with files](/guides/files/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options, required | `decompress` | One of `compress` or `decompress`. |
-| Input Binary Field(s) | `binaryPropertyName` | string | `data` | The binary field(s) on the item that hold the files. Several fields are separated by commas. |
-| Output Format | `outputFormat` | options | `zip` | Zip packs every input file into one archive. Gzip compresses each file on its own. One of `gzip` or `zip`. |
-| File Name | `fileName` | string |  | The archive's file name when the format is zip. Empty names it data.zip. |
-| Put Output File in Field | `binaryPropertyOutput` | string | `data` | The binary field the zip archive is written to. |
-| Output Prefix | `outputPrefix` | string | `file_` | Decompress names each unpacked file's binary field this prefix plus a number from 0. Gzip compress does the same with its own output. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, required, default `decompress`<br />One of `compress` or `decompress`. |
+| Input Binary Field(s)<br />`binaryPropertyName` | string, default `data`<br />The binary field(s) on the item that hold the files. Several fields are separated by commas. |
+| Output Format<br />`outputFormat` | options, default `zip`<br />Zip packs every input file into one archive. Gzip compresses each file on its own. One of `gzip` or `zip`. |
+| File Name<br />`fileName` | string<br />The archive's file name when the format is zip. Empty names it data.zip. |
+| Put Output File in Field<br />`binaryPropertyOutput` | string, default `data`<br />The binary field the zip archive is written to. |
+| Output Prefix<br />`outputPrefix` | string, default `file_`<br />Decompress names each unpacked file's binary field this prefix plus a number from 0. Gzip compress does the same with its own output. |

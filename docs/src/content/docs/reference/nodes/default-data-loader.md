@@ -18,9 +18,9 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Text | `text` | string |  | The document text for each item, such as `{{ $json.body.text }}`. An object or a list is written as JSON. Left empty, the text comes from Text field. |
-| Text field | `textField` | string | `text` | JSON field holding the document text. Also accepts pageContent and content. |
-| Metadata | `metadata` | fixedCollection |  | Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |
-| Metadata field | `metadataField` | string | `metadata` | JSON object copied onto every produced document as metadata. |
+| Field | What it takes |
+| --- | --- |
+| Text<br />`text` | string<br />The document text for each item, such as `{{ $json.body.text }}`. An object or a list is written as JSON. Left empty, the text comes from Text field. |
+| Text field<br />`textField` | string, default `text`<br />JSON field holding the document text. Also accepts pageContent and content. |
+| Metadata<br />`metadata` | fixedCollection<br />Values stored beside each document, which a search can filter on. One wins over the same name in Metadata field. |
+| Metadata field<br />`metadataField` | string, default `metadata`<br />JSON object copied onto every produced document as metadata. |

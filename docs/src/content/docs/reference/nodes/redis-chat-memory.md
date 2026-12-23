@@ -16,9 +16,9 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Session ID | `sessionIdType` | options | `fromInput` | Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
-| Session Key | `sessionKey` | string | `{{ $json.sessionId }}` | Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:`{{ $json.sessionId }}`. |
-| Session time to live (seconds) | `sessionTTL` | number | `0` | How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
-| Context window length | `contextWindowLength` | number | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
+| Field | What it takes |
+| --- | --- |
+| Session ID<br />`sessionIdType` | options, default `fromInput`<br />Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
+| Session Key<br />`sessionKey` | string, default `{{ $json.sessionId }}`<br />Identifies the conversation, and is the Redis key itself, with no prefix added. Supports expressions. In a Redis shared with other tenants or applications, give each tenant its own credential and database, and prefix the key here, for example myapp:chat:`{{ $json.sessionId }}`. |
+| Session time to live (seconds)<br />`sessionTTL` | number, default `0`<br />How long Redis keeps a conversation after its last message. 0 keeps it until it is deleted. |
+| Context window length<br />`contextWindowLength` | number, default `5`<br />How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |

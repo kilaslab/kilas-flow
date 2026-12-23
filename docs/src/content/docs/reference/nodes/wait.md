@@ -16,20 +16,20 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resume | `resume` | options, required | `timeInterval` | How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. One of `timeInterval`, `specificTime`, `webhook` or `form`. |
-| Form Title | `formTitle` | string | `Form` |  |
-| Form Description | `formDescription` | string |  | Shown under the title on the page. Supports expressions. |
-| Form Fields | `formFields` | fixedCollection |  | One row per field. Each field's label is the key the submitted value arrives under. |
-| Button Label | `buttonLabel` | string | `Submit` |  |
-| Append Attribution | `appendAttribution` | boolean | `true` |  |
-| Wait amount | `amount` | number | `1` |  |
-| Wait unit | `unit` | options | `hours` | One of `seconds`, `minutes`, `hours` or `days`. |
-| Date and time | `dateTime` | string |  | When to resume. A time already past resumes immediately. Supports expressions. |
-| Timezone | `timezone` | string | `UTC` | IANA zone the date is read in, when it carries no offset of its own. |
-| Limit wait time | `limitWaitTime` | boolean | `false` | End the wait at a limit even if nothing calls it. Without a limit a wait nobody answers ends as a named failure at the execution's wait lifetime, which is a day. |
-| Limit type | `limitType` | options | `afterTimeInterval` | One of `afterTimeInterval` or `atSpecifiedTime`. |
-| Limit amount | `limitAmount` | number | `1` | How long to wait before resuming on the limit. Supports expressions. |
-| Limit unit | `limitUnit` | options | `hours` | One of `seconds`, `minutes`, `hours` or `days`. |
-| Limit at | `limitAt` | string |  | When the limit passes. A time already past resumes immediately. Write the offset (2026-01-01T09:00:00+07:00) so the instant is unambiguous. Supports expressions. |
+| Field | What it takes |
+| --- | --- |
+| Resume<br />`resume` | options, required, default `timeInterval`<br />How the wait ends. A webhook call resumes when something posts to the run's $execution.resumeUrl, and the call becomes one item of headers, params, query and body; the body is whatever was posted. A form submission resumes when someone submits the form at $execution.resumeFormUrl, and its fields become the items; a form with no fields resumes from this installation's approval page instead, where a human approves or rejects. All of them park the execution in storage, so nothing holds a worker while they wait. One of `timeInterval`, `specificTime`, `webhook` or `form`. |
+| Form Title<br />`formTitle` | string, default `Form` |
+| Form Description<br />`formDescription` | string<br />Shown under the title on the page. Supports expressions. |
+| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| Button Label<br />`buttonLabel` | string, default `Submit` |
+| Append Attribution<br />`appendAttribution` | boolean, default `true` |
+| Wait amount<br />`amount` | number, default `1` |
+| Wait unit<br />`unit` | options, default `hours`<br />One of `seconds`, `minutes`, `hours` or `days`. |
+| Date and time<br />`dateTime` | string<br />When to resume. A time already past resumes immediately. Supports expressions. |
+| Timezone<br />`timezone` | string, default `UTC`<br />IANA zone the date is read in, when it carries no offset of its own. |
+| Limit wait time<br />`limitWaitTime` | boolean, default `false`<br />End the wait at a limit even if nothing calls it. Without a limit a wait nobody answers ends as a named failure at the execution's wait lifetime, which is a day. |
+| Limit type<br />`limitType` | options, default `afterTimeInterval`<br />One of `afterTimeInterval` or `atSpecifiedTime`. |
+| Limit amount<br />`limitAmount` | number, default `1`<br />How long to wait before resuming on the limit. Supports expressions. |
+| Limit unit<br />`limitUnit` | options, default `hours`<br />One of `seconds`, `minutes`, `hours` or `days`. |
+| Limit at<br />`limitAt` | string<br />When the limit passes. A time already past resumes immediately. Write the offset (2026-01-01T09:00:00+07:00) so the instant is unambiguous. Supports expressions. |

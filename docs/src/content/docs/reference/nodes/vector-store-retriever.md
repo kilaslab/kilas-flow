@@ -16,6 +16,6 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Top K | `topK` | number | `4` | How many documents to retrieve for each question, from 1 to 100. 1 to 100. |
+| Field | What it takes |
+| --- | --- |
+| Top K<br />`topK` | number, default `4`<br />How many documents to retrieve for each question, from 1 to 100. 1 to 100. |

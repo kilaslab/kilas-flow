@@ -16,19 +16,19 @@ It acts on the workspace the workflow belongs to, needs no credential, and canno
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Resource | `resource` | options | `workflow` | One of `execution` or `workflow`. |
-| Operation | `operation` | options | `getAll` | One of `activate`, `deactivate`, `delete`, `get` or `getAll`. |
-| Workflow | `workflowId` | resourceLocator, required |  | A workflow of this workspace. Activating pins its latest revision, as the dashboard's Activate does; deactivating keeps the pinned revision. A workflow may deactivate itself: the run carries on to its end, and no new run starts. Modes: `list` and `id`. |
-| Execution ID | `executionId` | string, required |  | An execution of this workspace. Only a finished execution (succeeded, failed or cancelled) can be deleted, so a run cannot delete itself or a run that called it. |
-| Return All | `returnAll` | boolean | `false` | Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
-| Limit | `limit` | number | `100` | The most to return. 1 to 250. |
-| Filters | `filters` | collection |  |  |
-| Return Only Active Workflows | `filters.activeWorkflows` | boolean | `true` | On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get Many only. |
-| Tags | `filters.tags` | string |  | Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get Many only. |
-| Name | `filters.name` | string |  | Only workflows whose name contains this, ignoring case. Workflow Get Many only. |
-| Workflow ID | `filters.workflowId` | string |  | Only executions of this workflow. Execution Get Many only. |
-| Status | `filters.status` | options | `success` | Only executions in this state. Running includes a run being cancelled. Execution Get Many only. One of `cancelled`, `error`, `queued`, `running`, `success` or `waiting`. |
-| Options | `options` | collection |  |  |
-| Include Execution Details | `options.includeData` | boolean | `false` | Add the execution's input, output and error, and every node run with its input and output. |
+| Field | What it takes |
+| --- | --- |
+| Resource<br />`resource` | options, default `workflow`<br />One of `execution` or `workflow`. |
+| Operation<br />`operation` | options, default `getAll`<br />One of `activate`, `deactivate`, `delete`, `get` or `getAll`. |
+| Workflow<br />`workflowId` | resourceLocator, required<br />A workflow of this workspace. Activating pins its latest revision, as the dashboard's Activate does; deactivating keeps the pinned revision. A workflow may deactivate itself: the run carries on to its end, and no new run starts. Modes: `list` and `id`. |
+| Execution ID<br />`executionId` | string, required<br />An execution of this workspace. Only a finished execution (succeeded, failed or cancelled) can be deleted, so a run cannot delete itself or a run that called it. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
+| Limit<br />`limit` | number, default `100`<br />The most to return. 1 to 250. |
+| Filters<br />`filters` | collection |
+| Return Only Active Workflows<br />`filters.activeWorkflows` | boolean, default `true`<br />On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get Many only. |
+| Tags<br />`filters.tags` | string<br />Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get Many only. |
+| Name<br />`filters.name` | string<br />Only workflows whose name contains this, ignoring case. Workflow Get Many only. |
+| Workflow ID<br />`filters.workflowId` | string<br />Only executions of this workflow. Execution Get Many only. |
+| Status<br />`filters.status` | options, default `success`<br />Only executions in this state. Running includes a run being cancelled. Execution Get Many only. One of `cancelled`, `error`, `queued`, `running`, `success` or `waiting`. |
+| Options<br />`options` | collection |
+| Include Execution Details<br />`options.includeData` | boolean, default `false`<br />Add the execution's input, output and error, and every node run with its input and output. |

@@ -20,26 +20,26 @@ Guide: [AI agents](/guides/ai-agents/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Task | `prompt` | string, required | below | What this agent is asked. As it stands, the agent that calls it writes the task. It sees nothing of that agent's conversation, so the task has to say all it needs. |
-| System message | `systemMessage` | string |  | What this agent is for and how it should work. Supports expressions. |
-| Maximum tool iterations | `maxIterations` | number | `10` |  |
-| Use a fallback model | `needsFallback` | boolean | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
-| Passthrough binary images | `passthroughBinaryImages` | boolean | `true` | Send the images of the calling agent's input item to this agent's model too. Turn off for a model that reads text only. |
-| Options | `options` | collection |  | An option you do not add is off. |
-| Tools at once | `options.toolConcurrency` | number | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. 1 to 16. |
-| Plan first | `options.planning` | boolean | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
-| Force a tool call first | `options.forceToolCallOnFirstIteration` | boolean | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
-| Summarize long conversations | `options.summarizeAboveTokens` | number | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. At least 1000. |
-| Search for tools above | `options.searchToolsAbove` | number | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. At least 1. |
-| Tool call limit | `options.maxToolCalls` | number | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. At least 1. |
-| Token limit | `options.maxTotalTokens` | number | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. At least 1. |
-| Cost limit | `options.maxCost` | number | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. At least 0. |
-| Price per million input tokens | `options.inputTokenPrice` | number | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. At least 0. |
-| Price per million output tokens | `options.outputTokenPrice` | number | `0` | At least 0. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Task<br />`prompt` | string, required, default below<br />What this agent is asked. As it stands, the agent that calls it writes the task. It sees nothing of that agent's conversation, so the task has to say all it needs. |
+| System message<br />`systemMessage` | string<br />What this agent is for and how it should work. Supports expressions. |
+| Maximum tool iterations<br />`maxIterations` | number, default `10` |
+| Use a fallback model<br />`needsFallback` | boolean, default `false`<br />Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
+| Passthrough binary images<br />`passthroughBinaryImages` | boolean, default `true`<br />Send the images of the calling agent's input item to this agent's model too. Turn off for a model that reads text only. |
+| Options<br />`options` | collection<br />An option you do not add is off. |
+| Tools at once<br />`options.toolConcurrency` | number, default `5`<br />How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. 1 to 16. |
+| Plan first<br />`options.planning` | boolean, default `true`<br />The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| Force a tool call first<br />`options.forceToolCallOnFirstIteration` | boolean, default `true`<br />The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| Summarize long conversations<br />`options.summarizeAboveTokens` | number, default `50000`<br />Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. At least 1000. |
+| Search for tools above<br />`options.searchToolsAbove` | number, default `20`<br />With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. At least 1. |
+| Tool call limit<br />`options.maxToolCalls` | number, default `25`<br />How many tool calls one item may make. After that the agent has to answer with what it has. At least 1. |
+| Token limit<br />`options.maxTotalTokens` | number, default `200000`<br />How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. At least 1. |
+| Cost limit<br />`options.maxCost` | number, default `1`<br />What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. At least 0. |
+| Price per million input tokens<br />`options.inputTokenPrice` | number, default `0`<br />What your provider charges for the model. With a price set, the output holds the item's cost. At least 0. |
+| Price per million output tokens<br />`options.outputTokenPrice` | number, default `0`<br />At least 0. |
 
 The default of `prompt`:
 
