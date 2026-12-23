@@ -357,3 +357,28 @@ func TestAStreamingEndpointIsDocumentedAsAnEventStream(t *testing.T) {
 		t.Error("an endpoint that does not stream is documented with stream content")
 	}
 }
+
+// A file is described the way OpenAPI tools upload one: a multipart field, or
+// the whole body, of format binary.
+func TestAFileIsDescribedAsAnUpload(t *testing.T) {
+	t.Parallel()
+	body := func(schema string) map[string]any {
+		document := build(t, false, endpoint("POST", "v1", "/v1/claims", map[string]any{"options": map[string]any{"bodySchema": schema}}))
+		return at(t, document, "paths", "/v1/claims", "post", "requestBody", "content").(map[string]any)
+	}
+	form := body(`{"type":"object","properties":{"title":{"type":"string"},"photo":{"type":"string","format":"binary"}}}`)
+	if len(form) != 1 || at(t, form, "multipart/form-data", "schema", "properties", "photo", "format") != "binary" {
+		t.Errorf("a form with a file = %v, want multipart/form-data alone", form)
+	}
+	several := body(`{"type":"object","properties":{"photos":{"type":"array","items":{"type":"string","format":"binary"}}}}`)
+	if len(several) != 1 || several["multipart/form-data"] == nil {
+		t.Errorf("a form with a list of files = %v, want multipart/form-data alone", several)
+	}
+	whole := body(`{"type":"string","format":"binary"}`)
+	if len(whole) != 1 || at(t, whole, "*/*", "schema", "format") != "binary" {
+		t.Errorf("a body that is a file = %v", whole)
+	}
+	if plain := body(`{"type":"object","properties":{"title":{"type":"string"}}}`); len(plain) != 3 {
+		t.Errorf("a body without files = %v, want the three ways to send it", plain)
+	}
+}

@@ -63,7 +63,7 @@ func (handler *Handler) checkEndpointRequest(w http.ResponseWriter, binding repo
 				schema.Coerce(fields)
 			}
 		}
-		failures = append(failures, schema.Validate(part.root, delivery.Body)...)
+		failures = append(failures, schema.Validate(part.root, delivery.checkedBody())...)
 	}
 	if len(failures) == 0 {
 		return true

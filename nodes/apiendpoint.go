@@ -133,7 +133,8 @@ func apiEndpointTrigger() node.Definition {
 					},
 					{
 						Key: "bodySchema", Label: "Body Schema", Kind: node.PropertyJSON,
-						Description: "A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts.",
+						Description: "A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. " +
+							"Declare a file of a form as `{\"type\":\"string\",\"format\":\"binary\"}`.",
 					},
 					{
 						Key: "querySchema", Label: "Query Schema", Kind: node.PropertyJSON,

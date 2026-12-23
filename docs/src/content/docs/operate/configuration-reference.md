@@ -571,6 +571,21 @@ Webhook bounds one inbound trigger request.
 
 MaxBodyBytes is the largest inbound delivery accepted, in bytes.
 
+### webhook.max_upload_bytes
+
+- Type: `integer (bytes)`
+- Default: `33554432`
+- Environment: `KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES`
+- Required: no
+
+MaxUploadBytes is the largest request that brings files to an API
+endpoint, or to a webhook that receives files, in bytes. The files go to
+binary storage as they arrive, so they are not held in memory; the text
+fields beside them stay within max_body_bytes, and each file within
+binary.max_bytes. A request signed with HMAC is held in memory until its
+signature is checked, so there the limit is 16 MiB at the most. A value
+below max_body_bytes counts as max_body_bytes.
+
 ### webhook.response_timeout
 
 - Type: `duration`

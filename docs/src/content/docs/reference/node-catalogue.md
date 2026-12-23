@@ -524,7 +524,7 @@ Parameters:
 | `options.responseHeaders` | keyValue | no | — | Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
-| `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
+| `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. Declare a file of a form as `{"type":"string","format":"binary"}`. |
 | `options.querySchema` | json | no | — | A JSON Schema of type object for the query string. Values are converted to the declared types, so `?limit=10` reaches the workflow as the number 10. |
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
 | `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
@@ -5256,6 +5256,8 @@ Parameters:
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. The check uses the connection's own peer address and deliberately does not trust X-Forwarded-For, so behind a reverse proxy the list should also be enforced there. |
 | `options.ignoreBots` | boolean | no | `false` | Deliveries whose User-Agent names a crawler are acknowledged and not run. |
 | `options.rawBody` | boolean | no | `false` | Send the acknowledgement with the body exactly as configured rather than as JSON. |
+| `options.receiveFiles` | boolean | no | `false` | Hand a file in the request to the workflow as a file, in the binary property named after its form field, or in `data` when the whole body is the file. Off, a file arrives inside the body, in base64. |
+| `options.binaryPropertyName` | string | no | — | With Receive Files on: name the files of a form with this prefix and a number, such as `file0` and `file1`, instead of after their form fields. |
 | `triggerFilter` | conditions | no | — | Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |
 
 ## kilasflow.whatsApp

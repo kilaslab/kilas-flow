@@ -1372,6 +1372,7 @@ func startWebhookHandler(
 ) *webhook.Handler {
 	handler := webhook.NewHandler(bindings, runner, credentialStore, broker, webhook.Limits{
 		MaxBodyBytes:    cfg.Webhook.MaxBodyBytes,
+		MaxUploadBytes:  cfg.Webhook.MaxUploadBytes,
 		ResponseTimeout: cfg.Webhook.ResponseTimeout,
 		DeliveryWindow:  repository.DefaultDeliveryWindow,
 		// A streaming endpoint stays open while its run goes on, so its
@@ -1704,9 +1705,9 @@ func startUnsavedExecutionSweeper(
 	}()
 }
 
-// startHeldFilesSweeper deletes the files of chat messages that were stored
-// but whose run never was: the process died in between, or lost the database
-// while it queued the run. It is the only thing that can find them, because
+// startHeldFilesSweeper deletes the files of chat messages and requests that
+// were stored but whose run never was: the process died in between, or lost the
+// database while it queued the run. It is the only thing that can find them, because
 // every other deletion starts from an execution (see package chatfiles). It
 // looks once at start, since a crash is what leaves them, and then on the
 // retention tick; the look is one directory that is almost always empty.
@@ -1727,10 +1728,10 @@ func startHeldFilesSweeper(ctx context.Context, store binary.Store, executions *
 		for {
 			deleted, err := chatfiles.Sweep(ctx, store, exists, time.Now().Add(-chatfiles.HoldGrace))
 			if err != nil && ctx.Err() == nil {
-				log.Error("deleting the files of chat messages that never became a run", "error", err)
+				log.Error("deleting the files of requests that never became a run", "error", err)
 			}
 			if deleted > 0 {
-				log.Info("deleted the files of chat messages that never became a run", "messages", deleted)
+				log.Info("deleted the files of requests that never became a run", "requests", deleted)
 			}
 			select {
 			case <-ctx.Done():

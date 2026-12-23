@@ -95,9 +95,92 @@ node gives:
 | `apiKey` | Which [endpoint key](#api-keys) called: `id`, `name` and `prefix`. Only with *Authentication* **API key** |
 | `jwtPayload` | The claims of the caller's token: `{{ $json.jwtPayload.sub }}`. Only with **JWT auth** |
 
-A file in a multipart form arrives inside `body` as `{fileName, mimeType,
-fileSize, data}`, with `data` in base64, and counts toward the request limit
-(`webhook.max_body_bytes`, 1 MiB by default; a larger request is a `413`).
+A request may be up to `webhook.max_body_bytes` large, 1 MiB by default. A larger
+one is a `413`. [Files](#files) have a limit of their own.
+
+## Files
+
+A file sent to an endpoint is a file in the workflow, on the item of the API
+Endpoint node. The nodes that read files find it there, in the binary property
+named after its form field:
+
+```sh
+curl https://flows.example/endpoints/k3v9x2m7qa/v1/claims \
+  -F title='Broken screen' \
+  -F photo=@front.jpg
+```
+
+Text fields are in `body` as usual. For a file, `body` says what it is, and not
+what is in it:
+
+```json
+{
+  "title": "Broken screen",
+  "photo": { "fileName": "front.jpg", "mimeType": "image/jpeg", "fileSize": 48211, "binaryKey": "photo" }
+}
+```
+
+`binaryKey` is the binary property that holds the file. Give it to the node that
+needs the file, for example as *Input binary field* of Extract From File.
+
+- **A field sent more than once** gives `photo0`, `photo1` and so on, and a list in
+  `body.photo`. The `[]` some clients add to a field's name is left out of the
+  property: one `photos[]` is `photos`.
+- **A request that is a file itself** gives one file, `data`. That is a body with the
+  type of a picture, audio, video, PDF, archive or office document, or
+  `application/octet-stream`. JSON, forms, XML and text, CSV too, stay in `body`:
+  send a CSV as a form field to have it as a file.
+- **The name and the type are what the caller said.** The name is reduced to a safe
+  one. The type is not checked against the contents, so check it yourself before
+  you rely on it.
+
+To say which files an endpoint takes, declare them in the [Body
+Schema](#request-validation). A file is a string of format `binary`, and
+`maxLength` is its largest size in bytes:
+
+```json
+{
+  "type": "object",
+  "required": ["title", "photo"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string" },
+    "photo": { "type": "string", "format": "binary", "maxLength": 5000000 }
+  }
+}
+```
+
+A field declared `{"type": "object"}` is checked by what `body` says of the file
+instead, so `{"properties": {"mimeType": {"enum": ["image/png", "image/jpeg"]}}}`
+takes pictures only, going by the type the caller gave.
+
+| Limit | Default | Past it |
+| --- | --- | --- |
+| The whole request | 32 MiB, [`webhook.max_upload_bytes`](/operate/configuration-reference/#webhookmax_upload_bytes) | `413` |
+| One file | 16 MiB, [`binary.max_bytes`](/operate/configuration-reference/#binarymax_bytes) | `413` |
+| The text fields together | 1 MiB, `webhook.max_body_bytes` | `413` |
+| Files in one request | 50 | `400` |
+| A request signed with [HMAC](#hmac-signatures) | 16 MiB, or the first limit if that is lower | `413` |
+| Time for the request to arrive | 30 minutes | `408` |
+
+A reverse proxy in front of the server has a limit too. nginx takes 1 MiB until
+you set `client_max_body_size`.
+
+The files are stored while they arrive and are not held in memory. A signed
+request is the exception, because its signature covers all of it. Nothing is
+stored for a caller who fails authentication, the allow-list or a rate limit. If
+the request is refused later, or the caller hangs up, its files are deleted. They
+belong to the run: they go when it is deleted, only its workspace can read them,
+and a retry gets copies. A request with files is always
+[durable](#durable-or-fast), also at an endpoint set to **Fast**.
+
+File uploads need binary storage ([`binary.root`](/operate/configuration-reference/#binaryroot)).
+Without it a request with a file is a `415`. Where API and worker processes are
+separate, they have to share that directory.
+
+The sample request that the editor asks for when you press Execute is JSON and
+holds no file. To try the workflow with one, activate it and send a real request;
+the run shows its files under **Attachments**.
 
 ## Request validation
 
@@ -143,7 +226,7 @@ The schemas are a strict part of JSON Schema 2020-12:
 | Keywords | |
 | --- | --- |
 | Shape | `type` (one or a list), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const` |
-| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri` |
+| Text | `minLength`, `maxLength`, `pattern` (RE2), `format`: `email`, `uuid`, `date`, `date-time`, `uri`, or `binary` for a [file](#files) |
 | Numbers | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Lists and objects | `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties` |
 | Ignored notes | `$schema`, `$id`, `$comment`, `title`, `description`, `default`, `examples`, `deprecated`, `readOnly`, `writeOnly` |
@@ -535,7 +618,7 @@ meet:
   the query and path schemas from [Request validation](#request-validation);
 - the security a caller needs: `X-API-Key` or a bearer key for endpoint keys,
   HTTP basic, or a bearer JWT;
-- the bodies it reads: JSON, URL-encoded forms and multipart forms;
+- the bodies it reads: JSON, URL-encoded forms and multipart forms, and files, as multipart fields or a whole body of format `binary`;
 - the refusals a caller can get: `400` with the failing fields when a schema
   is set, `401` and `403` for credentials, and `429` on every endpoint, since
   the workspace's own limit applies to all of them, with the endpoint's and
