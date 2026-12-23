@@ -74,7 +74,7 @@ async function op(page: Page, browser: Browser, key: string, act: () => Promise<
 	if (QUICK) { log.push(`${key}: ${JSON.stringify(samples[key].at(-1))} ${await places(page)}`); if ((samples[key].length) === 1) await page.screenshot({ path: `sweep/output/quick/${key}.jpg`, quality: 60, type: 'jpeg' }); }
 }
 
-for (const view of ['whole', 'close'] as const) {
+if (process.env.SWEEP_MODE !== "select") for (const view of ['whole', 'close'] as const) {
 	test(`speed ${view}`, async ({ page, server, browser }) => {
 		const w = await createWorkflow(server.baseURL, chain('Chain 300', 300));
 		const errors = await open(page, server, w.id);
