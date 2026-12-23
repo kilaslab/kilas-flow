@@ -28,6 +28,7 @@
 	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import { credentialOptionLabels } from '#lib/workflow-editor/credential-labels.js';
 	import { panelTabClass, panelTabListClass } from '#lib/components/ui/tabs/panel-tab.js';
 
@@ -95,6 +96,8 @@
 		/** The display name of the node an import placeholder's importer suggests, when this editor offers it. */
 		suggestedReplacement?: string | null;
 	} = $props();
+
+	const embedded = isEmbedded();
 
 	// Display names for credential type ids. Loaded here rather than passed
 	// down: the panel is rendered by the canvas editor owned elsewhere, and
@@ -359,7 +362,11 @@
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
 			{/if}
-			<p class="truncate font-mono text-2xs leading-tight text-muted-foreground">{definition.type}</p>
+			{#if embedded}
+				<p class="truncate text-2xs leading-tight text-muted-foreground">{definition.displayName}</p>
+			{:else}
+				<p class="truncate font-mono text-2xs leading-tight text-muted-foreground">{definition.type}</p>
+			{/if}
 		</div>
 		{#if definition.documentationUrl}
 			<a href={definition.documentationUrl} target="_blank" rel="noreferrer" class="shrink-0 rounded-md border border-border px-1 py-0 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">{m.properties_docs()}</a>

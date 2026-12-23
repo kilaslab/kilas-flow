@@ -12,7 +12,8 @@ import (
 // something outside itself that costs its caller a second request and nothing
 // else, so storing it is put off to that point. Two things end the freedom: a
 // node that may have an effect, and an answer that leaves such a node to run,
-// because a caller that was told all is well does not ask again.
+// because a caller that was told all is well does not ask again. Where a failed
+// run starts an error workflow, any node that is left may bring that about.
 
 // Effects is what a node that is marked to ask first (NodeDefinition.AsksFirst)
 // calls before it sends a request, writes to a database or stores a file. The
@@ -31,16 +32,16 @@ func harmless(node workflow.IRNode) bool {
 }
 
 // mustBeStored reports whether the run has to be stored before node runs.
-func (state *runState) mustBeStored(graph preparedGraph, node workflow.IRNode) bool {
+func (state *runState) mustBeStored(graph preparedGraph, node workflow.IRNode, reportsFailure bool) bool {
 	if !harmless(node) && !node.Definition.AsksFirst {
 		return true
 	}
-	return node.Definition.Answers && state.mayStillAct(graph, node.ID)
+	return node.Definition.Answers && state.mayStillAct(graph, node.ID, reportsFailure)
 }
 
 // mayStillAct reports whether a node that may have an effect can still run
-// after the one that is about to.
-func (state *runState) mayStillAct(graph preparedGraph, current string) bool {
+// after the one that is about to. With anyNode every node counts as one.
+func (state *runState) mayStillAct(graph preparedGraph, current string, anyNode bool) bool {
 	seen := make(map[string]bool, len(graph.nodes))
 	queue := make([]string, 0, len(graph.nodes))
 	reach := func(nodeID string) {
@@ -67,7 +68,7 @@ func (state *runState) mayStillAct(graph preparedGraph, current string) bool {
 	for len(queue) > 0 {
 		nodeID := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		if node := graph.nodes[nodeID]; !node.Disabled && !harmless(node) {
+		if node := graph.nodes[nodeID]; !node.Disabled && (anyNode || !harmless(node)) {
 			return true
 		}
 		for _, edge := range graph.outgoing[nodeID] {

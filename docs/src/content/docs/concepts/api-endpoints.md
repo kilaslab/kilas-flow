@@ -187,12 +187,18 @@ crash can lose of it is an answer the caller asks for again, and the record of
 the last 0.2 seconds.
 
 Which nodes only read is a fixed list, and a node that is not on it counts as one
-that writes: an HTTP Request does, also a `GET`. A PostgreSQL query is on it when
-it is a plain `SELECT` without function calls the server does not know to be
-harmless, Redis and data table nodes when they read, and Code when it uses no
-helper. If a node that writes comes after Respond to Webhook, the run is saved
-before the answer goes out, because a caller that has its answer does not ask
-again.
+that writes: an HTTP Request does, also a `GET`. Redis and data table nodes are on
+it when they read. Code has the run saved when it calls a helper, and PostgreSQL
+before anything but a plain `SELECT` from tables: one that calls a function the
+server does not know to be harmless, or reads a view, a foreign table or a table
+whose row-level security applies to the credential's user, counts as writing. What
+KilasFlow cannot see is an operator, or another version of a built-in function,
+that somebody defined in your database and that does more than compute.
+
+A caller that has its answer does not ask again. So if a node that is not on the
+list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is saved
+before the answer goes out. In a workflow with an error workflow, any node after
+the answer has that effect, because it may fail.
 
 **Durable** queues the run before anything happens, and saves it after every
 node. That is a few dozen database statements around a workflow that may send
