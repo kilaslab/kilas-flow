@@ -28,6 +28,7 @@
 	let value = $state('');
 	let problem = $state<RenameProblem | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
+	let title = $state<HTMLButtonElement | null>(null);
 
 	const problemText = $derived(
 		problem === 'required' ? m.editor_title_error_required() : problem === 'too_long' ? m.editor_title_error_too_long() : ''
@@ -61,7 +62,10 @@
 			event.preventDefault();
 			event.stopPropagation();
 			cancel();
-		}
+		} else return;
+		// The field is gone with the key that ended it: focus goes back to the
+		// name it was opened from rather than to nowhere.
+		if (!editing) void tick().then(() => title?.focus());
 	}
 
 	// Leaving the field keeps a name that is valid and drops one that is not,
@@ -89,6 +93,7 @@
 	{#if problem}<span role="alert" class="shrink-0 whitespace-nowrap text-xs text-destructive">{problemText}</span>{/if}
 {:else if editable}
 	<button
+		bind:this={title}
 		type="button"
 		title={m.editor_title_rename()}
 		aria-label={`${m.editor_title_rename()}: ${name}`}

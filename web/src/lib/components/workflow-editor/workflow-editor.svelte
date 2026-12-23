@@ -100,6 +100,10 @@
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import X from '@lucide/svelte/icons/x';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleX from '@lucide/svelte/icons/circle-x';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import Square from '@lucide/svelte/icons/square';
 
 	import type { CredentialResource, CredentialTypeResource, Definition, ExecutionResource, ImportIssue, Item, Node as WorkflowNode, WorkflowDocumentInput } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -144,7 +148,7 @@
 	import PasteReportSheet from './paste-report-sheet.svelte';
 	import RailGrip from './rail-grip.svelte';
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
-	import { SHORTCUT_REFERENCE, CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, formatKeys, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
+	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { hasLabelledOutputs } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, type NodeMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
@@ -193,6 +197,7 @@
 	import NodePicker from './node-picker.svelte';
 	import NodeRunData from './node-run-data.svelte';
 	import NodeView from './node-view.svelte';
+	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import WorkflowViewTabs from './workflow-view-tabs.svelte';
 	import PropertiesPanel from './properties-panel.svelte';
 	import CredentialEditor from '#lib/components/dashboard/credential-editor.svelte';
@@ -235,6 +240,7 @@
 		onSave,
 		onSaveConfirmed,
 		onRun,
+		onStop,
 		onChatRunCancelled,
 		onActivate,
 		onDeactivate,
@@ -301,6 +307,12 @@
 		 * message payload and uses the returned execution for the reply.
 		 */
 		onRun: (selection?: RunSelection) => Promise<ExecutionResource | void>;
+		/**
+		 * Stops the run in flight. A host that passes it turns the canvas's run
+		 * button into Stop while a run is going; without it the button only
+		 * says that one is.
+		 */
+		onStop?: () => Promise<void>;
 		/** The Chat panel gave up on a run waiting for its answer and cancelled it: nothing follows that run any more. */
 		onChatRunCancelled?: (execution: { id: string; status: string }) => void;
 		onActivate?: () => Promise<void>;
@@ -507,8 +519,19 @@
 	 * (in the canvas region's coordinates), and the element focus returns to.
 	 */
 	let nodeMenu = $state<{ nodeID: string; at: { x: number; y: number }; returnFocus: HTMLElement | null } | null>(null);
-	/** What the last clipboard action did, until the next action. */
+	/** What the last clipboard action did, until the next action or CANVAS_MESSAGE_MS. */
 	let canvasMessage = $state<string | null>(null);
+	// Long enough to read "Undo brings them back" twice. One that leads to a
+	// report stays until it is dismissed: its link is the way in.
+	const CANVAS_MESSAGE_MS = 8_000;
+	$effect(() => {
+		const said = canvasMessage;
+		if (!said || pasteReport?.message === said) return;
+		const timer = setTimeout(() => {
+			if (canvasMessage === said) canvasMessage = null;
+		}, CANVAS_MESSAGE_MS);
+		return () => clearTimeout(timer);
+	});
 	/** The last paste's import report, while its status line is showing. */
 	let pasteReport = $state<{ message: string; issues: ImportIssue[] } | null>(null);
 	let pasteReportOpen = $state(false);
@@ -577,6 +600,11 @@
 	const requiredIssues = $derived(requiredParameterIssues(displayed, definitions));
 	const mergedIssues = $derived(mergeRequiredIssues([...saveIssues, ...hostIssues, ...historyIssues], requiredIssues, displayed, definitions));
 	const issues = $derived(mergedIssues.list);
+	// A refused activation comes with the issues that refused it. Then the list
+	// is the answer, under a line that says what it is about, and the server's
+	// own "workflow validation failed" beside it would only repeat it.
+	const activationIssuesListed = $derived(Boolean(activationError) && hostIssues.length > 0);
+	const activationRefused = $derived(activationIssuesListed && !active);
 	// Expressions that fail on every item (an unclosed {{, an unknown root, a
 	// node name the workflow does not have), on the same badge and ranked
 	// below an empty required field, which stops the node first.
@@ -586,6 +614,21 @@
 	const dirty = $derived(!workflowDocumentEquals(document, draft));
 	// Unsaved changes make Save the toolbar's primary action (see the toolbar).
 	const saveFilled = $derived(dirty && !saving);
+	/** A stop was asked for and the run has not ended yet. */
+	let stopping = $state(false);
+	$effect(() => {
+		if (!running) stopping = false;
+	});
+	async function stopRun() {
+		if (!onStop || stopping) return;
+		stopping = true;
+		try {
+			await onStop();
+		} catch (error) {
+			stopping = false;
+			toast.error(m.executions_stop_failed({ message: apiMessage(error) }));
+		}
+	}
 	// The host owns the unsaved-changes guards and cannot see the draft.
 	$effect(() => {
 		onDirtyChange?.(dirty);
@@ -709,6 +752,10 @@
 	// Whether a step can be run from a node now. A locked canvas can still run:
 	// a read-only session with the run scope executes the saved revision.
 	const canRunStep = $derived(!hideRun && !running && !previewing);
+	/** The canvas's run button is Stop: a run is going and the host can end it. */
+	const canStop = $derived(running && Boolean(onStop));
+	const CANVAS_NOTE =
+		'pointer-events-auto flex max-w-full gap-2 rounded-lg border border-border bg-popover py-1 pr-2 pl-3 text-xs leading-6 text-popover-foreground shadow-(--kf-shadow-2) animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out) sm:max-w-xl';
 
 	// What the open context menu acts on: the whole selection when the node it
 	// was asked on is part of it (the editor selects the node first when not),
@@ -862,6 +909,29 @@
 		const panel = globalThis.document.querySelector('[data-history-panel]');
 		await flow.fitView({ padding: fitPaddingBeside(canvas, panel ? panel.getBoundingClientRect().left : null), maxZoom: 1, duration: canvasDuration() });
 	}
+
+	// Strips come and go above the canvas (an issue list, a conflict, an
+	// activation notice). The view moves by as much the other way, so the
+	// nodes stay where they are on screen instead of jumping under the
+	// pointer. A preview fits the view itself, so its own strip is left to it.
+	let canvasTop: number | null = null;
+	let canvasTopPreview: string | null = null;
+	$effect(() => {
+		void canvasHeight;
+		if (!canvasRegion) return;
+		const top = canvasRegion.getBoundingClientRect().top;
+		const moved = canvasTop === null ? 0 : top - canvasTop;
+		const shown = untrack(() => preview?.versionID ?? null);
+		const refitted = shown !== canvasTopPreview;
+		canvasTop = top;
+		canvasTopPreview = shown;
+		if (moved === 0 || refitted) return;
+		untrack(() => {
+			if (!flow) return;
+			const view = flow.getViewport();
+			void flow.setViewport({ ...view, y: view.y - moved });
+		});
+	});
 
 	/** Pans just enough of the view for the node to sit inside the visible canvas. */
 	async function revealNode(id: string) {
@@ -2289,6 +2359,14 @@
 	// The issues list says why the run was refused, so the strip under it
 	// does not repeat a bare "workflow validation failed".
 	let runRefused = $state(false);
+	// What the last run came to, over the canvas until it is dismissed. The
+	// key is the text itself, so the end of a run shows again after its start
+	// was dismissed.
+	const runNote = $derived(runRefused ? null : (runError ?? runMessage));
+	let dismissedRunNote = $state<string | null>(null);
+	$effect(() => {
+		if (running) dismissedRunNote = null;
+	});
 	// Test mode for every run started here: Execute, Execute step and Chat
 	// alike. Off by default, so an editor run stays the real run it has always
 	// been until the person says it is a trial.
@@ -2519,7 +2597,11 @@
 	{/if}
 {/snippet}
 
-<!-- Lifted clear of the canvas's Execute button at the bottom centre. -->
+{#snippet dismissNote(dismiss: () => void)}
+	<button type="button" class="-mr-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1" title={m.editor_dismiss()} aria-label={m.editor_dismiss()} onclick={dismiss}>
+		<X aria-hidden="true" class="size-3.5" />
+	</button>
+{/snippet}
 
 <section bind:this={editorSection} data-workflow-editor onpaste={onPaste} class="relative flex h-full min-h-0 flex-col bg-background" aria-label={m.editor_aria_label()}>
 	{#snippet workflowTitle()}
@@ -2645,48 +2727,29 @@
 	{#if shownSaveError(saveError, saveConflict)}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.editor_save_failed({ error: saveError ?? '' })}</p>
 	{/if}
-	{#if canvasMessage}
-		<p role="status" class="shrink-0 border-b border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground">
-			{canvasMessage}
-			{#if pasteReport && pasteReport.message === canvasMessage}
-				<button type="button" class="ml-2 font-medium text-foreground underline underline-offset-2" onclick={() => (pasteReportOpen = true)}>{m.editor_paste_report_open()}</button>
-			{/if}
-			<button type="button" class="ml-2 underline underline-offset-2" onclick={() => (canvasMessage = null)}>{m.editor_dismiss()}</button>
-		</p>
-	{/if}
 	<!-- A publish refused by the compiler produces the same structured problem a
 	     refused save does, so both are rendered by this one list. A second list
 	     beside it would be the same information with a different way to click
 	     through to the node at fault. -->
 	{#if issues.length > 0}
-		<ul aria-label={m.editor_validation_issues_aria()} class="shrink-0 divide-y divide-destructive/10 border-b border-destructive/20 bg-destructive/5">
+		{#if activationRefused}
+			<p role="alert" class="shrink-0 bg-destructive/5 px-3 pt-1 text-xs font-medium text-destructive">{m.editor_activation_blocked()}</p>
+		{/if}
+		<!-- At most five rows and a scroll: a list of twenty would leave no
+		     canvas to fix them on. -->
+		<ul aria-label={m.editor_validation_issues_aria()} class="max-h-32 shrink-0 divide-y divide-destructive/10 overflow-y-auto border-b border-destructive/20 bg-destructive/5">
 			<!-- Keyed by position as well as identity: the compiler can report two
 			     issues for one node with the same code, and a duplicate key crashed
 			     the render (each_key_duplicate) rather than showing both. -->
 			{#each issues as issue, index (`${issue.code ?? ''}-${issue.nodeID ?? issue.connectionID ?? ''}-${index}`)}
-				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}{#if issue.nodeID}{' '}{m.editor_issue_node()}{:else if issue.connectionID}{' '}{m.editor_issue_connection()}{/if}</button></li>
+				<li><button type="button" class="w-full px-3 py-1 text-left text-xs text-destructive underline decoration-destructive/30 underline-offset-2 hover:decoration-destructive" onclick={() => focusValidationIssue(issue)}>{issue.message}</button></li>
 			{/each}
 		</ul>
-	{/if}
-	{#if runError && !runRefused}
-		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
-			{m.editor_run_failed({ error: runError })}
-			{#if lastExecutionId}
-				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
-			{/if}
-		</p>
-	{:else if runMessage && !runRefused}
-		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
-			<span>{runMessage}</span>
-			{#if lastExecutionId}
-				<a class="font-medium text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
-			{/if}
-		</p>
 	{/if}
 	<!-- A failed activation is a failure, not a notice: the workflow is not
 	     listening, and it belongs in the destructive register beside the other
 	     things that did not happen. -->
-	{#if activationError}
+	{#if activationError && !activationIssuesListed}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">{m.workflows_activation_failed({ message: activationError })}</p>
 	{/if}
 	<ActivationNotices {notices} onDismiss={(key) => onDismissNotice?.(key)} />
@@ -2828,17 +2891,27 @@
 				     2.5.3), and aria-expanded says whether the chat is shown. -->
 				<div class="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3" style:bottom="{runButtons.bottom}px">
 				<div class="flex gap-2" bind:clientWidth={runButtonsWidth} bind:clientHeight={runButtonsHeight}>
-					{#if !chatOnly}
+					<!-- One button for one run: it starts it, and while it goes it stops
+					     it, so focus and the pointer are already on it. A chat's run is
+					     stopped here too. -->
+					{#if !chatOnly || canStop}
 						<button
 							type="button"
 							data-testid="canvas-execute"
-							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-lg shadow-black/40 transition-colors hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
-							disabled={running || previewing}
-							aria-describedby={dirty ? 'run-unsaved-hint' : undefined}
-							onclick={execute}
+							class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 {canStop
+								? 'border border-border bg-card text-foreground shadow-lg shadow-black/20 hover:bg-(--kf-hover)'
+								: 'bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary'}"
+							disabled={canStop ? stopping : running || previewing}
+							aria-describedby={dirty && !canStop ? 'run-unsaved-hint' : undefined}
+							onclick={() => (canStop ? void stopRun() : execute())}
 						>
-							<Play aria-hidden="true" class="size-4" />
-							{running ? m.editor_running() : m.editor_execute_workflow()}
+							{#if canStop}
+								<Square aria-hidden="true" class="size-4 text-destructive" />
+								{stopping ? m.executions_stopping() : m.editor_stop_run()}
+							{:else}
+								<Play aria-hidden="true" class="size-4" />
+								{running ? m.editor_running() : m.editor_execute_workflow()}
+							{/if}
 						</button>
 					{/if}
 					{#if showChat}
@@ -2857,6 +2930,43 @@
 						</button>
 					{/if}
 				</div>
+				</div>
+			{/if}
+
+			<!-- What an action or a run came to. Over the canvas, not above it: a
+			     strip in the page's flow pushed every node down on each copy, and
+			     back up on the next key. -->
+			{#if canvasMessage || (runNote && dismissedRunNote !== runNote)}
+				<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-3" data-testid="canvas-notes">
+					{#if canvasMessage}
+						<div role="status" class="{CANVAS_NOTE} items-center">
+							<p class="min-w-0 break-words">
+								{canvasMessage}
+								{#if pasteReport && pasteReport.message === canvasMessage}
+									<button type="button" class="ml-1 font-medium underline underline-offset-2" onclick={() => (pasteReportOpen = true)}>{m.editor_paste_report_open()}</button>
+								{/if}
+							</p>
+							{@render dismissNote(() => (canvasMessage = null))}
+						</div>
+					{/if}
+					{#if runNote && dismissedRunNote !== runNote}
+						<div role={runError ? 'alert' : 'status'} class="{CANVAS_NOTE} items-start">
+							{#if runError}
+								<CircleX aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-destructive" />
+							{:else if running}
+								<LoaderCircle aria-hidden="true" class="mt-1 size-3.5 shrink-0 animate-spin text-info motion-reduce:animate-none" />
+							{:else if lastRun?.status === 'succeeded'}
+								<CircleCheck aria-hidden="true" class="mt-1 size-3.5 shrink-0 text-success" />
+							{/if}
+							<p class="min-w-0 break-words">
+								{runError ? m.editor_run_failed({ error: runError }) : runMessage}
+								{#if lastExecutionId}
+									<a class="ml-1 font-medium whitespace-nowrap text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
+								{/if}
+							</p>
+							{@render dismissNote(() => (dismissedRunNote = runNote))}
+						</div>
+					{/if}
 				</div>
 			{/if}
 
@@ -3053,23 +3163,7 @@
 		{/if}
 	{/if}
 
-	{#if shortcutsOpen}
-		<div class="absolute inset-0 z-50 grid place-items-center bg-background/60 p-4 backdrop-blur-sm" role="presentation">
-			<button type="button" tabindex="-1" aria-hidden="true" class="absolute inset-0 cursor-default" onclick={() => (shortcutsOpen = false)}></button>
-			<div class="relative max-h-[min(32rem,calc(100dvh-2rem))] w-full max-w-sm overflow-y-auto rounded-xl border border-border bg-popover p-4 shadow-(--kf-shadow-3)" role="dialog" aria-modal="true" aria-labelledby="shortcut-title">
-				<h2 id="shortcut-title" class="text-sm font-semibold">{m.editor_keyboard_shortcuts()}</h2>
-				<!-- Rendered from the keymap itself, so a shortcut cannot exist in the
-				     handler and be missing from the list a user reads. -->
-				<dl class="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-2 text-xs">
-					{#each SHORTCUT_REFERENCE as shortcut (shortcut.action)}
-						<dt class="font-mono text-muted-foreground">{formatKeys(shortcut.keys, macKeys)}</dt>
-						<dd>{shortcut.label()}</dd>
-					{/each}
-				</dl>
-				<button type="button" class="mt-4 w-full rounded-md border border-border px-2 py-1 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1" onclick={() => (shortcutsOpen = false)}>{m.common_close()}</button>
-			</div>
-		</div>
-	{/if}
+	<ShortcutsDialog bind:open={shortcutsOpen} mac={macKeys} />
 
 	{#if history}
 		<!-- Mounted here rather than by each host so both surfaces get the same

@@ -34,8 +34,6 @@
 	"editor_save_failed": "Gagal menyimpan: {error}",
 	"editor_dismiss": "Tutup",
 	"editor_validation_issues_aria": "Masalah validasi alur kerja",
-	"editor_issue_node": "(node)",
-	"editor_issue_connection": "(sambungan)",
 	"editor_run_failed": "Gagal menjalankan: {error}",
 	"editor_view_execution": "Lihat eksekusi",
 	"editor_previewing_note": "Pratinjau revisi {revision}. Draf Anda yang belum disimpan tidak diubah.",
@@ -289,5 +287,7 @@
 				"countPlural=other": "Diganti dengan {type}. {count} sambungan tidak punya port yang cocok di node baru dan dihapus. Urungkan untuk mengembalikan node lama."
 			}
 		}
-	]
+	],
+	"editor_stop_run": "Hentikan",
+	"editor_activation_blocked": "Otomasi ini belum bisa diaktifkan. Perbaiki dulu:"
 }
