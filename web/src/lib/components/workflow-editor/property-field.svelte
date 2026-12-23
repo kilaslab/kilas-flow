@@ -404,7 +404,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	let offered: { owner: string; key: string } | null = null;
 
 	$effect(() => {
-		const owner = ownerKey;
+		const owner = ownerID;
 		const key = declaredOptions.map((option) => option.value).join('\n');
 		const moved = offered !== null && offered.owner === owner && offered.key !== key;
 		offered = { owner, key };
