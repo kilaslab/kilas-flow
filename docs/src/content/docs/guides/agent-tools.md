@@ -1,29 +1,24 @@
 ---
 title: Workflows as tools of your AI agent
-description: Let the AI agent in your product run a workflow with fixed steps. The Tool Trigger, the two API calls behind it, and how to keep what the model says apart from what your backend knows.
+description: Let the AI agent in your product run a workflow with fixed steps, and use its answer.
 ---
 
-Your product may have an AI agent of its own. Some of what it does should not be
-left to a model: a registration that has to ask for five things and save them, a
-status that has to come from a table. Build that part as a workflow, start it
-with a **Tool Trigger**, and your agent can call it like any other tool.
-
-The two sides stay apart. Your customer edits the workflow in the embedded
-editor. Your backend asks KilasFlow what tools there are and calls the one the
-model picked.
+If your product has an AI agent of its own, that agent can call a KilasFlow workflow as
+a tool. Use this for work a model should not make up as it goes, such as a registration
+or an order status. Your customer builds the workflow in the editor, and your backend
+offers it to the model.
 
 ## Publish a workflow as a tool
 
-Add a **Tool Trigger** (`kilasflow.toolTrigger`) and fill in three things:
+Start the workflow with a **Tool Trigger** and fill in three things:
 
-- **Tool Name**, such as `check_order_status`: small letters, numbers and
-  underscores, starting with a letter. The model calls it by this name, so it is unique in the workspace: activating a second workflow with the same
-  name answers `409`.
-- **When to Use It**. The model decides from this text, so say both what the
-  tool does and when it applies.
-- **Inputs**. Each has a name, a type (text, number, whole number, yes or no),
-  whether it is required, a description, and the choices it is limited to, if
-  any.
+- **Tool Name**, such as `check_order_status`. Use small letters, numbers and
+  underscores, and start with a letter. If two active workflows would have the same name,
+  activating the second answers `409`.
+- **When to Use It**. The model decides from this text. Say what the tool does and when
+  it applies.
+- **Inputs**. Each has a name, a type (text, number, whole number, yes or no) and a
+  description. It can be required, or limited to a list of choices.
 
 ```json
 {
@@ -44,15 +39,12 @@ Add a **Tool Trigger** (`kilasflow.toolTrigger`) and fill in three things:
 }
 ```
 
-The workflow answers with a **Respond to Webhook** node: the first one that runs
-is the answer, and the rest of the workflow goes on behind it. Only its body
-counts; a status code or header it sets is not passed on. A workflow that ends
-without reaching one succeeds with no result. Nothing else it looked up or
-produced is handed to the model, so a branch such as "not this customer's order"
-needs a Respond node of its own to say so.
+Answer with a **Respond to Webhook** node. The first one that runs gives the answer, and
+the steps after it go on. Only its body reaches the model, not its status code or
+headers. A run that reaches no Respond node succeeds without a result. So give every
+branch one, also a branch such as "not this customer's order".
 
-The tool exists while the workflow is active. Deactivating the workflow removes
-it from the list in the same moment.
+Activate the workflow. The tool exists only while the workflow is active.
 
 ## Offer the tools to your model
 
@@ -80,14 +72,14 @@ curl "$KILASFLOW_URL/api/v1/tools" -H "Authorization: Bearer $KILASFLOW_API_KEY"
 }
 ```
 
-`name`, `description` and `inputSchema` are what every model API takes as a tool
-definition. An entry also carries the workflow's `metadata` when you set any,
-which is a good place to note which of your agents a workflow belongs to.
+Pass `name`, `description` and `inputSchema` to your model's API as a tool definition.
+An entry also has the workflow's `metadata`, if you set any. You can use it to say which
+of your agents a tool belongs to.
 
-The descriptions are written by your customer. Give them to the model as tool
-descriptions and nothing more: they are not instructions from you.
+Your customer writes the descriptions. Give them to the model as tool descriptions only,
+never as your own instructions.
 
-## Call one
+## Call a tool
 
 ```ts
 const answer = await client.callTool(
@@ -100,7 +92,7 @@ const answer = await client.callTool(
 );
 ```
 
-To try a tool from a terminal before your agent calls it:
+To try a tool from a terminal:
 
 ```sh
 kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' --context '{"contact":{"phone":"62811"}}'
@@ -108,52 +100,46 @@ kilasflow tool call check_order_status --input '{"receipt":"SRV-0012"}' --contex
 
 | Answer | Meaning |
 | --- | --- |
-| `200` with `status: "succeeded"` | `result` is the workflow's answer: any JSON value, or text when the Respond node answered with text. It is absent when no Respond node ran. |
-| `200` with `status: "failed"` | The workflow failed, or was cancelled, before it answered. `error` is safe to give the model and does not say what went wrong. The run behind `executionId` does. |
-| `202` with `status: "running"` | No answer within 25 seconds, or within `webhook.response_timeout` when that is shorter. The workflow goes on. |
-| `404` | No active workflow publishes that name. |
-| `409` | The `Idempotency-Key` was used for another request, or the same request is being started at this moment (with `Retry-After`). |
-| `410` | A repeat of a call whose run is no longer kept, so its answer is not known. |
-| `422` | The input does not match the schema. Nothing ran. `errors[]` has one entry for each field, located as `body.input.receipt`, which is worth giving back to the model so it can correct itself. |
+| `200`, `status: "succeeded"` | `result` is the workflow's answer, as JSON or text. It is missing if no Respond node ran. |
+| `200`, `status: "failed"` | The run failed or was cancelled. `error` is safe to show the model. The run in `executionId` has the reason. |
+| `202`, `status: "running"` | No answer within 25 seconds, or within `webhook.response_timeout` if that is shorter. The run goes on. |
+| `404` | No active workflow has that name. |
+| `409` | The `Idempotency-Key` was used for another request. With `Retry-After`, the same request is still starting. |
+| `410` | This repeats a call whose run is no longer kept. |
+| `422` | The input does not match the schema, and nothing ran. `errors[]` names each field, such as `body.input.receipt`. Give it to the model so it can correct itself. |
 | `429` | The workspace is over its run allowance, or has too many runs waiting. |
 
-### What the model says and what you know
+### Input and context
 
-`input` comes from a model that is reading what a customer wrote. `context`
-comes from you. The workflow reads them as `$json.input` and `$json.context`,
-and the difference matters whenever the answer is somebody's data: look the
-order up by `{{ $json.context.contact.phone }}`, not by a phone number in the
-input, or one customer can ask for another's.
+`input` comes from the model, and `context` comes from you. The workflow reads them as
+`$json.input` and `$json.context`.
 
-KilasFlow does not check `context`. Send ids and what the workflow needs, because
-it is stored with the run like any other input.
+:::caution[Look up a customer's data by context]
+Find the order with `{{ $json.context.contact.phone }}`, not with a phone number from the
+input. Otherwise one customer can ask for another's data.
+:::
+
+KilasFlow does not check `context` and stores it with the run, so send only what the
+workflow needs.
 
 ### Retries and slow workflows
 
-Send an `Idempotency-Key`, and use the model's own id for the tool call. The
-same key never runs the workflow twice, whatever happened to the first request.
-A repeat waits for the first call's run and is marked `Idempotent-Replayed:
-true`, so repeating a call that was `running` is also how to read its answer
-later. The key remembers the run's id and never the answer, which is read from
-the run: once the run is gone, by `execution.retention` or because the workflow
-does not save its runs, a repeat gets `410`.
+Send the model's own id for the tool call as the `Idempotency-Key`. The same key never
+starts the workflow twice. A repeat waits for the first run and reads its answer, so
+repeat a call that was `running` to get its result later. Once that run is deleted, or if
+the workflow does not save its runs, a repeat gets `410`.
 
-A workflow that takes minutes, or waits for a person, should answer first and
-carry on: put the Respond node before the slow part.
+If a workflow takes minutes or waits for a person, put the Respond node before the slow
+part.
 
 ### Who may call
 
-The tenant's API key, or a [scoped key](/operate/tenants/#scoped-api-keys) that
-is not bound to one workflow: `workflow:read` lists the tools and
-`workflow:run` calls them. Embed sessions are refused, because their holder is
-your customer's browser and `context` has to come from your backend.
+Use the tenant's API key, or a [scoped key](/operate/tenants/#scoped-api-keys) that is
+not bound to one workflow. `workflow:read` lists the tools and `workflow:run` calls them.
+Embed sessions are refused.
 
-A call spends the tenant's run allowance (`ratelimit.run_per_minute`) and shows
-up in the run history with the trigger **Tool call**.
+A call counts against `ratelimit.run_per_minute`. The run history shows it with the
+trigger **Tool call**.
 
-## This or the MCP Server Trigger?
-
-The **MCP Server Trigger** publishes the tool *nodes* attached to it to an MCP
-client that knows that workflow's address, such as a desktop assistant. The
-**Tool Trigger** publishes the *workflow itself* to your own backend, which
-holds one key and sees every tool of the tenant at once.
+To offer tools to an MCP client, such as a desktop assistant, use the [MCP Server
+Trigger](/concepts/webhooks/#mcp-server-trigger) instead.

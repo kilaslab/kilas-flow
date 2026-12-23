@@ -1,102 +1,57 @@
 ---
 title: Deleting a tenant
-description: What is removed with a customer, in which order, and what stays.
+description: Remove a customer and all their data, and know what stays behind.
 sidebar:
   order: 6
 ---
 
-`DELETE /api/v1/tenants/{id}` removes one customer and everything KilasFlow
-holds for them:
-
-- their workflows, published versions, schedules, webhooks and runs, with the
-  files those runs stored;
-- their credentials, secret bindings and leased poll cursors;
-- their data tables and vector rows;
-- their accounts and API keys, and then the tenant itself.
-
-It is **irreversible**. Nothing is exported first and nothing is kept for a
-while: the only way back is a backup of the database and the files, taken before
-the call.
-
-Only the operator can do this, with an API key scoped to the operator tenant. Any
-other caller, including a customer with a valid key of their own, gets `403` and
-can't learn from the answer whether the tenant exists.
-
-## The steps, in order
-
-| Step | Tables it empties | Why it is here |
-| --- | --- | --- |
-| `lock-out` | `api_keys`, `users` (an update, nothing is deleted) | The tenant cannot write while its own rows are going. A deletion that fails leaves it locked out, which is the safe direction. |
-| `stop-triggers` | — | The coordinator on this process asks every remote service to forget the tenant's registrations, and its hooks resolve the tenant's credentials, so those credentials have to still exist. |
-| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
-| `binaries` | — | A filesystem has no transaction to join, so it is a step of its own, and the payload directory goes before the rows that name its payloads. |
-| `files` | — | The tenant's folder under `files.root`, where the Read/Write Files from Disk node keeps the files its workflows wrote, so a tenant created later with the same id starts with an empty folder. Skipped on a server without `files.root`. Its folder under `commands.root`, where [commands](/guides/execute-command/) work without `files.root`, goes the same way. The runs of the tenant's [coding agents](/guides/coding-agent/) are ended here, and their folders and conversations deleted, on the runner where there is one; a runner that does not answer stops the purge, and a retry takes it up. Like the payloads it has no transaction to join. |
-| `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` | Waits are deleted before executions: `execution_waits.execution_id` is `ON DELETE RESTRICT`, so the other order fails the whole transaction for any tenant with a suspended run — the ordinary case for a deletion request. |
-| `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` | Versions before workflows (also `RESTRICT`). Workflows are hard-deleted, not soft-deleted. The credential audit trail goes with the credentials it describes. `variables` are the tenant's `$vars` key/value pairs. `workflow_tags` is the per-tenant index of each workflow's tags; the tags themselves live in the version documents. `workflow_metadata` is each workflow's host metadata, which no version document holds, so it is gone for good. `dedupe_keys` and `dedupe_marks` are what Remove Duplicates nodes remember of earlier runs, as digests and high marks. `chat_memory_messages` is what the tenant's end users said to its agents through Simple Memory, kept in this database by default (`ai.memory_store: database`). The tenant's outbound notification events go last, queued or delivered: a deleted tenant is owed no notification, and once its executions and workflows are gone nothing can write another. The usage ledger goes with them for the same reason, so read `GET /api/v1/tenants/{id}/usage` first if you still have to bill the tenant. |
-| `sessions` | — | The in-process agent conversation memory of this process, when `ai.memory_store` is `memory`. Best effort by construction: it is not in a database. With the default `database` store there is nothing here; the conversations went with the definitions. |
-| `datastores` | `datastore_import_jobs`, `datastore_columns`, `datastores` | The catalogue rows, the physical tables they name and the records of their imports, together, so no table is left with no row describing it and no row is left describing a table that is gone. |
-| `vectors` | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` | Each one is guarded, because a SQLite install and a PostgreSQL install without the `vector` extension have no `vector_documents_*` table. `vector_store_documents` is where a SQLite install keeps its vector documents. |
-| `identity` | `api_keys`, `users`, `tenants` | Forced by both foreign keys. `users` and `api_keys` reference `tenants(id)` `ON DELETE RESTRICT`, so an identity cannot outlive its tenant and the tenant row goes last. It is also the record that the deletion finished. |
-
-## Transactional behaviour
-
-One transaction per step, not one for the whole deletion. The tenant row is
-deleted in the last of them.
-
-- On **PostgreSQL**, DDL is transactional, so a step that drops a datastore's
-  physical table is atomic with the catalogue rows it deleted. `DROP TABLE`
-  takes `ACCESS EXCLUSIVE` locks, which is one of the reasons the deletion is
-  not one giant transaction: a long one would hold those locks across every
-  other tenant's reads for the whole run.
-- On **SQLite**, DDL is transactional too, and a single connection writes.
-  A single deletion-wide transaction would hold up every run for its
-  duration, so per-step transactions are the difference between a slow deletion
-  and a stalled server.
-- The `datastores` step reads the tenant's catalogue and drops exactly the
-  tables that read returned, in one transaction. A datastore created while the
-  step runs is therefore left whole (row, columns and physical table). It is the
-  next call's work, rather than half-removed. On SQLite a writer that commits
-  from another connection during the step can make that step fail instead of
-  silently dropping a table it never read; the deletion is safe to repeat, so
-  send it again.
-- **Binaries and in-memory state cannot join a transaction at all.** A payload
-  directory and an agent's conversation buffer are not rows, so no ordering of
-  commits makes them atomic with the database. That is why the deletion is
-  safe to repeat rather than transactional: a crash between two steps leaves a
-  state the next call finishes.
-
-## Retry semantics
-
-Repeating the request converges. Every step only deletes what is still there, so
-a second call removes whatever the first did not reach and reports zeros for
-everything that is already gone.
-
-- A deletion that fails answers `500` with a problem document naming the step it
-  stopped in and saying the request can be repeated. Steps after the failure are
-  not attempted.
-- The tenant stays **locked out** from the first step onwards: its keys are
-  revoked and its accounts are disabled before anything is deleted, so nothing
-  it holds can write while its rows are going. A failed deletion therefore
-  leaves the tenant unusable, and repeating the request is the way out.
-- The deletion is **detached from the request context**. There is no server
-  write timeout to run out, but the SDK's default request timeout is 30 seconds
-  and proxies cut connections; a cancelled request would abort the in-flight
-  `DELETE` of a tenant's biggest table, and every retry would abort in the same
-  place. So a timeout on the client is not a stopped deletion: send the request
-  again until it reports zeros.
-
-## Request and response
+One call removes a customer and everything KilasFlow holds for them:
 
 ```bash
 curl -X DELETE https://flows.example/api/v1/tenants/acme \
   -H "Authorization: Bearer $KILASFLOW_AUTH_OPERATOR_KEY"
 ```
 
-`KILASFLOW_AUTH_OPERATOR_KEY` is the default of `auth.operator_key_env` (see the
-[configuration reference](/operate/configuration-reference/#authoperator_key_env)),
-so a host that bootstraps the operator key writes it wherever that variable
-points. With authentication disabled there is no principal at all, so the
-operation refuses every caller, exactly like any other operator route.
+:::danger[This cannot be undone]
+Nothing is exported or kept. The only way back is a [backup](/operate/upgrades/) of the database
+and the files from before the call. If you still have to bill the customer, read their
+[usage](/operate/tenants/#what-a-tenant-used) first.
+:::
+
+Only the [operator key](/operate/tenants/#the-operator-credential) can do this. Everybody else
+gets `403`.
+
+## Check that it finished
+
+**Send the same request again.** The customer is gone when the answer has `"tenantRemoved": false`
+and every count is zero. Repeat until then. It is always safe to repeat.
+
+- If a step fails, the answer is `500` and names the step. The steps after it did not run. The
+  tenant stays locked out, so send the request again.
+- If your client or proxy gives up waiting, the deletion goes on. The SDK waits 30 seconds by
+  default. Send the request again.
+- An unknown id answers `200` with zeros, not `404`.
+
+## The steps, in order
+
+Each step is finished before the next one starts. The names are the ones in the log and in an
+error.
+
+| Step | What it does | Tables it empties |
+| --- | --- | --- |
+| `lock-out` | Revokes the keys and disables the accounts, so nothing new comes in | none yet |
+| `stop-triggers` | Asks services such as Telegram to forget the tenant's webhooks | none |
+| `triggers` | Closes webhooks, schedules, polls, endpoints and tools | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` |
+| `binaries` | Deletes the files of runs and data tables below `binary.root` | none |
+| `files` | Deletes the tenant's folders below `files.root` and `commands.root`. Ends its [coding agents](/guides/coding-agent/) and deletes their folders and conversations. If the runner does not answer, the step fails. | none |
+| `runs` | Deletes runs and their data | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` |
+| `definitions` | Deletes workflows with their versions, credentials, variables, Simple Memory conversations, notifications and usage | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` |
+| `sessions` | Forgets agent conversations in this process, with `ai.memory_store: memory` | none |
+| `datastores` | Drops the data tables | `datastore_import_jobs`, `datastore_columns`, `datastores` |
+| `vectors` | Deletes vector documents | `vector_documents_384`, `vector_documents_768`, `vector_documents_1024`, `vector_documents_1536`, `vector_store_documents`, `vector_collections` |
+| `identity` | Deletes the keys, the accounts and the tenant itself | `api_keys`, `users`, `tenants` |
+
+## The answer
 
 ```json
 {
@@ -156,76 +111,22 @@ operation refuses every caller, exactly like any other operator route.
 }
 ```
 
-`removed` names **every** table the deletion covers, including the ones this
-call found empty. That zero is how you tell "there was nothing left" from "this
-deployment does not cover that table". The four `vector_documents_*` keys are
-the document tables of each embedding width; they answer `0` even where the
-table does not exist (a SQLite install, or a PostgreSQL install without the
-`vector` extension), because the key set is fixed and only the counts move.
-`datastoreTables` counts the physical tables that were dropped and `binaries`
-the payload files and bytes deleted from disk; neither is a row in a covered
-table. An unknown id answers `200` with zero counts rather than `404`,
-deliberately: a deletion means "remove everything keyed to this id", which also
-has to clean up rows an earlier partial deletion or a stale embed session left
-behind.
-
-**How to verify a deletion finished:** send it again and read the answer.
-`tenantRemoved: false` with every count at zero is the confirmation: the tenant
-row and everything keyed to it are gone. Any non-zero count means rows were
-still being created, and you repeat until they stop.
-
-## Binary payloads and the table prefix
-
-Payload files live under `<binary.root>/<tenant>/<execution>/<id>`. The
-`binaries` step removes the tenant's directory, so `binary.root` has to be
-storage this API process can actually reach and write. If it is a local
-directory that is not shared, a payload written by a different host is not
-removed by the host serving the request. See the caveats below.
-
-Datastore tables carry the instance's `database.table_prefix`, so what the
-deletion drops are the physical tables this deployment created, and physical
-table names are never returned in the response (they embed internal
-surrogates).
+`removed` counts the rows in every table, also where there was nothing. `datastoreTables` counts
+the data tables that were dropped, and `binaries` the files deleted from disk.
 
 ## What it does not remove
 
-State the deletion cannot reach, and which therefore needs an operator's own
-process:
+If you have to prove a deletion, handle these yourself:
 
-- **Backups, WAL archives and replicas.** A backup taken before the deletion
-  still holds the tenant.
-- **Logs.** Request and purge log lines survive, and they name the tenant.
-- **Embed sessions already issued.** They are stateless and keep their scopes
-  until they expire (15 minutes by default, 30 at most) and can keep writing
-  rows under the deleted tenant's id until then. Repeat the delete afterwards
-  and expect zeros.
-- **Secrets in an external secret manager.** The deletion removes the binding
-  rows; the remote secret itself is untouched.
-- **Registrations that `stop-triggers` could not remove.** Unregistering from
-  somebody else's service is best effort and failures are logged, never fatal.
-- **Triggers owned by another replica.** A Telegram poller running in a
-  different API process than the one serving the request is not stopped by it.
-- **Agent conversation memory held by other processes**, when
-  `ai.memory_store` is `memory`. The in-process store is per process. The
-  default `database` store has no such gap.
-- **Conversations in the tenant's own database or Redis.** Postgres and Redis
-  Chat Memory keep them in a store the tenant's credential points at, which
-  this server does not own.
-- **Payloads on another host's local disk** when `binary.root` is not shared
-  storage.
-- **A tenant folder under `files.root` on another host**, when `files.root`
-  is not shared storage: the `files` step removes the folder on the host
-  serving the request only.
-- **Coding agents' folders on another host**, when `codingagent.mode` is `host`
-  and the workers have disks of their own, and folders under
-  `codingagent.shared_workspace`, which are the operator's.
-- **A worker still executing a run**, which can recreate a payload directory
-  after the `binaries` step, or a folder under `files.root` after the `files`
-  step, until its next database write fails, and can
-  write the turn its agent is answering to `chat_memory_messages` after the
-  `definitions` step, because that table has no foreign key to refuse it.
-  Repeat until the counts are zero.
-
-None of these make the deletion incomplete in the sense the endpoint promises:
-the database and the configured payload root are cleaned. But a host that has to
-answer a regulator should handle them beside it.
+| What stays | What to do |
+| --- | --- |
+| Backups, WAL archives and replicas from before the call | Delete them, or let them expire |
+| Log lines, which name the tenant | Delete them where you collect logs |
+| Embed sessions already handed out, valid for 15 minutes by default and 30 at most. They can still write rows. | Repeat the request after that time |
+| A run that a worker is still finishing. It can write rows and files again. | Repeat until the counts are zero |
+| Webhooks at a service that did not answer | Read the log, and remove them at the service |
+| A Telegram trigger that another process is polling for | Restart that process |
+| Conversations in another process, with `ai.memory_store: memory` | Restart that process |
+| Conversations in the customer's own PostgreSQL or Redis | Belongs to the customer |
+| Files on another machine's disk, if `binary.root`, `files.root` or a coding agent's folder is not shared | Delete them on that machine |
+| Folders below `codingagent.shared_workspace` | They are yours, so delete what you don't need |

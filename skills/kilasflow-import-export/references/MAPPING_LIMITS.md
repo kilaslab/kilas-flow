@@ -19,7 +19,7 @@ lists are the same vocabulary in opposite directions: `ImportIssue` and
 
 | Severity | Means | What to do |
 | --- | --- | --- |
-| `blocking` | the workflow cannot run as imported | fix it: the node is a placeholder, a Python Code node, or JavaScript the runtime refuses |
+| `blocking` | the workflow cannot run as imported | fix it: the node is a placeholder, a Python Code node, JavaScript the runtime refuses, or a node whose `field` holds something it cannot use, often an expression |
 | `lossy` | the element was carried, but differently | read it and decide; the workflow still activates |
 | `dropped` | the element was not carried at all | decide whether you needed it — nothing about it survived |
 
@@ -112,11 +112,9 @@ nothing, so there is nothing to report.
 
 ## Node-level elements
 
-On a **mapped** node, exactly two fields are reported **dropped**:
-
-- `notes` — the node's note has no equivalent;
-- `webhookId` — n8n's per-node webhook identity is meaningless here; this
-  installation mints its own binding on activation.
+On a **mapped** node one field is reported **dropped**: `webhookId`. n8n's per-node
+webhook identity means nothing here; this installation mints its own binding on
+activation.
 
 Everything else on a mapped node crosses and is honoured: `disabled`, `onError`
 (the legacy `continueOnFail` boolean kept beside it), `alwaysOutputData`,
@@ -150,12 +148,18 @@ reports what the return trip could not carry:
 n8n marks an expression by prefixing a string with `=`. KilasFlow marks one with
 `{"mode":"expression","value":"…"}`, and the `{{ … }}` interpolation inside is
 the same, so `{{ $json.email.trim() }}` and `$node["Fetch user"].json.name`
-survive. Two differences decide what
+survive. Three differences decide what
 imports: an n8n expression that assigns, declares a variable or spans several
 statements does not parse here — a parameter is an expression, not a program —
-so it must become a node or a Code node, and `$('Name').item` fails loudly
-rather than guessing when the paired-item lineage cannot be established
+so it must become a node or a Code node; `$('Name').item` fails loudly
+rather than guessing when the paired-item lineage cannot be established; and some
+fields are read as written, such as a chat model's name, a Limit or a loop's
+batch size, so an expression there needs a fixed value instead
 (docs: guides/n8n-migration).
+
+The report names that last kind, and an expression the import had no field for,
+by `field` and with the expression itself: **blocking** where it decides what the
+node sends, writes or picks, **lossy** where it is an option.
 
 ## Limits worth planning around
 

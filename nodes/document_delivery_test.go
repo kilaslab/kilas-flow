@@ -38,9 +38,11 @@ func jsonTexts(texts []string) string {
 	return "[" + strings.Join(quoted, ",") + "]"
 }
 
+func fromTheTrigger() map[string]any { return map[string]any{"text": "from the trigger"} }
+
 // startedBy compiles a document and runs it from the trigger named, the way
 // every run but a manual one starts.
-func startedBy(t *testing.T, store nodes.VectorStore, provider *ragProvider, trigger string, document workflow.Document) engine.Result {
+func startedBy(t *testing.T, store nodes.VectorStore, provider *ragProvider, trigger string, input map[string]any, document workflow.Document) engine.Result {
 	t.Helper()
 	ir, err := workflow.Compile(document, answerToolRegistry(t))
 	if err != nil {
@@ -51,7 +53,7 @@ func startedBy(t *testing.T, store nodes.VectorStore, provider *ragProvider, tri
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
 	result, err := engine.NewRunner(executors).Run(context.Background(), ir, engine.Request{
-		Input: workflow.Item{JSON: map[string]any{"text": "from the trigger"}}, Credentials: answerToolCredentials(),
+		Input: workflow.Item{JSON: input}, Credentials: answerToolCredentials(),
 		Execution: engine.ExecutionContext{ID: "exec-" + trigger, TenantID: "tenant-rag", WorkflowID: document.ID}, TriggerNodeID: trigger,
 	})
 	if err != nil {
@@ -120,7 +122,7 @@ func TestANamedTriggerStoresWhatItsLoaderReads(t *testing.T) {
 			ragEdge("c-tool", workflow.ConnectionTool, "search", "tool", "agent", "tools"),
 			ragEdge("c-search", workflow.ConnectionEmbedding, "search-embeddings", "embedding", "search", "embedding"))
 
-		ran := ranNodes(startedBy(t, store, provider, "trigger", document))
+		ran := ranNodes(startedBy(t, store, provider, "trigger", fromTheTrigger(), document))
 		slices.Sort(ran)
 		if got := strings.Join(ran, " "); got != "embeddings loader store trigger" {
 			t.Errorf("nodes that ran = %s, want the ingest path alone", got)
@@ -130,7 +132,7 @@ func TestANamedTriggerStoresWhatItsLoaderReads(t *testing.T) {
 		}
 
 		provider.script(assistantAnswer("Ask HR."))
-		ran = ranNodes(startedBy(t, store, provider, "chat", document))
+		ran = ranNodes(startedBy(t, store, provider, "chat", fromTheTrigger(), document))
 		slices.Sort(ran)
 		if got := strings.Join(ran, " "); got != "agent chat model search search-embeddings" {
 			t.Errorf("nodes that ran from the chat = %s, want the agent's side alone", got)
@@ -156,7 +158,7 @@ func TestAStoreInALoopStoresEveryBatch(t *testing.T) {
 					ragNode("after", nodes.NoOpNodeType, nil),
 				}, ragMain("trigger", "main", "items"), ragMain("items", "main", "loop"), ragMain("loop", "loop", "loader"),
 					ragLoads("loader", "store"), ragMain("store", "main", "loop"), ragMain("loop", "done", "after"))
-				ran := ranNodes(startedBy(t, store, provider, trigger, document))
+				ran := ranNodes(startedBy(t, store, provider, trigger, fromTheTrigger(), document))
 				count := func(id string) int {
 					return len(slices.DeleteFunc(slices.Clone(ran), func(ranID string) bool { return ranID != id }))
 				}
@@ -184,7 +186,7 @@ func TestAStoreIsSkippedWhenItsLoaderReadNothing(t *testing.T) {
 				ragNode("store", nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "empty", "clearStore": true}),
 				ragNode("after", nodes.NoOpNodeType, nil),
 			}, ragMain("trigger", "main", "items"), ragMain("items", "main", "loader"), ragLoads("loader", "store"), ragMain("store", "main", "after"))
-			ran := ranNodes(startedBy(t, store, provider, trigger, document))
+			ran := ranNodes(startedBy(t, store, provider, trigger, fromTheTrigger(), document))
 			for _, idle := range []string{"loader", "store", "after"} {
 				if slices.Contains(ran, idle) {
 					t.Errorf("nodes that ran = %v, want %s skipped", ran, idle)
@@ -207,7 +209,7 @@ func TestAStoreWaitsForEveryLoaderItHas(t *testing.T) {
 				ragNode("store", nodes.VectorStoreNodeType, map[string]any{"mode": "insert", "collection": "two", "clearStore": true}),
 			}, ragMain("trigger", "main", "loader-a"), ragMain("trigger", "main", "items"), ragMain("items", "main", "loader-b"),
 				ragLoads("loader-a", "store"), ragLoads("loader-b", "store"))
-			startedBy(t, store, provider, trigger, document)
+			startedBy(t, store, provider, trigger, fromTheTrigger(), document)
 			if texts := storedTexts(t, store, "two"); !slices.Equal(texts, []string{"from the items", "from the trigger"}) {
 				t.Errorf("stored = %q, want what both loaders read", texts)
 			}
@@ -253,7 +255,7 @@ func TestAStoreDoesNotWaitForALoaderThatCannotRun(t *testing.T) {
 				store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
 				provider := newRAGProvider(t)
 				document := ragDocument("wf_late", provider.server.URL, append(slices.Clone(loaders), shape.nodes...), append(slices.Clone(fed), shape.connections...)...)
-				ran := ranNodes(startedBy(t, store, provider, trigger, document))
+				ran := ranNodes(startedBy(t, store, provider, trigger, fromTheTrigger(), document))
 				if texts := storedTexts(t, store, "late"); !slices.Equal(texts, []string{"from the trigger"}) || !slices.Contains(ran, "after") || slices.Contains(ran, "loader-b") {
 					t.Errorf("stored = %q after %v, want what loader-a read, and the run to go on", texts, ran)
 				}
@@ -273,7 +275,7 @@ func TestAnotherTriggersLoaderDoesNotEndALoop(t *testing.T) {
 		ragNode("after", nodes.NoOpNodeType, nil), ragNode("chat", nodes.ChatTriggerNodeType, nil), ragNode("other", nodes.DocumentLoaderNodeType, nil),
 	}, ragMain("trigger", "main", "items"), ragMain("items", "main", "loop"), ragMain("loop", "loop", "loader"), ragLoads("loader", "store"),
 		ragMain("store", "main", "loop"), ragMain("loop", "done", "after"), ragMain("chat", "main", "other"), ragLoads("other", "store"))
-	ran := ranNodes(startedBy(t, store, provider, "trigger", document))
+	ran := ranNodes(startedBy(t, store, provider, "trigger", fromTheTrigger(), document))
 	if texts := storedTexts(t, store, "loop"); !slices.Equal(texts, []string{"one", "three", "two"}) || !slices.Contains(ran, "after") || slices.Contains(ran, "other") {
 		t.Errorf("stored = %q after %v, want all three, the loop finished and the other loader idle", texts, ran)
 	}
@@ -289,7 +291,7 @@ func TestASwitchedOffLoaderStoresNothing(t *testing.T) {
 		for index := range document.Nodes {
 			document.Nodes[index].Disabled = document.Nodes[index].ID == "loader"
 		}
-		if ran := ranNodes(startedBy(t, store, provider, trigger, document)); slices.Contains(ran, "store") {
+		if ran := ranNodes(startedBy(t, store, provider, trigger, fromTheTrigger(), document)); slices.Contains(ran, "store") {
 			t.Errorf("trigger %q: nodes that ran = %v, want the store idle", trigger, ran)
 		}
 	}
@@ -308,7 +310,7 @@ func TestAnEmbeddingsStepDoesNotStartTheStoreItIsAttachedTo(t *testing.T) {
 	}
 	document.Nodes = append(document.Nodes, ragNode("chat", nodes.ChatTriggerNodeType, nil), ragNode("after", nodes.NoOpNodeType, nil))
 	document.Connections = append(document.Connections, ragMain("chat", "main", "embeddings"), ragMain("embeddings", "main", "after"))
-	if ran := ranNodes(startedBy(t, store, provider, "chat", document)); !slices.Equal(ran, []string{"chat", "embeddings", "after"}) {
+	if ran := ranNodes(startedBy(t, store, provider, "chat", fromTheTrigger(), document)); !slices.Equal(ran, []string{"chat", "embeddings", "after"}) {
 		t.Errorf("nodes that ran = %v, want the chat, the embeddings and the step after them", ran)
 	}
 }
@@ -325,7 +327,7 @@ func TestAnAttachedEmbeddingsNodeNeverStartsTheStore(t *testing.T) {
 			delete(document.Nodes[index].Parameters, "mode")
 		}
 	}
-	ran := ranNodes(startedBy(t, store, provider, "trigger", document))
+	ran := ranNodes(startedBy(t, store, provider, "trigger", fromTheTrigger(), document))
 	if texts := storedTexts(t, store, "palette"); !slices.Equal(texts, []string{"from the trigger"}) {
 		t.Errorf("stored = %q after %v", texts, ran)
 	}

@@ -163,6 +163,7 @@ const sidebar = [
 		collapsed: true,
 		items: [
 			{ label: 'All nodes', slug: 'reference/node-catalogue' },
+			{ label: 'n8n nodes', slug: 'reference/n8n-nodes' },
 			{ label: 'Settings', slug: 'operate/configuration-reference' },
 			{ label: 'Command line', slug: 'reference/cli' },
 			{ label: 'SDK', slug: 'reference/sdk' },
@@ -193,7 +194,8 @@ assertNoOrphanPages(sidebar);
  */
 function assertNoOrphanPages(groups) {
 	const listed = new Set();
-	const generatedDirectories = [];
+	// The list of all nodes links to the page of each.
+	const generatedDirectories = ['reference/nodes/'];
 	const collect = (entries) => {
 		for (const entry of entries) {
 			if (entry.slug) listed.add(entry.slug);

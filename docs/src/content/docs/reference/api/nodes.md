@@ -1,112 +1,796 @@
 ---
 title: Node types
-description: "The node catalogue, icons, load-options, load-schema, and the expression grammar. Generated from the live OpenAPI document."
+description: "The nodes of a server, their icons, the choices of a field and the expression grammar."
 sidebar:
   order: 13
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## List supported node types
 
-The node catalogue, icons, load-options, load-schema, and the expression grammar.
+`GET /api/v1/node-types` (`list-node-types`)
 
-## List supported node types (`list-node-types`)
+Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant.
 
-`GET /api/v1/node-types`
-
-Returns the server-defined, versioned node catalogue used by the workflow editor and compiler, narrowed to the caller's tenant. A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `array or null` |
-| `default` | Error | `application/problem+json` |
+A node type scoped to other tenants is absent, exactly as if it were not registered; an embed session sees what its own tenant sees, narrowed further to the node types its host declared at mint (`allow.nodeTypes`), if any.
 
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/node-types" \
+curl "$KILASFLOW_HOST/api/v1/node-types" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). The catalogue is narrowed to the session’s own tenant.
+**Answers** `200`:
 
-## Serve a node's icon (`get-node-icon`)
+```json
+[
+  {
+    "category": "string",
+    "codex": {
+      "aliases": [
+        "string"
+      ],
+      "categories": [
+        "string"
+      ],
+      "subcategories": {}
+    },
+    "credentialTypeParameter": {
+      "parameter": "string",
+      "visibleWhen": [
+        {
+          "equals": null,
+          "key": "string"
+        }
+      ]
+    },
+    "credentials": [
+      {
+        "required": false,
+        "type": "string",
+        "visibleWhen": [
+          {
+            "equals": null,
+            "key": "string"
+          }
+        ]
+      }
+    ],
+    "description": "string",
+    "displayName": "string",
+    "documentationUrl": "https://flows.example",
+    "eventCatalogue": [
+      {
+        "sample": null,
+        "schema": null,
+        "title": "string",
+        "type": "string"
+      }
+    ],
+    "group": [
+      "string"
+    ],
+    "hostEvents": {
+      "eventPath": "string",
+      "events": [
+        "string"
+      ],
+      "parameter": "string"
+    },
+    "icon": {
+      "dark": "string",
+      "light": "string"
+    },
+    "iconColor": "string",
+    "inputs": [
+      {
+        "allowedNodeTypes": [
+          "string"
+        ],
+        "displayName": "string",
+        "kind": "string",
+        "maxConnections": 0,
+        "name": "string",
+        "required": false
+      }
+    ],
+    "loopEntry": false,
+    "outputs": [
+      {
+        "allowedNodeTypes": [
+          "string"
+        ],
+        "displayName": "string",
+        "kind": "string",
+        "maxConnections": 0,
+        "name": "string",
+        "required": false
+      }
+    ],
+    "parameters": [
+      {
+        "assignments": [
+          {
+            "id": "string",
+            "name": "string",
+            "type": "string",
+            "value": null
+          }
+        ],
+        "default": null,
+        "description": "string",
+        "displayOptions": {
+          "hide": [
+            {
+              "key": "string",
+              "operator": "string",
+              "values": []
+            }
+          ],
+          "show": [
+            {
+              "key": "string",
+              "operator": "string",
+              "values": []
+            }
+          ]
+        },
+        "fields": [
+          {
+            "assignments": [
+              {
+                "id": "string",
+                "name": "string",
+                "type": "string",
+                "value": null
+              }
+            ],
+            "default": null,
+            "description": "string",
+            "displayOptions": {
+              "hide": [
+                {}
+              ],
+              "show": [
+                {}
+              ]
+            },
+            "fields": [
+              {
+                "assignments": [
+                  {}
+                ],
+                "default": null,
+                "description": "string",
+                "displayOptions": {},
+                "fields": [
+                  {}
+                ],
+                "groups": [
+                  {}
+                ],
+                "initial": null,
+                "key": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "mapper": {},
+                "modes": [
+                  {}
+                ],
+                "options": [
+                  {}
+                ],
+                "required": false,
+                "typeOptions": {},
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "groups": [
+              {
+                "fields": [
+                  {}
+                ],
+                "key": "string",
+                "label": "string"
+              }
+            ],
+            "initial": null,
+            "key": "string",
+            "kind": "string",
+            "label": "string",
+            "loadOptions": {
+              "baseUrlCredentialField": "https://flows.example",
+              "baseUrlParameter": "https://flows.example",
+              "credentialOptional": false,
+              "credentialType": "string",
+              "dependsOn": [
+                "string"
+              ],
+              "endpoint": "string",
+              "itemsPath": "string",
+              "labelTemplate": "string",
+              "method": "string",
+              "name": "string",
+              "source": "string",
+              "valueField": "string"
+            },
+            "mapper": {
+              "matchesLoosely": false,
+              "matchingColumnsRequired": false,
+              "modelDefinable": false,
+              "schema": {},
+              "supportsAutoMap": false,
+              "valuesLabel": "string"
+            },
+            "modes": [
+              {
+                "hint": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "name": "string",
+                "pattern": "string",
+                "patternHint": "string",
+                "placeholder": "string"
+              }
+            ],
+            "options": [
+              {
+                "label": "string",
+                "value": "string",
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "required": false,
+            "typeOptions": {
+              "editor": "code",
+              "editorLanguage": "javaScript",
+              "maxValue": 0,
+              "minValue": 0,
+              "multipleValueButtonText": "string",
+              "multipleValues": false,
+              "numberPrecision": 0,
+              "operations": [
+                "string"
+              ],
+              "password": false,
+              "rows": 0
+            },
+            "visibleWhen": [
+              {
+                "equals": null,
+                "key": "string"
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "fields": [
+              {
+                "assignments": [
+                  {}
+                ],
+                "default": null,
+                "description": "string",
+                "displayOptions": {},
+                "fields": [
+                  {}
+                ],
+                "groups": [
+                  {}
+                ],
+                "initial": null,
+                "key": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "mapper": {},
+                "modes": [
+                  {}
+                ],
+                "options": [
+                  {}
+                ],
+                "required": false,
+                "typeOptions": {},
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "key": "string",
+            "label": "string"
+          }
+        ],
+        "initial": null,
+        "key": "string",
+        "kind": "string",
+        "label": "string",
+        "loadOptions": {
+          "baseUrlCredentialField": "https://flows.example",
+          "baseUrlParameter": "https://flows.example",
+          "credentialOptional": false,
+          "credentialType": "string",
+          "dependsOn": [
+            "string"
+          ],
+          "endpoint": "string",
+          "itemsPath": "string",
+          "labelTemplate": "string",
+          "method": "string",
+          "name": "string",
+          "source": "string",
+          "valueField": "string"
+        },
+        "mapper": {
+          "matchesLoosely": false,
+          "matchingColumnsRequired": false,
+          "modelDefinable": false,
+          "schema": {
+            "baseUrlCredentialField": "https://flows.example",
+            "baseUrlParameter": "https://flows.example",
+            "credentialOptional": false,
+            "credentialType": "string",
+            "dependsOn": [
+              "string"
+            ],
+            "endpoint": "string",
+            "itemsPath": "string",
+            "labelTemplate": "string",
+            "method": "string",
+            "name": "string",
+            "source": "string",
+            "valueField": "string"
+          },
+          "supportsAutoMap": false,
+          "valuesLabel": "string"
+        },
+        "modes": [
+          {
+            "hint": "string",
+            "kind": "string",
+            "label": "string",
+            "loadOptions": {
+              "baseUrlCredentialField": "https://flows.example",
+              "baseUrlParameter": "https://flows.example",
+              "credentialOptional": false,
+              "credentialType": "string",
+              "dependsOn": [
+                "string"
+              ],
+              "endpoint": "string",
+              "itemsPath": "string",
+              "labelTemplate": "string",
+              "method": "string",
+              "name": "string",
+              "source": "string",
+              "valueField": "string"
+            },
+            "name": "string",
+            "pattern": "string",
+            "patternHint": "string",
+            "placeholder": "string"
+          }
+        ],
+        "options": [
+          {
+            "label": "string",
+            "value": "string",
+            "visibleWhen": [
+              {
+                "equals": null,
+                "key": "string"
+              }
+            ]
+          }
+        ],
+        "required": false,
+        "typeOptions": {
+          "editor": "code",
+          "editorLanguage": "javaScript",
+          "maxValue": 0,
+          "minValue": 0,
+          "multipleValueButtonText": "string",
+          "multipleValues": false,
+          "numberPrecision": 0,
+          "operations": [
+            "string"
+          ],
+          "password": false,
+          "rows": 0
+        },
+        "visibleWhen": [
+          {
+            "equals": null,
+            "key": "string"
+          }
+        ]
+      }
+    ],
+    "sharedSettings": [
+      {
+        "assignments": [
+          {
+            "id": "string",
+            "name": "string",
+            "type": "string",
+            "value": null
+          }
+        ],
+        "default": null,
+        "description": "string",
+        "displayOptions": {
+          "hide": [
+            {
+              "key": "string",
+              "operator": "string",
+              "values": []
+            }
+          ],
+          "show": [
+            {
+              "key": "string",
+              "operator": "string",
+              "values": []
+            }
+          ]
+        },
+        "fields": [
+          {
+            "assignments": [
+              {
+                "id": "string",
+                "name": "string",
+                "type": "string",
+                "value": null
+              }
+            ],
+            "default": null,
+            "description": "string",
+            "displayOptions": {
+              "hide": [
+                {}
+              ],
+              "show": [
+                {}
+              ]
+            },
+            "fields": [
+              {
+                "assignments": [
+                  {}
+                ],
+                "default": null,
+                "description": "string",
+                "displayOptions": {},
+                "fields": [
+                  {}
+                ],
+                "groups": [
+                  {}
+                ],
+                "initial": null,
+                "key": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "mapper": {},
+                "modes": [
+                  {}
+                ],
+                "options": [
+                  {}
+                ],
+                "required": false,
+                "typeOptions": {},
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "groups": [
+              {
+                "fields": [
+                  {}
+                ],
+                "key": "string",
+                "label": "string"
+              }
+            ],
+            "initial": null,
+            "key": "string",
+            "kind": "string",
+            "label": "string",
+            "loadOptions": {
+              "baseUrlCredentialField": "https://flows.example",
+              "baseUrlParameter": "https://flows.example",
+              "credentialOptional": false,
+              "credentialType": "string",
+              "dependsOn": [
+                "string"
+              ],
+              "endpoint": "string",
+              "itemsPath": "string",
+              "labelTemplate": "string",
+              "method": "string",
+              "name": "string",
+              "source": "string",
+              "valueField": "string"
+            },
+            "mapper": {
+              "matchesLoosely": false,
+              "matchingColumnsRequired": false,
+              "modelDefinable": false,
+              "schema": {},
+              "supportsAutoMap": false,
+              "valuesLabel": "string"
+            },
+            "modes": [
+              {
+                "hint": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "name": "string",
+                "pattern": "string",
+                "patternHint": "string",
+                "placeholder": "string"
+              }
+            ],
+            "options": [
+              {
+                "label": "string",
+                "value": "string",
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "required": false,
+            "typeOptions": {
+              "editor": "code",
+              "editorLanguage": "javaScript",
+              "maxValue": 0,
+              "minValue": 0,
+              "multipleValueButtonText": "string",
+              "multipleValues": false,
+              "numberPrecision": 0,
+              "operations": [
+                "string"
+              ],
+              "password": false,
+              "rows": 0
+            },
+            "visibleWhen": [
+              {
+                "equals": null,
+                "key": "string"
+              }
+            ]
+          }
+        ],
+        "groups": [
+          {
+            "fields": [
+              {
+                "assignments": [
+                  {}
+                ],
+                "default": null,
+                "description": "string",
+                "displayOptions": {},
+                "fields": [
+                  {}
+                ],
+                "groups": [
+                  {}
+                ],
+                "initial": null,
+                "key": "string",
+                "kind": "string",
+                "label": "string",
+                "loadOptions": {},
+                "mapper": {},
+                "modes": [
+                  {}
+                ],
+                "options": [
+                  {}
+                ],
+                "required": false,
+                "typeOptions": {},
+                "visibleWhen": [
+                  {}
+                ]
+              }
+            ],
+            "key": "string",
+            "label": "string"
+          }
+        ],
+        "initial": null,
+        "key": "string",
+        "kind": "string",
+        "label": "string",
+        "loadOptions": {
+          "baseUrlCredentialField": "https://flows.example",
+          "baseUrlParameter": "https://flows.example",
+          "credentialOptional": false,
+          "credentialType": "string",
+          "dependsOn": [
+            "string"
+          ],
+          "endpoint": "string",
+          "itemsPath": "string",
+          "labelTemplate": "string",
+          "method": "string",
+          "name": "string",
+          "source": "string",
+          "valueField": "string"
+        },
+        "mapper": {
+          "matchesLoosely": false,
+          "matchingColumnsRequired": false,
+          "modelDefinable": false,
+          "schema": {
+            "baseUrlCredentialField": "https://flows.example",
+            "baseUrlParameter": "https://flows.example",
+            "credentialOptional": false,
+            "credentialType": "string",
+            "dependsOn": [
+              "string"
+            ],
+            "endpoint": "string",
+            "itemsPath": "string",
+            "labelTemplate": "string",
+            "method": "string",
+            "name": "string",
+            "source": "string",
+            "valueField": "string"
+          },
+          "supportsAutoMap": false,
+          "valuesLabel": "string"
+        },
+        "modes": [
+          {
+            "hint": "string",
+            "kind": "string",
+            "label": "string",
+            "loadOptions": {
+              "baseUrlCredentialField": "https://flows.example",
+              "baseUrlParameter": "https://flows.example",
+              "credentialOptional": false,
+              "credentialType": "string",
+              "dependsOn": [
+                "string"
+              ],
+              "endpoint": "string",
+              "itemsPath": "string",
+              "labelTemplate": "string",
+              "method": "string",
+              "name": "string",
+              "source": "string",
+              "valueField": "string"
+            },
+            "name": "string",
+            "pattern": "string",
+            "patternHint": "string",
+            "placeholder": "string"
+          }
+        ],
+        "options": [
+          {
+            "label": "string",
+            "value": "string",
+            "visibleWhen": [
+              {
+                "equals": null,
+                "key": "string"
+              }
+            ]
+          }
+        ],
+        "required": false,
+        "typeOptions": {
+          "editor": "code",
+          "editorLanguage": "javaScript",
+          "maxValue": 0,
+          "minValue": 0,
+          "multipleValueButtonText": "string",
+          "multipleValues": false,
+          "numberPrecision": 0,
+          "operations": [
+            "string"
+          ],
+          "password": false,
+          "rows": 0
+        },
+        "visibleWhen": [
+          {
+            "equals": null,
+            "key": "string"
+          }
+        ]
+      }
+    ],
+    "source": "string",
+    "subtitle": "string",
+    "type": "string",
+    "unavailable": "string",
+    "version": 1,
+    "webhook": {
+      "method": "string",
+      "methodParameter": "string",
+      "name": "string",
+      "pathParameter": "string",
+      "staticPath": "string"
+    }
+  }
+]
+```
 
-`GET /api/v1/node-types/{type}/icon`
+Can be missing: `codex`, `credentialTypeParameter`, `credentials`, `description`, `documentationUrl`, `eventCatalogue`, `hostEvents`, `icon`, `iconColor`, `loopEntry`, `subtitle`, `unavailable`, `webhook`.
+
+| Field | Description |
+| --- | --- |
+| `version` | Node type version. A decimal such as 1, 4.2, or a YYYYMM value such as 202502. Omit it to use the registered default. |
+
+**Embed sessions** need `workflow:read`. It answers with the nodes of the session’s own tenant.
+
+## Serve a node's icon
+
+`GET /api/v1/node-types/{type}/icon` (`get-node-icon`)
 
 Returns the artwork a node ships. Only a registered node type that declares a served icon answers; everything else is 404. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `type` | path | yes | string |  |
-| `version` | query | no | string | Node type version. Omit for the registered default. |
-| `theme` | query | no | string | Which variant to serve. A node shipping one variant serves it for both. |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `string` |
-| `default` | Error | `application/problem+json` |
-
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/node-types/{type}/icon" \
+curl "$KILASFLOW_HOST/api/v1/node-types/{type}/icon" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). The catalogue is narrowed to the session’s own tenant.
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `type` | path | string, required |  |
+| `version` | query | string | Node type version. Omit for the registered default. |
+| `theme` | query | string | Which variant to serve. A node shipping one variant serves it for both. One of `light` or `dark`. |
 
-## Load a property's selectable values (`load-node-property-options`)
+**Answers** `200` with `application/json`.
 
-`POST /api/v1/node-types/{type}/load-options`
+**Embed sessions** need `workflow:read`. It answers with the nodes of the session’s own tenant.
+
+## Load a property's selectable values
+
+`POST /api/v1/node-types/{type}/load-options` (`load-node-property-options`)
 
 Resolves the options for a property whose valid values live on the customer's own service. The loader is taken from the registered definition, never from the request. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
 
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `type` | path | yes | string |  |
-
-Request body: `application/json` — `LoadOptionsInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `credentialId` | no | `string` | — |
-| `mode` | no | `string` | For a resource locator, the mode whose list to load. |
-| `parameters` | no | `object` | — |
-| `property` | yes | `string` | The property whose options to load, by its key. A property inside a collection or a fixed collection's group is accepted by its own key; a top-level property of the same key wins, and among nested ones the first declared does. |
-| `version` | no | `string` | Node type version. Omit for the registered default. |
-| `workflowId` | no | `string` | — |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `LoadOptionsResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `LoadOptionsResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `options` | yes | `array or null` | — |
-| `reason` | no | `string` | Why the list is empty, when it is empty for a reason the user can act on. |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "property": "string"
-}
+```sh
+curl -X POST "$KILASFLOW_HOST/api/v1/node-types/{type}/load-options" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
+  -H "content-type: application/json" \
+  -d '{"property":"string"}'
 ```
 
-Response (skeleton — every field, placeholder values):
+| Parameter | In | Type |
+| --- | --- | --- |
+| `type` | path | string, required |
+
+| Body field | Type | Description |
+| --- | --- | --- |
+| `credentialId` | string |  |
+| `mode` | string | For a resource locator, the mode whose list to load. |
+| `parameters` | object |  |
+| `property` | string, required | The property whose options to load, by its key. A property inside a collection or a fixed collection's group is accepted by its own key; a top-level property of the same key wins, and among nested ones the first declared does. |
+| `version` | string | Node type version. Omit for the registered default. |
+| `workflowId` | string |  |
+
+**Answers** `200`:
 
 ```json
 {
@@ -120,63 +804,43 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
+Can be missing: `reason`.
+
+| Field | Description |
+| --- | --- |
+| `reason` | Why the list is empty, when it is empty for a reason the user can act on. |
+
+**Embed sessions** need `workflow:read`. It works only for the session’s own workflow.
+
+## Load a resource mapper's columns
+
+`POST /api/v1/node-types/{type}/load-schema` (`load-node-property-schema`)
+
+Resolves the column list a resource mapper maps onto, with each column's type, required flag and match eligibility.
+
+A sibling of load-options rather than a widening of it: an option is {label, value} and a column is not. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
+
 ```sh
-curl -X POST "$KILASFLOW_HOST/api/v1/node-types/{type}/load-options" \
+curl -X POST "$KILASFLOW_HOST/api/v1/node-types/{type}/load-schema" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
   -d '{"property":"string"}'
 ```
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). It can reach a customer’s service, so the handler bounds it to the session’s workflow, not only its tenant.
-
-## Load a resource mapper's columns (`load-node-property-schema`)
-
-`POST /api/v1/node-types/{type}/load-schema`
-
-Resolves the column list a resource mapper maps onto, with each column's type, required flag and match eligibility. A sibling of load-options rather than a widening of it: an option is {label, value} and a column is not. A node type the caller's tenant cannot see answers 404 exactly as an unregistered one does.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `type` | path | yes | string |  |
-
-Request body: `application/json` — `LoadOptionsInputBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `credentialId` | no | `string` | — |
-| `mode` | no | `string` | For a resource locator, the mode whose list to load. |
-| `parameters` | no | `object` | — |
-| `property` | yes | `string` | The property whose options to load, by its key. A property inside a collection or a fixed collection's group is accepted by its own key; a top-level property of the same key wins, and among nested ones the first declared does. |
-| `version` | no | `string` | Node type version. Omit for the registered default. |
-| `workflowId` | no | `string` | — |
-
-Responses:
-
-| Status | Description | Body |
+| Parameter | In | Type |
 | --- | --- | --- |
-| `200` | OK | `application/json` — `LoadSchemaResource` |
-| `default` | Error | `application/problem+json` |
+| `type` | path | string, required |
 
-Fields of the `LoadSchemaResource` body:
+| Body field | Type | Description |
+| --- | --- | --- |
+| `credentialId` | string |  |
+| `mode` | string | For a resource locator, the mode whose list to load. |
+| `parameters` | object |  |
+| `property` | string, required | The property whose options to load, by its key. A property inside a collection or a fixed collection's group is accepted by its own key; a top-level property of the same key wins, and among nested ones the first declared does. |
+| `version` | string | Node type version. Omit for the registered default. |
+| `workflowId` | string |  |
 
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `fields` | yes | `array or null` | — |
-| `reason` | no | `string` | Why the list is empty, when it is empty for a reason the user can act on. |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "property": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -191,7 +855,10 @@ Response (skeleton — every field, placeholder values):
           "label": "string",
           "value": "string",
           "visibleWhen": [
-            {}
+            {
+              "equals": null,
+              "key": "string"
+            }
           ]
         }
       ],
@@ -204,36 +871,26 @@ Response (skeleton — every field, placeholder values):
 }
 ```
 
-```sh
-curl -X POST "$KILASFLOW_HOST/api/v1/node-types/{type}/load-schema" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY" \
-  -H "content-type: application/json" \
-  -d '{"property":"string"}'
-```
+Can be missing: `reason`.
 
-Embed: Allow with `workflow:read` (every other workflow scope carries it). The catalogue is narrowed to the session’s own tenant.
+| Field | Description |
+| --- | --- |
+| `reason` | Why the list is empty, when it is empty for a reason the user can act on. |
 
-## Describe the expression grammar (`get-expression-grammar`)
+**Embed sessions** need `workflow:read`. It answers with the nodes of the session’s own tenant.
 
-`GET /api/v1/expression-grammar`
+## Describe the expression grammar
+
+`GET /api/v1/expression-grammar` (`get-expression-grammar`)
 
 Returns the roots and functions an expression may use, so the editor validates against the server rather than a copy that drifts from it.
 
-Responses:
+```sh
+curl "$KILASFLOW_HOST/api/v1/expression-grammar" \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY"
+```
 
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `ExpressionGrammar` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `ExpressionGrammar` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `functions` | yes | `array or null` | — |
-| `roots` | yes | `array or null` | — |
-
-Response (skeleton — every field, placeholder values):
+**Answers** `200`:
 
 ```json
 {
@@ -245,10 +902,3 @@ Response (skeleton — every field, placeholder values):
   ]
 }
 ```
-
-```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/expression-grammar" \
-  -H "Authorization: Bearer $KILASFLOW_API_KEY"
-```
-
-Embed: Deny — `403` “This embed session cannot use this endpoint.”
