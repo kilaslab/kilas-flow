@@ -571,30 +571,43 @@ func TestHTTPRequestCompilerValidationRejectsBadFixedConfiguration(t *testing.T)
 	}
 }
 
-func TestHTTPRequestTruncatesAnOversizedResponse(t *testing.T) {
+// Half an answer that reports success is worse than a failure naming the bound,
+// whatever the answer was going to become.
+func TestHTTPRequestRefusesAnOversizedResponse(t *testing.T) {
 	t.Parallel()
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(strings.Repeat("a", 5000)))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", r.URL.Query().Get("type"))
+		_, _ = w.Write([]byte(`["` + strings.Repeat("a", 124) + `"]`))
 	}))
 	defer server.Close()
 
 	policy := localPolicy()
-	policy.MaxResponseBytes = 128
-	output, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(), httpNode(map[string]any{
-		"method": "GET", "url": server.URL, "responseFormat": "text",
-	}), workflow.NodeInput{}, engine.Request{})
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	item := output[0][0].JSON
-	if item["truncated"] != true {
-		t.Errorf("truncated = %#v, want true", item["truncated"])
-	}
-	// A body that is not an object lands under `data`, which is the key n8n
-	// uses for it.
-	if body, _ := item["data"].(string); len(body) != 128 {
-		t.Errorf("body length = %d, want the policy limit of 128", len(body))
+	for name, test := range map[string]struct {
+		contentType string
+		parameters  map[string]any
+	}{
+		"text":          {"text/plain", map[string]any{"responseFormat": "text"}},
+		"JSON":          {"application/json", map[string]any{"responseFormat": "json"}},
+		"autodetect":    {"application/octet-stream", map[string]any{}},
+		"file":          {"application/pdf", map[string]any{"responseFormat": "file"}},
+		"full response": {"application/json", map[string]any{"fullResponse": true}},
+	} {
+		test.parameters["method"] = "GET"
+		test.parameters["url"] = server.URL + "/list?type=" + url.QueryEscape(test.contentType)
+		run := func(limit int64) error {
+			policy := policy
+			policy.MaxResponseBytes = limit
+			_, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(), httpNode(test.parameters),
+				workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
+			return err
+		}
+		if err := run(127); err == nil || !strings.Contains(err.Error(), "larger than the 127 bytes") || !strings.Contains(err.Error(), "outbound.max_response_bytes") {
+			t.Errorf("%s: Execute() error = %v, want a refusal naming the bound and its setting", name, err)
+		}
+		if err := run(128); err != nil {
+			t.Errorf("%s of exactly the bound: Execute() error = %v", name, err)
+		}
 	}
 }
 
@@ -773,42 +786,6 @@ func TestHTTPRequestStoresAFileOnRequestUnderTheNamedProperty(t *testing.T) {
 	// No Content-Disposition, so the URL's last segment names the file.
 	if reference.FileName != "report.json" {
 		t.Fatalf("FileName = %q, want the URL's last segment", reference.FileName)
-	}
-}
-
-// Half a PDF that reports success is worse than a failure naming the bound.
-// Autodetect degrades to text instead, which the case below covers.
-func TestHTTPRequestRefusesToStoreATruncatedResponse(t *testing.T) {
-	t.Parallel()
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		_, _ = w.Write(make([]byte, 64))
-	}))
-	defer server.Close()
-
-	policy := localPolicy()
-	policy.MaxResponseBytes = 16
-	_, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(), httpNode(map[string]any{
-		"method": "GET", "url": server.URL + "/big.bin", "responseFormat": "file",
-	}), workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
-	if err == nil || !strings.Contains(err.Error(), "16 bytes this server reads") {
-		t.Fatalf("Execute() error = %v, want a refusal naming the bound", err)
-	}
-
-	// Autodetect never asked for a file, so it keeps the behaviour it had: a
-	// truncated body and the flag that says so.
-	output, err := nodes.NewHTTPExecutor(policy).Execute(context.Background(), httpNode(map[string]any{
-		"method": "GET", "url": server.URL + "/big.bin",
-	}), workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
-	if err != nil {
-		t.Fatalf("Execute() with autodetect error = %v", err)
-	}
-	if output[0][0].Binary != nil {
-		t.Fatalf("Binary = %#v, want a truncated response left as text", output[0][0].Binary)
-	}
-	if output[0][0].JSON["truncated"] != true {
-		t.Fatalf("truncated = %#v, want the flag set", output[0][0].JSON["truncated"])
 	}
 }
 

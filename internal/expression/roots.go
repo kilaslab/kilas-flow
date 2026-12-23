@@ -762,8 +762,15 @@ func (ctx Context) location() *time.Location {
 // clock is the instant `$now` and `$today` read. One instant per evaluation, so
 // two expressions in the same parameter tree cannot disagree about the time.
 func (ctx Context) clock() time.Time {
+	return ctx.clockStopped().Now.In(ctx.location())
+}
+
+// clockStopped is the context with its clock pinned to the present, unless the
+// caller pinned it. Whatever evaluates more than one expression, or one that
+// may name `$now` twice, stops the clock before the first.
+func (ctx Context) clockStopped() Context {
 	if ctx.Now.IsZero() {
-		return time.Now().In(ctx.location())
+		ctx.Now = time.Now()
 	}
-	return ctx.Now.In(ctx.location())
+	return ctx
 }

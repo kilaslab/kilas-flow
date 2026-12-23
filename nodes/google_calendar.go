@@ -302,10 +302,11 @@ func googleCalendarTrigger() node.Definition {
 						Description: "Only events whose text contains this."},
 				},
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleCalendarTriggerExecutorID,
+		ValidateNew:    validatePollTimes,
 	}
 }
 

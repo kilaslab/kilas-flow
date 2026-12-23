@@ -33,8 +33,10 @@ var credentialEquivalents = []credentialEquivalent{
 	{n8nType: "groqApi", kilasType: "kilasflow.chatModel", local: []string{"httpBearerAuth"}},
 	{n8nType: "deepSeekApi", kilasType: "kilasflow.chatModel", local: []string{"httpBearerAuth"}},
 	{n8nType: "xAiApi", kilasType: "kilasflow.chatModel", local: []string{"httpBearerAuth"}},
-	// The Embeddings node takes the Gemini key in a credential of its own.
+	// The Embeddings and Google Gemini nodes take the Gemini key in a
+	// credential of its own.
 	{n8nType: "googlePalmApi", kilasType: EmbeddingsNodeType, local: []string{"googleGeminiApi"}},
+	{n8nType: "googlePalmApi", kilasType: GoogleGeminiAppNodeType, local: []string{"googleGeminiApi"}},
 	// n8n's LinkedIn node signs in with one of two OAuth2 credentials by the
 	// kind of LinkedIn app. Neither's sign-in carries over: the local type
 	// holds a member access token pasted by hand, which for a Community

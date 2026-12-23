@@ -31,6 +31,7 @@ type scenario struct {
 	workers  int  // 0 is one process that does everything
 	root     bool // needs root
 	clock    bool // needs the binary with a movable clock
+	bug      bool // needs the binary with a node that panics
 	starves  bool // takes the database or the disk away, so that a write may fail
 	kills    bool // ends the process that serves the API without a warning
 	settings map[string]object
@@ -53,6 +54,12 @@ type bench struct {
 	report   *Report
 	// rows are the data tables the endpoints of these names write to.
 	rows map[string]string
+	// bugs are the keys of the runs that were started to panic, one each of
+	// the three workflows that do.
+	bugs []string
+	// runsOfLong tells how the one run of a workflow with a long expression
+	// ends.
+	runsOfLong map[string]string
 }
 
 // scenarios is the matrix. Leases are 30 seconds, the shortest the server
@@ -222,7 +229,102 @@ func scenarios() []scenario {
 				return bench.clocks[0].set(0)
 			},
 		},
+		{
+			name: "panic-in-one-process", breaks: "a node panics, in five runs a second", bug: true, act: panicForAWhile,
+		},
+		{
+			name: "panic-on-workers", breaks: "a node panics, in five runs a second", postgres: true, workers: 2, bug: true, act: panicForAWhile,
+		},
+		{
+			name: "long-expressions", breaks: "expressions of 800 kB, and nested 200,000 levels deep, are checked, stored and run", act: writeLongExpressions,
+		},
 	}
+}
+
+// long are expressions past what the server reads, by what makes them long, and
+// one that is within it.
+var long = map[string]string{
+	"a sum":       strings.Repeat("1+", 400_000) + "1",
+	"a path":      "$json" + strings.Repeat(".a", 400_000),
+	"brackets":    strings.Repeat("[", 200_000) + strings.Repeat("]", 200_000),
+	"parentheses": strings.Repeat("(", 1_100) + "1" + strings.Repeat(")", 1_100),
+	"within":      strings.Repeat("(", 900) + "1" + strings.Repeat(")", 900),
+}
+
+// writeLongExpressions has the server check, store and run each of them. It may
+// refuse one at any of the three, and has to say so and go on.
+func writeLongExpressions(ctx context.Context, bench *bench) error {
+	alive := len(bench.Processes())
+	client := bench.tenant.Client
+	for round := range 5 {
+		for _, name := range sortedKeys(long) {
+			pause(ctx, 300*time.Millisecond)
+			document := chain(fmt.Sprintf("Long expression, %s %d", name, round), node("manual", "kilasflow.manual", object{}), set("answer", object{"value": expr(long[name])}))
+			checked, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/validate", document)
+			if err != nil {
+				return fmt.Errorf("%s, to be checked: %w", name, err)
+			}
+			created, err := client.send(ctx, http.MethodPost, "/api/v1/workflows", document)
+			if err != nil {
+				return fmt.Errorf("%s, to be stored: %w", name, err)
+			}
+			if checked.Status >= 500 || created.Status >= 500 {
+				return fmt.Errorf("%s was answered %d when checked and %d when stored", name, checked.Status, created.Status)
+			}
+			want := "failed"
+			if name == "within" {
+				want = "succeeded"
+			}
+			if created.Status/100 != 2 {
+				if want == "succeeded" {
+					return fmt.Errorf("%s was refused: %d %.300s", name, created.Status, created.text())
+				}
+				continue
+			}
+			started, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+text(created.JSON(), "id")+"/run", object{"input": object{}})
+			if err != nil {
+				return fmt.Errorf("%s, to be run: %w", name, err)
+			}
+			if started.Status/100 != 2 {
+				if want == "succeeded" || started.Status >= 500 {
+					return fmt.Errorf("the run of %s was answered %d %.300s", name, started.Status, started.text())
+				}
+				continue
+			}
+			bench.runsOfLong[text(created.JSON(), "id")] = want
+		}
+		if now := len(bench.Processes()); now != alive {
+			return fmt.Errorf("%d processes of %d are running after round %d", now, alive, round)
+		}
+	}
+	return nil
+}
+
+// panicForAWhile starts runs of the workflows whose node panics, each once, and
+// wants the server to go on.
+func panicForAWhile(ctx context.Context, bench *bench) error {
+	alive := len(bench.Processes())
+	client := bench.tenant.Client
+	for sequence := range 30 {
+		pause(ctx, 500*time.Millisecond)
+		key := fmt.Sprintf("bug-%04d", sequence)
+		if _, err := deliver(ctx, bench.tenant, "bugHook", object{"key": key}, "X-Delivery-Id", key); err != nil {
+			return err
+		}
+		reply, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+bench.tenant.Workflows["bugManual"]+"/run", object{"input": object{"key": key}})
+		if err != nil || reply.Status/100 != 2 {
+			return errors.Join(fmt.Errorf("the manual run was answered %d %s", reply.Status, reply.text()), err)
+		}
+		reply, err = deliver(ctx, bench.tenant, "bugEndpoint", object{"key": key})
+		if reply.Status != http.StatusInternalServerError {
+			return errors.Join(fmt.Errorf("the endpoint whose node panicked answered %d %s", reply.Status, reply.text()), err)
+		}
+		bench.bugs = append(bench.bugs, key)
+		if now := len(bench.Processes()); now != alive {
+			return fmt.Errorf("%d processes of %d are running after a node panicked in %s", now, alive, key)
+		}
+	}
+	return nil
 }
 
 func crashDatabase(ctx context.Context, bench *bench) error {
@@ -303,7 +405,7 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		return nil, err
 	}
 	defer stub.Close()
-	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report}
+	bench := &bench{scenario: scenario, binary: options.Binary, stub: stub, report: report, runsOfLong: map[string]string{}}
 	driver, dsn := "sqlite", ""
 	if scenario.postgres {
 		if bench.server, err = newCluster(ctx, options.PGBin, options.WorkDir); err != nil {
@@ -341,6 +443,11 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 		}
 		bench.clocks = append(bench.clocks, moved)
 		bench.Environment = []string{clockVariable + "=" + moved.path}
+	}
+	if scenario.bug {
+		if bench.binary, err = buildWithBug(ctx, bench.Dir); err != nil {
+			return nil, err
+		}
 	}
 	if scenario.prepare != nil {
 		if err := scenario.prepare(ctx, bench); err != nil {
@@ -480,11 +587,16 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			return [{json: {key, sent}}];`, stub.URL("/call")))),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
-		"fast":   chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
-		"review": reviewedAgent(stub, deduplicated("review"), fromHook),
-		"clock":  chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
+		"fast": chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
+		// Three whose second or third node panics in the panic scenarios. Nothing
+		// starts them in the others.
+		"bugHook":     chain("Bug behind a webhook", deduplicated("bug"), callStub("first", stub, "bug-first", fromHook, 0), node("bug", "kilasflow.noOp", object{}), callStub("last", stub, "bug-last", fromHook, 0)),
+		"bugManual":   chain("Bug in a manual run", node("manual", "kilasflow.manual", object{}), node("bug", "kilasflow.noOp", object{}), callStub("last", stub, "bug-last", runAndKey("$json.key"), 0)),
+		"bugEndpoint": chain("Bug behind an endpoint", endpointNode("/bug", "POST", ""), node("bug", "kilasflow.noOp", object{}), set("answer", object{"key": expr(fromHook)})),
+		"review":      reviewedAgent(stub, deduplicated("review"), fromHook),
+		"clock":       chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
 	} {
-		if err := saveWorkflow(ctx, tenant, name, body, name != "manual"); err != nil {
+		if err := saveWorkflow(ctx, tenant, name, body, name != "manual" && name != "bugManual"); err != nil {
 			return nil, err
 		}
 	}
@@ -817,6 +929,12 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 			}) {
 				continue
 			}
+			if slices.Contains(ledger.bench.bugWorkflows(), row["workflow_id"]) && row["status"] == "failed" {
+				continue
+			}
+			if want, ok := ledger.bench.runsOfLong[row["workflow_id"]]; ok && row["status"] == want {
+				continue // checkLong counts them.
+			}
 			if row["status"] != "succeeded" {
 				odd = append(odd, fmt.Sprintf("%s is %s (%s, reclaimed %s times) %s", id, row["status"], row["trigger"], row["reclaim_count"], row["error"]))
 			}
@@ -882,6 +1000,12 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
 	report.check("a tool behind a review runs after a yes, and only then", ledger.checkReviews())
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
+	if ledger.bench.scenario.bug {
+		report.check("a run whose node panicked failed, once, and says where", ledger.checkBugs(tables))
+	}
+	if len(ledger.bench.runsOfLong) > 0 {
+		report.check("a run whose expression is past the limits failed for it, and the other did not", ledger.checkLong(tables))
+	}
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())
 }
@@ -1024,6 +1148,80 @@ func (ledger *ledger) checkDatabase(ctx context.Context) error {
 	return err
 }
 
+// checkLong wants one run of every workflow with a long expression, failed for
+// that reason, or succeeded where the expression was within the limits.
+func (ledger *ledger) checkLong(tables Tables) error {
+	var wrong []string
+	ended, count := map[string]int{}, map[string]int{}
+	for id, row := range tables["executions"] {
+		want, ok := ledger.bench.runsOfLong[row["workflow_id"]]
+		if !ok {
+			continue
+		}
+		count[row["workflow_id"]]++
+		ended[row["status"]]++
+		if row["status"] != want || want == "failed" && !strings.Contains(row["error"], "expression is") {
+			wrong = append(wrong, fmt.Sprintf("%s is %s, want %s: %.200s", id, row["status"], want, row["error"]))
+		}
+	}
+	for workflow := range ledger.bench.runsOfLong {
+		if count[workflow] != 1 {
+			wrong = append(wrong, fmt.Sprintf("%s has %d runs", workflow, count[workflow]))
+		}
+	}
+	if ended["failed"] == 0 || ended["succeeded"] == 0 {
+		wrong = append(wrong, fmt.Sprintf("runs ended as %v, want some of each", ended))
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(5, len(wrong))], "\n"))
+	}
+	return nil
+}
+
+func (bench *bench) bugWorkflows() []string {
+	return []string{bench.tenant.Workflows["bugHook"], bench.tenant.Workflows["bugManual"], bench.tenant.Workflows["bugEndpoint"]}
+}
+
+// checkBugs wants one failed run for each that was started to panic, whose
+// error names the node "bug", and nothing done after the panic or twice before it.
+func (ledger *ledger) checkBugs(tables Tables) error {
+	var wrong []string
+	count := map[string]int{}
+	for id, row := range tables["executions"] {
+		if !slices.Contains(ledger.bench.bugWorkflows(), row["workflow_id"]) {
+			continue
+		}
+		count[row["workflow_id"]]++
+		if row["status"] != "failed" || !strings.Contains(row["error"], "node") || !strings.Contains(row["error"], "bug") || row["reclaim_count"] != "0" {
+			wrong = append(wrong, fmt.Sprintf("%s is %s, reclaimed %s times, with the error %q", id, row["status"], row["reclaim_count"], row["error"]))
+		}
+	}
+	started := len(ledger.bench.bugs)
+	for _, name := range []string{"bugHook", "bugManual", "bugEndpoint"} {
+		if runs := count[ledger.bench.tenant.Workflows[name]]; runs != started || started == 0 {
+			wrong = append(wrong, fmt.Sprintf("%s has %d runs, %d were started", name, runs, started))
+		}
+	}
+	first := ledger.runs("bug-first")
+	for _, key := range ledger.bench.bugs {
+		if len(first[key]) != 1 {
+			wrong = append(wrong, fmt.Sprintf("%s was begun by %d runs", key, len(first[key])))
+		}
+		for id, calls := range first[key] {
+			if calls != 1 {
+				wrong = append(wrong, fmt.Sprintf("%s made its first call %d times", id, calls))
+			}
+		}
+	}
+	if after := ledger.runs("bug-last"); len(after) > 0 {
+		wrong = append(wrong, fmt.Sprintf("%d runs went on after the panic", len(after)))
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d wrong: %s", len(wrong), strings.Join(wrong[:min(5, len(wrong))], "\n"))
+	}
+	return nil
+}
+
 func (ledger *ledger) checkPanics() error {
 	paths, err := filepath.Glob(filepath.Join(ledger.bench.Dir, "*.log"))
 	if err != nil {
@@ -1034,8 +1232,14 @@ func (ledger *ledger) checkPanics() error {
 		if err != nil {
 			return err
 		}
-		if index := strings.Index(string(content), "panic"); index >= 0 {
-			return fmt.Errorf("%s: %.300s", path, content[index:])
+		for line := range strings.Lines(string(content)) {
+			// In the panic scenarios a node's panic may be reported. It must not
+			// end the process, nor get as far as what guards a whole run or
+			// request.
+			if strings.HasPrefix(line, "panic") || strings.HasPrefix(line, "fatal error") || strings.Contains(line, "a run panicked") || strings.Contains(line, "panic recovered") ||
+				!ledger.bench.scenario.bug && strings.Contains(line, "panic") {
+				return fmt.Errorf("%s: %.300s", path, line)
+			}
 		}
 	}
 	return nil
