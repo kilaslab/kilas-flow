@@ -103,6 +103,7 @@ A new server has these **162 nodes**. [Node packs](/guides/build-nodes-for-your-
 | Node | What it does |
 | --- | --- |
 | <a id="kilasflowairtable"></a>[Airtable](/reference/nodes/airtable/) | Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. |
+| <a id="kilasflowdatabasetransaction"></a>[Database Transaction](/reference/nodes/database-transaction/) | Saves everything the connected steps do in a database, or nothing if one of them fails. |
 | <a id="kilasflowmysql"></a>[MySQL](/reference/nodes/mysql/) | Selects, inserts, updates and deletes rows, or runs SQL you write. |
 | <a id="kilasflowpostgres"></a>[PostgreSQL](/reference/nodes/postgresql/) | Selects, inserts, updates and deletes rows, or runs SQL you write. |
 | <a id="kilasflowredis"></a>[Redis](/reference/nodes/redis/) | Reads and writes keys, lists and channels on a Redis server you configure with a credential. |
