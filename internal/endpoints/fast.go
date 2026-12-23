@@ -45,8 +45,24 @@ func (router *Router) matchFast(ctx context.Context, handle, method, path string
 		return Match{}, false
 	}
 	match, err := choose(routes, method, parts)
-	if err != nil || !workflow.EndpointRunsFast(match.Binding.Parameters) {
+	if err != nil || !router.remembers(match.Binding.Parameters) {
 		return Match{}, false
 	}
 	return match, true
+}
+
+// remembers reports whether an endpoint is found from memory. The choice left
+// to the server is no reason to notice a change late, so such an endpoint is
+// only where changes are followed.
+func (router *Router) remembers(parameters map[string]any) bool {
+	return workflow.EndpointRunsFast(parameters) || (router.follows && workflow.EndpointRunsInline(parameters))
+}
+
+// Following has the routes remembered only until one changes, which then
+// takes effect with the next request to this process. Another process notices
+// within twice fastRouteTime.
+func (router *Router) Following(changes *freshcache.Changes) *Router {
+	router.fast.Cache.Following(changes)
+	router.follows = true
+	return router
 }
