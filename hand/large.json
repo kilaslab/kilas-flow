@@ -10,7 +10,7 @@
   "long": [],
   "shift": [
    {
-    "at": 2255,
+    "at": 1949,
     "value": 0.002,
     "input": true,
     "who": [
@@ -21,184 +21,175 @@
   "event": [
    {
     "type": "pointerover",
-    "at": 2233,
-    "ms": 64,
+    "at": 1924,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "pointerenter",
-    "at": 2233,
-    "ms": 64
+    "at": 1924,
+    "ms": 72
    },
    {
     "type": "mouseover",
-    "at": 2233,
-    "ms": 64,
+    "at": 1924,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "pointerdown",
-    "at": 2233,
-    "ms": 64,
+    "at": 1924,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "mousedown",
-    "at": 2233,
-    "ms": 64,
+    "at": 1924,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "pointerup",
-    "at": 2233,
-    "ms": 64,
+    "at": 1925,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "mouseup",
-    "at": 2233,
-    "ms": 64,
+    "at": 1925,
+    "ms": 72,
     "target": "svg"
    },
    {
     "type": "click",
-    "at": 2233,
-    "ms": 64,
+    "at": 1925,
+    "ms": 72,
     "target": "svg"
    }
   ]
  },
  "type": {
-  "count": 60,
-  "worst": 67,
-  "over34": 5,
+  "count": 61,
+  "worst": 33,
+  "over34": 0,
   "over100": 0,
-  "ms": 1267
+  "ms": 1100
  },
  "typePerf": {
-  "long": [
-   {
-    "at": 2761,
-    "ms": 55
-   },
-   {
-    "at": 3294,
-    "ms": 51
-   }
-  ],
+  "long": [],
   "shift": [
    {
-    "at": 2818,
+    "at": 2452,
     "value": 0.0001,
     "input": true,
     "who": [
@@ -210,703 +201,760 @@
   ],
   "event": [
    {
-    "type": "keydown",
-    "at": 2760,
-    "ms": 104,
-    "target": "INPUT"
+    "type": "pointerout",
+    "at": 2392,
+    "ms": 48,
+    "target": "svg"
    },
    {
-    "type": "keypress",
-    "at": 2760,
-    "ms": 104,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "beforeinput",
-    "at": 2762,
-    "ms": 96,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "input",
-    "at": 2763,
-    "ms": 96,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keydown",
-    "at": 2852,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keypress",
-    "at": 2852,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "beforeinput",
-    "at": 2853,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "input",
-    "at": 2854,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keyup",
-    "at": 2896,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keydown",
-    "at": 2898,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keypress",
-    "at": 2898,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "beforeinput",
-    "at": 2898,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "input",
-    "at": 2899,
-    "ms": 64,
-    "target": "INPUT"
+    "type": "pointerleave",
+    "at": 2392,
+    "ms": 48
    },
    {
-    "type": "keydown",
-    "at": 2952,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 2952,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 2953,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 2954,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 2993,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 2993,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 2993,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 2994,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 2994,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3045,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3046,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3046,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3046,
+    "type": "pointerover",
+    "at": 2392,
     "ms": 48,
     "target": "INPUT"
    },
    {
-    "type": "input",
-    "at": 3047,
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2392,
+    "ms": 48
+   },
+   {
+    "type": "mouseout",
+    "at": 2392,
+    "ms": 48,
+    "target": "svg"
+   },
+   {
+    "type": "mouseover",
+    "at": 2392,
     "ms": 48,
     "target": "INPUT"
    },
    {
-    "type": "keyup",
-    "at": 3087,
+    "type": "pointerdown",
+    "at": 2393,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "mousedown",
+    "at": 2393,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "pointerup",
+    "at": 2393,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "mouseup",
+    "at": 2393,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "click",
+    "at": 2393,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "keydown",
-    "at": 3087,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3087,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3087,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3088,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3129,
-    "ms": 64,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3130,
-    "ms": 64,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3130,
-    "ms": 64,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3130,
-    "ms": 64,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3131,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3178,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3178,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3178,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3179,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3180,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3218,
-    "ms": 120,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3223,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3223,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3224,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3225,
-    "ms": 112,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3285,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3293,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3293,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3294,
-    "ms": 88,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3295,
-    "ms": 88,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3354,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3355,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3355,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3356,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3360,
-    "ms": 88,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3411,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3412,
+    "at": 2420,
     "ms": 56,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 3412,
+    "at": 2420,
     "ms": 56,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 3412,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3413,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3457,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3457,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3458,
+    "at": 2425,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "input",
-    "at": 3459,
+    "at": 2426,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 3496,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3498,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3498,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3498,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3499,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3537,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3538,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3538,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3538,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3578,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3579,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3579,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3579,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3580,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3616,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3617,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3617,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3617,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3618,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3660,
-    "ms": 56,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3670,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3670,
-    "ms": 104,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3671,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3672,
-    "ms": 96,
-    "target": "INPUT"
-   },
-   {
-    "type": "keyup",
-    "at": 3728,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3743,
-    "ms": 80,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3743,
-    "ms": 80,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3744,
-    "ms": 80,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3745,
+    "at": 2481,
     "ms": 72,
     "target": "INPUT"
    },
    {
     "type": "keydown",
-    "at": 3790,
-    "ms": 64,
+    "at": 2482,
+    "ms": 72,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 3790,
-    "ms": 64,
+    "at": 2482,
+    "ms": 72,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 3790,
-    "ms": 64,
+    "at": 2482,
+    "ms": 72,
     "target": "INPUT"
    },
    {
     "type": "input",
-    "at": 3791,
+    "at": 2483,
     "ms": 64,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 3833,
+    "at": 2530,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2530,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2530,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2531,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2532,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2574,
     "ms": 56,
     "target": "INPUT"
    },
    {
     "type": "keydown",
-    "at": 3834,
-    "ms": 56,
+    "at": 2580,
+    "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 3834,
-    "ms": 56,
+    "at": 2580,
+    "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 3834,
+    "at": 2580,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2581,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2633,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2634,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2634,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2634,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2635,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2680,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2682,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2682,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2682,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2683,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2722,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2722,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2722,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2722,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2756,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2757,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2757,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2757,
     "ms": 56,
     "target": "INPUT"
    },
    {
     "type": "input",
-    "at": 3836,
+    "at": 2758,
     "ms": 56,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 3883,
+    "at": 2804,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2806,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2806,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2806,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2808,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2853,
+    "ms": 72,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2860,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2860,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2860,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2862,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2900,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 2901,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 2901,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 2902,
+    "ms": 64,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 2903,
+    "ms": 56,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 2956,
     "ms": 40,
     "target": "INPUT"
    },
    {
     "type": "keydown",
-    "at": 3883,
+    "at": 2958,
     "ms": 40,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 3883,
+    "at": 2958,
     "ms": 40,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 3884,
+    "at": 2958,
     "ms": 40,
     "target": "INPUT"
    },
    {
     "type": "input",
-    "at": 3884,
+    "at": 2959,
     "ms": 40,
     "target": "INPUT"
    },
    {
     "type": "keyup",
-    "at": 3954,
+    "at": 2997,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3034,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3034,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3035,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3036,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3069,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "keydown",
-    "at": 3955,
+    "at": 3071,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3071,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3072,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3073,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3251,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "keypress",
-    "at": 3955,
+    "at": 3251,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "beforeinput",
-    "at": 3955,
+    "at": 3251,
     "ms": 48,
     "target": "INPUT"
    },
    {
     "type": "input",
-    "at": 3956,
+    "at": 3252,
     "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3286,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3325,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3326,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3326,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3327,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3363,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3363,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3363,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3364,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3365,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3399,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3401,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3401,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3401,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3402,
+    "ms": 40,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3436,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3439,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3439,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3439,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3440,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keyup",
+    "at": 3472,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keydown",
+    "at": 3473,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "keypress",
+    "at": 3473,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "beforeinput",
+    "at": 3474,
+    "ms": 48,
+    "target": "INPUT"
+   },
+   {
+    "type": "input",
+    "at": 3475,
+    "ms": 40,
     "target": "INPUT"
    }
   ]
  },
  "next": {
-  "count": 18,
+  "count": 19,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 300
+  "ms": 317
  },
  "nextPerf": {
   "long": [],
   "shift": [
    {
-    "at": 4121,
+    "at": 3595,
     "value": 0.0037,
     "input": true,
     "who": [
@@ -914,7 +962,7 @@
     ]
    },
    {
-    "at": 4176,
+    "at": 3657,
     "value": 0.0035,
     "input": true,
     "who": [
@@ -922,7 +970,7 @@
     ]
    },
    {
-    "at": 4233,
+    "at": 3724,
     "value": 0.0072,
     "input": true,
     "who": [
@@ -930,7 +978,7 @@
     ]
    },
    {
-    "at": 4292,
+    "at": 3776,
     "value": 0.0037,
     "input": true,
     "who": [
@@ -938,7 +986,7 @@
     ]
    },
    {
-    "at": 4350,
+    "at": 3845,
     "value": 0.0037,
     "input": true,
     "who": [
@@ -948,502 +996,472 @@
   ],
   "event": [
    {
-    "type": "keyup",
-    "at": 3992,
-    "ms": 48,
-    "target": "INPUT"
-   },
-   {
-    "type": "keydown",
-    "at": 3993,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "keypress",
-    "at": 3993,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "beforeinput",
-    "at": 3993,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
-    "type": "input",
-    "at": 3994,
-    "ms": 40,
-    "target": "INPUT"
-   },
-   {
     "type": "pointerout",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerover",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "mouseout",
-    "at": 4097,
+    "at": 3574,
     "ms": 48
    },
    {
     "type": "mouseover",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerdown",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "mousedown",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerup",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "mouseup",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "click",
-    "at": 4097,
+    "at": 3574,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerout",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerleave",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerleave",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerover",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerenter",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "pointerenter",
-    "at": 4161,
+    "at": 3641,
     "ms": 48
    },
    {
     "type": "mouseout",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "mouseover",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerdown",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "mousedown",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerup",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "mouseup",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "click",
-    "at": 4161,
+    "at": 3641,
     "ms": 48,
     "target": "svg"
    },
    {
     "type": "pointerout",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerleave",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerover",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerenter",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4213,
-    "ms": 48
+    "at": 3706,
+    "ms": 40
    },
    {
     "type": "mouseout",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mouseover",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerdown",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mousedown",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerup",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mouseup",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "click",
-    "at": 4213,
-    "ms": 48,
+    "at": 3706,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerout",
-    "at": 4277,
-    "ms": 48,
+    "at": 3759,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerleave",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerleave",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerover",
-    "at": 4277,
-    "ms": 48,
+    "at": 3759,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerenter",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "pointerenter",
-    "at": 4277,
-    "ms": 48
+    "at": 3759,
+    "ms": 40
    },
    {
     "type": "mouseout",
-    "at": 4277,
-    "ms": 48,
+    "at": 3759,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mouseover",
-    "at": 4277,
-    "ms": 48,
+    "at": 3759,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerdown",
-    "at": 4277,
-    "ms": 48,
+    "at": 3760,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mousedown",
-    "at": 4277,
-    "ms": 48,
+    "at": 3760,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "pointerup",
-    "at": 4277,
-    "ms": 48,
+    "at": 3760,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "mouseup",
-    "at": 4277,
-    "ms": 48,
+    "at": 3760,
+    "ms": 40,
     "target": "svg"
    },
    {
     "type": "click",
-    "at": 4277,
-    "ms": 48,
+    "at": 3760,
+    "ms": 40,
     "target": "svg"
    }
   ]

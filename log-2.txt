@@ -1,15 +1,16 @@
 
-Running 11 tests using 3 workers, shard 2 of 4
+Running 12 tests using 3 workers, shard 2 of 4
 
-[1/11] sweep/hand.spec.ts:97:2 › kind code
-[2/11] sweep/hand.spec.ts:97:2 › kind postgres
-[3/11] sweep/hand.spec.ts:127:2 › look light en
-[4/11] sweep/hand.spec.ts:127:2 › look dark id
-[5/11] sweep/hand.spec.ts:143:1 › picker
-[6/11] sweep/hand.spec.ts:194:1 › interactions
-[7/11] sweep/hand.spec.ts:297:1 › credential forms
-[8/11] sweep/hand.spec.ts:320:1 › credential from node
-[9/11] sweep/hand.spec.ts:337:1 › large workflow feel
-[10/11] sweep/panels.spec.ts:36:2 › panels 0
-[11/11] sweep/panels.spec.ts:36:2 › panels 7
-  11 passed (1.4m)
+[1/12] sweep/hand.spec.ts:97:2 › kind code
+[2/12] sweep/hand.spec.ts:127:2 › look light en
+[3/12] sweep/hand.spec.ts:97:2 › kind postgres
+[4/12] sweep/hand.spec.ts:127:2 › look dark id
+[5/12] sweep/hand.spec.ts:143:1 › picker
+[6/12] sweep/hand.spec.ts:194:1 › interactions
+[7/12] sweep/hand.spec.ts:297:1 › credential forms
+[8/12] sweep/hand.spec.ts:320:1 › credential from node
+[9/12] sweep/hand.spec.ts:337:1 › large workflow feel
+[10/12] sweep/panels.spec.ts:36:2 › panels 0
+[11/12] sweep/panels.spec.ts:36:2 › panels 7
+[12/12] sweep/panels.spec.ts:36:2 › panels 14
+  12 passed (1.4m)

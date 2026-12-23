@@ -35,4 +35,4 @@ Running 33 tests using 2 workers, shard 4 of 4
 [32/33] [chromium] › tests/workflow-tool-inputs.spec.ts:359:1 › the static inputs a plain-JSON tool kept stay visible and removable when the workflow declares no fields
 [33/33] [chromium] › tests/workflow-tool-inputs.spec.ts:381:1 › braces typed into a fixed column make an expression, and a cleared number column is empty, not zero
   3 skipped
-  30 passed (1.3m)
+  30 passed (2.1m)

@@ -35,4 +35,4 @@ Running 33 tests using 2 workers, shard 3 of 4
 [32/33] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
 [33/33] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
   1 skipped
-  32 passed (2.1m)
+  32 passed (1.9m)

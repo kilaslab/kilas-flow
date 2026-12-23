@@ -1,8 +1,8 @@
 
 Running 33 tests using 2 workers, shard 2 of 4
 
-[1/33] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
-[2/33] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[1/33] [chromium] › tests/editor-styled-controls.spec.ts:122:1 › the workflow settings dialog's selects are styled selects, and Apply then Save keeps what they hold
+[2/33] [chromium] › tests/editor-styled-controls.spec.ts:57:1 › a node property select in the inspector is a styled select the keyboard and pointer drive, and a save keeps the pick
 [3/33] [chromium] › tests/editor-styled-controls.spec.ts:188:1 › the embedded run list's filters are styled selects inside the frame
 [4/33] [chromium] › tests/expression-preview.spec.ts:43:1 › an expression previews its result for each item of the last run
 [5/33] [chromium] › tests/expression-typing.spec.ts:38:1 › typing {{ into a fixed URL opens an expression with the caret between the braces
@@ -32,6 +32,6 @@ Running 33 tests using 2 workers, shard 2 of 4
 [29/33] [chromium] › tests/js-code.spec.ts:431:1 › a throwing item goes to the error output alone, naming its line, and keeps what it printed
 [30/33] [chromium] › tests/js-code.spec.ts:504:1 › a script past its time limit fails its run, and the next run is served
 [31/33] [chromium] › tests/js-code.spec.ts:521:1 › constructs the server does not run are refused before the run, in one sentence
-[32/33] [chromium] › tests/js-code.spec.ts:534:1 › an n8n Code node imports runnable, runs in both modes, and exports its source byte for byte
-[33/33] [chromium] › tests/js-code.spec.ts:577:1 › a workflow saved with the old JavaScript placeholder runs without being imported again
-  33 passed (38.8s)
+[32/33] [chromium] › tests/js-code.spec.ts:577:1 › a workflow saved with the old JavaScript placeholder runs without being imported again
+[33/33] [chromium] › tests/js-code.spec.ts:534:1 › an n8n Code node imports runnable, runs in both modes, and exports its source byte for byte
+  33 passed (38.0s)

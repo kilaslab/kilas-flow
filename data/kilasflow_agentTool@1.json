@@ -1,0 +1,35 @@
+{
+ "entry": "kilasflow.agentTool@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nAn agent that another AI Agent can give a task to. It has its own model and tools, and hands back only its answer.\n\nkilasflow.agentTool@1",
+ "text": "Node name\n\nAI Agent Tool\n\nParameters\nSettings\nTool name\nFixed\nExpression\nTool description*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nTask*\nFixed\nExpression\n\nRun the workflow to see the result for this step’s items here.\n\nResolved per item on the server, for example {{ $json.id }}.\n\nSystem message\nFixed\nExpression\nMaximum tool iterations\nFixed\nExpression\nUse a fallback model\nPassthrough binary images\nOptions\n+ Add option\n\nAn agent that another AI Agent can give a task to. It has its own model and tools, and hands back only its answer.\n\nkilasflow.agentTool@1",
+ "edit": {
+  "label": "Tool name",
+  "back": "kept text",
+  "stored": "{\"toolName\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[] 32x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

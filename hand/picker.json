@@ -1,122 +1,19 @@
 {
  "errors": [],
  "open": {
-  "count": 36,
-  "worst": 33,
+  "count": 35,
+  "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 617
+  "ms": 583
  },
  "openPerf": {
   "long": [],
   "shift": [],
-  "event": [
-   {
-    "type": "pointerover",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "pointerenter",
-    "at": 1332,
-    "ms": 64
-   },
-   {
-    "type": "mouseover",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "pointerdown",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "mousedown",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "pointerup",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "mouseup",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   },
-   {
-    "type": "click",
-    "at": 1332,
-    "ms": 64,
-    "target": "BUTTON"
-   }
-  ]
+  "event": []
  },
  "scroll": {
-  "s": 6994,
+  "s": 7036,
   "c": 794
  },
  "q http": [

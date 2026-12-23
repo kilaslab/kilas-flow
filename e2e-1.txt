@@ -35,4 +35,4 @@ Running 33 tests using 2 workers, shard 1 of 4
 [32/33] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
 [33/33] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
   3 skipped
-  30 passed (51.4s)
+  30 passed (36.2s)
