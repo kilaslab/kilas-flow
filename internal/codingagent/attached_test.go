@@ -528,3 +528,26 @@ func TestAFetchedSkill(t *testing.T) {
 	_, err = local.Run(t.Context(), request, nil)
 	wantError(t, err, CodeRefused, "there is no such folder at that commit")
 }
+
+// A tool that panics while it answers a runner does so on a goroutine of its
+// own. The agent is told that the tool failed, and works on.
+func TestAPanicInAToolIsToldToTheAgent(t *testing.T) {
+	t.Parallel()
+	forBothAgents(t, func(t *testing.T, ask func(*Request)) {
+		for _, where := range []string{"here", "on a runner"} {
+			t.Run(where, func(t *testing.T) {
+				local, request := fakeRun(t, nil, `tool look_up {"word":"heron"}`)
+				ask(&request)
+				withTool(&request, func(context.Context, json.RawMessage) (string, error) { panic("a secret") })
+				var runner Runner = local
+				if where != "here" {
+					runner, _ = served(t, local)
+				}
+				result, err := runner.Run(t.Context(), request, nil)
+				if err != nil || !strings.Contains(result.Text, "bug in KilasFlow") || strings.Contains(result.Text, "a secret") {
+					t.Errorf("the agent was told %s, %v", result.Text, err)
+				}
+			})
+		}
+	})
+}

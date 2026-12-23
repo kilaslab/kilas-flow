@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -463,6 +465,8 @@ type Request struct {
 	// it started and when it finished. Nil reads the wall clock; the service
 	// passes its own, which a test moves by hand.
 	Now func() time.Time
+	// Log is where the runner reports a panic. Nil is the default logger.
+	Log *slog.Logger
 	// NodeOutputs maps a completed node's display name to its first output
 	// item, backing the `$node` expression root. The runner fills it as the
 	// graph progresses, so a node only ever sees nodes that ran before it.
@@ -720,6 +724,13 @@ type Result struct {
 type Runner struct {
 	executors *Registry
 }
+
+// The errors of a node whose executor panicked, and of a run that did so
+// anywhere else.
+var (
+	errNodePanicked = fmt.Errorf("the node %w", panics.ErrStopped)
+	errRunPanicked  = fmt.Errorf("the run %w", panics.ErrStopped)
+)
 
 func NewRunner(executors *Registry) *Runner {
 	return &Runner{executors: executors}
@@ -1704,7 +1715,14 @@ func failedResume(checkpoint Checkpoint, cause error) (Result, error) {
 // Run and Resume share: Run starts it with the graph's roots, Resume starts it
 // from a checkpoint. A suspension returns the signal with the checkpoint
 // attached, alongside the runs produced so far; any other error fails the run.
-func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request *Request, state *runState) (*SuspendError, error) {
+func (runner *Runner) runLoop(ctx context.Context, graph preparedGraph, request *Request, state *runState) (suspended *SuspendError, err error) {
+	// Between nodes: what ran until then stays in the run's trace.
+	defer func() {
+		if value := recover(); value != nil {
+			panics.Log(request.Log, "a run", value, "execution", request.Execution.ID, "workflow", request.Execution.WorkflowID)
+			suspended, err = nil, errRunPanicked
+		}
+	}()
 	for {
 		// Cancellation floor. A holder in another process learns about
 		// Cancel by polling the row and interrupting this context; the
@@ -1949,7 +1967,7 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		if capture != nil {
 			capture.secrets = append(capture.secrets, secrets)
 		}
-		output, err = executor.Execute(nodeCtx, node, cloneInput(input), execution)
+		output, err = executeNode(nodeCtx, executor, node, cloneInput(input), execution, request.Log)
 		cancel()
 		jsonNumbers(output)
 		err = secrets.scrub(err)
@@ -1966,6 +1984,11 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		// and never retries the node for them.
 		var outcomes ItemOutcomes
 		if policy.onError != errorStop && errors.As(err, &outcomes) {
+			return output, cause, code, attempt, nil, nil
+		}
+		// Not tried again: nobody knows how far a node got that panicked, and
+		// what it sent would be sent twice. A sub-workflow's panic counts too.
+		if errors.Is(err, panics.ErrStopped) {
 			return output, cause, code, attempt, nil, nil
 		}
 		if timeout > 0 && errors.Is(nodeCtx.Err(), context.DeadlineExceeded) {
@@ -1995,6 +2018,19 @@ func (runner *Runner) invoke(ctx context.Context, graph preparedGraph, node work
 		}
 	}
 	return output, cause, code, attempt - 1, nil, nil
+}
+
+// executeNode runs a node's executor. A panic in it is the node's error like any
+// other, with its row, its error output and the run's error workflow; it used
+// to end the server.
+func executeNode(ctx context.Context, executor Executor, node workflow.IRNode, input workflow.NodeInput, request Request, log *slog.Logger) (output workflow.NodeOutput, err error) {
+	defer func() {
+		if value := recover(); value != nil {
+			panics.Log(log, "a node", value, "execution", request.Execution.ID, "workflow", request.Execution.WorkflowID, "node", node.ID, "type", node.Type)
+			output, err = nil, errNodePanicked
+		}
+	}()
+	return executor.Execute(ctx, node, input, request)
 }
 
 // runPerItem runs a node once per input item, so a tolerated failure costs the

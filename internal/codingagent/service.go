@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/panics"
 )
 
 // The runner's protocol: one POST per run, answered with one JSON object per
@@ -525,7 +527,11 @@ func (client *Client) Run(ctx context.Context, asked Request, progress Progress)
 
 // answer runs a tool the runner asked for and sends it what came of it.
 func (client *Client) answer(ctx context.Context, run string, asked toolAsk, calls *toolCalls) {
-	output, err := calls.call(ctx, asked.Name, asked.Arguments)
+	var output string
+	err := panics.Catch(nil, "a coding agent's tool", func() (err error) {
+		output, err = calls.call(ctx, asked.Name, asked.Arguments)
+		return err
+	})
 	given := toolAnswer{Output: output}
 	if err != nil {
 		given = toolAnswer{Error: err.Error()}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 )
 
@@ -264,7 +265,9 @@ func (service *Service) Tick(ctx context.Context) (int, error) {
 		if err != nil {
 			return queued, fmt.Errorf("encode schedule payload: %w", err)
 		}
-		if err := service.queue(ctx, item.Schedule.TenantID, item.Schedule.WorkflowID, item.WorkflowVersionID, item.Schedule.NodeID, payload); err != nil {
+		if err := panics.Catch(service.logger, "queueing a scheduled run", func() error {
+			return service.queue(ctx, item.Schedule.TenantID, item.Schedule.WorkflowID, item.WorkflowVersionID, item.Schedule.NodeID, payload)
+		}, "schedule", item.Schedule.ID); err != nil {
 			// The due time was already advanced, so a queue failure loses this
 			// occurrence rather than firing it repeatedly. Logging keeps that
 			// visible instead of silent.
@@ -286,7 +289,7 @@ func (service *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if _, err := service.Tick(ctx); err != nil && ctx.Err() == nil {
+				if err := panics.Catch(service.logger, "the scheduler", func() error { _, err := service.Tick(ctx); return err }); err != nil && ctx.Err() == nil {
 					service.logger.Error("scheduler tick", "error", err)
 				}
 			}

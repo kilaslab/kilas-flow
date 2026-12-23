@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/panics"
 	"github.com/kilaslab/kilas-flow/internal/repository"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
@@ -162,11 +163,16 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	}
 	budget, cancel := context.WithTimeout(ctx, service.budget)
 	defer cancel()
-	items, cursor, err := handler.Poll(budget, Claim{
-		Cursor: due.Cursor, Node: node, Document: version.Document,
-		VersionID: due.WorkflowVersionID, Now: now,
-		Request: service.request(due.Cursor.TenantID),
-	})
+	var items []workflow.Item
+	var cursor string
+	err = panics.Catch(service.logger, "polling "+due.Cursor.NodeType, func() (err error) {
+		items, cursor, err = handler.Poll(budget, Claim{
+			Cursor: due.Cursor, Node: node, Document: version.Document,
+			VersionID: due.WorkflowVersionID, Now: now,
+			Request: service.request(due.Cursor.TenantID),
+		})
+		return err
+	}, "poll", due.Cursor.ID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID)
 	if err != nil {
 		_ = service.complete(ctx, due, due.Cursor.Cursor, next)
 		return 0, err
@@ -209,7 +215,7 @@ func (service *Service) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if _, err := service.Tick(ctx); err != nil && ctx.Err() == nil {
+				if err := panics.Catch(service.logger, "the poller", func() error { _, err := service.Tick(ctx); return err }); err != nil && ctx.Err() == nil {
 					service.logger.Error("poller tick", "error", err)
 				}
 			}

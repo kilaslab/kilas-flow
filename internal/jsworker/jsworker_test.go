@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"reflect"
@@ -626,5 +627,45 @@ func TestAFrameLargerThanItsLimitIsRefusedBeforeItIsRead(t *testing.T) {
 	var violation *protocolError
 	if _, _, err := readFrame(reader, 1<<20, 10); !errors.As(err, &violation) {
 		t.Fatalf("readFrame() error = %v, want the frame refused", err)
+	}
+}
+
+// panickingLog panics on the line that says a worker broke off its job.
+type panickingLog struct{ slog.Handler }
+
+func (panickingLog) Enabled(context.Context, slog.Level) bool { return true }
+
+func (panickingLog) Handle(_ context.Context, record slog.Record) error {
+	if strings.Contains(record.Message, "broke off") {
+		panic("a bug")
+	}
+	return nil
+}
+
+// A panic while the server talks to a worker is recovered further up, so it has
+// to give back the job's slot and stop the worker, whose job is half done.
+func TestAPanicDuringAJobStopsItsWorkerAndFreesItsPlace(t *testing.T) {
+	pool := newTestPool(t, Options{MaxConcurrent: 1, Logger: slog.New(panickingLog{slog.DiscardHandler})})
+	task := jsrun.Task{Mode: jsrun.ModeAllItems, Items: items("a"), Source: "return items"}
+	pool.mode.Store("badhelper")
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the panic did not reach the caller")
+			}
+		}()
+		_, _ = pool.Run(context.Background(), task)
+	}()
+	pool.mu.Lock()
+	held := pool.workers
+	pool.mu.Unlock()
+	if held != 0 {
+		t.Errorf("%d workers are still counted, want none", held)
+	}
+	pool.mode.Store("")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := pool.Run(ctx, task); err != nil {
+		t.Errorf("the next job: %v", err)
 	}
 }
