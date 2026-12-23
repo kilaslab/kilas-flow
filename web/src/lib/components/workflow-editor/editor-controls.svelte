@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-
 	import { ControlButton, Controls, useStore, useSvelteFlow } from '@xyflow/svelte';
 	import Maximize from '@lucide/svelte/icons/maximize';
 	import Minus from '@lucide/svelte/icons/minus';
@@ -8,14 +6,12 @@
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { fitPadding } from '#lib/workflow-editor/canvas-chrome.js';
 	import { canvasDuration } from '#lib/workflow-editor/motion.js';
 	import { ariaKeyShortcuts, isMacPlatform, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 
 	/**
-	 * Canvas chrome that lives *inside* SvelteFlow so tidy can fit the view
-	 * afterwards. Parent owns the document mutation; this only triggers it and
-	 * re-frames the viewport, like the magic-wand control in n8n.
+	 * The canvas's zoom, fit and tidy buttons. Fitting the view and tidying
+	 * are the editor's, for these buttons as for their keys.
 	 *
 	 * The zoom and fit buttons are drawn here rather than by the library's
 	 * Controls so each one can name its own key in its tooltip and in
@@ -25,9 +21,11 @@
 	 */
 	let {
 		locked = false,
+		onFit,
 		onTidy
 	}: {
 		locked?: boolean;
+		onFit: () => void;
 		onTidy: () => void;
 	} = $props();
 
@@ -36,13 +34,6 @@
 	const mac = isMacPlatform(globalThis.navigator);
 	const atMax = $derived(store.viewport.zoom >= store.maxZoom);
 	const atMin = $derived(store.viewport.zoom <= store.minZoom);
-
-	async function tidyUp() {
-		if (locked) return;
-		onTidy();
-		await tick();
-		await flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
-	}
 </script>
 
 <Controls showLock={false} showZoom={false} showFitView={false}>
@@ -78,7 +69,7 @@
 			aria-label={m.canvas_fit_view()}
 			aria-keyshortcuts={ariaKeyShortcuts('fit-view', mac)}
 			data-testid="fit-view"
-			onclick={() => void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() })}
+			onclick={onFit}
 		>
 			<Maximize aria-hidden="true" class="size-3.5" />
 		</ControlButton>
@@ -89,7 +80,7 @@
 				aria-label={m.canvas_tidy()}
 				aria-keyshortcuts={ariaKeyShortcuts('tidy', mac)}
 				data-testid="tidy-up"
-				onclick={() => void tidyUp()}
+				onclick={onTidy}
 			>
 				<WandSparkles aria-hidden="true" class="size-3.5" />
 			</ControlButton>

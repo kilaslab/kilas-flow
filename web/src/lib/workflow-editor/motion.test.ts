@@ -6,6 +6,7 @@ import {
 	WHEEL_ZOOM_STEP,
 	afterExit,
 	afterNextPaint,
+	afterNextPaintOrPress,
 	canvasDuration,
 	durationToken,
 	parseCssDuration,
@@ -198,6 +199,61 @@ describe('afterNextPaint', () => {
 			clock.tick();
 			expect(done).toBe(0);
 		}
+	});
+});
+
+describe('afterNextPaintOrPress', () => {
+	function page(visibilityState = 'visible') {
+		const clock = frames();
+		const listeners = new Map<string, () => void>();
+		const env = {
+			...clock.env,
+			document: { visibilityState },
+			addEventListener: (type: string, listener: () => void) => void listeners.set(type, listener),
+			removeEventListener: (type: string, listener: () => void) => {
+				if (listeners.get(type) === listener) listeners.delete(type);
+			}
+		};
+		return { clock, env, listeners };
+	}
+
+	it('calls back once, in the second frame, and stops listening', () => {
+		const { clock, env, listeners } = page();
+		let done = 0;
+		afterNextPaintOrPress(() => (done += 1), env);
+		clock.tick();
+		expect(done).toBe(0);
+		clock.tick();
+		expect(done).toBe(1);
+		expect(listeners.size).toBe(0);
+	});
+
+	it.each(['keydown', 'pointerdown'])('is brought forward by a %s, and not called again', (type) => {
+		const { clock, env, listeners } = page();
+		let done = 0;
+		afterNextPaintOrPress(() => (done += 1), env);
+		listeners.get(type)!();
+		expect(done).toBe(1);
+		expect(listeners.size).toBe(0);
+		expect(clock.pending()).toBe(0);
+	});
+
+	it('never calls back once cancelled', () => {
+		const { clock, env, listeners } = page();
+		let done = 0;
+		afterNextPaintOrPress(() => (done += 1), env)();
+		expect(listeners.size).toBe(0);
+		clock.tick();
+		clock.tick();
+		expect(done).toBe(0);
+	});
+
+	it('does not wait for a frame on a page that draws none', () => {
+		const { clock, env, listeners } = page('hidden');
+		let done = 0;
+		afterNextPaintOrPress(() => (done += 1), env);
+		expect(done).toBe(1);
+		expect(listeners.size + clock.pending()).toBe(0);
 	});
 });
 

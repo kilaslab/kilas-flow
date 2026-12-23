@@ -38,6 +38,7 @@
 		mainPorts,
 		nodeChromeBorder,
 		nodeChromeShadow,
+		nodeGlyphKind,
 		nodeIconBadgeClass,
 		nodeIconHasBadge,
 		nodeShape,
@@ -49,6 +50,7 @@
 		slotOffset,
 		tallTile
 	} from '#lib/workflow-editor/node-visual.js';
+	import { iconCopy } from '#lib/workflow-editor/icon-copies.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { noteShownInFlow } from '#lib/workflow-editor/node-state.js';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
@@ -202,6 +204,7 @@
 	// tile is cut wide enough for them, and the fill button sits below them.
 	const slotLabels = $derived(labelsAttachments(attachmentInputs.length));
 
+	const copiesIcon = $derived(nodeGlyphKind(visual) === 'glyph');
 	const chrome = $derived({ selected: Boolean(selected), invalid });
 	const border = $derived(nodeChromeBorder(chrome));
 	const shadow = $derived(nodeChromeShadow(chrome));
@@ -305,7 +308,9 @@
 		data-run-state={runVisual ?? undefined}
 		data-run-stale={stale ? 'true' : undefined}
 	>
-		{#if editable}
+		<!-- The library shows a bar on the one node selected, and asks every tile
+		     whether that is it. Asked here first, the other tiles have no bar. -->
+		{#if editable && selected && (actions?.isOnlyNodeSelected() ?? false)}
 			<NodeToolbar position={Position.Top} offset={TOOLBAR_GAP}>
 				<NodeToolbarFrame nodeID={id}>
 					{#if actions?.offersRun() && !chatTrigger}
@@ -392,9 +397,12 @@
 		>
 			<span
 				class={nodeIconBadgeClass(visual.shape)}
+				{@attach copiesIcon ? iconCopy(visual.icon, glyphClass(visual.shape)) : undefined}
 				style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
 			>
-				<NodeGlyph {visual} class={glyphClass(visual.shape)} />
+				{#if !copiesIcon}
+					<NodeGlyph {visual} class={glyphClass(visual.shape)} />
+				{/if}
 			</span>
 			{#if visual.shape === 'hub'}
 				<span class="truncate text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}">{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</span>
@@ -474,7 +482,9 @@
 			</button>
 		{/if}
 
-		<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
+		{#if run || data.pinned}
+			<RunStateDecoration view={run} pinned={Boolean(data.pinned)} {stale} />
+		{/if}
 
 		<!-- Name and the one parameter worth reading at a glance. The hub carries its
 		     name inside the tile, so it only needs the subtitle here. Compact band

@@ -949,6 +949,13 @@
 	position: relative;
 }
 
+/* On a large canvas (motion.ts, LARGE_CANVAS_NODES) a tile takes its selection
+   ring at once. Select all fades 300 borders and 300 shadows together, and
+   starting those 600 transitions took as long as the selection itself. */
+[data-large-canvas] .kf-node-tile {
+	transition: none;
+}
+
 [data-run-state='running'] {
 	--run-border: var(--kf-run-running);
 	--run-ring-reach: 6px;

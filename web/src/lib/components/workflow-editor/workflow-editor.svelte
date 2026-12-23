@@ -86,7 +86,7 @@
 	import { shortcutsBridge } from '#lib/workflow-editor/shortcuts-bridge.svelte.js';
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 
-	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
+	import { Background, BackgroundVariant, MiniMap, SvelteFlow, ViewportPortal, getViewportForBounds, type Connection as FlowConnection, type EdgeTypes } from '@xyflow/svelte';
 	import History from '@lucide/svelte/icons/history';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Redo2 from '@lucide/svelte/icons/redo-2';
@@ -156,15 +156,16 @@
 	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box, type Viewport } from '#lib/workflow-editor/canvas-chrome.js';
 	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
+	import { boxOf, createTidyViews } from '#lib/workflow-editor/tidy-view.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
 	import { createRevealGate } from '#lib/workflow-editor/reveal-gate.js';
 	import { fitPaddingBeside, shownSaveError } from '#lib/workflow-editor/save-feedback.js';
 	import { mediaQuery } from '#lib/workflow-editor/media.svelte.js';
-	import { afterExit, afterNextPaint, canvasDuration, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
+	import { afterExit, afterNextPaint, afterNextPaintOrPress, canvasDuration, LARGE_CANVAS_NODES, revealDuration, wheelZoomViewport } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import { chatHasMemory, chatRespondsWithNodes, chatTriggerIn, type ChatSendPayload } from '#lib/workflow-editor/chat.js';
@@ -908,6 +909,7 @@
 		openChat: (opener) => openChat(opener ?? null),
 		togglePinned: (nodeID) => togglePinned([nodeID]),
 		editPinned: (nodeID) => openPinEditor(nodeID),
+		isOnlyNodeSelected: () => selectedNodeIDs.length === 1,
 		isSelectedAlone: (edgeID) => selectedNodeIDs.length === 0 && selectedEdgeIDs.length === 1 && selectedEdgeIDs[0] === edgeID,
 		typeNote: (nodeID, content) => {
 			noteTyped = !locked && (draft.nodes ?? []).find((node) => node.id === nodeID)?.parameters?.content !== content;
@@ -1174,7 +1176,8 @@
 	 * once here — which is what made typing cost a full rebuild per keystroke.
 	 * The document is the input; this is its only projection.
 	 */
-	$effect(() => {
+	$effect(projectDocument);
+	function projectDocument() {
 		const source = displayed;
 		const catalogue = definitions;
 		const validation = canvasIssues;
@@ -1192,7 +1195,7 @@
 			if (next.nodes !== nodes) nodes = next.nodes;
 			if (next.edges !== edges) edges = next.edges;
 		});
-	});
+	}
 
 	/**
 	 * Puts focus somewhere that still exists after a mutation.
@@ -1879,7 +1882,7 @@
 				selectAll();
 				break;
 			case 'tidy':
-				void tidyUp();
+				tidyUp();
 				break;
 			case 'fit-view':
 				performShortcut('fit-view');
@@ -2129,7 +2132,7 @@
 	}
 
 
-	async function tidyUp() {
+	function tidyUp() {
 		if (locked) return;
 		// Three things dagre cannot know: how big the tiles actually are, which
 		// nodes are annotations rather than steps, and which wires carry
@@ -2153,10 +2156,75 @@
 			above[node.id] = reachAbove(node);
 		}
 
-		replaceDraft(tidyDocument(draft, { sizes, annotations, extraWidth, above, outputs: rows }));
-		await tick();
-		await flow?.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
+		// Working the layout out and drawing it were one long frame on a large
+		// canvas. They are two now: a frame is painted between them, unless
+		// something is pressed first, which then finds the canvas tidied.
+		const from = draft;
+		const options = { sizes, annotations, extraWidth, above, outputs: rows };
+		const laidOut = tidyDocument(from, options);
+		cancelTidy?.();
+		cancelTidy = afterNextPaintOrPress(() => {
+			if (locked) return;
+			// Edited by the host meanwhile: its edit is kept, and laid out too.
+			const before = draft;
+			replaceDraft(before === from ? laidOut : tidyDocument(before, options));
+			const box = boxOf((draft.nodes ?? []).map((node) => ({ x: node.position.x, y: node.position.y - (above[node.id] ?? 0), ...(sizes[node.id] ?? { width: TILE_CENTRE * 2, height: TILE_CENTRE * 2 }) })));
+			if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+			const after = viewOf(box);
+			if (draft !== before) tidyViews.keep(draft, { from: before, before: shownView(), after });
+			showWithDocument(after);
+		});
 	}
+	/** The view that shows all of a box, at no more than its own size. */
+	function viewOf(box: Box): Viewport {
+		return getViewportForBounds(box, canvasWidth, canvasHeight, MIN_ZOOM, 1, fitPadding());
+	}
+
+	/**
+	 * Shows the whole workflow. Not with the library's fitView: one that is
+	 * interrupted, by zooming in right after it, stays pending there and moves
+	 * the view at the next edit instead.
+	 */
+	function showWhole() {
+		const box = boxOf(
+			nodes.map((node) => {
+				const drawn = flow?.getInternalNode(node.id);
+				const at = drawn?.internals?.positionAbsolute ?? node.position;
+				return { x: at.x, y: at.y, width: drawn?.measured?.width ?? TILE_CENTRE * 2, height: drawn?.measured?.height ?? TILE_CENTRE * 2 };
+			})
+		);
+		if (!flow || !box || canvasWidth <= 0 || canvasHeight <= 0) return;
+		void flow.setViewport(viewOf(box), { duration: canvasDuration() });
+	}
+	/** What a Tidy up did to the view, for the way back. */
+	const tidyViews = createTidyViews();
+
+	/** The view that is on its way, for as long as it takes to get there. */
+	let viewUnderway: { to: Viewport; until: number } | null = null;
+	/** The view the canvas shows, or is about to. */
+	function shownView(): Viewport {
+		return viewUnderway && performance.now() < viewUnderway.until ? viewUnderway.to : (flow?.getViewport() ?? { x: 0, y: 0, zoom: 1 });
+	}
+
+	/**
+	 * Shows a view along with the document that was just changed, in one pass.
+	 *
+	 * The library's own fitView works from what is drawn, so the moved steps
+	 * were drawn in the old view first and in every view on the way. Each step
+	 * drawn on the way is measured, which started its animation over: on a long
+	 * chain it went on for seconds and drew the canvas again and again. A
+	 * large canvas goes there at once, as when a step is brought into view.
+	 */
+	function showWithDocument(to: Viewport) {
+		if (!flow) return;
+		projectDocument();
+		const duration = revealDuration(displayed.nodes?.length ?? 0);
+		viewUnderway = duration > 0 ? { to, until: performance.now() + duration + 50 } : null;
+		void flow.setViewport(to, { duration });
+	}
+	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
+	let cancelTidy: (() => void) | null = null;
+	$effect(() => () => cancelTidy?.());
 
 	/** The room a node takes, for the ones placed around it. */
 	function occupiedBy(node: WorkflowNode): Occupied {
@@ -2196,22 +2264,28 @@
 		if (locked) return;
 		const step = undoHistory(undoStack, draft);
 		if (!step) return;
+		const left = draft;
 		undoStack = step.history;
 		draft = step.state;
 		// A notice about what the last step did (wires removed, "Undo brings it
 		// back") describes a document that is no longer on screen.
 		canvasMessage = null;
 		forgetMissingSelection();
+		const view = tidyViews.between(left, draft, shownView());
+		if (view) showWithDocument(view);
 	}
 
 	function redo() {
 		if (locked) return;
 		const step = redoHistory(undoStack, draft);
 		if (!step) return;
+		const left = draft;
 		undoStack = step.history;
 		draft = step.state;
 		canvasMessage = null;
 		forgetMissingSelection();
+		const view = tidyViews.between(left, draft, shownView());
+		if (view) showWithDocument(view);
 	}
 
 	async function copySelectionToClipboard(): Promise<boolean> {
@@ -2521,11 +2595,11 @@
 				return walk.jump(action === 'first-step' ? 'first' : 'last');
 			case 'tidy':
 				if (locked) return false;
-				void tidyUp();
+				tidyUp();
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
+				showWhole();
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -3236,7 +3310,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onfocusin={walk.enter} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas">
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onfocusin={walk.enter} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas" data-large-canvas={(displayed.nodes?.length ?? 0) > LARGE_CANVAS_NODES ? '' : undefined}>
 			<!-- The view follows the keyboard in keyboard-walk.ts: the library's own
 			     pan on focus came a moment later and took the view elsewhere.
 			     Selection must not reorder the canvas: a sticky note selected with
@@ -3273,7 +3347,11 @@
 				onselectioncontextmenu={onSelectionContextMenu}
 				onedgecontextmenu={({ edge, event }) => showCanvasMenu(event, edge.id)}
 				onpanecontextmenu={({ event }) => showCanvasMenu(event, null)}
-				onmovestart={() => {
+				onmovestart={(event) => {
+					if (event) {
+						viewUnderway = null;
+						tidyViews.letGo();
+					}
 					// A pan or zoom moves the node out from under its menu.
 					if (nodeMenu) closeNodeMenu({ restoreFocus: false, onCanvas: true });
 					if (canvasMenu) closeCanvasMenu({ restoreFocus: false });
@@ -3284,7 +3362,7 @@
 			>
 				<!-- The dot colour comes from --kf-grid-dot (app.css), tuned per theme to read without competing with edges. -->
 				<Background variant={BackgroundVariant.Dots} gap={16} size={1.5} />
-				<EditorControls locked={locked} onTidy={tidyUp} />
+				<EditorControls locked={locked} onFit={showWhole} onTidy={tidyUp} />
 				<!-- Svelte Flow owns the viewport and only a component inside it can
 				     read that context; this hands the editor the handful of calls it
 				     needs and renders nothing. -->
