@@ -289,19 +289,10 @@
 		}
 	],
 	"editor_stop_run": "Stop run",
-<<<<<<< HEAD
-	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:",
-	"editor_connected": "Connected {from} to {to}.",
-	"editor_single_keys": "Shortcuts of one key",
-	"editor_single_keys_help": "N, D, 1, ? and the like. Turn them off if you speak to your computer, or press keys by accident."
-||||||| b575cc111
-	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:"
-=======
 	"editor_activation_blocked": "This workflow can't be activated yet. Fix these first:",
 	"editor_connected": "Connected {from} to {to}.",
 	"editor_single_keys": "Shortcuts of one key",
 	"editor_single_keys_help": "N, D, 1, ? and the like. Turn them off if you speak to your computer, or press keys by accident.",
 	"editor_chat_you": "You",
 	"editor_chat_answer": "Answer"
->>>>>>> fix/accessibility
 }

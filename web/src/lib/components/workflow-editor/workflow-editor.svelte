@@ -571,17 +571,6 @@
 		'controls.ariaLabel': m.canvas_controls_aria(),
 		'controls.zoomIn.ariaLabel': m.canvas_zoom_in(),
 		'controls.zoomOut.ariaLabel': m.canvas_zoom_out(),
-<<<<<<< HEAD
-		'controls.fitView.ariaLabel': m.canvas_fit_view(),
-		// Svelte Flow reads the first when its keys are off and the second when
-		// they are on, whatever the names say.
-		'node.a11yDescription.default': m.canvas_keys_node(),
-		'node.a11yDescription.keyboardDisabled': m.canvas_keys_node(),
-		'edge.a11yDescription.default': m.canvas_keys_edge(),
-		'node.a11yDescription.ariaLiveMessage': ({ x, y }: { x: number; y: number }) => m.canvas_node_moved({ x, y })
-||||||| b575cc111
-		'controls.fitView.ariaLabel': m.canvas_fit_view()
-=======
 		'controls.fitView.ariaLabel': m.canvas_fit_view(),
 		// Svelte Flow reads the first when its keys are off and the second when
 		// they are on, whatever the names say.
@@ -589,7 +578,6 @@
 		'node.a11yDescription.keyboardDisabled': m.canvas_keys_node(),
 		'edge.a11yDescription.default': m.canvas_keys_edge(),
 		'node.a11yDescription.ariaLiveMessage': ({ direction }: { direction: string }) => MOVED[direction as keyof typeof MOVED]?.() ?? ''
->>>>>>> fix/accessibility
 	});
 	let propertyPanelOpen = $state(false);
 	/** The node view over the canvas (double click or Enter on a node, wide screens). */

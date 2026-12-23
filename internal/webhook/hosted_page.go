@@ -49,13 +49,8 @@ var indonesianPageWords = map[string]string{
 	"Choose at least one.":   "Pilih minimal satu.",
 	"Choose one.":            "Pilih salah satu.",
 	"Choose a file.":         "Pilih berkas.",
-<<<<<<< HEAD
-	"required":               "wajib",
-||||||| b575cc111
-=======
 	"required":               "wajib",
 	"Please check":           "Periksa dulu",
->>>>>>> fix/accessibility
 	"Choose the file again.": "Pilih berkasnya lagi.",
 	"Nothing has been sent yet. Please check:":            "Belum ada yang terkirim. Periksa dulu:",
 	"This form was created with KilasFlow.":               "Formulir ini dibuat dengan KilasFlow.",
