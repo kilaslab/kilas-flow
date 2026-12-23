@@ -33,136 +33,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
-### Added
-
-- **Database Transaction**: the steps connected to it are saved in PostgreSQL, MySQL or
-  SQLite as a whole, or not at all. A failed step, a time limit or a server that stops
-  takes everything back.
-- **A request to an API endpoint can be sent again without running twice.** With an
-  `Idempotency-Key` header, a repeated `POST`, `PUT`, `PATCH` or `DELETE` gets the first
-  answer for 24 hours (`idempotency.retention`), marked `Idempotent-Replayed: true`. The
-  same key with a different request is a `409`. Migration `000061_endpoint_answers` adds
-  the table.
-- **A file sent to an API endpoint is a file in the workflow**, and no longer base64 in the
-  database. A request with files may be 32 MiB large (`webhook.max_upload_bytes`) and is
-  always queued. Body Schema takes files as `"format": "binary"`. The Webhook trigger does
-  the same with the option **Receive Files**, which is off for saved workflows and on for a
-  webhook imported from n8n.
-- **A web page can get live updates from your workflows.** A Respond to Webhook node set to
-  **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
-  sends to it from any workflow. Nothing is stored.
-- **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
-  node, or of a trigger's *Response Headers*, is sent twice.
-- **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
-  topic, at least once, and both credentials can be tested. n8n's triggers import.
-  `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
-- **Supabase sign-in with Connect.** A `supabaseOAuth2Api` credential connects a Supabase
-  account, and the Supabase node works in any project that the account can see. An imported
-  node that signs in with OAuth2 keeps its project.
-- The API page says how many requests could not be logged. The API has it as `missing` in
-  `GET /endpoints/stats` and `gaps` in `GET /endpoints/requests`.
-- The Default Data Loader computes each document's text and metadata with expressions,
-  and n8n loaders that do so import and export.
-- Tab reaches every step of a workflow of any size, in the order of the flow. Home and
-  End go to the first and the last step.
-- **A library of workflow templates** in the documentation: 37 workflows to copy
-  into the editor, from social media posts and customer support to APIs with a
-  log-in. Each has a page with its steps, a drawing, what to fill in and its
-  JSON. Programs find them in `templates.json`, and the files are in
-  `examples/templates/`.
-
-### Changed
-
-- **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
-  to `sql.pool_connections` (10) for each credential in each process, for a minute.
-- The API page's request log no longer has holes at thousands of requests a second, and a
-  database that is away for some seconds costs no row. Migration `000063` adds a small table.
-- A list of texts under a header name in a Respond to Webhook node is sent as one header for
-  each text. It was sent as the JSON of the list.
-- An n8n import keeps every `Set-Cookie` of a header list. n8n sends only the last one, and
-  the reports say so.
-- Cookies whose name begins with `kilasflow_` belong to the server. An answer that sets one
-  goes out without it, and `Clear-Site-Data` no longer clears cookies from a workflow.
-- Google Docs actions, Discord embeds and the Structured Output Parser's schema are forms
-  instead of JSON boxes. Saved and imported workflows keep working.
-- A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
-  ignored before.
-- Nodes with four or more inputs or outputs give each one a row of its own.
-- **Tidy up** keeps branches in the order of the outputs, and undoing it gives back the
-  view you had.
-- Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
-  workflows.
-- **A date an expression makes is in the workflow's time zone**, as in n8n and in the
-  Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
-  `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and `fromFormat()`
-  in the offset of their text, so an hour or a day taken from one was off in every
-  workflow outside UTC. For a workflow in Asia/Jakarta:
-
-  | Expression | Before | Now |
-  | --- | --- | --- |
-  | `DateTime.fromMillis(1766457000000).toFormat('HH:mm')` | `02:30` | `09:30` |
-  | `DateTime.fromSeconds(1766530800).toISODate()` | `2025-12-23` | `2025-12-24` |
-  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISODate()` | `2026-12-23` | `2026-12-24` |
-  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISO()` | `2026-12-23T18:00:00.000+00:00` | `2026-12-24T01:00:00.000+07:00` |
-
-  The moment is the same, so comparisons, `diff()` and `toMillis()` answer as before.
-  Take out an offset you added by hand, such as `.plus({hours: 7})`. In a workflow in
-  UTC, the default, only a text with another offset differs. `{setZone: true}` as the
-  last argument keeps the offset of the text, and `{zone: 'utc'}` gives UTC. A column
-  that stores no offset, such as `timestamp` in PostgreSQL, now gets the workflow's
-  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`,
-  the Date & Time node and the Code node are as they were.
-
-### Fixed
-
-- **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
-  Request that is tried again, and behind the error output of a Database Transaction. The run
-  failed there with "the item being processed lost its lineage".
-- Response headers of a Webhook trigger are exported to n8n. They were lost.
-- Changing a credential's `hostname` asks for its stored secret again.
-- Deleting a workflow also removes its polling state.
-- An n8n import no longer loses a value without saying so. Database writes from every
-  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
-  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
-  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
-  the import report, and is `blocking` where it decides what the node does. Import a
-  workflow again, or compare it with the original, if you imported it with 0.2.0 or
-  earlier.
-- A form whose workflow pauses for up to two minutes shows its next page or its ending,
-  instead of "Form submitted" at once.
-- The page shown while a form's workflow is still working continues by itself, and a
-  reload of a form's ending shows the ending again.
-- Expressions inside the rows of Google Docs and Discord export to n8n correctly.
-- On a narrow screen, Escape in an open list closes the list, not the whole node panel.
-- A step's toolbar stays whole on a phone.
-- **A step of a cancelled run no longer goes missing from its history on SQLite.** When a
-  run was cancelled at the very moment one of its steps was being stored, SQLite's
-  driver skipped the write and reported success.
-- **Dates in expressions are written and read as Luxon does it**, which is what
-  the patterns in imported workflows expect. Some gave a wrong value without an
-  error. These answer differently now, here for a workflow in Asia/Jakarta:
-
-  | Expression | Before | Now |
-  | --- | --- | --- |
-  | `toFormat('Z')` | `+07:00` | `+7` |
-  | `toFormat('ZZ')` | `+0700` | `+07:00` |
-  | `toFormat('ZZZ')` | `ZZZ` | `+0700` |
-  | `toFormat('S')` at 250 ms | `2` | `250` |
-  | `toFormat('DD')` | `December 23, 2026` | `Dec 23, 2026` |
-  | `DateTime.fromISO('2026-12-23')`, `'2026-12-23'.toDateTime()` | midnight UTC | midnight in the workflow's zone |
-  | `DateTime.fromISO('2026-12-23T09:30')` | an error | 09:30 in the workflow's zone |
-  | `DateTime.fromISO(text, {zone: …})`, `DateTime.fromFormat(text, pattern, {zone: …})` | the zone was ignored | text without an offset is read in it |
-  | `(1766457000).toDateTime('s')`, and `'us'`, `'excel'` or a pattern | the format was ignored | read in that format |
-  | `DateTime.fromFormat('09:30', 'HH:mm')` | 09:30 in the year 0 | 09:30 today |
-  | `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm:ss.SSS')`, or with `+7` for `Z` | an error | read |
-  | `'2026-12-23T09:30+24:00'.toDateTime()` | a date that failed the run when it was saved | an error in the expression |
-
-  `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
-  the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
-  New tokens: `DDD`, `DDDD`, `W`, `WW`, `kkkk`, `o`, `ooo`, `X` and `x`. A workflow that wrote an offset for an API with `ZZ` and wanted
-  `+0700` needs `ZZZ`. The Date & Time node and the Code node are as they were.
-
-## [0.2.0] - 2026-12-23
+## [0.2.0] - 2026-12-24
 
 ### Upgrading from 0.1.0
 
@@ -179,7 +50,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Simple Memory is kept in the database; `ai.memory_store: memory` reverts.
 - A tenant's webhooks get `429` past 10,000 queued runs.
 - Moving a credential's address needs every secret resent, or answers `422`.
-- PostgreSQL and Redis nodes keep up to 10 connections open per credential and process.
+- PostgreSQL, MySQL and Redis nodes keep up to 10 connections open per credential and process.
 - `GET /datastores/{id}/rows` takes repeated filters, no longer comma-separated ones.
 - Credential names are capped at 120 characters (existing ones keep theirs).
 - Blank required fields are refused at validate, activation, publish and manual run.
@@ -201,6 +72,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - Google Drive's Share and Delete Permanently read Folder ID for a folder, not File ID.
 - Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
 - Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- Dates an expression makes are in the workflow's time zone: take out a hand-made `.plus({hours: 7})`.
+- Date patterns follow Luxon: `toFormat('ZZ')` gives `+07:00`, no longer `+0700`.
+- An answer that sets a cookie whose name begins with `kilasflow_` goes out without it.
+- A list under a header name in Respond to Webhook is sent as one header for each text, not as JSON.
 - An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
 - A Wait that continues on an error pauses once for all its items, not for each.
 - A Send Email node with an operation it does not have is refused at activation.
@@ -214,6 +89,43 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Database Transaction**: the steps connected to it are saved in PostgreSQL, MySQL or
+  SQLite as a whole, or not at all. A failed step, a time limit or a server that stops
+  takes everything back. See the [guide](docs/src/content/docs/guides/transactions.md).
+- **A request to an API endpoint can be sent again without running twice.** With an
+  `Idempotency-Key` header, a repeated `POST`, `PUT`, `PATCH` or `DELETE` gets the first
+  answer for 24 hours (`idempotency.retention`), marked `Idempotent-Replayed: true`. The
+  same key with a different request is a `409`. Migration `000061_endpoint_answers` adds
+  the table.
+- **A file sent to an API endpoint is a file in the workflow**, and no longer base64 in the
+  database. A request with files may be 32 MiB large (`webhook.max_upload_bytes`) and is
+  always queued. Body Schema takes files as `"format": "binary"`. The Webhook trigger does
+  the same with the option **Receive Files**, which is off for saved workflows and on for a
+  webhook imported from n8n.
+- **A web page can get live updates from your workflows.** A Respond to Webhook node set to
+  **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
+  sends to it from any workflow. Nothing is stored. See the
+  [guide](docs/src/content/docs/guides/live-updates.md).
+- **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
+  node, or of a trigger's *Response Headers*, is sent twice.
+- **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
+  topic, at least once, and both credentials can be tested. n8n's triggers import.
+  `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
+  See the [guide](docs/src/content/docs/guides/message-queues.md).
+- **Supabase sign-in with Connect.** A `supabaseOAuth2Api` credential connects a Supabase
+  account, and the Supabase node works in any project that the account can see. An imported
+  node that signs in with OAuth2 keeps its project.
+- The API page says how many requests could not be logged. The API has it as `missing` in
+  `GET /endpoints/stats` and `gaps` in `GET /endpoints/requests`.
+- The Default Data Loader computes each document's text and metadata with expressions,
+  and n8n loaders that do so import and export.
+- Tab reaches every step of a workflow of any size, in the order of the flow. Home and
+  End go to the first and the last step.
+- **A library of workflow templates** in the documentation: 37 workflows to copy
+  into the editor, from social media posts and customer support to APIs with a
+  log-in. Each has a page with its steps, a drawing, what to fill in and its
+  JSON. Programs find them in `templates.json`, and the files are in
+  `examples/templates/`.
 - **Execute Command runs programs on your own server.** A workflow can call
   FFmpeg, ImageMagick or a script of yours where KilasFlow runs, and go on with
   what it printed. Text from outside goes in as a variable or an argument, which
@@ -1389,8 +1301,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   say an unknown table was not found (and when a custom schema is needed),
   and keep the key out; no redirect is followed. n8n's Supabase node (version
   1) imports with its defaults written down and exports back as it came;
-  OAuth2 imports set to Secret Key with a blocking issue naming the project's
-  URL, a missing table, select condition or write filter blocks until it is
+  a node that signs in with OAuth2 keeps its project and asks for a
+  `supabaseOAuth2Api` credential, with a blocking issue when it names no
+  project, a missing table, select condition or write filter blocks until it is
   set, and an operation, filter mode, condition or search function the node
   does not send imports as the placeholder naming it. `supabaseTool` still
   imports as a placeholder.
@@ -2171,6 +2084,45 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
+  to `sql.pool_connections` (10) for each credential in each process, for a minute.
+- The API page's request log no longer has holes at thousands of requests a second, and a
+  database that is away for some seconds costs no row. Migration `000063` adds a small table.
+- A list of texts under a header name in a Respond to Webhook node is sent as one header for
+  each text. It was sent as the JSON of the list.
+- An n8n import keeps every `Set-Cookie` of a header list. n8n sends only the last one, and
+  the reports say so.
+- Cookies whose name begins with `kilasflow_` belong to the server. An answer that sets one
+  goes out without it, and `Clear-Site-Data` no longer clears cookies from a workflow.
+- Google Docs actions, Discord embeds and the Structured Output Parser's schema are forms
+  instead of JSON boxes. Saved and imported workflows keep working.
+- A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
+  ignored before.
+- Nodes with four or more inputs or outputs give each one a row of its own.
+- **Tidy up** keeps branches in the order of the outputs, and undoing it gives back the
+  view you had.
+- Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
+  workflows.
+- **A date an expression makes is in the workflow's time zone**, as in n8n and in the
+  Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
+  `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and `fromFormat()`
+  in the offset of their text, so an hour or a day taken from one was off in every
+  workflow outside UTC. For a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `DateTime.fromMillis(1766457000000).toFormat('HH:mm')` | `02:30` | `09:30` |
+  | `DateTime.fromSeconds(1766530800).toISODate()` | `2025-12-23` | `2025-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISODate()` | `2026-12-23` | `2026-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISO()` | `2026-12-23T18:00:00.000+00:00` | `2026-12-24T01:00:00.000+07:00` |
+
+  The moment is the same, so comparisons, `diff()` and `toMillis()` answer as before.
+  Take out an offset you added by hand, such as `.plus({hours: 7})`. In a workflow in
+  UTC, the default, only a text with another offset differs. `{setZone: true}` as the
+  last argument keeps the offset of the text, and `{zone: 'utc'}` gives UTC. A column
+  that stores no offset, such as `timestamp` in PostgreSQL, now gets the workflow's
+  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`,
+  the Date & Time node and the Code node are as they were.
 - **The app opens with less.** The first page loads fewer files, all asked for
   at once, and the editor's files load while you name a workflow.
 - **What stops a workflow from running or being switched on is listed once**,
@@ -2807,6 +2759,51 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **`$('Node').item` finds its item behind a node that a loop leads back to**, such as an HTTP
+  Request that is tried again, and behind the error output of a Database Transaction. The run
+  failed there with "the item being processed lost its lineage".
+- Response headers of a Webhook trigger are exported to n8n. They were lost.
+- Changing a credential's `hostname` asks for its stored secret again.
+- Deleting a workflow also removes its polling state.
+- An n8n import no longer loses a value without saying so. Database writes from every
+  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
+  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
+  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
+  the import report, and is `blocking` where it decides what the node does. Import a
+  workflow again, or compare it with the original, if you imported it with 0.1.0.
+- A form whose workflow pauses for up to two minutes shows its next page or its ending,
+  instead of "Form submitted" at once.
+- The page shown while a form's workflow is still working continues by itself, and a
+  reload of a form's ending shows the ending again.
+- Expressions inside the rows of Google Docs and Discord export to n8n correctly.
+- On a narrow screen, Escape in an open list closes the list, not the whole node panel.
+- A step's toolbar stays whole on a phone.
+- **A step of a cancelled run no longer goes missing from its history on SQLite.** When a
+  run was cancelled at the very moment one of its steps was being stored, SQLite's
+  driver skipped the write and reported success.
+- **Dates in expressions are written and read as Luxon does it**, which is what
+  the patterns in imported workflows expect. Some gave a wrong value without an
+  error. These answer differently now, here for a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `toFormat('Z')` | `+07:00` | `+7` |
+  | `toFormat('ZZ')` | `+0700` | `+07:00` |
+  | `toFormat('ZZZ')` | `ZZZ` | `+0700` |
+  | `toFormat('S')` at 250 ms | `2` | `250` |
+  | `toFormat('DD')` | `December 23, 2026` | `Dec 23, 2026` |
+  | `DateTime.fromISO('2026-12-23')`, `'2026-12-23'.toDateTime()` | midnight UTC | midnight in the workflow's zone |
+  | `DateTime.fromISO('2026-12-23T09:30')` | an error | 09:30 in the workflow's zone |
+  | `DateTime.fromISO(text, {zone: …})`, `DateTime.fromFormat(text, pattern, {zone: …})` | the zone was ignored | text without an offset is read in it |
+  | `(1766457000).toDateTime('s')`, and `'us'`, `'excel'` or a pattern | the format was ignored | read in that format |
+  | `DateTime.fromFormat('09:30', 'HH:mm')` | 09:30 in the year 0 | 09:30 today |
+  | `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm:ss.SSS')`, or with `+7` for `Z` | an error | read |
+  | `'2026-12-23T09:30+24:00'.toDateTime()` | a date that failed the run when it was saved | an error in the expression |
+
+  `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
+  the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
+  New tokens: `DDD`, `DDDD`, `W`, `WW`, `kkkk`, `o`, `ooo`, `X` and `x`. A workflow
+  that wrote an offset for an API with `ZZ` and wanted `+0700` needs `ZZZ`. The Date & Time node and the Code node are as they were.
 - **Documents are stored when a trigger starts the workflow.** A form, a
   webhook, a schedule or a chat ran as far as the Default Data Loader; the
   Vector Store behind it, and its embeddings, never ran, and the run read
