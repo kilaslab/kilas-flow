@@ -87,7 +87,7 @@ var postBaselineTables = []string{
 
 // baselineIndexes are the generated names GORM's naming strategy produced and
 // which no model spells out. A migration that renames one of these breaks every
-// later migration that has to find the object by name. Those that 000059 drops
+// later migration that has to find the object by name. Those that 000060 drops
 // are not here: it names them without IF EXISTS, so it fails where they differ.
 var baselineIndexes = []string{
 	"idx_workflows_deleted_at",

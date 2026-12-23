@@ -246,7 +246,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 ### Migrations
 
 0.1.0 ended at migration `000038`. 0.2.0 adds twenty-one, `000039` to
-`000059`, with the same numbers on SQLite and PostgreSQL:
+`000060`, with the same numbers on SQLite and PostgreSQL:
 
 | Migration | What it does |
 | --- | --- |
@@ -270,7 +270,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
 | `000057_usage_day_shares` | Adds `usage_day_shares`, where runs of one tenant that end at the same moment meter themselves without waiting for each other. On SQLite it stays empty. |
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
-| `000059_run_history_indexes` | Drops three indexes of `executions` and `execution_node_runs` that nothing read, and narrows the one on `lease_expires_at` to runs that hold a lease. |
+| `000060_run_history_indexes` | Drops three indexes of `executions` and `execution_node_runs` that nothing read, and narrows the one on `lease_expires_at` to runs that hold a lease. |
 
 What the repository does with them:
 
@@ -286,7 +286,7 @@ What the repository does with them:
   not the history before it.
 - **Downtime.** Plan the stop in step 3 above. Most statements are
   instant; the four that scale with your data are `000043`, `000051`, `000058`
-  and `000059`, which build indexes on `executions` (`000058` also on
+  and `000060`, which build indexes on `executions` (`000058` also on
   `execution_waits`; on PostgreSQL with a plain `CREATE INDEX`, which blocks
   writes to the table while it builds). The
   indexes of `000053` and `000054` are on new, empty tables. A large execution

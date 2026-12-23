@@ -394,7 +394,7 @@ type executionModel struct {
 	StartedAt  time.Time `gorm:"not null;index:idx_executions_tenant_started,priority:2"`
 	FinishedAt *time.Time
 	LeaseOwner string `gorm:"size:128"`
-	// LeaseExpiresAt has an index over the runs that hold a lease (000059);
+	// LeaseExpiresAt has an index over the runs that hold a lease (000060);
 	// it is the migration's alone.
 	LeaseExpiresAt          *time.Time
 	CancellationRequestedAt *time.Time

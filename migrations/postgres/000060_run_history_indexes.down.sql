@@ -1,4 +1,4 @@
--- Reverse of 000059_run_history_indexes.up.sql.
+-- Reverse of 000060_run_history_indexes.up.sql.
 
 DROP INDEX "idx_executions_lease_due";
 
