@@ -220,26 +220,70 @@ test('on a slow line a new workflow lands on the editor’s outline while its co
 	await expect(page.getByTestId('workflow-title')).toHaveText('On a slow line');
 });
 
-test('Execute pressed while Save is still on its way runs once the save has answered', async ({ page, server }) => {
-	const id = await open(page, server.baseURL, flow('Save, then run', []));
-	await page.keyboard.press('n');
-	await pick(page, 'manual');
-
-	// The save's answer is held, as a slow server holds it.
-	let release = () => {};
-	const held = new Promise<void>((resolve) => (release = resolve));
+/** Holds every save's answer, as a slow server does, until `answer` is called; `refuse` answers with an error. */
+async function holdSaves(page: Page, id: string) {
+	let settle: (refused: boolean) => void = () => {};
+	const held = new Promise<boolean>((resolve) => (settle = resolve));
 	let saves = 0;
 	await page.route(`**/api/v1/workflows/${id}`, async (route) => {
 		if (route.request().method() !== 'PUT') return route.fallback();
 		saves += 1;
-		await held;
-		await route.continue();
+		if (await held) await route.fulfill({ status: 503, contentType: 'application/problem+json', body: JSON.stringify({ title: 'Service Unavailable', status: 503, detail: 'not now' }) });
+		else await route.continue();
 	});
+	return { count: () => saves, answer: () => settle(false), refuse: () => settle(true) };
+}
+
+test('Execute pressed while Save is still on its way runs once the save has answered', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Save, then run', []));
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+	const saves = await holdSaves(page, id);
 	await page.keyboard.press('ControlOrMeta+s');
-	await expect.poll(() => saves).toBe(1);
+	await expect.poll(saves.count).toBe(1);
 	await page.keyboard.press('ControlOrMeta+Enter');
-	release();
+	saves.answer();
 
 	await expect.poll(() => listExecutionIds(server.baseURL, id)).toHaveLength(1);
-	expect(saves, 'the run waited for that save and asked for no other').toBe(1);
+	expect(saves.count(), 'the run waited for that save and asked for no other').toBe(1);
+});
+
+test('Execute that waited for a save the server refused neither runs nor sends it again', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Refused save', []));
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+	const saves = await holdSaves(page, id);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect.poll(saves.count).toBe(1);
+	await page.keyboard.press('ControlOrMeta+Enter');
+	saves.refuse();
+
+	// The step is still there to save, and the page says what went wrong.
+	await expect(page.getByText('not now').first()).toBeVisible();
+	await expect(page.getByTestId('toolbar-save')).toBeEnabled();
+	await page.waitForTimeout(500);
+	expect(saves.count()).toBe(1);
+	expect(await listExecutionIds(server.baseURL, id)).toHaveLength(0);
+});
+
+test('edits left behind on purpose are not saved by an Execute that was waiting', async ({ page, server }) => {
+	const id = await open(page, server.baseURL, flow('Left behind', []));
+	await page.keyboard.press('n');
+	await pick(page, 'manual');
+	const saves = await holdSaves(page, id);
+	await page.keyboard.press('ControlOrMeta+s');
+	await expect.poll(saves.count).toBe(1);
+	await page.keyboard.press('ControlOrMeta+Enter');
+	await page.keyboard.press('n');
+	await pick(page, 'No Operation');
+	await page.getByRole('link', { name: 'Executions', exact: true }).first().click();
+	await page.getByRole('button', { name: 'Leave without saving' }).click();
+	await expect(canvas(page)).toHaveCount(0);
+	const answered = page.waitForResponse((response) => response.request().method() === 'PUT');
+	saves.answer();
+	await answered;
+
+	await page.waitForTimeout(500);
+	expect(saves.count(), 'only the save that was asked for').toBe(1);
+	expect(await listExecutionIds(server.baseURL, id)).toHaveLength(0);
 });
