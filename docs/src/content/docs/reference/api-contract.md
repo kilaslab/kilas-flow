@@ -16,7 +16,7 @@ what changed in each release.
 
 ## Where the contract lives
 
-There is no checked-in specification to drift. `scripts/openapi-spec.mjs`
+Nobody writes the specification by hand. `scripts/openapi-spec.mjs`
 builds a real binary, boots it on a reserved free port, polls
 `/api/v1/ready`, fetches `/api/openapi.json`, asserts the document declares
 OpenAPI 3.1, and writes it out. Both the web app (`web/scripts/`) and the
@@ -54,7 +54,7 @@ tenant/account groups are documented there ([/reference/api/datastores/](/refere
 Paths, HTTP methods, and operation ids are **stable**: they change only under a
 new `/api/vN` path (see [Breaking changes](#breaking-changes)).
 
-### Workflows (18)
+### Workflows
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ new `/api/vN` path (see [Breaking changes](#breaking-changes)).
 | POST | `/workflows/{id}/versions/{versionId}/restore` | `restore-workflow-version` |
 | GET | `/workflows/{id}/publish-events` | `list-workflow-publish-events` |
 
-### Executions (10)
+### Executions
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ new `/api/vN` path (see [Breaking changes](#breaking-changes)).
 | POST | `/executions/{id}/eval` | `eval-expression` |
 | GET | `/executions/{id}/events` | `stream-execution-events` |
 
-### Credentials (9)
+### Credentials
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ new `/api/vN` path (see [Breaking changes](#breaking-changes)).
 Credential reads never return values — only names and metadata. That absence
 is part of the contract, not an omission.
 
-### Authentication and keys (7)
+### Authentication and keys
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ is part of the contract, not an omission.
 | DELETE | `/api-keys/{id}` | `revoke-api-key` |
 | POST | `/stream-tickets` | `create-stream-ticket` |
 
-### Schedules (6)
+### Schedules
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ scheduler will and answers with its zone, its plain-language description and
 its next fire times. `list-schedule-timezones` lists the zones a `TZ=` prefix
 may name on this instance.
 
-### Overview (1)
+### Overview
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ active, credentials, and the executions that started in the last 24 hours by
 outcome, with the five newest failures. The window is fixed, so the request
 costs the same however long the instance has been running.
 
-### Usage (1)
+### Usage
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -162,7 +162,7 @@ is metered once, in the transaction that ends it, into a ledger that retention
 and deletion never touch, so the numbers a host bills from do not shrink. The
 operator reads any tenant's ledger at `GET /tenants/{id}/usage`.
 
-### Endpoints (4)
+### Endpoints
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -177,7 +177,10 @@ pattern, version and the public URL it answers at, under
 `/endpoints/<handle>/...`. The handle is minted once per tenant and never
 changes. Embed sessions and keys bound to one workflow cannot read this list;
 they read their own workflow's addresses at `GET /workflows/{id}/webhooks`.
-See [API endpoints](/concepts/api-endpoints/).
+`GET /endpoints/stats` (`get-endpoint-stats`) counts requests, errors and answer
+times per route over the last hour, day or week, and `GET /endpoints/requests`
+(`list-endpoint-requests`) lists the newest requests; both are refused to the same
+callers. See [API endpoints](/concepts/api-endpoints/).
 
 Endpoint keys (`kfk1_…`) are what an endpoint set to API key authentication
 accepts. Creating one answers its whole token once; only a hash is kept, and
@@ -188,7 +191,7 @@ refused, and a scoped key lists with read but cannot mint or revoke: a new
 endpoint key never expires, so creating one stays with the tenant-wide key or
 a signed-in user, as for management keys.
 
-### Variables (4)
+### Variables
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -200,7 +203,7 @@ a signed-in user, as for management keys.
 The tenant's variables, read by every workflow of the tenant as `$vars.KEY`
 (see [Variables](/reference/expression-grammar/#variables)).
 
-### Notifications (1)
+### Notifications
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -212,7 +215,7 @@ the next attempt is due, newest first. The endpoint and events a tenant
 receives are set in the `notifications` section of its settings; see
 [Notifications](/operate/notifications/).
 
-### Host events (2)
+### Host events
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -223,12 +226,23 @@ The recommended host → workflow path: one published event queues an execution
 for every active workflow whose event trigger lists the event's type, running
 each workflow's active revision. It answers `202` with what ran — `matched`
 carries each workflow with its execution id, `filtered` the ones that did not
-and why (`duplicate`, `inactive`). An event nobody listens for is accepted and
+and why (`duplicate`, `inactive`, `filter`). An event nobody listens for is accepted and
 matches nothing. Idempotency follows the run operation's rules, with one
 addition: when no `Idempotency-Key` header was sent, the body's `eventId` is
-the key, and it deduplicates per workflow either way.
+the key, and it deduplicates per workflow either way. `list-event-subscriptions`
+names the event types at least one active workflow listens for.
 
-### Node types (5)
+### Tools
+
+Workflows as tools of the host's own AI agent. `GET /tools` (`list-tools`) lists
+every active workflow that starts with a Tool Trigger, with the JSON Schema of its
+input, and `POST /tools/{name}/call` (`call-tool`) runs one and waits for its
+answer. A call answers `200` with `status` `succeeded` or
+`failed`, or `202` with `running` when the workflow has not answered in time.
+Embed sessions and keys bound to one workflow are refused. See [Workflows as
+tools](/guides/agent-tools/).
+
+### Node types
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -238,7 +252,7 @@ the key, and it deduplicates per workflow either way.
 | POST | `/node-types/{type}/load-schema` | `load-node-property-schema` |
 | GET | `/expression-grammar` | `get-expression-grammar` |
 
-### Interop (3)
+### Interop
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -246,13 +260,16 @@ the key, and it deduplicates per workflow either way.
 | POST | `/workflows/convert` | `convert-workflow-fragment` |
 | GET | `/workflows/{id}/export` | `export-workflow` |
 
-### Embed (1)
+`GET /workflows/{id}/diagnostics` (`workflow-diagnostics`) reads the import report
+kept with a revision.
+
+### Embed
 
 | Method | Path | Operation id |
 | --- | --- | --- |
 | POST | `/embed-sessions` | `create-embed-session` |
 
-### System (2)
+### System
 
 | Method | Path | Operation id |
 | --- | --- | --- |
@@ -335,8 +352,9 @@ rendered generically, keyed off `nodeId` when present.
 
 ## Idempotency
 
-Three operations — `run-workflow`, `insert-datastore-row` and
-`upsert-datastore-row` — accept an optional `Idempotency-Key` request header.
+Five operations — `run-workflow`, `publish-event`, `call-tool`,
+`insert-datastore-row` and `upsert-datastore-row` — accept an optional
+`Idempotency-Key` request header.
 The header, the `Idempotent-Replayed` and `Retry-After` response headers, the
 two `409` conflict codes (`idempotency_key_reused`, `idempotency_key_in_flight`,
 carried as `errors[0].value.code`) and the retention config key
@@ -345,7 +363,7 @@ header is additive under the rules above; withdrawing the header, renaming a
 code, or changing what a replay returns is breaking.
 
 The guarantees and, just as importantly, the gaps — a failed request frees its
-key, an upsert is not crash-atomic, the in-flight lease is two minutes — are written
+key, an upsert and a publish are not crash-atomic, the in-flight lease is two minutes — are written
 out in [Idempotent requests](/guides/idempotency/). A consumer should read that
 page before relying on the header, because it is the only place the boundaries
 are stated.
@@ -431,9 +449,10 @@ transitional.
 
 ## Embed boundary
 
-An embed session is confined to one subject, a workflow and its executions or a
-datastore and its rows, and carries up to five workflow scopes or two datastore
-scopes; everything else is refused by default rather than enumerated as
+An embed session is confined to one subject: a workflow and its executions, a
+datastore and its rows, or a workspace folder, which is every workflow whose host
+metadata holds one key and value. It carries scopes for that subject only, and a
+folder session takes no more than `workflow:read` and `workflow:write`; everything else is refused by default rather than enumerated as
 forbidden. That default-deny boundary is part of the public contract.
 
 The verdict for every operation, per scope, is the generated
@@ -445,8 +464,8 @@ confinement of a workflow session's document and the refusal texts are in
 
 Two parts of the boundary are contract in their own right:
 
-- A request naming a workflow other than the session's own is refused, and an
-  execution or a datastore that is not the session's answers `404` rather than
+- A request naming a workflow other than the session's own is refused (`404` for
+  one outside a folder session's folder), and an execution or a datastore that is not the session's answers `404` rather than
   `403`.
 - A route added later is refused to every embed scope until it is permitted on
   purpose.

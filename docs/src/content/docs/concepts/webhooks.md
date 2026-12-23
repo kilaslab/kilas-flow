@@ -16,6 +16,28 @@ while the workflow is active. The address is open to the internet, and a Webhook
 node with no authentication set runs for anyone who has the address. [Set
 one](#authentication-on-the-way-in) whenever the sender can sign in.
 
+## Which trigger to use
+
+A workflow may hold several triggers; each one starts a run of its own. Every
+trigger but the Manual Trigger and the Error Trigger needs the workflow to be
+active.
+
+| Trigger | A run starts when |
+| --- | --- |
+| **Manual Trigger** | you press Execute, or your backend [runs the workflow by id](/guides/trigger-workflows/#run-a-workflow-by-id) |
+| **Webhook** | an HTTP request reaches its address |
+| **API Endpoint** | a request matches a method and path you chose, such as `GET /v1/users/:id`: see [API endpoints](/concepts/api-endpoints/) |
+| **Form** | somebody submits the [form](#form) it serves |
+| **When chat message received** | somebody writes in the chat: see [Chat Trigger](/concepts/chat-trigger/) |
+| **Tool Trigger** | your product's own AI agent [calls it by name](/guides/agent-tools/) |
+| **MCP Server Trigger** | an MCP client lists or calls the [tools attached to it](#mcp-server-trigger) |
+| **Host Event** | your backend [publishes an event](#host-events) it listens for |
+| **Schedule** | a [time comes due](#scheduling) |
+| **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service delivers an event: see [Triggers a service calls](#triggers-a-service-calls) |
+| **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
+| **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
+| **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
+
 ## The route is opaque, per node, and permanent
 
 `/webhook/{route}` is served outside `/api/v1`, and is deliberately outside the
@@ -171,9 +193,9 @@ longer than the sender's own timeout.
 **Last node** waits for the run and returns the last node's data as the body.
 "Last" means the highest-sequence node run that succeeded and produced items,
 with a skipped node and an empty node both passed over, though never as far back
-as the trigger: its data is the caller's own request. The trigger's
-`responseData` parameter picks the shape: the default is the first item as a
-JSON object, `allEntries` is always a JSON array (including for one item, and `[]` for none), and
+as the trigger, unless the trigger is all that ran: its data is the caller's own
+request. The trigger's `responseData` parameter picks the shape: the default is
+the first item as a JSON object, `allEntries` is always a JSON array (including for one item, and `[]` for none), and
 `noData` sends the configured status with an empty body. That is n8n's own "No
 Data", and deliberately not a `204`, because the option is about the body rather
 than about the status. Two answers come from the platform rather than the
@@ -460,6 +482,18 @@ The failure mode is closed. A webhook configured to authenticate but unable to,
 because its credential is missing or unreadable, refuses the request. Failing
 open would silently publish an unprotected endpoint.
 
+## Limiting who may call
+
+These are under the Webhook node's *Options*, except the first two.
+
+| Setting | What it does |
+| --- | --- |
+| **Allow Multiple HTTP Methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. A method that is not picked gets the uniform `404`. |
+| **Delivery ID Header** (`deliveryIdHeader`) | The header in which the sender names each delivery. The same value within five minutes is answered `{"duplicate": true, …}` and runs nothing. |
+| **Allowed Origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. `*` is the default. It is the browser that enforces it, so it does not stop a request from running. No `Access-Control-Allow-Credentials` is sent, so a page on another origin cannot use cookies. |
+| **IP Allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call; anybody else gets `403`. It checks the address the connection came from and does not trust `X-Forwarded-For`, so behind a reverse proxy enforce the list there. |
+| **Ignore Bots** (`ignoreBots`) | A request whose `User-Agent` names a crawler, a link preview or `curl` gets `200 {"filtered": true, …}` and runs nothing. |
+
 ## Requiring authentication on every trigger
 
 A deployment can refuse unauthenticated deliveries outright with
@@ -504,16 +538,24 @@ msg="inbound webhooks accept unauthenticated deliveries unless the trigger sets 
 
 ## Shapes: what the trigger emits
 
-A trigger decides the shape of the item it produces, and three exist. The default
-`envelope` carries `method`, `path`, `headers`, `query`, `body` and
-`contentType`. `n8nCore` matches what n8n's own webhook node emits: `body`,
-`headers`, `params` and `query`, plus `webhookUrl`, `executionMode` and, when
-the trigger verified a JWT, `jwtPayload`. An imported workflow's expressions
-then resolve against the field names they were written for. `params` there is
-always an empty object: n8n's path parameters come from a route pattern, and a
-KilasFlow route is one opaque segment with no pattern behind it. The key is
-present rather than absent so an expression reading it gets an empty object
-instead of failing. `bodyAsItem` makes the parsed body the item itself.
+A trigger decides the shape of the item it produces. The Webhook and API
+Endpoint nodes emit `n8nCore`, which matches what n8n's own webhook node emits,
+so an imported workflow's expressions resolve against the field names they were
+written for:
+
+| Field | What it holds |
+| --- | --- |
+| `body` | The decoded body, by its `Content-Type`: a JSON value, the fields of a form (a repeated field is a list), an XML document as an object, or text. A file in a multipart form is `{fileName, mimeType, fileSize, data}` with `data` in base64. |
+| `headers` | The request headers, with lower-case names. |
+| `query` | The query string. |
+| `params` | The path parameters. Name them in the node's *Path*, such as `orders/:id`, and call the address with the values after the route: `/webhook/<route>/42` gives `{"id": "42"}`. Only the end of the path has to be given, and a literal segment has to match. Without any it is an empty object. |
+| `webhookUrl`, `executionMode` | The address that was called, and `production`. |
+| `jwtPayload` | The claims of the JWT the trigger verified. Absent otherwise. |
+
+A [form](#form) makes the submitted fields the item itself (`formSubmission`). A
+pack trigger names its shape: `bodyAsItem` makes the parsed body the item, and
+`envelope`, the default, carries `method`, `path`, `headers`, `query`, `body` and
+`contentType`.
 
 The delivery is recorded exactly as it arrived, headers included, because the
 stored record *is* the input the run executes on: a workflow reading its own
@@ -569,7 +611,11 @@ n8n distinguishes a test webhook URL from a production one. KilasFlow does not:
 there is exactly one inbound surface, and a route is the same URL whether you are
 testing or not.
 
-The nearest equivalent is Telegram's delivery mode. A webhook needs a public
+To try a workflow without a sender, press Execute: for a workflow that starts at
+a webhook the editor asks for a sample request as JSON and runs the workflow as
+it is on the canvas with that as the trigger's item. Nothing has to be active.
+
+For Telegram there is also a delivery mode for a laptop. A webhook needs a public
 HTTPS address; polling calls `getUpdates` from this process instead, which is how
 you test on a laptop. It runs in one process only and is not for production.
 
@@ -605,6 +651,81 @@ first, and re-activating a webhook trigger puts it back.
 Either way the bot token is a `telegramApi` credential. Its Base URL field is
 normally empty; set it only if you run [Telegram's own local Bot API
 server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
+
+## Form
+
+The **Form** trigger (`kilasflow.formTrigger`) serves a page at its webhook
+address and starts the workflow when somebody submits it. Add a row for each
+field under *Form Fields*: text, email, number, date, dropdown, checkboxes, radio
+buttons, textarea, password, file, a hidden field, or Custom HTML, of which only
+the text is shown.
+
+The item is the submission, with each value under its field's label, plus
+`submittedAt` and `formMode`:
+
+```json
+{
+  "Name": "Ada",
+  "Age": "33",
+  "Tags": ["a", "b"],
+  "CV": { "fileName": "cv.txt", "mimeType": "text/plain", "fileSize": 5, "data": "aGVsbG8=" },
+  "submittedAt": "2026-12-23T04:49:07Z",
+  "formMode": "production"
+}
+```
+
+- Every value is text, a number field's too: `{{ Number($json.Age) + 1 }}`.
+  Checkboxes and a multiple-choice dropdown give a list when several are picked
+  and plain text when only one is: `{{ [$json.Tags ?? []].flat() }}` is a list
+  either way.
+- A file is inside the item, in base64, so it counts toward
+  `webhook.max_body_bytes` (1 MiB by default). It is not attached as a file;
+  Convert to File, *Operation* **Move Base64 String to File**, makes one of it
+  from the field `CV.data`.
+- *Authentication* is None, Basic auth or Header auth, and the page asks for it
+  as the submission does.
+
+Put [Form nodes](#multi-page-forms) after it for more pages and a last screen.
+Each page's output holds that page's fields only, so read an earlier page by its
+node: `{{ $('Form').item.json.Name }}`.
+
+## Triggers a service calls
+
+These have a webhook address of their own and check every delivery themselves.
+What differs is who tells the service the address:
+
+| Trigger | Who registers the address | How a delivery is checked |
+| --- | --- | --- |
+| **Telegram** | KilasFlow, on activation. One bot has one webhook, so a second active workflow with the same bot takes the first one's updates. | The secret token KilasFlow gave Telegram |
+| **WAHA** | KilasFlow, when *Register this URL with WAHA* is on; otherwise you enter it in WAHA | The signature over the body, when the node has a *Webhook HMAC secret* |
+| **Slack** | You: activate the workflow, then paste the address as the Request URL on your Slack app's Event Subscriptions page | The app's Signing Secret, in the `slackApi` credential |
+| **WhatsApp** | You: activate the workflow, then enter the address and your verify token in the Meta app's WhatsApp configuration | The app secret, in the `whatsAppTriggerApi` credential |
+
+Slack's and Meta's own check of a new address is answered for you and starts no
+run, so the workflow has to be active before you paste the address. A
+self-registered address needs `server.public_url`.
+
+## Triggers that look for something new
+
+The mail, Google and RSS triggers have no address. While the workflow is active
+the server asks the mailbox, file, calendar, sheet or feed for what is new, once
+a minute unless *Poll Times* says otherwise, and starts **one run for each new
+item**. The runs show the trigger `poll`. The first look after activation only
+notes what is already there, and starts nothing.
+
+*Poll Times* takes one rule as JSON:
+
+```json
+{ "item": [{ "mode": "everyX", "value": 10, "unit": "minutes" }] }
+```
+
+`unit` is `seconds` (15 at least), `minutes` or `hours`, and
+`{"mode": "everyHour"}` looks once an hour. Any other mode, a cron expression
+included, looks every minute.
+
+A look that fails is logged and tried again at the next interval, from the same
+place. Running the workflow by hand does not look: it starts with the input you
+give it.
 
 ## MCP Server Trigger
 
@@ -677,10 +798,25 @@ api+worker deployment answers from the answer recorded on the trigger's run.
 
 ## Scheduling
 
-The cron scheduler claims due rows transactionally, so a second instance will not
-double-fire the same schedule. It is nonetheless single-process: distributed
-scheduling is not designed. Schedules are managed through
-`/api/v1/schedules`.
+A **Schedule** trigger holds one or more rules: every so many seconds, minutes,
+hours, days, weeks or months, or a cron expression of five fields (six with
+seconds first). Activating the workflow turns each rule into a schedule, and
+deactivating it removes them. Your backend can also give a workflow a schedule
+through [`/api/v1/schedules`](/reference/api/schedules/).
+
+- **Time zone.** A rule is read in the workflow's `settings.timezone`, and in the
+  server's
+  [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone)
+  when the workflow names none.
+- **Resolution.** The server looks for due schedules every 15 seconds. A rule
+  finer than that fires once a look.
+- **After an outage** a schedule that came due while the server was down fires
+  once, and then goes on at its usual times.
+- **Several servers** on one database are safe: a due time is claimed in a
+  transaction, so one of them starts the run.
+
+The item says when: `timestamp` in the schedule's zone, `scheduledAt` in UTC, and
+parts such as `Hour` and `Day of week`.
 
 ## Host events
 

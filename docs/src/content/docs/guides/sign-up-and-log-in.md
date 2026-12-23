@@ -104,6 +104,39 @@ Every endpoint that uses the credential accepts every token signed with it. Sign
 token that is for something else, such as a password reset or a longer one to log in
 again with, with a JWT Auth credential of its own.
 
+## Keep the token in a cookie
+
+For a web page on the same site as KilasFlow (both behind one domain, for
+example through your reverse proxy), the browser can hold the token in a cookie
+that scripts cannot read.
+
+In the log in workflow, let the last Respond to Webhook node send **No data** with
+this header under *Headers*:
+
+| Name | Value |
+| --- | --- |
+| `Set-Cookie` | `session={{ $json.token }}; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax` |
+
+**JWT auth** reads the `Authorization` header only. So an endpoint that takes the
+cookie has *Authentication* **None** and checks it as its first step:
+
+1. JWT, *Operation* **Verify**, with the JWT Auth credential and *Token*
+
+   ```
+   {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('session='))?.slice(8) }}
+   ```
+
+   and *On Error* set to continue on the error output. A missing, changed or
+   expired token goes there; answer it `401`.
+2. The next nodes read who is calling from `{{ $json.claims.sub }}`.
+
+To log out, answer with the same cookie, empty and with `Max-Age=0`. `SameSite=Lax`
+keeps other sites from sending the cookie with a `POST`, so let no `GET` endpoint
+change anything. An endpoint does not allow credentials across origins (CORS), so a
+page on another site has to send the token in the `Authorization` header instead.
+With [`webhook.require_auth`](/concepts/webhooks/#requiring-authentication-on-every-trigger)
+on, an endpoint set to None is refused, and the header is the only way.
+
 ## What the runs keep
 
 Whoever opens a run sees `[redacted]` for a field named `password` or `token`, so
