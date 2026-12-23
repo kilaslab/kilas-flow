@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/consumer/consumertest"
@@ -355,71 +358,123 @@ func (store *unreliableStore) ReleaseConsumers(ctx context.Context, owner string
 	return store.ConsumerStore.ReleaseConsumers(ctx, owner, ids)
 }
 
+// process is one process's way to the broker all of them share.
+type process struct {
+	*memoryBroker
+	active atomic.Int64
+}
+
+func (one *process) Consume(ctx context.Context, claim consumer.Claim, deliver consumer.Deliver) error {
+	one.active.Add(1)
+	defer one.active.Add(-1)
+	return one.memoryBroker.Consume(ctx, claim, deliver)
+}
+
+func (one *process) handlers() map[string]consumer.Handler {
+	return map[string]consumer.Handler{consumedType: one}
+}
+
+// Triggers change hands while messages arrive: a second process takes what the
+// first may not have, then all of it when the first is cut off from the
+// database, and a third one takes over when the second stops in order.
 func TestTwoProcessesNeverConsumeForOneTrigger(t *testing.T) {
-	consumertest.EachDriver(t, func(t *testing.T, fixture *consumertest.Fixture) {
-		const queues = 6
-		left, right := newMemoryBroker(), newMemoryBroker()
-		credential := fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID
-		for number := range queues {
-			fixture.Publish(fixture.Tenant, "", trigger("in", "q"+strconv.Itoa(number), credential))
-		}
-		stop := make(chan struct{})
-		both := func(queue string) int { return left.consumers(queue) + right.consumers(queue) }
-		var twice atomic.Int64
-		var watching sync.WaitGroup
-		watching.Go(func() {
-			for {
-				for number := range queues {
-					queue := "q" + strconv.Itoa(number)
-					// Read twice: two answers taken one after the other can
-					// be from before and after a trigger changed hands.
-					if both(queue) > 1 {
-						if both(queue) > 1 {
-							twice.Add(1)
-						}
+	const queues = 6
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			t.Parallel()
+			fixture := consumertest.New(t, driver)
+			broker := newMemoryBroker()
+			left, right, third := &process{memoryBroker: broker}, &process{memoryBroker: broker}, &process{memoryBroker: broker}
+			credential := fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID
+			for number := range queues {
+				fixture.Publish(fixture.Tenant, "", trigger("in", "q"+strconv.Itoa(number), credential))
+			}
+			stop := make(chan struct{})
+			var publishing sync.WaitGroup
+			published := 0
+			publishing.Go(func() {
+				for ; ; published++ {
+					for number := range queues {
+						name := fmt.Sprintf("%d/%d", number, published)
+						broker.publish("q"+strconv.Itoa(number), consumer.Message{Key: name, JSON: map[string]any{"content": name}})
+					}
+					select {
+					case <-stop:
+						published++
+						return
+					case <-time.After(20 * time.Millisecond):
 					}
 				}
-				select {
-				case <-stop:
-					return
-				case <-time.After(time.Millisecond):
+			})
+			more := func() func() bool {
+				before := len(broker.acknowledged())
+				return func() bool { return len(broker.acknowledged()) > before+3*queues }
+			}
+
+			// The first one leaves 3 seconds before the second may take over,
+			// which is long for a machine that is busy as well.
+			lease := func(options *consumer.Options) { options.Lease = 9 * time.Second }
+			store := &unreliableStore{ConsumerStore: repository.NewPollCursorStore(fixture.DB.DB)}
+			first := fixture.Start(left.handlers(), lease, func(options *consumer.Options) { options.Store, options.PerProcess = store, 4 })
+			fixture.WaitFor("the first process to take what it may", func() bool { return left.active.Load() == 4 })
+			second := fixture.Start(right.handlers(), lease)
+			fixture.WaitFor("the second process to take the rest", func() bool { return right.active.Load() == 2 })
+			fixture.WaitFor("messages", more())
+			if !strings.Contains(fixture.Log.String(), "execution.max_consumers") {
+				t.Error("the first process did not say that it is full")
+			}
+
+			store.cut.Store(true)
+			fixture.WaitFor("the second process to take over", func() bool { return right.active.Load() == queues })
+			fixture.WaitFor("messages", more())
+			store.cut.Store(false)
+			first.Close()
+
+			fixture.Start(third.handlers(), lease)
+			second.Close()
+			fixture.WaitFor("the third process to take over", func() bool { return third.active.Load() == queues })
+			fixture.WaitFor("messages", more())
+			close(stop)
+			publishing.Wait()
+			fixture.WaitFor("the last messages", func() bool { return len(broker.acknowledged()) == queues*published })
+
+			broker.mu.Lock()
+			most := broker.most
+			broker.mu.Unlock()
+			if most != 1 {
+				t.Errorf("%d consumers had one queue at the same time", most)
+			}
+			next := make([]int, queues)
+			for _, content := range fixture.Contents(fixture.Tenant) {
+				var queue, number int
+				if _, err := fmt.Sscanf(content, "%d/%d", &queue, &number); err != nil {
+					t.Fatal(err)
+				}
+				if number != next[queue] {
+					t.Fatalf("queue %d: message %d ran after %d messages, want each once and in order", queue, number, next[queue])
+				}
+				next[queue]++
+			}
+			for queue, count := range next {
+				if count != published {
+					t.Errorf("queue %d: %d runs for %d messages", queue, count, published)
 				}
 			}
 		})
-		store := &unreliableStore{ConsumerStore: repository.NewPollCursorStore(fixture.DB.DB)}
-		first := fixture.Start(left.handlers(), func(options *consumer.Options) { options.Store, options.PerProcess = store, 4 })
-		fixture.WaitFor("the first process to take what it may", func() bool { return left.allConsumers() == 4 })
-		second := fixture.Start(right.handlers(), func(options *consumer.Options) { options.Lease = time.Minute })
-		fixture.WaitFor("the second process to take the rest", func() bool { return right.allConsumers() == 2 })
-		if !strings.Contains(fixture.Log.String(), "execution.max_consumers") {
-			t.Error("the first process did not say that it is full")
-		}
+	}
+}
 
-		// The first process dies as far as the database can tell. It stops
-		// by itself before its leases run out.
-		died := time.Now()
-		store.cut.Store(true)
-		fixture.WaitFor("the second process to take over", func() bool { return right.allConsumers() == queues })
-		if took := time.Since(died); took < 2*time.Second {
-			t.Errorf("taken over after %s, which is within the lease", took)
-		}
-		store.cut.Store(false)
+// A clean stop gives the leases back, so that nobody waits for them to end.
+func TestAStoppedProcessIsReplacedAtOnce(t *testing.T) {
+	consumertest.EachDriver(t, func(t *testing.T, fixture *consumertest.Fixture) {
+		broker := newMemoryBroker()
+		fixture.Publish(fixture.Tenant, "", trigger("in", "orders", fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID))
+		lease := func(options *consumer.Options) { options.Lease = time.Hour }
+		first := fixture.Start(broker.handlers(), lease)
+		fixture.WaitFor("the first process to consume", func() bool { return broker.consumers("orders") == 1 })
 		first.Close()
-
-		// A clean stop costs no lease.
-		stopped := time.Now()
-		third := newMemoryBroker()
-		fixture.Start(third.handlers())
-		second.Close()
-		fixture.WaitFor("the third process to take over", func() bool { return third.allConsumers() == queues })
-		if took := time.Since(stopped); took > 30*time.Second {
-			t.Errorf("taken over %s after a clean stop, want at once and not after the lease of a minute", took)
-		}
-		close(stop)
-		watching.Wait()
-		if twice.Load() > 0 {
-			t.Errorf("two processes consumed for one trigger at the same time, seen %d times", twice.Load())
-		}
+		fixture.Start(broker.handlers(), lease)
+		fixture.WaitFor("the second process to consume", func() bool { return broker.consumers("orders") == 1 })
 	})
 }
 
@@ -528,13 +583,82 @@ func TestAPanicEndsOnlyItsOwnSubscription(t *testing.T) {
 		}
 		return nil
 	}
+	broker.lost = func(message consumer.Message) bool {
+		if message.JSON["content"] == "poison" {
+			panic("password s3cret-a")
+		}
+		return false
+	}
 	credential := fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID
 	fixture.Publish(fixture.Tenant, "", trigger("bad", "bad", credential), trigger("good", "good", credential))
-	fixture.Start(broker.handlers())
+	fixture.Start(broker.handlers(), func(options *consumer.Options) {
+		options.Retry = consumer.Backoff{First: 10 * time.Millisecond, Most: 20 * time.Millisecond}
+	})
 	fixture.WaitFor("both to consume, the one that panicked again", func() bool { return broker.consumers("bad") == 1 && broker.consumers("good") == 1 })
+	good, _ := numbered(0, 50)
+	for index, message := range good {
+		broker.publish("good", message)
+		if index%10 == 0 {
+			broker.publish("bad", consumer.Message{JSON: map[string]any{"content": "poison"}})
+		}
+	}
+	broker.publish("bad", consumer.Message{JSON: map[string]any{"content": "sound"}})
+	fixture.WaitFor("the messages of both", func() bool { return len(broker.acknowledged()) == 51 })
+	if claims := broker.subscriptions(); len(claims) != 2+1+5 {
+		t.Errorf("%d subscriptions, want one more for each of 6 panics and none for the other trigger", len(claims))
+	}
 	if log := fixture.Log.String(); !strings.Contains(log, "consuming panicked") || strings.Contains(log, "s3cret") {
 		t.Errorf("log = %s", log)
 	}
+}
+
+// Most servers have no such trigger, and pay for the feature with one question
+// to the database every five seconds.
+func TestAServerWithoutSuchTriggersOnlyLooks(t *testing.T) {
+	consumertest.EachDriver(t, func(t *testing.T, fixture *consumertest.Fixture) {
+		credential := fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID
+		// One that polls, and one whose workflow is not active any more.
+		fixture.Publish(fixture.Tenant, "", workflow.Node{
+			ID: "rss", Name: "RSS", Type: nodes.RssFeedReadTriggerNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"feedUrl": "https://example.com/feed"},
+		})
+		inactive := fixture.Publish(fixture.Tenant, "", trigger("in", "orders", credential))
+		if _, err := fixture.Workflows.Deactivate(context.Background(), fixture.Tenant, inactive.ID); err != nil {
+			t.Fatal(err)
+		}
+
+		var writes atomic.Int64
+		count := func(*gorm.DB) { writes.Add(1) }
+		callbacks := fixture.DB.DB.Callback()
+		if err := errors.Join(
+			callbacks.Create().Before("*").Register("test:create", count), callbacks.Update().Before("*").Register("test:update", count),
+			callbacks.Delete().Before("*").Register("test:delete", count), callbacks.Raw().Before("*").Register("test:raw", count),
+		); err != nil {
+			t.Fatal(err)
+		}
+		store := &countedLooks{ConsumerStore: repository.NewPollCursorStore(fixture.DB.DB)}
+		broker := newMemoryBroker()
+		before := runtime.NumGoroutine()
+		fixture.Start(broker.handlers(), func(options *consumer.Options) { options.Store = store })
+		fixture.WaitFor("many looks", func() bool { return store.looks.Load() > 20 })
+		fixture.WaitFor("one goroutine more than before", func() bool { return runtime.NumGoroutine() <= before+1 })
+		if got := len(broker.subscriptions()); got != 0 || writes.Load() != 0 {
+			t.Errorf("%d subscriptions and %d writes, want none", got, writes.Load())
+		}
+		if log := fixture.Log.String(); log != "" {
+			t.Errorf("log = %s", log)
+		}
+	})
+}
+
+type countedLooks struct {
+	repository.ConsumerStore
+	looks atomic.Int64
+}
+
+func (store *countedLooks) WaitingConsumers(ctx context.Context, perTenant int) (map[string]int, error) {
+	defer store.looks.Add(1)
+	return store.ConsumerStore.WaitingConsumers(ctx, perTenant)
 }
 
 func TestAnEditedOrDeletedCredentialTakesEffect(t *testing.T) {

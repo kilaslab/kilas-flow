@@ -394,6 +394,61 @@ func TestRabbitMQTriggerReachesNoHostItMayNot(t *testing.T) {
 	}
 }
 
+// One workspace's broker dies again and again, another one's is none at all,
+// and a third one's sends what would end the client's process.
+func TestRabbitMQBrokersThatMisbehaveDisturbNobodyElse(t *testing.T) {
+	const count = 200
+	broker := rabbittest.Start(t)
+	fixture := consumertest.New(t, "sqlite")
+	setup := rabbitSetup{Fixture: fixture, broker: broker, proxy: broker.Proxy(), policy: safehttp.DefaultPolicy()}
+	dying, lying := broker.Proxy(), broker.Proxy()
+	nonsense, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nonsense.Close()
+	var answered atomic.Int64
+	go func() {
+		for {
+			client, err := nonsense.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = client.Write([]byte("HTTP/1.1 400 Bad Request\r\nServer: not a broker\r\n\r\n"))
+			_ = client.Close()
+			answered.Add(1)
+		}
+	}()
+	setup.policy.AllowedPrivateEndpoints = []string{setup.proxy.Endpoint(), dying.Endpoint(), lying.Endpoint(), nonsense.Addr().String()}
+	for name, endpoint := range map[string]string{"dying": dying.Endpoint(), "lying": lying.Endpoint(), "nonsense": nonsense.Addr().String()} {
+		tenant := repository.TenantScope{ID: name}
+		host, port, _ := net.SplitHostPort(endpoint)
+		credential := setup.Credential(tenant, credentials.Record{Name: "RabbitMQ", Type: nodes.RabbitMQCredentialType, Fields: map[string]string{
+			"hostname": host, "port": port, "username": broker.User, "password": broker.Pass}})
+		setup.Publish(tenant, "", rabbitTrigger(broker.Queue(nil), credential.ID, nil))
+	}
+	queue := broker.Queue(nil)
+	setup.Publish(setup.Tenant, "", rabbitTrigger(queue, setup.credential(t).ID, nil))
+	setup.start(quickRetries)
+	messages, contents := numberedMessages(0, count, false)
+	for index, message := range messages {
+		setup.broker.Publish(queue, message)
+		if index%10 == 0 {
+			dying.Cut()
+			// A heartbeat on a channel: the client panics on a frame like this.
+			lying.Inject([]byte{8, 0, 1, 0, 0, 0, 0, 0xCE})
+		}
+	}
+	setup.WaitFor("the messages of the workspace with a broker that works", func() bool { return setup.Count(setup.Tenant) >= count })
+	setup.WaitFor("many tries of the others", func() bool { return dying.Accepted() > 3 && lying.Accepted() > 3 && answered.Load() > 3 })
+	if got := setup.Contents(setup.Tenant); !reflect.DeepEqual(got, contents) || setup.proxy.Accepted() != 1 {
+		t.Errorf("%d runs over %d connections, want %d in order over one", len(got), setup.proxy.Accepted(), count)
+	}
+	if log := setup.Log.String(); !strings.Contains(log, "a heartbeat that is none") || !strings.Contains(log, "tenant=nonsense") || strings.Contains(log, "panicked") {
+		t.Errorf("log = %s", log)
+	}
+}
+
 func TestRabbitMQConsumersLeaveNothingBehind(t *testing.T) {
 	broker := rabbittest.Start(t)
 	fixture := consumertest.New(t, "sqlite")
