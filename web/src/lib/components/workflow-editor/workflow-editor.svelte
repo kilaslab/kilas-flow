@@ -2039,6 +2039,8 @@
 		pasteReport = issues.length > 0 ? { message: canvasMessage, issues } : null;
 	}
 
+	const middle = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+
 	/** Centres a pasted fragment on the visible canvas, as a paste of a snippet should land. */
 	function pasteOffset(nodes: WorkflowNode[]): { x: number; y: number } {
 		const rect = canvasRegion?.getBoundingClientRect();
@@ -2046,10 +2048,9 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return freeOffset(
 			nodes.map((node) => node.position),
-			{
-				x: Math.round(centre.x - Math.min(...nodes.map((node) => node.position.x))),
-				y: Math.round(centre.y - Math.min(...nodes.map((node) => node.position.y)))
-			},
+			// The middle of what is pasted, not its corner: by the corner, a chain
+			// of four ran off the right edge of the view.
+			{ x: Math.round(centre.x - middle(nodes.map((node) => node.position.x)) - TILE_CENTRE), y: Math.round(centre.y - middle(nodes.map((node) => node.position.y)) - TILE_CENTRE) },
 			(draft.nodes ?? []).map((node) => node.position)
 		);
 	}

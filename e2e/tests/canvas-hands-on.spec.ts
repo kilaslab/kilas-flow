@@ -8,6 +8,8 @@ import { createWorkflow } from '../helpers/seed';
 // it, an end of a wire moves to another node, and a right click opens the
 // editor's own menu wherever it lands.
 
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
 const node = (id: string, name: string, x: number, y: number, type = 'noOp') => ({ id, name, type: `kilasflow.${type}`, typeVersion: 1, position: { x, y }, parameters: {} });
 const DOCUMENT = {
 	schemaVersion: 1,
@@ -119,4 +121,22 @@ test('a right click opens the editor’s menu on the canvas, a wire and a select
 	await page.mouse.click(middle.x, middle.y, { button: 'right' });
 	await menu.getByRole('menuitem', { name: /Duplicate/ }).click();
 	await expect(nodes).toHaveCount(8);
+});
+
+test('what is pasted lands in view', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, { ...DOCUMENT, nodes: DOCUMENT.nodes.slice(0, 3) });
+	await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+	await expect(edges(page)).toHaveCount(2);
+	await canvas(page).click({ position: { x: 300, y: 60 } });
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.press('ControlOrMeta+c');
+	await expect(page.getByTestId('canvas-notes')).toContainText('Copied 3 nodes.');
+	await page.keyboard.press('ControlOrMeta+v');
+	const pasted = canvas(page).locator('.svelte-flow__node.selected');
+	await expect(pasted).toHaveCount(3);
+	const view = (await canvas(page).boundingBox())!;
+	for (const box of await pasted.locator('.kf-node-tile').evaluateAll((tiles) => tiles.map((tile) => tile.getBoundingClientRect().toJSON()))) {
+		expect(box.left).toBeGreaterThanOrEqual(view.x);
+		expect(box.right).toBeLessThanOrEqual(view.x + view.width);
+	}
 });
