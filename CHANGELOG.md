@@ -67,6 +67,16 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **The AI Agent works through longer tasks, and stops when you say so.** It can
+  run the tools of one step at the same time, hand over to a **fallback model**
+  when the main one fails, write a plan and keep it current, summarize a long
+  conversation, search for its tools when it has many, and be made to call a
+  tool before it answers. It takes limits on tool calls, tokens and cost, and
+  the output says which one ended the run. The Basic LLM Chain takes a fallback
+  model too. Everything is off until you turn it on. n8n's fallback model and
+  its forced first tool call import and export. A new event, `ai.model.failed`,
+  reports a model request that failed without ending the run. See the
+  [guide](docs/src/content/docs/guides/ai-agents.md).
 - **A workflow can start another in the background.** *Execute Sub-workflow* has a
   third mode, *Start it in the background and continue at once*: the called
   workflow is queued as a run of its own, so an endpoint can answer before the
@@ -2432,6 +2442,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **An agent exported to n8n keeps its output parser connected.** The switch
+  that gives n8n's agent and LLM chain a parser input was left out, so n8n
+  dropped the parser when it opened the file.
+- **A tool that returns nothing no longer ends the agent's run.** Its empty
+  result went to the model with no content, which OpenAI refuses.
 - **An endpoint or webhook that ends on a data table answers with its rows.**
   With *Respond* on *When the last node finishes*, a workflow whose last node read
   or wrote a data table answered with the node before it, which was usually the

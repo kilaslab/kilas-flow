@@ -59,7 +59,6 @@ var portsGoldenNeighbours = []string{
 	nodes.DocumentLoaderNodeType,
 	nodes.TextSplitterNodeType,
 	nodes.VectorStoreToolNodeType,
-	nodes.AgentNodeType,
 	"kilasflow.lmChatOpenAi",
 	"kilasflow.manual",
 }
@@ -240,6 +239,21 @@ var portsGoldenRespondToChatParameters = []portsGoldenParameterCase{
 	{"top-level switch is not the option", map[string]any{"memoryConnection": true}},
 }
 
+// portsGoldenModelRootParameters are the configurations the AI Agent and the
+// Basic LLM Chain are resolved for: the stored boolean true, and nothing else,
+// adds the Fallback Model input.
+var portsGoldenModelRootParameters = []portsGoldenParameterCase{
+	{"no parameters", nil},
+	{"empty parameters", map[string]any{}},
+	{"fallback on", map[string]any{"needsFallback": true}},
+	{"fallback off", map[string]any{"needsFallback": false}},
+	{"fallback null", map[string]any{"needsFallback": nil}},
+	{"fallback as text", map[string]any{"needsFallback": "true"}},
+	{"fallback as a number", map[string]any{"needsFallback": float64(1)}},
+	{"fallback as an expression", map[string]any{"needsFallback": map[string]any{"mode": "expression", "value": "{{ true }}"}}},
+	{"fallback inside options is not the switch", map[string]any{"options": map[string]any{"needsFallback": true}}},
+}
+
 func portsGoldenRegistry(t *testing.T) *node.Registry {
 	t.Helper()
 	registry := aiRegistry(t)
@@ -278,6 +292,8 @@ func buildPortsGolden(t *testing.T, registry *node.Registry) portsGolden {
 		{nodes.ChatTriggerNodeType, portsGoldenChatParameters},
 		{nodes.OpenAIAppNodeType, portsGoldenOpenAIParameters},
 		{nodes.RespondToChatNodeType, portsGoldenRespondToChatParameters},
+		{nodes.AgentNodeType, portsGoldenModelRootParameters},
+		{nodes.ChainNodeType, portsGoldenModelRootParameters},
 	}
 	for _, entry := range covered {
 		definition := resolve(entry.nodeType)
