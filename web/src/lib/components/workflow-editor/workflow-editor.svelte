@@ -138,6 +138,7 @@
 		workflowDocumentEquals,
 		type EditorFlowEdge,
 		type EditorFlowNode,
+		type Occupied,
 		type PropertyScope
 	} from '#lib/workflow-editor/document.js';
 	import { convertN8n, copySelection, pasteInto, readClipboard, type PastePayload } from '#lib/workflow-editor/clipboard.js';
@@ -152,10 +153,11 @@
 	import { emptyHistory, record as recordHistory, redo as redoHistory, undo as undoHistory, type History as DocumentHistory } from '#lib/workflow-editor/history.js';
 	import { CANVAS_DELETE_KEYS, ariaKeyShortcuts, editorShortcut, isCharacterKey, isMacPlatform, isTypingTarget, withShortcut } from '#lib/workflow-editor/shortcuts.js';
 	import { singleKeys } from '#lib/workflow-editor/single-keys.svelte.js';
-	import { connectTargets, hasLabelledOutputs, portLabel } from '#lib/workflow-editor/ports.js';
+	import { connectTargets, mainOutputCount, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, runButtonsPlacement, showsMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, fitPadding, runButtonsPlacement, showsMinimap, viewportClearOfMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
+	import { createCanvasWalk, flowOrder } from '#lib/workflow-editor/keyboard-walk.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
@@ -1052,8 +1054,11 @@
 	function nodeBox(id: string): Box | null {
 		const node = (displayed.nodes ?? []).find((candidate) => candidate.id === id);
 		if (!node) return null;
-		const measured = flow?.getInternalNode(id)?.measured;
-		return { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
+		const drawn = flow?.getInternalNode(id);
+		const measured = drawn?.measured;
+		// A tile with many ports reaches above its position (tall-tile.ts).
+		const { x, y } = drawn?.internals?.positionAbsolute ?? node.position;
+		return { x, y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 	}
 
 	/** How far what hangs off a node goes past its tile, in the graph's units: its name, and the + of its free outputs. */
@@ -1084,6 +1089,29 @@
 		// canvas out on every frame, beside the inspector's own entrance.
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });
 	}
+
+	/** Brings the step the keyboard goes to into view, off the minimap too. One that is not drawn yet is jumped to, so that it can take the focus. */
+	async function revealStop(id: string, drawn: boolean) {
+		const own = nodeBox(id);
+		if (!flow || !canvasRegion || !own) return;
+		const view = flow.getViewport();
+		const { zoom } = view;
+		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
+		const box = boxReaching(own, drawn ? reachOf(id, zoom) : { right: 48, below: 36 }, { zoom, area });
+		const next = viewportRevealing(box, view, area) ?? (minimapShown ? viewportClearOfMinimap(own, view, area) : null);
+		if (!next) return;
+		const inSight = own.x * zoom + view.x < area.width && (own.x + own.width) * zoom + view.x > 0 && own.y * zoom + view.y < area.height && (own.y + own.height) * zoom + view.y > 0;
+		await flow.setViewport(next, { duration: drawn && inSight ? revealDuration(displayed.nodes?.length ?? 0) : 0 });
+	}
+
+	/** Tab through every step in the order of the flow, drawn or not (keyboard-walk.ts). */
+	const walk = createCanvasWalk({
+		region: () => canvasRegion,
+		stops: () => flowOrder(displayed, new Set(nodes.filter((node) => isAnnotation(node.data.definition)).map((node) => node.id))),
+		reveal: revealStop,
+		sourceOf: (id) => (displayed.connections ?? []).find((connection) => connection.id === id)?.source.nodeId ?? null,
+		selected: () => (selectedNodeIDs.length === 1 ? selectedNodeIDs[0]! : null)
+	});
 
 	// Ctrl/Cmd + wheel zoom at ×1.25 per 100 px of wheel travel (FEAT-zhdxc4
 	// AC3). Svelte Flow hands a held zoom key to d3-zoom, whose wheel step is
@@ -1371,7 +1399,7 @@
 			return;
 		}
 		const existing = draft.nodes ?? [];
-		const occupied = existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width }));
+		const occupied = existing.map(occupiedBy);
 		const from = pendingSource;
 		const source = from ? existing.find((candidate) => candidate.id === from.nodeID) : undefined;
 		const dropped = pendingPosition;
@@ -1391,7 +1419,7 @@
 								occupied,
 								// A labelled source (IF, Switch) carries its output names to
 								// the right of the tile; the ordinary column lands inside them.
-								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, hasLabelledOutputs(source, definitions))
+								columnAfter(flow?.getInternalNode(source.id)?.measured?.width ?? 0, mainOutputCount(source, definitions))
 							)
 						: viewportPlacement(existing, isAnnotation(definition)),
 			undefined,
@@ -2109,6 +2137,7 @@
 		// 240px hub is laid out as a 240px hub.
 		const sizes: Record<string, { width: number; height: number }> = {};
 		const extraWidth: Record<string, number> = {};
+		const above: Record<string, number> = {};
 		const annotations: string[] = [];
 		for (const node of draft.nodes ?? []) {
 			const measured = flow?.getInternalNode(node.id)?.measured;
@@ -2117,26 +2146,39 @@
 			if (definition && isAnnotation(definition)) annotations.push(node.id);
 			// Named outputs print to the right of the tile; the next column starts
 			// past them instead of through them.
-			if (hasLabelledOutputs(node, definitions)) extraWidth[node.id] = 24;
+			const outputs = mainOutputCount(node, definitions);
+			if (outputs > 1) extraWidth[node.id] = columnAfter(0, outputs) - columnAfter(0, 1);
+			above[node.id] = reachAbove(node);
 		}
 
 		// Working the layout out and drawing it were one long frame on a large
 		// canvas. They are two now: a frame is painted between them, unless
 		// something is pressed first, which then finds the canvas tidied.
 		const from = draft;
-		const options = { sizes, annotations, extraWidth };
+		const options = { sizes, annotations, extraWidth, above };
 		const laidOut = tidyDocument(from, options);
 		cancelTidy?.();
 		cancelTidy = afterNextPaintOrPress(() => {
 			if (locked) return;
 			// Edited by the host meanwhile: its edit is kept, and laid out too.
 			replaceDraft(draft === from ? laidOut : tidyDocument(draft, options));
-			void tick().then(() => flow?.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() }));
+			void tick().then(() => flow?.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() }));
 		});
 	}
 	/** Takes back a layout that is worked out and not drawn yet. Plain: nothing renders from it. */
 	let cancelTidy: (() => void) | null = null;
 	$effect(() => () => cancelTidy?.());
+
+	/** The room a node takes, for the ones placed around it. */
+	function occupiedBy(node: WorkflowNode): Occupied {
+		return { ...node.position, width: flow?.getInternalNode(node.id)?.measured?.width, above: reachAbove(node) };
+	}
+
+	/** How far a tile with many ports reaches above its node's position. */
+	function reachAbove(node: WorkflowNode): number {
+		const drawn = flow?.getInternalNode(node.id)?.internals;
+		return drawn ? Math.max(0, node.position.y - drawn.positionAbsolute.y) : 0;
+	}
 
 	/** Half a 68px tile: the offset that centres a tile on a point. */
 	const TILE_CENTRE = 34;
@@ -2151,7 +2193,7 @@
 		const centre = flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 		return positionFree(
 			{ x: Math.round(centre.x - TILE_CENTRE), y: Math.round(centre.y - TILE_CENTRE) },
-			existing.map((candidate) => ({ ...candidate.position, width: flow?.getInternalNode(candidate.id)?.measured?.width })),
+			existing.map(occupiedBy),
 			// A sticky note is a 240 by 160 sheet, not a tile: it needs that much
 			// room to itself or it lands over the steps around the centre.
 			sticky ? STICKY_CLEARANCE : undefined
@@ -2336,12 +2378,17 @@
 	 * keys.
 	 */
 	function handleShortcut(event: KeyboardEvent) {
+		walk.watch(event);
 		if (event.defaultPrevented) return;
 		if (isContextMenuKey(event) && !renameTarget && !overlayOpen && openNodeMenuFromKey(event)) {
 			event.preventDefault();
 			return;
 		}
 		if (event.key === 'Escape') keepFocusOnCanvasItem(event.target);
+		if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey && !renameTarget && !overlayOpen && walk.owns(event.target) && (event.shiftKey || locked || !tabAddsStep(event.target))) {
+			walk.tab(event);
+			return;
+		}
 		if (event.key === 'Tab' && tabMovesOn(event.target)) return;
 		if (!singleKeys.on && isCharacterKey(event)) return;
 		const action = editorShortcut(event, event.target);
@@ -2398,6 +2445,11 @@
 		if (target === globalThis.document.body) return !canvasPressed;
 		const item = target.closest<HTMLElement>('.svelte-flow__node, .svelte-flow__edge');
 		return item !== null && !selectedNodeIDs.includes(item.dataset.id ?? '');
+	}
+
+	/** Whether `target` is a selected step itself, where Tab continues the graph, and not one of the buttons on it. */
+	function tabAddsStep(target: EventTarget | null): boolean {
+		return target instanceof HTMLElement && target.matches('.svelte-flow__node') && selectedNodeIDs.includes(target.dataset.id ?? '');
 	}
 
 	/**
@@ -2473,13 +2525,18 @@
 				if (locked) return false;
 				openPickerForSelection();
 				return true;
+			case 'first-step':
+			case 'last-step':
+				// In the panel these scroll what is being read.
+				if (inspectorRegion?.contains(globalThis.document.activeElement)) return false;
+				return walk.jump(action === 'first-step' ? 'first' : 'last');
 			case 'tidy':
 				if (locked) return false;
 				tidyUp();
 				return true;
 			case 'fit-view':
 				if (!flow) return false;
-				void flow.fitView({ padding: 0.15, maxZoom: 1, duration: canvasDuration() });
+				void flow.fitView({ padding: fitPadding(), maxZoom: 1, duration: canvasDuration() });
 				return true;
 			case 'reset-zoom':
 				if (!flow) return false;
@@ -3190,7 +3247,7 @@
 		     its entrance (FEAT-ys734v AC2). opacity rather than transform, which
 		     would also make this the containing block of fixed descendants. -->
 		<div class="flex min-h-0 flex-1 flex-col">
-		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas" data-large-canvas={(displayed.nodes?.length ?? 0) > LARGE_CANVAS_NODES ? '' : undefined}>
+		<div bind:this={canvasRegion} bind:clientWidth={canvasWidth} bind:clientHeight={canvasHeight} tabindex="-1" onpointerdowncapture={() => (canvasPressed = true)} onfocusin={walk.enter} class="focus-region relative min-h-0 flex-1 overflow-hidden will-change-[opacity]" data-testid="workflow-canvas" data-large-canvas={(displayed.nodes?.length ?? 0) > LARGE_CANVAS_NODES ? '' : undefined}>
 			<!-- Selection must not reorder the canvas: a sticky note selected with
 			     the default elevation jumped above the steps it groups and hid
 			     them, and its own ring is visible without the lift. -->
@@ -3200,7 +3257,7 @@
 				{nodeTypes}
 				{edgeTypes}
 				fitView
-				fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+				fitViewOptions={{ padding: fitPadding(), maxZoom: 1 }}
 				minZoom={MIN_ZOOM}
 				maxZoom={MAX_ZOOM}
 				panOnScroll
