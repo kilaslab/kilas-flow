@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition } from '#lib/api/generated/models/index.js';
 
-import { catalogEntries, fallbackEntry, matchedAlias, searchCatalog } from './catalog';
+import { catalogEntries, fallbackEntry, isPart, matchedAlias, searchCatalog } from './catalog';
 
 const base: Definition = {
 	type: 'kilasflow.set',
@@ -206,5 +206,39 @@ describe('searchCatalog', () => {
 	it('returns the whole catalogue for an empty query', () => {
 		const entries = catalogEntries(catalog);
 		expect(searchCatalog(entries, '  ')).toEqual(entries);
+	});
+});
+
+describe('what the picker opens with', () => {
+	const main = [{ name: 'main', kind: 'main' }];
+	const step = (type: string, displayName: string, category: string): Definition => ({ ...base, type, displayName, category, inputs: main, outputs: main });
+	const part = (type: string, displayName: string): Definition => ({ ...base, type, displayName, category: 'AI', inputs: [], outputs: [{ name: 'tool', kind: 'ai_tool' }] });
+	const all = [
+		part('kilasflow.httpTool', 'HTTP Request Tool'),
+		part('kilasflow.googleSheetsTool', 'Google Sheets Tool'),
+		step('kilasflow.agent', 'AI Agent', 'AI'),
+		step('kilasflow.googleSheets', 'Google Sheets', 'Files'),
+		step('kilasflow.calculator', 'Calculator', 'Core'),
+		step('kilasflow.set', 'Set', 'Core'),
+		step('kilasflow.if', 'IF', 'Core'),
+		step('kilasflow.httpRequest', 'HTTP Request', 'Core'),
+		step('kilasflow.wait', 'Wait', 'Flow')
+	];
+	const names = (entries: Definition[]) => entries.map((entry) => entry.displayName);
+
+	it('is the steps most workflows are made of, and the parts of a step come last', () => {
+		expect(names(catalogEntries(all))).toEqual(['HTTP Request', 'IF', 'Set', 'Calculator', 'Wait', 'AI Agent', 'Google Sheets', 'Google Sheets Tool', 'HTTP Request Tool']);
+	});
+
+	it('finds the step before the tool named after it', () => {
+		const entries = catalogEntries(all);
+		expect(names(searchCatalog(entries, 'http'))[0]).toBe('HTTP Request');
+		expect(names(searchCatalog(entries, 'google sheets')).slice(0, 2)).toEqual(['Google Sheets', 'Google Sheets Tool']);
+		expect(names(searchCatalog(entries, 'http request tool'))).toEqual(['HTTP Request Tool']);
+	});
+
+	it('counts a trigger with an AI output as a step', () => {
+		expect(isPart(part('kilasflow.httpTool', 'HTTP Request Tool'))).toBe(true);
+		expect(isPart({ ...part('kilasflow.mcpTrigger', 'MCP Server Trigger'), group: ['trigger'] })).toBe(false);
 	});
 });
