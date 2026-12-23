@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 996fc0b180637f1d7243d20da063e4f80e451712.
+Captured by the Showcase workflow from main at ccf37fd5f8e3f70c0a82a60de77ed3e0b54c517d.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -205,6 +205,10 @@ The capture's own output is in [capture.log](./capture.log).
 
 ![50-coding-agent-connected-dark](./50-coding-agent-connected-dark.png)
 
+## 50-coding-agent-picker-light
+
+![50-coding-agent-picker-light](./50-coding-agent-picker-light.png)
+
 ## 51-agent-skill-dark
 
 ![51-agent-skill-dark](./51-agent-skill-dark.png)
@@ -224,6 +228,10 @@ The capture's own output is in [capture.log](./capture.log).
 ## 53-backend-fast-endpoint
 
 ![53-backend-fast-endpoint](./53-backend-fast-endpoint.png)
+
+## 53-coding-agent-picker-dark
+
+![53-coding-agent-picker-dark](./53-coding-agent-picker-dark.png)
 
 ## 54-backend-calls
 
