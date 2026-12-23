@@ -89,7 +89,7 @@ test('picker and braces', async ({ page, server }) => {
 		await page.keyboard.press('Escape');
 		await page.waitForTimeout(300);
 	}
-	await page.getByRole('button', { name: /Memory/ }).first().click();
+	await page.getByRole('button', { name: /Memory.*AI Agent/ }).first().click();
 	await page.waitForTimeout(500);
 	await shot(page.getByTestId('node-picker'), 'picker-memory');
 	await page.getByRole('option').nth(1).click();
