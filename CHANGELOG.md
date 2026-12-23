@@ -2504,6 +2504,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
+  refused as an empty prompt, so a chat could not talk to the agent.
+  `examples/workflows/coding-agent-chat.json` is a chat with one.
+- **The Coding Agent has an icon that says what it is**: a robot between code
+  brackets, where it had a folder.
+- **`make` works in a Coding Agent's run** where the server has a user of its own:
+  the run had lost that user's number.
 - **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
   its own, such as the Vector Store Tool, left those calls out of the run's AI
   log when an MCP client called it, so usage metering missed their tokens.
@@ -3040,6 +3047,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Security
 
+- **A Coding Agent's confinement covers file attributes and other processes'
+  settings.** A run changes the mode, the owner and the times of files in its own
+  folders only, and it opens no terminal.
 - An embed session, and an agent token bound to one workflow, cannot save,
   publish, activate, run or retry a workflow holding the KilasFlow node, the
   owner's published revision included; a tenant-wide agent token may use it

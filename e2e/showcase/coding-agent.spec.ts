@@ -55,6 +55,13 @@ for (const [first, theme] of [
 			await page.goto(`${server.baseURL}/app/workflows/${connected.id}`);
 			await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node')).toHaveCount(5);
 			await shoot(page, `${first + 6}-coding-agent-connected-${theme}`);
+			await page.getByRole('button', { name: 'Add step' }).click();
+			const picker = page.getByTestId('node-picker');
+			await picker.locator('#node-picker-search').fill('code');
+			await expect(picker.getByRole('option').filter({ hasText: 'Coding Agent' }).first()).toBeVisible();
+			await shoot(page, `${first + 9}-coding-agent-picker-${theme}`);
+			await page.keyboard.press('Escape');
+			await expect(picker).toBeHidden();
 			await page.locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="style"]').click();
 			await expect(page.getByRole('region', { name: 'House style properties' })).toBeVisible();
 			await shoot(page, `${first + 7}-agent-skill-${theme}`);
