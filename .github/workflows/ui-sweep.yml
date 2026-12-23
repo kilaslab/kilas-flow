@@ -76,6 +76,14 @@ jobs:
         run: |
           set -o pipefail
           pnpm exec playwright test $(cat sweep/E2E) --reporter=line --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) 2>&1 | tee sweep/output/e2e-${{ matrix.shard }}.txt
+      - name: Visual baselines
+        if: matrix.shard == 1
+        continue-on-error: true
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          (cd e2e && pnpm exec playwright test -c playwright.visual.config.ts --reporter=line 2>&1) | tee e2e/sweep/output/visual.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
