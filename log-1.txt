@@ -1,36 +1,42 @@
 
-Running 3 tests using 3 workers, shard 1 of 1
+Running 5 tests using 3 workers, shard 1 of 1
 
-[1/3] sweep/first.spec.ts:14:1 › first load on a slow connection
-[2/3] sweep/first.spec.ts:51:1 › a form sent twice
-[3/3] sweep/first.spec.ts:33:1 › create a workflow on a slow connection
+[1/5] sweep/first.spec.ts:14:1 › first load on a slow connection
+[2/5] sweep/first.spec.ts:33:1 › create a workflow on a slow connection
+[3/5] sweep/first.spec.ts:51:1 › a form sent twice
 sweep/first.spec.ts:51:1 › a form sent twice
-activate 200 {"$schema":"http://127.0.0.1:31593/api/schemas/ActivationResource.json","id":"wf_01a2a1c7-febb-706e-b770-afc30366f4b1","name":"Sign up","active":true,"latestVersion":{"id":"wfv_01a2a1c7-febb-782f-9afa-adc69cc0b80c","workflowId":"wf_01a2a1c7-febb-706e-b770-afc30366f4b1","revision":1,"schemaVersion":1,"document":{"schemaVersion":1,"id":"wf_01a2a1c7-febb-706e-b770-afc30366f4b1","name":"Sign up","nodes":[{"id":"form","name":"Form","type":"kilasflow.formTrigger","typeVersion":1,"position":{"x":0,"y":0},"parameters":{"formDescription":"Tell us who is coming.","formFields":{"values":[{"fieldLabel":"N
+activate 200 {"$schema":"http://127.0.0.1:31989/api/schemas/ActivationResource.json","id":"wf_01a2a1d4-d1f3-7347-b823-1766bffff4e3","name":"Sign up","active":true,"latestVersion":{"id":"wfv_01a2a1d4-d1f3-7c48-8842-6054ad77d2d0","workflowId":"wf_01a2a1d4-d1f3-7347-b823-1766bffff4e3","revision":1,"schemaVersion":1,"document":{"schemaVersion":1,"id":"wf_01a2a1d4-d1f3-7347-b823-1766bffff4e3","name":"Sign up","nodes":[{"id":"form","name":"Form","type":"kilasflow.formTrigger","typeVersion":1,"position":{"x":0,"y":0},"parameters":{"formDescription":"Tell us who is coming.","formFields":{"values":[{"fieldLabel":"N
+
+[{"nodeId":"form","method":"POST","path":"sign-up","url":"/webhook/3362a2059cb7c0e2128995e99ed29145"}]
+
 
   1) sweep/first.spec.ts:51:1 › a form sent twice ──────────────────────────────────────────────────
 
-    Error: expect(received).toBeTruthy()
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Submit' })
 
-    Received: undefined
 
-      58 | 	console.log('activate', active.status, body.slice(0, 600));
-      59 | 	const route = body.match(/\/webhook\/[A-Za-z0-9_\-/]+/)?.[0];
-    > 60 | 	expect(route).toBeTruthy();
-         | 	              ^
-      61 | 	const page = await (await browser.newContext({ viewport: { width: 900, height: 640 }, baseURL: server.baseURL, colorScheme: 'light' })).newPage();
-      62 | 	let hold = true;
-      63 | 	await page.route('**/webhook/**', async (r) => {
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/first.spec.ts:60:16
+      74 | 	await page.waitForTimeout(800);
+      75 | 	await shot(page, 'form-sending', { png: true });
+    > 76 | 	await page.getByRole('button', { name: 'Submit' }).click({ noWaitAfter: true });
+         | 	                                                   ^
+      77 | 	await page.getByText('Form submitted').waitFor({ timeout: 15_000 });
+      78 | 	await shot(page, 'form-sent', { png: true });
+      79 | 	hold = false;
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/first.spec.ts:76:53
 
     Error Context: sweep/test-results/first-a-form-sent-twice/error-context.md
 
 
+[4/5] sweep/first.spec.ts:94:1 › words and pages
+[5/5] sweep/first.spec.ts:115:1 › first visit in Indonesian
 sweep/first.spec.ts:33:1 › create a workflow on a slow connection
-create→url 1607 canvas 9918
+create→url 1948 canvas 11765
 
 sweep/first.spec.ts:14:1 › first load on a slow connection
-[{"path":"/app/workflows","heading":9779,"files":89,"kb":885,"idle":10548},{"path":"/overview","heading":7243,"files":89,"kb":885,"idle":10544},{"path":"/credentials","heading":7236,"files":90,"kb":947,"idle":11157},{"path":"/login","heading":10250,"files":89,"kb":885,"idle":10546},{"path":"/app/workflows","heading":10238,"files":89,"kb":885,"idle":10640}]
+[{"path":"/app/workflows","heading":5264,"files":42,"kb":388,"idle":5762},{"path":"/overview","heading":4716,"files":37,"kb":365,"idle":5376},{"path":"/credentials","heading":5218,"files":41,"kb":443,"idle":5841},{"path":"/login","heading":6213,"files":43,"kb":390,"idle":6287},{"path":"/app/workflows","heading":5213,"files":42,"kb":388,"idle":5830}]
 
   1 failed
     sweep/first.spec.ts:51:1 › a form sent twice ───────────────────────────────────────────────────
-  2 passed (57.9s)
+  4 passed (32.9s)
