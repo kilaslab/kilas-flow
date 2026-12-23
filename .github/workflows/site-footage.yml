@@ -31,7 +31,7 @@ jobs:
           for d in web e2e sdk; do (cd $d && pnpm install --frozen-lockfile); done
           (cd e2e && pnpm exec playwright install --with-deps chromium)
       - name: Build the SvelteKit example
-        if: matrix.theme == 'light'
+        if: false
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -52,7 +52,7 @@ jobs:
           FILM_THEME: ${{ matrix.theme }}
         run: |
           set -o pipefail
-          scenes="$(cat film/scenes.txt)"; [ "$FILM_THEME" = light ] && scenes="$scenes|two customers"
+          scenes="$(cat film/scenes.txt)"; 
           pnpm exec playwright test -c playwright.film.config.ts -g "$scenes" 2>&1 | tee /tmp/film.log
       - name: Encode
         if: always()

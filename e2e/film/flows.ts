@@ -2,12 +2,12 @@
 export const API = 'http://api.kopikilas.example';
 
 export const ORDERS = [
-	{ order: 'KK-2041', customer: 'Warung Sari', item: 'Toraja 1 kg', total: 420000 },
-	{ order: 'KK-2042', customer: 'Kopi Senja', item: 'Flores 250 g', total: 95000 },
-	{ order: 'KK-2043', customer: 'Batik Lestari', item: 'House blend 2 kg', total: 610000 },
-	{ order: 'KK-2044', customer: 'Toko Makmur', item: 'Bali Kintamani 250 g', total: 88000 },
-	{ order: 'KK-2045', customer: 'Laundry Bersih', item: 'Drip bags x10', total: 75000 },
-	{ order: 'KK-2046', customer: 'Bengkel Jaya', item: 'Gayo 500 g', total: 175000 }
+	{ order: 'KK2041', customer: 'Warung Sari', item: 'Toraja 1 kg', total: 420000 },
+	{ order: 'KK2042', customer: 'Kopi Senja', item: 'Flores 250 g', total: 95000 },
+	{ order: 'KK2043', customer: 'Batik Lestari', item: 'House blend 2 kg', total: 610000 },
+	{ order: 'KK2044', customer: 'Toko Makmur', item: 'Bali Kintamani 250 g', total: 88000 },
+	{ order: 'KK2045', customer: 'Laundry Bersih', item: 'Drip bags x10', total: 75000 },
+	{ order: 'KK2046', customer: 'Bengkel Jaya', item: 'Gayo 500 g', total: 175000 }
 ];
 
 export const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({
@@ -33,13 +33,13 @@ export function shopAssistant() {
 		name: 'Kopi Kilas assistant',
 		nodes: [
 			node('chat', 'Customer message', 'chatTrigger', 0, 0),
-			node('agent', 'Shop assistant', 'agent', 320, 0, {
+			node('agent', 'Shop assistant', 'agent', 340, 0, {
 				systemMessage: 'You answer questions for a small coffee roaster. Check the stock before you promise anything.',
 				prompt: expr('{{ $json.chatInput }}')
 			}),
-			node('model', 'Chat model', 'chatModel', 180, 240, { model: 'house-model', baseUrl: API, stream: true }),
-			node('memory', 'Conversation memory', 'memoryBuffer', 350, 240, { sessionIdType: 'fromInput', sessionKey: expr('{{ $json.sessionId }}') }),
-			node('stock', 'Check stock', 'httpTool', 520, 240, { toolName: 'check_stock', toolDescription: 'Looks up what is in stock', method: 'GET', url: `${API}/stock` })
+			node('model', 'Chat model', 'chatModel', 130, 220, { model: 'house-model', baseUrl: API, stream: true }),
+			node('memory', 'Conversation memory', 'memoryBuffer', 440, 220, { sessionIdType: 'fromInput', sessionKey: expr('{{ $json.sessionId }}') }),
+			node('stock', 'Check stock', 'httpTool', 600, 220, { toolName: 'check_stock', toolDescription: 'Looks up what is in stock', method: 'GET', url: `${API}/stock` })
 		],
 		connections: [
 			wire('chat', 'main', 'agent'),

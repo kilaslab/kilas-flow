@@ -205,10 +205,15 @@ test.describe('macro', () => {
 		};
 		const doc = ordersApiDocument() as any;
 		delete doc.nodes[0].parameters.options.rateLimit;
+		// Each route asks the shop's own API first, as a real one would.
+		delay = { api: 9, model: 0, chunk: 0 };
+		doc.nodes.push(node('ask', 'Ask the shop', 'httpRequest', 160, 0, { method: 'GET', url: `${API}/shop` }));
+		doc.connections = [wire('place', 'main', 'ask'), wire('ask', 'main', 'respond')];
+		doc.nodes[1].parameters.responseBodyJSON.value = doc.nodes[1].parameters.responseBodyJSON.value.replaceAll('$json.', "$('Place order').item.json.");
 		const place = await createWorkflow(kf.baseURL, doc);
 		await v1('POST', `/workflows/${place.id}/activate`);
 		for (const [name, path, message] of [
-			['Track an order', '/orders/:orderId', '{{ JSON.stringify({ orderId: $json.params.orderId, status: "roasting" }) }}'],
+			['Track an order', '/orders/:orderId', '{{ JSON.stringify({ orderId: $('Track an order').item.json.params.orderId, status: "roasting" }) }}'],
 			['List beans', '/beans', '{{ JSON.stringify([{ name: "Toraja", bags: 18 }, { name: "Flores", bags: 42 }]) }}']
 		] as const) {
 			const created = await createWorkflow(kf.baseURL, {
@@ -216,9 +221,10 @@ test.describe('macro', () => {
 				name,
 				nodes: [
 					node('in', name, 'apiEndpoint', 0, 0, { method: 'GET', version: 'v1', path, summary: name, responseMode: 'responseNode' }),
+					node('ask', 'Ask the shop', 'httpRequest', 160, 0, { method: 'GET', url: `${API}/shop` }),
 					node('out', 'Respond', 'respondToWebhook', 320, 0, { respondWith: 'json', responseCode: 200, responseBodyJSON: expr(message) })
 				],
-				connections: [wire('in', 'main', 'out')],
+				connections: [wire('in', 'main', 'ask'), wire('ask', 'main', 'out')],
 				settings: {}
 			} as any);
 			await v1('POST', `/workflows/${created.id}/activate`);
@@ -376,6 +382,24 @@ test('chat run, wide', async ({ page, kf }) => {
 	await page.keyboard.press('1');
 	await still(page, 'chat-run-done-wide');
 });
+
+for (const [name, width, height] of [['chat-run-done', 960, 660], ['chat-run-done-wide', 1200, 750]] as const)
+	test(`chat still ${name}`, async ({ page, kf }) => {
+		await page.setViewportSize({ width, height });
+		delay = { api: 120, model: 700, chunk: 25 };
+		await openAssistant(page, kf);
+		await page.getByTestId('workflow-chat-input').fill(QUESTION);
+		await page.getByTestId('workflow-chat-send').click();
+		await expect(page.getByTestId('workflow-chat-messages').locator('[data-role="assistant"]')).toContainText('set one aside', { timeout: 60_000 });
+		await page.waitForTimeout(1200);
+		const close = page.getByRole('button', { name: /dismiss|close/i }).filter({ visible: true });
+		console.log(`FILM closers ${JSON.stringify(await close.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? one.textContent)))}`);
+		await page.getByTestId('workflow-canvas').getByRole('button', { name: /^(Dismiss|Close)/ }).first().click({ timeout: 3000 }).catch(() => close.first().click({ timeout: 3000 }));
+		await page.getByTestId('workflow-canvas').focus();
+		await page.keyboard.press('1');
+		await page.mouse.move(width - 4, 80);
+		await still(page, name);
+	});
 
 test('orders run, wide', async ({ page, kf }) => {
 	const workflow = await createWorkflow(kf.baseURL, ordersFlow());
