@@ -858,34 +858,33 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 // at the next poll, and that one at the next. Mail somebody sends to themselves is
 // in the inbox as well, and counts as arrived.
 //
-// Filters ask for sent mail by naming it, by naming this mailbox as the sender, or
-// by one of the person's own labels: a rule of theirs can file mail they send to
-// themselves under it and out of the inbox, and what a workflow sends carries none.
+// So does mail addressed to its own sender that a rule has filed out of the inbox.
 func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
 	filters, _ := ir.Parameters["filters"].(map[string]any)
 	labels, search := stringList(raw["labelIds"]), gmailQuery(ir, time.UTC)
-	ids, names := gmailFilterLabels(filters)
+	ids, _ := gmailFilterLabels(filters)
 	if slices.Contains(labels, "DRAFT") {
 		return !slices.Contains(ids, "DRAFT") && !boolValue(filters["includeDrafts"]) && !gmailAsksForDrafts.MatchString(search)
 	}
-	if !slices.Contains(labels, "SENT") || slices.Contains(labels, "INBOX") {
-		return false
-	}
-	ownLabel := func(id string) bool { return id == "SENT" || strings.HasPrefix(id, "Label_") }
-	if len(names) > 0 || slices.ContainsFunc(ids, ownLabel) || gmailAsksForSent.MatchString(search) {
+	if !slices.Contains(labels, "SENT") || slices.Contains(labels, "INBOX") || slices.Contains(ids, "SENT") || gmailAsksForSent.MatchString(search) {
 		return false
 	}
 	payload, _ := raw["payload"].(map[string]any)
-	for _, sender := range gmailAddressList(textValue(gmailHeaderMap(payload)["from"], "")) {
-		if address, err := netmail.ParseAddress(sender); err == nil {
-			sender = address.Address
+	headers := gmailHeaderMap(payload)
+	addresses := func(header string) []string {
+		found := make([]string, 0, 1)
+		for _, entry := range gmailAddressList(textValue(headers[header], "")) {
+			if parsed, err := netmail.ParseAddress(entry); err == nil {
+				entry = parsed.Address
+			}
+			found = append(found, strings.ToLower(entry))
 		}
-		named := regexp.MustCompile(gmailTerm + `from:["(]*` + regexp.QuoteMeta(sender) + gmailTermEnd)
-		if sender != "" && named.MatchString(search) {
-			return false
-		}
+		return found
 	}
-	return true
+	senders := addresses("from")
+	return !slices.ContainsFunc(append(addresses("to"), addresses("cc")...), func(recipient string) bool {
+		return slices.Contains(senders, recipient)
+	})
 }
 
 // A search term, and not one with a minus in front, which leaves out what it names.

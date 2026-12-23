@@ -234,7 +234,11 @@ func newGmailMailbox(t *testing.T) *gmailMailbox {
 			for _, message := range mailbox.messages {
 				if message.id == id {
 					labels, _ := json.Marshal(message.labels)
-					_, _ = io.WriteString(w, strings.Replace(gmailFullMessage(id), `["INBOX","UNREAD"]`, string(labels), 1))
+					whole := strings.Replace(gmailFullMessage(id), `["INBOX","UNREAD"]`, string(labels), 1)
+					if id == "filed" {
+						whole = strings.Replace(whole, "ops@example.com", "Me <ADA@example.com>", 1)
+					}
+					_, _ = io.WriteString(w, whole)
 					return
 				}
 			}
@@ -260,7 +264,8 @@ func TestGmailTriggerDoesNotStartOnTheMailTheWorkflowSends(t *testing.T) {
 		"every new mail":          {},
 		"a search":                {"q": "invoice -in:drafts"},
 		"a search that leaves it": {"q": "-in:sent invoice"},
-		"a sender":                {"filters": map[string]any{"sender": "example.com"}},
+		"this mailbox":            {"filters": map[string]any{"sender": "ada@example.com"}},
+		"a label":                 {"filters": map[string]any{"labelIds": "Important, Label_7"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mailbox := newGmailMailbox(t)
@@ -307,9 +312,8 @@ func TestGmailTriggerStartsOnSentMailWhenAsked(t *testing.T) {
 		"a search for drafts":    {map[string]any{"q": "in:drafts"}, []string{"draft"}},
 		"drafts included":        {map[string]any{"filters": map[string]any{"includeDrafts": true}}, []string{"draft"}},
 		"in brackets":            {map[string]any{"q": `in:(sent) OR from:(me)`}, []string{"sent"}},
-		"this mailbox as sender": {map[string]any{"filters": map[string]any{"sender": "Ada@example.com"}}, []string{"sent"}},
-		"a label of my own":      {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, []string{"sent"}},
-		"a built-in label":       {map[string]any{"filters": map[string]any{"labelIds": []any{"IMPORTANT"}}}, nil},
+		"this mailbox as sender": {map[string]any{"filters": map[string]any{"sender": "Ada@example.com"}}, nil},
+		"a label of my own":      {map[string]any{"filters": map[string]any{"labelIds": []any{"Label_7"}}}, nil},
 		"another sender":         {map[string]any{"q": "from:me@acme.example from:da@example.com -from:ada@example.com"}, nil},
 		"a label like it":        {map[string]any{"q": "label:sent-invoices in:draftsman"}, nil},
 		"either":                 {map[string]any{"q": "{in:sent in:draft}"}, []string{"sent", "draft"}},
@@ -319,6 +323,9 @@ func TestGmailTriggerStartsOnSentMailWhenAsked(t *testing.T) {
 			mailbox := newGmailMailbox(t)
 			mailbox.add("sent", "SENT")
 			mailbox.add("draft", "DRAFT")
+			// A rule filed this one, from the mailbox to itself, out of the inbox.
+			mailbox.add("filed", "SENT", "Label_7")
+			test.want = append(test.want, "filed")
 			// The search itself is Gmail's; here it finds everything.
 			items, _, err := nodes.NewGmailPoller(allowing(mailbox.server)).Poll(context.Background(), gmailTriggerClaim(&fakeGmail{t: t, server: mailbox.server}, test.parameters))
 			if err != nil {

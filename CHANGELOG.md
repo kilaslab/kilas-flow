@@ -2683,7 +2683,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - **A workflow that answers what it receives no longer answers itself.** The
   Gmail Trigger started for the mail its own workflow sent and for drafts, so
   "reply to every new mail" replied to its own reply at the next poll, to the
-  customer again, without end. It leaves both out, unless its search or a label
+  customer again, without end. It leaves both out, unless its search or label
   filter asks for them; mail you send to yourself still arrives. The Slack
   Trigger leaves out what its own app posts, shares or reacts to, and the
   WhatsApp Trigger what became of the messages you sent; each has an option that

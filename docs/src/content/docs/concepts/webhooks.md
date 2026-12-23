@@ -765,9 +765,8 @@ has none. A rule that can never run is refused when you activate the workflow.
 - **Many new items** at once can take several looks, a minute apart.
 - **A Gmail Trigger** starts for mail that arrives. Your drafts and the mail you
   send, the workflow's own answers included, do not start it. Mail you send to
-  yourself does, while it is in the inbox. To hear of sent mail too, put
-  `in:sent` or `from:me` in Search, or filter by `SENT` or a label of your own;
-  for drafts, `in:drafts`. A workflow that sends mail can then start itself.
+  yourself does. To hear of sent mail too, put `in:sent` or `from:me` in Search,
+  and for drafts `in:drafts`. A workflow that sends mail can then start itself.
 
 Running the workflow by hand does not look: it starts with the input you give
 it.
