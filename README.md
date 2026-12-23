@@ -119,7 +119,7 @@ can pull.
 **Nodes and n8n import**
 
 <!-- generated:node-types -->
-A default install has 163 node types.
+A default install has 164 node types.
 <!-- /generated:node-types -->
 
 - New apps include Notion, Microsoft Excel 365, Google Calendar, Docs, Tasks and

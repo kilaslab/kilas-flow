@@ -73,7 +73,8 @@ func registerRoutes(router *chi.Mux, api huma.API, deps Deps) {
 		deps.OAuthHTTP,
 	).WithOAuthIdentityURL(deps.OAuthIdentityURL).WithMicrosoftTokenURL(deps.MicrosoftTokenURL).WithMicrosoftIdentityURL(deps.MicrosoftIdentityURL).
 		WithRedditEndpoints(deps.RedditTokenURL, deps.RedditIdentityURL).
-		WithSlackEndpoints(deps.SlackTokenURL, deps.SlackIdentityURL)
+		WithSlackEndpoints(deps.SlackTokenURL, deps.SlackIdentityURL).
+		WithSupabaseEndpoints(deps.SupabaseTokenURL, deps.SupabaseIdentityURL)
 	// Used Connect states are recorded in the database, not in this process:
 	// any replica may serve a callback, and a replay that landed on another
 	// one would find an in-memory record empty. The idempotency table is the

@@ -516,7 +516,8 @@ type OutboundHTTP struct {
 
 // Webhook bounds one inbound trigger request.
 type Webhook struct {
-	// MaxBodyBytes is the largest inbound delivery accepted, in bytes.
+	// MaxBodyBytes is the largest inbound delivery accepted, in bytes. It is
+	// also the largest message a trigger takes from a message broker.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
 	// MaxUploadBytes is the largest request that brings files to an API
@@ -762,10 +763,23 @@ type Execution struct {
 	// the background by another are refused, the latter by failing the node
 	// that starts them: schedules, polls (Telegram's included), host events and
 	// runs started from the editor or the API still queue, since nothing would
-	// retry them. The count and the insert are separate statements, so
-	// concurrent deliveries can pass it by a few. Zero turns the bound off.
+	// retry them. A trigger that consumes from a message broker waits instead,
+	// and its messages with the broker. The count and the insert are separate
+	// statements, so concurrent deliveries can pass it by a few. Zero turns the
+	// bound off.
 	// Env: KILASFLOW_EXECUTION_MAX_QUEUED_PER_TENANT. Default: 10000.
 	MaxQueuedPerTenant int `koanf:"max_queued_per_tenant"`
+	// MaxConsumersPerTenant bounds how many triggers of one tenant's active
+	// workflows may hold a connection to a message broker open, in the whole
+	// deployment. The oldest ones have the places; a newer one waits until one
+	// of them is deactivated, and the log names the tenant.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT. Default: 50.
+	MaxConsumersPerTenant int `koanf:"max_consumers_per_tenant"`
+	// MaxConsumers bounds the same connections of one process, over all
+	// tenants. Every trigger past it waits, whichever tenant it belongs to,
+	// for a place or for another process that runs the scheduler.
+	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
+	MaxConsumers int `koanf:"max_consumers"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution
 	// set to Fast in the node's Options) this process runs at once, beside the
 	// MaxConcurrent runs of its workers. A request past it waits up to a
@@ -930,8 +944,8 @@ type SQLNodes struct {
 	// anything that is not a regular file, stay refused either way.
 	// Env: KILASFLOW_SQL_SQLITE_UNCONFINED. Default: false.
 	SQLiteUnconfined bool `koanf:"sqlite_unconfined"`
-	// PoolConnections is how many connections the PostgreSQL and Redis nodes
-	// keep open between runs, for each credential. The next node run with the
+	// PoolConnections is how many connections the PostgreSQL, MySQL and Redis
+	// nodes keep open between runs, for each credential. The next node run with the
 	// same credential takes one instead of connecting again, which for a short
 	// query is most of its time.
 	//
@@ -939,11 +953,12 @@ type SQLNodes struct {
 	// tenth of a second for one to come back before it opens one more, which is
 	// closed again after it. So this is what a credential settles at, and not a
 	// limit on slow statements. Idle connections count toward the database's own
-	// connection limit; when it has none left, they are closed to make room. A
-	// PostgreSQL session is wiped between two runs (settings, roles, locks,
-	// temporary tables), so nothing one run set reaches the next. Workspaces
-	// never share a connection. Zero closes every connection after its run.
-	// MySQL connections are always closed.
+	// connection limit; when it has none left for a run, they are closed to
+	// make room, which does nothing for other programs that use the database. A
+	// PostgreSQL or MySQL session is wiped between two runs (settings, roles,
+	// locks, temporary tables), so nothing one run set reaches the next.
+	// Workspaces never share a connection. Zero closes every connection after
+	// its run.
 	// Env: KILASFLOW_SQL_POOL_CONNECTIONS. Default: 10.
 	PoolConnections int `koanf:"pool_connections"`
 	// PoolIdleTime is how long an unused connection is kept. Every connection
@@ -1662,6 +1677,9 @@ func Default() Config {
 			// Deep enough for any burst a sender's retries would also absorb,
 			// shallow enough that a flood drains in well under a minute.
 			MaxQueuedPerTenant: 10000,
+			// Kept equal to consumer.DefaultPerTenant and DefaultPerProcess.
+			MaxConsumersPerTenant: 50,
+			MaxConsumers:          1000,
 			// Kept equal to engine.DefaultFastConcurrency. A fast run spends
 			// its time waiting for a database, so more than there are cores.
 			FastConcurrency: 32,
@@ -2272,6 +2290,10 @@ func (c Config) Validate() error {
 	}
 	if c.Execution.MaxQueuedPerTenant < 0 {
 		return fmt.Errorf("execution.max_queued_per_tenant %d must not be negative; zero turns the bound off", c.Execution.MaxQueuedPerTenant)
+	}
+
+	if c.Execution.MaxConsumersPerTenant < 1 || c.Execution.MaxConsumers < 1 {
+		return fmt.Errorf("execution.max_consumers_per_tenant and execution.max_consumers must be at least 1; to offer no trigger that consumes from a message broker, name its node type in nodes.deny")
 	}
 
 	// A zero or negative datastore bound refuses every write it gates, which

@@ -209,6 +209,9 @@ const EXCLUDED: Record<string, string> = {
 	// Redis dials a Redis server through the outbound guard, which no HTTP stub
 	// can stand in for; unit-covered against an in-process server.
 	'kilasflow.redis@1': 'needs a live Redis server; unit-covered in nodes/redis_test.go and internal/redisclient',
+	// RabbitMQ and Kafka are dialled the same way.
+	'kilasflow.rabbitmqTrigger@1': 'needs a live RabbitMQ server; covered in nodes/rabbitmq_run_test.go and cmd/kilasflow/rabbitmq_kill_test.go',
+	'kilasflow.kafkaTrigger@1': 'needs a live Kafka cluster; covered in nodes/kafka_run_test.go and cmd/kilasflow/kafka_kill_test.go',
 	// OpenWeatherMap calls api.openweathermap.org only, which the loopback
 	// stub cannot stand in for. Its Go tests run it against an in-process
 	// stand-in, one of them on an imported n8n workflow through the engine;

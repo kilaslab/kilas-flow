@@ -12,7 +12,8 @@ import (
 // PostgreSQL tool: what the call reaches and how it picks its rows are the
 // author's, and the model fills values.
 //
-// The author's: the operation, the sign-in, the schema and the table; the
+// The author's: the operation, the sign-in, the project, the schema and the
+// table; the
 // filter's mode and how its conditions combine; each condition's column, its
 // comparison and, for full text, its search function; a filter written as a
 // string, which is PostgREST's own syntax and so as much the statement as a
@@ -34,7 +35,7 @@ const SupabaseToolNodeType = "kilasflow.supabaseTool"
 // supabaseToolStructuralKeys are the Supabase tool's author-only parameters
 // besides resource and operation.
 var supabaseToolStructuralKeys = []string{
-	"authentication", "useCustomSchema", "schema", "tableId",
+	"authentication", "projectRef", "useCustomSchema", "schema", "tableId",
 	"filterType", "matchType", "filterString", "dataToSend", "orderBy",
 }
 

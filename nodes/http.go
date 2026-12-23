@@ -76,13 +76,15 @@ func isHTTPGenericAuthType(credentialType string) bool {
 // node's request: it is registered — built in or by a node pack — and declares
 // how it authenticates a request. A database or mail credential declares no
 // placement, and a type that only verifies requests arriving here is never
-// sent anywhere, so neither can be named.
+// sent anywhere, so neither can be named. Nor can a Supabase account, whose
+// token would fetch its projects' keys into an item.
 //
 // It is asked at run time, not when the node's definition is built, because a
 // pack registers its credential types after the built-in nodes are.
 func HTTPSignable(credentialType string) bool {
 	registered, found := credentials.Default().Get(strings.TrimSpace(credentialType))
-	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP
+	return found && registered.Authenticate != nil && !registered.NeverSentOverHTTP &&
+		registered.Authenticate.Placement != credentials.PlacementSupabaseManagement
 }
 
 // httpAcceptsCredential is the HTTP Request node's AcceptsCredential: beyond
