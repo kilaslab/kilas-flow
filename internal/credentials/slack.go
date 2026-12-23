@@ -83,7 +83,7 @@ func slackOAuthType() Type {
 					"which Slack grants only to a user token. Leave it empty to connect the bot alone."},
 			{Key: "signatureSecret", Label: "Signing secret", Kind: property.KindString,
 				TypeOptions: &property.TypeOptions{Password: true},
-				Description: "From your Slack app's Basic Information page, as n8n's credential has it. The Slack node does not use it."},
+				Description: "From your Slack app's Basic Information page. The Slack node does not use it."},
 			{Key: "access_token", Label: "Bot token", Kind: property.KindString,
 				TypeOptions: &property.TypeOptions{Password: true},
 				Description: "Filled by Connect. Do not paste tokens."},
