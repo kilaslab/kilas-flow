@@ -2471,7 +2471,7 @@ export interface NotificationDeliveryResource {
 export interface OauthStartResource {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
+  /** The provider's authorization URL: Google's, the Microsoft tenant's, Reddit's, Slack's, Supabase's, or the generic OAuth2 credential's own. Open it with window.open, never in an iframe. */
   authorizeUrl: string;
 }
 
@@ -5290,7 +5290,7 @@ export const getStartCredentialOauthUrl = (id: string,) => {
 }
 
 /**
- * Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
+ * Returns the authorization URL for this credential: Google's for a Google type, the tenant's Microsoft identity platform endpoint for a Microsoft type, Reddit's for the Reddit type, Slack's for the Slack OAuth2 type, Supabase's for the Supabase OAuth2 type, the credential's own Authorization URL for a generic OAuth2 credential (oAuth2Api) whose grant is authorization code or PKCE. Open it in a popup (window.open), not an iframe: providers block OAuth inside frames. The response also sets an HttpOnly cookie that binds the sign-in to this browser: the callback completes only in the browser that made this request, and only once. The authorization request uses PKCE (S256), except Reddit's, which documents none, and Slack's, which offers PKCE only to apps declared public clients; both codes are useless without the client secret only the server holds.
  * @summary Start OAuth Connect
  */
 export const startCredentialOauth = async (id: string, options?: RequestInit): Promise<startCredentialOauthResponse> => {

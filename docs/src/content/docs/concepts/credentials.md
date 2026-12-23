@@ -250,7 +250,7 @@ unless you set the header yourself.
 For one project, use *Supabase* (`supabaseApi`). Paste the project URL and its service role key
 or a secret key (`sb_secret_…`).
 
-To work in every project of an account, use *Supabase OAuth2 API* (`supabaseOAuth2Api`). Only the
+To work in every project of an account, use [Supabase OAuth2 API](/reference/credential-types/#supabase-oauth2-api) (`supabaseOAuth2Api`). Only the
 Supabase node and its agent tool take it.
 
 1. In the Supabase dashboard, open your organization's settings, then **OAuth Apps**, and press
@@ -267,7 +267,8 @@ a project needs a key first. Name one `kilasflow` to be able to revoke it alone.
 
 :::caution[The key opens every table]
 Both credentials bypass row-level security. With a connected account, whoever edits a workflow
-that uses it can read and write every table of every project the account can see.
+that uses it can read and write every table of every project the account can see. In an embedded
+workspace, use `supabaseApi`.
 :::
 
 After you revoke the app in Supabase, KilasFlow can use a key it already read for up to five
@@ -337,8 +338,12 @@ An empty list means the service's own address, where the type has one:
 | `zendeskApi`, `aws` | the hosts of its **Subdomain** or **Region** |
 | `httpBasicAuth`, `httpHeaderAuth`, `httpBearerAuth`, `httpQueryAuth`, `httpCustomAuth`, `oAuth2Api` | **any host** |
 | `postgres`, `mysql`, `redis`, `rabbitmq`, `smtp`, `imap` | the server named in the credential |
-| `kafka` | the brokers named in the credential, and every broker the cluster names |
+| `kafka` | **every broker the cluster names**, not only the ones in the credential |
 | any other service | that service's fixed hosts, listed in [Credential types](/reference/credential-types/) |
+
+A Kafka cluster tells its clients which brokers to connect to, and each of them gets the
+login. Fill in **Allowed hosts** with your brokers' names, such as `*.kafka.example.com`.
+Every broker still has to pass the server's rules for private networks.
 
 Add the host yourself for an Azure OpenAI custom endpoint, a dedicated Hugging Face
 Inference Endpoint, another **Host** for `googlePalmApi`, or a gateway that only a node's
@@ -502,7 +507,7 @@ connected each credential. No endpoint reads it.
 ## The built-in catalogue
 
 <!-- generated:credential-types -->
-64 credential types ship.
+67 credential types ship.
 <!-- /generated:credential-types -->
 
 [Credential types](/reference/credential-types/) has the fields of each. *HTTP Request* means

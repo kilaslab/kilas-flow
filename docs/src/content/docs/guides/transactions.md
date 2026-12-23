@@ -3,7 +3,7 @@ title: Transactions
 description: Save what several database steps do together, or save nothing.
 ---
 
-The **Database Transaction** node saves the changes of several PostgreSQL, MySQL or SQLite steps
+The [Database Transaction](/reference/nodes/database-transaction/) node saves the changes of several PostgreSQL, MySQL or SQLite steps
 together. If one step fails, the database takes all of them back. A single statement doesn't need
 it.
 

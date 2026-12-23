@@ -9,9 +9,9 @@ A run by hand does not read messages. It starts with the input you give it.
 
 ## RabbitMQ
 
-1. Add a **RabbitMQ** credential with the host name, user, password and virtual host, and press **Test**. The
+1. Add a [RabbitMQ credential](/reference/credential-types/#rabbitmq) with the host name, user, password and virtual host, and press **Test**. The
    port is 5672, or 5671 with SSL, unless you set another.
-2. Add a **RabbitMQ Trigger** and type the name of the queue. If the queue doesn't exist, turn on **Create
+2. Add a [RabbitMQ Trigger](/reference/nodes/rabbitmq-trigger/) and type the name of the queue. If the queue doesn't exist, turn on **Create
    Queue If Missing**, which makes a durable one. The trigger binds no exchange, so do that in RabbitMQ.
 3. Under *Options*, turn on **JSON Parse Body** if the messages are JSON.
 4. Activate the workflow. It reads the queue within about five seconds.
@@ -45,10 +45,10 @@ first, and the ones behind it wait.
 
 ## Kafka
 
-1. Add a **Kafka** credential with one or more brokers as `host:port`, separated by commas. SSL is on by
+1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more brokers as `host:port`, separated by commas. SSL is on by
    default. If the cluster asks for a login, turn on **Authentication** and choose SCRAM or Plain. Press
    **Test**.
-2. Add a **Kafka Trigger** with the name of the topic and a **Group ID** that nothing else uses. The topic
+2. Add a [Kafka Trigger](/reference/nodes/kafka-trigger/) with the name of the topic and a **Group ID** that nothing else uses. The topic
    has to exist.
 3. Under *Options*, turn on **JSON Parse Message** if the messages are JSON.
 4. Activate the workflow. It reads the topic within about five seconds.
@@ -145,8 +145,8 @@ it, another one takes over within about five seconds. If it dies, that takes abo
 
 | Limit | Default | Setting |
 | --- | ---: | --- |
-| Active triggers in one workspace | 50 | `execution.max_consumers_per_tenant` |
-| Active triggers in one process | 1,000 | `execution.max_consumers` |
+| Active triggers in one workspace | 50 | [`execution.max_consumers_per_tenant`](/operate/configuration-reference/#executionmax_consumers_per_tenant) |
+| Active triggers in one process | 1,000 | [`execution.max_consumers`](/operate/configuration-reference/#executionmax_consumers) |
 | Messages in memory, not stored yet | 256 MiB in one process, a quarter of it for one workspace | fixed |
 
 Triggers past a limit wait for a free place, and the log says so. To take these nodes away from tenants, use
