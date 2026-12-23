@@ -135,24 +135,19 @@ func (store *GORMAuthStore) OlderThanSignIn(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var tenants []tenantModel
-	if err := store.db.WithContext(ctx).Select("id", "created_at").
-		Where("id IN ?", []string{DefaultTenantID, OperatorTenantID}).Find(&tenants).Error; err != nil {
-		return false, fmt.Errorf("read when the first tenants were made: %w", err)
+	// The first migrations make the default tenant, by the same clock as the
+	// installation: moments before it in a new database. Whoever reached a server
+	// without a sign-in worked in that tenant, so one that is gone took what they
+	// made with it.
+	var first tenantModel
+	err = store.db.WithContext(ctx).Select("created_at").Where("id = ?", DefaultTenantID).Take(&first).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
 	}
-	for _, tenant := range tenants {
-		// A server makes the operator tenant when it starts, after the
-		// migrations; the default one is made by them, moments before the
-		// installation. A database from before the operator tenant is told by it.
-		made := tenant.CreatedAt
-		if tenant.ID == DefaultTenantID {
-			made = made.Add(time.Minute)
-		}
-		if made.Before(model.CreatedAt) {
-			return true, nil
-		}
+	if err != nil {
+		return false, fmt.Errorf("read when the first tenant was made: %w", err)
 	}
-	return false, nil
+	return first.CreatedAt.Before(model.CreatedAt.Add(-time.Minute)), nil
 }
 
 // RequireSignIn records that this server has an owner, or somebody else who

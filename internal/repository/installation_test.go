@@ -263,19 +263,25 @@ func TestAnUpgradedDatabaseIsToldFromANewOne(t *testing.T) {
 			}
 		}
 		older(false, "a new database")
+		made := signInState(t, store).CreatedAt
+		tenant := func(id string, at time.Time) {
+			t.Helper()
+			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", at, id).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := store.EnsureTenant(t.Context(), repository.OperatorTenantID, "operator"); err != nil {
 			t.Fatal(err)
 		}
-		older(false, "a new server after its first start")
-		for tenant, age := range map[string]time.Duration{repository.OperatorTenantID: 5 * time.Second, repository.DefaultTenantID: time.Hour} {
-			made := signInState(t, store).CreatedAt
-			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", made.Add(-age), tenant).Error; err != nil {
-				t.Fatal(err)
-			}
-			older(true, "with an older tenant "+tenant)
-			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", made.Add(time.Second), tenant).Error; err != nil {
-				t.Fatal(err)
-			}
+		tenant(repository.OperatorTenantID, made.Add(-time.Hour))
+		older(false, "a new server whose clock is behind its database's")
+		tenant(repository.DefaultTenantID, made.Add(-30*time.Second))
+		older(false, "slow first migrations")
+		tenant(repository.DefaultTenantID, made.Add(-time.Hour))
+		older(true, "a database from an hour before")
+		if err := opened.Exec("DELETE FROM tenants WHERE id = ?", repository.DefaultTenantID).Error; err != nil {
+			t.Fatal(err)
 		}
+		older(false, "without the default tenant")
 	})
 }
