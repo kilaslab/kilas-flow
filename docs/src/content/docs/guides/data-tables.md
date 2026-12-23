@@ -43,21 +43,21 @@ The **Data table** node does one operation on one table, once for each incoming 
 | Operation | What it does | What it puts out |
 | --- | --- | --- |
 | **Insert** | Adds a row. | The new row. |
-| **Get** | Reads the rows that match, or any row without conditions. At most 50 for each incoming item (**Limit Per Input Row**), unless **Return All** is on. **Order By** sorts by up to five columns. | One item per row. |
+| **Get** | Reads the rows that match, or any row without conditions. At most 50 for each incoming item (**Limit per input row**), unless **Return all** is on. **Order by** sorts by up to five columns. | One item per row. |
 | **Update** | Changes the matching rows. | The changed rows. |
 | **Upsert** | Changes the matching rows, or adds one when none matches. | The changed or new rows. |
 | **Increment** | Adds an amount to a `number` or `integer` column. A negative amount subtracts, and an empty cell counts as zero. | The rows with their new value. |
 | **Delete** | Deletes the matching rows. | The deleted rows. |
-| **If Exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
-| **If Not Exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
+| **If exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
+| **If not exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
 
 The operations of the **Table** resource make, list, rename, clear and delete whole
 tables.
 
 - Every operation but Insert and Get needs at least one condition.
-- **Must Match** is *Any Condition* unless you set it to *All Conditions*.
+- **Must match** is *Any condition* unless you set it to *All conditions*.
 - An operation that finds nothing puts out no item, and the nodes after it are skipped.
-  Turn on **Always Output Data** in the node's settings to run them anyway.
+  Turn on **Always output data** in the node's settings to run them anyway.
 - For a counter or a stock level, use Increment. Get followed by Update loses changes
   when [two runs write at once](/concepts/datastore-concurrency/).
 - Two runs that Upsert at once can both add the row, unless the condition is on `id` or
@@ -188,7 +188,7 @@ conditions is refused, and so is a write without any condition.
 | --- | --- |
 | HTTP API | The `filter` query parameter to list and count, the `filter` body field to update, upsert, increment and delete. |
 | SDK | `datastoreFilter(type, conditions, groups)`, passed to `listDatastoreRows`, `countDatastoreRows` or a row write. |
-| Data table node | *Conditions*, *Must Match* and *Condition Groups*. Only the values take expressions. |
+| Data table node | *Conditions*, *Must match* and *Condition groups*. Only the values take expressions. |
 | Agent tool | The model gives `match`, `conditions` and one level of `groups` to read. You set the conditions of a tool that writes. |
 
 The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEmpty` and
@@ -205,7 +205,7 @@ The conditions are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isEm
 | Parameter | Meaning |
 | --- | --- |
 | `filter` | The filter as JSON. |
-| `columnName`, `condition`, `value`, `match` | A short form without groups. Repeat the first three together for each condition, with `value=null` for the two that take none. `match` is `Any Condition`, the default, or `All Conditions`. Not together with `filter`. |
+| `columnName`, `condition`, `value`, `match` | A short form without groups. Repeat the first three together for each condition, with `value=null` for the two that take none. `match` is `Any condition`, the default, or `All conditions`. Not together with `filter`. |
 | `sort` | `column`, `column:asc` or `column:desc`, repeated for at most 5. Ties come in id order. An empty cell comes first ascending and last descending. |
 | `select` | A column to return, repeated, at most 100. `id`, `createdAt` and `updatedAt` always come back. |
 | `limit`, `cursor` | The page size, at most 100, and the `nextCursor` of the page before. Keep the same sort. |

@@ -40,8 +40,8 @@ for a stored file (`binary.max_bytes`), too little for most videos.
 | **Command** | One or more lines for `/bin/sh`. |
 | **Program**, **Arguments** | The program's name or path, and one argument to a row. No shell reads them, so an argument can hold any text. |
 | **Variables** | Environment variables for the command, for text that comes from somewhere else. |
-| **Execute Once** | On, it runs for the first item. Off, for each item, one after another. |
-| **Options** | Text for the standard input, a time limit, and **Never Error**. |
+| **Execute once** | On, it runs for the first item. Off, for each item, one after another. |
+| **Options** | Text for the standard input, a time limit, and **Never error**. |
 
 It answers with one item:
 
@@ -49,7 +49,7 @@ It answers with one item:
 { "exitCode": 0, "stdout": "…", "stderr": "…" }
 ```
 
-An exit code other than 0 fails the node, unless **Never Error** is on.
+An exit code other than 0 fails the node, unless **Never error** is on.
 
 A command starts in the workspace's own files folder, the one **Read/Write Files from
 Disk** uses. Write `in.mp4` with that node, run `ffmpeg -y -i in.mp4 out.mp4`, and read
@@ -88,7 +88,7 @@ Put such text in one of these:
 - **Program and arguments.** Each argument arrives as it is. Put `--` before one that
   comes from outside if the program knows it, because many read text that starts with
   `-` as an option.
-- **Standard Input**, for a program that reads it.
+- **Standard input**, for a program that reads it.
 
 The program can still misread the text. FFmpeg's filters have special characters, and a
 file name can hold `../`.

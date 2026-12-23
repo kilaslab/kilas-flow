@@ -113,7 +113,7 @@ func codingAgentNode() node.Definition {
 				Description: "The task, such as: fix the failing test in src/cart.test.ts and say what was wrong. Runs once for each incoming item.",
 			},
 			{
-				Key: "authentication", Label: "Sign In With", Kind: node.PropertyOptions, Default: codingAgentAPIKey,
+				Key: "authentication", Label: "Sign in with", Kind: node.PropertyOptions, Default: codingAgentAPIKey,
 				Options: []node.PropertyOption{
 					{Label: "API key", Value: codingAgentAPIKey},
 					{Label: "Subscription on the server", Value: codingAgentSubscription},
@@ -129,7 +129,7 @@ func codingAgentNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{openCode, {Key: "authentication", Equals: codingAgentSubscription}},
 			},
 			{
-				Key: "provider", Label: "Model Provider", Kind: node.PropertyOptions, Default: codingAgentAnthropic,
+				Key: "provider", Label: "Model provider", Kind: node.PropertyOptions, Default: codingAgentAnthropic,
 				Options: []node.PropertyOption{
 					{Label: "Anthropic", Value: codingAgentAnthropic},
 					{Label: "OpenAI or compatible", Value: codingAgentOpenAI},
@@ -156,13 +156,13 @@ func codingAgentNode() node.Definition {
 				Description: "What the agent may do in the folder. Any command means any program, with the reach of the user the agent runs as. The server's operator sets the most it allows.",
 			},
 			{
-				Key: "commands", Label: "Allowed Commands", Kind: node.PropertyString, Default: "",
+				Key: "commands", Label: "Allowed commands", Kind: node.PropertyString, Default: "",
 				TypeOptions: &node.TypeOptions{Rows: 3},
 				VisibleWhen: []node.VisibilityCondition{{Key: "permission", Equals: string(codingagent.PermissionCommands)}},
 				Description: "One command to a line, such as npm test or go test *; end it with a space and * to allow any arguments. A test or build command runs code the agent can edit, so allowing one is allowing any program inside the folder.",
 			},
 			{
-				Key: "sessionId", Label: "Continue Session", Kind: node.PropertyString, Default: "",
+				Key: "sessionId", Label: "Continue session", Kind: node.PropertyString, Default: "",
 				Description: "The sessionId an earlier run returned, to go on with that conversation in the same folder. Empty starts a new one, or goes on with what a connected memory holds.",
 			},
 			{
@@ -174,17 +174,17 @@ func codingAgentNode() node.Definition {
 						Description: "Standing rules added to the agent's own, such as how to write code here.",
 					},
 					{
-						Key: "repositoryUrl", Label: "Clone Repository", Kind: node.PropertyString, Default: "",
+						Key: "repositoryUrl", Label: "Clone repository", Kind: node.PropertyString, Default: "",
 						Description: "A public repository, as https://github.com/owner/repository, to clone when the folder is empty. A folder that already holds something is used as it is.",
 					},
 					{Key: "branch", Label: "Branch", Kind: node.PropertyString, Default: "", Description: "The branch to clone. Empty is the repository's default."},
 					{
-						Key: "outputSchema", Label: "Output Schema", Kind: node.PropertyJSON, Default: "",
+						Key: "outputSchema", Label: "Output schema", Kind: node.PropertyJSON, Default: "",
 						Description: "A JSON Schema the answer has to fit, returned as `structured`. An Output Parser connected to the node says the same and is used in its place.",
 					},
-					{Key: "maxTurns", Label: "Maximum Turns", Kind: node.PropertyNumber, Default: codingAgentTurns, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
-					{Key: "maxBudgetUsd", Label: "Maximum Cost (USD)", Kind: node.PropertyNumber, Default: codingAgentBudget, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
-					{Key: "runTimeoutSeconds", Label: "Time Limit (seconds)", Kind: node.PropertyNumber, Default: codingAgentSeconds},
+					{Key: "maxTurns", Label: "Maximum turns", Kind: node.PropertyNumber, Default: codingAgentTurns, Description: "How many times the agent may call the model. It can lower the server's limit, never raise it."},
+					{Key: "maxBudgetUsd", Label: "Maximum cost (USD)", Kind: node.PropertyNumber, Default: codingAgentBudget, Description: "Stops the agent once its own estimate of the cost passes this. OpenCode cannot estimate a model whose price it does not know."},
+					{Key: "runTimeoutSeconds", Label: "Time limit (seconds)", Kind: node.PropertyNumber, Default: codingAgentSeconds},
 				},
 			},
 		},

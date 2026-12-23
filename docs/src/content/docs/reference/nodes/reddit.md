@@ -28,17 +28,17 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Resubmit<br />`resubmit` | boolean, default `false`<br />Post the link even if it was posted to the subreddit before; otherwise Reddit refuses it. |
 | Post ID<br />`postId` | string<br />The post's ID, as in its address: /r/\<subreddit>/comments/\<post ID>/\<title>. A t3\_ prefix is read as well. |
 | Keyword<br />`keyword` | string<br />What to search for. |
-| Comment Text<br />`commentText` | string<br />The comment, in Markdown. |
+| Comment text<br />`commentText` | string<br />The comment, in Markdown. |
 | Comment ID<br />`commentId` | string<br />The comment's ID. A t1\_ prefix is read as well. |
-| Reply Text<br />`replyText` | string<br />The reply, in Markdown. |
+| Reply text<br />`replyText` | string<br />The reply, in Markdown. |
 | Content<br />`content` | options, default `about`<br />One of `about` or `rules`. |
 | Trending<br />`trending` | boolean, default `false`<br />List the subreddits Reddit marks as trending instead of the popular ones or those matching a keyword. |
 | Username<br />`username` | string<br />The user's name, without u/. |
 | Details<br />`details` | options<br />What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. User: about (when empty), comments, gilded, overview or submitted. One of `about`, `comments`, `gilded`, `identity`, `karma`, `overview`, `prefs`, `submitted` or `trophies`. |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, instead of stopping at the limit. Post Get many and Search, Post comment Get many, Subreddit Get many and User Get (but About) only. |
 | Limit<br />`limit` | number, default `100`<br />The most to return. |
 | Filters<br />`filters` | collection |
 | Category<br />`filters.category` | options, default `top`<br />The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot. One of `hot`, `new`, `rising` or `top`. |
-| Keyword<br />`filters.keyword` | string<br />Subreddits matching this; without it, the popular ones. Subreddit Get Many only. |
-| Additional Fields<br />`additionalFields` | collection |
+| Keyword<br />`filters.keyword` | string<br />Subreddits matching this; without it, the popular ones. Subreddit Get many only. |
+| Additional fields<br />`additionalFields` | collection |
 | Sort<br />`additionalFields.sort` | options, default `relevance`<br />One of `comments`, `hot`, `new`, `relevance` or `top`. |

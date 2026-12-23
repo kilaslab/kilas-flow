@@ -27,7 +27,7 @@ func refuseUnsupportedRabbitMQTrigger(node Node) string {
 		return "this RabbitMQ Trigger leaves a message in the queue until its run has finished, which KilasFlow does not do: it takes a message off the queue once its run is stored" + rabbitMQPlaceholder
 	}
 	if limit, set := options["parallelMessages"]; set && limit != nil && limit != "" && limit != float64(-1) {
-		return "this RabbitMQ Trigger limits how many of its messages run at the same time, which KilasFlow's does not: its Messages Ahead only says how many RabbitMQ hands over in advance" + rabbitMQPlaceholder
+		return "this RabbitMQ Trigger limits how many of its messages run at the same time, which KilasFlow's does not: its Messages ahead only says how many RabbitMQ hands over in advance" + rabbitMQPlaceholder
 	}
 	if binary := options["contentIsBinary"]; binary != nil && binary != false {
 		return "this RabbitMQ Trigger hands the message over as a file, which KilasFlow's does not: it gives content that is not text as base64" + rabbitMQPlaceholder

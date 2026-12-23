@@ -135,7 +135,7 @@ func redisNode() node.Definition {
 					{Label: "Increment", Value: redisOperationIncr},
 					{Label: "Info", Value: redisOperationInfo},
 					{Label: "Keys", Value: redisOperationKeys},
-					{Label: "List Length", Value: redisOperationLlen},
+					{Label: "List length", Value: redisOperationLlen},
 					{Label: "Pop", Value: redisOperationPop},
 					{Label: "Publish", Value: redisOperationPublish},
 					{Label: "Push", Value: redisOperationPush},
@@ -153,7 +153,7 @@ func redisNode() node.Definition {
 				VisibleWhen: only(redisOperationGet, redisOperationPop),
 			},
 			{
-				Key: "keyType", Label: "Key Type", Kind: node.PropertyOptions, Default: redisTypeAutomatic,
+				Key: "keyType", Label: "Key type", Kind: node.PropertyOptions, Default: redisTypeAutomatic,
 				Options: keyTypes,
 				Description: "Automatic asks Redis for the key's type on a read, and takes it from the value on a write: " +
 					"text is a string, an array a list, an object a hash.",
@@ -165,7 +165,7 @@ func redisNode() node.Definition {
 				VisibleWhen: only(redisOperationSet),
 			},
 			{
-				Key: "valueIsJSON", Label: "Value Is JSON", Kind: node.PropertyBoolean, Default: true,
+				Key: "valueIsJSON", Label: "Value is JSON", Kind: node.PropertyBoolean, Default: true,
 				Description: "On, a hash value is a JSON object. Off, it is field and value pairs separated by spaces.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: redisOperationSet}, {Key: "keyType", Equals: redisTypeHash}},
 			},
@@ -191,12 +191,12 @@ func redisNode() node.Definition {
 				VisibleWhen: only(redisOperationSet),
 			},
 			{
-				Key: "keyPattern", Label: "Key Pattern", Kind: node.PropertyString,
+				Key: "keyPattern", Label: "Key pattern", Kind: node.PropertyString,
 				Description: "A Redis glob such as user:* that the returned keys match.",
 				VisibleWhen: only(redisOperationKeys),
 			},
 			{
-				Key: "getValues", Label: "Get Values", Kind: node.PropertyBoolean, Default: true,
+				Key: "getValues", Label: "Get values", Kind: node.PropertyBoolean, Default: true,
 				Description: "Return each key with its value. Off returns the key names only.",
 				VisibleWhen: only(redisOperationKeys),
 			},
@@ -224,7 +224,7 @@ func redisNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				VisibleWhen: only(redisOperationGet, redisOperationPop),
 				Fields: []node.PropertyDefinition{{
-					Key: "dotNotation", Label: "Dot Notation", Kind: node.PropertyBoolean, Default: true,
+					Key: "dotNotation", Label: "Dot notation", Kind: node.PropertyBoolean, Default: true,
 					Description: "On, a name of a.b writes the value at b inside a. Off, the name is used as it is written.",
 				}},
 			},
@@ -521,7 +521,7 @@ func (run *redisRun) write(parameters map[string]any) (bool, error) {
 		case map[string]any:
 			keyType = redisTypeHash
 		default:
-			return false, fmt.Errorf("the value is neither text, an array nor an object, so its key type cannot be chosen automatically: set Key Type")
+			return false, fmt.Errorf("the value is neither text, an array nor an object, so its key type cannot be chosen automatically: set Key type")
 		}
 	}
 	seconds, expires := redisTTL(parameters)
@@ -670,7 +670,7 @@ func (run *redisRun) keys(parameters map[string]any, item workflow.Item) ([]work
 			}
 			if budget -= redisValueSize(value); budget < 0 {
 				return nil, fmt.Errorf("the values of the keys matching %q are larger than the %d bytes this server gathers into one item: "+
-					"narrow the pattern, or turn Get Values off and read the keys you need", pattern, run.valueBudget)
+					"narrow the pattern, or turn Get values off and read the keys you need", pattern, run.valueBudget)
 			}
 			result[name] = value
 		}
@@ -731,7 +731,7 @@ func redisHashFields(value any, isJSON bool) ([]string, error) {
 			return pairs, nil
 		}
 		if err := json.Unmarshal([]byte(text), &object); err != nil || object == nil {
-			return nil, fmt.Errorf("a hash value must be a JSON object, or turn Value Is JSON off and write field and value pairs")
+			return nil, fmt.Errorf("a hash value must be a JSON object, or turn Value is JSON off and write field and value pairs")
 		}
 	}
 	if len(object) == 0 {

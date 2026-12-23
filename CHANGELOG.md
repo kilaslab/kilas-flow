@@ -2084,6 +2084,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **Fields and options in the node panels are named in one style**: "Fields to set" instead of
+  "Fields to Set". Parameter names and saved workflows don't change.
 - **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
   to `sql.pool_connections` (10) for each credential in each process, for a minute.
 - The API page's request log no longer has holes at thousands of requests a second, and a

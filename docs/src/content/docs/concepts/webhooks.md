@@ -226,11 +226,11 @@ The first two settings are on the node, the others under its *Options*.
 
 | Setting | What it does |
 | --- | --- |
-| **Allow Multiple HTTP Methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. |
-| **Delivery ID Header** (`deliveryIdHeader`) | The header with the sender's own id for a delivery. The same id again within five minutes runs nothing and answers `{"duplicate": true, …}`. |
-| **Allowed Origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. The default is `*`. Only browsers enforce it, so it does not stop a run. Pages on other origins cannot send cookies. |
-| **IP Allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call. Others get `403`. It reads the connection's address and ignores `X-Forwarded-For`, so behind a proxy keep the list there. |
-| **Ignore Bots** (`ignoreBots`) | Crawlers, link previews and `curl`, by their `User-Agent`, get `200 {"filtered": true, …}` and start nothing. |
+| **Allow multiple HTTP methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. |
+| **Delivery ID header** (`deliveryIdHeader`) | The header with the sender's own id for a delivery. The same id again within five minutes runs nothing and answers `{"duplicate": true, …}`. |
+| **Allowed origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. The default is `*`. Only browsers enforce it, so it does not stop a run. Pages on other origins cannot send cookies. |
+| **IP allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call. Others get `403`. It reads the connection's address and ignores `X-Forwarded-For`, so behind a proxy keep the list there. |
+| **Ignore bots** (`ignoreBots`) | Crawlers, link previews and `curl`, by their `User-Agent`, get `200 {"filtered": true, …}` and start nothing. |
 
 ## Limits and refusals
 
@@ -279,7 +279,7 @@ no script at all.
 ## Form
 
 The **Form** trigger (`kilasflow.formTrigger`) serves a page at its webhook address,
-and starts the workflow when somebody submits it. Add a row under *Form Fields* for
+and starts the workflow when somebody submits it. Add a row under *Form fields* for
 each field: text, email, number, date, dropdown, checkboxes, radio buttons, textarea,
 password, file, a hidden field, or Custom HTML, which is shown as text.
 
@@ -300,7 +300,7 @@ The item has each value under its field's label:
 - **Several choices** give a list, one choice gives plain text.
   `{{ [$json.Tags ?? []].flat() }}` is a list either way.
 - **A file** is inside the item in base64, and counts toward `webhook.max_body_bytes`.
-  Convert to File, *Operation* **Move Base64 String to File**, makes a file of the
+  Convert to File, *Operation* **Move Base64 string to file**, makes a file of the
   field `CV.data`.
 - *Authentication* is None, Basic auth or Header auth, for the page and for the
   submission.
@@ -332,7 +332,7 @@ earlier page by its node: `{{ $('Form').item.json.Name }}`.
 - **A slow step or a short Wait between pages** keeps the visitor on a page that asks
   again until the next one is ready. After a Wait of more than two minutes, or ten minutes
   in all, they see the thank-you text instead.
-- **The ending** (*Page Type* **Form Ending**) lets the run go on once it is shown, and a
+- **The ending** (*Page type* **Form ending**) lets the run go on once it is shown, and a
   reload shows it again for five minutes. If the visitor has left, the run goes on after
   five minutes. A redirect takes only a full `http` or `https` address.
 - **A hidden field** on a later page keeps the value the run gave it, whatever the
@@ -346,7 +346,7 @@ An embed session cannot open these pages.
 
 ### Send and wait
 
-The **Send and Wait for Response** operation of Gmail, Send Email and Telegram asks a
+The **Send and wait for response** operation of Gmail, Send Email and Telegram asks a
 person a question and pauses the run until they answer. [Ask a person and
 wait](/guides/ask-a-person/) builds one, and says how the ways of asking differ.
 
@@ -415,12 +415,12 @@ The mail, Google and RSS triggers have no address. While the workflow is active,
 server looks for what is new and starts **one run for each new item**. The runs show
 the trigger `poll`.
 
-*Poll Times* says when to look, every minute by default. Each row is one rule:
+*Poll times* says when to look, every minute by default. Each row is one rule:
 
 | Mode | Looks |
 | --- | --- |
-| Every Minute, Every Hour | At that pace. *Every Hour* takes a minute. |
-| Every Day, Every Week, Every Month | At an hour and minute, on a weekday or a day of the month. |
+| Every minute, Every hour | At that pace. *Every hour* takes a minute. |
+| Every day, Every week, Every month | At an hour and minute, on a weekday or a day of the month. |
 | Every X | So many minutes or hours after the last look. |
 | Custom | When a cron expression says, such as `0 9 * * 1-5` for weekdays at 09:00. |
 

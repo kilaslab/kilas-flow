@@ -14,11 +14,11 @@ Guide: [AI agents](/guides/ai-agents/).
 | Outputs | `model` (`ai_languageModel`) |
 | [n8n node](/reference/n8n-nodes/) it replaces | `@n8n/n8n-nodes-langchain.modelSelector` |
 
-**Connect this to an AI Agent.** Wire its Model output into the Chat Model input of an agent or a chain. The rules read the item that node is working on, so $json is that item.
+**Connect this to an AI agent.** Wire its Model output into the Chat Model input of an agent or a chain. The rules read the item that node is working on, so $json is that item.
 
 ## Parameters
 
 | Field | What it takes |
 | --- | --- |
-| Number of Models<br />`numberInputs` | number, required, default `2`<br />How many models to choose from. Each has an input of its own. 2 to 10. |
+| Number of models<br />`numberInputs` | number, required, default `2`<br />How many models to choose from. Each has an input of its own. 2 to 10. |
 | Rules<br />`rules` | fixedCollection, required<br />Read from the top: the first rule that matches decides the model. A rule with no conditions always matches, so put one last for everything else. An item that matches no rule fails. |

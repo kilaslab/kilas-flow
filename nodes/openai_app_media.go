@@ -464,7 +464,7 @@ func appMediaParameters() []node.PropertyDefinition {
 	}
 	return []node.PropertyDefinition{
 		{
-			Key: "input", Label: "Text Input", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
+			Key: "input", Label: "Text input", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
 			Description: "The text to speak. Supports expressions.",
 			VisibleWhen: generating(appResourceAudio),
 		},
@@ -474,7 +474,7 @@ func appMediaParameters() []node.PropertyDefinition {
 			VisibleWhen: generating(appResourceAudio),
 		},
 		{
-			Key: "audioFormat", Label: "Response Format", Kind: node.PropertyOptions, Default: appDefaultAudioFmt,
+			Key: "audioFormat", Label: "Response format", Kind: node.PropertyOptions, Default: appDefaultAudioFmt,
 			Options: []node.PropertyOption{
 				{Label: "MP3", Value: "mp3"}, {Label: "Opus", Value: "opus"}, {Label: "AAC", Value: "aac"},
 				{Label: "FLAC", Value: "flac"}, {Label: "WAV", Value: "wav"}, {Label: "PCM", Value: "pcm"},
@@ -483,13 +483,13 @@ func appMediaParameters() []node.PropertyDefinition {
 			VisibleWhen: generating(appResourceAudio),
 		},
 		{
-			Key: "audioSpeed", Label: "Audio Speed", Kind: node.PropertyNumber, Default: float64(1),
+			Key: "audioSpeed", Label: "Audio speed", Kind: node.PropertyNumber, Default: float64(1),
 			TypeOptions: &node.TypeOptions{MinValue: numberBound(appMinSpeechSpeed), MaxValue: numberBound(appMaxSpeechSpeed)},
 			Description: "How fast the text is spoken, from 0.25 to 4.",
 			VisibleWhen: generating(appResourceAudio),
 		},
 		{
-			Key: "imageCount", Label: "Number of Images", Kind: node.PropertyNumber, Default: float64(1),
+			Key: "imageCount", Label: "Number of images", Kind: node.PropertyNumber, Default: float64(1),
 			TypeOptions: &node.TypeOptions{MinValue: numberBound(1), MaxValue: numberBound(appMaxImageCount)},
 			Description: "How many pictures to draw. Each is its own item.",
 			VisibleWhen: generating(appResourceImage),
@@ -513,7 +513,7 @@ func appMediaParameters() []node.PropertyDefinition {
 			VisibleWhen: generating(appResourceImage),
 		},
 		{
-			Key: "binaryOutput", Label: "Put Output in Field", Kind: node.PropertyString, Default: appDefaultOutput,
+			Key: "binaryOutput", Label: "Put output in field", Kind: node.PropertyString, Default: appDefaultOutput,
 			Description: "The binary field the produced file is written to.",
 			VisibleWhen: []node.VisibilityCondition{
 				{Key: "resource", Equals: appResourceImage},

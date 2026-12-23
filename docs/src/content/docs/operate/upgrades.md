@@ -215,23 +215,23 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   credential.
 - [ ] **Hugging Face credentials reach only `huggingface.co` and `router.huggingface.co`.** Add the
   host of an endpoint of your own to **Allowed hosts**.
-- [ ] **Google Sheets' Delete Document needs you to connect again.** Everything else works with the
+- [ ] **Google Sheets' Delete document needs you to connect again.** Everything else works with the
   old sign-in. The new one also asks for the scope `drive.file`.
 
 **Triggers**
 
-- [ ] **Polling triggers follow their Poll Times.** Daily, weekly, monthly and custom ones polled
-  every minute. Choose *Every Minute* to keep that. *Every X* without a unit now means hours. A
+- [ ] **Polling triggers follow their Poll times.** Daily, weekly, monthly and custom ones polled
+  every minute. Choose *Every minute* to keep that. *Every X* without a unit now means hours. A
   time that cannot run is refused at the next activation.
 - [ ] **A trigger ignores what you send yourself.** The Gmail, Slack and WhatsApp triggers started on
   it. To get it back, put `in:sent` or `in:drafts` in the Gmail Trigger's Search. On the Slack
-  Trigger, turn on *Include the App's Own Messages*. On the WhatsApp Trigger, choose statuses under
-  *Message Status Updates*.
+  Trigger, turn on *Include the app's own messages*. On the WhatsApp Trigger, choose statuses under
+  *Message status updates*.
 - [ ] **The Gmail Trigger's filters apply to every poll.** They only applied to the first, so expect
   fewer runs.
 - [ ] **The Gmail Trigger returns the whole message.** With Simplify off, that is Gmail's own format
   and not n8n's `text`, `html` and `from.value`.
-- [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder Created or Folder
+- [ ] **The Google Drive Trigger's File events ignore folders.** Choose Folder created or Folder
   Updated, and publish again.
 - [ ] **A webhook no longer echoes its request when the last step puts nothing out.** This is for
   *When the last node finishes*. It answers `500 {"message":"No item to return was found"}`, or
@@ -242,7 +242,7 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 **Steps**
 
 - [ ] **A trigger now fills the Vector Store that its data loader feeds.** Such a run calls the
-  embeddings API, writes to the collection, and clears it first with **Clear Store** on. Look
+  embeddings API, writes to the collection, and clears it first with **Clear store** on. Look
   at these workflows before you upgrade.
 - [ ] **A Wait resumed by a call passes on the call as one item**: `{headers, params, query, body}`.
   Read `$json.body` after it.
@@ -260,11 +260,11 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   you don't want.
 - [ ] **Gmail dates without an offset are in the workflow's time zone**, no longer in UTC. Add an
   offset or `Z` where you mean UTC.
-- [ ] **Google Drive's Share and Delete Permanently read Folder ID for a folder.** A step that has the
+- [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.** A step that has the
   folder in File ID stops. Move the ID.
-- [ ] **A Send Email step imported from *Send and Wait for Response* is refused at activation.** It
+- [ ] **A Send Email step imported from *Send and wait for response* is refused at activation.** It
   used to send without waiting. Import it again, and set `server.public_url`.
-- [ ] **AI chains evaluate expressions in their System Prompt Template.** This affects Question and
+- [ ] **AI chains evaluate expressions in their System prompt template.** This affects Question and
   Answer Chain, Information Extractor, Text Classifier, Sentiment Analysis and Summarization Chain.
   In the first, `{context}` is replaced by the reference text, and the question is sent by itself.
   Read your templates again.

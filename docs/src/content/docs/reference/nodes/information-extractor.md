@@ -20,7 +20,7 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Text<br />`text` | string<br />The text to extract from. Supports expressions. Left empty, the item's chatInput field is read. |
 | Attributes<br />`attributes` | fixedCollection, required<br />The attributes to extract, each with the type the model must answer in. |
 | Options<br />`options` | collection |
-| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the prompt. Supports expressions. |
+| System prompt template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the prompt. Supports expressions. |
 
 The default of `options.systemPromptTemplate`:
 

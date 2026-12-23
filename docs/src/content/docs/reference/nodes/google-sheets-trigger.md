@@ -24,11 +24,11 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Authentication<br />`authentication` | options, default `triggerOAuth2`<br />OAuth2 acts as the Google account you connect. A service account acts as itself, on the spreadsheets shared with its address, or as a Workspace user through domain-wide delegation. One of `serviceAccount` or `triggerOAuth2`. |
 | Document<br />`documentId` | resourceLocator, required<br />Which spreadsheet this acts on. Modes: `list`, `url` and `id`. |
 | Sheet<br />`sheetName` | resourceLocator, required<br />Which tab of the spreadsheet this acts on. Modes: `list`, `url`, `id` and `name`. |
-| Trigger On<br />`event` | options, default `anyUpdate`<br />One of `rowAdded`, `rowUpdate` or `anyUpdate`. |
-| Include in Output<br />`includeInOutput` | options, default `new`<br />The trigger compares fingerprints of the rows and does not keep their previous values, so only the new version can be produced. An imported workflow that asked for the old or both versions arrives set to new, and one that still carries either is refused. One of `new`. |
+| Trigger on<br />`event` | options, default `anyUpdate`<br />One of `rowAdded`, `rowUpdate` or `anyUpdate`. |
+| Include in output<br />`includeInOutput` | options, default `new`<br />The trigger compares fingerprints of the rows and does not keep their previous values, so only the new version can be produced. An imported workflow that asked for the old or both versions arrives set to new, and one that still carries either is refused. One of `new`. |
 | Options<br />`options` | collection |
-| Columns to Watch<br />`options.columnsToWatch` | multiOptions<br />Only a change in one of these columns counts as an update. Leave empty to watch every column. |
-| Data Location on Sheet<br />`options.dataLocationOnSheet` | fixedCollection |
-| Value Render<br />`options.valueRender` | options, default `UNFORMATTED_VALUE`<br />One of `UNFORMATTED_VALUE`, `FORMATTED_VALUE` or `FORMULA`. |
-| Date Render<br />`options.dateTimeRenderOption` | options, default `FORMATTED_STRING`<br />One of `FORMATTED_STRING` or `SERIAL_NUMBER`. |
-| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Columns to watch<br />`options.columnsToWatch` | multiOptions<br />Only a change in one of these columns counts as an update. Leave empty to watch every column. |
+| Data location on sheet<br />`options.dataLocationOnSheet` | fixedCollection |
+| Value render<br />`options.valueRender` | options, default `UNFORMATTED_VALUE`<br />One of `UNFORMATTED_VALUE`, `FORMATTED_VALUE` or `FORMULA`. |
+| Date render<br />`options.dateTimeRenderOption` | options, default `FORMATTED_STRING`<br />One of `FORMATTED_STRING` or `SERIAL_NUMBER`. |
+| Poll times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

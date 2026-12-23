@@ -81,11 +81,11 @@ func oAuth2CredentialType() Type {
 				Key: "grantType", Label: "Grant type", Kind: property.KindOptions,
 				Default: OAuth2GrantAuthorizationCode,
 				Options: []property.PropertyOption{
-					{Label: "Authorization Code", Value: OAuth2GrantAuthorizationCode},
+					{Label: "Authorization code", Value: OAuth2GrantAuthorizationCode},
 					{Label: "PKCE", Value: OAuth2GrantPKCE},
-					{Label: "Client Credentials", Value: OAuth2GrantClientCredentials},
+					{Label: "Client credentials", Value: OAuth2GrantClientCredentials},
 				},
-				Description: "Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone.",
+				Description: "Authorization code and PKCE sign a person in with Connect; Client credentials fetches a token with the client alone.",
 			},
 			{
 				Key: "authUrl", Label: "Authorization URL", Kind: property.KindString,
@@ -100,7 +100,7 @@ func oAuth2CredentialType() Type {
 			{
 				Key: "clientSecret", Label: "Client secret", Kind: property.KindString,
 				TypeOptions: &property.TypeOptions{Password: true},
-				Description: "Required by Authorization Code and Client Credentials; optional for a PKCE public client.",
+				Description: "Required by Authorization code and Client credentials; optional for a PKCE public client.",
 			},
 			{
 				Key: "scope", Label: "Scope", Kind: property.KindString,

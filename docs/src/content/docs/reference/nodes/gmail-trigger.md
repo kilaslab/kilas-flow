@@ -27,11 +27,11 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Search<br />`filters.q` | string<br />More search terms, as in Gmail's own search box. |
 | Sender<br />`filters.sender` | string<br />Only mail from this address or name. |
 | Label<br />`filters.labelIds` | string<br />Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
-| Read Status<br />`filters.readStatus` | options, default `unread`<br />One of `unread`, `read` or `both`. |
-| Received After<br />`filters.receivedAfter` | dateTime<br />A time without an offset is read in the workflow's time zone. |
-| Received Before<br />`filters.receivedBefore` | dateTime<br />A time without an offset is read in the workflow's time zone. |
-| Include Spam and Trash<br />`filters.includeSpamTrash` | boolean, default `false` |
+| Read status<br />`filters.readStatus` | options, default `unread`<br />One of `unread`, `read` or `both`. |
+| Received after<br />`filters.receivedAfter` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Received before<br />`filters.receivedBefore` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Include spam and trash<br />`filters.includeSpamTrash` | boolean, default `false` |
 | Options<br />`options` | collection |
-| Download Attachments<br />`options.downloadAttachments` | boolean, default `true`<br />Each attachment becomes a file on the item. |
-| Attachment Name Prefix<br />`options.dataPropertyAttachmentsPrefixName` | string, default `attachment_`<br />The files are named with this and a number: attachment_0, attachment_1. |
-| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Download attachments<br />`options.downloadAttachments` | boolean, default `true`<br />Each attachment becomes a file on the item. |
+| Attachment name prefix<br />`options.dataPropertyAttachmentsPrefixName` | string, default `attachment_`<br />The files are named with this and a number: attachment_0, attachment_1. |
+| Poll times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

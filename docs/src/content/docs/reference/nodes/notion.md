@@ -23,22 +23,22 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Database<br />`databaseId` | resourceLocator, required<br />The database: its ID, a link to it, or the ID of one of its data sources. Modes: `url` and `id`. |
 | Page<br />`pageId` | resourceLocator, required<br />The page: its ID or a link to it. For Page Create, the parent page the new page goes under. Modes: `url` and `id`. |
 | Title<br />`title` | string<br />The new page's title. For a database page it fills the database's title property. |
-| Search Text<br />`text` | string<br />Matched against titles. Empty lists everything shared with the integration. |
+| Search text<br />`text` | string<br />Matched against titles. Empty lists everything shared with the integration. |
 | Simplify<br />`simple` | boolean, default `true`<br />Output each page as its ID, name, URL and plain property values (property\_\<name>), instead of Notion's whole answer. |
 | Properties<br />`propertiesUi` | fixedCollection |
 | Blocks<br />`blockUi` | fixedCollection<br />The text blocks to add, in order. |
-| Also Fetch Nested Blocks<br />`fetchNestedBlocks` | boolean, default `false`<br />Read the children of each block too, down to 10 levels, each right after its parent with the parent's ID in parent_id. The limit counts nested blocks too. |
-| Simplify Output<br />`simplifyOutput` | boolean, default `false`<br />Output each block without its created and edited times and creator, with root_id (the block asked for) and its text as plain content: a child page's or database's title, or the block's text joined. A block whose text was in n8n's old text field loses its type object; one with rich_text keeps it beside content. |
-| Return All<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, up to 10000, instead of stopping at the limit. |
+| Also fetch nested blocks<br />`fetchNestedBlocks` | boolean, default `false`<br />Read the children of each block too, down to 10 levels, each right after its parent with the parent's ID in parent_id. The limit counts nested blocks too. |
+| Simplify output<br />`simplifyOutput` | boolean, default `false`<br />Output each block without its created and edited times and creator, with root_id (the block asked for) and its text as plain content: a child page's or database's title, or the block's text joined. A block whose text was in n8n's old text field loses its type object; one with rich_text keeps it beside content. |
+| Return all<br />`returnAll` | boolean, default `false`<br />Read every result, 100 to a request, up to 10000, instead of stopping at the limit. |
 | Limit<br />`limit` | number, default `50`<br />The most to return. |
 | Filter<br />`filterType` | options, default `none`<br />One of `none`, `manual` or `json`. |
-| Must Match<br />`matchType` | options, default `anyFilter`<br />One of `anyFilter` or `allFilters`. |
+| Must match<br />`matchType` | options, default `anyFilter`<br />One of `anyFilter` or `allFilters`. |
 | Filters<br />`filters` | fixedCollection |
 | Filters (JSON)<br />`filterJson` | json<br />A Notion database filter object, such as `{"property": "Done", "checkbox": {"equals": true}}`. |
 | Options<br />`options` | collection |
-| Icon Type<br />`options.iconType` | options, default `emoji`<br />Create and update only. One of `emoji` or `file`. |
-| Icon<br />`options.icon` | string<br />An emoji, or the https link of an image when Icon Type is File. Create and update only. |
-| Move to Trash<br />`options.archive` | boolean, default `false`<br />Database page update only: move the page to the trash. |
-| Sort<br />`options.sort` | fixedCollection<br />Database page Get Many and Search only. |
+| Icon type<br />`options.iconType` | options, default `emoji`<br />Create and update only. One of `emoji` or `file`. |
+| Icon<br />`options.icon` | string<br />An emoji, or the https link of an image when Icon type is File. Create and update only. |
+| Move to trash<br />`options.archive` | boolean, default `false`<br />Database page update only: move the page to the trash. |
+| Sort<br />`options.sort` | fixedCollection<br />Database page Get many and Search only. |
 | Filter<br />`options.filter` | fixedCollection<br />Page Search only: keep pages or databases. |
-| Download Files<br />`options.downloadFiles` | boolean, default `false`<br />Not supported here; it must stay off. |
+| Download files<br />`options.downloadFiles` | boolean, default `false`<br />Not supported here; it must stay off. |

@@ -188,7 +188,7 @@
 	"properties_create_credential": "Create a credential for {type}",
 	"properties_add_credential_elsewhere": "Add a credential for {type} under Credentials",
 	"properties_options_need_credential": "Choose a credential first to load this list.",
-	"properties_type_integer": "Whole Number",
+	"properties_type_integer": "Whole number",
 	"properties_not_in_form": "These settings are stored in a way the form can’t show, so they are here as JSON. Clear the box to start again with the form.",
 	"properties_color_picker_aria": "Pick {label}",
 	"properties_schema_view_aria": "How {label} is written",

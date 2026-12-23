@@ -240,10 +240,10 @@ describe('replaceNode', () => {
 					required: false,
 					default: 'insert',
 					options: [
-						{ label: 'Insert Documents', value: 'insert' },
-						{ label: 'Get Many', value: 'getMany' },
-						{ label: 'Retrieve as Tool', value: 'retrieve-as-tool' },
-						{ label: 'Retrieve (for Vector Store Tool)', value: 'retrieve' }
+						{ label: 'Insert documents', value: 'insert' },
+						{ label: 'Get many', value: 'getMany' },
+						{ label: 'Retrieve as tool', value: 'retrieve-as-tool' },
+						{ label: 'Retrieve (for vector store tool)', value: 'retrieve' }
 					]
 				}
 			],

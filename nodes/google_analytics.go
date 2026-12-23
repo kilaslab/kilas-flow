@@ -65,16 +65,16 @@ func GoogleAnalyticsSupports(resource, operation, propertyType string) bool {
 // expression over others.
 func analyticsMetricChoices() []node.PropertyOption {
 	return []node.PropertyOption{
-		{Label: "1 Day Active Users", Value: "active1DayUsers"},
-		{Label: "28 Day Active Users", Value: "active28DayUsers"},
-		{Label: "7 Day Active Users", Value: "active7DayUsers"},
+		{Label: "1 day active users", Value: "active1DayUsers"},
+		{Label: "28 day active users", Value: "active28DayUsers"},
+		{Label: "7 day active users", Value: "active7DayUsers"},
 		{Label: "Checkouts", Value: "checkouts"},
 		{Label: "Events", Value: "eventCount"},
-		{Label: "Page Views", Value: "screenPageViews"},
-		{Label: "Session Duration", Value: "userEngagementDuration"},
+		{Label: "Page views", Value: "screenPageViews"},
+		{Label: "Session duration", Value: "userEngagementDuration"},
 		{Label: "Sessions", Value: "sessions"},
-		{Label: "Sessions per User", Value: "sessionsPerUser"},
-		{Label: "Total Users", Value: "totalUsers"},
+		{Label: "Sessions per user", Value: "sessionsPerUser"},
+		{Label: "Total users", Value: "totalUsers"},
 		{Label: "Another metric (by API name)", Value: "other"},
 		{Label: "Derived metric (expression)", Value: "custom"},
 	}
@@ -87,11 +87,11 @@ func analyticsDimensionChoices() []node.PropertyOption {
 		{Label: "City", Value: "city"},
 		{Label: "Country", Value: "country"},
 		{Label: "Date", Value: "date"},
-		{Label: "Device Category", Value: "deviceCategory"},
-		{Label: "Item Name", Value: "itemName"},
+		{Label: "Device category", Value: "deviceCategory"},
+		{Label: "Item name", Value: "itemName"},
 		{Label: "Language", Value: "language"},
-		{Label: "Page Location", Value: "pageLocation"},
-		{Label: "Source / Medium", Value: "sourceMedium"},
+		{Label: "Page location", Value: "pageLocation"},
+		{Label: "Source / medium", Value: "sourceMedium"},
 		{Label: "Another dimension (by API name)", Value: "other"},
 	}
 }
@@ -118,18 +118,18 @@ func analyticsFieldPicker(metric bool) []node.PropertyDefinition {
 }
 
 func analyticsValueTypeField() node.PropertyDefinition {
-	return node.PropertyDefinition{Key: "valueType", Label: "Value Type", Kind: node.PropertyOptions, Default: "doubleValue",
-		Options: []node.PropertyOption{{Label: "Decimal", Value: "doubleValue"}, {Label: "Whole Number", Value: "int64Value"}}}
+	return node.PropertyDefinition{Key: "valueType", Label: "Value type", Kind: node.PropertyOptions, Default: "doubleValue",
+		Options: []node.PropertyOption{{Label: "Decimal", Value: "doubleValue"}, {Label: "Whole number", Value: "int64Value"}}}
 }
 
 func analyticsNumericOperationField() node.PropertyDefinition {
 	return node.PropertyDefinition{Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "EQUAL",
 		Options: []node.PropertyOption{
 			{Label: "Equal", Value: "EQUAL"},
-			{Label: "Greater Than", Value: "GREATER_THAN"},
-			{Label: "Greater Than or Equal", Value: "GREATER_THAN_OR_EQUAL"},
-			{Label: "Less Than", Value: "LESS_THAN"},
-			{Label: "Less Than or Equal", Value: "LESS_THAN_OR_EQUAL"},
+			{Label: "Greater than", Value: "GREATER_THAN"},
+			{Label: "Greater than or equal", Value: "GREATER_THAN_OR_EQUAL"},
+			{Label: "Less than", Value: "LESS_THAN"},
+			{Label: "Less than or equal", Value: "LESS_THAN_OR_EQUAL"},
 		}}
 }
 
@@ -137,45 +137,45 @@ func analyticsNumericOperationField() node.PropertyDefinition {
 // conditions, all of which (And) or any of which (Or) a row must meet.
 func analyticsFilterField(key, label string, metric bool) node.PropertyDefinition {
 	var kinds []node.PropertyGroup
-	numeric := node.PropertyGroup{Key: "numericFilter", Label: "Numeric Filter",
+	numeric := node.PropertyGroup{Key: "numericFilter", Label: "Numeric filter",
 		Fields: append(analyticsFieldPicker(metric), analyticsValueTypeField(),
 			node.PropertyDefinition{Key: "value", Label: "Value", Kind: node.PropertyString},
 			analyticsNumericOperationField())}
 	if metric {
 		kinds = []node.PropertyGroup{
-			{Key: "betweenFilter", Label: "Between Filter", Fields: append(analyticsFieldPicker(true), analyticsValueTypeField(),
-				node.PropertyDefinition{Key: "fromValue", Label: "From Value", Kind: node.PropertyString},
-				node.PropertyDefinition{Key: "toValue", Label: "To Value", Kind: node.PropertyString})},
+			{Key: "betweenFilter", Label: "Between filter", Fields: append(analyticsFieldPicker(true), analyticsValueTypeField(),
+				node.PropertyDefinition{Key: "fromValue", Label: "From value", Kind: node.PropertyString},
+				node.PropertyDefinition{Key: "toValue", Label: "To value", Kind: node.PropertyString})},
 			numeric,
 		}
 	} else {
 		kinds = []node.PropertyGroup{
-			{Key: "stringFilter", Label: "String Filter", Fields: append(analyticsFieldPicker(false),
+			{Key: "stringFilter", Label: "String filter", Fields: append(analyticsFieldPicker(false),
 				node.PropertyDefinition{Key: "value", Label: "Value", Kind: node.PropertyString},
-				node.PropertyDefinition{Key: "caseSensitive", Label: "Case Sensitive", Kind: node.PropertyBoolean, Default: true},
-				node.PropertyDefinition{Key: "matchType", Label: "Match Type", Kind: node.PropertyOptions, Default: "EXACT",
+				node.PropertyDefinition{Key: "caseSensitive", Label: "Case sensitive", Kind: node.PropertyBoolean, Default: true},
+				node.PropertyDefinition{Key: "matchType", Label: "Match type", Kind: node.PropertyOptions, Default: "EXACT",
 					Options: []node.PropertyOption{
-						{Label: "Begins With", Value: "BEGINS_WITH"},
+						{Label: "Begins with", Value: "BEGINS_WITH"},
 						{Label: "Contains", Value: "CONTAINS"},
-						{Label: "Ends With", Value: "ENDS_WITH"},
-						{Label: "Exact Match", Value: "EXACT"},
-						{Label: "Regular Expression (Whole Value)", Value: "FULL_REGEXP"},
-						{Label: "Regular Expression (Part of Value)", Value: "PARTIAL_REGEXP"},
+						{Label: "Ends with", Value: "ENDS_WITH"},
+						{Label: "Exact match", Value: "EXACT"},
+						{Label: "Regular expression (whole value)", Value: "FULL_REGEXP"},
+						{Label: "Regular expression (part of value)", Value: "PARTIAL_REGEXP"},
 					}})},
-			{Key: "inListFilter", Label: "In List Filter", Fields: append(analyticsFieldPicker(false),
+			{Key: "inListFilter", Label: "In list filter", Fields: append(analyticsFieldPicker(false),
 				node.PropertyDefinition{Key: "values", Label: "Values", Kind: node.PropertyString,
 					Description: "The values to match, separated by commas."},
-				node.PropertyDefinition{Key: "caseSensitive", Label: "Case Sensitive", Kind: node.PropertyBoolean, Default: true})},
+				node.PropertyDefinition{Key: "caseSensitive", Label: "Case sensitive", Kind: node.PropertyBoolean, Default: true})},
 			numeric,
 		}
 	}
 	return node.PropertyDefinition{
 		Key: key, Label: label, Kind: node.PropertyFixedCollection,
 		Groups: []node.PropertyGroup{{
-			Key: "filterExpressions", Label: "Filter Expressions",
+			Key: "filterExpressions", Label: "Filter expressions",
 			Fields: []node.PropertyDefinition{
-				{Key: "filterExpressionType", Label: "Rows Must Match", Kind: node.PropertyOptions, Default: "andGroup",
-					Options: []node.PropertyOption{{Label: "All Conditions", Value: "andGroup"}, {Label: "Any Condition", Value: "orGroup"}}},
+				{Key: "filterExpressionType", Label: "Rows must match", Kind: node.PropertyOptions, Default: "andGroup",
+					Options: []node.PropertyOption{{Label: "All conditions", Value: "andGroup"}, {Label: "Any condition", Value: "orGroup"}}},
 				{Key: "expression", Label: "Conditions", Kind: node.PropertyFixedCollection,
 					TypeOptions: &node.TypeOptions{MultipleValues: true}, Groups: kinds},
 			},
@@ -203,7 +203,7 @@ func googleAnalyticsNode() node.Definition {
 				Options: []node.PropertyOption{{Label: "Report", Value: "report"}}},
 			{Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: "get",
 				Options: []node.PropertyOption{{Label: "Get", Value: "get"}}},
-			{Key: "propertyType", Label: "Property Type", Kind: node.PropertyOptions, Default: "ga4",
+			{Key: "propertyType", Label: "Property type", Kind: node.PropertyOptions, Default: "ga4",
 				Options:     []node.PropertyOption{{Label: "Google Analytics 4", Value: "ga4"}},
 				Description: "Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered."},
 			{
@@ -216,15 +216,15 @@ func googleAnalyticsNode() node.Definition {
 				},
 			},
 			{
-				Key: "dateRange", Label: "Date Range", Kind: node.PropertyOptions, Required: true, Default: "last7days",
-				Description: "Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday.",
+				Key: "dateRange", Label: "Date range", Kind: node.PropertyOptions, Required: true, Default: "last7days",
+				Description: "Days are counted in the workflow's time zone. Last 7 days runs from seven days ago through today, Last 30 days from thirty days ago through today, and a calendar week from Monday to Sunday.",
 				Options: []node.PropertyOption{
-					{Label: "Last 7 Days", Value: "last7days"},
-					{Label: "Last 30 Days", Value: "last30days"},
+					{Label: "Last 7 days", Value: "last7days"},
+					{Label: "Last 30 days", Value: "last30days"},
 					{Label: "Today", Value: "today"},
 					{Label: "Yesterday", Value: "yesterday"},
-					{Label: "Last Complete Calendar Week", Value: "lastCalendarWeek"},
-					{Label: "Last Complete Calendar Month", Value: "lastCalendarMonth"},
+					{Label: "Last complete calendar week", Value: "lastCalendarWeek"},
+					{Label: "Last complete calendar month", Value: "lastCalendarMonth"},
 					{Label: "Custom", Value: "custom"},
 				},
 			},
@@ -235,68 +235,68 @@ func googleAnalyticsNode() node.Definition {
 			{
 				Key: "metricsGA4", Label: "Metrics", Kind: node.PropertyFixedCollection,
 				Default:     map[string]any{"metricValues": []any{map[string]any{"listName": "totalUsers"}}},
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Metric"},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add metric"},
 				Description: "What the report counts. Google takes up to 10 metrics.",
 				Groups: []node.PropertyGroup{{Key: "metricValues", Label: "Metric", Fields: append(analyticsFieldPicker(true),
 					node.PropertyDefinition{Key: "expression", Label: "Expression", Kind: node.PropertyString,
 						Description: "The derived metric's formula over other metrics, such as eventCount/totalUsers.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "listName", Equals: "custom"}}},
-					node.PropertyDefinition{Key: "invisible", Label: "Leave Out of the Report", Kind: node.PropertyBoolean, Default: false,
+					node.PropertyDefinition{Key: "invisible", Label: "Leave out of the report", Kind: node.PropertyBoolean, Default: false,
 						Description: "Use the metric in a filter, an order or another expression without a column of its own.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "listName", Equals: "custom"}}},
 				)}},
 			},
 			{
-				Key: "dimensionsGA4", Label: "Dimensions to Split By", Kind: node.PropertyFixedCollection,
+				Key: "dimensionsGA4", Label: "Dimensions to split by", Kind: node.PropertyFixedCollection,
 				Default:     map[string]any{"dimensionValues": []any{map[string]any{"listName": "date"}}},
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Dimension"},
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add dimension"},
 				Description: "What the rows are split by. Google takes up to 9 dimensions.",
 				Groups:      []node.PropertyGroup{{Key: "dimensionValues", Label: "Dimension", Fields: analyticsFieldPicker(false)}},
 			},
-			{Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			{Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				Description: "Read every row of the report, a page at a time."},
 			{Key: "limit", Label: "Limit", Kind: node.PropertyNumber, Default: analyticsDefaultLimit,
 				TypeOptions: &node.TypeOptions{MinValue: numberBound(1)},
 				VisibleWhen: []node.VisibilityCondition{{Key: "returnAll", Equals: false}}},
-			{Key: "simple", Label: "Simplify Output", Kind: node.PropertyBoolean, Default: true,
+			{Key: "simple", Label: "Simplify output", Kind: node.PropertyBoolean, Default: true,
 				Description: "One item per row, keyed by dimension and metric name. Off returns Google's whole answer as one item."},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
-					{Key: "currencyCode", Label: "Currency Code", Kind: node.PropertyString,
+					{Key: "currencyCode", Label: "Currency code", Kind: node.PropertyString,
 						Description: "An ISO 4217 code for money metrics. Empty uses the property's own currency."},
-					analyticsFilterField("dimensionFiltersUI", "Dimensions Filters", false),
-					{Key: "metricAggregations", Label: "Metric Aggregation", Kind: node.PropertyMultiOptions,
-						Description: "Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify Output off).",
+					analyticsFilterField("dimensionFiltersUI", "Dimensions filters", false),
+					{Key: "metricAggregations", Label: "Metric aggregation", Kind: node.PropertyMultiOptions,
+						Description: "Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify output off).",
 						Options: []node.PropertyOption{
 							{Label: "Maximum", Value: "MAXIMUM"}, {Label: "Minimum", Value: "MINIMUM"}, {Label: "Total", Value: "TOTAL"},
 						}},
-					analyticsFilterField("metricsFiltersUI", "Metrics Filters", true),
-					{Key: "keepEmptyRows", Label: "Keep Empty Rows", Kind: node.PropertyBoolean, Default: false,
+					analyticsFilterField("metricsFiltersUI", "Metrics filters", true),
+					{Key: "keepEmptyRows", Label: "Keep empty rows", Kind: node.PropertyBoolean, Default: false,
 						Description: "Return rows whose metrics are all zero, which Google leaves out by default."},
 					{
-						Key: "orderByUI", Label: "Order By", Kind: node.PropertyFixedCollection,
-						TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Order"},
+						Key: "orderByUI", Label: "Order by", Kind: node.PropertyFixedCollection,
+						TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add order"},
 						Groups: []node.PropertyGroup{
-							{Key: "metricOrderBy", Label: "By Metric", Fields: []node.PropertyDefinition{
+							{Key: "metricOrderBy", Label: "By metric", Fields: []node.PropertyDefinition{
 								{Key: "desc", Label: "Descending", Kind: node.PropertyBoolean, Default: false},
-								{Key: "metricName", Label: "Metric Name", Kind: node.PropertyString, Description: "The metric's API name, such as totalUsers."},
+								{Key: "metricName", Label: "Metric name", Kind: node.PropertyString, Description: "The metric's API name, such as totalUsers."},
 							}},
-							{Key: "dimmensionOrderBy", Label: "By Dimension", Fields: []node.PropertyDefinition{
+							{Key: "dimmensionOrderBy", Label: "By dimension", Fields: []node.PropertyDefinition{
 								{Key: "desc", Label: "Descending", Kind: node.PropertyBoolean, Default: false},
-								{Key: "dimensionName", Label: "Dimension Name", Kind: node.PropertyString, Description: "The dimension's API name, such as date."},
-								{Key: "orderType", Label: "Order Type", Kind: node.PropertyOptions, Default: "ORDER_TYPE_UNSPECIFIED",
+								{Key: "dimensionName", Label: "Dimension name", Kind: node.PropertyString, Description: "The dimension's API name, such as date."},
+								{Key: "orderType", Label: "Order type", Kind: node.PropertyOptions, Default: "ORDER_TYPE_UNSPECIFIED",
 									Options: []node.PropertyOption{
 										{Label: "Alphanumeric", Value: "ALPHANUMERIC"},
-										{Label: "Alphanumeric, Ignoring Case", Value: "CASE_INSENSITIVE_ALPHANUMERIC"},
+										{Label: "Alphanumeric, ignoring case", Value: "CASE_INSENSITIVE_ALPHANUMERIC"},
 										{Label: "Numeric", Value: "NUMERIC"},
 										{Label: "Unspecified", Value: "ORDER_TYPE_UNSPECIFIED"},
 									}},
 							}},
 						},
 					},
-					{Key: "returnPropertyQuota", Label: "Return Property Quota", Kind: node.PropertyBoolean, Default: false,
-						Description: "Include how much of the property's API quota is left (seen with Simplify Output off)."},
+					{Key: "returnPropertyQuota", Label: "Return property quota", Kind: node.PropertyBoolean, Default: false,
+						Description: "Include how much of the property's API quota is left (seen with Simplify output off)."},
 				},
 			},
 		},
@@ -388,7 +388,7 @@ func (run *analyticsRun) execute() ([]workflow.Item, error) {
 	} else {
 		limit := intOr(run.ir.Parameters["limit"], analyticsDefaultLimit)
 		if limit < 1 {
-			return nil, run.errorf("the limit is %d; it must be at least 1, or turn Return All on", limit)
+			return nil, run.errorf("the limit is %d; it must be at least 1, or turn Return all on", limit)
 		}
 		body["limit"] = limit
 		err = run.call(endpoint, body, &answer)
@@ -417,7 +417,7 @@ func (run *analyticsRun) allRows(endpoint string, body map[string]any) (map[stri
 	var last map[string]any
 	for page := 0; ; page++ {
 		if page >= analyticsMaxPages {
-			return nil, run.errorf("the report ran past %d pages of %d rows; narrow the date range or the dimensions, or turn Return All off", analyticsMaxPages, analyticsPageSize)
+			return nil, run.errorf("the report ran past %d pages of %d rows; narrow the date range or the dimensions, or turn Return all off", analyticsMaxPages, analyticsPageSize)
 		}
 		pageBody := maps.Clone(body)
 		pageBody["limit"] = analyticsPageSize

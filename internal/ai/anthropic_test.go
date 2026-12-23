@@ -592,7 +592,7 @@ func TestAnthropicMaxTokensInsideAToolCallFailsTheCall(t *testing.T) {
 	server := stub.serve(t)
 	model := ai.NewAnthropic(server.Client(), server.URL, "k", ai.AnthropicOptions{})
 	request := ai.ModelRequest{Model: "m", MaxTokens: 16, Messages: []ai.Message{{Role: ai.RoleUser, Content: "x"}}}
-	if _, err := model.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "Maximum Number of Tokens") {
+	if _, err := model.Complete(context.Background(), request); err == nil || !strings.Contains(err.Error(), "Maximum number of tokens") {
 		t.Fatalf("Complete() error = %v, want the truncated tool call refused with the option to raise", err)
 	}
 	response, err := model.Complete(context.Background(), request)

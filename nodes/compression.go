@@ -63,11 +63,11 @@ func compressionNode() node.Definition {
 				},
 			},
 			{
-				Key: "binaryPropertyName", Label: "Input Binary Field(s)", Kind: node.PropertyString, Default: "data",
+				Key: "binaryPropertyName", Label: "Input binary field(s)", Kind: node.PropertyString, Default: "data",
 				Description: "The binary field(s) on the item that hold the files. Several fields are separated by commas.",
 			},
 			{
-				Key: "outputFormat", Label: "Output Format", Kind: node.PropertyOptions, Default: CompressionZip, VisibleWhen: compress,
+				Key: "outputFormat", Label: "Output format", Kind: node.PropertyOptions, Default: CompressionZip, VisibleWhen: compress,
 				Options: []node.PropertyOption{
 					{Label: "Gzip", Value: CompressionGzip},
 					{Label: "Zip", Value: CompressionZip},
@@ -75,15 +75,15 @@ func compressionNode() node.Definition {
 				Description: "Zip packs every input file into one archive. Gzip compresses each file on its own.",
 			},
 			{
-				Key: "fileName", Label: "File Name", Kind: node.PropertyString, Default: "", VisibleWhen: compress,
+				Key: "fileName", Label: "File name", Kind: node.PropertyString, Default: "", VisibleWhen: compress,
 				Description: "The archive's file name when the format is zip. Empty names it data.zip.",
 			},
 			{
-				Key: "binaryPropertyOutput", Label: "Put Output File in Field", Kind: node.PropertyString, Default: "data", VisibleWhen: compress,
+				Key: "binaryPropertyOutput", Label: "Put output file in field", Kind: node.PropertyString, Default: "data", VisibleWhen: compress,
 				Description: "The binary field the zip archive is written to.",
 			},
 			{
-				Key: "outputPrefix", Label: "Output Prefix", Kind: node.PropertyString, Default: "file_",
+				Key: "outputPrefix", Label: "Output prefix", Kind: node.PropertyString, Default: "file_",
 				Description: "Decompress names each unpacked file's binary field this prefix plus a number from 0. Gzip compress does the same with its own output.",
 			},
 		},

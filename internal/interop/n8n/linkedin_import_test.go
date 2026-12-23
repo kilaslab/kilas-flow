@@ -196,7 +196,7 @@ func TestLinkedInCredentialsPointAtTheLocalType(t *testing.T) {
 	}
 	for _, issue := range result.Unsupported {
 		if issue.NodeName == "Legacy" && issue.Field == "credentials" && strings.Contains(issue.Reason, "same secret") {
-			t.Errorf("the Community Management note says the credential holds the same secret: %q", issue.Reason)
+			t.Errorf("the Community management note says the credential holds the same secret: %q", issue.Reason)
 		}
 	}
 }
@@ -232,7 +232,7 @@ func TestLinkedInImportSaysTheTokenIsPasted(t *testing.T) {
 			[]string{"w_member_social", "w_organization_social"}, []string{"openid"}},
 		{"community management", `{"authentication":"communityManagement","postAs":"organization","organization":"5","text":"x"}`,
 			"linkedInCommunityManagementOAuth2Api",
-			[]string{"w_organization_social", "linkedInCommunityManagementOAuth2Api", "Community Management app"}, []string{"same secret"}},
+			[]string{"w_organization_social", "linkedInCommunityManagementOAuth2Api", "Community management app"}, []string{"same secret"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

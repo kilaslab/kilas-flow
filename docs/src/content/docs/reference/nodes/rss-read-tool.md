@@ -23,4 +23,4 @@ Guide: [AI agents](/guides/ai-agents/).
 | Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
 | URL<br />`url` | string, required<br />The feed's address. Supports expressions, so one node can read a feed per item. |
 | Options<br />`options` | collection |
-| Custom Fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |
+| Custom fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |

@@ -100,8 +100,8 @@ func datastoreNode() node.Definition {
 					{Label: "Upsert", Value: DatastoreOperationUpsert},
 					{Label: "Increment", Value: DatastoreOperationIncrement},
 					{Label: "Delete", Value: DatastoreOperationDelete},
-					{Label: "If Exists", Value: DatastoreOperationIfExists},
-					{Label: "If Not Exists", Value: DatastoreOperationIfNotExists},
+					{Label: "If exists", Value: DatastoreOperationIfExists},
+					{Label: "If not exists", Value: DatastoreOperationIfNotExists},
 					{Label: "Create", Value: DatastoreOperationCreateTable},
 					{Label: "List", Value: DatastoreOperationListTables},
 					{Label: "Rename", Value: DatastoreOperationRenameTable},
@@ -126,7 +126,7 @@ func datastoreNode() node.Definition {
 							Source: property.LoaderInternal, Name: loadoptions.DatastoreListLoader,
 						},
 					},
-					{Name: "name", Label: "By Name", Kind: node.PropertyString, Placeholder: "Metrics"},
+					{Name: "name", Label: "By name", Kind: node.PropertyString, Placeholder: "Metrics"},
 					{Name: "id", Label: "By ID", Kind: node.PropertyString, Placeholder: "datastore_…"},
 				},
 			},
@@ -144,7 +144,7 @@ func datastoreNode() node.Definition {
 					},
 					SupportsAutoMap: true,
 					MatchesLoosely:  true,
-					ValuesLabel:     "Values to Send",
+					ValuesLabel:     "Values to send",
 				},
 				Description: "What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column.",
 				VisibleWhen: datastoreShownFor(DatastoreOperationInsert, DatastoreOperationUpdate, DatastoreOperationUpsert),
@@ -160,11 +160,11 @@ func datastoreNode() node.Definition {
 				VisibleWhen: datastoreShownFor(DatastoreOperationIncrement),
 			},
 			{
-				Key: "match", Label: "Must Match", Kind: node.PropertyOptions, Default: "any",
+				Key: "match", Label: "Must match", Kind: node.PropertyOptions, Default: "any",
 				Description: "Whether any or all of the conditions must hold for a row to match.",
 				Options: []node.PropertyOption{
-					{Label: "Any Condition", Value: "any"},
-					{Label: "All Conditions", Value: "all"},
+					{Label: "Any condition", Value: "any"},
+					{Label: "All conditions", Value: "all"},
 				},
 				VisibleWhen: datastoreShownFor(DatastoreOperationGet, DatastoreOperationUpdate,
 					DatastoreOperationUpsert, DatastoreOperationIncrement, DatastoreOperationDelete,
@@ -181,7 +181,7 @@ func datastoreNode() node.Definition {
 			},
 			datastoreFilterGroupsProperty(2),
 			{
-				Key: "orderBy", Label: "Order By", Kind: node.PropertyFixedCollection,
+				Key: "orderBy", Label: "Order by", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add sort key"},
 				Description: "The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending.",
 				Groups: []node.PropertyGroup{{
@@ -198,11 +198,11 @@ func datastoreNode() node.Definition {
 				VisibleWhen: datastoreShownFor(DatastoreOperationGet),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 				VisibleWhen: datastoreShownFor(DatastoreOperationGet),
 			},
 			{
-				Key: "limitPerInputRow", Label: "Limit Per Input Row", Kind: node.PropertyNumber, Default: 50,
+				Key: "limitPerInputRow", Label: "Limit per input row", Kind: node.PropertyNumber, Default: 50,
 				Description: "How many rows one input item reads at most.",
 				DisplayOptions: node.Visibility{
 					Show: []node.Condition{{Key: "operation", Values: []any{DatastoreOperationGet}}},
@@ -253,11 +253,11 @@ func datastoreConditionGroups() []node.PropertyGroup {
 func datastoreFilterGroupsProperty(depth int) node.PropertyDefinition {
 	fields := []node.PropertyDefinition{
 		{
-			Key: "match", Label: "Must Match", Kind: node.PropertyOptions, Default: "any",
+			Key: "match", Label: "Must match", Kind: node.PropertyOptions, Default: "any",
 			Description: "Whether any or all of this group's conditions and groups must hold.",
 			Options: []node.PropertyOption{
-				{Label: "Any Condition", Value: "any"},
-				{Label: "All Conditions", Value: "all"},
+				{Label: "Any condition", Value: "any"},
+				{Label: "All conditions", Value: "all"},
 			},
 		},
 		{
@@ -270,9 +270,9 @@ func datastoreFilterGroupsProperty(depth int) node.PropertyDefinition {
 		fields = append(fields, datastoreFilterGroupsProperty(depth+1))
 	}
 	property := node.PropertyDefinition{
-		Key: "filterGroups", Label: "Condition Groups", Kind: node.PropertyFixedCollection,
+		Key: "filterGroups", Label: "Condition groups", Kind: node.PropertyFixedCollection,
 		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add group"},
-		Description: "Groups of conditions, each joined to the conditions beside it by that level's Must Match, " +
+		Description: "Groups of conditions, each joined to the conditions beside it by that level's Must match, " +
 			"for filters that mix any and all, such as status is open and (tier is pro or seats over 10). " +
 			fmt.Sprintf("Groups nest up to %d levels, counting the top, and hold at most %d conditions in all.", datastore.MaxFilterDepth, datastore.MaxFilterConditions),
 		Groups: []node.PropertyGroup{{Key: "groups", Label: "Group", Fields: fields}},
@@ -566,7 +566,7 @@ func datastoreFilterGroups(value any, path string, depth int) ([]datastore.Filte
 			return nil, fmt.Errorf("%s must be a group", at)
 		}
 		if expression.IsExpression(fields["match"]) {
-			return nil, fmt.Errorf("%s.match is built from an expression, and a group's Must Match cannot be: "+
+			return nil, fmt.Errorf("%s.match is built from an expression, and a group's Must match cannot be: "+
 				"any or all decides which rows match as much as a column does; choose it from the list", at)
 		}
 		if expression.IsExpression(fields["filters"]) {
@@ -1367,7 +1367,7 @@ func datastoreToolParameters(inherited []node.PropertyDefinition) []node.Propert
 			declared.Description = "What the tool does with its table. Get reads rows; the writes take their values from $fromAI. " +
 				datastoreToolLegacyInsertHint
 			parameters = append(parameters, declared, node.PropertyDefinition{
-				Key: "legacyInsertNotice", Label: "An Insert with nothing to write reads", Kind: node.PropertyNotice,
+				Key: "legacyInsertNotice", Label: "An insert with nothing to write reads", Kind: node.PropertyNotice,
 				Description: datastoreToolLegacyInsertHint,
 				VisibleWhen: datastoreShownFor(DatastoreOperationInsert),
 			})

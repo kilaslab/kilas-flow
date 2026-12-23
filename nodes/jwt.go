@@ -71,7 +71,7 @@ func jwtNode() node.Definition {
 				VisibleWhen: when(JWTOperationSign),
 			},
 			{
-				Key: "expiresIn", Label: "Expires In (Seconds)", Kind: node.PropertyNumber, Default: 3600,
+				Key: "expiresIn", Label: "Expires in (seconds)", Kind: node.PropertyNumber, Default: 3600,
 				Description: "How long the token is accepted, written as exp. 0 makes one that never expires. A token cannot be taken back, so keep it short. Every endpoint that uses this credential accepts it: sign a token that is for something else, such as a password reset, with another credential.",
 				VisibleWhen: when(JWTOperationSign),
 			},
@@ -91,7 +91,7 @@ func jwtNode() node.Definition {
 				VisibleWhen: when(JWTOperationVerify),
 			},
 			{
-				Key: "dataPropertyName", Label: "Property Name", Kind: node.PropertyString,
+				Key: "dataPropertyName", Label: "Property name", Kind: node.PropertyString,
 				Description: "The field the result is written to: token when signing and claims when reading, unless you name another. Dot notation reaches a nested field.",
 			},
 		},

@@ -27,7 +27,7 @@ async function pick(page: Page, trigger: Locator, option: string): Promise<void>
 	await expect(trigger).toHaveText(option);
 }
 
-/** Finds a credential type by typing: a combobox named exactly "Type", not "Key Type". */
+/** Finds a credential type by typing: a combobox named exactly "Type", not "Key type". */
 async function pickType(page: Page, dialog: Locator, type: string): Promise<void> {
 	const field = dialog.getByRole('combobox', { name: 'Type', exact: true });
 	await field.fill(type.toLowerCase());
@@ -211,14 +211,14 @@ test('the JWT form shows the key fields of the chosen key type only', async ({ p
 	const dialog = page.getByRole('dialog');
 	await pickType(page, dialog, 'JWT Auth');
 	const field = (key: string) => dialog.locator(`[data-credential-field="${key}"]`);
-	const keyType = dialog.getByRole('combobox', { name: 'Key Type', exact: true });
+	const keyType = dialog.getByRole('combobox', { name: 'Key type', exact: true });
 
 	await expect(keyType).toHaveAttribute('data-value', 'passphrase');
 	await expect(field('secret')).toBeVisible();
 	await expect(field('publicKey')).toHaveCount(0);
 	await expect(field('privateKey')).toHaveCount(0);
 
-	await pick(page, keyType, 'PEM Key');
+	await pick(page, keyType, 'PEM key');
 	await expect(keyType).toHaveAttribute('data-value', 'pemKey');
 	await expect(field('secret')).toHaveCount(0);
 	await expect(field('publicKey')).toBeVisible();

@@ -91,7 +91,7 @@ func chainSystemPromptOption(defaultPrompt string) node.PropertyDefinition {
 		Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 		Fields: []node.PropertyDefinition{
 			{
-				Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+				Key: "systemPromptTemplate", Label: "System prompt template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Default:     defaultPrompt,
 				Description: "The system turn sent before the prompt. Supports expressions.",
 			},
@@ -439,7 +439,7 @@ func textClassifierNode() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText).
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+				Key: "inputText", Label: "Input text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to classify. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			{
@@ -464,21 +464,21 @@ func textClassifierNode() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+						Key: "systemPromptTemplate", Label: "System prompt template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 						Default:     classifierSystemPrompt,
 						Description: "The system turn sent before the text. Supports expressions.",
 					},
 					{
-						Key: "fallback", Label: "When No Clear Match", Kind: node.PropertyOptions, Default: ClassifierFallbackDiscard,
+						Key: "fallback", Label: "When no clear match", Kind: node.PropertyOptions, Default: ClassifierFallbackDiscard,
 						Options: []node.PropertyOption{
-							{Label: "Pick the Closest Category", Value: ClassifierFallbackDiscard},
-							{Label: "Output on Extra 'Other' Branch", Value: ClassifierFallbackOther},
+							{Label: "Pick the closest category", Value: ClassifierFallbackDiscard},
+							{Label: "Output on extra 'other' branch", Value: ClassifierFallbackOther},
 						},
 						Description: "Hold the model to the categories, or let it answer other, which routes the item to an " +
 							"extra Other output after the categories.",
 					},
 					{
-						Key: "fallbackCategory", Label: "Fallback Category", Kind: node.PropertyString,
+						Key: "fallbackCategory", Label: "Fallback category", Kind: node.PropertyString,
 						Description: "One of the categories, by name. An item the model cannot classify goes there instead of failing the run.",
 					},
 				},
@@ -760,15 +760,15 @@ func chainSummarizationNode() node.Definition {
 		WholeBatch: true,
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "operationMode", Label: "Operation Mode", Kind: node.PropertyOptions, Required: true, Default: SummaryModeNode,
+				Key: "operationMode", Label: "Operation mode", Kind: node.PropertyOptions, Required: true, Default: SummaryModeNode,
 				Options: []node.PropertyOption{
-					{Label: "Summary of All Items", Value: SummaryModeNode},
-					{Label: "Summary of Each Item", Value: SummaryModePerItem},
+					{Label: "Summary of all items", Value: SummaryModeNode},
+					{Label: "Summary of each item", Value: SummaryModePerItem},
 				},
 				Description: "Summarize every item's text into one summary, or summarize each item separately.",
 			},
 			{
-				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+				Key: "textToSummarize", Label: "Text to summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to summarize. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			chainSystemPromptOption(summarySystemPrompt),
@@ -893,7 +893,7 @@ func chainRetrievalQaNode() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+						Key: "systemPromptTemplate", Label: "System prompt template", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 						Default: qaSystemPrompt,
 						Description: "The system turn sent before the question. Supports expressions. Write {context} where the " +
 							"retrieved documents (or the context field) go, and the question is then sent alone as the user turn; " +
@@ -901,7 +901,7 @@ func chainRetrievalQaNode() node.Definition {
 							"Only {context} and {input} written in the template's own text are filled, never ones an expression returns.",
 					},
 					{
-						Key: "contextField", Label: "Context Field", Kind: node.PropertyString, Default: "context",
+						Key: "contextField", Label: "Context field", Kind: node.PropertyString, Default: "context",
 						Description: "The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then.",
 					},
 				},
@@ -980,7 +980,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 	}
 	template, err := qaSystemTemplateOf(ir.Parameters)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: System Prompt Template: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: System prompt template: %w", ir.Name, err)
 	}
 	contextField := strings.TrimSpace(textValue(mapValue(ir.Parameters[modelOptionsKey])["contextField"], "context"))
 
@@ -1038,7 +1038,7 @@ func (executor *RootChainExecutor) executeChainRetrievalQa(ctx context.Context, 
 		}
 		system, user, err := template.turns(evaluation, filled, question, reference)
 		if err != nil {
-			return nil, fmt.Errorf("node %q: System Prompt Template: %w", ir.Name, err)
+			return nil, fmt.Errorf("node %q: System prompt template: %w", ir.Name, err)
 		}
 		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
 			chainModelRequest(answering, []ai.Message{
@@ -1170,7 +1170,7 @@ func sentimentAnalysisNode() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText).
-				Key: "inputText", Label: "Input Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+				Key: "inputText", Label: "Input text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "The text to analyse. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
 			chainSystemPromptOption(sentimentSystemPrompt),

@@ -160,9 +160,9 @@ For any other provider, use *OAuth2 API* (`oAuth2Api`) with the provider's own U
 
 | Grant type | Use it when | How the token arrives |
 | --- | --- | --- |
-| Authorization Code | A person signs in | Press **Connect** |
+| Authorization code | A person signs in | Press **Connect** |
 | PKCE | A person signs in, and the client may have no secret | Press **Connect** |
-| Client Credentials | Nobody signs in | The server fetches it when first used |
+| Client credentials | Nobody signs in | The server fetches it when first used |
 
 The token goes out as `Authorization: Bearer …`. Fill in **Allowed hosts** with the API's
 host. The list does not cover the token request, so you need not add the sign-in host.
@@ -311,11 +311,11 @@ anything that is not a regular file.
 
 **JWT Auth** signs and verifies tokens for the Webhook, the API Endpoint and the JWT node.
 
-- For tokens your own workflows make, set **Key Type** to Passphrase, **Algorithm** to
+- For tokens your own workflows make, set **Key type** to Passphrase, **Algorithm** to
   HS256, and **Secret** to at least 32 random characters. [Sign up and log
   in](/guides/sign-up-and-log-in/) builds a login with it.
-- To accept another system's tokens, set **Key Type** to PEM Key, paste its **Public Key**
-  and pick its algorithm. Signing takes the **Private Key** as well.
+- To accept another system's tokens, set **Key type** to PEM key, paste its **Public key**
+  and pick its algorithm. Signing takes the **Private key** as well.
 
 **HMAC Signature** checks requests to an API Endpoint. [HMAC
 signatures](/concepts/api-endpoints/#hmac-signatures) shows how a caller signs one.

@@ -106,7 +106,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				map[string]any{"id": "b", "name": "x", "type": "string", "value": expressionMarker(`{{ $('Nope').item.json.x }}`)},
 			),
 			want: []wantDiagnostic{{"/nodes/2/parameters/assignments/assignments/1/value",
-				`node "Reader": parameter "Fields to Set → x": no node named "Nope" in this workflow`}},
+				`node "Reader": parameter "Fields to set → x": no node named "Nope" in this workflow`}},
 		},
 		{
 			name: "a name with quotes, spaces and unicode that does not exist", nodeType: "kilasflow.set",
@@ -114,7 +114,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				map[string]any{"id": "a", "name": "greeting", "type": "string", "value": expressionMarker(`{{ $('Ann\'s Café ☕').item.json.x }}`)},
 			),
 			want: []wantDiagnostic{{"/nodes/2/parameters/assignments/assignments/0/value",
-				`node "Reader": parameter "Fields to Set → greeting": no node named "Ann's Café ☕" in this workflow`}},
+				`node "Reader": parameter "Fields to set → greeting": no node named "Ann's Café ☕" in this workflow`}},
 		},
 		{
 			name: "a key/value row", nodeType: "kilasflow.httpRequest",
@@ -143,7 +143,7 @@ func TestValidateReportsExpressionsThatWouldFailOnEveryItem(t *testing.T) {
 				"options": map[string]any{"dotNotation": expressionMarker(`{{ $json.flag && }}`)},
 			},
 			want: []wantDiagnostic{{"/nodes/2/parameters/options/dotNotation",
-				`node "Reader": parameter "Options → Support Dot Notation": expression ends where a value is expected`}},
+				`node "Reader": parameter "Options → Support dot notation": expression ends where a value is expected`}},
 		},
 		{
 			name: "a parse error", nodeType: "kilasflow.httpRequest",
@@ -264,7 +264,7 @@ func TestValidateNamesAnExpressionInPlaceOfAWholeAssignmentsList(t *testing.T) {
 		t.Fatalf("ValidateDocument() error = %v", err)
 	}
 	want := wantDiagnostic{"/nodes/2/parameters/assignments/assignments",
-		`node "Reader": parameter "Fields to Set": no node named "Nope" in this workflow`}
+		`node "Reader": parameter "Fields to set": no node named "Nope" in this workflow`}
 	var found bool
 	for _, got := range output.Body.Diagnostics {
 		if got.Field == want.field && got.Reason == want.reason && got.Severity == n8n.SeverityBlocking {

@@ -191,7 +191,7 @@ func (call *kilasFlowCall) wanted() (int, bool) {
 }
 
 func (call *kilasFlowCall) tooMany(what string) error {
-	return fmt.Errorf("node %q: more than %d %s match, the most Return All returns; narrow the filters, or turn Return All off and set a limit",
+	return fmt.Errorf("node %q: more than %d %s match, the most Return all returns; narrow the filters, or turn Return all off and set a limit",
 		call.ir.Name, KilasFlowMaxItems, what)
 }
 

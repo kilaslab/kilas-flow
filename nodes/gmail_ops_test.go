@@ -332,7 +332,7 @@ func TestGmailLabelIDsStayIDsInText(t *testing.T) {
 		if _, _, err := nodes.NewGmailPoller(allowing(polled.server)).Poll(context.Background(), gmailTriggerClaim(polled, parameters)); err != nil {
 			t.Fatal(err)
 		}
-		for name, fake := range map[string]*fakeGmail{"Get Many": listed, "the trigger": polled} {
+		for name, fake := range map[string]*fakeGmail{"Get many": listed, "the trigger": polled} {
 			query, err := url.ParseQuery(fake.last(t, "GET", "/users/me/messages").query)
 			if err != nil {
 				t.Fatal(err)

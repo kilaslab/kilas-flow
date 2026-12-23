@@ -26,7 +26,7 @@ credential.
   endpoint to probe for valid secrets. A body that cannot be read is **413**,
   including an oversized one (`webhook.max_body_bytes`, 1 MiB by default);
   `readDelivery` maps every failure at that step to the same status. A request
-  with files to an API Endpoint, or to a Webhook with **Receive Files** on, may
+  with files to an API Endpoint, or to a Webhook with **Receive files** on, may
   have `webhook.max_upload_bytes` (32 MiB) instead. Its files are stored while they
   arrive and are binary properties of the trigger's item, named after their form
   fields, or `data` for a body that is a file; `body` holds only their name, type
@@ -48,7 +48,7 @@ execution exists:
   the boundary: a request that fails it must never become a run.
 - **Accept.** A trigger restricted to certain events answers
   `200 {"filtered": true, "reason": …}` for one it was restricted away from, and
-  **Ignore Bots** answers `200 {"filtered": true, …}` for a delivery whose
+  **Ignore bots** answers `200 {"filtered": true, …}` for a delivery whose
   User-Agent names a crawler, so a chat client's link preview does not trigger
   the workflow's side effects. Filtering is not verification: the
   delivery arrived correctly and was deliberately not acted on, so the sender is

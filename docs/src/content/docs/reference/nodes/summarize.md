@@ -14,6 +14,6 @@ description: "Groups items and reduces each group to one row, like a pivot table
 
 | Field | What it takes |
 | --- | --- |
-| Fields to Summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. |
-| Fields to Split By<br />`fieldsToSplitBy` | string<br />Comma-separated field names to group on. Empty summarises everything into one row. |
+| Fields to summarize<br />`fieldsToSummarize` | fixedCollection, required<br />Each one is a column of the summary. |
+| Fields to split by<br />`fieldsToSplitBy` | string<br />Comma-separated field names to group on. Empty summarises everything into one row. |
 | Separator<br />`separator` | string<br />What stands between the values a Concatenate joins. A comma unless set. |

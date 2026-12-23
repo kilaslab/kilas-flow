@@ -103,27 +103,27 @@ func whatsAppNode() node.Definition {
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: WhatsAppOperationSendTemplate,
 				Options: offeredBy(operationLists(whatsAppOperations), []node.PropertyOption{
 					{Label: "Send", Value: WhatsAppOperationSend},
-					{Label: "Send Template", Value: WhatsAppOperationSendTemplate},
-					{Label: "Upload Media", Value: WhatsAppOperationMediaUpload},
-					{Label: "Get Media URL", Value: WhatsAppOperationMediaURLGet},
-					{Label: "Download Media", Value: WhatsAppOperationMediaDownload},
-					{Label: "Delete Media", Value: WhatsAppOperationMediaDelete},
+					{Label: "Send template", Value: WhatsAppOperationSendTemplate},
+					{Label: "Upload media", Value: WhatsAppOperationMediaUpload},
+					{Label: "Get media URL", Value: WhatsAppOperationMediaURLGet},
+					{Label: "Download media", Value: WhatsAppOperationMediaDownload},
+					{Label: "Delete media", Value: WhatsAppOperationMediaDelete},
 				}),
 				Description: "A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. " +
-					"Get Media URL gives Meta's short-lived address of a file, Download Media the file itself.",
+					"Get media URL gives Meta's short-lived address of a file, Download media the file itself.",
 			},
 			{
-				Key: "phoneNumberId", Label: "Sender Phone Number ID", Kind: node.PropertyString, Required: true,
+				Key: "phoneNumberId", Label: "Sender phone number ID", Kind: node.PropertyString, Required: true,
 				Description: "The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself.",
 				VisibleWhen: operation(WhatsAppOperationSend, WhatsAppOperationSendTemplate, WhatsAppOperationMediaUpload),
 			},
 			{
-				Key: "recipientPhoneNumber", Label: "Recipient's Phone Number", Kind: node.PropertyString, Required: true,
+				Key: "recipientPhoneNumber", Label: "Recipient's phone number", Kind: node.PropertyString, Required: true,
 				Description: "With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending.",
 				VisibleWhen: operation(WhatsAppOperationSend, WhatsAppOperationSendTemplate),
 			},
 			{
-				Key: "messageType", Label: "Message Type", Kind: node.PropertyOptions, Default: "text", VisibleWhen: send,
+				Key: "messageType", Label: "Message type", Kind: node.PropertyOptions, Default: "text", VisibleWhen: send,
 				Options: []node.PropertyOption{
 					{Label: "Text", Value: "text"},
 					{Label: "Image", Value: "image"},
@@ -134,18 +134,18 @@ func whatsAppNode() node.Definition {
 				},
 			},
 			{
-				Key: "textBody", Label: "Text Body", Kind: node.PropertyString,
+				Key: "textBody", Label: "Text body", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 4},
 				VisibleWhen: []node.VisibilityCondition{{Key: "messageType", Equals: "text"}},
 			},
 			{
-				Key: "mediaPath", Label: "Take Media From", Kind: node.PropertyOptions, Default: "useMediaLink",
+				Key: "mediaPath", Label: "Take media from", Kind: node.PropertyOptions, Default: "useMediaLink",
 				Options: []node.PropertyOption{
 					{Label: "Link", Value: "useMediaLink"},
-					{Label: "WhatsApp Media ID", Value: "useMediaId"},
-					{Label: "Binary Data", Value: "useMedian8n"},
+					{Label: "WhatsApp media ID", Value: "useMediaId"},
+					{Label: "Binary data", Value: "useMedian8n"},
 				},
-				Description: "Binary Data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns.",
+				Description: "Binary data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "messageType", Equals: "image"}, {Key: "messageType", Equals: "video"},
 					{Key: "messageType", Equals: "audio"}, {Key: "messageType", Equals: "document"},
@@ -162,8 +162,8 @@ func whatsAppNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mediaPath", Equals: "useMediaId"}},
 			},
 			{
-				Key: "mediaPropertyName", Label: "Property Name", Kind: node.PropertyString, Default: whatsAppDefaultBinaryField,
-				Description: "The item's binary field: the file to upload (Upload Media, and Send from Binary Data), or where Download Media puts the file. " +
+				Key: "mediaPropertyName", Label: "Property name", Kind: node.PropertyString, Default: whatsAppDefaultBinaryField,
+				Description: "The item's binary field: the file to upload (Upload media, and Send from Binary data), or where Download media puts the file. " +
 					"An upload is at most 25 MiB.",
 				// Shown for Upload Media, Download Media and a media message
 				// sent from binary data: hidden by any setting that rules
@@ -197,7 +197,7 @@ func whatsAppNode() node.Definition {
 			},
 			{
 				Key: "mediaGetId", Label: "Media ID", Kind: node.PropertyString, Required: true,
-				Description: "The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload Media returns it.",
+				Description: "The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload media returns it.",
 				VisibleWhen: operation(WhatsAppOperationMediaURLGet, WhatsAppOperationMediaDownload),
 			},
 			{
@@ -206,19 +206,19 @@ func whatsAppNode() node.Definition {
 				VisibleWhen: operation(WhatsAppOperationMediaDelete),
 			},
 			{
-				Key: "additionalFields", Label: "Additional Fields", Kind: node.PropertyCollection,
+				Key: "additionalFields", Label: "Additional fields", Kind: node.PropertyCollection,
 				VisibleWhen: operation(WhatsAppOperationSend, WhatsAppOperationMediaUpload),
 				Fields: []node.PropertyDefinition{
-					{Key: "previewUrl", Label: "Show URL Previews", Kind: node.PropertyBoolean, Default: false,
+					{Key: "previewUrl", Label: "Show URL previews", Kind: node.PropertyBoolean, Default: false,
 						Description: "Send, text messages only."},
 					{Key: "mediaCaption", Label: "Caption", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 						Description: "Send: image, video and document messages."},
 					{Key: "mediaFilename", Label: "Filename", Kind: node.PropertyString,
 						Description: "Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data."},
-					{Key: "nameAndAddress", Label: "Name and Address", Kind: node.PropertyJSON,
+					{Key: "nameAndAddress", Label: "Name and address", Kind: node.PropertyJSON,
 						Description: "Send, location messages: `{\"name\": \"…\", \"address\": \"…\"}`."},
-					{Key: "mediaFileName", Label: "Uploaded Filename", Kind: node.PropertyString,
-						Description: "Upload Media: the name the file is uploaded under. The binary field's own file name when empty."},
+					{Key: "mediaFileName", Label: "Uploaded filename", Kind: node.PropertyString,
+						Description: "Upload media: the name the file is uploaded under. The binary field's own file name when empty."},
 				},
 			},
 		},

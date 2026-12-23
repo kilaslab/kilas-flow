@@ -89,7 +89,7 @@ function sheets(): Definition {
 				kind: 'options',
 				default: 'oAuth2',
 				options: [
-					{ label: 'Service Account', value: 'serviceAccount' },
+					{ label: 'Service account', value: 'serviceAccount' },
 					{ label: 'OAuth2 (recommended)', value: 'oAuth2' }
 				]
 			}

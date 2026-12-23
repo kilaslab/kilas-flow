@@ -43,13 +43,13 @@ func executionDataNode() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "dataToSave", Label: "Data to Save", Kind: node.PropertyFixedCollection,
-				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add Saved Field"},
+				Key: "dataToSave", Label: "Data to save", Kind: node.PropertyFixedCollection,
+				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add saved field"},
 				Description: fmt.Sprintf("Up to %d pairs. A key is 1 to %d characters from A-Z, a-z, 0-9 and _; a value longer than %d characters is cut to that length. "+
 					"Both support expressions, resolved for every item: when several items set one key, the last item's value is saved.",
 					execution.MaxCustomDataEntries, execution.MaxCustomDataKeyLength, execution.MaxCustomDataValueLength),
 				Groups: []node.PropertyGroup{{
-					Key: "values", Label: "Saved Field",
+					Key: "values", Label: "Saved field",
 					Fields: []node.PropertyDefinition{
 						{
 							Key: "key", Label: "Key", Kind: node.PropertyString, Required: true,

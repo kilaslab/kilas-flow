@@ -133,13 +133,13 @@ runs and not when you save.
 An uncaught error fails the node, also one from a timer or a rejected promise. A promise
 that nothing can settle fails at once.
 
-If the node's **On Error** setting lets it continue:
+If the node's **On error** setting lets it continue:
 
 - *Run once for all items* gives one error item for the whole batch.
 - *Run once for each item* gives an error item for each item that failed, and the others
   pass through. On the error output, that item keeps its own fields.
 
-**Retry on Fail** does not run the code again then. `{{ $json.error }}` is the message
+**Retry on fail** does not run the code again then. `{{ $json.error }}` is the message
 and the line, such as `out of stock [line 3]`. For other nodes, `error` is an object with
 `message` and `node`.
 
@@ -179,7 +179,7 @@ code reads `query` and returns the answer:
 return query.toUpperCase();
 ```
 
-- **Input.** `query` is the text the model sent. Turn on **Specify Input Schema** to get
+- **Input.** `query` is the text the model sent. Turn on **Specify input schema** to get
   an object instead. Arguments that don't match the schema are refused before the code
   runs.
 - **Answer.** Return a string or a number. For an object, return

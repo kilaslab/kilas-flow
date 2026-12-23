@@ -18,8 +18,8 @@ A key with a dot is an option you add. Its default is the value it has when you 
 
 | Field | What it takes |
 | --- | --- |
-| Fields to Match<br />`mergeByFields` | fixedCollection, required<br />Pairs of fields that must be equal for an A item and a B item to be the same record. Dot notation reaches nested fields. |
-| When There Are Differences<br />`resolve` | options, default `includeBoth`<br />What the Different output carries for a matched pair that disagrees: a report of both versions, or the whole item from one input. One of `includeBoth`, `preferInput1` or `preferInput2`. |
+| Fields to match<br />`mergeByFields` | fixedCollection, required<br />Pairs of fields that must be equal for an A item and a B item to be the same record. Dot notation reaches nested fields. |
+| When there are differences<br />`resolve` | options, default `includeBoth`<br />What the Different output carries for a matched pair that disagrees: a report of both versions, or the whole item from one input. One of `includeBoth`, `preferInput1` or `preferInput2`. |
 | Options<br />`options` | collection |
-| Fields to Skip Comparing<br />`options.skipFields` | string<br />Comma-separated field names left out of the comparison, so a changing timestamp does not make every pair different. |
-| Disable Dot Notation<br />`options.disableDotNotation` | boolean, default `false`<br />On, a field named `a.b` is a field whose name contains a dot rather than a path into `a`. |
+| Fields to skip comparing<br />`options.skipFields` | string<br />Comma-separated field names left out of the comparison, so a changing timestamp does not make every pair different. |
+| Disable dot notation<br />`options.disableDotNotation` | boolean, default `false`<br />On, a field named `a.b` is a field whose name contains a dot rather than a path into `a`. |

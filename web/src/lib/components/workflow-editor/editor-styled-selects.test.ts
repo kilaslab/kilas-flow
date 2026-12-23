@@ -99,7 +99,7 @@ describe('the other selects a property draws', () => {
 			required: true,
 			modes: [
 				{ name: 'list', label: 'From list', kind: 'options', placeholder: 'Choose a table' },
-				{ name: 'name', label: 'By Name', kind: 'string' }
+				{ name: 'name', label: 'By name', kind: 'string' }
 			]
 		};
 		const markup = field(TABLE, { __rl: true, mode: 'list', value: '' });
@@ -119,8 +119,8 @@ describe('the other selects a property draws', () => {
 			kind: 'collection',
 			required: false,
 			fields: [
-				{ key: 'connectionTimeout', label: 'Connection Timeout', kind: 'number', required: false, default: 30 },
-				{ key: 'queryBatching', label: 'Query Batching', kind: 'string', required: false }
+				{ key: 'connectionTimeout', label: 'Connection timeout', kind: 'number', required: false, default: 30 },
+				{ key: 'queryBatching', label: 'Query batching', kind: 'string', required: false }
 			]
 		};
 		const markup = field(OPTIONS, { connectionTimeout: 10 });

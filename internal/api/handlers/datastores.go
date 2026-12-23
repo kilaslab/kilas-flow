@@ -199,7 +199,7 @@ type listRowsInput struct {
 	ID         string   `path:"id" minLength:"1" doc:"Datastore identifier"`
 	Limit      int      `query:"limit" doc:"Page size; clamped to the store maximum"`
 	Cursor     string   `query:"cursor" doc:"Opaque cursor from a previous page"`
-	Match      string   `query:"match" doc:"Any Condition matches any, All Conditions matches all; default Any Condition"`
+	Match      string   `query:"match" doc:"Any condition matches any, All conditions matches all; default Any condition"`
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
 	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`
@@ -210,7 +210,7 @@ type listRowsInput struct {
 
 type countRowsInput struct {
 	ID         string   `path:"id" minLength:"1" doc:"Datastore identifier"`
-	Match      string   `query:"match" doc:"Any Condition matches any, All Conditions matches all; default Any Condition"`
+	Match      string   `query:"match" doc:"Any condition matches any, All conditions matches all; default Any condition"`
 	Columns    []string `query:"columnName,explode" doc:"Filter column, repeated; zipped with condition and value by position"`
 	Conditions []string `query:"condition,explode" doc:"Filter operator, repeated"`
 	Values     []string `query:"value,explode" doc:"Filter value as JSON, repeated; unquoted text stays a string"`

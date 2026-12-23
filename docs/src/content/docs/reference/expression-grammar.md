@@ -110,7 +110,7 @@ do not parse, unknown functions and unknown node names.
 Neither stops you from saving, activating or running. A mistake fails the node when a run reaches it:
 
 ```
-execute node "Missing node": parameter "Fields to Set → x": $('Nope'): no node named "Nope" in this workflow
+execute node "Missing node": parameter "Fields to set → x": $('Nope'): no node named "Nope" in this workflow
 ```
 
 To try an expression on real data, evaluate it in a run that has happened:

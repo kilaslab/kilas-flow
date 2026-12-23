@@ -70,7 +70,7 @@ test('a refused activation lists each fault once, and the nodes stay where they 
 	const still = await top(page, 'start');
 	await page.getByTestId('editor-active-switch').click();
 	const list = page.getByRole('list', { name: 'Workflow validation issues' });
-	await expect(list.getByRole('listitem')).toHaveText(['Webhook: Path is required', 'Reply: Fields to Set is required']);
+	await expect(list.getByRole('listitem')).toHaveText(['Webhook: Path is required', 'Reply: Fields to set is required']);
 	await expect(page.getByRole('alert')).toHaveText("This workflow can't be activated yet. Fix these first:");
 	// The list took its room from above the nodes, not from under the pointer.
 	await expect.poll(() => top(page, 'start')).toBe(still);

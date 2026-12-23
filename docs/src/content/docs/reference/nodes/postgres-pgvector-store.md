@@ -30,5 +30,5 @@ Guide: [Vector search](/guides/vector-search/).
 | Tool name<br />`toolName` | string |
 | Tool description<br />`toolDescription` | string |
 | Top K<br />`topK` | number, default `4` |
-| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| Query<br />`query` | string<br />Search text used with an embeddings sub-node in Get Many mode. |
+| Rerank results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Query<br />`query` | string<br />Search text used with an embeddings sub-node in Get many mode. |

@@ -57,7 +57,7 @@ func validateAirtableTool(n workflow.Node) error {
 		if !ok {
 			refuse("options", "options is the set of settings the call is made with, so the workflow author writes it: "+
 				"it cannot call $fromAI, be an expression or hold {{ }}. Write the options out, and put "+
-				toolFormMarkerHint+" in the value of Output Fields or View if the model chooses them")
+				toolFormMarkerHint+" in the value of Output fields or View if the model chooses them")
 		} else {
 			for _, option := range airtableToolAuthorOptions {
 				if authorChoiceIsOpen(options[option.key]) {

@@ -255,7 +255,7 @@ refused. An empty `binary.root` turns files off.
 ## A bug in a node
 
 If a node crashes, it fails with "the node stopped because of a bug in KilasFlow". The server and
-other runs go on. **On Error** applies, and **Retry on Fail** does not, because the node may
+other runs go on. **On error** applies, and **Retry on fail** does not, because the node may
 already have sent something. The details are in the server's log, under `panicked`.
 
 Running out of memory ends the whole server. Its runs start again. After the third start that ends
@@ -290,7 +290,7 @@ the same way, a run fails with `execution.crashed`. Give the process a memory li
 
 ### Redis Chat Memory
 
-The node uses the Session Key as the Redis key, without a tenant or workflow in front. By default the
+The node uses the Session key as the Redis key, without a tenant or workflow in front. By default the
 chat client chooses that key. An end user could then read or append to any list in that Redis
 database, and delete it through a Chat Memory Manager.
 

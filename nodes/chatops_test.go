@@ -245,10 +245,10 @@ func TestSlackHistoryFollowsTheCursorUpToTheLimit(t *testing.T) {
 
 	all, err := executor.Execute(context.Background(), chatIR(nodes.SlackNodeType, nodes.SlackCredentialType, parameters(map[string]any{"returnAll": true})), oneItem(), request)
 	if err != nil {
-		t.Fatalf("Execute() with Return All error = %v", err)
+		t.Fatalf("Execute() with Return all error = %v", err)
 	}
 	if len(all[0]) != 4 {
-		t.Fatalf("Return All gave %d messages, want all 4", len(all[0]))
+		t.Fatalf("Return all gave %d messages, want all 4", len(all[0]))
 	}
 }
 

@@ -50,7 +50,7 @@ func validateSupabaseTool(n workflow.Node) error {
 	if literal && SupabaseSendsRow(operation) {
 		if dataToSend, literal := wordPressLiteral(n.Parameters, "dataToSend", SupabaseDefineBelow); literal && dataToSend == SupabaseAutoMap {
 			refuse("dataToSend", "dataToSend maps the columns automatically, which this node cannot do as an agent's tool: the item it runs "+
-				"on is the agent's input, not a row to write. Set Data to Send to Define Below and name each column, "+
+				"on is the agent's input, not a row to write. Set Data to send to Define Below and name each column, "+
 				"using $fromAI for the values the model supplies")
 		}
 	}

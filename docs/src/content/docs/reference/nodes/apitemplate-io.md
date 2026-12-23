@@ -19,12 +19,12 @@ description: "Generates an image or a PDF from an APITemplate.io template."
 | Operation<br />`operation` | options, default `create`<br />One of `create`. |
 | Template ID<br />`imageTemplateId` | string, required<br />The ID of the image template, as Manage Templates in APITemplate.io shows it. |
 | Template ID<br />`pdfTemplateId` | string, required<br />The ID of the PDF template, as Manage Templates in APITemplate.io shows it. |
-| JSON Parameters<br />`jsonParameters` | boolean, default `false`<br />Give the overrides or the properties as JSON instead of row by row. |
+| JSON parameters<br />`jsonParameters` | boolean, default `false`<br />Give the overrides or the properties as JSON instead of row by row. |
 | Download<br />`download` | boolean, default `false`<br />Download the file APITemplate.io produced into the item's binary data. |
-| Put Output File in Field<br />`binaryProperty` | string, required, default `data`<br />The binary field the downloaded file goes in. |
+| Put output file in field<br />`binaryProperty` | string, required, default `data`<br />The binary field the downloaded file goes in. |
 | Overrides (JSON)<br />`overridesJson` | json<br />The template's objects to change, as a list such as `[{"name": "text_1", "text": "hello world"}]`. |
 | Properties (JSON)<br />`propertiesJson` | json<br />The data the PDF template renders, as an object such as `{"name": "Ann"}`. |
 | Overrides<br />`overridesUi` | fixedCollection<br />One override per object of the template to change, each a set of properties such as name and text. |
 | Properties<br />`propertiesUi` | fixedCollection<br />The data the PDF template renders, one property per row. |
 | Options<br />`options` | collection |
-| File Name<br />`options.fileName` | string<br />The downloaded file's name, with its extension, such as report.pdf. Empty keeps the name APITemplate.io gave it. |
+| File name<br />`options.fileName` | string<br />The downloaded file's name, with its extension, such as report.pdf. Empty keeps the name APITemplate.io gave it. |

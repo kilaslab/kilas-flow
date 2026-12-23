@@ -30,7 +30,7 @@ test('each item is answered by the model its rule names', async ({ page }) => {
 		const panel = page.getByRole('region', { name: 'Model Selector properties' });
 		await expect(panel).toContainText('Rule 1');
 		await expect(panel).toContainText('Rule 2');
-		await panel.getByRole('textbox', { name: 'Number of Models' }).fill('3');
+		await panel.getByRole('textbox', { name: 'Number of models' }).fill('3');
 		await expect(canvas.locator('.svelte-flow__node[data-id="selector"] .svelte-flow__handle.target[data-handleid="model3"]')).toHaveCount(1);
 	} finally {
 		await server.close();

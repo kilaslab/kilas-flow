@@ -20,16 +20,16 @@ A key with a dot is an option you add. Its default is the value it has when you 
 | Authentication<br />`authentication` | options, default `standard`<br />Kept from n8n, where it picks the kind of LinkedIn app. Both sign in with the access token of a LinkedIn OAuth2 credential. One of `standard` or `communityManagement`. |
 | Resource<br />`resource` | options, default `post`<br />One of `post`. |
 | Operation<br />`operation` | options, default `create`<br />One of `create`. |
-| Post As<br />`postAs` | options, default `person`<br />One of `person` or `organization`. |
+| Post as<br />`postAs` | options, default `person`<br />One of `person` or `organization`. |
 | Person ID<br />`person` | string<br />The member ID to post as (the sub of LinkedIn's userinfo), or a urn:li:person: URN. Empty posts as the member the token belongs to, which needs the openid and profile scopes. |
 | Organization ID<br />`organization` | string<br />The organization's number, such as 1234567, or its urn:li:organization: URN. The token's member must administer it. |
 | Text<br />`text` | string<br />The post's text. LinkedIn's markup characters are escaped so they show as typed; a # before a word still starts a hashtag. |
-| Media Category<br />`shareMediaCategory` | options, default `NONE`<br />One of `NONE`, `ARTICLE` or `IMAGE`. |
-| Input Binary Field<br />`binaryPropertyName` | string, required, default `data`<br />The item's binary field holding the image. |
-| Additional Fields<br />`additionalFields` | collection |
+| Media category<br />`shareMediaCategory` | options, default `NONE`<br />One of `NONE`, `ARTICLE` or `IMAGE`. |
+| Input binary field<br />`binaryPropertyName` | string, required, default `data`<br />The item's binary field holding the image. |
+| Additional fields<br />`additionalFields` | collection |
 | Description<br />`additionalFields.description` | string<br />The article's description. Sent for an article only. |
 | Original URL<br />`additionalFields.originalUrl` | string<br />The http or https address of the article. Required for an article. |
-| Thumbnail Binary Field<br />`additionalFields.thumbnailBinaryPropertyName` | string, default `data`<br />The item's binary field holding an image to upload as the article's thumbnail. Sent for an article only. |
+| Thumbnail binary field<br />`additionalFields.thumbnailBinaryPropertyName` | string, default `data`<br />The item's binary field holding an image to upload as the article's thumbnail. Sent for an article only. |
 | Title<br />`additionalFields.title` | string<br />The article's or image's title. |
 | Visibility<br />`additionalFields.visibility` | options, default `PUBLIC`<br />Who sees a member's post. An organization's post is always public. One of `CONNECTIONS` or `PUBLIC`. |
-| LinkedIn API Version<br />`apiVersion` | string<br />The LinkedIn-Version header, as YYYYMM. Empty sends 202604; set a newer one when LinkedIn answers that the version is not active. |
+| LinkedIn API version<br />`apiVersion` | string<br />The LinkedIn-Version header, as YYYYMM. Empty sends 202604; set a newer one when LinkedIn answers that the version is not active. |

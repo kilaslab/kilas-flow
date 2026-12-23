@@ -90,20 +90,20 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 	}
 	fields = append(fields,
 		node.PropertyDefinition{
-			Key: SQLOptionConnectionTimeout, Label: "Connection Timeout", Kind: node.PropertyNumber, Default: 30,
+			Key: SQLOptionConnectionTimeout, Label: "Connection timeout", Kind: node.PropertyNumber, Default: 30,
 			Description: "Seconds to wait for the connection itself. This is not the statement timeout, " +
 				"which is its own field: a database that answers slowly and one that does not answer at all " +
 				"are different problems.",
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionDelayClosingIdleConnection, Label: "Delay Closing Idle Connection",
+			Key: SQLOptionDelayClosingIdleConnection, Label: "Delay closing idle connection",
 			Kind: node.PropertyNumber, Default: 0,
 			Description: "Not applied. How long an idle connection stays open is a server setting, " +
 				"sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what " +
 				"it held.",
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionQueryBatching, Label: "Query Batching", Kind: node.PropertyOptions,
+			Key: SQLOptionQueryBatching, Label: "Query batching", Kind: node.PropertyOptions,
 			Default: BatchingSingle,
 			Options: []node.PropertyOption{
 				{Label: "Single query", Value: BatchingSingle},
@@ -117,29 +117,29 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 				"Transaction rolls every item's work back when any one of them fails.",
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionQueryReplacement, Label: "Query Parameters (n8n)", Kind: node.PropertyString,
+			Key: SQLOptionQueryReplacement, Label: "Query parameters (n8n)", Kind: node.PropertyString,
 			Default: "",
 			Description: "Not applied here. n8n stores bound values in this option as a comma-separated " +
-				"string; this node binds a JSON array in its own Query Parameters field, which is a " +
+				"string; this node binds a JSON array in its own Query parameters field, which is a " +
 				"different shape rather than a different name, and the importer is what translates one " +
 				"into the other.",
 			DisplayOptions: shownFor(PostgresOperationExecuteQuery),
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionTreatSingleQuotesAsText, Label: "Treat Query Parameters in Single Quotes as Text",
+			Key: SQLOptionTreatSingleQuotesAsText, Label: "Treat query parameters in single quotes as text",
 			Kind: node.PropertyBoolean, Default: false,
 			Description: "Not applied. It governs n8n's own textual substitution of query replacements, which " +
 				"this node does not do — every value is bound, so a quote inside one is data.",
 			DisplayOptions: shownFor(PostgresOperationExecuteQuery),
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionOutputColumns, Label: "Output Columns", Kind: node.PropertyMultiOptions,
+			Key: SQLOptionOutputColumns, Label: "Output columns", Kind: node.PropertyMultiOptions,
 			Description: "Which columns come back. Empty returns them all.",
 			DisplayOptions: shownFor(PostgresOperationSelect, PostgresOperationInsert,
 				PostgresOperationUpdate, PostgresOperationUpsert),
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionLargeNumbersOutput, Label: "Output Large-Format Numbers As",
+			Key: SQLOptionLargeNumbersOutput, Label: "Output large-format numbers as",
 			Kind: node.PropertyOptions, Default: LargeNumbersAsText,
 			Options: []node.PropertyOption{
 				{Label: "Text", Value: LargeNumbersAsText},
@@ -150,12 +150,12 @@ func sqlOptionsCollection(dialect sqlbuild.Dialect) node.PropertyDefinition {
 				"digits somewhere past sixteen of them.",
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionSkipOnConflict, Label: "Skip on Conflict", Kind: node.PropertyBoolean, Default: false,
+			Key: SQLOptionSkipOnConflict, Label: "Skip on conflict", Kind: node.PropertyBoolean, Default: false,
 			Description:    "Pass over a row that violates a unique constraint instead of failing the node.",
 			DisplayOptions: shownFor(PostgresOperationInsert),
 		},
 		node.PropertyDefinition{
-			Key: SQLOptionReplaceEmptyStrings, Label: "Replace Empty Strings with NULL",
+			Key: SQLOptionReplaceEmptyStrings, Label: "Replace empty strings with NULL",
 			Kind: node.PropertyBoolean, Default: false,
 			Description: "Useful when the data came from a spreadsheet, where a blank cell arrives as an " +
 				"empty string rather than as nothing at all.",
@@ -192,7 +192,7 @@ func unappliedSQLOptions() map[string]string {
 		SQLOptionDelayClosingIdleConnection: "how long an idle connection stays open is a server setting, " +
 			"sql.pool_idle_time",
 		SQLOptionQueryReplacement: "n8n stores bound values in this option as a comma-separated string; " +
-			"this node binds a JSON array in its own Query Parameters field, and the importer translates " +
+			"this node binds a JSON array in its own Query parameters field, and the importer translates " +
 			"one into the other rather than keeping both",
 		SQLOptionTreatSingleQuotesAsText: "it governs n8n's own textual substitution, which this node " +
 			"does not do — every value is bound",
@@ -511,7 +511,7 @@ func sqlSortCollection() node.PropertyDefinition {
 			"order at all, which is what makes an unsorted Limit return an arbitrary subset.",
 		VisibleWhen: shownForOperations(PostgresOperationSelect),
 		Groups: []node.PropertyGroup{{
-			Key: "values", Label: "Sort Rule",
+			Key: "values", Label: "Sort rule",
 			Fields: []node.PropertyDefinition{
 				{Key: "column", Label: "Column", Kind: node.PropertyOptions,
 					Description: "Choose from the list, or name one with an expression."},

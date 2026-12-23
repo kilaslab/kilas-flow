@@ -23,7 +23,7 @@ const definition = (type: string, parameters: PropertyDefinition[]): Definition 
 
 const definitions: Definition[] = [
 	definition('test.http', [property('url', 'URL'), property('headers', 'Headers', { kind: 'keyValue' }), property('code', 'Code')]),
-	definition('test.set', [property('assignments', 'Fields to Set', { kind: 'assignmentCollection' })])
+	definition('test.set', [property('assignments', 'Fields to set', { kind: 'assignmentCollection' })])
 ];
 
 const expression = (value: string) => ({ mode: 'expression', value });
@@ -109,12 +109,12 @@ describe('expressionIssues', () => {
 			}
 		});
 		const [issue] = expressionIssues(documentOf(fetch, set), definitions);
-		expect(issue.message).toContain('“Fields to Set → x”: No node named "Ann\'s list"');
+		expect(issue.message).toContain('“Fields to set → x”: No node named "Ann\'s list"');
 
 		const unnamed = node('set', 'Set', 'test.set', {
 			assignments: { assignments: [{ id: 'a', name: '', type: 'string', value: expression('{{ $json.x') }] }
 		});
-		expect(expressionIssues(documentOf(unnamed), definitions)[0].message).toContain('“Fields to Set → row 1”');
+		expect(expressionIssues(documentOf(unnamed), definitions)[0].message).toContain('“Fields to set → row 1”');
 	});
 
 	it('badges a syntax error once, by its field, and a Set row by its name', () => {
@@ -126,7 +126,7 @@ describe('expressionIssues', () => {
 			assignments: { assignments: [{ id: 'a', name: 'total', type: 'number', value: expression('{{ $json.a $json.b }}') }] }
 		});
 		expect(expressionIssues(documentOf(set), definitions)).toEqual([
-			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'set', message: '“Fields to Set → total”: Syntax error at “$json.b”. The server will reject this expression.' }
+			{ code: EXPRESSION_ISSUE_CODE, nodeID: 'set', message: '“Fields to set → total”: Syntax error at “$json.b”. The server will reject this expression.' }
 		]);
 	});
 

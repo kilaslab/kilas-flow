@@ -20,9 +20,9 @@ const SCHEDULE = {
 	inputs: [],
 	outputs: [{ name: 'main', kind: 'main' }],
 	parameters: [
-		{ key: 'day', label: 'Trigger on Weekdays', kind: 'options', default: 'Sunday', options: [{ label: 'Sunday', value: 'Sunday' }] }
+		{ key: 'day', label: 'Trigger on weekdays', kind: 'options', default: 'Sunday', options: [{ label: 'Sunday', value: 'Sunday' }] }
 	],
-	sharedSettings: [{ key: 'retry', label: 'Retry on Fail', kind: 'boolean' }]
+	sharedSettings: [{ key: 'retry', label: 'Retry on fail', kind: 'boolean' }]
 } as unknown as Definition;
 
 const PACK = {
@@ -51,7 +51,7 @@ describe('localizeDefinitions', () => {
 		expect(schedule).toMatchObject({ type: 'kilasflow.schedule', displayName: 'Schedule', category: 'Trigger' });
 		expect(schedule.parameters?.[0]).toMatchObject({ key: 'day', label: 'Pada hari', default: 'Sunday', options: [{ label: 'Minggu', value: 'Sunday' }] });
 		expect(schedule.sharedSettings?.[0].label).toBe('Coba lagi kalau gagal');
-		expect(SCHEDULE.parameters?.[0].label).toBe('Trigger on Weekdays');
+		expect(SCHEDULE.parameters?.[0].label).toBe('Trigger on weekdays');
 	});
 
 	it('keeps a pack in its own words, except for what the server added to it', () => {

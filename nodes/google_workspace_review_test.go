@@ -216,7 +216,7 @@ func TestGoogleCalendarReadsN8nsRepeatAndShowMeAsKeys(t *testing.T) {
 		"additionalFields": map[string]any{"showMeAs": "maybe"},
 	})
 	if err == nil || !strings.Contains(err.Error(), "show me as") {
-		t.Errorf("an unknown Show Me As gave %v", err)
+		t.Errorf("an unknown Show me as gave %v", err)
 	}
 }
 

@@ -73,7 +73,7 @@ test('= in an empty Set value opens an empty expression, and the row names its t
 	await expect(panel).toBeVisible();
 
 	// The type select shows whole words, not a clipped "stri".
-	const type = panel.getByRole('combobox', { name: 'Fields to Set field type' });
+	const type = panel.getByRole('combobox', { name: 'Fields to set field type' });
 	await expect(type).toHaveText('String');
 	await expect(type).toHaveAttribute('data-value', 'string');
 	// The label is not cut short inside the trigger either.
@@ -81,9 +81,9 @@ test('= in an empty Set value opens an empty expression, and the row names its t
 	const box = await type.boundingBox();
 	expect(box?.width ?? 0).toBeGreaterThanOrEqual(80);
 
-	const mode = panel.getByRole('switch', { name: 'Fields to Set greeting: expression mode' });
+	const mode = panel.getByRole('switch', { name: 'Fields to set greeting: expression mode' });
 	await expect(mode).toHaveAttribute('aria-checked', 'false');
-	const value = panel.getByRole('textbox', { name: 'Fields to Set field value' });
+	const value = panel.getByRole('textbox', { name: 'Fields to set field value' });
 	await value.pressSequentially('=');
 
 	await expect(mode).toHaveAttribute('aria-checked', 'true');

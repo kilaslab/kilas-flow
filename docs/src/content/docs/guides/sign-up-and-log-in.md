@@ -6,7 +6,7 @@ description: Add accounts to an API built from workflows. Hash a password, check
 You build two endpoints, one that creates a user and one that checks a password and
 hands out a token. Your other endpoints then ask for that token.
 
-You need a PostgreSQL credential and a **JWT Auth** credential with *Key Type*
+You need a PostgreSQL credential and a **JWT Auth** credential with *Key type*
 Passphrase, *Algorithm* HS256 and a secret of at least 32 random characters. Create the
 table:
 
@@ -25,7 +25,7 @@ CREATE TABLE users (
 **API Endpoint** `POST /v1/signup` → **Crypto** → **PostgreSQL** → **IF** → **Respond to
 Webhook**
 
-1. Give the endpoint this *Body Schema*. A request without a proper address or password
+1. Give the endpoint this *Body schema*. A request without a proper address or password
    gets `400`:
 
    ```json
@@ -39,7 +39,7 @@ Webhook**
    }
    ```
 
-2. Crypto: *Action* **Hash Password**, *Password* `{{ $json.body.password }}`, *Property
+2. Crypto: *Action* **Hash password**, *Password* `{{ $json.body.password }}`, *Property
    Name* `password_hash`.
 3. PostgreSQL: *Execute Query*, with the parameters `{{ $json.body.email }}` and
    `{{ $json.password_hash }}`:
@@ -68,9 +68,9 @@ work.
    LEFT JOIN users u USING (email)
    ```
 
-2. Crypto: *Action* **Verify Password**, *Password*
-   `{{ $('API Endpoint').item.json.body.password }}`, *Password Hash*
-   `{{ $json.password_hash }}`, *Property Name* `matches`. An empty hash gives false.
+2. Crypto: *Action* **Verify password**, *Password*
+   `{{ $('API Endpoint').item.json.body.password }}`, *Password hash*
+   `{{ $json.password_hash }}`, *Property name* `matches`. An empty hash gives false.
 3. IF `{{ $json.matches }}` is true, go on. Otherwise answer `401`, with the same words
    for an unknown address and a wrong password.
 4. JWT: *Operation* **Sign**, *Claims* `{{ { sub: String($json.id) } }}`, *Expires In*
@@ -114,7 +114,7 @@ data** with this header:
 **JWT auth** reads only the `Authorization` header. So set *Authentication* of an
 endpoint that takes the cookie to **None**, and check the cookie in its first step:
 
-1. JWT: *Operation* **Verify**, with the JWT Auth credential, *On Error* set to continue
+1. JWT: *Operation* **Verify**, with the JWT Auth credential, *On error* set to continue
    on the error output, and this *Token*:
 
    ```

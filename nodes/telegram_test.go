@@ -54,7 +54,7 @@ func TestTheTriggerOnListMatchesTheOneImportedWorkflowsCarry(t *testing.T) {
 		}
 	}
 	if updates.Kind != node.PropertyMultiOptions {
-		t.Fatalf("Trigger On is %q, want a multi-select", updates.Kind)
+		t.Fatalf("Trigger on is %q, want a multi-select", updates.Kind)
 	}
 	want := []string{
 		"*", "message", "edited_message", "channel_post", "edited_channel_post",
@@ -66,7 +66,7 @@ func TestTheTriggerOnListMatchesTheOneImportedWorkflowsCarry(t *testing.T) {
 		"deleted_business_messages", "purchased_paid_media",
 	}
 	if len(updates.Options) != len(want) {
-		t.Fatalf("Trigger On has %d options, want %d", len(updates.Options), len(want))
+		t.Fatalf("Trigger on has %d options, want %d", len(updates.Options), len(want))
 	}
 	for index, value := range want {
 		if updates.Options[index].Value != value {
@@ -78,11 +78,11 @@ func TestTheTriggerOnListMatchesTheOneImportedWorkflowsCarry(t *testing.T) {
 	// imported node's `additionalFields.download` lands where it belongs.
 	for _, key := range []string{"download", "imageSize", "chatIds", "userIds"} {
 		if _, present := fields[key]; !present {
-			t.Errorf("Additional Fields has no %q", key)
+			t.Errorf("Additional fields has no %q", key)
 		}
 	}
 	if visible := fields["imageSize"].VisibleWhen; len(visible) != 1 || visible[0].Key != "download" {
-		t.Errorf("Image Size is not gated on Download Images/Files: %#v", visible)
+		t.Errorf("Image size is not gated on Download images/files: %#v", visible)
 	}
 }
 
