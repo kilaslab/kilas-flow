@@ -177,3 +177,21 @@ for (const [scheme, width] of [['light', 1280], ['dark', 390]] as const) {
 		write(key, { errors, ...out });
 	});
 }
+
+test('hosted chat in Indonesian', async ({ browser, kf, model }) => {
+	model.script = () => RICH;
+	const chat = await publishChat(kf.baseURL, agentChatDocument('Tanpa judul', { options: { responseMode: 'streaming', showWelcomeScreen: true } }, { baseURL: model.baseURL, stream: true }));
+	const context = await browser.newContext({ locale: 'id-ID', viewport: { width: 390, height: 844 }, colorScheme: 'light' });
+	const page = await context.newPage();
+	await page.goto(chat.url);
+	await page.waitForTimeout(600);
+	await shot(page, 'chat/id-390-1welcome', { png: true });
+	const out: Record<string, unknown> = { lang: await page.locator('html').getAttribute('lang') };
+	await page.getByRole('button', { name: 'Mulai chat' }).click();
+	await box(page).fill('Pesanan saya di mana?');
+	await page.getByRole('button', { name: 'Kirim pesan' }).click();
+	await page.waitForTimeout(2500);
+	await shot(page, 'chat/id-390-2reply', { png: true });
+	write('chat/id', out);
+	await context.close();
+});

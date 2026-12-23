@@ -136,9 +136,12 @@ test('api reference', async ({ page }) => {
 		await tab.goto(`${published.server.baseURL}${published.baseUrl}/docs`);
 		await tab.waitForTimeout(2500);
 		await shot(tab, 'docs/light-390', { png: true });
-		await tab.goto(`${published.server.baseURL}/docs`);
-		await tab.waitForTimeout(3500);
-		await shot(tab, 'docs/engine-390');
+		await tab.route('**/vendor/scalar.js', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+		void tab.goto(`${published.server.baseURL}/docs`).catch(() => undefined);
+		await tab.waitForTimeout(900);
+		await shot(tab, 'docs/engine-390-loading', { png: true });
+		await tab.waitForTimeout(4500);
+		await shot(tab, 'docs/engine-390', { png: true });
 		await phone.close();
 		const missing = await page.goto(`${published.server.baseURL}/endpoints/nobody/docs`);
 		out.missing = `${missing?.status()} ${await text(page)}`;
