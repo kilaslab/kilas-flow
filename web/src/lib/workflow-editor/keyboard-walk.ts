@@ -225,6 +225,8 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 		owns: (target) => stopOf(target) !== null || (going !== null && (target === host.region() || target === host.region()?.ownerDocument.body)),
 		tab(event) {
 			const direction = event.shiftKey ? -1 : 1;
+			// Only a Tab that the browser moves comes in from outside.
+			tabbed = 0;
 			const from = (going?.landed ? stopOf(event.target) : null) ?? going?.stop ?? stopOf(event.target);
 			if (!from) return;
 			if (!going || going.landed) {

@@ -226,6 +226,9 @@ for (const count of [4, 8]) {
 			)
 			.toBe(false);
 		await expect.poll(async () => Math.abs((await middle('start')) - (await middle('switch')))).toBeLessThan(1.5);
+		// And keeps the branches in the order of the outputs, so no wire crosses another.
+		expect(await middle('s0')).toBeLessThan(await middle('s1'));
+		expect(await middle('s1')).toBeLessThan(await middle('s3'));
 		await page.keyboard.press('ControlOrMeta+s');
 		await expect(page.getByTestId('toolbar-save')).toBeDisabled();
 		// What is saved is a place on the canvas like any other's, in line with the trigger's.

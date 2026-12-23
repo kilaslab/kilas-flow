@@ -283,4 +283,19 @@ describe('tidy with attachments, annotations and real sizes', () => {
 		expect(y.switch).toBe(y.start);
 		expect(y.only).toBe(y.start);
 	});
+
+	it('stacks the branches of a node in the order of its outputs, however they were wired', () => {
+		const down = (source: string, ports: string[]) => {
+			const node = (id: string) => ({ id, name: id, type: 'x', typeVersion: 1, position: { x: 0, y: 0 } });
+			const connections = ports.map((port) => ({ id: port, kind: 'main', source: { nodeId: source, port }, target: { nodeId: port, port: 'main' } }));
+			const document = { schemaVersion: 1, name: 'w', nodes: [source, ...ports].map(node), connections, settings: {} } as unknown as Parameters<typeof tidyDocument>[0];
+			return tidyDocument(document)
+				.nodes!.filter((entry) => entry.id !== source)
+				.sort((left, right) => left.position.y - right.position.y)
+				.map((entry) => entry.id);
+		};
+		expect(down('switch', ['0', '1', '2', '3', '4'])).toEqual(['0', '1', '2', '3', '4']);
+		expect(down('switch', ['10', 'error', '2', '0'])).toEqual(['0', '2', '10', 'error']);
+		expect(down('if', ['false', 'true'])).toEqual(['true', 'false']);
+	});
 });

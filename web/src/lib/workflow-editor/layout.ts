@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre';
 
-import type { Document } from '#lib/api/generated/models/index.js';
+import type { Connection, Document } from '#lib/api/generated/models/index.js';
 
 /**
  * Footprint of a node whose real size the editor did not report. Rank/node
@@ -268,7 +268,7 @@ export function tidyDocument(document: Document, options: AutoLayoutOptions = {}
 	const positions = new Map(
 		layoutGraph(
 			nodes.map((node) => ({ id: node.id })),
-			(document.connections ?? []).map((connection) => ({
+			topOutputFirst(document.connections ?? []).map((connection) => ({
 				source: connection.source.nodeId,
 				target: connection.target.nodeId,
 				attachment: connection.kind !== 'main'
@@ -296,6 +296,24 @@ export function tidyDocument(document: Document, options: AutoLayoutOptions = {}
 			return { ...node, position: { x: from.x + shift.x, y: from.y + shift.y } };
 		})
 	};
+}
+
+/**
+ * The connections in the order that puts the steps after a node's first output
+ * on top. Dagre stacks what one node leads to from the last wire it is given
+ * to the first, and knows nothing of outputs: a Switch had its branches upside
+ * down, with every wire crossing all the others.
+ */
+function topOutputFirst(connections: Connection[]): Connection[] {
+	const rank = ({ source: { port } }: Connection) => {
+		if (port === 'error') return Number.MAX_SAFE_INTEGER;
+		if (port === 'false') return 1;
+		return Number.isInteger(Number(port)) ? Number(port) : 0;
+	};
+	// Attachments sit side by side and keep the order they were made in.
+	const attached = connections.filter((connection) => connection.kind !== 'main');
+	const flow = connections.filter((connection) => connection.kind === 'main');
+	return [...attached, ...flow.sort((left, right) => rank(left) - rank(right)).reverse()];
 }
 
 /**
