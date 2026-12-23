@@ -2,8 +2,8 @@
 Running 5 tests using 3 workers, shard 2 of 4
 
 [1/5] sweep/edit.spec.ts:80:1 › wires and menus
-[2/5] sweep/look.spec.ts:13:2 › look dark-1440
-[3/5] sweep/edit.spec.ts:47:1 › move select copy
+[2/5] sweep/edit.spec.ts:47:1 › move select copy
+[3/5] sweep/look.spec.ts:13:2 › look dark-1440
 [4/5] sweep/look.spec.ts:13:2 › look light-1440
 [5/5] sweep/look.spec.ts:13:2 › look dark-1280-id
-  5 passed (35.5s)
+  5 passed (33.8s)

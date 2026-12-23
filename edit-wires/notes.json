@@ -1,8 +1,8 @@
 {
  "connect": 3,
  "connect dropped on the body of a node": {
-  "edges": 3,
-  "picker": 1
+  "edges": 4,
+  "picker": 0
  },
  "hover wire": "ok",
  "click wire": {
@@ -10,13 +10,13 @@
   "focus": "input[node-picker-search|]"
  },
  "reconnect end": {
-  "before": 3,
-  "after": 3,
+  "before": 4,
+  "after": 4,
   "dialog": 0
  },
  "delete wire": {
-  "before": 3,
-  "after": 3,
+  "before": 4,
+  "after": 4,
   "focus": "input[node-picker-search|]"
  },
  "context node": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id=\"b\"]')\u001b[22m\n\u001b[2m    - locator resolved to <div data-id=\"b\" tabindex=\"0\" role=\"group\" aria-roledescription=\"node\" aria-describedby=\"svelte-flow__node-desc-1\" aria-label=\"First: Fields to Set is required\" class=\"svelte-flow__node svelte-flow__node-wo",
@@ -26,36 +26,36 @@
   "menus": 0
  },
  "context selection": {
-  "sel": 5,
-  "browserMenuOpens": true,
-  "menus": 0
+  "sel": 3,
+  "browserMenuOpens": false,
+  "menus": 1
  },
  "tidy": {
-  "a": "48,107",
-  "b": "196,107",
-  "c": "344,166",
-  "d": "344,48",
-  "e": "48,225"
+  "a": "48,58",
+  "b": "196,58",
+  "c": "344,48",
+  "d": "344,176",
+  "e": "196,186"
  },
  "sticky": {
-  "focus": "aside[node-inspector|Node name  kilasflow.stickyNot]",
+  "focus": "div[workflow-canvas|Manual Trigger              ! ]",
   "notes": 1
  },
  "sticky dblclick": "textarea[Note text|]",
  "zoom keys": [
-  "+ translate(160px, 225.4px) scale(1.2)",
-  "- translate(236px, 259.5px) scale(1)",
-  "0 translate(236px, 259.5px) scale(1)",
-  "1 translate(284px, 121.5px) scale(1)"
+  "+ translate(376px, 248.8px) scale(1.2)",
+  "- translate(416px, 279px) scale(1)",
+  "0 translate(416px, 279px) scale(1)",
+  "1 translate(374px, 131.5px) scale(1)"
  ],
  "shortcuts dialog": {
-  "f": "button[bits-c48|Close]",
+  "f": "button[bits-c60|Close]",
   "escapeCloses": true,
   "after": "div[workflow-canvas|Manual Trigger              ! ]"
  },
  "shortcuts from the button": {
-  "f": "button[bits-c50|Close]",
-  "t": "button[bits-c50|Close]",
+  "f": "button[bits-c62|Close]",
+  "t": "button[bits-c62|Close]",
   "still": 0,
   "after": "button[Keyboard shortcuts|]"
  },

@@ -1,20 +1,24 @@
 {
  "open": {
-  "wall": 1206,
+  "wall": 1219,
   "perf": {
    "long": [
     {
-     "at": 147,
-     "ms": 61
+     "at": 152,
+     "ms": 60
     },
     {
-     "at": 223,
-     "ms": 169
+     "at": 228,
+     "ms": 170
+    },
+    {
+     "at": 399,
+     "ms": 54
     }
    ],
    "shift": [
     {
-     "at": 214,
+     "at": 218,
      "value": 0,
      "input": false,
      "who": [
@@ -26,51 +30,51 @@
    "event": []
   }
  },
- "time to tiles": 351,
+ "time to tiles": 323,
  "wheel pan": {
-  "count": 129,
+  "count": 121,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2150
+  "ms": 2017
  },
  "wheel zoom": {
   "count": 179,
-  "worst": 33,
+  "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 3005
+  "ms": 2979
  },
  "mouse pan": {
   "f": {
-   "count": 185,
+   "count": 140,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 3071
+   "ms": 2329
   },
   "moved": true
  },
  "fit": {
-  "count": 24,
-  "worst": 67,
-  "over34": 2,
+  "count": 123,
+  "worst": 17,
+  "over34": 0,
   "over100": 0,
-  "ms": 483
+  "ms": 2034
  },
  "select opens inspector": {
   "f": {
-   "count": 36,
-   "worst": 33,
+   "count": 169,
+   "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 617
+   "ms": 2805
   },
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 6466,
+     "at": 6010,
      "value": 0.002,
      "input": true,
      "who": [
@@ -78,133 +82,29 @@
      ]
     }
    ],
-   "event": [
-    {
-     "type": "pointerout",
-     "at": 6445,
-     "ms": 40,
-     "target": "DIV"
-    },
-    {
-     "type": "pointerover",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 6445,
-     "ms": 40
-    },
-    {
-     "type": "mouseout",
-     "at": 6445,
-     "ms": 40,
-     "target": "DIV"
-    },
-    {
-     "type": "mouseover",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "pointerdown",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "mousedown",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "pointerup",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "mouseup",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    },
-    {
-     "type": "click",
-     "at": 6445,
-     "ms": 40,
-     "target": "path"
-    }
-   ]
+   "event": []
   }
  },
  "select another": {
-  "count": 53,
+  "count": 155,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 868
+  "ms": 2580
  },
  "drag a node": {
   "f": {
-   "count": 103,
-   "worst": 150,
+   "count": 87,
+   "worst": 67,
    "over34": 1,
-   "over100": 1,
-   "ms": 1850
+   "over100": 0,
+   "ms": 1500
   },
   "perf": {
-   "long": [
-    {
-     "at": 9060,
-     "ms": 92
-    },
-    {
-     "at": 9152,
-     "ms": 83
-    }
-   ],
+   "long": [],
    "shift": [
     {
-     "at": 9174,
+     "at": 8288,
      "value": 0.0001,
      "input": true,
      "who": [
@@ -216,246 +116,168 @@
    ],
    "event": [
     {
-     "type": "pointerout",
-     "at": 8644,
-     "ms": 40,
-     "target": "svg"
-    },
-    {
-     "type": "pointerleave",
-     "at": 8644,
-     "ms": 40
-    },
-    {
-     "type": "pointerleave",
-     "at": 8644,
-     "ms": 40
-    },
-    {
-     "type": "pointerleave",
-     "at": 8644,
-     "ms": 40
-    },
-    {
-     "type": "pointerover",
-     "at": 8644,
-     "ms": 40,
-     "target": "DIV"
-    },
-    {
-     "type": "pointerenter",
-     "at": 8644,
-     "ms": 40
-    },
-    {
-     "type": "pointerenter",
-     "at": 8644,
-     "ms": 40
-    },
-    {
-     "type": "mouseout",
-     "at": 8644,
-     "ms": 40,
-     "target": "svg"
-    },
-    {
-     "type": "mouseover",
-     "at": 8644,
-     "ms": 40,
-     "target": "DIV"
-    },
-    {
      "type": "pointerup",
-     "at": 9060,
-     "ms": 184,
+     "at": 8242,
+     "ms": 88,
      "target": "svg"
     },
     {
      "type": "mouseup",
-     "at": 9060,
-     "ms": 184,
+     "at": 8242,
+     "ms": 88,
      "target": "svg"
     },
     {
      "type": "click",
-     "at": 9060,
-     "ms": 184,
+     "at": 8242,
+     "ms": 88,
      "target": "svg"
+    },
+    {
+     "type": "pointerout",
+     "at": 8275,
+     "ms": 56,
+     "target": "svg"
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerleave",
+     "at": 8275,
+     "ms": 56
+    },
+    {
+     "type": "pointerover",
+     "at": 8275,
+     "ms": 56,
+     "target": "DIV"
+    },
+    {
+     "type": "mouseout",
+     "at": 8275,
+     "ms": 56,
+     "target": "svg"
+    },
+    {
+     "type": "mouseover",
+     "at": 8275,
+     "ms": 56,
+     "target": "DIV"
     }
    ]
   }
  },
  "typing in the inspector": {
   "f": {
-   "count": 61,
-   "worst": 33,
+   "count": 117,
+   "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 1033
+   "ms": 1938
   },
   "perf": {
    "long": [],
    "shift": [],
-   "event": [
-    {
-     "type": "keydown",
-     "at": 9396,
-     "ms": 48,
-     "target": "INPUT"
-    },
-    {
-     "type": "keypress",
-     "at": 9396,
-     "ms": 48,
-     "target": "INPUT"
-    },
-    {
-     "type": "beforeinput",
-     "at": 9396,
-     "ms": 48,
-     "target": "INPUT"
-    },
-    {
-     "type": "input",
-     "at": 9397,
-     "ms": 48,
-     "target": "INPUT"
-    },
-    {
-     "type": "keydown",
-     "at": 9457,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "keypress",
-     "at": 9457,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "beforeinput",
-     "at": 9459,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "input",
-     "at": 9459,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "keyup",
-     "at": 9560,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "keydown",
-     "at": 9561,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "keypress",
-     "at": 9561,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "beforeinput",
-     "at": 9561,
-     "ms": 40,
-     "target": "INPUT"
-    },
-    {
-     "type": "input",
-     "at": 9561,
-     "ms": 40,
-     "target": "INPUT"
-    }
-   ]
+   "event": []
   }
  },
  "open node view": {
-  "count": 27,
-  "worst": 83,
-  "over34": 4,
+  "count": 92,
+  "worst": 50,
+  "over34": 9,
   "over100": 0,
-  "ms": 683
+  "ms": 2023
  },
  "close node view": {
-  "count": 16,
-  "worst": 100,
+  "count": 20,
+  "worst": 83,
   "over34": 3,
   "over100": 0,
-  "ms": 467
+  "ms": 483
  },
  "open picker": {
-  "count": 32,
-  "worst": 100,
-  "over34": 2,
-  "over100": 0,
-  "ms": 700
- },
- "close picker": {
-  "count": 53,
-  "worst": 33,
+  "count": 65,
+  "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 933
+  "ms": 1072
+ },
+ "close picker": {
+  "count": 77,
+  "worst": 17,
+  "over34": 0,
+  "over100": 0,
+  "ms": 1271
  },
  "select all": {
-  "count": 89,
-  "worst": 183,
-  "over34": 6,
-  "over100": 3,
-  "ms": 2322
+  "count": 135,
+  "worst": 50,
+  "over34": 4,
+  "over100": 0,
+  "ms": 2372
  },
  "drag all": {
-  "count": 103,
-  "worst": 133,
-  "over34": 13,
-  "over100": 2,
-  "ms": 2567
+  "count": 91,
+  "worst": 50,
+  "over34": 1,
+  "over100": 0,
+  "ms": 1567
  },
  "undo": {
   "count": 39,
-  "worst": 167,
+  "worst": 50,
   "over34": 2,
-  "over100": 2,
-  "ms": 936
+  "over100": 0,
+  "ms": 712
  },
  "tidy": {
-  "count": 122,
-  "worst": 83,
-  "over34": 6,
+  "count": 140,
+  "worst": 50,
+  "over34": 3,
   "over100": 0,
-  "ms": 2475
+  "ms": 2422
  },
  "execute": {
   "f": {
-   "count": 230,
-   "worst": 83,
-   "over34": 5,
+   "count": 971,
+   "worst": 33,
+   "over34": 0,
    "over100": 0,
-   "ms": 4183
+   "ms": 16235
   },
   "perf": {
-   "long": [
-    {
-     "at": 18002,
-     "ms": 72
-    },
-    {
-     "at": 18109,
-     "ms": 54
-    }
-   ],
+   "long": [],
    "shift": [
     {
-     "at": 17884,
+     "at": 15143,
      "value": 0.0004,
      "input": true,
      "who": [
@@ -465,107 +287,17 @@
      ]
     },
     {
-     "at": 18113,
-     "value": 0.0126,
+     "at": 15248,
+     "value": 0.0008,
      "input": true,
      "who": [
       "DIV pointer-events-auto flex max-w-full gap-2 rounded-lg border  40->40",
-      "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 875->550",
-      "DIV flex gap-2 846->846"
+      "DIV flex gap-2 846->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
      ]
     }
    ],
-   "event": [
-    {
-     "type": "pointerout",
-     "at": 17852,
-     "ms": 72,
-     "target": "svg"
-    },
-    {
-     "type": "pointerleave",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerleave",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerleave",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerleave",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerover",
-     "at": 17852,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "pointerenter",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerenter",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "pointerenter",
-     "at": 17852,
-     "ms": 72
-    },
-    {
-     "type": "mouseout",
-     "at": 17852,
-     "ms": 72,
-     "target": "svg"
-    },
-    {
-     "type": "mouseover",
-     "at": 17852,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "pointerdown",
-     "at": 17853,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "mousedown",
-     "at": 17853,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "pointerup",
-     "at": 17853,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "mouseup",
-     "at": 17853,
-     "ms": 72,
-     "target": "BUTTON"
-    },
-    {
-     "type": "click",
-     "at": 17853,
-     "ms": 72,
-     "target": "BUTTON"
-    }
-   ]
+   "event": []
   }
  },
  "errors": []

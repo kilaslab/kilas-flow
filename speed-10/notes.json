@@ -1,20 +1,11 @@
 {
  "open": {
-  "wall": 1156,
+  "wall": 1072,
   "perf": {
-   "long": [
-    {
-     "at": 199,
-     "ms": 110
-    },
-    {
-     "at": 325,
-     "ms": 55
-    }
-   ],
+   "long": [],
    "shift": [
     {
-     "at": 316,
+     "at": 238,
      "value": 0,
      "input": false,
      "who": [
@@ -26,7 +17,7 @@
    "event": []
   }
  },
- "time to tiles": 175,
+ "time to tiles": 162,
  "wheel pan": {
   "count": 121,
   "worst": 17,
@@ -35,42 +26,42 @@
   "ms": 2017
  },
  "wheel zoom": {
-  "count": 179,
+  "count": 181,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2978
+  "ms": 3004
  },
  "mouse pan": {
   "f": {
-   "count": 122,
+   "count": 125,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 2027
+   "ms": 2078
   },
   "moved": true
  },
  "fit": {
-  "count": 123,
+  "count": 29,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2036
+  "ms": 483
  },
  "select opens inspector": {
   "f": {
-   "count": 164,
+   "count": 67,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 2726
+   "ms": 1107
   },
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 5760,
+     "at": 5775,
      "value": 0.002,
      "input": true,
      "who": [
@@ -82,11 +73,11 @@
   }
  },
  "select another": {
-  "count": 25,
+  "count": 77,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 417
+  "ms": 1279
  },
  "drag a node": {
   "f": {
@@ -100,7 +91,7 @@
    "long": [],
    "shift": [
     {
-     "at": 7582,
+     "at": 7600,
      "value": 0.0001,
      "input": true,
      "who": [
@@ -119,7 +110,7 @@
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 1736
+   "ms": 1740
   },
   "perf": {
    "long": [],
@@ -128,74 +119,74 @@
   }
  },
  "open node view": {
-  "count": 28,
-  "worst": 50,
-  "over34": 5,
+  "count": 83,
+  "worst": 67,
+  "over34": 15,
   "over100": 0,
-  "ms": 650
+  "ms": 2019
  },
  "close node view": {
-  "count": 22,
-  "worst": 67,
-  "over34": 2,
+  "count": 23,
+  "worst": 50,
+  "over34": 3,
   "over100": 0,
-  "ms": 467
+  "ms": 483
  },
  "open picker": {
-  "count": 67,
+  "count": 65,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 1100
+  "ms": 1070
  },
  "close picker": {
-  "count": 77,
+  "count": 74,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 1268
+  "ms": 1231
  },
  "select all": {
-  "count": 32,
+  "count": 31,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 533
+  "ms": 517
  },
  "drag all": {
-  "count": 44,
+  "count": 43,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 733
+  "ms": 717
  },
  "undo": {
-  "count": 37,
+  "count": 35,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 612
+  "ms": 578
  },
  "tidy": {
-  "count": 134,
+  "count": 137,
   "worst": 17,
   "over34": 0,
   "over100": 0,
-  "ms": 2231
+  "ms": 2268
  },
  "execute": {
   "f": {
-   "count": 971,
+   "count": 967,
    "worst": 17,
    "over34": 0,
    "over100": 0,
-   "ms": 16167
+   "ms": 16110
   },
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 13369,
+     "at": 13303,
      "value": 0.0004,
      "input": true,
      "who": [
@@ -205,13 +196,13 @@
      ]
     },
     {
-     "at": 13400,
-     "value": 0.0082,
+     "at": 13335,
+     "value": 0.0004,
      "input": true,
      "who": [
-      "FOOTER flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border- 875->550",
       "DIV flex gap-2 846->846",
-      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
      ]
     }
    ],

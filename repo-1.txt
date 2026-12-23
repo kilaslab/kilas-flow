@@ -1,22 +1,25 @@
 
-Running 14 tests using 2 workers, shard 1 of 4
+Running 17 tests using 2 workers, shard 1 of 4
 
-[1/14] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
-[2/14] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
-[3/14] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
-[4/14] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
-[5/14] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
-[6/14] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
-[7/14] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
-[8/14] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
-[9/14] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
-[10/14] [chromium] › tests/first-workflow.spec.ts:43:1 › the first-workflow page works as written: its commands build, activate and call the workflow
-[11/14] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
-[12/14] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
-[13/14] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
-[14/14] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
-[15/14] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #1)
-[16/14] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #2)
+[1/17] [chromium] › tests/canvas-hands-on.spec.ts:44:1 › a wire dropped on a node connects to it, and its end moves to another node
+[2/17] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
+[3/17] [chromium] › tests/canvas-hands-on.spec.ts:80:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[4/17] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[5/17] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
+[6/17] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[7/17] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[8/17] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[9/17] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[10/17] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[11/17] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[12/17] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[13/17] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[14/17] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[15/17] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[16/17] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[17/17] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[18/17] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #1)
+[19/17] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #2)
   1) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started 
 
     Error: expect(locator).toBeFocused() failed
@@ -47,7 +50,7 @@ Running 14 tests using 2 workers, shard 1 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/attachments/kilasflow-server-log-5ff4c950edba6f6bef5fc8b1cdee90a13bc37478.log
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/attachments/kilasflow-server-log-c31d4360432ddb19431f51bebdac81cf7a57d89c.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -94,7 +97,7 @@ Running 14 tests using 2 workers, shard 1 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/attachments/kilasflow-server-log-5dcf2de2338d02b23c5d8fd70a93dff58e4be90d.log
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/attachments/kilasflow-server-log-a75bd0c8f5f4593be64020d5237f6631bd3f012a.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -141,7 +144,7 @@ Running 14 tests using 2 workers, shard 1 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/attachments/kilasflow-server-log-a30f32f53fbd9171f06231d3fb67eb758123e938.log
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/attachments/kilasflow-server-log-843b8d09e0f4cf62eab1864dc324b79784a589f3.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -161,4 +164,4 @@ Running 14 tests using 2 workers, shard 1 of 4
 
   1 failed
     [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started 
-  13 passed (57.6s)
+  16 passed (1.1m)

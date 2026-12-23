@@ -1,0 +1,20 @@
+
+Running 16 tests using 2 workers, shard 3 of 4
+
+[1/16] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
+[2/16] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
+[3/16] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
+[4/16] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
+[5/16] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
+[6/16] [chromium] › tests/n8n-paste.spec.ts:105:1 › a paste the importer refuses names the reason and changes nothing
+[7/16] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[8/16] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[9/16] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[10/16] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[11/16] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[12/16] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+[13/16] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[14/16] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[15/16] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[16/16] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+  16 passed (26.2s)

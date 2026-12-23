@@ -1,17 +1,21 @@
 
-Running 13 tests using 2 workers, shard 2 of 4
+Running 17 tests using 2 workers, shard 2 of 4
 
-[1/13] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
-[2/13] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
-[3/13] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
-[4/13] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
-[5/13] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
-[6/13] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
-[7/13] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
-[8/13] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
-[9/13] [chromium] › tests/motion.spec.ts:534:2 › with motion › Ctrl + wheel zooms ×1.25 per 100 px, about the pointer
-[10/13] [chromium] › tests/motion.spec.ts:588:2 › with reduced motion › the picker and the inspector open without anything translating, scaling or rotating
-[11/13] [chromium] › tests/motion.spec.ts:634:2 › with reduced motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport at once
-[12/13] [chromium] › tests/motion.spec.ts:644:2 › with reduced motion › on a live run nothing moves: running rings and edges are static, and colour feedback stays within 120 ms
-[13/13] [chromium] › tests/n8n-paste.spec.ts:62:1 › n8n nodes pasted onto the canvas arrive as an import would make them, with its report
-  13 passed (26.4s)
+[1/17] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[2/17] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
+[3/17] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[4/17] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[5/17] [chromium] › tests/first-workflow.spec.ts:43:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[6/17] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[7/17] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[8/17] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
+[9/17] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
+[10/17] [chromium] › tests/motion.spec.ts:323:2 › with motion › the node picker slides in over --kf-dur-panel on --kf-ease-out and out over --kf-dur-exit on --kf-ease-in
+[11/17] [chromium] › tests/motion.spec.ts:352:2 › with motion › the node picker opened again starts at the top and draws no more rows than fill it, wherever it was left
+[12/17] [chromium] › tests/motion.spec.ts:393:2 › with motion › the inspector slides in over --kf-dur-panel and out over --kf-dur-exit; the canvas resizes once and pans to the node
+[13/17] [chromium] › tests/motion.spec.ts:449:2 › with motion › the inspector opens its column first and builds the fields after that frame is drawn
+[14/17] [chromium] › tests/motion.spec.ts:476:2 › with motion › the arrow keys reach a row the picker has not drawn yet
+[15/17] [chromium] › tests/motion.spec.ts:494:2 › with motion › fit view, the zoom buttons and the + - 0 1 keys move the viewport over --kf-dur-canvas
+[16/17] [chromium] › tests/motion.spec.ts:509:2 › with motion › going to a node pans to it over --kf-dur-canvas
+[17/17] [chromium] › tests/motion.spec.ts:523:2 › with motion › on a live run the running step spins and its wire marches
+  17 passed (24.5s)

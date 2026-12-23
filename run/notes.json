@@ -1,0 +1,82 @@
+{
+ "execute": {
+  "tops": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "end": 0,
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 1269,
+     "value": 0.0004,
+     "input": true,
+     "who": [
+      "DIV flex gap-2 846->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7",
+      "BUTTON inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowra 6->6"
+     ]
+    },
+    {
+     "at": 1997,
+     "value": 0.0008,
+     "input": false,
+     "who": [
+      "DIV pointer-events-auto flex max-w-full gap-2 rounded-lg border  40->40",
+      "DIV flex gap-2 846->846",
+      "NAV inline-flex shrink-0 items-center rounded-md border border-b 7->7"
+     ]
+    }
+   ],
+   "event": []
+  },
+  "focus": "button[canvas-execute|Execute workflow]"
+ },
+ "audit after run": {
+  "cut": [
+   "p[GET http://127.0.0.1:34893/?ms=700] 177>128"
+  ],
+  "small": [
+   "button[Rename workflow: Nightly order sync] 288x16",
+   "button[Workflow active] 24x14"
+  ]
+ },
+ "select after run": "ok",
+ "edit makes it stale": "ok",
+ "run a single step": "BODY",
+ "failed run": {
+  "moved": 0,
+  "focus": "button[canvas-execute|Execute workflow]"
+ },
+ "failed node opened": "ok",
+ "refused run": 52,
+ "activate refused": {
+  "moved": 72,
+  "checked": "false"
+ },
+ "stop while running": {
+  "buttons": []
+ },
+ "activate": 112,
+ "activate blocked by dirty": {
+  "disabled": true
+ },
+ "webhook execute": {
+  "f": "div[Request (JSON)|{  \"headers\": {},  \"query\": {}]",
+  "after": "button[canvas-execute|Execute workflow]"
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

@@ -1,23 +1,26 @@
 
-Running 13 tests using 2 workers, shard 4 of 4
+Running 16 tests using 2 workers, shard 4 of 4
 
-[1/13] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
-[2/13] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[1/16] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[2/16] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
 [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
-[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 36 (worst 33 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
 
-[3/13] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[3/16] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
 [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
-[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 50 ms), 1 of 38 (worst 50 ms), 0 of 40 (worst 33 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 0 of 39 (worst 33 ms), 0 of 40 (worst 33 ms), 0 of 40 (worst 33 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
 
-[4/13] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
-[5/13] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
-[6/13] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
-[7/13] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
-[8/13] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
-[9/13] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
-[10/13] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
-[11/13] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
-[12/13] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
-[13/13] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
-  13 passed (27.9s)
+[4/16] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[5/16] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[6/16] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[7/16] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
+[8/16] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[9/16] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[10/16] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[11/16] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[12/16] [chromium] › tests/picker-keeps-viewport.spec.ts:43:1 › opening the node picker by Tab, N or the + after a node leaves the canvas where it is
+[13/16] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[14/16] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+[15/16] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
+[16/16] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
+  16 passed (29.2s)
