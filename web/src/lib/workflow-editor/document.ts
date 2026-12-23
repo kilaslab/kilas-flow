@@ -14,6 +14,11 @@ export type PropertyScope = 'parameters' | 'settings';
 
 export type EditorNodeData = {
 	definition: Definition;
+	/**
+	 * The document's node, for all but where it is: a node that only moved
+	 * keeps the object it was drawn from (reconcileCanvas), so `position` here
+	 * may be an older one. The Flow node's own `position` is the current one.
+	 */
 	workflowNode: WorkflowNode;
 	validationMessage?: string;
 	// Whether the document pins this node's output, by its name: a manual run
@@ -287,10 +292,21 @@ export function reconcileCanvas(
 		const isPinned = pinned.has(workflowNode.name);
 		const current = heldNodes.get(workflowNode.id);
 		const origin = current ? projectedFrom.get(current.data) : undefined;
-		const fresh =
-			current && origin && origin.source === workflowNode && origin.definitions === definitions && sameTile(current, workflowNode, document) && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned
-				? current
-				: projectNode(workflowNode, document, definitions, message, isPinned);
+		const drawnAlike = current && origin && origin.definitions === definitions && sameTile(current, workflowNode, document) && current.data.validationMessage === message && (current.data.pinned ?? false) === isPinned;
+		let fresh: EditorFlowNode;
+		if (drawnAlike && origin.source === workflowNode) {
+			fresh = current;
+		} else if (drawnAlike && sameButForPosition(origin.source as WorkflowNode, workflowNode)) {
+			// Undo, redo and Tidy up move nodes and change nothing else about
+			// them. A moved node is the same tile elsewhere, so it keeps its
+			// `data` and its measurements: Svelte Flow draws a node without
+			// them wherever it is, in view or not, takes the wires off it and
+			// measures it again, and for 300 nodes that was one frame of 250 ms.
+			origin.source = workflowNode;
+			fresh = samePoint(current.position, workflowNode.position) ? current : { ...current, position: { ...workflowNode.position } };
+		} else {
+			fresh = projectNode(workflowNode, document, definitions, message, isPinned);
+		}
 		return withSelected(fresh, selection.nodeIDs.has(workflowNode.id));
 	});
 
@@ -309,6 +325,23 @@ export function reconcileCanvas(
 
 function withSelected<T extends { selected?: boolean }>(item: T, selected: boolean): T {
 	return item.selected === selected ? item : { ...item, selected };
+}
+
+function samePoint(left: { x: number; y: number }, right: { x: number; y: number }): boolean {
+	return left.x === right.x && left.y === right.y;
+}
+
+/**
+ * Whether two states of one node differ in nothing but where it is. The other
+ * fields are compared by reference: an edit replaces what it changes and
+ * carries the rest over, so equal content behind two objects counts as a
+ * change, which costs a redraw and is never wrong.
+ */
+function sameButForPosition(left: WorkflowNode, right: WorkflowNode): boolean {
+	const before = left as unknown as Record<string, unknown>;
+	const after = right as unknown as Record<string, unknown>;
+	const keys = Object.keys(before);
+	return keys.length === Object.keys(after).length && keys.every((key) => key === 'position' || (Object.hasOwn(after, key) && before[key] === after[key]));
 }
 
 function sameItems<T>(next: T[], held: T[]): boolean {
@@ -464,7 +497,7 @@ export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges:
 			// A tile that grows around its middle hands back sums such as -56.00000000000001.
 			const position = { x: tidyNumber(drawn.x), y: tidyNumber(drawn.y) };
 			const held = nodeByID.get(id) ?? data.workflowNode;
-			return held.position.x === position.x && held.position.y === position.y ? held : { ...held, position: { x: position.x, y: position.y } };
+			return samePoint(held.position, position) ? held : { ...held, position: { x: position.x, y: position.y } };
 		}),
 		connections: edges.map(({ id, data, source, sourceHandle, target, targetHandle }) => {
 			const held = wireByID.get(id) ?? data.connection;
@@ -530,8 +563,29 @@ export function updateNodeCredential(document: Document, nodeID: string, typeID:
 	return { ...document, nodes };
 }
 
+/**
+ * Whether two documents save as the same JSON, whatever order their keys are
+ * in. It answers what `stableJSON(left) === stableJSON(right)` does, without
+ * writing either out: the editor asks after every edit, and two texts of a
+ * 300-node workflow took 8 ms each time.
+ */
 export function workflowDocumentEquals(left: Document, right: Document): boolean {
-	return stableJSON(left) === stableJSON(right);
+	return sameJSON(left, right);
+}
+
+function sameJSON(left: unknown, right: unknown): boolean {
+	if (left === right) return true;
+	if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') {
+		// What JSON writes alike is alike: NaN and null, 0 and -0.
+		return (left === null || typeof left !== 'object') && (right === null || typeof right !== 'object') && JSON.stringify(left) === JSON.stringify(right);
+	}
+	if (Array.isArray(left) || Array.isArray(right)) {
+		return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((item, index) => sameJSON(item, right[index]));
+	}
+	const before = left as Record<string, unknown>;
+	const after = right as Record<string, unknown>;
+	const keys = Object.keys(before);
+	return keys.length === Object.keys(after).length && keys.every((key) => Object.hasOwn(after, key) && sameJSON(before[key], after[key]));
 }
 
 /**
