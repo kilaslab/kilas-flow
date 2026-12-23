@@ -35,6 +35,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -85,7 +86,7 @@ func rabbitMQTriggerNode() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{
 						Key: "jsonParseBody", Label: "JSON Parse Body", Kind: node.PropertyBoolean, Default: false,
-						Description: "Read the message as JSON. One that is not JSON stays text.",
+						Description: "Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text.",
 					},
 					{
 						Key: "onlyContent", Label: "Only Content", Kind: node.PropertyBoolean, Default: false,
@@ -285,8 +286,9 @@ func rabbitMQContent(body []byte, parse bool) (content any, encoded bool) {
 	}
 	if parse {
 		// Kept as it was written, so that a number too long for a float is
-		// not rounded on its way into the run.
-		if trimmed := bytes.TrimSpace(body); json.Valid(trimmed) {
+		// not rounded on its way into the run. JSON that is nested too deep to
+		// be written or read again stays text: it would come back for ever.
+		if trimmed := bytes.TrimSpace(body); webhook.ReadableJSON(trimmed) {
 			return json.RawMessage(trimmed), false
 		}
 	}

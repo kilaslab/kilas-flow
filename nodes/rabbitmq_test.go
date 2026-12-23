@@ -60,6 +60,25 @@ func TestAMessageAsARunReceivesIt(t *testing.T) {
 	}
 }
 
+// JSON can be nested so deep that it is valid and cannot be written again, or
+// is written and cannot be read by the run.
+func TestAMessageThatIsNestedTooDeepStaysText(t *testing.T) {
+	t.Parallel()
+	for depth, text := range map[int]bool{1000: false, 1001: true, 9999: true, 10_000: true, 10_001: true} {
+		body := strings.Repeat("[", depth) + strings.Repeat("]", depth)
+		for _, onlyContent := range []bool{false, true} {
+			item := itemOf(t, map[string]any{"jsonParseBody": true, "onlyContent": onlyContent}, amqp.Delivery{Body: []byte(body)})
+			var read struct{ Content any }
+			if err := json.Unmarshal([]byte(item), &read); err != nil {
+				t.Fatalf("%d deep: %v", depth, err)
+			}
+			if _, isText := read.Content.(string); isText != text {
+				t.Errorf("%d deep: content is %T, want text: %v", depth, read.Content, text)
+			}
+		}
+	}
+}
+
 // Whatever a publisher puts into a header, its message can be stored: one that
 // could not would come again for ever.
 func TestEveryHeaderValueCanBeStored(t *testing.T) {
