@@ -145,3 +145,18 @@ test('pointing at a row highlights it without scrolling the list', async ({ page
 	await page.waitForTimeout(200);
 	expect((await highlight(page)).index).toBe(cut.index + 1);
 });
+
+test('the list opens with the steps most workflows need, and finds the step before the tool', async ({ page, server }) => {
+	await openPicker(page, server.baseURL);
+	const list = page.locator('#node-picker-list');
+	await allDrawn(page);
+	// A row's own first line is its name; its description follows.
+	for (const [index, name] of ['HTTP Request', 'IF', 'Set'].entries()) await expect(options(page).nth(index)).toContainText(name);
+	const headings = (await list.locator('h3').allTextContents()).map((heading) => heading.trim());
+	expect(headings[0]).toBe('Core');
+	expect(headings.at(-1)).toBe('AI parts');
+	expect(headings.indexOf('AI')).toBeGreaterThan(headings.indexOf('Transform'));
+
+	await page.keyboard.type('http');
+	await expect(options(page).first()).toHaveAttribute('id', /^node-option-kilasflow\.httpRequest@/);
+});

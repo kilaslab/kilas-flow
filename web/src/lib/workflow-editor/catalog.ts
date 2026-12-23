@@ -110,8 +110,12 @@ export function catalogEntries(definitions: Definition[], filter: CatalogFilter 
 			entries.push(...modeVariants(definition, filter.providesKind));
 		}
 	}
+	const ranks = categoryRanks(definitions);
+	const rank = (entry: CatalogEntry) => ranks.get(entry.category) ?? LEADING_CATEGORY_OF.length;
 	return entries.sort(
 		(left, right) =>
+			Number(isPart(left)) - Number(isPart(right)) ||
+			rank(left) - rank(right) ||
 			left.category.localeCompare(right.category) ||
 			leads(right) - leads(left) ||
 			entryLabel(left).localeCompare(entryLabel(right))
@@ -200,12 +204,47 @@ export function withVariant(node: Node, entry: CatalogEntry): Node {
  */
 export const MANUAL_TRIGGER_TYPE = 'kilasflow.manual';
 
-function leads(definition: Definition): number {
-	return definition.type === MANUAL_TRIGGER_TYPE ? 1 : 0;
-}
-
 /** The node that can call any service with an API: what to offer when a search finds nothing. */
 export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
+
+/** The steps most workflows are made of, most used first: they lead their category. */
+const LEADING_TYPES = [HTTP_REQUEST_TYPE, 'kilasflow.if', 'kilasflow.set', 'kilasflow.jsCode', 'kilasflow.merge', 'kilasflow.agent'];
+
+function leads(definition: Definition): number {
+	if (definition.type === MANUAL_TRIGGER_TYPE) return LEADING_TYPES.length + 1;
+	const place = LEADING_TYPES.indexOf(definition.type);
+	return place < 0 ? 0 : LEADING_TYPES.length - place;
+}
+
+/**
+ * One step of each category a list opens with; the rest follow by name. By
+ * name alone it opened on AI, and HTTP Request, IF and Set stood below some
+ * sixty rows of chat models and tools. Told by a step and not by the
+ * category's name, which is in the reader's language.
+ */
+const LEADING_CATEGORY_OF = [HTTP_REQUEST_TYPE, 'kilasflow.switch', 'kilasflow.aggregate', 'kilasflow.agent'];
+
+function categoryRanks(entries: Definition[]): Map<string, number> {
+	const ranks = new Map<string, number>();
+	LEADING_CATEGORY_OF.forEach((type, place) => {
+		const category = entries.find((definition) => definition.type === type)?.category;
+		if (category !== undefined && !ranks.has(category)) ranks.set(category, place);
+	});
+	return ranks;
+}
+
+/**
+ * Whether a node is a part of another step rather than a step: a chat model, a
+ * memory or a tool goes into an agent's slot and no item passes through it.
+ * Parts have a group of their own, after the steps.
+ */
+export function isPart(definition: CatalogEntry): boolean {
+	// A type offered in the mode that fits a slot is a part in that mode.
+	if (definition.variant) return true;
+	if ((definition.group ?? []).includes('trigger')) return false;
+	const ports = [...(definition.inputs ?? []), ...(definition.outputs ?? [])];
+	return (definition.outputs ?? []).length > 0 && !ports.some((port) => port.kind === 'main');
+}
 
 /**
  * The entry a search with no result falls back to, or null when the list the
@@ -235,7 +274,9 @@ export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], quer
 	for (const definition of entries) {
 		const score = matchRank(definition, needle);
 		if (score === null) continue;
-		scored.push({ definition, score });
+		// Of two that match alike, the step comes before the part: "http" is the
+		// HTTP Request, not the tool an agent calls it with.
+		scored.push({ definition, score: score + (isPart(definition) ? 0.5 : 0) });
 	}
 	scored.sort((left, right) => left.score - right.score);
 	return scored.map((entry) => entry.definition);
@@ -245,7 +286,9 @@ export function searchCatalog<Entry extends CatalogEntry>(entries: Entry[], quer
 function matchRank(definition: CatalogEntry, needle: string): number | null {
 	// A variant's label is its name and its role, so "tool" finds the store
 	// offered as one.
-	if (normalise(entryLabel(definition)).startsWith(needle)) return 0;
+	const label = normalise(entryLabel(definition));
+	if (label === needle) return -1;
+	if (label.startsWith(needle)) return 0;
 	if (startsWord(entryLabel(definition), needle)) return 1;
 	if (startsWord(definition.type, needle)) return 2;
 	if ((definition.codex?.aliases ?? []).some((alias) => startsWord(alias, needle))) return 2;
