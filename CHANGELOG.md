@@ -2588,6 +2588,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- A custom node whose output panics as it is written no longer ends the server
+  from an endpoint or webhook that runs in the process that took the request:
+  its run fails, and the next one starts.
 - An n8n node with an operation KilasFlow does not have no longer imports as
   another one. It is blocking in the report and cannot be activated. n8n's Send
   Email node set to *Send and Wait for Response* imported as a plain send, with
