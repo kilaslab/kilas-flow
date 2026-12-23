@@ -334,6 +334,11 @@ func (service *Service) claim(ctx context.Context) error {
 		return err
 	}
 	for _, row := range rows {
+		if service.held[row.ID] != nil {
+			// The one before it is still leaving, as when a node was replaced
+			// and put back between two looks. Its lease runs out or is renewed.
+			continue
+		}
 		service.start(row, asked)
 	}
 	full := more && len(rows) == room

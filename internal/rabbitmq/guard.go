@@ -21,6 +21,10 @@ const (
 	// left with the network. A broker's messages are small as a rule and come
 	// many at once; large ones come one after the other.
 	readAhead = 1 << 20
+	// headerExpansion is what a byte of a message's properties can take once the
+	// client has read them: a header table made of nothing but tiny tables takes more
+	// than fifty times its size, and a broker passes it on as it was published.
+	headerExpansion = 64
 	// roomPatience is how long a message waits for Settings.Room. Nothing is
 	// read meanwhile, so it has to end before the broker's silence would.
 	roomPatience = 2 * heartbeat
@@ -391,7 +395,7 @@ func (guard *guard) message(size uint64, header int) (wanted bool, err error) {
 		guard.stop(&TooLargeError{Size: int64(min(size, math.MaxInt64)), Limit: guard.largest})
 		return false, nil
 	}
-	bytes := int64(size) + int64(header)
+	bytes := int64(size) + int64(header)*headerExpansion
 	guard.mu.Lock()
 	over := len(guard.waiting) >= guard.prefetch
 	for !over && guard.held > readAhead && !guard.draining && !guard.aborted {

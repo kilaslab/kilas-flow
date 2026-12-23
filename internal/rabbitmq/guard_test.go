@@ -257,7 +257,7 @@ func TestAMessageWaitsForRoomBeforeItIsRead(t *testing.T) {
 		go func() { _, err := io.CopyN(io.Discard, guard, int64(count)); rest <- err }()
 	}
 	read(len(message) - announced)
-	if asked := <-room.asked; asked != 5+14 {
+	if asked := <-room.asked; asked != 5+14*headerExpansion {
 		t.Errorf("room for %d bytes was asked for, want the body and its header", asked)
 	}
 	select {
@@ -276,7 +276,7 @@ func TestAMessageWaitsForRoomBeforeItIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	guard.release()
-	if held := -room.free.Load(); held != 19 {
+	if held := -room.free.Load(); held != 5+14*headerExpansion {
 		t.Errorf("%d bytes are held after one of two messages was released", held)
 	}
 	// The third one still waits when the connection ends.

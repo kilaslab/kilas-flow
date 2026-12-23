@@ -22,7 +22,7 @@ func itemOf(t *testing.T, options map[string]any, delivery amqp.Delivery) string
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := json.Marshal(trigger.message(delivery).JSON)
+	encoded, err := json.Marshal(trigger.message(delivery).Item())
 	if err != nil {
 		t.Fatalf("the item cannot be stored: %v", err)
 	}
