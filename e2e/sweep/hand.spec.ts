@@ -101,13 +101,17 @@ for (const [name, last] of Object.entries({
 		await shot(panel, `hand/${name}`);
 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.waitForTimeout(700);
+		await page.reload();
+		await page.waitForTimeout(1500);
 		await node(page, 'probe').focus();
 		await page.keyboard.press('Enter');
 		await page.waitForTimeout(600);
 		await shot(page, `hand/${name}-view`);
 		await page.keyboard.press('Escape');
 		await page.setViewportSize({ width: 390, height: 844 });
+		await page.reload();
+		await page.waitForTimeout(1500);
+		await node(page, 'probe').click({ position: { x: 12, y: 12 } }).catch(() => undefined);
 		await page.waitForTimeout(400);
 		await shot(page, `hand/${name}-phone`);
 		log.phone = await audit(page);
@@ -317,7 +321,7 @@ test('credential from node', async ({ page, server }) => {
 	const log: any = {};
 	await prepare(page, { width: 1440, height: 900 });
 	const panel = await open(page, server.baseURL, N('p', 'Notify', 'pack.telegram', 0, {}));
-	await panel.getByTestId('credential-create-here').click();
+	await panel.getByTestId('credential-create-here').click({ timeout: 5000 });
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await page.waitForTimeout(300);
