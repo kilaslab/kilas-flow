@@ -314,6 +314,38 @@ func TestARunIsInTheHistoryOnceItsAnswerIsRead(t *testing.T) {
 	})
 }
 
+// A run may work on after its answer. Whoever reads the history does not wait
+// for that, and finds the runs that have ended.
+func TestReadingTheHistoryDoesNotWaitForWorkAfterAnAnswer(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, acts := fastHarness(t, h, engine.FastOptions{Concurrency: 4}, engine.InlineOptions{Concurrency: 4})
+		release := make(chan struct{})
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			<-release
+			return workflow.NodeOutput{input["main"]}, nil
+		}
+		h.reading(t)
+		h.activate(t, endpointDocument("Works on", fastEndpoint("/on", nil), respondNode(`{"ok":true}`, 200), acts.node("act")))
+		ends := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "lastNode"}, readingNode("read")))
+		router, base := h.endpointServer(t)
+		if response := call(router, base+"/v1/on"); response.Code != http.StatusOK {
+			t.Fatalf("answered %d %s", response.Code, response.Body)
+		}
+		if response := h.deliver(t, ends); response.Code != http.StatusOK {
+			t.Fatalf("answered %d %s", response.Code, response.Body)
+		}
+		began := time.Now()
+		h.runtime.CatchUp(context.Background(), h.tenant.ID)
+		if took := time.Since(began); took > 400*time.Millisecond {
+			t.Errorf("the reader waited %v", took)
+		}
+		if rows := h.rows(t, ends.ID); len(rows) != 1 {
+			t.Errorf("the history holds %d runs, want the one that ended", len(rows))
+		}
+		close(release)
+	})
+}
+
 // Whoever reads the history does not wait for a database that is stuck.
 func TestReadingTheHistoryDoesNotHangWithTheDatabase(t *testing.T) {
 	onEachDatabase(t, func(t *testing.T, on harness) {
