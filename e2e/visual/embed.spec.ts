@@ -2,8 +2,9 @@ import type { FrameLocator, Page } from '@playwright/test';
 
 import { addColumn, apiJson, createDatastore, insertRow } from '../fixtures/datastore';
 import { createWorkflow } from '../helpers/seed';
-import type { StubServer } from '../helpers/stub';
-import { expect, test, type KfTheme } from './fixtures';
+import { startServer } from '../helpers/server';
+import { startStub, type StubServer } from '../helpers/stub';
+import { expect, test as base, type KfTheme } from './fixtures';
 import { pinResponses } from './pin';
 
 // What a host's customer sees, in the second language: the editor around a
@@ -11,6 +12,27 @@ import { pinResponses } from './pin';
 // covers the dashboard; these three hold what only an embedded frame does
 // (one Execute, the trial label, titles instead of a schema) and the words of
 // the nodes, which no English picture shows.
+
+// A server of its own: it admits the host page's origin, and what these tests
+// create stays out of the lists the surfaces spec photographs.
+const test = base.extend<object, { host: StubServer }>({
+	host: [
+		async ({}, use) => {
+			const host = await startStub();
+			await use(host);
+			await host.close();
+		},
+		{ scope: 'worker' }
+	],
+	server: [
+		async ({ host }, use) => {
+			const server = await startServer({ allowedOrigin: host.origin });
+			await use(server);
+			await server.close();
+		},
+		{ scope: 'worker' }
+	]
+});
 
 const node = (id: string, name: string, type: string, x: number, y: number, parameters: Record<string, unknown> = {}) => ({ id, name, type, typeVersion: 1, position: { x, y }, parameters });
 const link = (id: string, from: string, to: string, port = 'main') => ({ id, kind: 'main', source: { nodeId: from, port }, target: { nodeId: to, port: 'main' } });

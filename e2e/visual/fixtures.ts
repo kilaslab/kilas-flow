@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { test as base, expect, type Page } from '@playwright/test';
 
 import { startServer, type E2EServer } from '../helpers/server';
-import { startStub, type StubServer } from '../helpers/stub';
 
 export type KfTheme = 'dark' | 'light';
 
@@ -20,8 +19,6 @@ interface VisualFixtures {
 }
 
 interface VisualWorkerFixtures {
-	/** The application the embedded surfaces are framed in. */
-	host: StubServer;
 	server: E2EServer;
 }
 
@@ -78,17 +75,9 @@ export const test = base.extend<VisualFixtures & VisualOptions, VisualWorkerFixt
 		{ auto: true }
 	],
 	// The harness only reads, so one server per worker is enough.
-	host: [
-		async ({}, use) => {
-			const host = await startStub();
-			await use(host);
-			await host.close();
-		},
-		{ scope: 'worker' }
-	],
 	server: [
-		async ({ host }, use) => {
-			const server = await startServer({ allowedOrigin: host.origin });
+		async ({}, use) => {
+			const server = await startServer();
 			await use(server);
 			await server.close();
 		},
