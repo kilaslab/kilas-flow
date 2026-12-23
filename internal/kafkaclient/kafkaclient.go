@@ -152,7 +152,8 @@ func IsLasting(err error) bool {
 	var record *RecordError
 	var topic *TopicError
 	var settings misconfigured
-	if errors.As(err, &record) || errors.As(err, &topic) || errors.As(err, &settings) {
+	var certificate *tls.CertificateVerificationError
+	if errors.As(err, &record) || errors.As(err, &topic) || errors.As(err, &settings) || errors.As(err, &certificate) {
 		return true
 	}
 	for _, lasting := range []error{

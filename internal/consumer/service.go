@@ -55,10 +55,14 @@ type Options struct {
 	// Handlers holds the handler of each consuming node type. A trigger of
 	// another type is left for a process that knows it.
 	Handlers map[string]Handler
-	Queue    Queue
-	Request  func(tenantID string) engine.Request
-	WorkerID string
-	Logger   *slog.Logger
+	// Available says whether a workspace may use a node type. No trigger of
+	// one it may not use is consumed for, also when its workflow is active
+	// already. Nil is yes.
+	Available func(nodeType, tenantID string) bool
+	Queue     Queue
+	Request   func(tenantID string) engine.Request
+	WorkerID  string
+	Logger    *slog.Logger
 	// PerTenant bounds a workspace's consumers in the whole deployment, and
 	// PerProcess those of this process.
 	PerTenant, PerProcess int
@@ -147,6 +151,9 @@ func New(options Options) (*Service, error) {
 	}
 	if options.Logger == nil {
 		options.Logger = slog.Default()
+	}
+	if options.Available == nil {
+		options.Available = func(string, string) bool { return true }
 	}
 	if options.Request == nil {
 		options.Request = func(string) engine.Request { return engine.Request{} }
@@ -250,7 +257,8 @@ func (service *Service) renew(ctx context.Context) error {
 	for _, row := range rows {
 		ours[row.ID] = struct{}{}
 		held := service.held[row.ID]
-		wanted := row.Place <= service.options.PerTenant && service.options.Handlers[row.NodeType] != nil
+		may := service.may(row.TenantID, row.NodeType)
+		wanted := row.Place <= service.options.PerTenant && may
 		switch {
 		case held == nil && (!wanted || len(service.held) >= service.options.PerProcess):
 			unwanted = append(unwanted, row.ID)
@@ -264,6 +272,9 @@ func (service *Service) renew(ctx context.Context) error {
 			if row.Renewed {
 				held.extend(asked, service.options.Lease)
 			}
+			if !may && held.ending.Err() == nil {
+				held.log.Warn("a trigger stops: its node type is not available to its workspace")
+			}
 			if !wanted || row.VersionID != held.row.VersionID || row.NodeType != held.row.NodeType {
 				held.stop()
 			}
@@ -275,6 +286,12 @@ func (service *Service) renew(ctx context.Context) error {
 		}
 	}
 	return service.options.Store.ReleaseConsumers(question, service.owner, unwanted)
+}
+
+// may reports whether this process can consume for a trigger, and its workspace
+// may use it.
+func (service *Service) may(tenantID, nodeType string) bool {
+	return service.options.Handlers[nodeType] != nil && service.options.Available(nodeType, tenantID)
 }
 
 // followCredentials reconnects the consumers whose credential was edited or
@@ -312,7 +329,7 @@ func (service *Service) claim(ctx context.Context) error {
 	room := max(0, service.options.PerProcess-len(service.held))
 	asked := time.Now()
 	rows, more, err := service.options.Store.ClaimConsumers(question, service.owner, service.options.Lease,
-		slices.Collect(maps.Keys(service.options.Handlers)), service.options.PerTenant, min(room, claimBatch))
+		service.may, service.options.PerTenant, min(room, claimBatch))
 	if err != nil {
 		return err
 	}

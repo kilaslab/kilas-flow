@@ -767,8 +767,8 @@ type Execution struct {
 	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS_PER_TENANT. Default: 50.
 	MaxConsumersPerTenant int `koanf:"max_consumers_per_tenant"`
 	// MaxConsumers bounds the same connections of one process, over all
-	// tenants. Triggers past it wait for a place, or for another process that
-	// runs the scheduler to take them.
+	// tenants. Every trigger past it waits, whichever tenant it belongs to,
+	// for a place or for another process that runs the scheduler.
 	// Env: KILASFLOW_EXECUTION_MAX_CONSUMERS. Default: 1000.
 	MaxConsumers int `koanf:"max_consumers"`
 	// FastConcurrency is how many requests to fast API endpoints (Execution

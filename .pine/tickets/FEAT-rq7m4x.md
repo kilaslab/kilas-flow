@@ -7,7 +7,7 @@ labels:
     - nodes
     - triggers
 created: "2026-12-23T16:00:00Z"
-updated: "2026-12-23T19:00:00Z"
+updated: "2026-12-23T20:00:00Z"
 ---
 
 # Description
@@ -26,4 +26,8 @@ The client library trusts its broker: it buffers whatever it is sent and panics 
 - [x] The outbound policy and the credential's domains hold at every connection; changing the host asks for the password again
 - [x] Limits per workspace and per process
 - [x] n8n's RabbitMQ Trigger imports if it asks for nothing this one does not do
+- [x] A message that cannot be taken costs only itself: a quorum queue does not drop the ones behind it, and what only a person can fix is tried slowly
+- [x] A run is stored only while its trigger's row and lease are this process's: a tenant can be purged under a backlog, and a process that stood still runs nothing twice
+- [x] What messages take of the memory is bounded for the process and per workspace, by `webhook.max_body_bytes` for one
+- [x] A trigger stops when its node is denied to its workspace
 - [ ] Not built: acknowledging when the run ends, binding a queue, content as a file, a client certificate

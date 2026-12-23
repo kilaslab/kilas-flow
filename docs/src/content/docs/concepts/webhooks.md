@@ -119,7 +119,9 @@ Nothing was accepted, and the sender should send the request again.
 | Duplicate-delivery window | 5 minutes | not configurable |
 | Runs waiting per tenant | 10,000 | `execution.max_queued_per_tenant` |
 
-An oversized body is `413`, not a truncated read. So is any other failure to
+A message that a trigger takes from a [message queue](/guides/message-queues/) has
+the same bound as a request body. An oversized body is `413`, not a truncated
+read. So is any other failure to
 read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.

@@ -493,6 +493,9 @@ func TestTheCertificateIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 			case err != nil && strings.Contains(err.Error(), "PRIVATE KEY"):
 				t.Errorf("the error shows the key: %v", err)
 			}
+			if name == "an authority nobody knows" && !IsLasting(err) {
+				t.Errorf("%v would be tried every minute", err)
+			}
 		})
 	}
 }

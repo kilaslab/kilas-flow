@@ -17,7 +17,7 @@ its run at once.
 2. Add a **RabbitMQ Trigger**, choose the credential and write the name of the
    queue. The queue has to exist, unless you turn on **Create Queue If Missing**,
    which makes a durable one. The trigger does not bind a queue to an exchange:
-   do that in RabbitMQ.
+   do that in RabbitMQ. It reads classic and quorum queues, not streams.
 3. Activate the workflow. It consumes within about five seconds.
 
 Each message starts one run, with this item:
@@ -36,9 +36,9 @@ not text are base64.
 
 | Option | What it does |
 | --- | --- |
-| JSON Parse Body | `content` is the parsed JSON. A message that is not JSON stays text. |
+| JSON Parse Body | `content` is the parsed JSON. A message that is not JSON, or is nested more than 1,000 levels deep, stays text. |
 | Only Content | The item is the content alone. What is not a JSON object is put under `content`. |
-| Messages Ahead | How many messages RabbitMQ hands over before the first is stored, 1 to 100 (10 unless you change it). It does not limit how many runs go at once: [that is a limit of the workspace](/operate/tenants/#tenant-settings). |
+| Messages Ahead | How many messages RabbitMQ hands over before the first is stored, 1 to 100 (10 unless you change it). A new connection takes one at a time until it stored as many. It does not limit how many runs go at once: [that is a limit of the workspace](/operate/tenants/#tenant-settings). |
 
 A message whose bytes are not UTF-8 text comes as base64, with
 `contentIsBase64: true` beside it.
@@ -194,14 +194,24 @@ brokers, is not read at all.
 
 ## When something is wrong
 
-The trigger tries again by itself, after a second at first and then less and
-less often, up to once a minute. The server's log says why, with the workflow and
-the node: a refused login, a queue, a virtual host or a topic that does not exist, a host
-that [the outbound policy](/concepts/safety-boundaries/) forbids.
+The trigger tries again by itself, and the server's log says why, with the
+workflow and the node. How soon depends on what is wrong:
+
+- **It may pass by itself**, such as a broker that is away or a lost connection:
+  after a second at first, then less and less often, down to once a minute.
+- **Somebody has to do something about it**: a refused login, a queue, a virtual
+  host or a topic that does not exist, a certificate that is not trusted, a host
+  that [the outbound policy](/concepts/safety-boundaries/) forbids, a message that
+  is too large. It tries again after a minute, then less and less often, down to
+  every half hour. An edited credential and a new version of the workflow are
+  tried at once. After you create the queue or the topic, or take the message out,
+  deactivate the workflow and activate it again if you do not want to wait.
+
+What else changes while it runs:
 
 - **You edit or delete the credential**: the trigger connects again with it
   within about five seconds. A secret that is [kept in a
-  vault](/concepts/credentials/) and changes there is read at the next connection.
+  vault](/concepts/credentials/) and changes there is read at the next try.
 - **You publish another version**: the old one stops, and the new one consumes
   within about five seconds. **You deactivate the workflow**: messages wait with
   the broker from then on.
@@ -210,17 +220,23 @@ that [the outbound policy](/concepts/safety-boundaries/) forbids.
   the trigger waits up to a minute, gives its messages back, and connects again
   once there is room.
 - **A message is larger than**
-  [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes):
-  it stays with the broker, and nothing behind it runs, until you take it out or
-  raise the limit. The log gives its size. For Kafka, see [what it does not
-  read](#messages-the-trigger-does-not-read).
+  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes),
+  1 MiB unless you raise it: it stays with the broker, and nothing behind it runs,
+  until you take it out or raise the limit. The log gives its size. Kafka has
+  [more on that](#messages-the-trigger-does-not-read).
+- **A message cannot be stored** for any other reason: it is tried again, and the
+  ones behind it wait, since runs are stored in order.
 
-:::caution[Quorum queues drop a message after 20 returns]
-A connection that ends returns the messages it held, and RabbitMQ 4 counts that
-for a quorum queue. By default it drops a message that was returned more than 20
-times, which a message that is too large reaches in under half an hour. Give
-such a queue a dead-letter exchange, or a higher `x-delivery-limit`. Classic
-queues have no such limit.
+:::caution[A quorum queue drops a message that keeps failing]
+Each failure gives the message back, and RabbitMQ 4 counts that for a quorum
+queue. **By default it deletes a message that was given back more than 20 times,
+and says nothing**: a message that is too large is gone after about eight hours.
+The ones behind it are not given back with it.
+
+Give such a queue a [dead-letter
+exchange](https://www.rabbitmq.com/docs/dlx), so that RabbitMQ moves the message
+to another queue instead of deleting it. Classic queues have no such limit: there
+the message stays at the head until you take it out.
 :::
 
 ## Several servers, and limits
@@ -241,10 +257,23 @@ A workspace may have 50 such triggers in active workflows
 ([`execution.max_consumers_per_tenant`](/operate/configuration-reference/#executionmax_consumers_per_tenant)),
 and a process keeps 1,000 connections
 ([`execution.max_consumers`](/operate/configuration-reference/#executionmax_consumers)).
-Further triggers wait until a place is free, and the log says so once.
+Further triggers wait until a place is free, and the log says so once. A process
+that is full makes every later trigger wait, whichever workspace it belongs to:
+raise `execution.max_consumers` before all workspaces together can reach it, or
+run another process. A workspace's own places go to its oldest triggers.
+
+Messages that were read and are not stored yet may take 256 MiB of a process's
+memory, and a quarter of that for one workspace. Past it, messages wait at the
+broker. A trigger that gets no room for 20 seconds, or 5 with Kafka, gives its
+messages back and asks for them again.
 
 The connection goes through the same guard as every other one: the outbound
 policy checks the address that is dialled, and the credential's allowed domains
 hold. In a deployment for other companies, list the brokers they may reach, or
 leave the node out with
-[`nodes.deny`](/operate/configuration-reference/#nodesdeny).
+[`nodes.deny`](/operate/configuration-reference/#nodesdeny). That stops triggers
+that are active already: in the configuration from the next start, and in a
+[tenant's settings](/guides/tenant-scoped-nodes/#in-a-tenants-settings) within
+about ten seconds. Their messages stay in the queue. The workflows stay active,
+and consume again if the node is allowed again; until then they count toward the
+workspace's places.

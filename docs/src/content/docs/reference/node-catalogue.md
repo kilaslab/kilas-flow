@@ -4048,7 +4048,7 @@ Parameters:
 | `queue` | string | yes | — | The queue to consume. Its name as it is: an expression is not read here. |
 | `createQueue` | boolean | no | `false` | Create a durable queue of this name if there is none. One that exists is used as it is. |
 | `options` | collection | no | — |  |
-| `options.jsonParseBody` | boolean | no | `false` | Read the message as JSON. One that is not JSON stays text. |
+| `options.jsonParseBody` | boolean | no | `false` | Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text. |
 | `options.onlyContent` | boolean | no | `false` | Start with the message's content alone, without its fields and properties. Content that is not a JSON object is put under content. |
 | `options.parallelMessages` | number | no | `10` | How many messages RabbitMQ hands over before the first of them is stored (its prefetch). Runs are stored one after the other whatever it is; use 1 to share a queue evenly with other consumers. |
 

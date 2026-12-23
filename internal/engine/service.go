@@ -1821,14 +1821,6 @@ func (service *Service) runWithStack(ctx context.Context, record execution.Recor
 	if request.Partial, err = service.partialFor(ctx, record, document); err != nil {
 		return Result{}, err
 	}
-	// Left nil when this server has no binary storage, so a node can ask
-	// whether storing a payload is even possible. Boxing a nil store in the
-	// interface would make that question unanswerable, and a node that has to
-	// attempt a write to find out is a node that fails where it could have
-	// degraded.
-	if service.binaries != nil {
-		request.Binaries = binary.For(service.binaries, record.TenantID, record.ID)
-	}
 	return service.runner.Run(ctx, ir, request)
 }
 
