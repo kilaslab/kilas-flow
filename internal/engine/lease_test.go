@@ -133,7 +133,19 @@ type blockingNode struct {
 }
 
 func newBlockingNode() *blockingNode {
-	return &blockingNode{started: make(chan struct{}), release: make(chan struct{})}
+	// Buffered, so a node that starts before the test is listening is still seen.
+	return &blockingNode{started: make(chan struct{}, 1), release: make(chan struct{})}
+}
+
+// awaitStart waits until the node is running. The limit only ends a test that
+// would otherwise hang, so it is far longer than a busy machine needs.
+func (blocker *blockingNode) awaitStart(t *testing.T) {
+	t.Helper()
+	select {
+	case <-blocker.started:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the run never reached its node")
+	}
 }
 
 func (blocker *blockingNode) execute(ctx context.Context, _ workflow.IRNode, input workflow.NodeInput, _ engine.Request) (workflow.NodeOutput, error) {
@@ -178,7 +190,7 @@ func TestAClaimedExecutionOutlivesItsRunTimeout(t *testing.T) {
 	}
 	queued := sandbox.queuedLeaseWorkflow(t, tenant, "wf_lease_length")
 
-	const timeout = 200 * time.Millisecond
+	const timeout = 30 * time.Second
 	service, err := engine.NewService(engine.ServiceDeps{
 		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
 		WorkerID: "lease-length", DefaultTimeout: timeout,
@@ -191,11 +203,7 @@ func TestAClaimedExecutionOutlivesItsRunTimeout(t *testing.T) {
 		_, err := service.RunOnce(sandbox.ctx)
 		done <- err
 	}()
-	select {
-	case <-blocker.started:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the run never reached its node")
-	}
+	blocker.awaitStart(t)
 
 	// Measured while the run is in flight, so this is the claim the worker is
 	// actually holding: on the old arithmetic it was the run timeout counted
@@ -254,11 +262,7 @@ func TestAWorkerThatOutlivesItsLeaseIsNotReclaimed(t *testing.T) {
 		_, err := holder.RunOnce(sandbox.ctx)
 		done <- err
 	}()
-	select {
-	case <-blocker.started:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the run never reached its node")
-	}
+	blocker.awaitStart(t)
 	claimed, err := sandbox.store.Get(sandbox.ctx, tenant, queued.ID)
 	if err != nil {
 		t.Fatalf("Get(claimed) error = %v", err)
@@ -341,11 +345,7 @@ func TestAProcessThatWasSuspendedDoesNotTakeOverItsOwnRun(t *testing.T) {
 		_, err := service.RunOnce(sandbox.ctx)
 		done <- err
 	}()
-	select {
-	case <-blocker.started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the run never reached its node")
-	}
+	blocker.awaitStart(t)
 
 	service.AgeLeasesForTest(2 * lease)
 	if err := sandbox.db.Exec("UPDATE executions SET lease_expires_at = ? WHERE id = ?", time.Now().UTC().Add(-lease), queued.ID).Error; err != nil {
@@ -408,11 +408,7 @@ func TestAProcessThatLostItsRunWhileSuspendedStopsIt(t *testing.T) {
 		_, _ = service.RunOnce(sandbox.ctx)
 		close(done)
 	}()
-	select {
-	case <-blocker.started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the run never reached its node")
-	}
+	blocker.awaitStart(t)
 
 	service.AgeLeasesForTest(2 * lease)
 	if err := sandbox.db.Exec("UPDATE executions SET lease_owner = 'another/lease' WHERE id = ?", queued.ID).Error; err != nil {

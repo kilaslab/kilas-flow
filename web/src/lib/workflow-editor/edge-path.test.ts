@@ -6,6 +6,8 @@ import {
 	BACKWARD_DROP,
 	FORWARD_GAP,
 	mainEdgeGeometry,
+	NAMED_CURVE,
+	NAMED_STRETCH,
 	roundedPolyline,
 	type EdgeEnds
 } from './edge-path';
@@ -32,6 +34,17 @@ describe('mainEdgeGeometry', () => {
 
 	it('draws a forward wire with a large vertical drop as a curve', () => {
 		expect(isCurve(mainEdgeGeometry(ends(0, 0, 300, 400))[0])).toBe(true);
+	});
+
+	it('runs a wire with a name on it straight past the name, and leaves room for the curve', () => {
+		const [far, , labelY] = mainEdgeGeometry(ends(0, 0, 400, 300), true);
+		expect(far.startsWith(`M0,0 L${NAMED_STRETCH},0`)).toBe(true);
+		expect(far.endsWith('400,300')).toBe(true);
+		expect(labelY).toBeCloseTo(150);
+		const [near] = mainEdgeGeometry(ends(0, 0, 150, 300), true);
+		expect(near.startsWith(`M0,0 L${150 - NAMED_CURVE},0`)).toBe(true);
+		// With no room at all it is the wire it always was.
+		expect(mainEdgeGeometry(ends(0, 0, 60, 300), true)).toEqual(mainEdgeGeometry(ends(0, 0, 60, 300)));
 	});
 
 	it('puts the label at the midpoint of a forward wire', () => {

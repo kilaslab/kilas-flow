@@ -36,7 +36,7 @@ func TestNodeProgressIsDurableAndPublishedBeforeTheRunEnds(t *testing.T) {
 	broker := events.NewBroker(events.BrokerOptions{SubscriberQueue: 64, BufferPerExecution: 64})
 	service, err := engine.NewService(engine.ServiceDeps{
 		Executions: sandbox.store, Catalog: sandbox.catalog, Runner: engine.NewRunner(sandbox.executors),
-		Events: broker, WorkerID: "live", DefaultTimeout: 5 * time.Second,
+		Events: broker, WorkerID: "live", DefaultTimeout: time.Minute,
 	})
 	if err != nil {
 		t.Fatalf("NewService() error = %v", err)
@@ -49,16 +49,12 @@ func TestNodeProgressIsDurableAndPublishedBeforeTheRunEnds(t *testing.T) {
 		_, err := service.RunOnce(sandbox.ctx)
 		done <- err
 	}()
-	select {
-	case <-blocker.started:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the run never reached its node")
-	}
+	blocker.awaitStart(t)
 
 	// The slow node is still holding the run open here.
 	// Its predecessor's row is written beside the run, not before it goes on.
 	var during execution.Record
-	for deadline := time.Now().Add(2 * time.Second); len(during.NodeRuns) == 0 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); len(during.NodeRuns) == 0 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		if during, err = sandbox.store.Get(sandbox.ctx, tenant, queued.ID); err != nil {
 			t.Fatalf("Get(in flight) error = %v", err)
 		}

@@ -96,15 +96,16 @@ export function canConnect(
 }
 
 /**
- * Whether a node draws names next to its outputs — an IF's true/false, a
- * Switch's branches, a datastore row-found row-miss. Layout keeps extra
- * horizontal room after such a node, because the labels sit to the right of
+ * How many outputs a node sends items to.
+ *
+ * With more than one it draws their names: an IF's true and false, a Switch's
+ * branches, a datastore's row found and row missing. Layout keeps extra
+ * horizontal room after such a node, because the names sit to the right of
  * the tile where the next rank used to start.
  */
-export function hasLabelledOutputs(node: Node, definitions: Definition[]): boolean {
+export function mainOutputCount(node: Node, definitions: Definition[]): number {
 	const definition = resolveDefinition(node.type, node.typeVersion, definitions);
-	if (!definition) return false;
-	return resolvedPorts(node, definition).outputs.filter((port) => port.kind === 'main').length > 1;
+	return definition ? resolvedPorts(node, definition).outputs.filter((port) => port.kind === 'main').length : 0;
 }
 
 /** What the editor labels a port with: its display name, else its own name. */
