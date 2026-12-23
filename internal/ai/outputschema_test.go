@@ -381,3 +381,27 @@ func TestValidateValueReadsASchemaWrittenInGoAsItsJSON(t *testing.T) {
 		t.Error("the caller's schema was rewritten")
 	}
 }
+
+// One bad request must not be answered with a message many times its size.
+func TestValidateValueCountsTheViolationsPastTheFirstFifty(t *testing.T) {
+	options := make([]string, 200)
+	for index := range options {
+		options[index] = fmt.Sprintf("column_%d", index)
+	}
+	schema := map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": options}}
+	values := make([]any, 5000)
+	for index := range values {
+		values[index] = "nope"
+	}
+	err := ai.ValidateValue(schema, values, "arguments")
+	if err == nil {
+		t.Fatal("error = nil, want the values refused")
+	}
+	message := err.Error()
+	if len(message) > 64<<10 || !strings.HasSuffix(message, "and 4950 more") || !strings.Contains(message, `"column_49"] and 150 more`) {
+		t.Errorf("a %d byte message ending %q", len(message), message[max(0, len(message)-80):])
+	}
+	if err := ai.ValidateValue(schema, values[:2], "arguments"); err == nil || strings.Count(err.Error(), "nope") != 2 {
+		t.Errorf("two violations = %v, want both named", err)
+	}
+}

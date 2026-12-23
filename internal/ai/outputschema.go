@@ -474,7 +474,9 @@ func unwrapCodeFence(raw string) string {
 // the rest ($ref, format).
 //
 // Every violation is reported, not just the first, so one repair turn can
-// fix them all instead of spending a retry per mistake.
+// fix them all instead of spending a retry per mistake. Past maxViolations the
+// rest are counted: a list with thousands of bad members would otherwise be
+// answered with a message many times its size.
 //
 // The schema may be one a tool wrote in Go as well as one decoded from JSON, so
 // it means here exactly what its published JSON says.
@@ -483,8 +485,14 @@ func ValidateValue(schema map[string]any, value any, path string) error {
 	if len(violations) == 0 {
 		return nil
 	}
+	if rest := len(violations) - maxViolations; rest > 0 {
+		violations = append(violations[:maxViolations:maxViolations], fmt.Sprintf("and %d more", rest))
+	}
 	return errors.New(strings.Join(violations, "; "))
 }
+
+// maxViolations is how many violations one error spells out.
+const maxViolations = 50
 
 // decodedSchema is a schema in the types encoding/json decodes into, which are
 // the ones the checks read. A tool declares its own schema as a Go literal, and
@@ -564,7 +572,7 @@ func schemaViolations(schema map[string]any, value any, path string) []string {
 			}
 		}
 		if !matched {
-			report("value %s is not one of the allowed options %s", jsonText(value), jsonText(options))
+			report("value %s is not one of the allowed options %s", jsonText(value), optionsText(options))
 		}
 	}
 	if constant, present := schema["const"]; present && !jsonEqual(constant, value) {
@@ -830,6 +838,15 @@ func subschemas(value any) []map[string]any {
 		}
 	}
 	return schemas
+}
+
+// optionsText names an enum's options, the first of them when there are many.
+func optionsText(options []any) string {
+	const shown = 50
+	if len(options) <= shown {
+		return jsonText(options)
+	}
+	return fmt.Sprintf("%s and %d more", jsonText(options[:shown]), len(options)-shown)
 }
 
 // jsonText renders a decoded value as JSON for a violation message.
