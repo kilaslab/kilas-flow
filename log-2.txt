@@ -1,9 +1,13 @@
 
-Running 5 tests using 3 workers, shard 2 of 4
+Running 9 tests using 3 workers, shard 2 of 2
 
-[1/5] sweep/edit.spec.ts:80:1 › wires and menus
-[2/5] sweep/edit.spec.ts:47:1 › move select copy
-[3/5] sweep/look.spec.ts:13:2 › look dark-1440
-[4/5] sweep/look.spec.ts:13:2 › look light-1440
-[5/5] sweep/look.spec.ts:13:2 › look dark-1280-id
-  5 passed (33.8s)
+[1/9] sweep/look.spec.ts:13:2 › look phone-light-id
+[2/9] sweep/look.spec.ts:50:1 › look big minimap
+[3/9] sweep/look.spec.ts:13:2 › look phone
+[4/9] sweep/run.spec.ts:4:1 › run and fail
+[5/9] sweep/run.spec.ts:39:1 › chat and logs
+[6/9] sweep/speed.spec.ts:6:2 › speed 10
+[7/9] sweep/speed.spec.ts:6:2 › speed 100
+[8/9] sweep/speed.spec.ts:6:2 › speed 300
+[9/9] sweep/speed.spec.ts:41:2 › touch › touch
+  9 passed (1.3m)

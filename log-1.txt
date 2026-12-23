@@ -1,9 +1,14 @@
 
-Running 5 tests using 3 workers, shard 1 of 4
+Running 10 tests using 3 workers, shard 1 of 2
 
-[1/5] sweep/dialogs.spec.ts:6:2 › dialogs en
-[2/5] sweep/dialogs.spec.ts:28:1 › conflict
-[3/5] sweep/dialogs.spec.ts:6:2 › dialogs id-light
-[4/5] sweep/dialogs.spec.ts:37:1 › executions tab
-[5/5] sweep/edit.spec.ts:17:1 › first step and adding
-  5 passed (26.1s)
+[1/10] sweep/dialogs.spec.ts:28:1 › conflict
+[2/10] sweep/dialogs.spec.ts:6:2 › dialogs id-light
+[3/10] sweep/dialogs.spec.ts:6:2 › dialogs en
+[4/10] sweep/dialogs.spec.ts:37:1 › executions tab
+[5/10] sweep/edit.spec.ts:17:1 › first step and adding
+[6/10] sweep/edit.spec.ts:47:1 › move select copy
+[7/10] sweep/edit.spec.ts:80:1 › wires and menus
+[8/10] sweep/look.spec.ts:13:2 › look dark-1440
+[9/10] sweep/look.spec.ts:13:2 › look light-1440
+[10/10] sweep/look.spec.ts:13:2 › look dark-1280-id
+  10 passed (57.1s)

@@ -18,6 +18,7 @@
    "input[] 303x18",
    "button[] 32x18",
    "button[] 32x18",
+   "button[] 32x18",
    "button[] 32x18"
   ],
   "covered": [
@@ -39,7 +40,7 @@
  "ran": "ok",
  "executions audit": {
   "cut": [
-   "p[GET http://127.0.0.1:38955/?ms=700] 176>128",
+   "p[GET http://127.0.0.1:46499/?ms=700] 178>128",
    "div[Nightly order sync · Eksekusi · KilasFlow] 282>1"
   ],
   "small": [

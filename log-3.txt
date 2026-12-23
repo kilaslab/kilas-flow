@@ -1,9 +1,0 @@
-
-Running 5 tests using 3 workers, shard 3 of 4
-
-[1/5] sweep/look.spec.ts:13:2 › look phone-light-id
-[2/5] sweep/look.spec.ts:13:2 › look phone
-[3/5] sweep/look.spec.ts:50:1 › look big minimap
-[4/5] sweep/run.spec.ts:4:1 › run and fail
-[5/5] sweep/run.spec.ts:39:1 › chat and logs
-  5 passed (41.8s)

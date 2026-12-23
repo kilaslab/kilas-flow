@@ -5,7 +5,7 @@
    "long": [],
    "shift": [
     {
-     "at": 1935,
+     "at": 1988,
      "value": 0.0011,
      "input": true,
      "who": [
@@ -15,7 +15,7 @@
      ]
     },
     {
-     "at": 2202,
+     "at": 2252,
      "value": 0.0016,
      "input": true,
      "who": [
@@ -25,7 +25,7 @@
      ]
     },
     {
-     "at": 2252,
+     "at": 2270,
      "value": 0.002,
      "input": true,
      "who": [
@@ -37,67 +37,16 @@
    ],
    "event": [
     {
-     "type": "beforeinput",
-     "at": 1920,
-     "ms": 48,
-     "target": "TEXTAREA"
-    },
-    {
-     "type": "input",
-     "at": 1921,
-     "ms": 40,
-     "target": "TEXTAREA"
-    },
-    {
-     "type": "keydown",
-     "at": 1924,
-     "ms": 40,
-     "target": "TEXTAREA"
-    },
-    {
-     "type": "keyup",
-     "at": 1936,
-     "ms": 40,
-     "target": "TEXTAREA"
-    },
-    {
-     "type": "pointerout",
-     "at": 2201,
-     "ms": 64,
-     "target": "DIV"
-    },
-    {
      "type": "pointerover",
-     "at": 2201,
-     "ms": 64,
-     "target": "BUTTON"
-    },
-    {
-     "type": "pointerenter",
-     "at": 2201,
-     "ms": 64
-    },
-    {
-     "type": "pointerenter",
-     "at": 2201,
-     "ms": 64
-    },
-    {
-     "type": "pointerenter",
-     "at": 2201,
-     "ms": 64
-    },
-    {
-     "type": "mouseout",
-     "at": 2201,
-     "ms": 64,
+     "at": 2023,
+     "ms": 48,
      "target": "DIV"
     },
     {
      "type": "mouseover",
-     "at": 2201,
-     "ms": 64,
-     "target": "BUTTON"
+     "at": 2023,
+     "ms": 48,
+     "target": "DIV"
     }
    ]
   },
@@ -105,14 +54,14 @@
  },
  "long": {
   "at": [
-   2380,
-   2380
+   2556,
+   2556
   ],
   "perf": {
    "long": [],
    "shift": [
     {
-     "at": 5489,
+     "at": 5497,
      "value": 0.0011,
      "input": true,
      "who": [
@@ -122,7 +71,7 @@
      ]
     },
     {
-     "at": 12671,
+     "at": 12700,
      "value": 0.0015,
      "input": false,
      "who": [
@@ -132,7 +81,7 @@
      ]
     },
     {
-     "at": 12694,
+     "at": 12714,
      "value": 0.002,
      "input": false,
      "who": [
@@ -164,8 +113,8 @@
   ]
  },
  "scroll up while streaming": {
-  "a": 1008,
-  "b": 1008
+  "a": 784,
+  "b": 784
  },
  "escape": "button[workflow-chat-button|Open chat]",
  "resize dock": {
