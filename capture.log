@@ -51,4 +51,4 @@ Running 45 tests using 2 workers
 [43/45] showcase/tour.spec.ts:570:1 › 34 an unsupported step from an import, with Replace node
 [44/45] showcase/tour.spec.ts:582:1 › 35 a workflow’s Executions tab, its runs beside the one picked
 [45/45] showcase/tour.spec.ts:598:1 › 36 the chat and its run in the dock under the canvas
-  45 passed (2.2m)
+  45 passed (1.9m)
