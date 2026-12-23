@@ -1,15 +1,16 @@
 ---
 title: Contributing to these docs
-description: How the site is built, the rule every page follows, and the decisions deliberately left open.
+description: Build this site, change a page and pass the checks.
 ---
 
-This site is an [Astro Starlight](https://starlight.astro.build) project in
-`docs/`. It is a sibling of the editor in `web/`, not a part of it: `web/`'s
-output is compiled into the Go binary, and documentation has no business being
-there — it would put every wording change into the binary and into whatever the
-release artefact costs to ship.
+This site is in the `docs/` directory, built with [Astro Starlight](https://starlight.astro.build).
+To change the product itself, read
+[`CONTRIBUTING.md`](https://github.com/kilaslab/kilas-flow/blob/main/CONTRIBUTING.md).
 
-## Working on it
+## Change a page
+
+Install the packages once with `pnpm install` in `docs/`. The snippet check also needs it in
+`sdk/`. Node and pnpm have the versions in `devbox.json`.
 
 ```sh
 make docs        # dev server with hot reload
@@ -17,106 +18,54 @@ make docs-build  # production build, including link validation
 make docs-snippets-check  # type-check the SDK snippets, compare quoted code with its source
 ```
 
-Both need the dependencies installed once, with `pnpm install` in `docs/`. Node
-and pnpm come from `devbox.json` and `web/package.json`'s `packageManager`
-field, which are the same versions the rest of the repository uses; there is no
-second toolchain here.
+CI runs the last two on every change.
 
-CI runs the last two on every change, so a broken build, a broken internal link
-or a snippet that no longer compiles fails the run rather than reaching a reader.
+## Write documentation
 
-## The rule every page follows
+- **Describe what exists on `main`.** Check it in the code. Leave plans out, or say that they
+  are not built yet.
+- Start with what the reader can do, then the shortest example that works, then options and limits.
+  Then stop.
+- Say each fact once, on the page where people look for it, and link to it.
+- Keep every setting, default, limit, error and security warning. Cut reasons, history and
+  internals.
+- Write short, plain sentences to "you", without dashes.
+- Use a table for three or more things that are alike, and at most two callouts on a page.
+- Write headings of two to five words. If you change one, change the links to it.
 
-**Describe the system that exists.** If a feature is planned, either leave it
-out or mark it plainly as not yet available. A page that oversells is worse than
-a missing page, because a missing page sends the reader to the source and an
-overselling page sends them into a debugging session.
+## Generated text
 
-This is not an abstract principle here. The repository has already had to spend
-a change on making its README describe the system that exists rather than the
-one that was planned. Where a feature is planned but not built, a page says so
-in one plain sentence.
+Don't edit these by hand. CI fails when one no longer matches the code:
 
-Do not type a number the product can contradict. Counts of node types,
-credential types and API operations are written between
-`<!-- generated:... -->` markers by `make generate-docs-facts`, and
-`make generate-docs-facts-check` fails CI when one is stale. If a page needs a
-count that has no marker, leave the number out or add a fact to
-`scripts/docs-facts`.
+| Text | Command |
+| --- | --- |
+| Counts and tables between `<!-- generated:... -->` markers | `make generate-docs-facts` |
+| [Settings](/operate/configuration-reference/) | `make generate-config-reference` |
+| [SDK](/reference/sdk/) | `make generate-sdk-reference` |
 
-Verify before you write. The source is close by and the doc comments on the Go
-packages are usually the answer.
+Never type a count of nodes, credential types or API operations. Use a marker, or leave the number
+out.
 
-## How the navigation works
+## Add or move a page
 
-The sidebar is written out by hand in `astro.config.mjs`, in groups that follow
-what a reader is trying to do rather than where a file happens to live:
-**Get started** and **Build workflows** first, then the integrator groups
-(**Embed in your product**, **Use it from your backend**, **Add your own
-nodes**), then **How it works**, **Run it in production**, **Performance**,
-**Reference** and **This project**.
+Add a new page to the sidebar in `docs/astro.config.mjs`, or the build fails and names it. Only the
+API operations in `reference/api/` are listed by themselves.
 
-Pages keep their URLs when the sidebar regroups them. `operate/tenants` sits
-under Embed in your product and `operate/acceptance-capstone` under This project, and both
-still answer at the address they always had. Move a file only when you have to.
-If you do, add a redirect in `astro.config.mjs` so an old link keeps working.
+A page keeps its address when it moves to another group in the sidebar. If you have to rename the
+file, add a redirect in `astro.config.mjs`.
 
-The HTTP API operations under Reference are the one list built from a directory
-(`reference/api/`), because those pages are generated. For every other page,
-**add it to the sidebar when you
-create it.** The build fails with the list of pages that are in no group, so a
-forgotten page is caught before a reader misses it.
+## Versions
 
-The structure was settled before most of the prose so that new pages slot into
-it rather than rearranging it. If you find yourself wanting to restructure, that
-is worth doing, but do it as its own change, not folded into a page you happened
-to be writing.
+The site describes the current `main`, not a release. So never write that a version is or isn't
+published. Link to the [tags page](https://github.com/kilaslab/kilas-flow/tags), and use a version
+that exists in examples.
 
-## Theme
+## Colours
 
-The site follows the reader's system until they press the button in the header,
-and then keeps what they chose. `src/components/ThemeProvider.astro` sets the
-theme before the page paints, and `ThemeSelect.astro` is the button, in place of
-Starlight's three-way picker.
+`docs/src/styles/kilasflow.css` has a copy of the colours in `web/src/app.css`. If you change one,
+change the other.
 
-The palette in `src/styles/kilasflow.css` is copied from `web/src/app.css`, not
-imported from it. Importing would couple this site's build to the SPA's Tailwind
-setup, so a design change in the product could break the documentation build.
-The two can therefore drift — if you change a colour in one, change it in the
-other.
+## Publishing
 
-## Versioning policy
-
-**This site documents one version: the current state of `main`.** A page
-therefore describes what a build from `main` does, and a feature that is planned but not shipped is marked plainly rather than
-described as working — the rule above.
-
-Two views, through
-[Starlight Versions](https://starlight.astro.build/guides/versioning/), are the
-plan and are not built: the newest tag as the default view, and `main` as the
-"next" view. A release is
-made by tagging; docs for that release are the `main` tree at the tag, so
-there is no docs freeze and no release branch to backport into. Fixes to a
-released version's docs are cherry-picked to the versioned copy and land on
-`main` in the same change.
-
-Until then a page never says that a version is or is not published, because that
-turns false on the day of a release. It names the
-[tags page](https://github.com/kilaslab/kilas-flow/tags) or an `npm view`
-command, and its example version is one that already exists. The mechanism (the
-`starlight-versions` plugin and a `src/content/docs/v<n>/` tree) is known and
-small; adopting it is a single change, not a migration.
-
-## Where the site is published
-
-The site's address is
-`https://kilaslab.github.io/kilas-flow/` — a project GitHub Pages site. The
-build is wired for it: `site` and `base` default to that address in
-`astro.config.mjs` (the environment can still override both, and CI does), so
-a local build emits the sitemap and asset URLs exactly as the deployment
-serves them, and `public/robots.txt` points crawlers at the sitemap. Turning
-the deployment on is not a commit: it needs GitHub Pages enabled for the
-repository with its source set to GitHub Actions, and `DOCS_PUBLISH = true`
-in the repository's Actions variables — a one-time settings change nobody can
-make from a pull request. A fork that has not made it builds the site in CI and
-publishes nothing.
+CI publishes `main` to `https://kilaslab.github.io/kilas-flow/`. In a fork, turn on GitHub Pages
+with GitHub Actions as its source, and set the Actions variable `DOCS_PUBLISH` to `true`.

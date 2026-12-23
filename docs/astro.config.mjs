@@ -162,6 +162,7 @@ const sidebar = [
 		collapsed: true,
 		items: [
 			{ label: 'All nodes', slug: 'reference/node-catalogue' },
+			{ label: 'n8n nodes', slug: 'reference/n8n-nodes' },
 			{ label: 'Settings', slug: 'operate/configuration-reference' },
 			{ label: 'Command line', slug: 'reference/cli' },
 			{ label: 'SDK', slug: 'reference/sdk' },
