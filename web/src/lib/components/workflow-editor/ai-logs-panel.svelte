@@ -2,6 +2,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { rootKey, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 
@@ -49,7 +50,7 @@
 		{#if open}<ChevronDown aria-hidden="true" class="size-3.5 text-muted-foreground" />{:else}<ChevronRight aria-hidden="true" class="size-3.5 text-muted-foreground" />{/if}
 		<span>{m.executions_ai_logs()}</span>
 		{#if count > 0}
-			<span class="font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: count.toLocaleString() })}</span>
+			<span class="font-normal text-muted-foreground tabular-nums">{m.executions_ai_logs_count({ count: count.toLocaleString(dateLocale()) })}</span>
 		{/if}
 	</button>
 	{#if open}

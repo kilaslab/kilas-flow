@@ -75,11 +75,11 @@ func (executor *GmailExecutor) sendAndWait(ctx context.Context, ir workflow.IRNo
 // message is usually an expression over data that came from outside.
 func gmailSendAndWaitBody(message string, buttons []sendAndWaitButton, attribution bool) string {
 	const (
-		primary   = "display:inline-block;margin:8px 8px 0 0;padding:10px 18px;border-radius:6px;background:#7c3aed;color:#ffffff;text-decoration:none;font-weight:600;"
-		secondary = "display:inline-block;margin:8px 8px 0 0;padding:10px 18px;border-radius:6px;background:#ffffff;color:#7c3aed;border:1px solid #7c3aed;text-decoration:none;font-weight:600;"
+		primary   = "display:inline-block;margin:8px 8px 0 0;padding:10px 18px;border-radius:6px;background:#e3c23b;color:#1f1b0a;text-decoration:none;font-weight:600;"
+		secondary = "display:inline-block;margin:8px 8px 0 0;padding:10px 18px;border-radius:6px;background:#ffffff;color:#14181b;border:1px solid #868f97;text-decoration:none;font-weight:600;"
 	)
 	var builder strings.Builder
-	builder.WriteString("<!doctype html>\n<html>\n<body style=\"font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#111827;\">\n")
+	builder.WriteString("<!doctype html>\n<html>\n<body style=\"font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#14181b;\">\n")
 	escaped := html.EscapeString(message)
 	escaped = strings.NewReplacer("\r\n", "<br>\n", "\n", "<br>\n").Replace(escaped)
 	builder.WriteString("<p>" + escaped + "</p>\n<p>\n")
@@ -93,7 +93,7 @@ func gmailSendAndWaitBody(message string, buttons []sendAndWaitButton, attributi
 	}
 	builder.WriteString("</p>\n")
 	if attribution {
-		builder.WriteString("<p style=\"color:#6b7280;font-size:12px;\">This message was sent automatically with KilasFlow.</p>\n")
+		builder.WriteString("<p style=\"color:#525a61;font-size:12px;\">This message was sent automatically with KilasFlow.</p>\n")
 	}
 	builder.WriteString("</body>\n</html>\n")
 	return builder.String()

@@ -3,11 +3,13 @@
 
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Copy from '@lucide/svelte/icons/copy';
 
 	import { currentLocale } from '#lib/i18n/locale.svelte.js';
 	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message } from '#lib/api/http.js';
 	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
+	import { copyToClipboard } from '#lib/clipboard.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
 	import { ExecutionResourceActorKind, type Definition, type ExecutionDocumentResource, type ExecutionResource } from '#lib/api/generated/models/index.js';
 	import ExecutionCustomData from '#lib/components/dashboard/execution-custom-data.svelte';
@@ -19,6 +21,7 @@
 	import ExecutionTrace from '#lib/components/workflow-editor/execution-trace.svelte';
 	import { deleteRun, retryRun } from '#lib/dashboard/execution-actions.js';
 	import { isFinishedStatus } from '#lib/dashboard/execution-list.js';
+	import { exactly } from '#lib/dashboard/when.js';
 	import { hasStatus } from '#lib/workflow-editor/save-feedback.js';
 	import { actorName } from '#lib/workflow-editor/version-history.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -37,13 +40,16 @@
 		executionId,
 		variant = 'page',
 		onRetried,
-		onDeleted
+		onDeleted,
+		onNamed
 	}: {
 		executionId: string;
 		variant?: 'page' | 'pane';
 		/** The queued retry, which is the next thing to watch. */
 		onRetried: (id: string) => void;
 		onDeleted: () => void;
+		/** The name of the workflow that ran, once it is known. */
+		onNamed?: (name: string) => void;
 	} = $props();
 	const pane = $derived(variant === 'pane');
 
@@ -83,6 +89,13 @@
 			}
 		})
 	);
+
+	// The run is known by the workflow it ran, under the name it had then.
+	const workflowName = $derived(version.data?.document.name);
+	const title = $derived(pane ? m.executions_execution() : (workflowName ?? m.executions_execution()));
+	$effect(() => {
+		if (workflowName) onNamed?.(workflowName);
+	});
 
 	let stopping = $state(false);
 	let stopError = $state<string | null>(null);
@@ -184,9 +197,9 @@
 	});
 </script>
 
-<div class="flex min-w-0 flex-col gap-3" data-testid="execution-detail">
+<div class="flex min-w-0 flex-col gap-3 {pane ? '' : 'min-h-0 flex-1'}" data-testid="execution-detail">
 	{#if execution.isPending}
-		<ExecutionDetailSkeleton />
+		<ExecutionDetailSkeleton {pane} />
 	{:else if execution.isError && !execution.data}
 		<div class="max-w-xl rounded-lg border border-destructive/25 bg-destructive/5 p-3">
 			<!-- A run that is not there will not come back on a retry, so a 404
@@ -216,85 +229,84 @@
 				<Button variant="outline" onclick={() => void execution.refetch()}>{m.executions_refresh()}</Button>
 			</div>
 		{/if}
-		<div class="flex flex-wrap items-start justify-between gap-3">
-			<div class="min-w-0">
-				<div class="flex flex-wrap items-center gap-2">
-					<svelte:element this={pane ? 'h2' : 'h1'} class="text-base font-semibold tracking-tight">{m.executions_execution()}</svelte:element>
-					<StatusBadge {status} />
-					{#if live.connected && !live.finished}
-						<span class="inline-flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-							<span aria-hidden="true" class="size-1.5 animate-pulse rounded-full bg-info motion-reduce:animate-none"></span>
-							{m.executions_live()}
+		<!-- Three lines at most, so the graph starts high on the page: what ran and
+		     what can be done with it, then how it went. -->
+		<div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+			<div class="min-w-0 flex-1 basis-80">
+				<svelte:element this={pane ? 'h2' : 'h1'} class="truncate text-base leading-7 font-semibold tracking-tight" title={title}>{title}</svelte:element>
+				<div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+					<span class="inline-flex items-center gap-2">
+						<StatusBadge {status} />
+						{#if live.connected && !live.finished}
+							<span class="inline-flex items-center gap-2" aria-live="polite">
+								<span aria-hidden="true" class="size-1.5 animate-pulse rounded-full bg-info motion-reduce:animate-none"></span>
+								{m.executions_live()}
+							</span>
+						{/if}
+					</span>
+					<dl class="flex flex-wrap gap-x-4 gap-y-1">
+						<div class="flex gap-1">
+							<dt>{m.executions_started()}</dt>
+							<dd class="text-foreground tabular-nums" title={exactly(execution.data.startedAt)}>{formatTimestamp(execution.data.startedAt)}</dd>
+						</div>
+						<div class="flex gap-1">
+							<dt>{m.executions_duration()}</dt>
+							<dd class="text-foreground tabular-nums">{formatDuration(duration)}</dd>
+						</div>
+						<div class="flex gap-1">
+							<dt>{m.executions_trigger()}</dt>
+							<dd class="text-foreground">{statusLabel(execution.data.trigger)}{#if runActor} · {#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
+						</div>
+					</dl>
+					{#if execution.data.draft}<span>{m.executions_draft_run()}</span>{/if}
+					{#if execution.data.retryOf}
+						<span data-testid="retry-of">
+							{m.executions_retry_of()}
+							<a class="rounded text-(--kf-accent-text) underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`} title={execution.data.retryOf}>{m.executions_original_run()}</a>
 						</span>
 					{/if}
-					{#if stoppable}
-						<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
-							{stopping ? m.executions_stopping() : m.executions_stop()}
-						</Button>
-					{:else if isFinishedStatus(status)}
-						<Dropdown.Root>
-							<Dropdown.Trigger class={buttonVariants({ variant: 'outline' })} disabled={retrying} data-testid="retry-execution">
-								{retrying ? m.executions_retrying() : m.executions_retry()}
-								<ChevronDown aria-hidden="true" class="size-3.5" />
-							</Dropdown.Trigger>
-							<Dropdown.Content align="start" class="w-auto min-w-56">
-								<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
-								<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
-							</Dropdown.Content>
-						</Dropdown.Root>
-						<Button variant="ghost" class="text-destructive hover:text-destructive" onclick={() => { deleteError = null; deleteOpen = true; }} data-testid="delete-execution">{m.executions_delete()}</Button>
-					{/if}
-				</div>
-				<p class="mt-1 font-mono text-xs text-muted-foreground">{execution.data.id}</p>
-				{#if execution.data.retryOf}
-					<p class="mt-1 text-xs text-muted-foreground" data-testid="retry-of">
-						{m.executions_retry_of()}
-						<a class="rounded font-mono text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.retryOf}`}>{execution.data.retryOf}</a>
-					</p>
-				{/if}
-				{#if pane}
-					<!-- Beside the workflow's own run list, the workflow goes without
-					     saying; the run's own page is the one place left to go. -->
-					<p class="mt-1 text-xs">
+					{#if pane}
+						<!-- Beside the workflow's own run list, the workflow goes without
+						     saying; the run's own page is the one place left to go. -->
 						<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${execution.data.id}`} data-testid="open-execution-page">{m.executions_open_full_page()}</a>
-						{#if execution.data.draft}<span class="text-muted-foreground"> · {m.executions_draft_run()}</span>{/if}
-					</p>
-				{:else}
-					<p class="mt-1 text-xs">
+					{:else}
 						<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/app/workflows/${execution.data.workflowId}`}>{m.executions_open_workflow()}</a>
-						<span class="text-muted-foreground"> · {version.data?.document.name ?? execution.data.workflowId}{#if execution.data.draft} · {m.executions_draft_run()}{/if}</span>
-					</p>
-				{/if}
-				{#if isFinishedStatus(status)}
-					<!-- The run's node outputs become pinned data on the canvas
-					     (FEAT-ry8scj); nothing is saved until the user saves. -->
-					<Button class="mt-2" variant="outline" href={`/app/workflows/${execution.data.workflowId}?debug=${encodeURIComponent(execution.data.id)}`} data-testid="debug-in-editor">{m.executions_debug_in_editor()}</Button>
-				{/if}
-				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
-				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
-			</div>
-			<dl class="grid grid-cols-3 gap-x-6 gap-y-1 text-sm">
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.executions_started()}</dt>
-					<dd class="mt-1">{formatTimestamp(execution.data.startedAt)}</dd>
-				</div>
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.executions_duration()}</dt>
-					<dd class="mt-1 tabular-nums">{formatDuration(duration)}</dd>
-				</div>
-				<div>
-					<dt class="text-xs text-muted-foreground">{m.executions_trigger()}</dt>
-					<dd class="mt-1">{statusLabel(execution.data.trigger)}{#if runActor} · {#if startedByRun}<a class="rounded text-(--kf-accent-text) underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href={`/executions/${startedByRun}`} data-testid="started-by-run">{runActor}</a>{:else}{runActor}{/if}{/if}</dd>
+					{/if}
+					<button type="button" title={m.executions_copy_id()} class="inline-flex min-h-6 max-w-44 items-center gap-1 rounded font-mono text-2xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2" onclick={() => void copyToClipboard(executionId)}>
+						<span class="truncate">{execution.data.id}</span>
+						<Copy aria-hidden="true" class="size-3.5 shrink-0" />
+					</button>
 				</div>
 				<!-- What an Execution Data node saved on the run, each pair a link
 				     to the other runs tagged with it. -->
 				{#if execution.data.customData && Object.keys(execution.data.customData).length > 0}
-					<div class="col-span-3 mt-2">
-						<dt class="text-xs text-muted-foreground">{m.executions_custom_data()}</dt>
-						<dd class="mt-1"><ExecutionCustomData data={execution.data.customData} linked /></dd>
-					</div>
+					<div class="mt-2"><ExecutionCustomData data={execution.data.customData} linked /></div>
 				{/if}
-			</dl>
+				{#if stopError}<p role="alert" class="mt-1 text-xs text-destructive">{m.executions_stop_failed({ message: stopError })}</p>{/if}
+				{#if actionError}<p role="alert" class="mt-1 text-xs text-destructive">{actionError}</p>{/if}
+			</div>
+			<div class="flex flex-wrap items-center gap-2">
+				{#if stoppable}
+					<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+						{stopping ? m.executions_stopping() : m.executions_stop()}
+					</Button>
+				{:else if isFinishedStatus(status)}
+					<!-- The run's node outputs become pinned data on the canvas
+					     (FEAT-ry8scj); nothing is saved until the user saves. -->
+					<Button variant="outline" href={`/app/workflows/${execution.data.workflowId}?debug=${encodeURIComponent(execution.data.id)}`} data-testid="debug-in-editor">{m.executions_debug_in_editor()}</Button>
+					<Dropdown.Root>
+						<Dropdown.Trigger class={buttonVariants({ variant: 'outline' })} disabled={retrying} data-testid="retry-execution">
+							{retrying ? m.executions_retrying() : m.executions_retry()}
+							<ChevronDown aria-hidden="true" class="size-3.5" />
+						</Dropdown.Trigger>
+						<Dropdown.Content align="end" class="w-auto min-w-56">
+							<Dropdown.Item onclick={() => void retry(false)}>{m.executions_retry_original()}</Dropdown.Item>
+							<Dropdown.Item onclick={() => void retry(true)}>{m.executions_retry_current()}</Dropdown.Item>
+						</Dropdown.Content>
+					</Dropdown.Root>
+					<Button variant="ghost" class="hover:text-destructive" onclick={() => { deleteError = null; deleteOpen = true; }} data-testid="delete-execution">{m.executions_delete()}</Button>
+				{/if}
+			</div>
 		</div>
 
 		{#if status === 'waiting'}
@@ -347,16 +359,22 @@
 			{/if}
 		{/if}
 
-		<ExecutionTrace
-			execution={execution.data}
-			document={version.data?.document}
-			definitions={nodeTypes.data}
-			graphPending={version.isPending}
-			graphError={version.isError ? version.error : nodeTypes.isError ? nodeTypes.error : null}
-			onRetryGraph={() => { void version.refetch(); void nodeTypes.refetch(); }}
-			events={live.events}
-			running={!isTerminalStatus(status)}
-		/>
+		<!-- On its own page the trace fills the window: its last child is the canvas
+		     and node rail, which take the height that is left. Beside a run list
+		     it keeps its own height. -->
+		<div class={pane ? 'contents' : 'flex min-h-0 flex-1 flex-col gap-3 lg:[&>:last-child]:min-h-80 lg:[&>:last-child]:flex-1 lg:[&>:last-child]:grid-rows-[minmax(0,1fr)]'}>
+			<ExecutionTrace
+				execution={execution.data}
+				document={version.data?.document}
+				definitions={nodeTypes.data}
+				graphPending={version.isPending}
+				graphError={version.isError ? version.error : nodeTypes.isError ? nodeTypes.error : null}
+				onRetryGraph={() => { void version.refetch(); void nodeTypes.refetch(); }}
+				events={live.events}
+				running={!isTerminalStatus(status)}
+				canvasClass={pane ? undefined : 'lg:h-full lg:min-h-0'}
+			/>
+		</div>
 		<ExecutionDeleteDialog bind:open={deleteOpen} count={1} busy={deleting} error={deleteError} onConfirm={() => void confirmDelete()} />
 	{/if}
 </div>

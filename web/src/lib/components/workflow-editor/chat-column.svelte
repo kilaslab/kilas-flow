@@ -39,6 +39,7 @@
 		dirty = false,
 		busy = false,
 		onFocusIssue,
+		readIssues = (issues) => issues,
 		onShowRun,
 		onEscape
 	}: {
@@ -52,6 +53,8 @@
 		/** Another run of this workflow is in progress. */
 		busy?: boolean;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** The server's issues in the words the canvas uses for them, those fixed since left out. */
+		readIssues?: (issues: CanvasValidationIssue[]) => CanvasValidationIssue[];
 		/** A message's run was picked for the logs, which a narrow dock has to switch to. */
 		onShowRun?: () => void;
 		/** Escape in the column: the dock collapses, as Close used to close the floating chat. */
@@ -258,7 +261,7 @@
 		<div class="space-y-4">
 			{#each session.messages as message, index (message.id)}
 				{#if message.role === 'user'}
-					<div class="group/message flex items-end justify-end gap-1" data-role="user">
+					<div class="group/message flex items-end justify-end gap-1" data-role="user" role="group" aria-label={m.editor_chat_you()}>
 						<div class={ACTIONS} role="group" aria-label={m.editor_chat_message_actions()}>
 							<button type="button" class={ACTION} title={m.editor_chat_send_again()} aria-label={m.editor_chat_send_again()} disabled={session.sending || busy} data-testid="workflow-chat-repost" onclick={() => void run(session.repost(message.id))}>
 								<Repeat2 aria-hidden="true" class="size-3.5" />
@@ -275,7 +278,7 @@
 					     meta line, under the last thing it said. -->
 					{@const next = session.messages[index + 1]}
 					{@const runContinues = next !== undefined && next.role !== 'user' && next.execution?.id === message.execution.id}
-					<div class="group/message space-y-2" data-role="assistant">
+					<div class="group/message space-y-2" data-role="assistant" role="group" aria-label={m.editor_chat_answer()}>
 						{#if message.tools.length > 0}
 							{@render toolSteps(message.tools, false)}
 						{/if}
@@ -311,7 +314,7 @@
 						{/if}
 						{#if message.issues && message.issues.length > 0}
 							<ul class="space-y-1 pt-0">
-								{#each message.issues as issue, index (index)}
+								{#each readIssues(message.issues) as issue, index (index)}
 									<li>
 										{#if issue.nodeID && onFocusIssue}
 											<button

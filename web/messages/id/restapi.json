@@ -31,6 +31,7 @@
 	"endpoints_show_requests": "Tampilkan request untuk {route}",
 	"endpoints_requests_heading": "Request terbaru",
 	"endpoints_requests_for": "Menampilkan {route}",
+	"endpoints_requests_showing_all": "Menampilkan semua rute",
 	"endpoints_requests_all_routes": "Semua rute",
 	"endpoints_outcome_all": "Semua",
 	"endpoints_outcome_success": "Berhasil",

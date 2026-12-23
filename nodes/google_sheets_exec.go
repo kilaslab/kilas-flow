@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,10 +80,7 @@ func (executor *GoogleSheetsExecutor) execute(ctx context.Context, ir workflow.I
 	}
 	operation := textValue(first["operation"], defaultOperation)
 	switch {
-	case resource == SheetsResourceSheet && (operation == SheetsOperationRead || operation == SheetsOperationAppend ||
-		operation == SheetsOperationAppendOrUpdate || operation == SheetsOperationUpdate || operation == SheetsOperationDelete ||
-		operation == SheetsOperationClear || operation == SheetsOperationCreate || operation == SheetsOperationRemove):
-	case resource == SheetsResourceSpreadsheet && (operation == SheetsOperationCreate || operation == SheetsOperationDeleteSpreadsheet):
+	case slices.Contains(googleSheetsOperations[resource], operation):
 	case resource != SheetsResourceSheet && resource != SheetsResourceSpreadsheet:
 		return nil, fmt.Errorf("node %q: unsupported google sheets resource %q", ir.Name, resource)
 	default:

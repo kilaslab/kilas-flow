@@ -13,6 +13,7 @@
 	"embed_workflow_load_failed": "Otomasi ini tidak dapat dimuat",
 	"embed_loading_workflow": "Memuat otomasi…",
 	"embed_run_abandoned": "Editor berhenti memantau run yang masih berjalan.",
+	"embed_save_session_ended": "sesi Anda sudah berakhir. Perubahan Anda masih ada di sini; simpan lagi sebentar lagi.",
 	"embed_executions_page_title": "Run otomasi",
 	"embed_executions_page_title_branded": "Run {brand}",
 	"embed_executions_heading": "Run",

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,21 +93,21 @@ func datastoreNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Required: true, Default: DatastoreOperationInsert,
-				Options: []node.PropertyOption{
-					{Label: "Row: Insert", Value: DatastoreOperationInsert},
-					{Label: "Row: Get", Value: DatastoreOperationGet},
-					{Label: "Row: Update", Value: DatastoreOperationUpdate},
-					{Label: "Row: Upsert", Value: DatastoreOperationUpsert},
-					{Label: "Row: Increment", Value: DatastoreOperationIncrement},
-					{Label: "Row: Delete", Value: DatastoreOperationDelete},
-					{Label: "Row: If Exists", Value: DatastoreOperationIfExists},
-					{Label: "Row: If Not Exists", Value: DatastoreOperationIfNotExists},
-					{Label: "Table: Create", Value: DatastoreOperationCreateTable},
-					{Label: "Table: List", Value: DatastoreOperationListTables},
-					{Label: "Table: Rename", Value: DatastoreOperationRenameTable},
-					{Label: "Table: Delete", Value: DatastoreOperationDeleteTable},
-					{Label: "Table: Clear", Value: DatastoreOperationClearTable},
-				},
+				Options: offeredBy(operationLists(datastoreOperations), []node.PropertyOption{
+					{Label: "Insert", Value: DatastoreOperationInsert},
+					{Label: "Get", Value: DatastoreOperationGet},
+					{Label: "Update", Value: DatastoreOperationUpdate},
+					{Label: "Upsert", Value: DatastoreOperationUpsert},
+					{Label: "Increment", Value: DatastoreOperationIncrement},
+					{Label: "Delete", Value: DatastoreOperationDelete},
+					{Label: "If Exists", Value: DatastoreOperationIfExists},
+					{Label: "If Not Exists", Value: DatastoreOperationIfNotExists},
+					{Label: "Create", Value: DatastoreOperationCreateTable},
+					{Label: "List", Value: DatastoreOperationListTables},
+					{Label: "Rename", Value: DatastoreOperationRenameTable},
+					{Label: "Delete", Value: DatastoreOperationDeleteTable},
+					{Label: "Clear", Value: DatastoreOperationClearTable},
+				}),
 			},
 			{
 				Key: "dataTableId", Label: "Data table", Kind: node.PropertyResourceLocator, Required: true,
@@ -142,9 +143,10 @@ func datastoreNode() node.Definition {
 						DependsOn: []string{loadoptions.DatastoreDependency},
 					},
 					SupportsAutoMap: true,
+					MatchesLoosely:  true,
 					ValuesLabel:     "Values to Send",
 				},
-				Description: "What goes into each column. Automatic maps incoming fields by name; manual sets each column.",
+				Description: "What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column.",
 				VisibleWhen: datastoreShownFor(DatastoreOperationInsert, DatastoreOperationUpdate, DatastoreOperationUpsert),
 			},
 			{
@@ -326,6 +328,11 @@ var datastoreTableOperations = map[string]bool{
 	DatastoreOperationCreateTable: true, DatastoreOperationListTables: true,
 	DatastoreOperationRenameTable: true, DatastoreOperationDeleteTable: true,
 	DatastoreOperationClearTable: true,
+}
+
+// datastoreOperations are the operations of each resource.
+var datastoreOperations = map[string]map[string]bool{
+	datastoreResourceRow: datastoreRowOperations, datastoreResourceTable: datastoreTableOperations,
 }
 
 // datastoreMatchingOperations need at least one condition: without one the
@@ -1008,7 +1015,17 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 		return nil, err
 	}
 	if mapping.Mode == "" || mapping.Mode == property.MappingAuto {
-		values, dropped := property.MappedColumns(schema, mapping, item.JSON)
+		incoming := item.JSON
+		if loose := property.LooseColumns(schema, incoming); len(loose) > 0 {
+			incoming = make(map[string]any, len(item.JSON))
+			for key, value := range item.JSON {
+				if column, matched := loose[key]; matched {
+					key = column
+				}
+				incoming[key] = value
+			}
+		}
+		values, dropped := property.MappedColumns(schema, mapping, incoming)
 		if len(values) == 0 && len(dropped) > 0 {
 			// Every field missed, so the write would be a row of empty cells
 			// and a run that says it succeeded. An item with no field of its
@@ -1016,7 +1033,9 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 			return nil, fmt.Errorf("none of the incoming fields can be saved in this data table, because it has no column with this name: %s. "+
 				"Rename the fields to match the columns, or map each column instead", fieldList(dropped))
 		}
-		unsaved.add(dropped)
+		// What the hosted form stamps on every answer is not an answer: naming it
+		// would put a warning on each lead that was saved whole.
+		unsaved.add(slices.DeleteFunc(dropped, func(name string) bool { return name == "submittedAt" || name == "formMode" }))
 		return values, nil
 	}
 	values := make(map[string]any, len(mapping.Values))

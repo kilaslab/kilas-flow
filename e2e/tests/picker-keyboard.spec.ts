@@ -11,7 +11,7 @@ async function openPicker(page: Page, baseURL: string): Promise<void> {
 	const workflow = await createWorkflow(baseURL, manualWorkflowDocument('E2E Picker Keyboard'));
 	await page.goto(`${baseURL}/app/workflows/${workflow.id}`);
 	await expect(page.locator('[data-testid="workflow-canvas"] .svelte-flow__node').first()).toBeVisible();
-	await page.keyboard.press('Tab');
+	await page.keyboard.press('n');
 	await expect(page.getByRole('combobox', { name: 'Search nodes' })).toBeFocused();
 }
 
@@ -91,7 +91,7 @@ test('End works while the list is still being drawn, and going back up takes no 
 	const result = await page.evaluate(async () => {
 		const settle = () => new Promise<void>((done) => setTimeout(done, 0));
 		const key = (target: Element, name: string) => target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
-		key(document.activeElement ?? document.body, 'Tab');
+		key(document.activeElement ?? document.body, 'n');
 		await settle();
 		const list = document.getElementById('node-picker-list')!;
 		const search = document.getElementById('node-picker-search')!;
@@ -144,4 +144,19 @@ test('pointing at a row highlights it without scrolling the list', async ({ page
 	await expect.poll(() => highlight(page)).toEqual({ index: cut.index + 1, selected: true, inView: true });
 	await page.waitForTimeout(200);
 	expect((await highlight(page)).index).toBe(cut.index + 1);
+});
+
+test('the list opens with the steps most workflows need, and finds the step before the tool', async ({ page, server }) => {
+	await openPicker(page, server.baseURL);
+	const list = page.locator('#node-picker-list');
+	await allDrawn(page);
+	// A row's own first line is its name; its description follows.
+	for (const [index, name] of ['HTTP Request', 'IF', 'Set'].entries()) await expect(options(page).nth(index)).toContainText(name);
+	const headings = (await list.locator('h3').allTextContents()).map((heading) => heading.trim());
+	expect(headings[0]).toBe('Core');
+	expect(headings.at(-1)).toBe('AI parts');
+	expect(headings.indexOf('AI')).toBeGreaterThan(headings.indexOf('Transform'));
+
+	await page.keyboard.type('http');
+	await expect(options(page).first()).toHaveAttribute('id', /^node-option-kilasflow\.httpRequest@/);
 });

@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -287,6 +289,57 @@ func TestGmailGetManyFollowsPagesUpToTheLimit(t *testing.T) {
 	for _, want := range []string{"labelIds=INBOX", "includeSpamTrash=true", "maxResults=3", "q=after%3A1767312000"} {
 		if !strings.Contains(first.query, want) {
 			t.Errorf("list query %q lacks %q", first.query, want)
+		}
+	}
+}
+
+func TestGmailSearchesByWhatTheFormWrites(t *testing.T) {
+	fake := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"messages":[]}`})
+	fake.run(t, map[string]any{
+		"operation": "getAll", "q": "has:attachment",
+		// What the date picker gives has no seconds and no offset.
+		"filters": map[string]any{"labelIds": "Paid Invoices, INBOX", "readStatus": "unread", "receivedAfter": "2026-01-02T09:30"},
+	}, workflow.Item{JSON: map[string]any{}}, nil)
+	query, err := url.ParseQuery(fake.requests[0].query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := query.Get("q"), "has:attachment label:Paid-Invoices is:unread after:1767346200"; got != want {
+		t.Errorf("searched for %q, want %q", got, want)
+	}
+	if got := query["labelIds"]; !reflect.DeepEqual(got, []string{"INBOX"}) {
+		t.Errorf("asked for the labels %q, want INBOX", got)
+	}
+}
+
+// The form shows an imported list of label IDs as text and stores text once it
+// is edited. An ID in it stays one: Gmail's search knows labels by name only.
+func TestGmailLabelIDsStayIDsInText(t *testing.T) {
+	for _, test := range []struct {
+		filters map[string]any
+		ids     []string
+		q       string
+	}{
+		{map[string]any{"labelIds": []any{"INBOX", "Label_123"}}, []string{"INBOX", "Label_123"}, ""},
+		{map[string]any{"labelIds": "INBOX,Label_123"}, []string{"INBOX", "Label_123"}, ""},
+		{map[string]any{"labelIds": "Label_123, Paid Invoices ,CATEGORY_PROMOTIONS,"}, []string{"Label_123", "CATEGORY_PROMOTIONS"}, "label:Paid-Invoices"},
+		{map[string]any{"labelIds": "Inbox, Label_copy, Sent"}, nil, "label:Inbox label:Label_copy label:Sent"},
+	} {
+		parameters := map[string]any{"filters": test.filters}
+		listed := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"messages":[]}`})
+		listed.run(t, map[string]any{"operation": "getAll", "filters": test.filters}, workflow.Item{JSON: map[string]any{}}, nil)
+		polled := newFakeGmail(t, map[string]string{"GET /users/me/messages": `{"messages":[]}`, "GET /users/me/profile": `{}`})
+		if _, _, err := nodes.NewGmailPoller(allowing(polled.server)).Poll(context.Background(), gmailTriggerClaim(polled, parameters)); err != nil {
+			t.Fatal(err)
+		}
+		for name, fake := range map[string]*fakeGmail{"Get Many": listed, "the trigger": polled} {
+			query, err := url.ParseQuery(fake.last(t, "GET", "/users/me/messages").query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(query["labelIds"], test.ids) || query.Get("q") != test.q {
+				t.Errorf("%s with %v asked for labels %q and searched %q, want %q and %q", name, test.filters, query["labelIds"], query.Get("q"), test.ids, test.q)
+			}
 		}
 	}
 }

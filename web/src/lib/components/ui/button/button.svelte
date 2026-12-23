@@ -11,7 +11,7 @@
 				outline: "border-border bg-transparent hover:bg-accent hover:text-foreground active:bg-(--kf-pressed) aria-expanded:bg-accent aria-expanded:text-foreground",
 				secondary: "bg-secondary text-secondary-foreground hover:bg-accent active:bg-(--kf-pressed) aria-expanded:bg-accent aria-expanded:text-secondary-foreground",
 				ghost: "hover:bg-accent hover:text-foreground active:bg-(--kf-pressed) aria-expanded:bg-accent aria-expanded:text-foreground",
-				destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/30 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:active:bg-destructive/40",
+				destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20 active:bg-destructive/30 dark:hover:border-destructive/60 dark:hover:bg-destructive/10 dark:active:bg-destructive/15",
 				link: "text-(--kf-accent-text) underline-offset-4 hover:underline",
 			},
 			// The density scale (FEAT-npc3ge): two control heights everywhere —

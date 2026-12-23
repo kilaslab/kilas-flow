@@ -528,6 +528,32 @@ changelog section that has the full entry.
   Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
   `from.value`): rewrite expressions written for the latter.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **Gmail's Search and Filters both apply.** 0.1.0 ignored every filter of a
+  step that also had a Search, so such a step now finds less mail. Clear the
+  filters you do not want.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **A Gmail date without an offset is in the workflow's time zone**, no longer
+  in UTC. This is Received After and Received Before: `2026-01-02T09:30` in a
+  workflow set to Asia/Jakarta is seven hours earlier than it was. Write the
+  offset, or a `Z`, where UTC is meant.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **An HTTP Request's Raw body wins over Body fields.** A step with Body type
+  set to Raw text sent its Body fields as JSON when it had both. It now sends the
+  text, also when the text is empty. Set Body type to JSON or a form where the fields
+  are what you want to send.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **The Data table node's automatic mapping also matches names that differ in
+  case, spaces, underscores and hyphens.** A field `Full name` now fills an empty
+  `full_name`, where 0.1.0 dropped it, and is refused if its value does not fit
+  the column. Exact names work as before and come first, and a field that could
+  fill two columns is left out. Set Mapping column mode to manual, or remove the
+  field before the step, to keep it out of the table.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
+- [ ] **Google Drive's Share and Delete Permanently read Folder ID for a folder.**
+  0.1.0 read File ID first, also for a folder. A step with Resource set to Folder
+  that names its folder in File ID alone now stops and changes nothing: put the
+  ID in Folder ID.
+  ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
 - [ ] **Polling triggers follow their Poll Times.** Set to Every Day, Every Week,
   Every Month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
   RSS triggers polled every minute in 0.1.0. They now [poll at the times they

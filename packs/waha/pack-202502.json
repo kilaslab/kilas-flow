@@ -95,6 +95,9 @@
       "key": "caption",
       "label": "Caption",
       "kind": "string",
+      "typeOptions": {
+        "rows": 2
+      },
       "resources": [
         "Chatting",
         "Status"
@@ -279,6 +282,9 @@
       "key": "description",
       "label": "Description",
       "kind": "string",
+      "typeOptions": {
+        "rows": 2
+      },
       "resources": [
         "Channels",
         "Groups"
@@ -1107,6 +1113,9 @@
       "label": "Text",
       "kind": "string",
       "required": true,
+      "typeOptions": {
+        "rows": 4
+      },
       "resources": [
         "Channels",
         "Chats",

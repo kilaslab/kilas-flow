@@ -23,6 +23,7 @@ export type ChatInline =
 	| { kind: 'text'; text: string }
 	| { kind: 'strong'; children: ChatInline[] }
 	| { kind: 'em'; children: ChatInline[] }
+	| { kind: 'strike'; children: ChatInline[] }
 	| { kind: 'code'; text: string }
 	| { kind: 'link'; href: string; children: ChatInline[] }
 	| { kind: 'break' };
@@ -32,13 +33,27 @@ export type ChatBlock =
 	| { kind: 'heading'; level: 1 | 2 | 3; inline: ChatInline[] }
 	| { kind: 'list'; ordered: boolean; start: number; items: ChatInline[][] }
 	| { kind: 'code'; lang: string; text: string }
-	| { kind: 'quote'; inline: ChatInline[] };
+	| { kind: 'quote'; inline: ChatInline[] }
+	/** Every row has as many cells as the head. */
+	| { kind: 'table'; align: ChatAlign[]; head: ChatInline[][]; rows: ChatInline[][][] }
+	| { kind: 'rule' };
+
+export type ChatAlign = 'start' | 'center' | 'end';
 
 const FENCE = /^\s*```\s*([\w+-]*)\s*$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const QUOTE = /^>\s?(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const ORDERED = /^\s*(\d{1,9})[.)]\s+(.*)$/;
+const RULE = /^\s*([-*_])(?:[ \t]*\1){2,}\s*$/;
+/**
+ * The widest table drawn, and how many cells the tables of one reply may have
+ * together. Every row is as wide as the head, so a wide head over lines of a
+ * single `|` makes far more cells than characters: 24 KB of it froze the tab.
+ * What is over either limit stays the text it is.
+ */
+const MAX_TABLE_COLUMNS = 50;
+const MAX_TABLE_CELLS = 5000;
 const CONTINUATION = /^\s{2,}\S/;
 export const SAFE_HREF = /^(https?:\/\/|mailto:)/i;
 
@@ -48,6 +63,8 @@ export function parseChatMarkdown(source: string): ChatBlock[] {
 	let paragraph: string[] = [];
 	let quote: string[] = [];
 	let list: { ordered: boolean; start: number; items: string[][] } | null = null;
+
+	let cells = MAX_TABLE_CELLS;
 
 	const flushParagraph = () => {
 		if (paragraph.length > 0) blocks.push({ kind: 'paragraph', inline: inlineLines(paragraph) });
@@ -98,6 +115,21 @@ export function parseChatMarkdown(source: string): ChatBlock[] {
 			continue;
 		}
 
+		if (RULE.test(line)) {
+			flushAll();
+			blocks.push({ kind: 'rule' });
+			continue;
+		}
+
+		const table = readTable(lines, index, cells);
+		if (table) {
+			flushAll();
+			blocks.push(table.block);
+			index = table.last;
+			cells -= table.block.head.length * (table.block.rows.length + 1);
+			continue;
+		}
+
 		const quoted = QUOTE.exec(line);
 		if (quoted) {
 			flushParagraph();
@@ -134,6 +166,62 @@ export function parseChatMarkdown(source: string): ChatBlock[] {
 	return blocks;
 }
 
+/**
+ * The table whose head is the line at `index`, or null: a row of cells, a line
+ * of dashes under it with as many cells, then the rows, up to the first line
+ * without a `|`.
+ *
+ * While a reply streams in, the line of dashes is not there yet or not whole.
+ * A row in pipes at the very end of the text is taken as a head already, so
+ * the start of a table does not show as text for a moment.
+ *
+ * `room` is how many cells the reply may still have.
+ */
+function readTable(lines: string[], index: number, room: number): { block: ChatBlock & { kind: 'table' }; last: number } | null {
+	const line = lines[index]!;
+	if (!line.includes('|')) return null;
+	const head = tableCells(line);
+	if (head.length > Math.min(MAX_TABLE_COLUMNS, room)) return null;
+	const most = Math.floor(room / head.length) - 1;
+	const next = lines[index + 1];
+	const under = next === undefined ? [] : tableCells(next);
+	const whole = next !== undefined && next.includes('-') && under.length === head.length && under.every((cell) => /^:?-+:?$/.test(cell));
+	const arriving =
+		index + 2 >= lines.length && head.length > 1 && /^\s*\|/.test(line) && /\|\s*$/.test(line) && (next === undefined || /^[\s|:-]*$/.test(next));
+	if (!whole && !arriving) return null;
+	const align = head.map((_, column): ChatAlign => {
+		const dashes = whole ? (under[column] ?? '') : '';
+		if (!dashes.endsWith(':')) return 'start';
+		return dashes.startsWith(':') ? 'center' : 'end';
+	});
+	const rows: ChatInline[][][] = [];
+	let last = Math.min(index + 1, lines.length - 1);
+	while (whole && rows.length < most && last + 1 < lines.length && lines[last + 1]!.includes('|')) {
+		last += 1;
+		const cells = tableCells(lines[last]!);
+		rows.push(head.map((_, column) => parseInline(cells[column] ?? '')));
+	}
+	return { block: { kind: 'table', align, head: head.map((cell) => parseInline(cell)), rows }, last };
+}
+
+/** A row's cells: split at `|`, except an escaped one, without the outer pair. */
+function tableCells(line: string): string[] {
+	const cells: string[] = [];
+	const row = line.trim();
+	let from = row.startsWith('|') ? 1 : 0;
+	for (let at = from; at < row.length; at += 1) {
+		if (row.charAt(at) === '\\') {
+			at += 1;
+			continue;
+		}
+		if (row.charAt(at) !== '|') continue;
+		cells.push(row.slice(from, at));
+		from = at + 1;
+	}
+	if (from < row.length || cells.length === 0) cells.push(row.slice(from));
+	return cells.map((cell) => cell.trim().replaceAll('\\|', '|'));
+}
+
 /** Inline content for consecutive lines, joined by explicit breaks. */
 function inlineLines(lines: string[]): ChatInline[] {
 	const out: ChatInline[] = [];
@@ -151,8 +239,11 @@ function inlineLines(lines: string[]): ChatInline[] {
  * Every scan is bounded so that a reply stays linear in its length, however it
  * is built: a streamed reply is parsed again on every chunk, and a model (or a
  * tool's output it repeats) can produce thousands of unclosed `[` in a row.
+ *
+ * `linked` is set for the label of a link, inside which an address stays text:
+ * a link does not hold another.
  */
-export function parseInline(text: string): ChatInline[] {
+export function parseInline(text: string, linked = false): ChatInline[] {
 	const out: ChatInline[] = [];
 	let index = 0;
 	// Plain text runs from `textStart` to `index`, and is cut out of `text` in one
@@ -184,8 +275,31 @@ export function parseInline(text: string): ChatInline[] {
 			const end = text.indexOf(strongMarker, index + 2);
 			if (end > index + 2) {
 				pushText();
-				out.push({ kind: 'strong', children: parseInline(text.slice(index + 2, end)) });
+				out.push({ kind: 'strong', children: parseInline(text.slice(index + 2, end), linked) });
 				index = end + 2;
+				textStart = index;
+				continue;
+			}
+		}
+
+		if (char === '~' && text.charAt(index + 1) === '~') {
+			const end = text.indexOf('~~', index + 2);
+			if (end > index + 2) {
+				pushText();
+				out.push({ kind: 'strike', children: parseInline(text.slice(index + 2, end), linked) });
+				index = end + 2;
+				textStart = index;
+				continue;
+			}
+		}
+
+		if (!linked && (char === 'h' || char === 'H') && !/\w/.test(index > 0 ? text.charAt(index - 1) : ' ')) {
+			const end = addressEnd(text, index);
+			if (end > index) {
+				pushText();
+				const href = text.slice(index, end);
+				out.push({ kind: 'link', href, children: [{ kind: 'text', text: href }] });
+				index = end;
 				textStart = index;
 				continue;
 			}
@@ -199,18 +313,18 @@ export function parseInline(text: string): ChatInline[] {
 			const wordBoundary = char === '*' || /[\s(]/.test(previous);
 			if (end > index + 1 && text.charAt(end - 1) !== ' ' && wordBoundary) {
 				pushText();
-				out.push({ kind: 'em', children: parseInline(text.slice(index + 1, end)) });
+				out.push({ kind: 'em', children: parseInline(text.slice(index + 1, end), linked) });
 				index = end + 1;
 				textStart = index;
 				continue;
 			}
 		}
 
-		if (char === '[') {
+		if (char === '[' && !linked) {
 			const link = matchLink(text, index, hrefEnd);
 			if (link && SAFE_HREF.test(link.href)) {
 				pushText();
-				out.push({ kind: 'link', href: link.href, children: parseInline(link.label) });
+				out.push({ kind: 'link', href: link.href, children: parseInline(link.label, true) });
 				index = link.end;
 				textStart = index;
 				continue;
@@ -226,6 +340,29 @@ export function parseInline(text: string): ChatInline[] {
 	}
 	pushText();
 	return out;
+}
+
+/**
+ * Where a web address written out in the text ends, or `start` when there is
+ * none there. The full stop, comma or bracket after an address belongs to the
+ * sentence, except a `)` that closes one inside the address.
+ */
+function addressEnd(text: string, start: number): number {
+	const scheme = /^https?:\/\//i.exec(text.slice(start, start + 8));
+	if (!scheme) return start;
+	const first = start + scheme[0].length;
+	let end = first;
+	let open = 0;
+	while (end < text.length && !/[\s<>"`|]/.test(text.charAt(end))) {
+		if (text.charAt(end) === '(') open += 1;
+		else if (text.charAt(end) === ')') open -= 1;
+		end += 1;
+	}
+	while (end > first && (/[.,;:!?'*_~\]}]/.test(text.charAt(end - 1)) || (text.charAt(end - 1) === ')' && open < 0))) {
+		if (text.charAt(end - 1) === ')') open += 1;
+		end -= 1;
+	}
+	return end > first ? end : start;
 }
 
 /**

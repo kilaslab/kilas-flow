@@ -1,7 +1,7 @@
 import { currentLocale } from '#lib/i18n/locale.svelte.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { DatastoreColumnResource } from '#lib/api/generated/models/index.js';
-import { formatDay, formatTimestamp } from '#lib/workflow-editor/execution.js';
+import { formatDay, formatTimestamp } from '#lib/workflow-editor/run-words.js';
 
 /**
  * The datastore grid's column model.
@@ -206,6 +206,28 @@ export function cellHover(value: unknown, column: GridColumn): string {
 	const file = column.type === 'file' ? fileCell(value) : null;
 	if (file) return `${file.name} (${file.mimeType || 'application/octet-stream'}, ${formatFileSize(file.size)})`;
 	return dateInstant(value, column) ?? cellText(value, column);
+}
+
+/**
+ * A stored value as its cell is edited. A json cell edits as its JSON, never
+ * "[object Object]"; a datetime as the reader's own clock, the way the grid
+ * shows it and a date field takes it, which coerceValue reads back as the same
+ * instant; everything else as stored.
+ */
+export function cellDraft(value: unknown, column: GridColumn): string {
+	if (value === null || value === undefined) return '';
+	if (column.type === 'json') return cellText(value, column);
+	const instant = dateInstant(value, column);
+	if (instant === null) return String(value);
+	const date = new Date(instant);
+	const two = (part: number) => String(part).padStart(2, '0');
+	const seconds = date.getSeconds();
+	return `${String(date.getFullYear()).padStart(4, '0')}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}${seconds === 0 ? '' : `:${two(seconds)}`}`;
+}
+
+/** Whether a column's values are figures, set to the right so their digits line up. */
+export function figures(column: GridColumn): boolean {
+	return column.type === 'number' || column.type === 'integer' || column.type === 'decimal';
 }
 
 export type CellLabelInput = {
@@ -541,4 +563,23 @@ export function columnNameProblem(name: string, existing: readonly string[]): st
 	const taken = existing.find((other) => other.toLowerCase() === lower);
 	if (taken !== undefined) return m.datastores_error_column_name_taken({ name: taken });
 	return null;
+}
+
+/**
+ * The nearest name the rule above takes for what somebody typed: "Nama
+ * lengkap" becomes nama_lengkap, "Prénom" prenom. Null when the text is a
+ * fine name already, or holds nothing to make one from.
+ */
+export function suggestedColumnName(text: string, existing: readonly string[]): string | null {
+	const typed = text.trim();
+	if (!typed || /^[a-zA-Z][a-zA-Z0-9_]*$/.test(typed)) return null;
+	const name = typed
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '_')
+		.replace(/^[^a-z]+/, '')
+		.slice(0, 63)
+		.replace(/_+$/, '');
+	return name && columnNameProblem(name, existing) === null ? name : null;
 }

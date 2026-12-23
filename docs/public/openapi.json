@@ -5711,6 +5711,7 @@
               "null"
             ]
           },
+          "initial": {},
           "key": {
             "type": "string"
           },
@@ -5837,6 +5838,15 @@
           },
           "value": {
             "type": "string"
+          },
+          "visibleWhen": {
+            "items": {
+              "$ref": "#/components/schemas/VisibilityCondition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -6131,6 +6141,9 @@
       "ResourceMapperDeclaration": {
         "additionalProperties": false,
         "properties": {
+          "matchesLoosely": {
+            "type": "boolean"
+          },
           "matchingColumnsRequired": {
             "type": "boolean"
           },

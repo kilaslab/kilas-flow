@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import fixture from '../../../../internal/property/testdata/visibility.json';
-import { visible } from './visibility';
+import { offeredOptions, visible } from './visibility';
 
 type VisibilityCase = {
 	name: string;
@@ -32,4 +32,23 @@ describe('visibility, against the shared fixture', () => {
 			);
 		});
 	}
+});
+
+describe('offeredOptions', () => {
+	const operations = [
+		{ label: 'Get', value: 'get' },
+		{ label: 'Reply', value: 'reply', visibleWhen: [{ key: 'resource', equals: 'message' }, { key: 'resource', equals: 'thread' }] },
+		{ label: 'Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+	];
+	const values = (resource: unknown) => offeredOptions(operations, { resource }).map((option) => option.value);
+
+	it('lists what the chosen resource has', () => {
+		expect(values('message')).toEqual(['get', 'reply']);
+		expect(values('thread')).toEqual(['get', 'reply', 'trash']);
+		expect(values('label')).toEqual(['get']);
+	});
+
+	it('lists everything when an expression decides the resource', () => {
+		expect(values({ mode: 'expression', value: '{{ $json.kind }}' })).toEqual(['get', 'reply', 'trash']);
+	});
 });

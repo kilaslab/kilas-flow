@@ -162,6 +162,14 @@ export function canvasShortcut(event: ShortcutEvent): CanvasShortcut | null {
 }
 
 /**
+ * Whether the key is a character pressed on its own, Shift or not: the ones a
+ * reader can turn off (single-keys.svelte.ts).
+ */
+export function isCharacterKey(event: ShortcutEvent): boolean {
+	return event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey;
+}
+
+/**
  * The action a keydown asks the editor for, given where it was pressed.
  *
  * Save is the one global key: n8n saves from inside a parameter, and leaving
@@ -293,6 +301,12 @@ function keysFor(action: CanvasShortcut): string | undefined {
 export function withShortcut(label: string, action: CanvasShortcut, mac: boolean): string {
 	const keys = keysFor(action);
 	return keys ? `${label} (${formatKeys(keys, mac)})` : label;
+}
+
+/** An action's keys as this platform writes them, for a place that shows them beside the label. */
+export function shortcutKeys(action: CanvasShortcut, mac: boolean): string {
+	const keys = keysFor(action);
+	return keys ? formatKeys(keys, mac) : '';
 }
 
 /**

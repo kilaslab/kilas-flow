@@ -38,13 +38,18 @@
 	"versions_saved_revisions_aria": "Revisi tersimpan",
 	"versions_row_revision": "revisi {revision}",
 	"versions_load_older": "Muat revisi yang lebih lama",
-	"versions_compared_heading": "Dibandingkan dengan kanvas",
+	"versions_compared_heading": "Yang berubah sejak revisi ini",
 	"versions_loading_revision": "Memuat revisi ini…",
 	"versions_identical": "Identik dengan yang ada di kanvas.",
 	"versions_differences": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan",
 				"countPlural=other": "{count} perbedaan"
@@ -53,8 +58,13 @@
 	],
 	"versions_differences_cosmetic": [
 		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
 			"match": {
 				"countPlural=one": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node.",
 				"countPlural=other": "{count} perbedaan, semuanya kosmetik — hanya soal posisi node."
@@ -88,5 +98,6 @@
 	"versions_unexpected_version_response": "Respons versi otomasi tidak terduga",
 	"versions_unexpected_restore_response": "Respons pemulihan otomasi tidak terduga",
 	"versions_unexpected_publish_response": "Respons penerbitan otomasi tidak terduga",
-	"versions_publish_trigger_failed": "Trigger di revisi ini tidak dapat mendaftar ke layanannya, sehingga revisi ini tidak diterbitkan — {error}"
+	"versions_publish_trigger_failed": "Trigger di revisi ini tidak dapat mendaftar ke layanannya, jadi revisi ini tidak diterbitkan: {error}",
+	"versions_restored_toast": "Revisi dikembalikan ke kanvas"
 }

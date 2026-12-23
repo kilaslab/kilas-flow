@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { MAX_CALLS_PER_NODE, type AiLog, type CallGroup } from '#lib/workflow-editor/ai-log.svelte.js';
 
@@ -30,14 +31,17 @@
 			<AiLogTree {log} roots={group.roots} flat={group.flat} label={m.executions_ai_tree_aria({ name: group.name })} bind:selected={() => selected, (id) => (picked = id)} />
 			{#if group.dropped}
 				<p data-testid="ai-calls-dropped" class="px-2 py-1 text-xs leading-5 text-muted-foreground">
-					{m.executions_ai_dropped_calls({ count: group.dropped.toLocaleString(), limit: MAX_CALLS_PER_NODE.toLocaleString() })}
+					{m.executions_ai_dropped_calls({ count: group.dropped.toLocaleString(dateLocale()), limit: MAX_CALLS_PER_NODE.toLocaleString(dateLocale()) })}
 				</p>
 			{/if}
 		{/each}
 	</div>
-	<div class={layout === 'split' ? 'min-h-0 overflow-y-auto p-3' : ''} role="region" aria-label={call ? m.executions_ai_detail_aria({ name: call.name }) : m.executions_ai_logs()}>
+	<!-- Scrolls on its own, so the keyboard has to be able to get to it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class={layout === 'split' ? 'focus-inset min-h-0 overflow-y-auto p-3' : ''} tabindex={layout === 'split' ? 0 : undefined} role="region" aria-label={call ? m.executions_ai_detail_aria({ name: call.name }) : m.executions_ai_logs()}>
 		{#if call}
-			<AiCallDetail {call} />
+			<!-- One node's calls stand under that node's heading; a run's stand on their own. -->
+			<AiCallDetail {call} level={groups.some((group) => group.flat) ? 3 : 2} />
 		{:else}
 			<p class="text-xs leading-5 text-muted-foreground">{m.executions_ai_select_call()}</p>
 		{/if}
