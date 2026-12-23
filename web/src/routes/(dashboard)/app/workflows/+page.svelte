@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page as route } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
 
 	import { message } from '#lib/api/http.js';
@@ -53,6 +53,7 @@
 	import { exactly, when } from '#lib/dashboard/when.js';
 	import type { SampleWorkflow } from '#lib/dashboard/sample-workflows.js';
 	import { toast } from 'svelte-sonner';
+	import { cn } from '#lib/utils.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import ImportDialog from './import-dialog.svelte';
 	import SampleWorkflows from './sample-workflows.svelte';
@@ -388,7 +389,7 @@
 					active ? m.workflows_unexpected_bulk_activate() : m.workflows_unexpected_bulk_deactivate()
 				);
 			}
-			selected = new Set();
+			clearSelection();
 			await loadWorkflows();
 			if (active) toast.success(count === 1 ? m.workflows_bulk_activated_one_toast() : m.workflows_bulk_activated_toast({ count }));
 			else toast.success(count === 1 ? m.workflows_bulk_deactivated_one_toast() : m.workflows_bulk_deactivated_toast({ count }));
@@ -460,6 +461,16 @@
 		sort = defaults.sort;
 		listPage = defaults.page;
 		tagFilter = defaults.tag;
+		// The button that was pressed goes away with the filters.
+		document.getElementById('workflow-active')?.focus();
+	}
+
+	/** Unticks every row. The bar that held the button goes, so focus is given to the box that ticks them. */
+	function clearSelection() {
+		selected = new Set();
+		void tick().then(() => {
+			if (document.activeElement === document.body) document.getElementById('workflows-select-all')?.focus();
+		});
 	}
 </script>
 
@@ -526,7 +537,9 @@
 		onDismiss={(key) => (notices = dismissNotice(notices, key))}
 	/>
 
-	<div class="mt-4 grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+	<!-- On a phone the tag filter joins the row it is in: it comes with the data,
+	     and a row of its own would push the list down. -->
+	<div class={cn('mt-4 grid items-end gap-3 sm:flex sm:flex-wrap', tagOptions.length > 0 ? 'grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,3fr)]' : 'grid-cols-2')}>
 		<div class="col-span-full grid gap-1">
 			<label for="workflow-search" class="text-xs font-medium text-muted-foreground">{m.workflows_search_label()}</label>
 			<input id="workflow-search" type="search" bind:value={search} placeholder={m.workflows_search_placeholder()} class="h-7 w-full rounded-lg border border-input bg-transparent px-2 text-xs transition-colors hover:border-(--kf-border-hover) sm:w-60 dark:bg-input/30" oninput={() => (listPage = 1)} />
@@ -552,10 +565,10 @@
 	{#if selected.size > 0}
 		<div class="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
 			<p class="text-xs font-medium">{m.workflows_selected({ count: selected.size })}</p>
-			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(true)}>{m.workflows_activate()}</Button>
-			<Button variant="outline" disabled={bulkBusy} onclick={() => void bulkSetActive(false)}>{m.workflows_deactivate()}</Button>
+			<Button variant="outline" aria-disabled={bulkBusy} onclick={() => void bulkSetActive(true)}>{m.workflows_activate()}</Button>
+			<Button variant="outline" aria-disabled={bulkBusy} onclick={() => void bulkSetActive(false)}>{m.workflows_deactivate()}</Button>
 			<Button variant="ghost" class="text-destructive" disabled={bulkBusy} onclick={askBulkDelete}>{m.workflows_delete()}</Button>
-			<Button variant="ghost" disabled={bulkBusy} onclick={() => (selected = new Set())}>{m.workflows_clear()}</Button>
+			<Button variant="ghost" disabled={bulkBusy} onclick={clearSelection}>{m.workflows_clear()}</Button>
 		</div>
 	{/if}
 
@@ -588,7 +601,7 @@
 		<div class="overflow-hidden rounded-lg border border-border">
 			<ul bind:this={rowFocus.list} aria-label={m.nav_workflows()} class="divide-y divide-border">
 				<li class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1">
-					<input type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
+					<input id="workflows-select-all" type="checkbox" checked={rows.length > 0 && rows.every((entry) => selected.has(entry.id))} onchange={(event) => togglePage(event.currentTarget.checked)} aria-label={m.workflows_select_all()} class="size-3.5 accent-primary" />
 					<span class="text-2xs tabular-nums text-muted-foreground">{workflowCountLabel(filtered.length, allRows.length)} · {m.workflows_page_of({ page: currentPage, pages: totalPages })}</span>
 					{#if totalPages > 1}
 						<span class="ml-auto flex items-center gap-1">

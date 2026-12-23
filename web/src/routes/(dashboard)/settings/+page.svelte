@@ -32,7 +32,7 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { toast } from 'svelte-sonner';
 	import { copyToClipboard } from '#lib/clipboard.js';
-	import { when } from '#lib/dashboard/when.js';
+	import { whenInline } from '#lib/dashboard/when.js';
 
 	/**
 	 * Settings: account, API keys and instance info (FEAT-x5km1z).
@@ -251,7 +251,7 @@
 							</Dialog.Description>
 						</Dialog.Header>
 						{#if minted}
-							<div class="grid gap-2">
+							<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 								<label for="minted-key" class="text-sm font-medium">{m.settings_copy_now()}</label>
 								<div class="flex items-center gap-2">
 									<code id="minted-key" class="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs select-all">{minted.token}</code>
@@ -312,8 +312,8 @@
 									<p class="truncate text-sm font-medium">{key.label}</p>
 									<p class="truncate text-xs text-muted-foreground" title={keyTitle(key)}>
 										<span class="font-mono">{key.prefix}</span>
-										{m.settings_key_created({ at: when(key.createdAt) })}
-										{#if key.lastUsedAt}{m.settings_key_last_used({ at: when(key.lastUsedAt) })}{/if}
+										{m.settings_key_created({ at: whenInline(key.createdAt) })}
+										{#if key.lastUsedAt}{m.settings_key_last_used({ at: whenInline(key.lastUsedAt) })}{/if}
 										{#if key.revokedAt}<span class="ml-1 rounded border border-border bg-muted px-1 py-0 text-2xs">{m.settings_key_revoked()}</span>{/if}
 									</p>
 								</div>

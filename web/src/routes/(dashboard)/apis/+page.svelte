@@ -266,7 +266,8 @@
 							{#each requests as request (request.id)}
 								<li class="flex min-h-(--kf-row-h-2line) flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
 									<StatusBadge status={statusFamily(request.status)} label={String(request.status)} />
-									<span class="min-w-0 flex-1 truncate font-mono" title={`${request.method} ${request.pattern}`}>
+									<!-- On a phone the path has the first line to itself. -->
+									<span class="order-first min-w-0 basis-full truncate font-mono sm:order-none sm:flex-1" title={`${request.method} ${request.pattern}`}>
 										<span class="font-semibold">{request.method}</span>
 										{request.pattern}
 									</span>
