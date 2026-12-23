@@ -53,6 +53,7 @@ func TestBootSettlesWhoSignsIn(t *testing.T) {
 		bootstrap bool
 		operator  bool
 		account   bool // one exists before the boot
+		usedKey   bool // one has signed a request in before the boot
 		want      repository.SignInState
 		accounts  int64
 	}{
@@ -60,6 +61,9 @@ func TestBootSettlesWhoSignsIn(t *testing.T) {
 		{name: "a new server with bootstrap settings has one", mode: config.AuthAuto, was: repository.SignInSetup, bootstrap: true, want: repository.SignInRequired, accounts: 1},
 		{name: "an operator key alone is no owner", mode: config.AuthAuto, was: repository.SignInSetup, operator: true, want: repository.SignInSetup},
 		{name: "a used server stays open", mode: config.AuthAuto, was: repository.SignInOpen, want: repository.SignInOpen},
+		{name: "a used server whose keys sign requests in has asked for a sign-in", mode: config.AuthAuto, was: repository.SignInOpen, usedKey: true, want: repository.SignInRequired},
+		{name: "a new server keeps its setup page although a key was used", mode: config.AuthAuto, was: repository.SignInSetup, usedKey: true, want: repository.SignInSetup},
+		{name: "switched off stays open although a key was used", mode: config.AuthOff, was: repository.SignInOpen, usedKey: true, want: repository.SignInOpen},
 		{name: "a used server stays open with an account", mode: config.AuthAuto, was: repository.SignInOpen, account: true, want: repository.SignInOpen, accounts: 1},
 		{name: "a used server stays open with bootstrap settings", mode: config.AuthAuto, was: repository.SignInOpen, bootstrap: true, want: repository.SignInOpen, accounts: 1},
 		{name: "a new server with an account is somebody's", mode: config.AuthAuto, was: repository.SignInSetup, account: true, want: repository.SignInRequired, accounts: 1},
@@ -73,6 +77,18 @@ func TestBootSettlesWhoSignsIn(t *testing.T) {
 			store := ownerStore(t, c.was)
 			if c.account {
 				if _, err := store.CreateUser(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, "before@example.com", "", "hash"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			key, err := auth.MintKey()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.EnsureAPIKey(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, "script", key.Token); err != nil {
+				t.Fatal(err)
+			}
+			if c.usedKey {
+				if _, err := store.AuthenticateAPIKey(t.Context(), key.Token); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -166,19 +182,26 @@ func TestTheLogSaysWhatAVisitorWillMeet(t *testing.T) {
 		format   string
 		link     bool
 		contains string
+		account  bool
 	}{
-		{"new", repository.SignInSetup, config.AuthAuto, "text", true, "no owner yet"},
-		{"new, for a log collector", repository.SignInSetup, config.AuthAuto, "json", true, "no owner yet"},
-		{"open", repository.SignInOpen, config.AuthAuto, "text", true, "asks nobody to sign in"},
-		{"switched on over an open one", repository.SignInOpen, config.AuthOn, "text", true, "no owner yet"},
-		{"owned", repository.SignInRequired, config.AuthAuto, "text", false, "because it has accounts"},
-		{"owned, and the setting says so", repository.SignInRequired, config.AuthOn, "text", false, ""},
-		{"switched off", repository.SignInSetup, config.AuthOff, "text", false, "unauthenticated"},
+		{"new", repository.SignInSetup, config.AuthAuto, "text", true, "no owner yet", false},
+		{"new, for a log collector", repository.SignInSetup, config.AuthAuto, "json", true, "no owner yet", false},
+		{"open", repository.SignInOpen, config.AuthAuto, "text", true, "asks nobody to sign in", false},
+		{"switched on over an open one", repository.SignInOpen, config.AuthOn, "text", true, "no owner yet", false},
+		{"owned", repository.SignInRequired, config.AuthAuto, "text", false, "because it has accounts", true},
+		{"closed, with nobody to sign in", repository.SignInRequired, config.AuthAuto, "text", false, "-create-owner", false},
+		{"owned, and the setting says so", repository.SignInRequired, config.AuthOn, "text", false, "", true},
+		{"switched off", repository.SignInSetup, config.AuthOff, "text", false, "unauthenticated", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			store := ownerStore(t, c.state)
 			cfg := config.Default()
 			cfg.Log.Format, cfg.Auth.Enabled = c.format, c.mode
+			if c.account {
+				if _, err := store.CreateUser(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, "ayu@example.com", "", "hash"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			gate := signin.New(c.mode, store)
 			var printed, logged bytes.Buffer
 			for range 2 {

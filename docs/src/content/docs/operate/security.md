@@ -17,18 +17,20 @@ or on two, one of them gets the server and the other a `409`.
 
 Creating it takes the **setup code** that the server prints in its log. The person
 at the computer the server runs on is spared it for the first hour of a new server:
-that takes a loopback connection to a loopback address, without a proxy's headers
-and without `server.public_url`. In a container the server cannot see how its port
+that takes a loopback connection to a loopback address that comes straight from a
+browser, and no `server.public_url`. A web proxy on the same computer, such as nginx,
+Caddy, HAProxy or Apache, is told apart by what it does to a request, also when its
+settings add no header, so whoever comes through one needs the code. In a container the server cannot see how its port
 is published, so `compose.yaml` tells it in
 [`server.published_on`](/operate/configuration-reference/#serverpublished_on).
 Everybody else needs the code, and so does everybody on a server that has been in
 use.
 
 :::caution[Publishing a server before it has an owner]
-Something on the same computer that passes connections on and adds no header to
-them, such as a TCP tunnel, `ssh -R` or a proxy without `X-Forwarded-For`, makes its
-visitors look like local ones. Create the owner before you publish a server through
-one, or set `server.public_url` first: then everybody needs the code.
+Something on the same computer that passes whole connections on, such as a TCP tunnel
+or `ssh -R`, makes its visitors look like local ones. Create the owner before you
+publish a server through one, or set `server.public_url` first: then everybody needs
+the code.
 :::
 
 **A server that ran without a sign-in before 0.2.0 still does** after the upgrade,

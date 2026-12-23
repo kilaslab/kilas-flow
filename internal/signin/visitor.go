@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/config"
@@ -19,6 +20,10 @@ var forwardingHeaders = []string{
 	"Forwarded", "Via", "X-Forwarded-", "X-Original-", "X-Envoy-", "X-Real-Ip",
 	"X-Client-Ip", "X-Cluster-Client-Ip", "True-Client-Ip", "Cf-", "Fly-", "X-Azure-", "X-Amzn-", "X-Appengine-",
 }
+
+// browserConnection is the Connection header of every browser's HTTP/1.1 request,
+// letter for letter: Apache writes its own as Keep-Alive.
+const browserConnection = "keep-alive"
 
 // FromThisComputer says whether a request can only have come from the computer
 // this server runs on. It is what spares the person who starts a new server on
@@ -33,13 +38,17 @@ var forwardingHeaders = []string{
 //   - the address in the browser is a loopback name, which a page that points
 //     its own name at 127.0.0.1 cannot have;
 //   - no proxy says that it passed the request on, and none is configured;
+//   - the connection header is a browser's own. It speaks about one connection,
+//     so what passes a request on over a second one replaces it or leaves it
+//     out: nginx, Caddy, HAProxy and Apache all do, also where their settings add
+//     no forwarding header and put localhost in place of the public name;
 //   - a browser that names the page it was on names this one, so another site
 //     open in the same browser cannot send it.
 //
-// What is left is something on this computer that passes connections on and adds
-// nothing to them: a TCP tunnel, or a proxy without a forwarding header. Behind
-// one, a stranger only has to call the server localhost. Two things keep that
-// small. The caller asks this only in the first hour of a server that nobody has
+// What is left is something on this computer that passes whole connections on, such
+// as a TCP tunnel, or a proxy that was told to write a browser's connection
+// header itself. Behind one, a stranger only has to call the server localhost. Two
+// things keep that small. The caller asks this only in the first hour of a server that nobody has
 // used (see the setup operations), and the guides say to set server.public_url,
 // which ends the exemption, before anything is published.
 func FromThisComputer(r *http.Request, cfg config.Server) bool {
@@ -49,7 +58,7 @@ func FromThisComputer(r *http.Request, cfg config.Server) bool {
 	if !r.ProtoAtLeast(1, 1) || !isLoopbackHost(r.Host) {
 		return false
 	}
-	if wasForwarded(r.Header) {
+	if wasForwarded(r.Header) || !slices.Equal(r.Header["Connection"], []string{browserConnection}) {
 		return false
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && !strings.EqualFold(origin, "http://"+r.Host) {

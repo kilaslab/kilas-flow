@@ -168,7 +168,9 @@ func bootstrapAccount(ctx context.Context, cfg config.Auth, tenantID string, sto
 // With auth.enabled=true and an account or an operator key, the server is
 // somebody's, and stays so if the setting is ever lost: an .env that goes
 // missing must not open it, nor offer its owner account to a visitor. A new
-// server that has gained an account some other way is no longer new.
+// server that has gained an account some other way is no longer new. An open one
+// whose keys have signed requests in has asked for a sign-in since migration 59
+// looked, so it is held to the same rule as there.
 func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store *repository.GORMAuthStore) error {
 	state, err := store.ReadInstallation(ctx)
 	if err != nil || state.SignIn == repository.SignInRequired {
@@ -183,6 +185,11 @@ func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store 
 	}
 	settled := cfg.Enabled == config.AuthOn && (accounts > 0 || operatorKey) ||
 		state.SignIn == repository.SignInSetup && accounts > 0
+	if !settled && state.SignIn == repository.SignInOpen {
+		if settled, err = store.HasUsedKey(ctx); err != nil {
+			return err
+		}
+	}
 	if !settled {
 		return nil
 	}
@@ -190,8 +197,8 @@ func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store 
 }
 
 // announceSignIn says in the log what a visitor will meet: why there is a
-// sign-in when no setting asks for it, a link to create one when it has none, and a warning
-// when it asks nobody to sign in.
+// sign-in when no setting asks for it, a link to create the owner when there is
+// none, and a warning when it asks nobody to sign in.
 func announceSignIn(ctx context.Context, cfg config.Config, signIn *signin.Gate, store *repository.GORMAuthStore, out io.Writer, log *slog.Logger) error {
 	state, claimable, err := signIn.Claimable(ctx)
 	if err != nil {
@@ -201,10 +208,19 @@ func announceSignIn(ctx context.Context, cfg config.Config, signIn *signin.Gate,
 		if !signIn.On(ctx) {
 			log.Warn("the API is unauthenticated: anyone who can reach this port owns the installation",
 				"because", "auth.enabled is false", "env", "KILASFLOW_AUTH_ENABLED")
+			return nil
+		}
+		// An owner who left no setting behind may wonder where the page comes
+		// from; a server without accounts has a page that lets nobody in.
+		accounts, err := store.CountUsers(ctx)
+		if err != nil {
+			return err
+		}
+		if accounts == 0 {
+			log.Info("this server asks for a sign-in and has no accounts",
+				"create_one", "kilasflow -create-owner EMAIL", "without_sign_in", "KILASFLOW_AUTH_ENABLED=false")
 		} else if cfg.Auth.Enabled == config.AuthAuto {
-			// For whoever upgraded a server without the setting that had asked
-			// for a sign-in until then, and wonders where the page comes from.
-			log.Info("this server asks for a sign-in, because it has accounts or keys in use",
+			log.Info("this server asks for a sign-in, because it has accounts",
 				"lost_password", "kilasflow -reset-password EMAIL", "without_sign_in", "KILASFLOW_AUTH_ENABLED=false")
 		}
 		return nil
@@ -302,7 +318,7 @@ func resetAccountPassword(ctx context.Context, store *repository.GORMAuthStore, 
 	}
 	_, _ = fmt.Fprintf(out, "%s has a new password.\n", user.Email)
 	if user.DisabledAt != nil {
-		_, _ = fmt.Fprintln(out, "The account is disabled, so it still cannot sign in.")
+		_, _ = fmt.Fprintf(out, "The account is disabled, so it still cannot sign in. The operator key enables it: POST /api/v1/tenants/%s/users/%s/enable\n", user.TenantID, user.ID)
 	}
 	return nil
 }
