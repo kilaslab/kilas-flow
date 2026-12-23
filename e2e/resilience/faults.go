@@ -246,12 +246,13 @@ func panicForAWhile(ctx context.Context, bench *bench) error {
 		if _, err := deliver(ctx, bench.tenant, "bugHook", object{"key": key}, "X-Delivery-Id", key); err != nil {
 			return err
 		}
-		if _, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+bench.tenant.Workflows["bugManual"]+"/run", object{"input": object{"key": key}}); err != nil {
-			return err
+		reply, err := client.send(ctx, http.MethodPost, "/api/v1/workflows/"+bench.tenant.Workflows["bugManual"]+"/run", object{"input": object{"key": key}})
+		if err != nil || reply.Status/100 != 2 {
+			return errors.Join(fmt.Errorf("the manual run was answered %d %s", reply.Status, reply.text()), err)
 		}
-		reply, err := deliver(ctx, bench.tenant, "bugEndpoint", object{"key": key})
+		reply, err = deliver(ctx, bench.tenant, "bugEndpoint", object{"key": key})
 		if reply.Status != http.StatusInternalServerError {
-			return fmt.Errorf("the endpoint whose node panicked answered %d %s: %w", reply.Status, reply.text(), err)
+			return errors.Join(fmt.Errorf("the endpoint whose node panicked answered %d %s", reply.Status, reply.text()), err)
 		}
 		bench.bugs = append(bench.bugs, key)
 		if now := len(bench.Processes()); now != alive {
@@ -1080,8 +1081,8 @@ func (bench *bench) bugWorkflows() []string {
 	return []string{bench.tenant.Workflows["bugHook"], bench.tenant.Workflows["bugManual"], bench.tenant.Workflows["bugEndpoint"]}
 }
 
-// checkBugs wants one failed run for each that was started to panic, and
-// nothing done after the panic or twice before it.
+// checkBugs wants one failed run for each that was started to panic, whose
+// error names the node "bug", and nothing done after the panic or twice before it.
 func (ledger *ledger) checkBugs(tables Tables) error {
 	var wrong []string
 	count := map[string]int{}
@@ -1090,7 +1091,7 @@ func (ledger *ledger) checkBugs(tables Tables) error {
 			continue
 		}
 		count[row["workflow_id"]]++
-		if row["status"] != "failed" || row["error"] == "" || row["reclaim_count"] != "0" {
+		if row["status"] != "failed" || !strings.Contains(row["error"], "node") || !strings.Contains(row["error"], "bug") || row["reclaim_count"] != "0" {
 			wrong = append(wrong, fmt.Sprintf("%s is %s, reclaimed %s times, with the error %q", id, row["status"], row["reclaim_count"], row["error"]))
 		}
 	}
@@ -1131,8 +1132,11 @@ func (ledger *ledger) checkPanics() error {
 			return err
 		}
 		for line := range strings.Lines(string(content)) {
-			// A node's panic may be reported, and must not end the process.
-			if strings.HasPrefix(line, "panic") || strings.HasPrefix(line, "fatal error") || !ledger.bench.scenario.bug && strings.Contains(line, "panic") {
+			// In the panic scenarios a node's panic may be reported. It must not
+			// end the process, nor get as far as what guards a whole run or
+			// request.
+			if strings.HasPrefix(line, "panic") || strings.HasPrefix(line, "fatal error") || strings.Contains(line, "a run panicked") || strings.Contains(line, "panic recovered") ||
+				!ledger.bench.scenario.bug && strings.Contains(line, "panic") {
 				return fmt.Errorf("%s: %.300s", path, line)
 			}
 		}
