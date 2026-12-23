@@ -186,6 +186,11 @@ belong here because the pack declares them:
   (`"preset": "standardWebhooks"`). A delivery that fails verification is
   refused before an execution exists.
 
+When your backend holds the customer's KilasFlow key, it can publish events
+instead of signing deliveries. Then the pack declares only a list of events, and
+your users get [one trigger with your product's
+name](/guides/node-authoring/#a-trigger-for-your-own-product) and a picker of them.
+
 ## Publishing and installation
 
 A pack you write is your JSON to distribute; what runs on a server is what

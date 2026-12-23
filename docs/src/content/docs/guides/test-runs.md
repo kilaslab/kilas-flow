@@ -9,8 +9,9 @@ that by itself. It tells your API which kind of run is calling, in a header on
 every request a node pack makes, and your API decides what to do: check the
 request and stop, use a sandbox, or refuse.
 
-A run from the editor is a **real** run unless the person turned test mode on.
-dry-run contract.
+A run from the editor is a **real** run unless the person turned test mode on, or
+your backend turned it on for every run of an [embedded
+editor](#marking-a-run-as-a-test).
 
 ## The headers every pack request carries
 

@@ -26,6 +26,27 @@ multi-tenancy](/guides/embedding/). [Tenancy and the embed
 boundary](/concepts/tenancy-and-embedding/) explains why the limits are where
 they are.
 
+## What you send when you mint
+
+`POST /api/v1/embed-sessions`, or `createEmbedSession` in the SDK, with the
+tenant's own key. An embed session or a scoped key cannot mint one.
+
+| Field | Required | What it is |
+| --- | --- | --- |
+| `workflowId`, `datastoreId` or `workspace` | exactly one | The subject. |
+| `scopes` | yes, at least one | What the page may do. See [scopes and subjects](#scopes-and-subjects). |
+| `origin` | yes | The exact origin of your page, from the deployment's [allowlist](#origins-and-cors). |
+| `ttlSeconds` | no | How long the session lives. See [lifetime and refresh](#lifetime-and-refresh). |
+| `branding` | no | Name, logo, colours and hidden buttons. See [Branding and languages](/guides/white-label/). |
+| `actor` | no | The user of yours who acts, `{id, displayName}`. See [naming the user who acts](/guides/embedding/#naming-the-user-who-acts). |
+| `allow` | no | What the documents may use besides what the published revision uses, and which node types. Workflow and workspace sessions only. See [`allow`](#the-alternative-allow). |
+| `testRuns` | no | `true` makes every run the session starts a [test run](/guides/test-runs/#marking-a-run-as-a-test), retries included. Workflow sessions only. |
+
+The answer is `201` with `token`, `embedUrl`, `expiresAt`, `origin`, `scopes`
+and `branding`, and `datastoreId`, `workspace` or `testRuns` when they apply.
+Hand the whole answer to your page: the SDK reads the branding and `testRuns`
+from it.
+
 ## Scopes and subjects
 
 There are seven scopes, in two families. A workflow session takes workflow
@@ -39,7 +60,7 @@ sessions](#workspace-sessions).
 | --- | --- | --- |
 | Workflow | `workflow:read` | Load the workflow, its versions and its executions, the node catalogue and the credential picker. |
 | Workflow | `workflow:write` | Save drafts and restore a revision. Carries `workflow:read`. |
-| Workflow | `workflow:run` | Run the workflow and retry an execution. Carries `workflow:read`. Running unsaved edits (the toolbar's Execute on a changed canvas) also needs `workflow:write`, and the draft passes the same confinement check as a save. |
+| Workflow | `workflow:run` | Run the workflow, retry or cancel an execution, and answer a question its [chat](/concepts/chat-trigger/#in-the-embedded-editor) asks. Carries `workflow:read`. Running unsaved edits (the toolbar's Execute on a changed canvas) also needs `workflow:write`, and the draft passes the same confinement check as a save. |
 | Workflow | `workflow:publish` | Pin a named revision as the version production traffic runs. Carries `workflow:read`. |
 | Workflow | `workflow:activate` | Activate and deactivate. Carries `workflow:read`. |
 | Datastore | `datastore:read` | Read the datastore's definition and rows, including the CSV export, and download a file cell's file. |
@@ -230,13 +251,13 @@ const document = {
     ...template.nodes,
     {
       id: 'crm', name: 'CRM lookup', type: 'kilasflow.httpRequest', typeVersion: 1,
-      position: [320, 120],
+      position: { x: 320, y: 120 },
       parameters: { method: 'GET', url: 'https://crm.example.com/v1/contacts' },
       credentials: { httpHeaderAuth: credential.id }
     },
     {
       id: 'store', name: 'Save contact', type: 'kilasflow.datastore', typeVersion: 1,
-      position: [560, 120],
+      position: { x: 560, y: 120 },
       parameters: {
         resource: 'row', operation: 'insert',
         dataTableId: { __rl: true, mode: 'id', value: table.id },
@@ -341,6 +362,7 @@ The messages a node can add, as the server writes them (`%s` is the node's name,
 | A sub-workflow chosen by an expression | `node %s chooses its sub-workflow with an expression, which this embed session cannot be confined to` |
 | An error workflow outside the grant | `settings.errorWorkflow names workflow %s, which this embed session was not granted` |
 | A KilasFlow node, whatever the grant | `node %s is a KilasFlow node, which reaches every workflow and execution of the workspace, and an embed session cannot use one` |
+| A Coding Agent node, whatever the grant | `node %s is a Coding Agent node, which starts a program on the server's machine, and an embed session cannot use one` |
 
 The KilasFlow node lists, reads and changes every workflow and execution of the
 workspace, so no grant lets a session place it, nor run a revision that holds
@@ -369,6 +391,12 @@ The refusals you will meet from the scope check, as the server writes them:
 | `403` | `This embed session is a workspace session: it may list, read, create and duplicate the workflows in its folder, and nothing else.` | A workspace session outside its four operations. |
 
 The generated table lists the exact sentence for every refused operation.
+
+A session that may activate or publish is held to one more rule when the
+workflow has an [API endpoint](/concepts/api-endpoints/). It cannot put a route
+live that would take requests from another workflow's route, such as `/users/me`
+beside `/users/:id` (`409`), nor a path made only of parameters, such as
+`/:a/:b` (`403`). The tenant's own key may do both.
 
 ## Lifetime and refresh
 

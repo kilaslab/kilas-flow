@@ -74,8 +74,9 @@ panel), and `hideSave` hides the toolbar's Save. Two things they are not:
 
 - They are not authority. The server enforces scopes regardless: a session
   without `workflow:run` cannot run a workflow whether or not the button is
-  visible, and a session with the scope runs it from a host-side command even
-  with the button hidden.
+  visible, and a session with the scope can still start a run through the API.
+  The SDK's `editor.run()` cannot: while `hideRun` is set it starts nothing and
+  answers with a null `executionId`. `editor.save()` works with `hideSave` set.
 - `hideRun` does not override the session. The editor itself hides the run
   control whenever the session lacks `workflow:run`, so the control is hidden
   when `hideRun || !canRun`. Hiding it for a session that may run is the
@@ -111,11 +112,8 @@ origin, so the host decides how its page reads.
 A locale is a build artefact, not a runtime upload. To add one:
 
 1. Add the tag to `locales` in `web/project.inlang/settings.json`.
-2. Create `web/messages/<tag>/` with a translation of every catalog file
-   `en/` carries (`common.json`, `nav.json`, `workflows.json`,
-   `executions.json`, `schedules.json`, `credentials.json`, `datastores.json`,
-   `settings.json`, `auth.json`, `home.json`, `editor.json`, `canvas.json`,
-   `properties.json`, `versions.json`, `embed.json`).
+2. Create `web/messages/<tag>/` with a translation of every file in
+   `web/messages/en/`.
 3. Optionally add `web/src/lib/i18n/node-copy/<tag>.json`, the words of the
    built-in nodes by their English text, and name it in
    `web/src/lib/i18n/node-copy.ts`. Without it the nodes stay in English.
