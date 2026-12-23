@@ -97,7 +97,7 @@ func airtableNode() node.Definition {
 		Parameters: []node.PropertyDefinition{
 			{
 				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Default: AirtableCredentialType,
-				Options: []node.PropertyOption{{Label: "Access Token", Value: AirtableCredentialType}},
+				Options: []node.PropertyOption{{Label: "Access token", Value: AirtableCredentialType}},
 			},
 			{
 				Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: "record",
@@ -107,7 +107,7 @@ func airtableNode() node.Definition {
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: AirtableOperationGet,
 				Options: []node.PropertyOption{
 					{Label: "Create", Value: AirtableOperationCreate},
-					{Label: "Create or Update", Value: AirtableOperationUpsert},
+					{Label: "Create or update", Value: AirtableOperationUpsert},
 					{Label: "Delete", Value: AirtableOperationDelete},
 					{Label: "Get", Value: AirtableOperationGet},
 					{Label: "Search", Value: AirtableOperationSearch},
@@ -154,7 +154,7 @@ func airtableNode() node.Definition {
 						Pattern:     `^https://airtable\.com/app[A-Za-z0-9]{14}/tbl[A-Za-z0-9]{14}`,
 						PatternHint: "Use a link to the table, https://airtable.com/app…/tbl…",
 					},
-					{Name: "id", Label: "By ID or Name", Kind: node.PropertyString, Placeholder: "tblXXXXXXXXXXXXXX or Contacts"},
+					{Name: "id", Label: "By ID or name", Kind: node.PropertyString, Placeholder: "tblXXXXXXXXXXXXXX or Contacts"},
 				},
 			},
 			{
@@ -166,10 +166,10 @@ func airtableNode() node.Definition {
 						DependsOn:      []string{"base", "table", "operation"},
 					},
 					SupportsAutoMap: true,
-					ValuesLabel:     "Values to Send",
+					ValuesLabel:     "Values to send",
 				},
 				Description: "What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. " +
-					"Update and Create or Update find the record by the matching columns: id addresses a record directly, " +
+					"Update and Create or update find the record by the matching columns: id addresses a record directly, " +
 					"and any other column is matched against the table's values.",
 				VisibleWhen: airtableShownFor(writes...),
 			},
@@ -179,12 +179,12 @@ func airtableNode() node.Definition {
 				VisibleWhen: airtableShownFor(AirtableOperationGet, AirtableOperationDelete),
 			},
 			{
-				Key: "filterByFormula", Label: "Filter By Formula", Kind: node.PropertyString,
+				Key: "filterByFormula", Label: "Filter by formula", Kind: node.PropertyString,
 				Description: "An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record.",
 				VisibleWhen: airtableShownFor(AirtableOperationSearch),
 			},
 			{
-				Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: true,
+				Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: true,
 				Description: "Read every matching record, a page of a hundred at a time.",
 				VisibleWhen: airtableShownFor(AirtableOperationSearch),
 			},
@@ -212,10 +212,10 @@ func airtableNode() node.Definition {
 				VisibleWhen: airtableShownFor(AirtableOperationSearch),
 			},
 			{
-				Key: "outputLayout", Label: "Output Layout", Kind: node.PropertyOptions, Default: AirtableLayoutNested,
+				Key: "outputLayout", Label: "Output layout", Kind: node.PropertyOptions, Default: AirtableLayoutNested,
 				Options: []node.PropertyOption{
-					{Label: "Fields Under fields", Value: AirtableLayoutNested},
-					{Label: "Fields Beside id", Value: AirtableLayoutFlattened},
+					{Label: "Fields under fields", Value: AirtableLayoutNested},
+					{Label: "Fields beside id", Value: AirtableLayoutFlattened},
 				},
 				Description: "Under fields gives each record as Airtable does, {id, createdTime, fields}. Beside id puts the fields " +
 					"next to id and createdTime; a field named id or createdTime then replaces the record's own.",
@@ -231,17 +231,17 @@ func airtableNode() node.Definition {
 						DisplayOptions: airtableOperationIs(writes...),
 					},
 					{
-						Key: "ignoreFields", Label: "Ignore Fields From Input", Kind: node.PropertyString,
+						Key: "ignoreFields", Label: "Ignore fields from input", Kind: node.PropertyString,
 						Description:    "Comma-separated fields of the incoming item not to send, when the columns are mapped automatically.",
 						DisplayOptions: airtableOperationIs(writes...),
 					},
 					{
-						Key: "updateAllMatches", Label: "Update All Matches", Kind: node.PropertyBoolean, Default: false,
+						Key: "updateAllMatches", Label: "Update all matches", Kind: node.PropertyBoolean, Default: false,
 						Description:    "Update every record the matching columns find, not only the first.",
 						DisplayOptions: airtableOperationIs(AirtableOperationUpdate, AirtableOperationUpsert),
 					},
 					{
-						Key: "fields", Label: "Output Fields", Kind: node.PropertyMultiOptions,
+						Key: "fields", Label: "Output fields", Kind: node.PropertyMultiOptions,
 						LoadOptions: &node.OptionsLoader{
 							Source: property.LoaderInternal, Name: loadoptions.AirtableFieldsLoader,
 							CredentialType: AirtableCredentialType, DependsOn: []string{"base", "table"},
@@ -253,7 +253,7 @@ func airtableNode() node.Definition {
 						Key: "view", Label: "View", Kind: node.PropertyResourceLocator,
 						Description: "Return the records in this view, filtered and sorted as it is.",
 						Modes: []node.PropertyMode{
-							{Name: "id", Label: "By ID or Name", Kind: node.PropertyString, Placeholder: "viwXXXXXXXXXXXXXX or Grid view"},
+							{Name: "id", Label: "By ID or name", Kind: node.PropertyString, Placeholder: "viwXXXXXXXXXXXXXX or Grid view"},
 							{
 								Name: "url", Label: "By URL", Kind: node.PropertyString,
 								Placeholder: "https://airtable.com/app…/tbl…/viw…",
@@ -335,11 +335,11 @@ func airtableAuthenticationRefusal(authentication string) error {
 	switch authentication {
 	case "airtableApi":
 		return fmt.Errorf("authentication airtableApi is not supported: Airtable retired API keys. " +
-			"Create a personal access token, attach it as an Airtable Personal Access Token credential and set Authentication to Access Token")
+			"Create a personal access token, attach it as an Airtable Personal Access Token credential and set Authentication to Access token")
 	case "airtableOAuth2Api":
 		return fmt.Errorf("authentication airtableOAuth2Api is not supported: this node signs in with a personal access token. " +
-			"Attach an Airtable Personal Access Token credential and set Authentication to Access Token")
+			"Attach an Airtable Personal Access Token credential and set Authentication to Access token")
 	default:
-		return fmt.Errorf("authentication %q is not supported: set it to Access Token (airtableTokenApi)", authentication)
+		return fmt.Errorf("authentication %q is not supported: set it to Access token (airtableTokenApi)", authentication)
 	}
 }

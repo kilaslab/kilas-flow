@@ -439,7 +439,7 @@ Parameters:
 | `operation` | options | no | `get` |  Options: `create`, `upsert`, `deleteRecord`, `get`, `search`, `update`. |
 | `base` | resourceLocator | yes | — | The base the table is in. Modes: `list`, `url`, `id`. |
 | `table` | resourceLocator | yes | — | The table, by ID or by name. Modes: `list`, `url`, `id`. |
-| `columns` | resourceMapper | no | — | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or Update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
+| `columns` | resourceMapper | no | — | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
 | `id` | string | yes | — | The record's ID, which starts with rec. |
 | `filterByFormula` | string | no | — | An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record. |
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
@@ -479,7 +479,7 @@ Parameters:
 | `operation` | options | no | `get` |  Options: `create`, `upsert`, `deleteRecord`, `get`, `search`, `update`. |
 | `base` | resourceLocator | yes | — | The base the table is in. Modes: `list`, `url`, `id`. |
 | `table` | resourceLocator | yes | — | The table, by ID or by name. Modes: `list`, `url`, `id`. |
-| `columns` | resourceMapper | no | — | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or Update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
+| `columns` | resourceMapper | no | — | What goes into each field. Automatic sends the incoming item's fields by name; manual sets each field. Update and Create or update find the record by the matching columns: id addresses a record directly, and any other column is matched against the table's values. |
 | `id` | string | yes | — | The record's ID, which starts with rec. |
 | `filterByFormula` | string | no | — | An Airtable formula, such as NOT({Status} = 'Done'); a record is returned when it evaluates to something other than 0, false, empty or an error. Empty returns every record. |
 | `returnAll` | boolean | no | `true` | Read every matching record, a page of a hundred at a time. |
@@ -631,7 +631,7 @@ Parameters:
 | `inputField` | string | no | `chatInput` | The field of the incoming item holding the user message. |
 | `text` | string | no | — | The user message. Supports expressions. |
 | `messages` | fixedCollection | no | — | Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
-| `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (binary) row already sends is not sent twice. Turn off for a model that reads text only. |
 | `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 
 ## kilasflow.chainRetrievalQa
@@ -684,7 +684,7 @@ Parameters:
 | `chunkingMode` | options | no | `simple` | Split long text with the sizes below, or with the Text Splitter connected to the splitter port. Options: `simple`, `advanced`. |
 | `chunkSize` | number | no | `1000` | Longest chunk, in characters. Text is split at paragraphs, then lines, then words. |
 | `chunkOverlap` | number | no | `200` | Characters repeated from the end of one chunk at the start of the next. |
-| `summarizationMethod` | options | no | `map_reduce` | Map Reduce summarizes each chunk, then combines the summaries (text that fits one prompt is combined in one call; summaries that do not fit are combined in groups first). Refine summarizes the first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt. Options: `map_reduce`, `refine`, `stuff`. |
+| `summarizationMethod` | options | no | `map_reduce` | Map reduce summarizes each chunk, then combines the summaries (text that fits one prompt is combined in one call; summaries that do not fit are combined in groups first). Refine summarizes the first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt. Options: `map_reduce`, `refine`, `stuff`. |
 | `mapPrompt` | string | no | `Write a short summary of the text between the markers. Keep its key facts, names and figures, and leave out repetition.
 
 <<<
@@ -731,7 +731,7 @@ Summary:` | The prompt for each next chunk. {existing_answer} is the summary so 
 | `outputKey` | options | no | `response` | The field the summary lands in. The summary is written twice under it, as text and as output_text, so expressions written for any method (response.text, output.output_text) find it. Options: `response`, `output`. |
 | `options` | collection | no | — |  |
 | `options.binaryDataKey` | string | no | `data` | The binary property that holds each item's file. Left at data, an item with no file there is read from its only file, if it has one. |
-| `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map Reduce; Refine makes one per chunk and Stuff one in all). |
+| `options.maxChunks` | number | no | `100` | The most chunks one item may split into, at most 1000. An item that splits into more fails before any model call is made. One item costs at most 4 model calls per chunk (Map reduce; Refine makes one per chunk and Stuff one in all). |
 
 ## kilasflow.characterTextSplitter
 
@@ -1032,7 +1032,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash Password and Verify Password: they are slow on purpose, so a stolen table is hard to guess through. Options: `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign`, `generate`. |
+| `action` | options | yes | `hash` | Hash a string, authenticate it with a secret (Hmac), sign it with an RSA or EC private key, or generate random text. For a password use Hash password and Verify password: they are slow on purpose, so a stolen table is hard to guess through. Options: `hash`, `hashPassword`, `verifyPassword`, `hmac`, `sign`, `generate`. |
 | `password` | string | no | — | The password as the user typed it. |
 | `passwordHash` | string | no | — | The stored hash, Argon2id or bcrypt. The result is true or false. An empty one, for a user that does not exist, is false after the time a hash made here takes, so an answer does not tell who has an account. |
 | `type` | options | no | `MD5` | The digest. MD5 and SHA1 are checksums, not protection against a determined attacker. Options: `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512`, `SHA3-224`, `SHA3-256`, `SHA3-384`, `SHA3-512`. |
@@ -1073,7 +1073,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
-| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -1109,7 +1109,7 @@ Parameters:
 | `amount` | number | no | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
 | `match` | options | no | `any` | Whether any or all of the conditions must hold for a row to match. Options: `any`, `all`. |
 | `filters` | fixedCollection | no | — | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
-| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
+| `filterGroups` | fixedCollection | no | — | Groups of conditions, each joined to the conditions beside it by that level's Must match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
 | `orderBy` | fixedCollection | no | — | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
 | `returnAll` | boolean | no | `false` |  |
 | `limitPerInputRow` | number | no | `50` | How many rows one input item reads at most. |
@@ -1203,7 +1203,7 @@ Parameters:
 | `guildId` | resourceLocator | no | — | The server the channel is in. Kept for imported workflows; a channel ID is enough to send. Modes: `id`. |
 | `sendTo` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — |  Modes: `id`, `url`. |
-| `userId` | resourceLocator | no | — | The member to message directly, when Send To is User. Modes: `id`. |
+| `userId` | resourceLocator | no | — | The member to message directly, when Send to is User. Modes: `id`. |
 | `content` | string | no | — | Up to 2000 characters. |
 | `options` | collection | no | — |  |
 | `options.tts` | boolean | no | `false` |  |
@@ -1254,7 +1254,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | yes | `border` | What to do to the picture. Multi Step runs several operations in order on one picture. Options: `blur`, `border`, `composite`, `create`, `crop`, `draw`, `information`, `multiStep`, `resize`, `rotate`, `text`. |
+| `operation` | options | yes | `border` | What to do to the picture. Multi step runs several operations in order on one picture. Options: `blur`, `border`, `composite`, `create`, `crop`, `draw`, `information`, `multiStep`, `resize`, `rotate`, `text`. |
 | `dataPropertyName` | string | no | `data` | The binary field that holds the picture, and the field the result is written to. |
 | `operations` | fixedCollection | no | — | The operations to run, top to bottom. |
 | `blur` | number | no | `5` | How many pixels the blur reaches, from 0 to 1000. 0 picks the reach from sigma. |
@@ -1267,7 +1267,7 @@ Parameters:
 | `backgroundColor` | string | no | — | Create: the new picture's colour, solid white (#ffffff00) when empty. Rotate: the colour of the corners a turn uncovers, transparent (#ffffffff) when empty. A hex colour: #rrggbb, or #rrggbbtt where tt is how transparent it is, from 00 (solid) to ff (invisible). |
 | `width` | number | no | — | The width in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
 | `height` | number | no | — | The height in pixels, or in percent when the resize option is Percent. Empty is 50 for Create and 500 for Crop and Resize. |
-| `resizeOption` | options | no | `maximumArea` | Maximum Area fits the picture inside the width and height and keeps its shape. Minimum Area covers them and keeps its shape. Ignore Aspect Ratio stretches to exactly that size. Only if Larger and Only if Smaller fit the picture inside only when it is larger, or smaller, than the size given. Percent reads the width and height as percentages. Options: `ignoreAspectRatio`, `maximumArea`, `minimumArea`, `onlyIfLarger`, `onlyIfSmaller`, `percent`. |
+| `resizeOption` | options | no | `maximumArea` | Maximum area fits the picture inside the width and height and keeps its shape. Minimum area covers them and keeps its shape. Ignore aspect ratio stretches to exactly that size. Only if larger and Only if smaller fit the picture inside only when it is larger, or smaller, than the size given. Percent reads the width and height as percentages. Options: `ignoreAspectRatio`, `maximumArea`, `minimumArea`, `onlyIfLarger`, `onlyIfSmaller`, `percent`. |
 | `positionX` | number | no | — | Pixels from the left edge: where the crop starts, where the second picture goes, or where the text starts. Empty is 50 for Text and 0 otherwise. |
 | `positionY` | number | no | — | Pixels from the top edge: where the crop starts, where the second picture goes, or the baseline of the first line of text. Empty is 50 for Text and 0 otherwise. |
 | `rotate` | number | no | `0` | Degrees to turn the picture clockwise. A negative number turns it the other way. |
@@ -1834,7 +1834,7 @@ Parameters:
 | `authentication` | options | no | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. Options: `accessToken`. |
 | `resource` | options | no | `issue` |  Options: `file`, `issue`, `organization`, `release`, `repository`, `review`, `user`. |
 | `operation` | options | no | `create` |  Options: `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, …. |
-| `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
+| `owner` | resourceLocator | yes | — | The user or organization that owns the repository; for Get repositories, the user or organization whose repositories to list. Modes: `name`, `url`. |
 | `repository` | resourceLocator | yes | — | The repository's name, without its owner. Modes: `name`, `url`. |
 | `filePath` | string | no | — | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
 | `binaryData` | boolean | no | `false` | Commit the file held in one of the item's binary fields instead of text typed here. |
@@ -1848,7 +1848,7 @@ Parameters:
 | `additionalParameters.committer` | collection | no | — | Who committed the change. The token's user when it is not set. |
 | `additionalParameters.reference` | string | no | — | The branch, tag or commit SHA to read the file at. The repository's default branch when it is not set. |
 | `title` | string | yes | — |  |
-| `body` | string | no | — | Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces. |
+| `body` | string | no | — | Markdown. For a review, the review's comment, which Request changes and Comment need and Update replaces. |
 | `assignees` | string | no | — | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
 | `labels` | string | no | — | Label names, one per entry. An entry may be an expression that gives a list. |
 | `issueNumber` | number | yes | — | The issue's number in the repository, as shown after the # on GitHub. |
@@ -1861,7 +1861,7 @@ Parameters:
 | `editFields.state_reason` | options | no | `completed` | Why the state changed. GitHub reads it only beside a state. Options: `completed`, `not_planned`, `reopened`. |
 | `editFields.milestone` | number | no | — | The number of the milestone to put the issue in. |
 | `lockReason` | options | no | `resolved` |  Options: `off-topic`, `too heated`, `resolved`, `spam`. |
-| `releaseTag` | string | yes | — | The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist. |
+| `releaseTag` | string | yes | — | The tag to release, such as v1.2.0. GitHub creates it at Target commitish when it does not exist. |
 | `release_id` | string | yes | — | The release's numeric ID, as GitHub's answer for a release gives it in id. |
 | `pullRequestNumber` | number | yes | — |  |
 | `event` | options | no | `approve` | What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub. Options: `approve`, `requestChanges`, `comment`, `pending`. |
@@ -1917,7 +1917,7 @@ Parameters:
 | `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
 | `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
-| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
+| `labelId` | string | no | — | The label's ID, which Label: Get many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
 | `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
@@ -1989,7 +1989,7 @@ Parameters:
 | `operation` | options | no | `get` |  Options: `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash`, …. |
 | `messageId` | string | no | — | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
 | `threadId` | string | no | — | The conversation to act on. Empty takes the threadId of the incoming item. |
-| `labelId` | string | no | — | The label's ID, which Label: Get Many lists. |
+| `labelId` | string | no | — | The label's ID, which Label: Get many lists. |
 | `labelIds` | string | no | — | Label IDs to add or remove, as a list or separated by commas. |
 | `name` | string | no | — | The new label's name. |
 | `to` | string | no | — | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
@@ -2093,7 +2093,7 @@ Parameters:
 | `operation` | options | no | `get` |  Options: `get`. |
 | `propertyType` | options | no | `ga4` | Universal Analytics properties stopped collecting and answering in 2024, so only GA4 is offered. Options: `ga4`. |
 | `propertyId` | resourceLocator | yes | `{"__rl":true,"mode":"id","value":""}` | The GA4 property to report on: its numeric ID, or an analytics.google.com address that names it (…/p123456/…). Modes: `id`, `url`. |
-| `dateRange` | options | yes | `last7days` | Days are counted in the workflow's time zone. Last 7 Days runs from seven days ago through today, Last 30 Days from thirty days ago through today, and a calendar week from Monday to Sunday. Options: `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth`, `custom`. |
+| `dateRange` | options | yes | `last7days` | Days are counted in the workflow's time zone. Last 7 days runs from seven days ago through today, Last 30 days from thirty days ago through today, and a calendar week from Monday to Sunday. Options: `last7days`, `last30days`, `today`, `yesterday`, `lastCalendarWeek`, `lastCalendarMonth`, `custom`. |
 | `startDate` | dateTime | no | — | The first day of the report. Empty is eight days ago. |
 | `endDate` | dateTime | no | — | The last day of the report, included. Empty is yesterday. |
 | `metricsGA4` | fixedCollection | no | `{"metricValues":[{"listName":"totalUsers"}]}` | What the report counts. Google takes up to 10 metrics. |
@@ -2104,11 +2104,11 @@ Parameters:
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.currencyCode` | string | no | — | An ISO 4217 code for money metrics. Empty uses the property's own currency. |
 | `additionalFields.dimensionFiltersUI` | fixedCollection | no | — |  |
-| `additionalFields.metricAggregations` | multiOptions | no | — | Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify Output off). Options: `MAXIMUM`, `MINIMUM`, `TOTAL`. |
+| `additionalFields.metricAggregations` | multiOptions | no | — | Totals, minimums or maximums over all rows, returned beside the rows (seen with Simplify output off). Options: `MAXIMUM`, `MINIMUM`, `TOTAL`. |
 | `additionalFields.metricsFiltersUI` | fixedCollection | no | — |  |
 | `additionalFields.keepEmptyRows` | boolean | no | `false` | Return rows whose metrics are all zero, which Google leaves out by default. |
 | `additionalFields.orderByUI` | fixedCollection | no | — |  |
-| `additionalFields.returnPropertyQuota` | boolean | no | `false` | Include how much of the property's API quota is left (seen with Simplify Output off). |
+| `additionalFields.returnPropertyQuota` | boolean | no | `false` | Include how much of the property's API quota is left (seen with Simplify output off). |
 
 ## kilasflow.googleCalendar
 
@@ -2397,7 +2397,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `file` |  Options: `file`, `folder`, `fileFolder`, `drive`. |
-| `operation` | options | no | `search` | Delete Permanently skips the trash: what it deletes cannot be brought back. Options: `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, …. |
+| `operation` | options | no | `search` | Delete permanently skips the trash: what it deletes cannot be brought back. Options: `search`, `download`, `upload`, `create`, `createFromText`, `copy`, `move`, `share`, `get`, `list`, `update`, `deleteFile`, …. |
 | `fileId` | string | no | — | The file to act on: the long code in its link. Empty takes the id of the incoming item. |
 | `name` | string | no | — | What the result is called. Empty keeps the name it has, or the incoming item's. |
 | `content` | string | no | — | The text the file holds. |
@@ -2659,14 +2659,14 @@ Parameters:
 | `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
 | `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
 | `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
-| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
-| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
-| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
-| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
-| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
-| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
-| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
-| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get many: list only tasks changed since this. |
 | `updateFields` | collection | no | — |  |
 | `updateFields.title` | string | no | — |  |
 | `updateFields.notes` | string | no | — |  |
@@ -2712,14 +2712,14 @@ Parameters:
 | `additionalFields.deleted` | boolean | no | `false` | Marks the task as deleted without removing it. |
 | `additionalFields.previous` | string | no | — | The ID of the sibling task this one goes after. Empty puts it first among its siblings. |
 | `additionalFields.parent` | string | no | — | The ID of the task this one becomes a subtask of. |
-| `additionalFields.showCompleted` | boolean | no | `true` | Get Many: list the tasks marked done. |
-| `additionalFields.showHidden` | boolean | no | `false` | Get Many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
-| `additionalFields.showDeleted` | boolean | no | `false` | Get Many: list the tasks marked deleted. |
-| `additionalFields.dueMin` | dateTime | no | — | Get Many: the earliest due date listed. |
-| `additionalFields.dueMax` | dateTime | no | — | Get Many: list only tasks due before this. |
-| `additionalFields.completedMin` | dateTime | no | — | Get Many: the earliest completion listed. |
-| `additionalFields.completedMax` | dateTime | no | — | Get Many: list only tasks done before this. |
-| `additionalFields.updatedMin` | dateTime | no | — | Get Many: list only tasks changed since this. |
+| `additionalFields.showCompleted` | boolean | no | `true` | Get many: list the tasks marked done. |
+| `additionalFields.showHidden` | boolean | no | `false` | Get many: list done tasks that were cleared from view, including those marked done in Google's own apps. |
+| `additionalFields.showDeleted` | boolean | no | `false` | Get many: list the tasks marked deleted. |
+| `additionalFields.dueMin` | dateTime | no | — | Get many: the earliest due date listed. |
+| `additionalFields.dueMax` | dateTime | no | — | Get many: list only tasks due before this. |
+| `additionalFields.completedMin` | dateTime | no | — | Get many: the earliest completion listed. |
+| `additionalFields.completedMax` | dateTime | no | — | Get many: list only tasks done before this. |
+| `additionalFields.updatedMin` | dateTime | no | — | Get many: list only tasks changed since this. |
 | `updateFields` | collection | no | — |  |
 | `updateFields.title` | string | no | — |  |
 | `updateFields.notes` | string | no | — |  |
@@ -3073,11 +3073,11 @@ Parameters:
 | `returnAll` | boolean | no | `false` | Return every match, up to 1000. More than that fails the node: narrow the filters or set a limit. |
 | `limit` | number | no | `100` | The most to return. |
 | `filters` | collection | no | — |  |
-| `filters.activeWorkflows` | boolean | no | `true` | On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get Many only. |
-| `filters.tags` | string | no | — | Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get Many only. |
-| `filters.name` | string | no | — | Only workflows whose name contains this, ignoring case. Workflow Get Many only. |
-| `filters.workflowId` | string | no | — | Only executions of this workflow. Execution Get Many only. |
-| `filters.status` | options | no | `success` | Only executions in this state. Running includes a run being cancelled. Execution Get Many only. Options: `cancelled`, `error`, `queued`, `running`, `success`, `waiting`. |
+| `filters.activeWorkflows` | boolean | no | `true` | On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get many only. |
+| `filters.tags` | string | no | — | Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get many only. |
+| `filters.name` | string | no | — | Only workflows whose name contains this, ignoring case. Workflow Get many only. |
+| `filters.workflowId` | string | no | — | Only executions of this workflow. Execution Get many only. |
+| `filters.status` | options | no | `success` | Only executions in this state. Running includes a run being cancelled. Execution Get many only. Options: `cancelled`, `error`, `queued`, `running`, `success`, `waiting`. |
 | `options` | collection | no | — |  |
 | `options.includeData` | boolean | no | `false` | Add the execution's input, output and error, and every node run with its input and output. |
 
@@ -3446,7 +3446,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `sessionIdType` | options | no | `fromInput` | Take the session key from the incoming item, or define it with an expression. Options: `fromInput`, `customKey`. |
 | `sessionKey` | string | no | `{"mode":"expression","value":"{{ $json.sessionId }}"}` | Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}. |
-| `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
+| `sessionId` | string | no | — | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session key instead. |
 | `maxMessages` | number | no | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
 | `maxAgeMinutes` | number | no | `1440` |  |
 
@@ -3579,24 +3579,24 @@ Parameters:
 | `data` | json | no | — | The rows to append, a list of lists of text: [["a", "b"], ["c", "d"]]. |
 | `fieldsUi` | fixedCollection | no | — |  |
 | `useRange` | boolean | no | `false` |  |
-| `range` | string | no | — | The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a Range off to read the sheet's used range. |
+| `range` | string | no | — | The cells to read, such as A1:D20. Whole columns such as A:D are not taken; leave Select a range off to read the sheet's used range. |
 | `keyRow` | number | no | `0` | The row of the range that holds the column names, counted from 0. |
 | `dataStartRow` | number | no | `1` | The first row of the range that holds data, counted from 0. |
 | `lookupColumn` | string | yes | — | The table column to look in. |
 | `lookupValue` | string | yes | — | The value a row's cell must equal, compared as text. |
 | `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. |
 | `limit` | number | no | `100` | The most to return. |
-| `rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| `rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data property, instead of one item for each row keyed by its header. |
 | `dataProperty` | string | no | `data` | The field the RAW answer is written to. |
 | `filters` | collection | no | — |  |
-| `filters.fields` | string | no | — | The properties to ask for, separated by commas. For rows, only with RAW Data. |
-| `filters.column` | string | no | — | Keep only these columns of each row, named and separated by commas. Get Rows only. |
+| `filters.fields` | string | no | — | The properties to ask for, separated by commas. For rows, only with RAW data. |
+| `filters.column` | string | no | — | Keep only these columns of each row, named and separated by commas. Get rows only. |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.name` | string | no | — |  |
 | `options` | collection | no | — |  |
 | `options.index` | number | no | `0` | Where in the table the rows go, counted from 0. Empty or 0 adds them at the end. |
 | `options.returnAllMatches` | boolean | no | `false` | Output every matching row instead of the first. |
-| `options.rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data Property, instead of one item for each row keyed by its header. |
+| `options.rawData` | boolean | no | `false` | Output Microsoft Graph's answer as it came, under Data property, instead of one item for each row keyed by its header. |
 | `options.dataProperty` | string | no | `data` | The field the RAW answer is written to. |
 | `options.fields` | string | no | — | The properties of the RAW answer to ask for, separated by commas. |
 
@@ -3630,7 +3630,7 @@ Parameters:
 | `replyToSenderOnly` | boolean | no | `false` | Answer the sender alone. Off answers everyone the message went to. |
 | `message` | string | no | — |  |
 | `to` | string | no | — | Addresses, separated by commas, that replace the draft's recipients before it is sent. Empty sends it to the recipients it has. |
-| `additionalFields` | collection | no | — | Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save To Sent Items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
+| `additionalFields` | collection | no | — | Send and draft create take every field but Subject and To, which they have as their own parameters; a reply to the sender takes every field but Save to sent items, and a reply to everyone every field but those and the body's content and type, its text being Message. |
 | `additionalFields.attachments` | fixedCollection | no | — | Binary fields of the input item to attach. Graph takes attachments of up to 3 MiB in all this way. |
 | `additionalFields.bccRecipients` | string | no | — | Email addresses, separated by commas. |
 | `additionalFields.categories` | string | no | — | Category names, separated by commas, or an expression that gives a list. |
@@ -3665,7 +3665,7 @@ Parameters:
 | `filtersUI` | fixedCollection | no | — |  |
 | `filters` | collection | no | — |  |
 | `filters.filter` | string | no | — | An OData $filter on the folders, such as displayName eq 'Invoices'. |
-| `options` | collection | no | — | Get and Get Many take the attachment options, Reply takes Save as Draft, and folder Get Many takes Fields and Parent Folder. |
+| `options` | collection | no | — | Get and Get many take the attachment options, Reply takes Save as draft, and folder Get many takes Fields and Parent folder. |
 | `options.downloadAttachments` | boolean | no | `false` | Store each message's file attachments as binary fields of its item. |
 | `options.attachmentsPrefix` | string | no | `attachment_` | The binary fields are named this and a number from 0. |
 | `options.saveAsDraft` | boolean | no | `false` | Keep the reply as a draft instead of sending it. |
@@ -3717,7 +3717,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operation` | options | yes | `insert` |  Options: `deleteTable`, `executeQuery`, `insert`, `upsert`, `select`, `update`. |
-| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query Parameters and reference them as ? in order. |
+| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query parameters and reference them as ? in order. |
 | `queryParameters` | string | no | — | JSON array bound to the query's placeholders, in order. Supports expressions. |
 | `table` | resourceLocator | yes | — | The table to work on, in the database the credential names. Modes: `list`, `name`. |
 | `columns` | resourceMapper | no | — |  |
@@ -3733,7 +3733,7 @@ Parameters:
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
 | `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
-| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
+| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
 | `options.outputColumns` | multiOptions | no | — | Which columns come back. Empty returns them all. |
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
@@ -3794,9 +3794,9 @@ Parameters:
 | `filterJson` | json | no | — | A Notion database filter object, such as {"property": "Done", "checkbox": {"equals": true}}. |
 | `options` | collection | no | — |  |
 | `options.iconType` | options | no | `emoji` | Create and update only. Options: `emoji`, `file`. |
-| `options.icon` | string | no | — | An emoji, or the https link of an image when Icon Type is File. Create and update only. |
+| `options.icon` | string | no | — | An emoji, or the https link of an image when Icon type is File. Create and update only. |
 | `options.archive` | boolean | no | `false` | Database page update only: move the page to the trash. |
-| `options.sort` | fixedCollection | no | — | Database page Get Many and Search only. |
+| `options.sort` | fixedCollection | no | — | Database page Get many and Search only. |
 | `options.filter` | fixedCollection | no | — | Page Search only: keep pages or databases. |
 | `options.downloadFiles` | boolean | no | `false` | Not supported here; it must stay off. |
 
@@ -3844,7 +3844,7 @@ Parameters:
 | `options.temperature` | number | no | `0.7` |  |
 | `options.timeout` | number | no | `60000` | How long one request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. |
 | `options.topP` | number | no | `1` |  |
-| `options.maxToolsIterations` | number | no | `15` | With tools connected to a Message a Model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most 100: a larger value, and 0, mean 100, this server's own bound; the run also stops at the deployment's model time limit. |
+| `options.maxToolsIterations` | number | no | `15` | With tools connected to a Message a model step: how many times the model may be called while it asks for tools. One call can ask for several tools. At most 100: a larger value, and 0, mean 100, this server's own bound; the run also stops at the deployment's model time limit. |
 
 ## kilasflow.openWeatherMap
 
@@ -3865,7 +3865,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `operation` | options | no | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
+| `operation` | options | no | `currentWeather` | Current weather is one reading now; 5 day forecast is a list of readings three hours apart. Options: `currentWeather`, `5DayForecast`. |
 | `format` | options | no | `metric` | The units temperatures and wind speeds come back in. Options: `imperial`, `metric`, `standard`. |
 | `locationSelection` | options | no | `cityName` | How the place is named. Options: `cityName`, `cityId`, `coordinates`, `zipCode`. |
 | `cityName` | string | yes | — | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
@@ -3921,7 +3921,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operation` | options | yes | `executeQuery` |  Options: `deleteTable`, `executeQuery`, `insert`, `upsert`, `select`, `update`. |
-| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query Parameters and reference them as $1, $2 and so on. |
+| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query parameters and reference them as $1, $2 and so on. |
 | `queryParameters` | string | no | — | JSON array bound to the query's placeholders, in order. Supports expressions. |
 | `schema` | resourceLocator | no | — | The schema the table is in. Left empty, the table name is not qualified and the connection's search_path decides (usually public). Modes: `list`, `name`. |
 | `table` | resourceLocator | yes | — |  Modes: `list`, `name`. |
@@ -3940,7 +3940,7 @@ Parameters:
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
 | `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
-| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
+| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
 | `options.outputColumns` | multiOptions | no | — | Which columns come back. Empty returns them all. |
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
@@ -3969,7 +3969,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `operation` | options | yes | `executeQuery` |  Options: `deleteTable`, `executeQuery`, `insert`, `upsert`, `select`, `update`. |
-| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query Parameters and reference them as $1, $2 and so on. |
+| `query` | string | no | — | Consider using query parameters to prevent SQL injection attacks. Put the values in Query parameters and reference them as $1, $2 and so on. |
 | `queryParameters` | string | no | — | JSON array bound to the query's placeholders, in order. Supports expressions. |
 | `schema` | resourceLocator | no | — | The schema the table is in. Left empty, the table name is not qualified and the connection's search_path decides (usually public). Modes: `list`, `name`. |
 | `table` | resourceLocator | yes | — |  Modes: `list`, `name`. |
@@ -3988,7 +3988,7 @@ Parameters:
 | `options.connectionTimeout` | number | no | `30` | Seconds to wait for the connection itself. This is not the statement timeout, which is its own field: a database that answers slowly and one that does not answer at all are different problems. |
 | `options.delayClosingIdleConnection` | number | no | `0` | Not applied. How long an idle connection stays open is a server setting, sql.pool_idle_time, and not a node's. The field exists so an imported workflow keeps what it held. |
 | `options.queryBatching` | options | no | `single` | How every input item's statement reaches the database. Single sends them together and returns one result. Independently runs each on its own and carries on past a failure, putting the error in that item's place — this is an item-level answer and it wins over the node's Continue on fail setting, which decides what happens once the whole node has failed. Transaction rolls every item's work back when any one of them fails. Options: `single`, `independently`, `transaction`. |
-| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query Parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
+| `options.queryReplacement` | string | no | — | Not applied here. n8n stores bound values in this option as a comma-separated string; this node binds a JSON array in its own Query parameters field, which is a different shape rather than a different name, and the importer is what translates one into the other. |
 | `options.treatQueryParametersInSingleQuotesAsText` | boolean | no | `false` | Not applied. It governs n8n's own textual substitution of query replacements, which this node does not do — every value is bound, so a quote inside one is data. |
 | `options.outputColumns` | multiOptions | no | — | Which columns come back. Empty returns them all. |
 | `options.largeNumbersOutput` | options | no | `text` | A bigint or a numeric column holds more digits than a JSON number carries exactly. Text keeps every digit; Numbers is easier to do arithmetic on and starts losing the low digits somewhere past sixteen of them. Options: `text`, `numbers`. |
@@ -4015,7 +4015,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `operation` | options | yes | `read` | Every path is inside this tenant's folder: a leading / means that folder, never the server's own root. Options: `read`, `write`. |
-| `fileSelector` | string | no | — | For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, and ** matches any number of folders. [ ] and ( ) are literal unless Treat Brackets and Parentheses as Literal is off, when [abc] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow No Match is on. |
+| `fileSelector` | string | no | — | For example /data/*.csv. A file path, or a pattern: * and ? match within one folder, and ** matches any number of folders. [ ] and ( ) are literal unless Treat brackets and parentheses as literal is off, when [abc] matches one of the characters. Each matching file becomes an item with fileName, directory, fileExtension, mimeType, fileType and fileSize (a number of bytes). A selector that matches no file fails the item unless Allow no match is on. |
 | `fileName` | string | no | — | For example /data/report.csv: where the file is written. Missing folders are created. |
 | `dataPropertyName` | string | no | `data` | The binary field on the item that holds the file to write. |
 | `options` | collection | no | — |  |
@@ -4064,11 +4064,11 @@ Parameters:
 | `trending` | boolean | no | `false` | List the subreddits Reddit marks as trending instead of the popular ones or those matching a keyword. |
 | `username` | string | no | — | The user's name, without u/. |
 | `details` | options | no | — | What to read. Profile: identity (when empty), karma, prefs or trophies of the signed-in account. User: about (when empty), comments, gilded, overview or submitted. Options: `about`, `comments`, `gilded`, `identity`, `karma`, `overview`, `prefs`, `submitted`, `trophies`. |
-| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. Post Get Many and Search, Post Comment Get Many, Subreddit Get Many and User Get (but About) only. |
+| `returnAll` | boolean | no | `false` | Read every result, 100 to a request, instead of stopping at the limit. Post Get many and Search, Post comment Get many, Subreddit Get many and User Get (but About) only. |
 | `limit` | number | no | `100` | The most to return. |
 | `filters` | collection | no | — |  |
 | `filters.category` | options | no | `top` | The order a subreddit's posts are read in. Without it, Reddit's own order for the subreddit, hot. Options: `hot`, `new`, `rising`, `top`. |
-| `filters.keyword` | string | no | — | Subreddits matching this; without it, the popular ones. Subreddit Get Many only. |
+| `filters.keyword` | string | no | — | Subreddits matching this; without it, the popular ones. Subreddit Get many only. |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.sort` | options | no | `relevance` |  Options: `comments`, `hot`, `new`, `relevance`, `top`. |
 
@@ -4162,7 +4162,7 @@ Parameters:
 
 ## kilasflow.rerankerCohere
 
-Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank Results on.
+Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank results on.
 
 | | |
 | --- | --- |
@@ -4179,7 +4179,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `notice` | notice | no | — | A reranker is configuration for a vector store rather than a step of its own. Turn on Rerank Results on the store and wire this node's Reranker output into the store's Reranker input. |
+| `notice` | notice | no | — | A reranker is configuration for a vector store rather than a step of its own. Turn on Rerank results on the store and wire this node's Reranker output into the store's Reranker input. |
 | `modelName` | options | no | `rerank-v3.5` | The Cohere rerank model. Options: `rerank-v3.5`, `rerank-english-v3.0`, `rerank-multilingual-v3.0`. |
 | `topN` | number | no | `3` | How many of the store's matches to keep after reranking, from 1 to 100. The store's own limit is how many candidates are reranked. |
 
@@ -4349,7 +4349,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
-| `cron` | string | no | — | Kept for workflows saved before Trigger Rules existed. It is used only when no rule is set; add a Custom (Cron) interval instead. |
+| `cron` | string | no | — | Kept for workflows saved before Trigger rules existed. It is used only when no rule is set; add a Custom (cron) interval instead. |
 
 ## kilasflow.sentimentAnalysis
 
@@ -4464,7 +4464,7 @@ Parameters:
 | `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
-| `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
+| `user` | resourceLocator | no | — | The member to read, or to message directly when Send message to is User. Modes: `id`, `username`. |
 | `ts` | string | no | — | The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
 | `query` | string | no | — | What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
 | `sort` | options | no | `desc` |  Options: `desc`, `asc`, `relevance`. |
@@ -4491,7 +4491,7 @@ Parameters:
 | `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
 | `options` | collection | no | — |  |
 | `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
-| `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
+| `options.include_labels` | boolean | no | `false` | Get profile only: include the labels of the workspace's custom profile fields. |
 
 ## kilasflow.slackTool
 
@@ -4519,7 +4519,7 @@ Parameters:
 | `operation` | options | no | `post` |  Options: `post`, `update`, `search`, `history`, `replies`, `info`, `getAll`, `getPresence`, `getProfile`. |
 | `select` | options | no | `channel` |  Options: `channel`, `user`. |
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
-| `user` | resourceLocator | no | — | The member to read, or to message directly when Send Message To is User. Modes: `id`, `username`. |
+| `user` | resourceLocator | no | — | The member to read, or to message directly when Send message to is User. Modes: `id`, `username`. |
 | `ts` | string | no | — | The timestamp of the message to update, or of the thread's parent message, as Slack returned it, for example 1663233118.856619. |
 | `query` | string | no | — | What to search for, in Slack's search syntax. Slack searches with a user token only: an OAuth2 credential's user token, or an access token that is a user token (xoxp-) with the search:read scope. |
 | `sort` | options | no | `desc` |  Options: `desc`, `asc`, `relevance`. |
@@ -4546,7 +4546,7 @@ Parameters:
 | `filters.oldest` | string | no | — | Only messages from this moment on: a date and time, or a Slack timestamp. |
 | `options` | collection | no | — |  |
 | `options.searchChannel` | json | no | — | Message search only: a list of channels, by name (#general) or ID, to search in. Each is added to the query as in:. |
-| `options.include_labels` | boolean | no | `false` | Get Profile only: include the labels of the workspace's custom profile fields. |
+| `options.include_labels` | boolean | no | `false` | Get profile only: include the labels of the workspace's custom profile fields. |
 
 ## kilasflow.slackTrigger
 
@@ -4820,7 +4820,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rules` | fixedCollection | yes | — | Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on. |
+| `rules` | fixedCollection | yes | — | Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to all matching outputs on. |
 | `fallbackOutput` | options | no | `none` | Where an item that matched no rule goes. Without one it is dropped. Options: `none`, `extra`. |
 | `allMatchingOutputs` | boolean | no | `false` | Send an item to every rule it matches rather than only the first. |
 
@@ -4845,7 +4845,7 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
 | `oneTriggerPerBot` | notice | no | — | Telegram allows one webhook per bot, so activating a second workflow with the same credential takes the first one's deliveries. |
-| `updates` | multiOptions | yes | `["message"]` | Which updates to subscribe to. `*` is the Bot API's default set, which excludes Chat Member, Message Reaction and Message Reaction Count. Options: `*`, `message`, `edited_message`, `channel_post`, `edited_channel_post`, `callback_query`, `inline_query`, `chosen_inline_result`, `my_chat_member`, `chat_member`, `chat_join_request`, `poll`, …. |
+| `updates` | multiOptions | yes | `["message"]` | Which updates to subscribe to. `*` is the Bot API's default set, which excludes Chat member, Message reaction and Message reaction count. Options: `*`, `message`, `edited_message`, `channel_post`, `edited_channel_post`, `callback_query`, `inline_query`, `chosen_inline_result`, `my_chat_member`, `chat_member`, `chat_join_request`, `poll`, …. |
 | `attachmentsAreSeparate` | notice | no | — | Every uploaded attachment triggers its own update, even when several were sent together. Group them by `media_group_id`. |
 | `delivery` | options | no | `webhook` | Webhook needs a public HTTPS address. Polling calls getUpdates from this process instead, which is how you test on a laptop — it runs in one process only and is not for production. Options: `webhook`, `polling`. |
 | `additionalFields` | collection | no | — |  |
@@ -5022,8 +5022,8 @@ Parameters:
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the vector store tool retrieves, written for the model. |
 | `topK` | number | no | `4` | How many matches a similarity search or retrieve-as-tool call returns. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| `query` | string | no | — | The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `clearStore` | boolean | no | `false` | Empty the collection before an insert writes its documents. |
 | `collection` | string | yes | — | The caller-named collection, scoped to this tenant. Insert creates it with the dimension, distance and index type below when it does not exist yet. |
 | `distance` | options | no | `cosine` | Recorded when the collection is created; an index built for one distance does not serve another. A SQLite install searches by cosine only. Options: `cosine`, `l2`, `ip`. |
@@ -5062,8 +5062,8 @@ Parameters:
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `topK` | number | no | `4` |  |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| `query` | string | no | — | Search text used with an embeddings sub-node in Get Many mode. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| `query` | string | no | — | Search text used with an embeddings sub-node in Get many mode. |
 
 ## kilasflow.vectorStorePinecone
 
@@ -5089,10 +5089,10 @@ Parameters:
 | `pineconeNamespace` | string | no | — | The namespace to write to or search. Empty is the index's default namespace. |
 | `clearNamespace` | boolean | no | `false` | Insert only: delete every record in the namespace before inserting. Needs a namespace; the default namespace is never cleared. |
 | `metadataFilter` | json | no | — | A Pinecone metadata filter every match must satisfy, for example {"genre": {"$eq": "drama"}}. |
-| `query` | string | no | — | Get Many: the text to search for. Empty reads each input item's text. |
+| `query` | string | no | — | Get many: the text to search for. Empty reads each input item's text. |
 | `topK` | number | no | `4` | How many matches a search returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| `includeDocumentMetadata` | boolean | no | `true` | Get Many: whether each document carries its metadata. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Top K is how many candidates are reranked. |
+| `includeDocumentMetadata` | boolean | no | `true` | Get many: whether each document carries its metadata. |
 | `embeddingBatchSize` | number | no | `200` | Insert: how many documents one embeddings request carries, from 1 to 2048. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
@@ -5118,9 +5118,9 @@ Parameters:
 | --- | --- | --- | --- | --- |
 | `mode` | options | no | `insert` |  Options: `insert`, `getMany`, `retrieve-as-tool`, `retrieve`. |
 | `qdrantCollection` | resourceLocator | yes | — | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list`, `id`. |
-| `prompt` | string | no | — | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
+| `prompt` | string | no | — | The search text Get many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
 | `topK` | number | no | `4` | How many documents a search returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Limit is how many candidates are reranked. |
 | `toolName` | string | no | — |  |
 | `toolDescription` | string | no | — |  |
 | `options` | collection | no | — |  |
@@ -5154,9 +5154,9 @@ Parameters:
 | `metadataFilter` | json | no | — | A JSON object every match's metadata must contain, for example {"source": "handbook"}. Passed to the query function as its filter. |
 | `toolName` | string | no | — | Name the agent calls when mode is retrieve-as-tool. |
 | `toolDescription` | string | no | — | What the tool retrieves, written for the model. |
-| `topK` | number | no | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
-| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
-| `query` | string | no | — | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| `topK` | number | no | `4` | How many matches Get many or a tool call returns, from 1 to 100. |
+| `useReranker` | boolean | no | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get many, Retrieve as tool and Retrieve modes; Limit is how many candidates are reranked. |
+| `query` | string | no | — | The text Get many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
 | `includeDocumentMetadata` | boolean | no | `true` | Return each match's metadata beside its text. |
 
 ## kilasflow.vectorStoreTool
@@ -5276,27 +5276,27 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `resource` | options | no | `message` |  Options: `message`, `media`. |
-| `operation` | options | no | `sendTemplate` | A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get Media URL gives Meta's short-lived address of a file, Download Media the file itself. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
+| `operation` | options | no | `sendTemplate` | A template can start a conversation. A free-form message is only delivered in the 24 hours after the recipient last wrote. Get media URL gives Meta's short-lived address of a file, Download media the file itself. Options: `send`, `sendTemplate`, `mediaUpload`, `mediaUrlGet`, `mediaDownload`, `mediaUrlDelete`. |
 | `phoneNumberId` | string | yes | — | The Phone number ID from the app's WhatsApp, API Setup page. It is an ID, not the phone number itself. |
 | `recipientPhoneNumber` | string | yes | — | With the country code, for example +62 812 3456 789. Spaces, dashes, brackets and the plus sign are removed before sending. |
 | `messageType` | options | no | `text` |  Options: `text`, `image`, `video`, `audio`, `document`, `location`. |
 | `textBody` | string | no | — |  |
-| `mediaPath` | options | no | `useMediaLink` | Binary Data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. Options: `useMediaLink`, `useMediaId`, `useMedian8n`. |
+| `mediaPath` | options | no | `useMediaLink` | Binary data uploads the item's file to WhatsApp first and sends it by the media ID Meta returns. Options: `useMediaLink`, `useMediaId`, `useMedian8n`. |
 | `mediaLink` | string | no | — | A public HTTPS address Meta can fetch the media from. |
 | `mediaId` | string | no | — | The ID of media already uploaded to WhatsApp. |
-| `mediaPropertyName` | string | no | `data` | The item's binary field: the file to upload (Upload Media, and Send from Binary Data), or where Download Media puts the file. An upload is at most 25 MiB. |
+| `mediaPropertyName` | string | no | `data` | The item's binary field: the file to upload (Upload media, and Send from Binary data), or where Download media puts the file. An upload is at most 25 MiB. |
 | `latitude` | number | no | — |  |
 | `longitude` | number | no | — |  |
 | `template` | string | no | — | An approved template's name and language code, joined by a bar: hello_world\|en_US. |
 | `components` | json | no | — | The template's variables, as `{"component": [{"type": "body", "bodyParameters": {"parameter": [{"type": "text", "text": "…"}]}}]}`. Body and header components with text parameters, and a header image by link, are sent. |
-| `mediaGetId` | string | yes | — | The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload Media returns it. |
+| `mediaGetId` | string | yes | — | The ID of the media, as a received message's image, audio, video or document object carries it, or as Upload media returns it. |
 | `mediaDeleteId` | string | yes | — | The ID of uploaded media to delete. |
 | `additionalFields` | collection | no | — |  |
 | `additionalFields.previewUrl` | boolean | no | `false` | Send, text messages only. |
 | `additionalFields.mediaCaption` | string | no | — | Send: image, video and document messages. |
 | `additionalFields.mediaFilename` | string | no | — | Send: a document message's name as the recipient sees it, and the uploaded file's name when it comes from binary data. |
 | `additionalFields.nameAndAddress` | json | no | — | Send, location messages: `{"name": "…", "address": "…"}`. |
-| `additionalFields.mediaFileName` | string | no | — | Upload Media: the name the file is uploaded under. The binary field's own file name when empty. |
+| `additionalFields.mediaFileName` | string | no | — | Upload media: the name the file is uploaded under. The binary field's own file name when empty. |
 
 ## kilasflow.whatsAppTrigger
 
@@ -5517,14 +5517,14 @@ Parameters:
 | `playlistItemId` | string | yes | — |  |
 | `videoId` | string | yes | — |  |
 | `title` | string | yes | — |  |
-| `regionCode` | string | no | — | A two-letter country code such as US. Video Category: the region whose categories are listed (required). Video Upload and Update: only which region's categories the editor offers; it is not sent. |
+| `regionCode` | string | no | — | A two-letter country code such as US. Video category: the region whose categories are listed (required). Video Upload and Update: only which region's categories the editor offers; it is not sent. |
 | `categoryId` | string | no | — | The video's category, such as 22 for People & Blogs. YouTube needs it to update a video's title and description. |
 | `binaryProperty` | string | yes | `data` | The item's binary field that holds the video file. |
 | `rating` | options | yes | `like` | None removes the signed-in account's rating. Options: `dislike`, `like`, `none`. |
-| `part` | multiOptions | no | `["*"]` | The parts of each resource the answer holds; * is every part the resource has. Not used by a video Get Many, which searches. Options: `*`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `liveStreamingDetails`, `localizations`, `player`, `recordingDetails`, `snippet`, `statistics`, `status`, …. |
+| `part` | multiOptions | no | `["*"]` | The parts of each resource the answer holds; * is every part the resource has. Not used by a video Get many, which searches. Options: `*`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `liveStreamingDetails`, `localizations`, `player`, `recordingDetails`, `snippet`, `statistics`, `status`, …. |
 | `returnAll` | boolean | no | `false` |  |
 | `limit` | number | no | `25` | How many to return at most. More than 50 are read a page at a time. |
-| `filters` | collection | no | — | Channel Get Many: categoryId, forUsername, id, managedByMe. Playlist Get Many: channelId, id. Video Get Many (a search): any filter searches all of YouTube instead of the signed-in account's own videos. |
+| `filters` | collection | no | — | Channel Get many: categoryId, forUsername, id, managedByMe. Playlist Get many: channelId, id. Video Get many (a search): any filter searches all of YouTube instead of the signed-in account's own videos. |
 | `filters.categoryId` | string | no | — |  |
 | `filters.channelId` | string | no | — |  |
 | `filters.forDeveloper` | boolean | no | `false` | Only videos uploaded through this application's Google Cloud project. |
@@ -5552,7 +5552,7 @@ Parameters:
 | `options.tags` | string | no | — | Keyword tags, separated by commas. |
 | `options.notifySubscribers` | boolean | no | `false` | Whether the channel's subscribers are told about the new video. Off unless set. |
 | `options.endAt` | string | no | — | Playlist item: when the video stops playing in the playlist. |
-| `options.hl` | string | no | — | Channel Get Many: the language localized metadata is answered in. |
+| `options.hl` | string | no | — | Channel Get many: the language localized metadata is answered in. |
 | `options.note` | string | no | — | Playlist item: a note of up to 280 characters. |
 | `options.onBehalfOfContentOwner` | string | no | — | For YouTube content partners: the content owner the signed-in account acts for. |
 | `options.onBehalfOfContentOwnerChannel` | string | no | — |  |

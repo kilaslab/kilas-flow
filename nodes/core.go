@@ -282,13 +282,13 @@ func setNode() node.Definition {
 			{
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: "manual",
 				Options: []node.PropertyOption{
-					{Label: "Manual Mapping", Value: "manual"},
+					{Label: "Manual mapping", Value: "manual"},
 					{Label: "JSON", Value: "raw"},
 				},
 				Description: "Set fields one at a time, or replace the whole item with a JSON object.",
 			},
 			{
-				Key: "assignments", Label: "Fields to Set", Kind: node.PropertyAssignments, Required: true,
+				Key: "assignments", Label: "Fields to set", Kind: node.PropertyAssignments, Required: true,
 				Description: "The fields to add to every item, in order, each with its own type. " +
 					"A field set twice takes the value of the later row.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "manual"}},
@@ -300,50 +300,50 @@ func setNode() node.Definition {
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: "raw"}},
 			},
 			{
-				Key: "include", Label: "Input Fields to Include", Kind: node.PropertyOptions, Default: "all",
+				Key: "include", Label: "Input fields to include", Kind: node.PropertyOptions, Default: "all",
 				Options: []node.PropertyOption{
-					{Label: "All Input Fields", Value: "all"},
-					{Label: "No Input Fields", Value: "none"},
-					{Label: "Selected Input Fields", Value: "selected"},
-					{Label: "All Input Fields Except", Value: "except"},
+					{Label: "All input fields", Value: "all"},
+					{Label: "No input fields", Value: "none"},
+					{Label: "Selected input fields", Value: "selected"},
+					{Label: "All input fields except", Value: "except"},
 				},
 				Description: "Which of the incoming item's own fields survive into the output.",
 			},
 			{
-				Key: "includeFields", Label: "Fields to Include", Kind: node.PropertyString,
+				Key: "includeFields", Label: "Fields to include", Kind: node.PropertyString,
 				Description: "Comma-separated field names to keep from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "selected"}},
 			},
 			{
-				Key: "excludeFields", Label: "Fields to Exclude", Kind: node.PropertyString,
+				Key: "excludeFields", Label: "Fields to exclude", Kind: node.PropertyString,
 				Description: "Comma-separated field names to drop from the incoming item.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "include", Equals: "except"}},
 			},
 			{
-				Key: "duplicateItem", Label: "Duplicate Item", Kind: node.PropertyBoolean, Default: false,
+				Key: "duplicateItem", Label: "Duplicate item", Kind: node.PropertyBoolean, Default: false,
 				Description: "Emit each incoming item several times. Useful for testing; it multiplies everything downstream.",
 			},
 			{
-				Key: "duplicateCount", Label: "Duplicate Count", Kind: node.PropertyNumber, Default: 1,
+				Key: "duplicateCount", Label: "Duplicate count", Kind: node.PropertyNumber, Default: 1,
 				VisibleWhen: []node.VisibilityCondition{{Key: "duplicateItem", Equals: true}},
 			},
 			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "dotNotation", Label: "Support Dot Notation", Kind: node.PropertyBoolean, Default: true,
+						Key: "dotNotation", Label: "Support dot notation", Kind: node.PropertyBoolean, Default: true,
 						Description: "On, a field named `a.b` writes `{\"a\": {\"b\": …}}`. Off, it writes a field whose name contains a dot.",
 					},
 					{
-						Key: "ignoreConversionErrors", Label: "Ignore Type Conversion Errors", Kind: node.PropertyBoolean, Default: false,
+						Key: "ignoreConversionErrors", Label: "Ignore type conversion errors", Kind: node.PropertyBoolean, Default: false,
 						Description: "Keep a value that does not match its declared type instead of failing the node.",
 					},
 					{
-						Key: "includeBinary", Label: "Include Binary File", Kind: node.PropertyBoolean, Default: true,
+						Key: "includeBinary", Label: "Include binary file", Kind: node.PropertyBoolean, Default: true,
 						Description: "Carry the incoming item's attachments through.",
 					},
 					{
-						Key: "stripBinary", Label: "Strip Binary File", Kind: node.PropertyBoolean, Default: false,
+						Key: "stripBinary", Label: "Strip binary file", Kind: node.PropertyBoolean, Default: false,
 						Description: "Drop the incoming item's attachments.",
 					},
 				},
@@ -404,34 +404,34 @@ func mergeNode() node.Definition {
 				Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Required: true, Default: MergeAppend,
 				Options: []node.PropertyOption{
 					{Label: "Append", Value: MergeAppend},
-					{Label: "Combine by Matching Fields", Value: MergeByFields},
-					{Label: "Combine by Position", Value: MergeByPosition},
-					{Label: "Combine All (cross join)", Value: MergeCombineAll},
-					{Label: "Choose Branch", Value: MergeChooseBranch},
+					{Label: "Combine by matching fields", Value: MergeByFields},
+					{Label: "Combine by position", Value: MergeByPosition},
+					{Label: "Combine all (cross join)", Value: MergeCombineAll},
+					{Label: "Choose branch", Value: MergeChooseBranch},
 				},
 			},
 			{
-				Key: "numberInputs", Label: "Number of Inputs", Kind: node.PropertyNumber, Default: 2,
+				Key: "numberInputs", Label: "Number of inputs", Kind: node.PropertyNumber, Default: 2,
 				Description: "How many streams this node takes. Changing it changes the node's input ports.",
 			},
 			{
-				Key: "fieldsToMatch", Label: "Fields to Match", Kind: node.PropertyString,
+				Key: "fieldsToMatch", Label: "Fields to match", Kind: node.PropertyString,
 				Description: "Comma-separated field names that must be equal for two items to combine.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
-				Key: "joinMode", Label: "Output Type", Kind: node.PropertyOptions, Default: "keepMatches",
+				Key: "joinMode", Label: "Output type", Kind: node.PropertyOptions, Default: "keepMatches",
 				Options: []node.PropertyOption{
-					{Label: "Keep Matches", Value: "keepMatches"},
-					{Label: "Keep Everything", Value: "keepEverything"},
+					{Label: "Keep matches", Value: "keepMatches"},
+					{Label: "Keep everything", Value: "keepEverything"},
 					{Label: "Enrich Input 1", Value: "enrichInput1"},
 					{Label: "Enrich Input 2", Value: "enrichInput2"},
-					{Label: "Keep Non-Matches", Value: "keepNonMatches"},
+					{Label: "Keep non-matches", Value: "keepNonMatches"},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeByFields}},
 			},
 			{
-				Key: "chooseBranch", Label: "Branch to Keep", Kind: node.PropertyNumber, Default: 1,
+				Key: "chooseBranch", Label: "Branch to keep", Kind: node.PropertyNumber, Default: 1,
 				Description: "Which input's items to pass on, counting from 1.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: MergeChooseBranch}},
 			},
@@ -481,18 +481,18 @@ func sharedSettings() []node.PropertyDefinition {
 			// actually routing to an error branch described the opposite of what
 			// the workflow did. The values are the runner's own mode strings, so
 			// a document saved here reads back identically everywhere.
-			Key: "onError", Label: "On Error", Kind: node.PropertyOptions, Default: "stopWorkflow",
+			Key: "onError", Label: "On error", Kind: node.PropertyOptions, Default: "stopWorkflow",
 			Options: []node.PropertyOption{
-				{Label: "Stop Workflow", Value: "stopWorkflow"},
+				{Label: "Stop workflow", Value: "stopWorkflow"},
 				{Label: "Continue (regular output)", Value: "continueRegularOutput"},
 				{Label: "Continue (using error output)", Value: "continueErrorOutput"},
 			},
 			Description: "What happens when this node fails: stop the workflow, carry on with an error item in its place, or route the failed items to this node's Error output.",
 		},
-		{Key: "retryOnFail", Label: "Retry on Fail", Kind: node.PropertyBoolean, Default: false},
+		{Key: "retryOnFail", Label: "Retry on fail", Kind: node.PropertyBoolean, Default: false},
 		{Key: "timeoutSeconds", Label: "Timeout (seconds)", Kind: node.PropertyNumber, Default: 0},
 		{
-			Key: "maxTries", Label: "Maximum Attempts", Kind: node.PropertyNumber, Default: 3,
+			Key: "maxTries", Label: "Maximum attempts", Kind: node.PropertyNumber, Default: 3,
 			VisibleWhen: []node.VisibilityCondition{{Key: "retryOnFail", Equals: true}},
 		},
 		{
@@ -500,11 +500,11 @@ func sharedSettings() []node.PropertyDefinition {
 			// who ticks Retry on Fail against a rate-limited API sends every
 			// attempt inside a millisecond, which turns one failing request
 			// into a burst against an upstream that is already struggling.
-			Key: "waitBetweenTries", Label: "Wait Between Attempts (ms)", Kind: node.PropertyNumber, Default: 1000,
+			Key: "waitBetweenTries", Label: "Wait between attempts (ms)", Kind: node.PropertyNumber, Default: 1000,
 			VisibleWhen: []node.VisibilityCondition{{Key: "retryOnFail", Equals: true}},
 		},
 		{
-			Key: "alwaysOutputData", Label: "Always Output Data", Kind: node.PropertyBoolean, Default: false,
+			Key: "alwaysOutputData", Label: "Always output data", Kind: node.PropertyBoolean, Default: false,
 			Description: "Hand downstream nodes an empty item when this node produced none, so a branch that matched " +
 				"nothing still runs — a filtered read with no rows still reaches a Respond to Webhook node.",
 		},

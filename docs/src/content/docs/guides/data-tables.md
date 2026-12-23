@@ -56,17 +56,17 @@ receives:
 | Operation | What it does | What it puts out |
 | --- | --- | --- |
 | **Insert** | Adds a row. | The new row. |
-| **Get** | Reads the rows that match the conditions, or any row when there are none. At most 50 for each incoming item (**Limit Per Input Row**), unless **Return All** is on. **Order By** sorts them, by up to five columns. | One item per row. |
+| **Get** | Reads the rows that match the conditions, or any row when there are none. At most 50 for each incoming item (**Limit per input row**), unless **Return all** is on. **Order by** sorts them, by up to five columns. | One item per row. |
 | **Update** | Changes the matching rows. | The changed rows. |
 | **Upsert** | Changes the matching rows, or adds one when none matches. | The changed or new rows. |
 | **Increment** | Adds an amount to a number column of the matching rows. A negative amount subtracts, and an empty cell counts as zero. | The rows with their new value. |
 | **Delete** | Deletes the matching rows. | The deleted rows. |
-| **If Exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
-| **If Not Exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
+| **If exists** | Asks whether a row matches. | *Row found*: the first row that matched. *No row*: the item that came in. |
+| **If not exists** | Asks the same the other way round. | *No row* or *Row found*: the item that came in. |
 
 Every operation but Insert and Get needs at least one condition, so a forgotten
-filter never touches the whole table. With **Must Match** left at *Any
-Condition*, one matching condition is enough; set it to *All Conditions* when a
+filter never touches the whole table. With **Must match** left at *Any
+Condition*, one matching condition is enough; set it to *All conditions* when a
 row has to meet all of them.
 
 **Columns** fills the row for Insert, Update and Upsert. Automatic takes the
@@ -75,7 +75,7 @@ expression. The operations of the **Table** resource make, list, rename, clear a
 delete whole tables.
 
 An operation that finds nothing puts out no item, and the nodes after it are
-skipped. Turn on **Always Output Data** in the node's settings if they should run
+skipped. Turn on **Always output data** in the node's settings if they should run
 anyway. In the run history the node shows how many rows it touched and their ids,
 not their contents.
 
@@ -265,10 +265,10 @@ at any level.
 | --- | --- |
 | HTTP API | The `filter` query parameter (the filter as JSON) on listing and counting rows; the `filter` body field on update, upsert, increment and delete. |
 | Host SDK | `datastoreFilter(type, conditions, groups)` builds one; pass it to `listDatastoreRows`, `countDatastoreRows` or a row write. |
-| Data table node | *Conditions* and *Must Match* are the top level; *Condition Groups* adds groups, each with its own *Must Match*, conditions and groups, up to the same 4 levels. |
+| Data table node | *Conditions* and *Must match* are the top level; *Condition groups* adds groups, each with its own *Must match*, conditions and groups, up to the same 4 levels. |
 | Data table agent tool | The model passes `match`, `conditions` and one level of `groups`, which compile into the same filter. One level keeps the schema free of recursive references, which several model providers refuse. A write tool's own conditions and groups are the author's, as on the node. |
 
-On the node, a condition's column and operator and a group's *Must Match*
+On the node, a condition's column and operator and a group's *Must match*
 are written literally; only values take expressions. An item arriving from a
 webhook supplies what a condition compares against, never which rows a
 write addresses.
@@ -280,7 +280,7 @@ write addresses.
 | Parameter | Meaning |
 | --- | --- |
 | `filter` | The filter as JSON, as above. |
-| `columnName`, `condition`, `value`, `match` | The short form for flat conditions: repeat the first three together, once per condition, with `value=null` for the two that take none. `match` is `Any Condition`, the default, or `All Conditions`. Not together with `filter`. |
+| `columnName`, `condition`, `value`, `match` | The short form for flat conditions: repeat the first three together, once per condition, with `value=null` for the two that take none. `match` is `Any condition`, the default, or `All conditions`. Not together with `filter`. |
 | `sort` | `column`, `column:asc` or `column:desc`, repeated for more keys, at most 5. Rows that tie come in id order. An empty cell comes first ascending and last descending. |
 | `select` | A column to return, repeated, at most 100. `id`, `createdAt` and `updatedAt` always come back. |
 | `limit`, `cursor` | The page size, at most 100, and the `nextCursor` of the page before. A cursor belongs to the sort it was made with. |
@@ -303,7 +303,7 @@ exports as that flat list when it has an exact flat equivalent: every group
 joins the way its parent does, or holds a single condition. Otherwise the
 export keeps the top-level conditions and reports a blocking issue on
 `filterGroups`, because n8n would read or write other rows than the node
-does. An *Order By* is reported too: the exporter does not write it.
+does. An *Order by* is reported too: the exporter does not write it.
 
 ## Constraints
 

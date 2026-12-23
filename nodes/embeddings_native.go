@@ -236,7 +236,7 @@ func ProviderEmbeddingsNodes() []node.Definition {
 
 func providerEmbeddingsNode(provider providerEmbeddings) node.Definition {
 	parameters := []node.PropertyDefinition{{
-		Key: "notice", Label: "Connect this to a Vector Store", Kind: node.PropertyNotice,
+		Key: "notice", Label: "Connect this to a vector store", Kind: node.PropertyNotice,
 		Description: "An embeddings model is configuration for a vector store rather than a step of its own. " +
 			"Wire its Embedding output into a Vector Store's Embedding input.",
 	}}
@@ -265,7 +265,7 @@ func providerEmbeddingsNode(provider providerEmbeddings) node.Definition {
 // Mistral nodes share.
 func batchSizeOption(provider providerEmbeddings) node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: "batchSize", Label: "Batch Size", Kind: node.PropertyNumber, Default: float64(provider.defaultBatch),
+		Key: "batchSize", Label: "Batch size", Kind: node.PropertyNumber, Default: float64(provider.defaultBatch),
 		TypeOptions: &node.TypeOptions{MinValue: numberBound(1), MaxValue: numberBound(float64(provider.maxBatch))},
 		Description: fmt.Sprintf("How many texts one request carries, at most %d.", provider.maxBatch),
 	}
@@ -273,7 +273,7 @@ func batchSizeOption(provider providerEmbeddings) node.PropertyDefinition {
 
 func stripNewLinesOption() node.PropertyDefinition {
 	return node.PropertyDefinition{
-		Key: "stripNewLines", Label: "Strip New Lines", Kind: node.PropertyBoolean, Default: true,
+		Key: "stripNewLines", Label: "Strip new lines", Kind: node.PropertyBoolean, Default: true,
 		Description: "Replace every line break with a space before the text is embedded.",
 	}
 }
@@ -285,7 +285,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			{
 				// A deployment name is the resource owner's own label, so it
 				// is typed rather than chosen from a catalogue.
-				Key: "model", Label: "Model (Deployment) Name", Kind: node.PropertyString, Required: true,
+				Key: "model", Label: "Model (deployment) name", Kind: node.PropertyString, Required: true,
 				Description: "The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small.",
 			},
 			{
@@ -313,10 +313,10 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 			Key: "modelName", Label: "Model", Kind: node.PropertyOptions, Default: DefaultCohereEmbeddingsModel,
 			Description: "The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with.",
 			Options: []node.PropertyOption{
-				{Label: "Embed-English-Light-v3.0 (384 Dimensions)", Value: "embed-english-light-v3.0"},
-				{Label: "Embed-English-v3.0 (1024 Dimensions)", Value: "embed-english-v3.0"},
-				{Label: "Embed-Multilingual-Light-v3.0 (384 Dimensions)", Value: "embed-multilingual-light-v3.0"},
-				{Label: "Embed-Multilingual-v3.0 (1024 Dimensions)", Value: "embed-multilingual-v3.0"},
+				{Label: "Embed-English-Light-v3.0 (384 dimensions)", Value: "embed-english-light-v3.0"},
+				{Label: "Embed-English-v3.0 (1024 dimensions)", Value: "embed-english-v3.0"},
+				{Label: "Embed-Multilingual-Light-v3.0 (384 dimensions)", Value: "embed-multilingual-light-v3.0"},
+				{Label: "Embed-Multilingual-v3.0 (1024 dimensions)", Value: "embed-multilingual-v3.0"},
 			},
 		}}
 	case embeddingsProviderMistralCloud:
@@ -334,7 +334,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 	case embeddingsProviderHuggingFace:
 		return []node.PropertyDefinition{
 			{
-				Key: "modelName", Label: "Model Name", Kind: node.PropertyString, Default: DefaultHuggingFaceEmbeddingsModel,
+				Key: "modelName", Label: "Model name", Kind: node.PropertyString, Default: DefaultHuggingFaceEmbeddingsModel,
 				Description: "A sentence-embedding model on the Hub, such as sentence-transformers/all-MiniLM-L6-v2.",
 			},
 			{
@@ -342,7 +342,7 @@ func providerEmbeddingsParameters(provider providerEmbeddings) []node.PropertyDe
 				Description: "An option you do not add keeps the provider's usual setting.",
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "endpointUrl", Label: "Custom Inference Endpoint", Kind: node.PropertyString,
+						Key: "endpointUrl", Label: "Custom inference endpoint", Kind: node.PropertyString,
 						Description: "The URL of a dedicated Inference Endpoint to call instead of Hugging Face's shared inference. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own inference hosts until the owner adds it.",
 					},
 					{

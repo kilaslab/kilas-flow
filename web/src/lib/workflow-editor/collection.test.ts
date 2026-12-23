@@ -18,16 +18,16 @@ const options: PropertyDefinition = {
 	label: 'Options',
 	kind: 'collection',
 	fields: [
-		{ key: 'connectionTimeout', label: 'Connection Timeout', kind: 'number', default: 30 },
-		{ key: 'queryBatching', label: 'Query Batching', kind: 'options', default: 'single' },
+		{ key: 'connectionTimeout', label: 'Connection timeout', kind: 'number', default: 30 },
+		{ key: 'queryBatching', label: 'Query batching', kind: 'options', default: 'single' },
 		{
 			key: 'skipOnConflict',
-			label: 'Skip on Conflict',
+			label: 'Skip on conflict',
 			kind: 'boolean',
 			default: false,
 			displayOptions: { show: [{ key: 'operation', values: ['insert'] }] }
 		},
-		{ key: 'outputColumns', label: 'Output Columns', kind: 'multiOptions' }
+		{ key: 'outputColumns', label: 'Output columns', kind: 'multiOptions' }
 	]
 } as PropertyDefinition;
 

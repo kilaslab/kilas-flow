@@ -116,7 +116,7 @@ func kilasFlowNode() node.Definition {
 				{Label: "Deactivate", Value: KilasFlowOperationDeactivate},
 				{Label: "Delete", Value: KilasFlowOperationDelete},
 				{Label: "Get", Value: KilasFlowOperationGet},
-				{Label: "Get Many", Value: KilasFlowOperationGetAll},
+				{Label: "Get many", Value: KilasFlowOperationGetAll},
 			}),
 		},
 		{
@@ -142,7 +142,7 @@ func kilasFlowNode() node.Definition {
 			DisplayOptions: outlookShown(executions, KilasFlowOperationGet, KilasFlowOperationDelete),
 		},
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description:    fmt.Sprintf("Return every match, up to %d. More than that fails the node: narrow the filters or set a limit.", KilasFlowMaxItems),
 			DisplayOptions: listings,
 		},
@@ -155,20 +155,20 @@ func kilasFlowNode() node.Definition {
 			Key: "filters", Label: "Filters", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{
-					Key: "activeWorkflows", Label: "Return Only Active Workflows", Kind: node.PropertyBoolean, Default: true,
-					Description: "On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get Many only.",
+					Key: "activeWorkflows", Label: "Return only active workflows", Kind: node.PropertyBoolean, Default: true,
+					Description: "On, only active workflows; off, only inactive ones. Leave it out for both. Workflow Get many only.",
 				},
 				{
 					Key: "tags", Label: "Tags", Kind: node.PropertyString, Default: "",
-					Description: "Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get Many only.",
+					Description: "Only workflows carrying every one of these tags, separated by commas; case is ignored. Workflow Get many only.",
 				},
 				{
 					Key: "name", Label: "Name", Kind: node.PropertyString, Default: "",
-					Description: "Only workflows whose name contains this, ignoring case. Workflow Get Many only.",
+					Description: "Only workflows whose name contains this, ignoring case. Workflow Get many only.",
 				},
 				{
 					Key: "workflowId", Label: "Workflow ID", Kind: node.PropertyString, Default: "",
-					Description: "Only executions of this workflow. Execution Get Many only.",
+					Description: "Only executions of this workflow. Execution Get many only.",
 				},
 				{
 					Key: "status", Label: "Status", Kind: node.PropertyOptions, Default: "success",
@@ -180,7 +180,7 @@ func kilasFlowNode() node.Definition {
 						{Label: "Success", Value: "success"},
 						{Label: "Waiting", Value: "waiting"},
 					},
-					Description: "Only executions in this state. Running includes a run being cancelled. Execution Get Many only.",
+					Description: "Only executions in this state. Running includes a run being cancelled. Execution Get many only.",
 				},
 			},
 			DisplayOptions: listings,
@@ -189,7 +189,7 @@ func kilasFlowNode() node.Definition {
 			Key: "options", Label: "Options", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
 				{
-					Key: "includeData", Label: "Include Execution Details", Kind: node.PropertyBoolean, Default: false,
+					Key: "includeData", Label: "Include execution details", Kind: node.PropertyBoolean, Default: false,
 					Description: "Add the execution's input, output and error, and every node run with its input and output.",
 				},
 			},

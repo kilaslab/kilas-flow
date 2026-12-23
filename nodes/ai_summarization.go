@@ -165,66 +165,66 @@ func chainSummarizationV2Node() node.Definition {
 		Outputs:   mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "operationMode", Label: "Data to Summarize", Kind: node.PropertyOptions, Required: true,
+				Key: "operationMode", Label: "Data to summarize", Kind: node.PropertyOptions, Required: true,
 				Default: SummaryInputJSON,
 				Options: []node.PropertyOption{
-					{Label: "Use Node Input (JSON)", Value: SummaryInputJSON},
-					{Label: "Use Node Input (Binary)", Value: SummaryInputBinary},
-					{Label: "Use Document Loader", Value: SummaryInputDocuments},
+					{Label: "Use node input (JSON)", Value: SummaryInputJSON},
+					{Label: "Use node input (binary)", Value: SummaryInputBinary},
+					{Label: "Use document loader", Value: SummaryInputDocuments},
 				},
 				Description: "Summarize each incoming item, the file each item carries (PDF, plain text, CSV, Markdown, " +
 					"HTML or JSON), or the documents a Default Data Loader on the document port hands over.",
 			},
 			{
-				Key: "textToSummarize", Label: "Text to Summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
+				Key: "textToSummarize", Label: "Text to summarize", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4},
 				Description: "Optional. Supports expressions. Left empty, every text value in the item is summarized.",
 				VisibleWhen: fromItems,
 			},
 			{
-				Key: "chunkingMode", Label: "Chunking Strategy", Kind: node.PropertyOptions, Default: SummaryChunkingSimple,
+				Key: "chunkingMode", Label: "Chunking strategy", Kind: node.PropertyOptions, Default: SummaryChunkingSimple,
 				Options: []node.PropertyOption{
-					{Label: "Simple (Define Below)", Value: SummaryChunkingSimple},
-					{Label: "Advanced (Text Splitter Sub-Node)", Value: SummaryChunkingAdvanced},
+					{Label: "Simple (define below)", Value: SummaryChunkingSimple},
+					{Label: "Advanced (text splitter sub-node)", Value: SummaryChunkingAdvanced},
 				},
 				Description: "Split long text with the sizes below, or with the Text Splitter connected to the splitter port.",
 				VisibleWhen: readsItself,
 			},
 			{
-				Key: "chunkSize", Label: "Characters Per Chunk", Kind: node.PropertyNumber, Default: float64(DefaultTextSplitterSize),
+				Key: "chunkSize", Label: "Characters per chunk", Kind: node.PropertyNumber, Default: float64(DefaultTextSplitterSize),
 				Description: "Longest chunk, in characters. Text is split at paragraphs, then lines, then words.",
 				VisibleWhen: simple,
 			},
 			{
-				Key: "chunkOverlap", Label: "Chunk Overlap (Characters)", Kind: node.PropertyNumber, Default: float64(DefaultTextSplitterOverlap),
+				Key: "chunkOverlap", Label: "Chunk overlap (characters)", Kind: node.PropertyNumber, Default: float64(DefaultTextSplitterOverlap),
 				Description: "Characters repeated from the end of one chunk at the start of the next.",
 				VisibleWhen: simple,
 			},
 			{
-				Key: "summarizationMethod", Label: "Summarization Method", Kind: node.PropertyOptions, Default: SummaryMethodMapReduce,
-				Description: "Map Reduce summarizes each chunk, then combines the summaries (text that fits one prompt is " +
+				Key: "summarizationMethod", Label: "Summarization method", Kind: node.PropertyOptions, Default: SummaryMethodMapReduce,
+				Description: "Map reduce summarizes each chunk, then combines the summaries (text that fits one prompt is " +
 					"combined in one call; summaries that do not fit are combined in groups first). Refine summarizes the " +
 					"first chunk and rewrites the summary with each next one. Stuff sends every chunk in one prompt.",
 				Options: []node.PropertyOption{
-					{Label: "Map Reduce", Value: SummaryMethodMapReduce},
+					{Label: "Map reduce", Value: SummaryMethodMapReduce},
 					{Label: "Refine", Value: SummaryMethodRefine},
 					{Label: "Stuff", Value: SummaryMethodStuff},
 				},
 			},
-			prompt("mapPrompt", "Individual Summary Prompt", DefaultSummaryPrompt,
+			prompt("mapPrompt", "Individual summary prompt", DefaultSummaryPrompt,
 				"The prompt for one chunk. {text} is the chunk.", method(SummaryMethodMapReduce)),
-			prompt("combinePrompt", "Final Prompt to Combine", DefaultSummaryCombinePrompt,
+			prompt("combinePrompt", "Final prompt to combine", DefaultSummaryCombinePrompt,
 				"The prompt that combines the summaries (or the chunks, when they fit), and each group of summaries when "+
 					"they do not fit in one. {text} is them, a blank line apart.",
 				method(SummaryMethodMapReduce)),
 			prompt("stuffPrompt", "Prompt", DefaultSummaryPrompt,
 				"The one prompt. {text} is every chunk, a blank line apart.", method(SummaryMethodStuff)),
-			prompt("initialPrompt", "Initial Prompt", DefaultSummaryPrompt,
+			prompt("initialPrompt", "Initial prompt", DefaultSummaryPrompt,
 				"The prompt for the first chunk. {text} is the chunk.", method(SummaryMethodRefine)),
-			prompt("refinePrompt", "Subsequent (Refine) Prompt", DefaultSummaryRefinePrompt,
+			prompt("refinePrompt", "Subsequent (refine) prompt", DefaultSummaryRefinePrompt,
 				"The prompt for each next chunk. {existing_answer} is the summary so far and {text} the chunk.",
 				method(SummaryMethodRefine)),
 			{
-				Key: "outputKey", Label: "Output Field", Kind: node.PropertyOptions, Default: SummaryOutputResponse,
+				Key: "outputKey", Label: "Output field", Kind: node.PropertyOptions, Default: SummaryOutputResponse,
 				Options: []node.PropertyOption{
 					{Label: "response", Value: SummaryOutputResponse},
 					{Label: "output", Value: SummaryOutputOutput},
@@ -236,16 +236,16 @@ func chainSummarizationV2Node() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "binaryDataKey", Label: "Binary Property", Kind: node.PropertyString, Default: DefaultSummaryBinaryKey,
+						Key: "binaryDataKey", Label: "Binary property", Kind: node.PropertyString, Default: DefaultSummaryBinaryKey,
 						Description: "The binary property that holds each item's file. Left at data, an item with no " +
 							"file there is read from its only file, if it has one.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "operationMode", Equals: SummaryInputBinary}},
 					},
 					{
-						Key: "maxChunks", Label: "Max Chunks", Kind: node.PropertyNumber, Default: float64(DefaultSummaryMaxChunks),
+						Key: "maxChunks", Label: "Max chunks", Kind: node.PropertyNumber, Default: float64(DefaultSummaryMaxChunks),
 						Description: fmt.Sprintf("The most chunks one item may split into, at most %d. An item that splits into "+
 							"more fails before any model call is made. One item costs at most %d model calls per chunk "+
-							"(Map Reduce; Refine makes one per chunk and Stuff one in all).", MaxSummaryMaxChunks, summaryCallsPerChunk),
+							"(Map reduce; Refine makes one per chunk and Stuff one in all).", MaxSummaryMaxChunks, summaryCallsPerChunk),
 					},
 				},
 			},
@@ -714,7 +714,7 @@ func (executor *RootChainExecutor) executeChainSummarizationV2(ctx context.Conte
 		}
 		if len(chunks) > settings.maxChunks {
 			return nil, fmt.Errorf("node %q: item %d splits into %d chunks, more than the %d this chain may summarize "+
-				"for one item; raise Options > Max Chunks (at most %d) or the chunk size", ir.Name, index+1, len(chunks),
+				"for one item; raise Options > Max chunks (at most %d) or the chunk size", ir.Name, index+1, len(chunks),
 				settings.maxChunks, MaxSummaryMaxChunks)
 		}
 		summary, err := executor.summarizeChunks(ctx, ir, request, calls, answering, settings, chunks)
@@ -748,7 +748,7 @@ func summaryFileText(request engine.Request, resolved map[string]any, item workf
 		// file: a property someone named and the item lacks is a mistake to
 		// report, not a file to guess.
 		if key != DefaultSummaryBinaryKey || len(item.Binary) != 1 {
-			return "", fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary Property "+
+			return "", fmt.Errorf("it has no file in binary property %q to summarize; set Options > Binary property "+
 				"to the property that holds it", key)
 		}
 		for _, only := range item.Binary {

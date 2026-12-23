@@ -233,7 +233,7 @@ anything subscribed is not missed. A run that finished successfully without
 reaching a Respond node is answered `200` with an empty body, which is n8n's own
 answer; a run that failed is answered `500 {"message":"Error in workflow"}`. A
 Respond node counts as not reached when the branch before it delivered no items.
-A lookup that matches nothing is the usual case. Always Output Data on the
+A lookup that matches nothing is the usual case. Always output data on the
 Respond node does not change this, because a node that receives no items does
 not run, as in n8n. For an endpoint that must answer JSON either way, set Always
 Output Data on the node whose empty result would stop the branch. That node then
@@ -350,7 +350,7 @@ What a person filling a form in meets:
 ## Multi-page forms
 
 A form trigger can be followed by Form nodes (`kilasflow.form`, n8n's "Next Form
-Page" and "Form Ending"). Each page suspends the run as a durable wait, and the
+Page" and "Form ending"). Each page suspends the run as a durable wait, and the
 page it rendered is stored with the wait, so the HTTP side serves exactly what
 the run resolved and evaluates nothing itself.
 
@@ -416,7 +416,7 @@ workflow its own link reaches, not behind a form trigger, exactly as on n8n.
 
 ### Send and wait
 
-The Gmail node's **Send and Wait for Response** (n8n's `sendAndWait`) uses the
+The Gmail node's **Send and wait for response** (n8n's `sendAndWait`) uses the
 same pages for a question answered by mail. It mails one recipient the message
 with links to the run's own page, `$execution.resumeFormUrl`, and parks the run
 on it. The links share the page's guarantees: unguessable, scoped to the one
@@ -469,7 +469,7 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. With several items, or with **On Error** set to continue, it still asks
+page. With several items, or with **On error** set to continue, it still asks
 once. If the server stops between sending the mail and saving that it did, the
 question goes out a second time, and only the second mail's links work. A Send and Wait cannot run as an agent's tool; to have a person approve
 what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
@@ -478,7 +478,7 @@ The **Send Email** node has the same operation over SMTP, for any mailbox. It
 sends from its From address with an `smtp` credential, takes several recipients,
 and the first of them to answer decides.
 
-The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
+The Telegram node's **Send and wait for response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one
 `sendMessage` to `chatId`, in Telegram's Markdown with link previews off, whose
 inline keyboard is one row of URL buttons to the same page: Decline then Approve
@@ -532,11 +532,11 @@ These are under the Webhook node's *Options*, except the first two.
 
 | Setting | What it does |
 | --- | --- |
-| **Allow Multiple HTTP Methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. A method that is not picked gets the uniform `404`. |
-| **Delivery ID Header** (`deliveryIdHeader`) | The header in which the sender names each delivery. The same value within five minutes is answered `{"duplicate": true, …}` and runs nothing. |
-| **Allowed Origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. `*` is the default. It is the browser that enforces it, so it does not stop a request from running. No `Access-Control-Allow-Credentials` is sent, so a page on another origin cannot use cookies. |
-| **IP Allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call; anybody else gets `403`. It checks the address the connection came from and does not trust `X-Forwarded-For`, so behind a reverse proxy enforce the list there. |
-| **Ignore Bots** (`ignoreBots`) | A request whose `User-Agent` names a crawler, a link preview or `curl` gets `200 {"filtered": true, …}` and runs nothing. |
+| **Allow multiple HTTP methods** (`multipleMethods`, `httpMethods`) | One address answers every method you pick. A method that is not picked gets the uniform `404`. |
+| **Delivery ID header** (`deliveryIdHeader`) | The header in which the sender names each delivery. The same value within five minutes is answered `{"duplicate": true, …}` and runs nothing. |
+| **Allowed origins (CORS)** (`allowedOrigins`) | The sites whose pages may read the answer, separated by commas, spaces or line breaks. `*` is the default. It is the browser that enforces it, so it does not stop a request from running. No `Access-Control-Allow-Credentials` is sent, so a page on another origin cannot use cookies. |
+| **IP allow-list** (`ipWhitelist`) | Addresses and CIDR ranges that may call; anybody else gets `403`. It checks the address the connection came from and does not trust `X-Forwarded-For`, so behind a reverse proxy enforce the list there. |
+| **Ignore bots** (`ignoreBots`) | A request whose `User-Agent` names a crawler, a link preview or `curl` gets `200 {"filtered": true, …}` and runs nothing. |
 
 ## Requiring authentication on every trigger
 
@@ -705,7 +705,7 @@ server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
 
 The **Form** trigger (`kilasflow.formTrigger`) serves a page at its webhook
 address and starts the workflow when somebody submits it. Add a row for each
-field under *Form Fields*: text, email, number, date, dropdown, checkboxes, radio
+field under *Form fields*: text, email, number, date, dropdown, checkboxes, radio
 buttons, textarea, password, file, a hidden field, or Custom HTML, of which only
 the text is shown.
 
@@ -729,7 +729,7 @@ The item is the submission, with each value under its field's label, plus
   either way.
 - A file is inside the item, in base64, so it counts toward
   `webhook.max_body_bytes` (1 MiB by default). It is not attached as a file;
-  Convert to File, *Operation* **Move Base64 String to File**, makes one of it
+  Convert to File, *Operation* **Move Base64 string to file**, makes one of it
   from the field `CV.data`.
 - *Authentication* is None, Basic auth or Header auth, and the page asks for it
   as the submission does.
@@ -760,13 +760,13 @@ The mail, Google and RSS triggers have no address. While the workflow is active
 the server asks the mailbox, file, calendar, sheet or feed for what is new, and
 starts **one run for each new item**. The runs show the trigger `poll`.
 
-*Poll Times* says when to look. With none it is every minute. Each row is one
+*Poll times* says when to look. With none it is every minute. Each row is one
 rule, and the server looks at every time that any of them names:
 
 | Mode | Looks |
 | --- | --- |
-| Every Minute, Every Hour | At that pace. *Every Hour* takes a minute. |
-| Every Day, Every Week, Every Month | At an hour and minute, on a weekday or a day of the month. |
+| Every minute, Every hour | At that pace. *Every hour* takes a minute. |
+| Every day, Every week, Every month | At an hour and minute, on a weekday or a day of the month. |
 | Every X | So many minutes or hours after the last look. |
 | Custom | When a cron expression says, such as `0 9 * * 1-5` for weekdays at 09:00. |
 

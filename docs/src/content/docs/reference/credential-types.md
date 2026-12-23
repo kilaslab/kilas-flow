@@ -450,7 +450,7 @@ Holds the shared secret that verifies HMAC-signed requests arriving at an API en
 | `secret` | yes | yes | — | The shared secret the caller signs each request with. |
 | `signatureHeader` | yes | no | `X-Signature` | The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
 | `algorithm` | yes | no | `sha256` |  |
-| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>" (with Signed Content set to the request, a first "<timestamp>\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| `timestampHeader` | no | no | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "<timestamp>.<body>" (with Signed content set to the request, a first "<timestamp>\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
 | `tolerance` | no | no | `300` | How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
 | `signedContent` | no | no | `body` | What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "<timestamp>\n<METHOD>\n<path?query>\n<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. |
 
@@ -665,11 +665,11 @@ A generic OAuth2 client for any service: authorization code (with Connect), PKCE
 
 | Field | Required | Secret | Default | Description |
 | --- | --- | --- | --- | --- |
-| `grantType` | no | no | `authorizationCode` | Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. |
+| `grantType` | no | no | `authorizationCode` | Authorization code and PKCE sign a person in with Connect; Client credentials fetches a token with the client alone. |
 | `authUrl` | no | no | — | Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
 | `accessTokenUrl` | yes | no | — | The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
 | `clientId` | yes | no | — |  |
-| `clientSecret` | no | yes | — | Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
+| `clientSecret` | no | yes | — | Required by Authorization code and Client credentials; optional for a PKCE public client. |
 | `scope` | no | no | — | Space-separated scopes to ask for. Leave empty for the provider's default. |
 | `authQueryParameters` | no | no | — | Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
 | `authentication` | no | no | `header` | How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. |

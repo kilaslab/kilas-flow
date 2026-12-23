@@ -363,7 +363,7 @@ input, so `$input`, `$json` and `items` see that item. Its `console` output and
 its static data are its own node's, not the agent's.
 
 - **Input.** Without an input schema, `query` is the string the model sent.
-  With **Specify Input Schema** on, the model is asked for an object matching a
+  With **Specify input schema** on, the model is asked for an object matching a
   schema generated from an example or written by hand, `query` is that object,
   and arguments that do not match the schema are refused before the code runs.
   The schema must describe an object, because a tool's arguments are one.

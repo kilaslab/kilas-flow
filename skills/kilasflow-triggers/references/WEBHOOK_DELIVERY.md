@@ -43,7 +43,7 @@ execution exists:
   the boundary: a request that fails it must never become a run.
 - **Accept.** A trigger restricted to certain events answers
   `200 {"filtered": true, "reason": …}` for one it was restricted away from, and
-  **Ignore Bots** answers `200 {"filtered": true, …}` for a delivery whose
+  **Ignore bots** answers `200 {"filtered": true, …}` for a delivery whose
   User-Agent names a crawler, so a chat client's link preview does not trigger
   the workflow's side effects. Filtering is not verification: the
   delivery arrived correctly and was deliberately not acted on, so the sender is

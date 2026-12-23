@@ -98,12 +98,12 @@ func facebookGraphAPINode() node.Definition {
 				Key: "hostUrl", Label: "Host URL", Kind: node.PropertyOptions, Default: facebookGraphDefaultHost, Required: true,
 				Options: []node.PropertyOption{
 					{Label: "Default", Value: facebookGraphDefaultHost},
-					{Label: "Video Uploads", Value: facebookGraphVideoHost},
+					{Label: "Video uploads", Value: facebookGraphVideoHost},
 				},
 				Description: "Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com.",
 			},
 			{
-				Key: "httpRequestMethod", Label: "HTTP Request Method", Kind: node.PropertyOptions, Default: http.MethodGet, Required: true,
+				Key: "httpRequestMethod", Label: "HTTP Request method", Kind: node.PropertyOptions, Default: http.MethodGet, Required: true,
 				Options: []node.PropertyOption{
 					{Label: "GET", Value: http.MethodGet},
 					{Label: "POST", Value: http.MethodPost},
@@ -111,7 +111,7 @@ func facebookGraphAPINode() node.Definition {
 				},
 			},
 			{
-				Key: "graphApiVersion", Label: "Graph API Version", Kind: node.PropertyString, Default: "",
+				Key: "graphApiVersion", Label: "Graph API version", Kind: node.PropertyString, Default: "",
 				Description: "A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard.",
 			},
 			{
@@ -123,11 +123,11 @@ func facebookGraphAPINode() node.Definition {
 				Description: "One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node.",
 			},
 			{
-				Key: "sendBinaryData", Label: "Send Binary File", Kind: node.PropertyBoolean, Default: false, VisibleWhen: post,
+				Key: "sendBinaryData", Label: "Send binary file", Kind: node.PropertyBoolean, Default: false, VisibleWhen: post,
 				Description: "Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead.",
 			},
 			{
-				Key: "binaryPropertyName", Label: "Input Binary Field", Kind: node.PropertyString, Default: "data",
+				Key: "binaryPropertyName", Label: "Input binary field", Kind: node.PropertyString, Default: "data",
 				VisibleWhen: []node.VisibilityCondition{{Key: "sendBinaryData", Equals: true}},
 				Description: "The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source.",
 			},
@@ -145,7 +145,7 @@ func facebookGraphAPINode() node.Definition {
 						}},
 					},
 					{
-						Key: "queryParameters", Label: "Query Parameters", Kind: node.PropertyFixedCollection,
+						Key: "queryParameters", Label: "Query parameters", Kind: node.PropertyFixedCollection,
 						TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add parameter"},
 						Description: "Sent in the query string, after the fields; a parameter of the same name replaces one set before it.",
 						Groups: []node.PropertyGroup{{
@@ -157,7 +157,7 @@ func facebookGraphAPINode() node.Definition {
 						}},
 					},
 					{
-						Key: "queryParametersJson", Label: "Query Parameters JSON", Kind: node.PropertyJSON, Default: "{}",
+						Key: "queryParametersJson", Label: "Query parameters JSON", Kind: node.PropertyJSON, Default: "{}",
 						Description: "More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text.",
 					},
 				},
@@ -480,14 +480,14 @@ func facebookGraphQuery(ir workflow.IRNode, options map[string]any, get bool) (u
 	}
 	decoded, err := jsonParameter(raw)
 	if err != nil {
-		return nil, fmt.Errorf("node %q: Query Parameters JSON is not valid JSON: %w", ir.Name, err)
+		return nil, fmt.Errorf("node %q: Query parameters JSON is not valid JSON: %w", ir.Name, err)
 	}
 	if decoded == nil {
 		return query, nil
 	}
 	object, isObject := decoded.(map[string]any)
 	if !isObject {
-		return nil, fmt.Errorf("node %q: Query Parameters JSON must be one JSON object of names and values", ir.Name)
+		return nil, fmt.Errorf("node %q: Query parameters JSON must be one JSON object of names and values", ir.Name)
 	}
 	names := make([]string, 0, len(object))
 	for name := range object {
@@ -547,7 +547,7 @@ type facebookGraphUploadBody struct {
 func facebookGraphMultipart(ir workflow.IRNode, item workflow.Item, request engine.Request, upload facebookGraphUpload) (facebookGraphUploadBody, error) {
 	reference, found := item.Binary[upload.property]
 	if !found {
-		return facebookGraphUploadBody{}, fmt.Errorf("node %q: the item has no binary field %q to send; name the field that holds the file in Input Binary Field", ir.Name, upload.property)
+		return facebookGraphUploadBody{}, fmt.Errorf("node %q: the item has no binary field %q to send; name the field that holds the file in Input binary field", ir.Name, upload.property)
 	}
 	if request.Binaries == nil {
 		return facebookGraphUploadBody{}, fmt.Errorf("node %q: sends binary field %q, but this run has no binary store", ir.Name, upload.property)

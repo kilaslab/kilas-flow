@@ -90,8 +90,8 @@ container, not the machine around it.
 | **Command** | One or more lines for `/bin/sh`. |
 | **Program**, **Arguments** | The program's name or path, and one argument to a row. No shell reads them, so an argument can hold any text. |
 | **Variables** | Environment variables for the command, for text that comes from somewhere else. |
-| **Execute Once** | On, it runs for the first item. Off, for each item, one after another. |
-| **Options** | Text for the standard input, a time limit, and **Never Error**. |
+| **Execute once** | On, it runs for the first item. Off, for each item, one after another. |
+| **Options** | Text for the standard input, a time limit, and **Never error**. |
 
 It answers with one item:
 
@@ -100,7 +100,7 @@ It answers with one item:
 ```
 
 An exit code other than 0 fails the node with the end of what the command
-printed, unless **Never Error** is on. FFmpeg writes its progress to the standard
+printed, unless **Never error** is on. FFmpeg writes its progress to the standard
 error, so text there is no failure.
 
 ### Files
@@ -145,7 +145,7 @@ Such text belongs in one of these:
   that comes from outside if the program knows it: many read text that starts
   with `-` as an option.
 
-- **Standard Input**, for a program that reads it.
+- **Standard input**, for a program that reads it.
 
 What the program does with the text is a question of its own. FFmpeg's filters
 have special characters, and a file name can hold `../`.

@@ -424,7 +424,7 @@ func TestAlwaysOutputDataLooksOnlyAtTheFirstOutput(t *testing.T) {
 		t.Fatalf("IF output = %#v, want one empty item on true and the item on false", output)
 	}
 	if len(output[0][0].JSON) != 0 {
-		t.Errorf("the item Always Output Data added is %v, want an empty one", output[0][0].JSON)
+		t.Errorf("the item Always output data added is %v, want an empty one", output[0][0].JSON)
 	}
 	assertPairedWithStart(t, output[0][0])
 }

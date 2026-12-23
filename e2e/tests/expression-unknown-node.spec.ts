@@ -77,7 +77,7 @@ test('a Set row naming a missing node is the row that is marked', async ({ page,
 	await open(page, server.baseURL);
 	await node(page, 'set').click();
 	const panel = page.getByRole('region', { name: 'Shape properties' });
-	const values = panel.getByRole('textbox', { name: 'Fields to Set field value' });
+	const values = panel.getByRole('textbox', { name: 'Fields to set field value' });
 	await expect(values).toHaveCount(2);
 
 	await expect(values.nth(0)).not.toHaveAttribute('aria-invalid', 'true');

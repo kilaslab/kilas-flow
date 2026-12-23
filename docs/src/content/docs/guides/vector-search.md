@@ -22,15 +22,15 @@ The nodes, in the order you connect them:
 3. **Recursive Character Text Splitter**, connected to the loader, cuts long
    text into chunks. A search returns whole chunks, so one should hold one idea:
    the default is 1,000 characters, with 200 repeated from the chunk before.
-4. **Vector Store**, with **Mode** set to *Insert Documents* and a name in
+4. **Vector Store**, with **Mode** set to *Insert documents* and a name in
    **Collection**. The mode decides which inputs the node has, so set it first,
    then connect the loader to **Document**.
 5. An **Embeddings** node, connected to **Embedding**.
 
-Each run adds to the collection. Turn on **Clear Store** to replace what is
+Each run adds to the collection. Turn on **Clear store** to replace what is
 there: the old documents go only once the new ones have been embedded.
 
-In a loop the store runs once for each batch. **Clear Store** then clears it
+In a loop the store runs once for each batch. **Clear store** then clears it
 each time, so only the last batch stays: leave it off there. Connect one loader
 to a store in a loop. With two, the store runs once and the loop can stop there,
 so the steps after it are skipped.
@@ -44,18 +44,18 @@ The same store node, with another **Mode**, is the way in:
 
 | Mode | What it is for |
 | --- | --- |
-| Get Many | A step that searches and passes on what it found. **Query** is the text to look for; left empty, it is the first item's `text`. The Vector Store and the Qdrant, Pinecone and Supabase ones all take **Top K** or **Limit**, how many to return. |
-| Retrieve as Tool | A tool of an **AI Agent**, which decides when to search and for what. **Tool description** is all the agent knows about the collection, so say what is in it. |
+| Get many | A step that searches and passes on what it found. **Query** is the text to look for; left empty, it is the first item's `text`. The Vector Store and the Qdrant, Pinecone and Supabase ones all take **Top K** or **Limit**, how many to return. |
+| Retrieve as tool | A tool of an **AI Agent**, which decides when to search and for what. **Tool description** is all the agent knows about the collection, so say what is in it. |
 | Retrieve | For the two nodes below, which ask the store themselves. |
 
 - **Question and Answer Chain** answers one question from the documents, with no
   agent. Connect a chat model and a **Vector Store Retriever** to it, and the
   store to the retriever.
-- **Vector Store Tool** is a tool for an agent, like *Retrieve as Tool*, but it
+- **Vector Store Tool** is a tool for an agent, like *Retrieve as tool*, but it
   has a chat model of its own that reads the documents and hands the agent only
   the answer. Use it to keep long passages out of the agent's conversation.
 
-*Get Many* gives one item with the matches in it, closest first:
+*Get many* gives one item with the matches in it, closest first:
 
 ```json
 {
@@ -71,12 +71,12 @@ The same store node, with another **Mode**, is the way in:
 }
 ```
 
-**Metadata Filter** narrows a search to documents whose metadata holds the
+**Metadata filter** narrows a search to documents whose metadata holds the
 values you give, such as `{"source": "handbook"}`.
 
 ### Better matches
 
-Turn on **Rerank Results** and connect **Reranker Cohere**. The store then finds
+Turn on **Rerank results** and connect **Reranker Cohere**. The store then finds
 as many candidates as **Top K** says, and the reranker reads each one against the
 question and keeps its **Top N** best. Search wide and keep few: 20 candidates,
 of which 3 stay.
@@ -107,7 +107,7 @@ Documents do not move from one to another. After a switch, store them again.
 ### KilasFlow's own database
 
 A document belongs to one tenant and one collection, and survives a restart. The
-node also has a *Delete Documents* operation, which takes the ids that an insert
+node also has a *Delete documents* operation, which takes the ids that an insert
 or a search gave you.
 
 **On SQLite** a search compares the query with every vector in the collection, by

@@ -311,12 +311,12 @@ the same settings are keys of the node's `settings`:
 
 | In the editor | Key | What it does |
 | --- | --- | --- |
-| Retry on Fail | `retryOnFail` | Tries the node again. Off by default. |
-| Maximum Attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
-| Wait Between Attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
+| Retry on fail | `retryOnFail` | Tries the node again. Off by default. |
+| Maximum attempts | `maxTries` | All attempts together, 1 to 8. 3 by default. |
+| Wait between attempts (ms) | `waitBetweenTries` | The pause before the next attempt, up to 300,000. 1,000 by default. |
 | Timeout (seconds) | `timeoutSeconds` | How long one attempt may take, up to 86,400. 0, the default, leaves only the run's own limit. |
-| On Error | `onError` | What to do when the last attempt failed, below. |
-| Always Output Data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
+| On error | `onError` | What to do when the last attempt failed, below. |
+| Always output data | `alwaysOutputData` | Puts out one empty item when the node put out none, so the branch after it still runs. |
 
 A value out of range is refused when the workflow is validated. The pause
 between attempts is not zero by default on purpose: without one, every attempt
@@ -324,9 +324,9 @@ fires inside a millisecond, and one failing request becomes a burst against an
 upstream that is already struggling. Each failed attempt is a row of its own in
 the run.
 
-**On Error** has three choices:
+**On error** has three choices:
 
-- **Stop Workflow** (`stopWorkflow`), the default, ends the run as failed.
+- **Stop workflow** (`stopWorkflow`), the default, ends the run as failed.
 - **Continue (regular output)** (`continueRegularOutput`) goes on through the
   node's usual output. A failed item leaves as an error item: `error` and
   nothing else. n8n's older `continueOnFail: true` means the same.
@@ -348,7 +348,7 @@ not discard the others. A node whose answer depends on the whole batch is never
 split this way. Aggregate, Summarize, Limit, Remove Duplicates, Sort, Respond to
 Webhook, the Code nodes, Execute Workflow and their like run as one call and give
 the same output whether they continue or not. A failure there belongs to the
-whole call. A Wait and a *Send and Wait for Response* pause once for all their
+whole call. A Wait and a *Send and wait for response* pause once for all their
 items. The per-item modes (the Code nodes' **Run Once for Each Item**,
 Execute Workflow's **Each Item**) still continue past a failed item.
 
@@ -419,7 +419,7 @@ with both links, and with neither once it is no longer `waiting`.
 Other nodes park a run the same way: a [Form
 Page](/concepts/webhooks/#multi-page-forms), [Respond to
 Chat](/concepts/chat-trigger/#when-nobody-answers) when it waits for a reply,
-*Send and Wait for Response* on Gmail, Send Email and Telegram, and [Human
+*Send and wait for response* on Gmail, Send Email and Telegram, and [Human
 Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs), which holds an AI
 Agent's tool call until somebody allows it.
 
@@ -812,7 +812,7 @@ The node's *Mode* says what the caller does meanwhile:
   wait, and survives a crash or a restart like any other. Once the tenant has
   [`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)
   runs waiting, the node fails instead of queueing more. A node that runs again
-  in the same execution, because the server died or because *Retry on Fail* is
+  in the same execution, because the server died or because *Retry on fail* is
   on, does not queue what it already queued; a retry of the whole execution does.
 
 A child that is waited for runs **inline in the caller's goroutine**, holding the

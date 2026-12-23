@@ -239,7 +239,7 @@ whatever worker is free. There is no tenant-to-worker pinning.
   `limits.maxChatMemoryMessages` replaces the bound for its plan. Redis Chat
   Memory writes the session key as the raw Redis key, as n8n does: never let
   tenants share one Redis database through it. Use one credential and database
-  (or ACL user) per tenant, and a prefix in the Session Key expression (see
+  (or ACL user) per tenant, and a prefix in the Session key expression (see
   [Safety boundaries](/concepts/safety-boundaries/#what-is-not-defended)).
 - **The JavaScript sidecar, if enabled, runs one Node process per tenant**
   with every allowlisted package in it, and `sidecar.max_processes` (default

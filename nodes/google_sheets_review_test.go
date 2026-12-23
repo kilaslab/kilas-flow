@@ -250,7 +250,7 @@ func TestGoogleSheetsColumnsMapperReadsTheOptionsToo(t *testing.T) {
 			continue
 		}
 		if !slices.Contains(parameter.Mapper.Schema.DependsOn, "options") {
-			t.Fatalf("columns schema depends on %v, want options among them so Data Location on Sheet moves the header row", parameter.Mapper.Schema.DependsOn)
+			t.Fatalf("columns schema depends on %v, want options among them so Data location on sheet moves the header row", parameter.Mapper.Schema.DependsOn)
 		}
 		return
 	}

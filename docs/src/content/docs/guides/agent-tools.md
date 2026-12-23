@@ -16,10 +16,10 @@ model picked.
 
 Add a **Tool Trigger** (`kilasflow.toolTrigger`) and fill in three things:
 
-- **Tool Name**, such as `check_order_status`: small letters, numbers and
+- **Tool name**, such as `check_order_status`: small letters, numbers and
   underscores, starting with a letter. The model calls it by this name, so it is unique in the workspace: activating a second workflow with the same
   name answers `409`.
-- **When to Use It**. The model decides from this text, so say both what the
+- **When to use it**. The model decides from this text, so say both what the
   tool does and when it applies.
 - **Inputs**. Each has a name, a type (text, number, whole number, yes or no),
   whether it is required, a description, and the choices it is limited to, if

@@ -6,7 +6,7 @@ description: Accounts for an API built from workflows. Hash a password, check it
 Three endpoints cover accounts for an API: one that creates a user, one that
 checks a password and hands out a token, and any other one, which asks for that
 token. Each is a workflow of a few nodes. You need a PostgreSQL credential and a
-**JWT Auth** credential with *Key Type* Passphrase, *Algorithm* HS256 and a
+**JWT Auth** credential with *Key type* Passphrase, *Algorithm* HS256 and a
 secret of at least 32 random characters.
 
 ```sql
@@ -25,7 +25,7 @@ database lets one of them in.
 **API Endpoint** `POST /v1/signup` → **Crypto** → **PostgreSQL** → **Respond to
 Webhook**
 
-1. Give the endpoint a *Body Schema*, so a request without a proper address or
+1. Give the endpoint a *Body schema*, so a request without a proper address or
    password is answered `400` before anything runs:
 
    ```json
@@ -39,9 +39,9 @@ Webhook**
    }
    ```
 
-2. Crypto, *Action* **Hash Password**, *Password* `{{ $json.body.password }}`,
-   *Property Name* `password_hash`.
-3. PostgreSQL, *Execute Query*:
+2. Crypto, *Action* **Hash password**, *Password* `{{ $json.body.password }}`,
+   *Property name* `password_hash`.
+3. PostgreSQL, *Execute query*:
 
    ```sql
    INSERT INTO users (email, password_hash) VALUES (lower($1), $2)
@@ -49,7 +49,7 @@ Webhook**
    ```
 
    with the parameters `{{ $json.body.email }}` and `{{ $json.password_hash }}`,
-   and *Always Output Data* on in the node's settings.
+   and *Always output data* on in the node's settings.
 4. An **IF** on `{{ $json.id }}` answers `201`, or `409` when the address is
    taken.
 
@@ -69,9 +69,9 @@ costs your server the same for a stranger as for a customer.
    LEFT JOIN users u USING (email)
    ```
 
-2. Crypto, *Action* **Verify Password**, *Password*
-   `{{ $('API Endpoint').item.json.body.password }}`, *Password Hash*
-   `{{ $json.password_hash }}`, *Property Name* `matches`. An empty hash is
+2. Crypto, *Action* **Verify password**, *Password*
+   `{{ $('API Endpoint').item.json.body.password }}`, *Password hash*
+   `{{ $json.password_hash }}`, *Property name* `matches`. An empty hash is
    false and takes as long as checking a hash that Crypto made, so the time of an
    answer does not tell who has an account. If your users came from another system
    with bcrypt hashes, let the query answer with a bcrypt hash of the same cost for
@@ -126,7 +126,7 @@ cookie has *Authentication* **None** and checks it as its first step:
    {{ ($json.headers.cookie ?? '').split('; ').find(c => c.startsWith('session='))?.slice(8) }}
    ```
 
-   and *On Error* set to continue on the error output. A missing, changed or
+   and *On error* set to continue on the error output. A missing, changed or
    expired token goes there; answer it `401`.
 2. The next nodes read who is calling from `{{ $json.claims.sub }}`.
 

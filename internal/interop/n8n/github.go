@@ -197,7 +197,7 @@ func gitHubToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "authentication",
 			Reason: "this node signed in to GitHub with OAuth2 (githubOAuth2Api), which this server does not support: it signs in with an access token. " +
-				"It was imported set to Access Token: create a fine-grained personal access token with access to the repositories this node uses, " +
+				"It was imported set to Access token: create a fine-grained personal access token with access to the repositories this node uses, " +
 				"attach it as a GitHub API credential, and check its server before activating.",
 		})
 	}

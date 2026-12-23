@@ -698,9 +698,9 @@ func TestARerankerOnAStoreWithRerankResultsOffNamesTheFix(t *testing.T) {
 		useReranker any
 		want        []string
 	}{
-		{"off", false, []string{`turn on Rerank Results on "Handbook store"`, "or remove the reranker connection"}},
+		{"off", false, []string{`turn on Rerank results on "Handbook store"`, "or remove the reranker connection"}},
 		{"expression", map[string]any{"mode": "expression", "value": "{{ true }}"},
-			[]string{"cannot be an expression", `turn on Rerank Results on "Handbook store"`}},
+			[]string{"cannot be an expression", `turn on Rerank results on "Handbook store"`}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

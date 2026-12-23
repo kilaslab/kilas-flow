@@ -62,10 +62,10 @@ func RegisterAll(registry *Registry) error {
 			Description: "Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT node.",
 			Properties: []property.PropertyDefinition{
 				{
-					Key: "keyType", Label: "Key Type", Kind: property.KindOptions, Required: true, Default: "passphrase",
+					Key: "keyType", Label: "Key type", Kind: property.KindOptions, Required: true, Default: "passphrase",
 					Options: []property.PropertyOption{
 						{Label: "Passphrase", Value: "passphrase"},
-						{Label: "PEM Key", Value: "pemKey"},
+						{Label: "PEM key", Value: "pemKey"},
 					},
 				},
 				{
@@ -75,13 +75,13 @@ func RegisterAll(registry *Registry) error {
 					Description: "The shared secret tokens are signed and verified with. Use at least 32 random characters.",
 				},
 				{
-					Key: "publicKey", Label: "Public Key", Kind: property.KindString,
+					Key: "publicKey", Label: "Public key", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Rows: 6},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded public key (RSA or ECDSA) the token signature is checked against.",
 				},
 				{
-					Key: "privateKey", Label: "Private Key", Kind: property.KindString,
+					Key: "privateKey", Label: "Private key", Kind: property.KindString,
 					TypeOptions: &property.TypeOptions{Password: true},
 					VisibleWhen: []property.VisibilityCondition{{Key: "keyType", Equals: "pemKey"}},
 					Description: "PEM-encoded private key the JWT node signs with. Verifying needs only the public key.",
@@ -112,7 +112,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "The shared secret the caller signs each request with.",
 				},
 				{
-					Key: "signatureHeader", Label: "Signature Header", Kind: property.KindString, Required: true, Default: "X-Signature",
+					Key: "signatureHeader", Label: "Signature header", Kind: property.KindString, Required: true, Default: "X-Signature",
 					Description: "The header carrying the hex digest, bare or prefixed as sha256=… or sha512=….",
 				},
 				{
@@ -122,8 +122,8 @@ func RegisterAll(registry *Registry) error {
 					},
 				},
 				{
-					Key: "timestampHeader", Label: "Timestamp Header", Kind: property.KindString, Default: "X-Signature-Timestamp",
-					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\" (with Signed Content set to the request, a first \"<timestamp>\\n\" line), " +
+					Key: "timestampHeader", Label: "Timestamp header", Kind: property.KindString, Default: "X-Signature-Timestamp",
+					Description: "The header carrying the time of signing in unix seconds. The signature then covers \"<timestamp>.<body>\" (with Signed content set to the request, a first \"<timestamp>\\n\" line), " +
 						"and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. " +
 						"Leave empty for senders that sign the body alone.",
 				},
@@ -132,7 +132,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300.",
 				},
 				{
-					Key: "signedContent", Label: "Signed Content", Kind: property.KindOptions, Default: "body",
+					Key: "signedContent", Label: "Signed content", Kind: property.KindOptions, Default: "body",
 					Options: []property.PropertyOption{
 						{Label: "Body", Value: "body"},
 						{Label: "Method, path, query and body", Value: "request"},
@@ -912,7 +912,7 @@ func RegisterAll(registry *Registry) error {
 					Description: "On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it.",
 				},
 				{
-					Key: "allowUnauthorizedCerts", Label: "Allow Self-Signed Certificates", Kind: property.KindBoolean, Default: "false",
+					Key: "allowUnauthorizedCerts", Label: "Allow self-signed certificates", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect even when the server's certificate cannot be verified.",
 				},
 			},
@@ -933,13 +933,13 @@ func RegisterAll(registry *Registry) error {
 					Description: "The ACL user. Leave it empty to log in with the password alone."},
 				{Key: "host", Label: "Host", Kind: property.KindString, Required: true},
 				{Key: "port", Label: "Port", Kind: property.KindNumber, Default: "6379"},
-				{Key: "database", Label: "Database Number", Kind: property.KindNumber, Default: "0"},
+				{Key: "database", Label: "Database number", Kind: property.KindNumber, Default: "0"},
 				{
 					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect with TLS and check the server's certificate and host name.",
 				},
 				{
-					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Key: "disableTlsVerification", Label: "Disable TLS verification (insecure)", Kind: property.KindBoolean, Default: "false",
 					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
 				},
 			},

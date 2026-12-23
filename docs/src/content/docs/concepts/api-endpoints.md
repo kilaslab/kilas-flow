@@ -102,7 +102,7 @@ fileSize, data}`, with `data` in base64, and counts toward the request limit
 ## Request validation
 
 The node's options take a JSON Schema for each part of the request: **Body
-Schema**, **Query Schema** and **Path Parameter Schema**. A request that does
+Schema**, **Query schema** and **Path parameter schema**. A request that does
 not match is answered `400` before a run is queued, with every failing field:
 
 ```json
@@ -168,7 +168,7 @@ to close gets a 503, never an empty 200.
 Every request is an ordinary execution: it is listed under Executions with
 trigger `webhook`, and counts toward usage like any other run.
 
-*Response Code*, under the node's *Options*, sets the status of an answer that no
+*Response code*, under the node's *Options*, sets the status of an answer that no
 Respond to Webhook node chooses. To send a cookie or any other header from the
 workflow, put it under *Headers* of the Respond to Webhook node. The caller gets
 it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
@@ -309,7 +309,7 @@ data: {"text":"Halo, apa kabar?"}
 Only the text goes out: a delta never names the node or model it came from,
 and a failure is the same generic message the other modes give.
 
-**Stream From Nodes** (under *Options*) limits the stream to the AI nodes you
+**Stream from nodes** (under *Options*) limits the stream to the AI nodes you
 name, comma-separated. Leave it empty to stream every AI node in the run; name
 the one that writes the answer when another, such as a classifier or a
 planning step, should stay private. A name that matches no node is refused
@@ -344,7 +344,7 @@ uses it is refused rather than answered in a format its callers do not read.
 ## Authentication, origins and addresses
 
 The node takes the same *Authentication* modes as a Webhook node (basic, header
-or JWT, each from a credential), the same *Allowed Origins (CORS)* list, and the
+or JWT, each from a credential), the same *Allowed origins (CORS)* list, and the
 same IP allow-list, plus **API key** and **HMAC signature**, below. All of them
 are checked before a run is queued, so a refused request costs nothing.
 
@@ -408,11 +408,11 @@ request made with it. Attach an **HMAC Signature** credential (`hmacAuth`):
 | Field | Default | Meaning |
 | --- | --- | --- |
 | Secret | | The secret you share with the caller. |
-| Signature Header | `X-Signature` | Where the caller puts the signature. |
+| Signature header | `X-Signature` | Where the caller puts the signature. |
 | Algorithm | HMAC-SHA256 | HMAC-SHA256 or HMAC-SHA512. |
-| Timestamp Header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone: then a captured request can be sent again. |
+| Timestamp header | `X-Signature-Timestamp` | Where the caller puts the time it signed, in unix seconds. Empty for senders that sign the body alone: then a captured request can be sent again. |
 | Tolerance (seconds) | 300 | How far that time may be from the server's clock, 1 to 3600. |
-| Signed Content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
+| Signed content | Body | **Body**, or **Method, path, query and body** to sign the request too (below). |
 
 The defaults are the ones the dashboard fills in. A credential made with `POST
 /api/v1/credentials` gets none: send `signatureHeader`, `algorithm` and
@@ -436,7 +436,7 @@ With the timestamp header left empty the signature covers the body alone,
 which is what GitHub-style senders do (put `X-Hub-Signature-256` in *Signature
 Header*).
 
-With *Signed Content* set to **Method, path, query and body**, the caller signs
+With *Signed content* set to **Method, path, query and body**, the caller signs
 the request as well, one part per line: the timestamp (left out when there is
 no timestamp header), the method in capitals, the path and query exactly as it
 sends them, and the body.
@@ -467,7 +467,7 @@ The signature is checked over the bytes as they arrived, and the workflow then
 reads the same body. The signature header is withheld from the stored run, by
 the name the credential gives it.
 
-With *Signed Content* left on **Body**, the signature covers the body, as the
+With *Signed content* left on **Body**, the signature covers the body, as the
 services that send signed webhooks do, so know what it does not cover:
 
 - **The method, path and query are not signed.** Put everything the
@@ -500,7 +500,7 @@ services that send signed webhooks do, so know what it does not cover:
 
 ### Rate limit per caller
 
-The node's *Rate Limit (per caller, per minute)* option caps how often one
+The node's *Rate limit (per caller, per minute)* option caps how often one
 caller may call this endpoint: per key when the endpoint uses API keys,
 otherwise per client address (the connection's own address; `X-Forwarded-For`
 is not trusted). An IPv6 client is counted by its `/64`, the block one

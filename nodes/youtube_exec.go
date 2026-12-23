@@ -845,7 +845,7 @@ func (run youTubeRun) videoFile(item workflow.Item) (youTubeVideoFile, error) {
 	property := strings.TrimSpace(textValue(run.ir.Parameters["binaryProperty"], "data"))
 	reference, found := item.Binary[property]
 	if !found || reference.ID == "" {
-		return youTubeVideoFile{}, run.errorf("the item has no binary field %q to upload; name the field that holds the video in Input Binary Field", property)
+		return youTubeVideoFile{}, run.errorf("the item has no binary field %q to upload; name the field that holds the video in Input binary field", property)
 	}
 	if run.request.Binaries == nil {
 		return youTubeVideoFile{}, run.errorf("uploads binary field %q, but this run has no binary store", property)

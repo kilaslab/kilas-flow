@@ -11,7 +11,7 @@ server.
 
 | Use | Who is asked | What the next node reads | Take it when |
 | --- | --- | --- | --- |
-| **Send Email**, *Operation* **Send and Wait for Response** | One or more addresses. The first answer counts. | `data.approved`, `data.text`, or one field per form field: `data.Decision` | you have a mail server. |
+| **Send Email**, *Operation* **Send and wait for response** | One or more addresses. The first answer counts. | `data.approved`, `data.text`, or one field per form field: `data.Decision` | you have a mail server. |
 | **Gmail**, the same operation | One address | The same | you send from a Google account. |
 | **Telegram**, *Operation* **sendAndWait** | A chat or a group. Anybody in it can press the button. | `data.approved` or `data.text`; no form | the answer should come within minutes. |
 | **Form Page** after a **Form** trigger | The person who sent the form | That page's fields: `Phone` | the same person has more to fill in, and the next page depends on the last. |
@@ -43,17 +43,17 @@ address in `server.public_url`.
 
    | Field | Value |
    | --- | --- |
-   | Operation | Send and Wait for Response |
-   | From Email, To Email | Your shop's address, the manager's address |
+   | Operation | Send and wait for response |
+   | From email, To email | Your shop's address, the manager's address |
    | Subject | `Order {{ $json.body.id }} needs a yes` |
    | Message | `{{ $json.body.customer }} ordered for {{ $json.body.total }}. Go ahead?` |
-   | Response Type | Custom Form |
-   | Form Fields, first | *Label* `Decision`, *Field Type* Radio Buttons, *Required Field* on, *Options* `Approve` and `Reject` |
-   | Form Fields, second | *Label* `Reason`, *Field Type* Textarea |
+   | Response type | Custom form |
+   | Form fields, first | *Label* `Decision`, *Field type* Radio buttons, *Required field* on, *Options* `Approve` and `Reject` |
+   | Form fields, second | *Label* `Reason`, *Field type* Textarea |
    | Options, Limit wait time | 2 days |
 
-4. **Switch**, named `Answer`, with *Fallback Output* **Extra output** and these
-   *Routing Rules*:
+4. **Switch**, named `Answer`, with *Fallback output* **Extra output** and these
+   *Routing rules*:
 
    ```json
    [
@@ -78,7 +78,7 @@ Send an order of 1800. The manager gets a mail with a **Respond** button, and th
 run waits. Without a mailbox at hand, open the run and press **Review**: it is
 the same page.
 
-**One press instead of a form.** *Response Type* **Approval** puts an Approve
+**One press instead of a form.** *Response type* **Approval** puts an Approve
 button in the message and gives `data.approved`. For a second button that says
 no, the node's parameters need
 `"approvalOptions": {"values": {"approvalType": "double"}}`. The editor has no

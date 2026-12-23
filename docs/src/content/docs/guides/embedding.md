@@ -305,7 +305,7 @@ await tenant.client.createEmbedSession({
 - At most 50 ids per kind, because the ids travel in the token on every
   request. For more than that, use `"tenant"`.
 - A declared data table is granted by its id and by the name it has at mint,
-  so a node that addresses it By Name passes too.
+  so a node that addresses it By name passes too.
 - `allow` is for workflow and [workspace](#a-customers-folder-in-the-browser-workspace-sessions)
   sessions. On a datastore session it is a `422`.
 - The embedded credential picker lists exactly the credentials the
@@ -356,7 +356,7 @@ this embed session cannot use that workflow document: node "Collect" attaches cr
 
 The other lines it can carry name a data table (`node "Lookup" addresses
 data table ds_41, which this embed session was not granted`, or `addresses
-the data table named "Leads"` for a By Name locator), a called workflow
+the data table named "Leads"` for a By name locator), a called workflow
 (`node "Delegate" calls workflow wf_17, which this embed session was not
 granted`), a table operation (`performs the data table operation "list", and
 an embed session cannot manage data tables`), an expression target, or an

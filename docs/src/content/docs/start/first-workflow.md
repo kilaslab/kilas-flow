@@ -67,7 +67,7 @@ you will see it in step 4.
 
 Hover the Webhook node, click the **+** beside it, and add a **Set** node.
 Rename it `Price order` (right-click the node, **Rename**). Set **Input Fields
-to Include** to **No Input Fields**, so the output holds only what you set, and
+to Include** to **No input fields**, so the output holds only what you set, and
 click **Add field** three times:
 
 | Name | Type | Value |

@@ -70,7 +70,7 @@ test('a vector store and an embeddings node draw the ports their mode resolves, 
 	await panel.getByRole('tab', { name: 'Parameters' }).click();
 	const mode = panel.getByRole('combobox', { name: 'Mode', exact: true });
 
-	await pickOption(page, mode, 'Retrieve as Tool');
+	await pickOption(page, mode, 'Retrieve as tool');
 	await expect.poll(() => handles(store)).toEqual({ inputs: ['embedding'], outputs: ['tool'] });
 	// The embeddings wire still fits and stays drawn; the vectorStore wire has
 	// no handle any more, so the canvas cannot draw it.
@@ -92,7 +92,7 @@ test('a vector store and an embeddings node draw the ports their mode resolves, 
 	await expect(notice).toHaveCount(0);
 
 	// Changing the mode again removes it again, and a save keeps it removed.
-	await pickOption(page, mode, 'Insert Documents');
+	await pickOption(page, mode, 'Insert documents');
 	await expect.poll(() => handles(store)).toEqual({ inputs: ['document', 'embedding'], outputs: ['main'] });
 	await expect(notice).toContainText('Policies Store vectorStore → Handbook Tool vectorStore');
 

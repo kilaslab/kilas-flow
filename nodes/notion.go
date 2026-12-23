@@ -137,7 +137,7 @@ func notionRichTextFields(shown node.Visibility) []node.PropertyDefinition {
 		return node.Visibility{Show: append(conditions, node.Condition{Key: "richText", Values: []any{rich}})}
 	}
 	return []node.PropertyDefinition{
-		{Key: "richText", Label: "Rich Text", Kind: node.PropertyBoolean, Default: false, DisplayOptions: shown},
+		{Key: "richText", Label: "Rich text", Kind: node.PropertyBoolean, Default: false, DisplayOptions: shown},
 		{Key: "textContent", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3}, Default: "", DisplayOptions: withRich(false)},
 		{
 			Key: "text", Label: "Text", Kind: node.PropertyFixedCollection,
@@ -148,8 +148,8 @@ func notionRichTextFields(shown node.Visibility) []node.PropertyDefinition {
 					{Key: "textType", Label: "Type", Kind: node.PropertyOptions, Default: "text",
 						Options: []node.PropertyOption{{Label: "Text", Value: "text"}}},
 					{Key: "text", Label: "Text", Kind: node.PropertyString, Default: ""},
-					{Key: "isLink", Label: "Is Link", Kind: node.PropertyBoolean, Default: false},
-					{Key: "textLink", Label: "Text Link", Kind: node.PropertyString, Default: "",
+					{Key: "isLink", Label: "Is link", Kind: node.PropertyBoolean, Default: false},
+					{Key: "textLink", Label: "Text link", Kind: node.PropertyString, Default: "",
 						DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "isLink", Values: []any{true}}}}},
 					{
 						Key: "annotationUi", Label: "Annotations", Kind: node.PropertyCollection,
@@ -198,24 +198,24 @@ func notionPropertiesUi() node.PropertyDefinition {
 	fields = append(fields, notionRichTextFields(notionTypeShown("rich_text"))...)
 	fields = append(fields,
 		node.PropertyDefinition{Key: "numberValue", Label: "Number", Kind: node.PropertyNumber, Default: 0, DisplayOptions: notionTypeShown("number")},
-		node.PropertyDefinition{Key: "selectValue", Label: "Option Name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("select")},
-		node.PropertyDefinition{Key: "multiSelectValue", Label: "Option Names", Kind: node.PropertyString, Default: "",
+		node.PropertyDefinition{Key: "selectValue", Label: "Option name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("select")},
+		node.PropertyDefinition{Key: "multiSelectValue", Label: "Option names", Kind: node.PropertyString, Default: "",
 			Description: "Option names, separated by commas, or a list.", DisplayOptions: notionTypeShown("multi_select")},
-		node.PropertyDefinition{Key: "statusValue", Label: "Status Name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("status")},
+		node.PropertyDefinition{Key: "statusValue", Label: "Status name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("status")},
 		node.PropertyDefinition{Key: "range", Label: "Range", Kind: node.PropertyBoolean, Default: false, DisplayOptions: notionTypeShown("date")},
-		node.PropertyDefinition{Key: "includeTime", Label: "Include Time", Kind: node.PropertyBoolean, Default: true, DisplayOptions: notionTypeShown("date")},
+		node.PropertyDefinition{Key: "includeTime", Label: "Include time", Kind: node.PropertyBoolean, Default: true, DisplayOptions: notionTypeShown("date")},
 		node.PropertyDefinition{Key: "date", Label: "Date", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date")},
-		node.PropertyDefinition{Key: "dateStart", Label: "Date Start", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date")},
-		node.PropertyDefinition{Key: "dateEnd", Label: "Date End", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date")},
+		node.PropertyDefinition{Key: "dateStart", Label: "Date start", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date")},
+		node.PropertyDefinition{Key: "dateEnd", Label: "Date end", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date")},
 		node.PropertyDefinition{Key: "timezone", Label: "Timezone", Kind: node.PropertyString, Default: "default",
 			Description: "An IANA time zone such as Asia/Jakarta, or default for none.", DisplayOptions: notionTypeShown("date")},
 		node.PropertyDefinition{Key: "checkboxValue", Label: "Checked", Kind: node.PropertyBoolean, Default: false, DisplayOptions: notionTypeShown("checkbox")},
 		node.PropertyDefinition{Key: "urlValue", Label: "URL", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("url")},
 		node.PropertyDefinition{Key: "emailValue", Label: "Email", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("email")},
-		node.PropertyDefinition{Key: "phoneValue", Label: "Phone Number", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("phone_number")},
+		node.PropertyDefinition{Key: "phoneValue", Label: "Phone number", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("phone_number")},
 		node.PropertyDefinition{Key: "peopleValue", Label: "User IDs", Kind: node.PropertyString, Default: "",
 			Description: "Notion user IDs, separated by commas, or a list.", DisplayOptions: notionTypeShown("people")},
-		node.PropertyDefinition{Key: "relationValue", Label: "Related Page IDs", Kind: node.PropertyString, Default: "",
+		node.PropertyDefinition{Key: "relationValue", Label: "Related page IDs", Kind: node.PropertyString, Default: "",
 			Description: "Page IDs or URLs, separated by commas, or a list.", DisplayOptions: notionTypeShown("relation")},
 		node.PropertyDefinition{
 			Key: "fileUrls", Label: "File URLs", Kind: node.PropertyFixedCollection,
@@ -251,13 +251,13 @@ func notionFilters() node.PropertyDefinition {
 			{Key: "richTextValue", Label: "Text", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("rich_text")},
 			{Key: "numberValue", Label: "Number", Kind: node.PropertyNumber, Default: 0, DisplayOptions: notionTypeShown("number")},
 			{Key: "checkboxValue", Label: "Checked", Kind: node.PropertyBoolean, Default: false, DisplayOptions: notionTypeShown("checkbox")},
-			{Key: "selectValue", Label: "Option Name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("select")},
-			{Key: "multiSelectValue", Label: "Option Name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("multi_select")},
-			{Key: "statusValue", Label: "Status Name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("status")},
+			{Key: "selectValue", Label: "Option name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("select")},
+			{Key: "multiSelectValue", Label: "Option name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("multi_select")},
+			{Key: "statusValue", Label: "Status name", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("status")},
 			{Key: "date", Label: "Date", Kind: node.PropertyDateTime, Default: "", DisplayOptions: notionTypeShown("date", "created_time", "last_edited_time")},
 			{Key: "urlValue", Label: "URL", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("url")},
 			{Key: "emailValue", Label: "Email", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("email")},
-			{Key: "phoneNumberValue", Label: "Phone Number", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("phone_number")},
+			{Key: "phoneNumberValue", Label: "Phone number", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("phone_number")},
 			{Key: "peopleValue", Label: "User ID", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("people")},
 			{Key: "createdByValue", Label: "User ID", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("created_by")},
 			{Key: "lastEditedByValue", Label: "User ID", Kind: node.PropertyString, Default: "", DisplayOptions: notionTypeShown("last_edited_by")},
@@ -282,18 +282,18 @@ func notionNode() node.Definition {
 			Options: []node.PropertyOption{
 				{Label: "Block", Value: NotionResourceBlock},
 				{Label: "Database", Value: NotionResourceDatabase},
-				{Label: "Database Page", Value: NotionResourceDatabasePage},
+				{Label: "Database page", Value: NotionResourceDatabasePage},
 				{Label: "Page", Value: NotionResourcePage},
 			},
 		},
 		{
 			Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: NotionOperationCreate,
 			Options: offeredBy(operationLists(notionOperations), []node.PropertyOption{
-				{Label: "Append After", Value: NotionOperationAppend},
+				{Label: "Append after", Value: NotionOperationAppend},
 				{Label: "Archive", Value: NotionOperationArchive},
 				{Label: "Create", Value: NotionOperationCreate},
 				{Label: "Get", Value: NotionOperationGet},
-				{Label: "Get Many", Value: NotionOperationGetAll},
+				{Label: "Get many", Value: NotionOperationGetAll},
 				{Label: "Search", Value: NotionOperationSearch},
 				{Label: "Update", Value: NotionOperationUpdate},
 			}),
@@ -315,7 +315,7 @@ func notionNode() node.Definition {
 			DisplayOptions: notionShown([]string{NotionResourcePage, NotionResourceDatabasePage}, NotionOperationCreate),
 		},
 		{
-			Key: "text", Label: "Search Text", Kind: node.PropertyString, Default: "",
+			Key: "text", Label: "Search text", Kind: node.PropertyString, Default: "",
 			Description:    "Matched against titles. Empty lists everything shared with the integration.",
 			DisplayOptions: notionShown([]string{NotionResourceDatabase, NotionResourcePage}, NotionOperationSearch),
 		},
@@ -332,20 +332,20 @@ func notionNode() node.Definition {
 			{Key: "resource", Values: []any{NotionResourceBlock, NotionResourceDatabasePage, NotionResourcePage}},
 		}}),
 		{
-			Key: "fetchNestedBlocks", Label: "Also Fetch Nested Blocks", Kind: node.PropertyBoolean, Default: false,
+			Key: "fetchNestedBlocks", Label: "Also fetch nested blocks", Kind: node.PropertyBoolean, Default: false,
 			Description: fmt.Sprintf("Read the children of each block too, down to %d levels, each right after its parent "+
 				"with the parent's ID in parent_id. The limit counts nested blocks too.", notionMaxDepth),
 			DisplayOptions: notionShown(blocks, NotionOperationGetAll),
 		},
 		{
-			Key: "simplifyOutput", Label: "Simplify Output", Kind: node.PropertyBoolean, Default: false,
+			Key: "simplifyOutput", Label: "Simplify output", Kind: node.PropertyBoolean, Default: false,
 			Description: "Output each block without its created and edited times and creator, with root_id (the block asked for) " +
 				"and its text as plain content: a child page's or database's title, or the block's text joined. A block " +
 				"whose text was in n8n's old text field loses its type object; one with rich_text keeps it beside content.",
 			DisplayOptions: notionShown(blocks, NotionOperationGetAll),
 		},
 		{
-			Key: "returnAll", Label: "Return All", Kind: node.PropertyBoolean, Default: false,
+			Key: "returnAll", Label: "Return all", Kind: node.PropertyBoolean, Default: false,
 			Description:    fmt.Sprintf("Read every result, %d to a request, up to %d, instead of stopping at the limit.", notionPageSize, notionMaxResults),
 			DisplayOptions: listing,
 		},
@@ -361,16 +361,16 @@ func notionNode() node.Definition {
 			Key: "filterType", Label: "Filter", Kind: node.PropertyOptions, Default: "none",
 			Options: []node.PropertyOption{
 				{Label: "None", Value: "none"},
-				{Label: "Build Manually", Value: "manual"},
+				{Label: "Build manually", Value: "manual"},
 				{Label: "JSON", Value: "json"},
 			},
 			DisplayOptions: getAllPages,
 		},
 		{
-			Key: "matchType", Label: "Must Match", Kind: node.PropertyOptions, Default: "anyFilter",
+			Key: "matchType", Label: "Must match", Kind: node.PropertyOptions, Default: "anyFilter",
 			Options: []node.PropertyOption{
-				{Label: "Any Filter", Value: "anyFilter"},
-				{Label: "All Filters", Value: "allFilters"},
+				{Label: "Any filter", Value: "anyFilter"},
+				{Label: "All filters", Value: "allFilters"},
 			},
 			DisplayOptions: node.Visibility{Show: []node.Condition{
 				{Key: "resource", Values: []any{NotionResourceDatabasePage}},
@@ -391,12 +391,12 @@ func notionNode() node.Definition {
 		{
 			Key: "options", Label: "Options", Kind: node.PropertyCollection,
 			Fields: []node.PropertyDefinition{
-				{Key: "iconType", Label: "Icon Type", Kind: node.PropertyOptions, Default: "emoji",
+				{Key: "iconType", Label: "Icon type", Kind: node.PropertyOptions, Default: "emoji",
 					Options:     []node.PropertyOption{{Label: "Emoji", Value: "emoji"}, {Label: "File", Value: "file"}},
 					Description: "Create and update only."},
 				{Key: "icon", Label: "Icon", Kind: node.PropertyString, Default: "",
-					Description: "An emoji, or the https link of an image when Icon Type is File. Create and update only."},
-				{Key: "archive", Label: "Move to Trash", Kind: node.PropertyBoolean, Default: false,
+					Description: "An emoji, or the https link of an image when Icon type is File. Create and update only."},
+				{Key: "archive", Label: "Move to trash", Kind: node.PropertyBoolean, Default: false,
 					Description: "Database page update only: move the page to the trash."},
 				{
 					Key: "sort", Label: "Sort", Kind: node.PropertyFixedCollection,
@@ -409,7 +409,7 @@ func notionNode() node.Definition {
 						{Key: "direction", Label: "Direction", Kind: node.PropertyOptions, Default: "descending",
 							Options: []node.PropertyOption{{Label: "Ascending", Value: "ascending"}, {Label: "Descending", Value: "descending"}}},
 					}}},
-					Description: "Database page Get Many and Search only.",
+					Description: "Database page Get many and Search only.",
 				},
 				{
 					Key: "filter", Label: "Filter", Kind: node.PropertyFixedCollection,
@@ -421,7 +421,7 @@ func notionNode() node.Definition {
 					}}},
 					Description: "Page Search only: keep pages or databases.",
 				},
-				{Key: "downloadFiles", Label: "Download Files", Kind: node.PropertyBoolean, Default: false,
+				{Key: "downloadFiles", Label: "Download files", Kind: node.PropertyBoolean, Default: false,
 					Description: "Not supported here; it must stay off."},
 			},
 			DisplayOptions: node.Visibility{Show: []node.Condition{

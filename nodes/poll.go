@@ -78,23 +78,23 @@ func pollTimesProperty() node.PropertyDefinition {
 		return conditions
 	}
 	return node.PropertyDefinition{
-		Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyFixedCollection,
+		Key: "pollTimes", Label: "Poll times", Kind: node.PropertyFixedCollection,
 		TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add poll time"},
 		Description: "When to look for new items: every minute when empty, otherwise at each time in the list. " +
 			"Every day at 09:00 is " + `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}. ` +
 			"Times are in the workflow's timezone, or the server's default when it has none. The first look comes " +
 			"right after activation and only notes what is already there.",
 		Groups: []node.PropertyGroup{{
-			Key: "item", Label: "Poll Time",
+			Key: "item", Label: "Poll time",
 			Fields: []node.PropertyDefinition{
 				{
 					Key: "mode", Label: "Mode", Kind: node.PropertyOptions, Default: scheduler.ModeEveryDay,
 					Options: []node.PropertyOption{
-						{Label: "Every Minute", Value: scheduler.ModeEveryMinute},
-						{Label: "Every Hour", Value: scheduler.ModeEveryHour},
-						{Label: "Every Day", Value: scheduler.ModeEveryDay},
-						{Label: "Every Week", Value: scheduler.ModeEveryWeek},
-						{Label: "Every Month", Value: scheduler.ModeEveryMonth},
+						{Label: "Every minute", Value: scheduler.ModeEveryMinute},
+						{Label: "Every hour", Value: scheduler.ModeEveryHour},
+						{Label: "Every day", Value: scheduler.ModeEveryDay},
+						{Label: "Every week", Value: scheduler.ModeEveryWeek},
+						{Label: "Every month", Value: scheduler.ModeEveryMonth},
 						{Label: "Every X", Value: scheduler.ModeEveryX},
 						{Label: "Custom", Value: scheduler.ModeCustom},
 					},
@@ -119,7 +119,7 @@ func pollTimesProperty() node.PropertyDefinition {
 					VisibleWhen: shownFor(scheduler.ModeEveryWeek),
 				},
 				{
-					Key: "dayOfMonth", Label: "Day of Month", Kind: node.PropertyNumber, Default: scheduler.DefaultTimeDayOfMonth,
+					Key: "dayOfMonth", Label: "Day of month", Kind: node.PropertyNumber, Default: scheduler.DefaultTimeDayOfMonth,
 					Description: "1 to 31. A month without that day is skipped rather than moved.",
 					VisibleWhen: shownFor(scheduler.ModeEveryMonth),
 				},
@@ -137,7 +137,7 @@ func pollTimesProperty() node.PropertyDefinition {
 					VisibleWhen: shownFor(scheduler.ModeEveryX),
 				},
 				{
-					Key: "cronExpression", Label: "Cron Expression", Kind: node.PropertyString,
+					Key: "cronExpression", Label: "Cron expression", Kind: node.PropertyString,
 					Description: "Five-field cron, or six with a leading seconds field. 0 9 * * 1-5 is every weekday at 09:00.",
 					VisibleWhen: shownFor(scheduler.ModeCustom),
 				},

@@ -37,7 +37,7 @@ off until you turn them on.
 Turn on **Use a fallback model** and the agent gets a **Fallback Model** input.
 Connect another chat model to it, from the same provider or a different one.
 
-A model first tries again on its own, as many times as its **Max Retries** says.
+A model first tries again on its own, as many times as its **Max retries** says.
 Only when it still fails does the fallback take over, and it finishes the rest
 of that item. The output says `usedFallbackModel: true`, and the run's logs show
 the failed call beside the one that answered.

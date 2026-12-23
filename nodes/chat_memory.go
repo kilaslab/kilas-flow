@@ -90,13 +90,13 @@ func memorySessionParameters() []node.PropertyDefinition {
 		{
 			Key: "sessionIdType", Label: "Session ID", Kind: node.PropertyOptions, Default: sessionIDTypeFromInput,
 			Options: []node.PropertyOption{
-				{Label: "Connected Chat Trigger Node", Value: sessionIDTypeFromInput},
+				{Label: "Connected Chat Trigger node", Value: sessionIDTypeFromInput},
 				{Label: "Define below", Value: sessionIDTypeCustomKey},
 			},
 			Description: "Take the session key from the incoming item, or define it with an expression.",
 		},
 		{
-			Key: "sessionKey", Label: "Session Key", Kind: node.PropertyString,
+			Key: "sessionKey", Label: "Session key", Kind: node.PropertyString,
 			Description: "Identifies the conversation. Supports expressions, for example {{ $json.sessionId }}.",
 			Default:     map[string]any{"mode": "expression", "value": "{{ $json.sessionId }}"},
 		},
@@ -207,21 +207,21 @@ func memoryManagerNode() node.Definition {
 			{
 				Key: "mode", Label: "Operation", Kind: node.PropertyOptions, Default: memoryManagerLoad,
 				Options: []node.PropertyOption{
-					{Label: "Get Many Messages", Value: memoryManagerLoad},
-					{Label: "Insert Messages", Value: memoryManagerInsert},
-					{Label: "Delete Messages", Value: memoryManagerDelete},
+					{Label: "Get many messages", Value: memoryManagerLoad},
+					{Label: "Insert messages", Value: memoryManagerInsert},
+					{Label: "Delete messages", Value: memoryManagerDelete},
 				},
 			},
 			{
 				Key: "insertMode", Label: "Insert mode", Kind: node.PropertyOptions, Default: memoryInsertAppend,
 				Options: []node.PropertyOption{
-					{Label: "Insert Messages", Value: memoryInsertAppend},
-					{Label: "Override All Messages", Value: memoryInsertOverride},
+					{Label: "Insert messages", Value: memoryInsertAppend},
+					{Label: "Override all messages", Value: memoryInsertOverride},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: memoryManagerInsert}},
 			},
 			{
-				Key: "messages", Label: "Chat Messages", Kind: node.PropertyFixedCollection,
+				Key: "messages", Label: "Chat messages", Kind: node.PropertyFixedCollection,
 				TypeOptions: &node.TypeOptions{MultipleValues: true, MultipleValueButtonText: "Add message"},
 				Description: "The messages to add, oldest first.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: memoryManagerInsert}},
@@ -248,7 +248,7 @@ func memoryManagerNode() node.Definition {
 				Key: "deleteMode", Label: "Delete mode", Kind: node.PropertyOptions, Default: memoryDeleteLastN,
 				Options: []node.PropertyOption{
 					{Label: "Last N", Value: memoryDeleteLastN},
-					{Label: "All Messages", Value: memoryDeleteAll},
+					{Label: "All messages", Value: memoryDeleteAll},
 				},
 				VisibleWhen: []node.VisibilityCondition{{Key: "mode", Equals: memoryManagerDelete}},
 			},

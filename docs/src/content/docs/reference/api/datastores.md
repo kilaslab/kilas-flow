@@ -773,7 +773,7 @@ Parameters:
 | `id` | path | yes | string | Datastore identifier |
 | `limit` | query | no | integer | Page size; clamped to the store maximum |
 | `cursor` | query | no | string | Opaque cursor from a previous page |
-| `match` | query | no | string | Any Condition matches any, All Conditions matches all; default Any Condition |
+| `match` | query | no | string | Any condition matches any, All conditions matches all; default Any condition |
 | `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |
@@ -839,7 +839,7 @@ Parameters:
 | Name | In | Required | Type | Description |
 | --- | --- | --- | --- | --- |
 | `id` | path | yes | string | Datastore identifier |
-| `match` | query | no | string | Any Condition matches any, All Conditions matches all; default Any Condition |
+| `match` | query | no | string | Any condition matches any, All conditions matches all; default Any condition |
 | `columnName` | query | no | array or null | Filter column, repeated; zipped with condition and value by position |
 | `condition` | query | no | array or null | Filter operator, repeated |
 | `value` | query | no | array or null | Filter value as JSON, repeated; unquoted text stays a string |

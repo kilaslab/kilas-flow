@@ -244,7 +244,7 @@ func TestSupabaseDefinesColumnsBelow(t *testing.T) {
 	}
 
 	_, err = runSupabase(t, fake, map[string]any{"operation": "create", "tableId": "people", "fieldsUi": pgFields(" ", "x")})
-	if err == nil || !strings.Contains(err.Error(), "field 1 of Fields to Send names no column") {
+	if err == nil || !strings.Contains(err.Error(), "field 1 of Fields to send names no column") {
 		t.Errorf("error = %v, want the nameless column refused", err)
 	}
 }
@@ -259,7 +259,7 @@ func TestSupabaseRefusesAnUpdateWithNothingToWrite(t *testing.T) {
 		want       string
 	}{
 		"auto-map all ignored": {map[string]any{"dataToSend": "autoMapInputData", "inputsToIgnore": "name"}, "nothing to update"},
-		"no fields":            {map[string]any{}, "Fields to Send is empty"},
+		"no fields":            {map[string]any{}, "Fields to send is empty"},
 		"unknown mode":         {map[string]any{"dataToSend": "raw"}, `dataToSend "raw" is not supported`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -535,9 +535,9 @@ func TestSupabaseRefusesAStringFilterItCannotSend(t *testing.T) {
 		{map[string]any{"filterString": "name=eq.$0", "filterStringParameters": one}, "uses $0"},
 		{map[string]any{"filterString": "name"}, `part "name" is not a column=operator.value filter`},
 		{map[string]any{"filterString": "=eq.1"}, `part "=eq.1"`},
-		{map[string]any{"filterString": "name=eq.a&limit=5"}, "sets limit, which Get Many sets itself"},
+		{map[string]any{"filterString": "name=eq.a&limit=5"}, "sets limit, which Get many sets itself"},
 		{map[string]any{"filterString": "offset=5"}, "sets offset"},
-		{map[string]any{"filterString": "order=id", "orderBy": "name"}, "sets order and so does Order By"},
+		{map[string]any{"filterString": "order=id", "orderBy": "name"}, "sets order and so does Order by"},
 	} {
 		fake := newFakePostgREST(t)
 		pgOrders(fake)
@@ -801,7 +801,7 @@ func TestSupabaseWorksInACustomSchema(t *testing.T) {
 
 	// The schema setting is ignored while Use Custom Schema is off.
 	if _, err := runSupabase(t, fake, map[string]any{"operation": "getAll", "tableId": "orders", "filterType": "none", "schema": "sales"}); err == nil ||
-		!strings.Contains(err.Error(), `table "orders" was not found (check the name, capitals included; a table outside the public schema needs Use Custom Schema)`) {
+		!strings.Contains(err.Error(), `table "orders" was not found (check the name, capitals included; a table outside the public schema needs Use custom schema)`) {
 		t.Errorf("schema without the switch: error = %v", err)
 	}
 
@@ -832,7 +832,7 @@ func TestSupabaseExplainsPostgRESTsRefusals(t *testing.T) {
 	}{
 		{
 			name: "unknown table", parameters: map[string]any{"tableId": "nope"},
-			want: []string{`node "Supabase": table "nope" was not found (check the name, capitals included; a table outside the public schema needs Use Custom Schema). ` +
+			want: []string{`node "Supabase": table "nope" was not found (check the name, capitals included; a table outside the public schema needs Use custom schema). ` +
 				`Supabase said: Could not find the table 'public.nope' in the schema cache`},
 		},
 		{

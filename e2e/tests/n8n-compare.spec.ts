@@ -777,7 +777,7 @@ test('a set node is configured in the editor, saved, and run to its execution re
 	await canvasNode(page, 'Set One').click();
 	const panel = page.getByRole('region', { name: 'Set One properties' });
 	await expect(panel).toBeVisible();
-	await panel.getByRole('textbox', { name: 'Fields to Set field value' }).fill('after');
+	await panel.getByRole('textbox', { name: 'Fields to set field value' }).fill('after');
 
 	const save = page.getByRole('button', { name: 'Save', exact: true });
 	await expect(save).toBeEnabled();

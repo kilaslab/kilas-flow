@@ -87,7 +87,7 @@ func sentimentAnalysisV2Node() node.Definition {
 			{
 				// Not required: left empty, the item's chatInput field is read
 				// (chainInputText).
-				Key: "inputText", Label: "Text to Analyze", Kind: node.PropertyString,
+				Key: "inputText", Label: "Text to analyze", Kind: node.PropertyString,
 				TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "The text to analyse. Supports expressions. Left empty, the item's chatInput field is read.",
 			},
@@ -95,25 +95,25 @@ func sentimentAnalysisV2Node() node.Definition {
 				Key: modelOptionsKey, Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "categories", Label: "Sentiment Categories", Kind: node.PropertyString,
+						Key: "categories", Label: "Sentiment categories", Kind: node.PropertyString,
 						Default:     DefaultSentimentCategories,
 						TypeOptions: &node.TypeOptions{Rows: 2},
 						Description: fmt.Sprintf("The categories, separated by commas. Each is one output of this node, in order. "+
 							"Fixed text only, at most %d.", MaxSentimentCategories),
 					},
 					{
-						Key: "systemPromptTemplate", Label: "System Prompt Template", Kind: node.PropertyString,
+						Key: "systemPromptTemplate", Label: "System prompt template", Kind: node.PropertyString,
 						Default:     sentimentV2SystemPrompt,
 						TypeOptions: &node.TypeOptions{Rows: 6},
 						Description: "The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions.",
 					},
 					{
-						Key: "includeDetailedResults", Label: "Include Detailed Results", Kind: node.PropertyBoolean,
+						Key: "includeDetailedResults", Label: "Include detailed results", Kind: node.PropertyBoolean,
 						Default:     false,
 						Description: "Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements.",
 					},
 					{
-						Key: "enableAutoFixing", Label: "Enable Auto-Fixing", Kind: node.PropertyBoolean,
+						Key: "enableAutoFixing", Label: "Enable auto-fixing", Kind: node.PropertyBoolean,
 						Default:     true,
 						Description: "Ask the model again when its answer does not fit the categories. Off, such an answer fails the item.",
 					},

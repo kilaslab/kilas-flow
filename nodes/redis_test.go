@@ -278,7 +278,7 @@ func TestRedisSetRefusesAValueItsKeyTypeCannotHold(t *testing.T) {
 		},
 		"a number under automatic typing": {
 			parameters: map[string]any{"key": "k", "value": map[string]any{"mode": "expression", "value": "{{ $json.count }}"}},
-			item:       map[string]any{"count": float64(3)}, want: "set Key Type",
+			item:       map[string]any{"count": float64(3)}, want: "set Key type",
 		},
 		"a key type that does not exist": {
 			parameters: map[string]any{"key": "k", "keyType": "zset", "value": "v"}, want: `key type "zset" is not supported`,

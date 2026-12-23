@@ -506,7 +506,7 @@ kilasflow workflow get "$WORKFLOW_ID"                 # exit 4: it is gone
   that names a node the workflow does not have (`$('Nope')`), is a blocking
   diagnostic whose `field` is a JSON pointer into the node's parameters and
   whose reason names the node and the parameter by its label —
-  `node "Set": parameter "Fields to Set → x": no node named "Nope" in this workflow`.
+  `node "Set": parameter "Fields to set → x": no node named "Nope" in this workflow`.
 - `workflow duplicate <id>` copies a workflow. `--name <name>` names the copy;
   without it the server derives one and the request carries no body. The answer
   is the copy's own resource (`201`), and `--quiet` prints the copy's id, taken

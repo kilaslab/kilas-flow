@@ -62,7 +62,7 @@ test('typed braces suggest the step’s own fields, in a field and in a row', as
 
 	await node(page, 'shape').click();
 	const shape = page.getByRole('region', { name: 'Shape properties' });
-	const value = shape.getByLabel('Fields to Set field value', { exact: true });
+	const value = shape.getByLabel('Fields to set field value', { exact: true });
 	await value.fill('');
 	await value.click();
 	await page.keyboard.type('{{$json.cus');

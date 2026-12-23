@@ -106,12 +106,12 @@ describe('an options property', () => {
 			required: false,
 			options: [
 				{ label: 'Get', value: 'get' },
-				{ label: 'Move to Trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
+				{ label: 'Move to trash', value: 'trash', visibleWhen: [{ key: 'resource', equals: 'thread' }] }
 			]
 		};
 		const markup = html(operation, 'trash');
-		expect(markup).toContain('<option value="trash" selected="">Move to Trash</option>');
-		expect(html(operation, 'get')).not.toContain('Move to Trash');
+		expect(markup).toContain('<option value="trash" selected="">Move to trash</option>');
+		expect(html(operation, 'get')).not.toContain('Move to trash');
 	});
 
 	it('an options property fed by a loader shows its current value until the loader answers', () => {
@@ -367,7 +367,7 @@ describe('a resource mapper that lets the model fill a column', () => {
 describe('a multi-select property', () => {
 	const watched = (loaded: boolean): PropertyDefinition => ({
 		key: 'columnsToWatch',
-		label: 'Columns to Watch',
+		label: 'Columns to watch',
 		kind: 'multiOptions',
 		required: false,
 		...(loaded

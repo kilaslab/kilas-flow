@@ -319,7 +319,7 @@ func TestGoogleAnalyticsLimitAsksForOnePage(t *testing.T) {
 		t.Fatalf("calls = %#v, want one asking for 3 rows", calls)
 	}
 	if _, sent := calls[0].Body["offset"]; sent {
-		t.Errorf("offset sent without Return All")
+		t.Errorf("offset sent without Return all")
 	}
 	if len(items) != 3 {
 		t.Errorf("items = %d, want 3", len(items))

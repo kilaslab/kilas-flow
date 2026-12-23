@@ -25,8 +25,8 @@ anything else is a 422 naming the two.
 
 The **node panel** stores one row per condition, verbatim from the editor:
 `filters.conditions[i].keyName` (the column), `.condition` (default `eq`) and
-`.keyValue` (the value), with `match` on the node naming Any Condition (`any`)
-or All Conditions (`all`). `NodeConditionsToFilter` renames `keyName` to
+`.keyValue` (the value), with `match` on the node naming Any condition (`any`)
+or All conditions (`all`). `NodeConditionsToFilter` renames `keyName` to
 `columnName` and `keyValue` to `value`, so the panel and the API are one
 grammar.
 
@@ -162,7 +162,7 @@ Row listings are keyset, not offset: `limit` defaults to 25 and clamps at 100,
 and the `cursor` pins the last id seen, so a row inserted while you page lands
 past every cursor you hold and cannot shift rows onto a page already read. A
 cursor from another format is a 400, never a row offset. The CLI's
-`--limit`/`--cursor` are that pair; the node's `Return All` bypasses both by
+`--limit`/`--cursor` are that pair; the node's `Return all` bypasses both by
 design, and its `limitPerInputRow` (default 50) reads that many rows per item.
 
 ## The agent tool's filters

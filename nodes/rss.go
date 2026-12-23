@@ -74,7 +74,7 @@ func rssFeedReadNode() node.Definition {
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "customFields", Label: "Custom Fields", Kind: node.PropertyString,
+						Key: "customFields", Label: "Custom fields", Kind: node.PropertyString,
 						Description: "Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries.",
 					},
 				},

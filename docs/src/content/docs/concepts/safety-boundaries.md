@@ -625,8 +625,8 @@ server unless every tenant may keep files there.
 
 Every node runs behind a guard. If its code panics, that node fails with "the
 node stopped because of a bug in KilasFlow", and the server and every other run
-go on. **On Error** and the error workflow apply as for any failure. The node is
-not tried again, even with **Retry on Fail**, because it may have sent something
+go on. **On error** and the error workflow apply as for any failure. The node is
+not tried again, even with **Retry on fail**, because it may have sent something
 already. The details are in the server's log, under `panicked`, and nowhere else.
 
 Go gives no way to survive a few faults: running out of memory, a stack
@@ -724,14 +724,14 @@ asks instead that every credential such a caller's document carries be bounded.
 
 **Redis Chat Memory keys are the session key, unprefixed.** For n8n
 compatibility the Redis Chat Memory node writes a conversation to the Redis key
-named by its Session Key exactly as it resolves, with no tenant, workflow or
+named by its Session key exactly as it resolves, with no tenant, workflow or
 node prefix, and neither it nor n8n's node has a key-prefix option. Isolation
 comes only from the credential: the node reaches the host and database the
 executing tenant's own credential names, so tenants that share a Redis
 server must each have a separate credential pointing at a separate database
 (`database` on the credential), a separate server, or a Redis ACL user limited
 to that tenant's key pattern. Within one database the key is whatever the
-session id resolves to, and the default Session Key, and "Connected Chat
+session id resolves to, and the default Session key, and "Connected Chat
 Trigger Node", take it from the chat client: an end user who chooses it can
 read the list under any key, append to it, and with a Chat Memory Manager that
 deletes, remove it. Choose "Define below" and write a prefix into the

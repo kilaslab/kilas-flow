@@ -107,7 +107,7 @@ describe('a credential field renders the control its kind names (FEAT-wcr6en)', 
 	});
 
 	it('renders a multi-line field as a text area', () => {
-		const markup = html({ ...base, key: 'publicKey', label: 'Public Key', kind: 'multiline' }, '-----BEGIN PUBLIC KEY-----');
+		const markup = html({ ...base, key: 'publicKey', label: 'Public key', kind: 'multiline' }, '-----BEGIN PUBLIC KEY-----');
 		expect(markup).toMatch(/<textarea[^>]*id="credential-field-publicKey"/);
 	});
 

@@ -59,7 +59,7 @@ func (request Request) checkConversation() error {
 		return failf(CodeRefused, "the conversation has no key")
 	}
 	if request.SessionID != "" {
-		return failf(CodeRefused, "a run goes on with a session or with the connected memory, and not both; empty Continue Session, or disconnect the memory")
+		return failf(CodeRefused, "a run goes on with a session or with the connected memory, and not both; empty Continue session, or disconnect the memory")
 	}
 	size := 0
 	for _, turn := range talk.Turns {

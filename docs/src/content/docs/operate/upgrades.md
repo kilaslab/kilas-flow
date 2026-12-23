@@ -479,14 +479,14 @@ changelog section that has the full entry.
 
 - [ ] **Deleting a spreadsheet needs a wider Google Sheets sign-in.** The Google
   Sheets OAuth2 credential's default scope adds `drive.file`, which the new
-  Delete Document operation needs. A credential connected before the upgrade
+  Delete document operation needs. A credential connected before the upgrade
   keeps working for everything else; connect it again only to use that
   operation.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 
 **Workflows**
 
-- [ ] **AI chains evaluate expressions in their System Prompt Template.** In the
+- [ ] **AI chains evaluate expressions in their System prompt template.** In the
   Question and Answer Chain, Information Extractor, Text Classifier, Sentiment
   Analysis and Summarization Chain, an expression there used to reach the model unevaluated;
   it now gives its value for each item. In the Question and Answer Chain, a
@@ -511,9 +511,9 @@ changelog section that has the full entry.
   columns yourself; to go on with the other items, turn on Continue on fail. An
   item with no fields at all still inserts an empty row.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
-- [ ] **The Google Drive Trigger's File Created and File Updated no longer fire for
+- [ ] **The Google Drive Trigger's File created and File updated no longer fire for
   folders.** A workflow that waits for a folder stops starting: set its event to
-  Folder Created or Folder Updated and publish it again.
+  Folder created or Folder updated and publish it again.
   ([Added](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#added))
 - [ ] **The settings that say which runs to keep now work.** 0.1.0 stored
   `saveDataSuccessExecution`, `saveDataErrorExecution` and
@@ -534,7 +534,7 @@ changelog section that has the full entry.
   filters you do not want.
   ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
 - [ ] **A Gmail date without an offset is in the workflow's time zone**, no longer
-  in UTC. This is Received After and Received Before: `2026-01-02T09:30` in a
+  in UTC. This is Received after and Received before: `2026-01-02T09:30` in a
   workflow set to Asia/Jakarta is seven hours earlier than it was. Write the
   offset, or a `Z`, where UTC is meant.
   ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
@@ -550,16 +550,16 @@ changelog section that has the full entry.
   fill two columns is left out. Set Mapping column mode to manual, or remove the
   field before the step, to keep it out of the table.
   ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
-- [ ] **Google Drive's Share and Delete Permanently read Folder ID for a folder.**
+- [ ] **Google Drive's Share and Delete permanently read Folder ID for a folder.**
   0.1.0 read File ID first, also for a folder. A step with Resource set to Folder
   that names its folder in File ID alone now stops and changes nothing: put the
   ID in Folder ID.
   ([Upgrading](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#upgrading-from-010))
-- [ ] **Polling triggers follow their Poll Times.** Set to Every Day, Every Week,
-  Every Month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
+- [ ] **Polling triggers follow their Poll times.** Set to Every day, Every week,
+  Every month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
   RSS triggers polled every minute in 0.1.0. They now [poll at the times they
   say](/concepts/webhooks/#triggers-that-look-for-something-new), in the workflow's
-  time zone. To keep the old pace, choose *Every Minute*. *Every X* without a unit
+  time zone. To keep the old pace, choose *Every minute*. *Every X* without a unit
   is hours, as in n8n, where it was minutes. A time that cannot run is refused at
   the next activation; a workflow that is already active with one keeps polling,
   and the log names it.
@@ -569,8 +569,8 @@ changelog section that has the full entry.
   or reacts to, and the WhatsApp Trigger the sent, delivered and read statuses.
   0.1.0 started on them, so a workflow that answers could answer itself without
   end. If one of yours needs them: put `in:sent` or `in:drafts` in the Gmail
-  Trigger's Search, turn on *Include the App's Own Messages* on the Slack Trigger,
-  or name the statuses under *Message Status Updates* on the WhatsApp Trigger.
+  Trigger's Search, turn on *Include the app's own messages* on the Slack Trigger,
+  or name the statuses under *Message status updates* on the WhatsApp Trigger.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **The Gmail Trigger's filters hold for every poll.** After its first poll it
   used to let every new message through, whatever its search, sender, label or read
@@ -588,7 +588,7 @@ changelog section that has the full entry.
   paused for each item in turn. To wait for each one, put it in a Loop Over Items
   with a batch size of 1. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **A Send Email node with an operation it does not have is refused at
-  activation.** That is one imported from n8n's *Send and Wait for Response*, which
+  activation.** That is one imported from n8n's *Send and wait for response*, which
   0.1.0 took for a plain send. Import it again, and it asks and waits; that needs
   `server.public_url`. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **A whole number read from a database is a number.** An integer column of
@@ -636,7 +636,7 @@ changelog section that has the full entry.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **A workflow that loads documents into a Vector Store now does so when a
   trigger starts it.** It calls the embeddings API and writes to the collection,
-  and clears it first with **Clear Store** on. Look at such workflows before you
+  and clears it first with **Clear store** on. Look at such workflows before you
   upgrade.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 

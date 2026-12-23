@@ -201,7 +201,7 @@ A failed expression names the field it sits in the way the editor labels it,
 and the node once:
 
 ```
-execute node "Missing node": parameter "Fields to Set → x": $('Nope'): no node named "Nope" in this workflow
+execute node "Missing node": parameter "Fields to set → x": $('Nope'): no node named "Nope" in this workflow
 ```
 
 A row of a Set node, a key/value pair or a fixed collection is named by the

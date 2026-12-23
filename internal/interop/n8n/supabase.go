@@ -210,7 +210,7 @@ func supabaseToKilas(node Node) (map[string]any, []Unsupported) {
 		issues = append(issues, Unsupported{
 			Severity: SeverityBlocking, Field: "authentication",
 			Reason: "this node signed in to Supabase with OAuth2 (supabaseOAuth2Api), which this server does not support: it signs in with a project URL and a secret key. " +
-				"It was imported set to Secret Key: attach a Supabase credential whose host is " + project + " and whose key is the project's secret or service role key before activating.",
+				"It was imported set to Secret key: attach a Supabase credential whose host is " + project + " and whose key is the project's secret or service role key before activating.",
 		})
 	}
 	parameters["authentication"] = nodes.SupabaseSecretKey

@@ -443,7 +443,7 @@ tenant's own credential names, and Redis Chat Memory writes the session key as
 the Redis key itself, unprefixed, as n8n does. Tenants must therefore never
 share one Redis database through these nodes: give each its own credential
 with its own database (or its own server, or a Redis ACL user limited to its
-own key pattern), and prefix the Session Key expression
+own key pattern), and prefix the Session key expression
 (`acme:chat:{{ $json.sessionId }}`). An end user who picks the session id
 otherwise reads, appends to or, through the Chat Memory Manager, deletes any
 key of that database. See

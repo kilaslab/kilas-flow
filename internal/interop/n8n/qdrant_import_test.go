@@ -177,7 +177,7 @@ func TestQdrantVectorStoreExportsBackToN8NsNode(t *testing.T) {
 	search := exportedNode(t, out.Document, "Search")
 	locator, _ := search.Parameters["qdrantCollection"].(map[string]any)
 	if search.Parameters["mode"] != "load" || locator["value"] != "={{ $json.collection }}" {
-		t.Errorf("native Get Many exported as %#v, want load and the expression in n8n's dialect", search.Parameters)
+		t.Errorf("native Get many exported as %#v, want load and the expression in n8n's dialect", search.Parameters)
 	}
 }
 

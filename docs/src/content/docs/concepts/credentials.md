@@ -124,9 +124,9 @@ Query, Custom or OAuth2, and fill in **Allowed hosts**.
 
 **JWT Auth** both signs and verifies. For tokens your own workflows make, set *Key
 Type* to Passphrase, *Algorithm* to HS256, and a *Secret* of at least 32 random
-characters. To accept another system's tokens, set *Key Type* to PEM Key and paste
-its **Public Key**, with the algorithm it signs with. Signing with a PEM key takes
-the **Private Key** as well. A Webhook, an API Endpoint and the JWT node use it;
+characters. To accept another system's tokens, set *Key type* to PEM key and paste
+its **Public key**, with the algorithm it signs with. Signing with a PEM key takes
+the **Private key** as well. A Webhook, an API Endpoint and the JWT node use it;
 [Sign up and log in](/guides/sign-up-and-log-in/) builds a login with one.
 
 **HMAC Signature** checks requests to an API Endpoint. [HMAC
@@ -696,7 +696,7 @@ those are not in this table.
 | `gmailOAuth2` | Gmail, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsOAuth2Api` | the Google Sheets node, signed in with OAuth2; the client ID and secret are your own Google Cloud project's or the platform app's |
 | `googleSheetsTriggerOAuth2Api` | the Google Sheets Trigger, signed in with OAuth2 under its own credential type, as n8n keeps it; same client ID and secret rules |
-| `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service Account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. Embeddings Google Vertex uses it too, in the region it names. See [Google service accounts](#google-service-accounts) |
+| `googleApi` | a Google service account, for the Google Sheets node and trigger (Authentication: Service account): the account's email, its private key and, for domain-wide delegation, the Workspace user to act as. Embeddings Google Vertex uses it too, in the region it names. See [Google service accounts](#google-service-accounts) |
 | `airtableTokenApi` | the Airtable node: a personal access token, sent as a bearer token; its test reads `GET https://api.airtable.com/v0/meta/whoami` |
 | `googleCalendarOAuth2Api` | the Google Calendar node and Google Calendar Trigger, signed in with OAuth2 (scope `calendar`); same client ID and secret rules |
 | `googleDocsOAuth2Api` | the Google Docs node, signed in with OAuth2 (scopes `documents` and `drive.file`); same client ID and secret rules |
@@ -1194,7 +1194,7 @@ for one exchange instead of each making their own.
 The scopes are the least each call needs: `spreadsheets` for the Google Sheets
 node and its pickers, `spreadsheets.readonly` for the trigger and its pickers,
 `drive.metadata.readonly` to list spreadsheets in the picker, and `drive.file`
-for the node's Delete Document, which Google Drive carries out. They are decided
+for the node's Delete document, which Google Drive carries out. They are decided
 by the node, never by the credential. With domain-wide delegation the Workspace
 admin must authorize the client ID for each scope used. A service account sees
 only the spreadsheets shared with its address unless it impersonates a user.

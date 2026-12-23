@@ -223,7 +223,7 @@ func kilasFlowToKilas(node Node) (map[string]any, []Unsupported) {
 		Severity: SeverityLossy, Field: "operation",
 		Reason: "the node returns this server's own workflow and execution objects rather than n8n's: a workflow's tags are names, its nodes " +
 			"and connections are KilasFlow's document form, and an execution's status reads succeeded, failed, waiting, running, queued or " +
-			"cancelled, with its run data under data when Include Execution Details is on; check the expressions that read its output",
+			"cancelled, with its run data under data when Include execution details is on; check the expressions that read its output",
 	})
 	return parameters, issues
 }

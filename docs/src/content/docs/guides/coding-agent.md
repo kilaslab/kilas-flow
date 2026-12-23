@@ -100,12 +100,12 @@ both. The rest are in the
 | --- | --- |
 | **Agent** | Claude Code or OpenCode. |
 | **Prompt** | The task. An expression works, and the node runs once for each item. |
-| **Sign In With** | An API key, or the [subscription](#your-own-subscription) signed in to on the server. |
+| **Sign in with** | An API key, or the [subscription](#your-own-subscription) signed in to on the server. |
 | **Credential** | The API key: Anthropic for Claude Code; Anthropic, OpenAI (or anything that speaks its chat completions) or OpenRouter for OpenCode. |
 | **Model** | A model of that provider's. OpenCode needs one. |
 | **Folder** | Where it works, inside the workspace's own directory. Made when missing and kept between runs. |
 | **Permission** | See below. It cannot be an expression, so an item cannot raise it. |
-| **Continue Session** | The `sessionId` of an earlier run, to go on with that conversation. A connected memory does this for you. |
+| **Continue session** | The `sessionId` of an earlier run, to go on with that conversation. A connected memory does this for you. |
 | **Options** | Standing instructions, a public repository to clone into an empty folder, a JSON Schema for the answer, and limits: 20 turns, $1 and 10 minutes unless you say otherwise. |
 
 | Permission | The agent may |
@@ -187,7 +187,7 @@ gives an agent on your machine its orders and spends your key. Ask for a sign-in
 on the trigger and keep the permission narrow. The visitor is sent the whole item
 of the last node, the cost, the session and the file names included, so end the
 workflow on a Set node that makes `output` from `{{ $json.text }}` and has **Input
-Fields to Include** at **No Input Fields**.
+Fields to include** at **No input fields**.
 
 ## Memory
 
@@ -233,7 +233,7 @@ up.
 ## An answer in a shape
 
 Connect a **Structured Output Parser**, or write a JSON Schema into **Options →
-Output Schema**; a connected parser wins. The answer is checked against it and
+Output schema**; a connected parser wins. The answer is checked against it and
 returned as `structured`. One that does not fit is sent back to the agent with
 what was wrong, twice or as often as the parser says, out of what is left of the
 run's turns and cost. The agent can change nothing while it corrects itself. If it
@@ -315,7 +315,7 @@ docker compose -f compose.yaml -f compose.agent-runner.yaml exec -it agent-runne
 
 or put `CLAUDE_CODE_OAUTH_TOKEN` in `.env`, which reaches the runner alone.
 
-On the node, set **Sign In With** to *Subscription on the server*. The server's
+On the node, set **Sign in with** to *Subscription on the server*. The server's
 log says at its start which subscriptions it found, or the runner's does.
 
 What to know before you do:
