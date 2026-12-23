@@ -171,6 +171,8 @@ The kinds are `string`, `number`, `boolean`, `options`, `multiOptions`, `collect
 | `minValue`, `maxValue`, `numberPrecision` | Limits of a number. |
 | `multipleValues`, `multipleValueButtonText` | The author can add rows, with this text on the button. |
 | `editor`, `editorLanguage` | `"code"` shows a `string` as a code editor. It needs a language: `javaScript`, `go`, `python` or `json`. Such a field never holds an expression. |
+| `editor` | For a `string`, `"color"` adds a colour picker for text such as `#5865f2`, and `"jsonSchema"` shows a JSON Schema as a list of fields. |
+| `jsonValue` | For a `fixedCollection` that your node also reads as one expression or as JSON text. The editor then offers Fixed and Expression for the whole field. |
 | `operations` | The comparisons a `conditions` field offers, such as `["equals", "gt", "like"]`, in that order. |
 
 ## Triggers
