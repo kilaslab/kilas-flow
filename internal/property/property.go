@@ -304,7 +304,10 @@ type TypeOptions struct {
 	// source editor: monospace, line numbers, indentation that Tab and Enter
 	// keep, and highlighting for EditorLanguage. A code field is never an
 	// expression, since a template marker there is part of the program.
-	Editor Editor `json:"editor,omitempty" enum:"code"`
+	// "color" adds a colour picker to a text field that holds #rrggbb.
+	// "jsonSchema" edits a JSON Schema as a list of fields, with the schema
+	// itself as the other view.
+	Editor Editor `json:"editor,omitempty" enum:"code,color,jsonSchema"`
 	// EditorLanguage is the language a code editor highlights and completes.
 	EditorLanguage EditorLanguage `json:"editorLanguage,omitempty" enum:"javaScript,go,python,json"`
 	// MinValue and MaxValue bound a number.
@@ -322,6 +325,12 @@ type TypeOptions struct {
 	MultipleValues bool `json:"multipleValues,omitempty"`
 	// MultipleValueButtonText labels the add button.
 	MultipleValueButtonText string `json:"multipleValueButtonText,omitempty"`
+	// JSONValue says that what reads a fixedCollection takes its whole value as
+	// an expression, or as JSON text, as well as from its rows. The editor then
+	// offers the Fixed and Expression switch for the whole, opens such text as
+	// rows, and shows a row that holds an object or a list where its field
+	// takes text as JSON, since the node sends that as it is written.
+	JSONValue bool `json:"jsonValue,omitempty"`
 	// Operations narrows a conditions field to the operations whatever reads
 	// it can run, in the order the editor lists them. A SQL WHERE builder runs
 	// a handful of comparisons and LIKE, not the whole filter vocabulary the
@@ -335,8 +344,15 @@ type TypeOptions struct {
 // Editor names a dedicated editor a string field asks for.
 type Editor string
 
-// EditorCode is a source editor.
-const EditorCode Editor = "code"
+// The editors a string field can ask for.
+const (
+	// EditorCode is a source editor.
+	EditorCode Editor = "code"
+	// EditorColor is a colour picker beside the text.
+	EditorColor Editor = "color"
+	// EditorJSONSchema is a list of fields over a JSON Schema.
+	EditorJSONSchema Editor = "jsonSchema"
+)
 
 // EditorLanguage is the language a code editor treats its text as.
 type EditorLanguage string
@@ -376,22 +392,33 @@ func ValidateOperations(kind Kind, options *TypeOptions) error {
 	return nil
 }
 
-// ValidateEditor checks a field's editor request.
+// ValidateEditor checks a field's editor request, and that only a list of rows
+// asks for JSONValue.
 //
 // A language without an editor is refused rather than ignored: it would be
 // a declaration that promises highlighting and renders a plain text box.
 func ValidateEditor(kind Kind, options *TypeOptions) error {
+	if options != nil && options.JSONValue && kind != KindFixedCollection {
+		return fmt.Errorf("jsonValue is about a fixedCollection's rows, not about a %s field", kind)
+	}
 	if options == nil || (options.Editor == "" && options.EditorLanguage == "") {
 		return nil
 	}
-	if options.Editor != EditorCode {
-		if options.Editor == "" {
-			return fmt.Errorf("editorLanguage %q needs editor %q", options.EditorLanguage, EditorCode)
-		}
-		return fmt.Errorf("unknown editor %q; the only editor is %q", options.Editor, EditorCode)
+	switch options.Editor {
+	case EditorCode, EditorColor, EditorJSONSchema:
+	case "":
+		return fmt.Errorf("editorLanguage %q needs editor %q", options.EditorLanguage, EditorCode)
+	default:
+		return fmt.Errorf("unknown editor %q; the editors are %q, %q and %q", options.Editor, EditorCode, EditorColor, EditorJSONSchema)
 	}
 	if kind != KindString {
-		return fmt.Errorf("a code editor holds text, so only a string field may ask for one")
+		return fmt.Errorf("the %s editor holds text, so only a string field may ask for it", options.Editor)
+	}
+	if options.Editor != EditorCode {
+		if options.EditorLanguage != "" {
+			return fmt.Errorf("editorLanguage %q needs editor %q", options.EditorLanguage, EditorCode)
+		}
+		return nil
 	}
 	switch options.EditorLanguage {
 	case EditorLanguageJavaScript, EditorLanguageGo, EditorLanguagePython, EditorLanguageJSON:

@@ -17,7 +17,7 @@ Guide: [AI agents](/guides/ai-agents/).
 
 | Field | What it takes |
 | --- | --- |
-| Schema source<br />`schemaType` | options, default `jsonSchema`<br />Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them. One of `jsonSchema`, `exampleJson` or `itemList`. |
-| JSON Schema<br />`jsonSchema` | string<br />The output shape as a JSON Schema object. |
-| Example JSON<br />`exampleJson` | string<br />One example of the output; the shape is inferred from it. |
-| Maximum retries<br />`maxRetries` | number, default `2`<br />How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails. |
+| Schema source<br />`schemaType` | options, default `jsonSchema`<br />Name the fields the answer has, show one example of it, or describe one item of a list. One of `jsonSchema`, `exampleJson` or `itemList`. |
+| Answer<br />`jsonSchema` | string<br />What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself. |
+| Example JSON<br />`exampleJson` | string<br />One example of the answer. Every field in it is required, with the type it has here. For an item list it is one item, and is read only when Answer is empty. |
+| Maximum retries<br />`maxRetries` | number, default `2`<br />How often the model is told what was wrong and asked again, before the run fails. |
