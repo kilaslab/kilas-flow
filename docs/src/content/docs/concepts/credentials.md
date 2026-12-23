@@ -250,8 +250,9 @@ unless you set the header yourself.
 For one project, use *Supabase* (`supabaseApi`). Paste the project URL and its service role key
 or a secret key (`sb_secret_…`).
 
-To work in every project of an account, use [Supabase OAuth2 API](/reference/credential-types/#supabase-oauth2-api) (`supabaseOAuth2Api`). Only the
-Supabase node and its agent tool take it.
+To work in every project of an account, use [Supabase OAuth2
+API](/reference/credential-types/#supabase-oauth2-api) (`supabaseOAuth2Api`). Only the Supabase node and
+its agent tool take it.
 
 1. In the Supabase dashboard, open your organization's settings, then **OAuth Apps**, and press
    **Publish OAuth app**.
