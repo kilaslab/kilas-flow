@@ -12,4 +12,4 @@ Running 11 tests using 3 workers, shard 2 of 4
 [9/11] sweep/hand.spec.ts:337:1 › large workflow feel
 [10/11] sweep/panels.spec.ts:36:2 › panels 0
 [11/11] sweep/panels.spec.ts:36:2 › panels 7
-  11 passed (1.5m)
+  11 passed (1.4m)

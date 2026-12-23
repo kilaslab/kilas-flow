@@ -1,29 +1,29 @@
 
-Running 21 tests using 2 workers, shard 3 of 4
+Running 22 tests using 2 workers, shard 3 of 4
 
-[1/21] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
-[2/21] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
-[3/21] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
-[4/21] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
-[5/21] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
-[6/21] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
-[7/21] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
-[8/21] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
-[9/21] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
-[10/21] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
-[11/21] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
-[12/21] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
-[13/21] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
-[14/21] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
-[15/21] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
-[16/21] [chromium] › tests/pack-editor.spec.ts:44:1 › a pack node is picked from the node picker and saved
-[17/21] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
-[18/21] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
-[19/21] [chromium] › tests/pack-editor.spec.ts:207:1 › a credential created for the pack type authenticates the outbound call
-[20/21] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
-[21/21] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
-[22/21] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #1)
-[23/21] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #2)
+[1/22] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[2/22] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[3/22] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[4/22] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[5/22] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[6/22] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[7/22] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[8/22] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[9/22] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
+[10/22] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[11/22] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[12/22] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[13/22] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[14/22] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[15/22] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[16/22] [chromium] › tests/pack-editor.spec.ts:44:1 › a pack node is picked from the node picker and saved
+[17/22] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
+[18/22] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
+[19/22] [chromium] › tests/pack-editor.spec.ts:207:1 › a credential created for the pack type authenticates the outbound call
+[20/22] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[21/22] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[22/22] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #1)
+[23/22] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #2)
   1) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not ───
 
     Error: expect(locator).toHaveValue(expected) failed
@@ -51,9 +51,9 @@ Running 21 tests using 2 workers, shard 3 of 4
       91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
     > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
          | 	                     ^
-      93 |
-      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
-      95 | 	await claims.fill('{"sub": 7, "scope": ');
+      93 | 	await expect(claims).toBeFocused();
+      94 |
+      95 | 	// Left half-written, it is still there to finish, and says what it lacks.
         at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@ Running 21 tests using 2 workers, shard 3 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/attachments/kilasflow-server-log-92ba220c453598966d217864b222dc86c9c7505f.log
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/attachments/kilasflow-server-log-4d35f8cf7db1a392ec77cd86df14fb9c7e35c371.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -105,9 +105,9 @@ Running 21 tests using 2 workers, shard 3 of 4
       91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
     > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
          | 	                     ^
-      93 |
-      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
-      95 | 	await claims.fill('{"sub": 7, "scope": ');
+      93 | 	await expect(claims).toBeFocused();
+      94 |
+      95 | 	// Left half-written, it is still there to finish, and says what it lacks.
         at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ Running 21 tests using 2 workers, shard 3 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/attachments/kilasflow-server-log-8ece27ec59aa114a3dbbfa7fdfdecf6d7fab7eae.log
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/attachments/kilasflow-server-log-bd92856d6f6f9a1ed84067e8f5534cb683fce4b1.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -159,9 +159,9 @@ Running 21 tests using 2 workers, shard 3 of 4
       91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
     > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
          | 	                     ^
-      93 |
-      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
-      95 | 	await claims.fill('{"sub": 7, "scope": ');
+      93 | 	await expect(claims).toBeFocused();
+      94 |
+      95 | 	// Left half-written, it is still there to finish, and says what it lacks.
         at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
@@ -169,7 +169,7 @@ Running 21 tests using 2 workers, shard 3 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/attachments/kilasflow-server-log-16c2d5dfd97467c494be5ecbc7b7017f4d93bec5.log
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/attachments/kilasflow-server-log-e125243ae7c4ff68bf9c2bb84591b75b840ba918.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -187,6 +187,276 @@ Running 21 tests using 2 workers, shard 3 of 4
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-  1 failed
+[24/22] [chromium] › tests/panel-fields.spec.ts:103:1 › a condition fits the panel, and a new row is ready to type in
+[25/22] (retries) [chromium] › tests/panel-fields.spec.ts:103:1 › a condition fits the panel, and a new row is ready to type in (retry #1)
+[26/22] (retries) [chromium] › tests/panel-fields.spec.ts:103:1 › a condition fits the panel, and a new row is ready to type in (retry #2)
+  2) [chromium] › tests/panel-fields.spec.ts:103:1 › a condition fits the panel, and a new row is ready to type in 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+    Expected pattern: /"Accept": "text\/csv"/
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+
+
+      136 | 	const mode = http.getByRole('switch', { name: 'Headers: expression mode', exact: true });
+      137 | 	await mode.click();
+    > 138 | 	await expect(http.getByRole('textbox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
+          | 	                                                                          ^
+      139 | 	await mode.click();
+      140 | 	await save(page);
+      141 | 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.headers).toEqual({ Accept: 'text/csv', 'X-Shop': '' });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:138:76
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/attachments/kilasflow-server-log-4df49931a9dd42f6407d76a9d837ffbad3943f26.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+    Expected pattern: /"Accept": "text\/csv"/
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+
+
+      136 | 	const mode = http.getByRole('switch', { name: 'Headers: expression mode', exact: true });
+      137 | 	await mode.click();
+    > 138 | 	await expect(http.getByRole('textbox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
+          | 	                                                                          ^
+      139 | 	await mode.click();
+      140 | 	await save(page);
+      141 | 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.headers).toEqual({ Accept: 'text/csv', 'X-Shop': '' });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:138:76
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/attachments/kilasflow-server-log-834c86b97cd38302a4e7a78ffe7a2bda8b1fac4a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+    Expected pattern: /"Accept": "text\/csv"/
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByRole('textbox', { name: 'Headers', exact: true })
+
+
+      136 | 	const mode = http.getByRole('switch', { name: 'Headers: expression mode', exact: true });
+      137 | 	await mode.click();
+    > 138 | 	await expect(http.getByRole('textbox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
+          | 	                                                                          ^
+      139 | 	await mode.click();
+      140 | 	await save(page);
+      141 | 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.headers).toEqual({ Accept: 'text/csv', 'X-Shop': '' });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:138:76
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/attachments/kilasflow-server-log-16458454511de295442990a2d3df46192290ff5b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-a-condition-f-8f43a-new-row-is-ready-to-type-in-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[27/22] (retries) [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor (retry #1)
+[28/22] (retries) [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor (retry #2)
+  3) [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Array [
+    -   "send",
+        "list",
+      ]
+
+    Call Log:
+    - Test timeout of 120000ms exceeded
+
+      192 | 		// count asserted before the loader answers passes on the stale list and
+      193 | 		// then fails once it arrives.
+    > 194 | 		await expect(async () => expect(await listedOptions(page, operation)).toEqual(['send', 'list'])).toPass();
+          | 		                                                                                                 ^
+      195 | 		await pickOption(page, operation, 'list');
+      196 | 		await expectSelectValue(operation, 'list');
+      197 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/pack-editor.spec.ts:194:100
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Array [
+    -   "send",
+        "list",
+      ]
+
+    Call Log:
+    - Test timeout of 120000ms exceeded
+
+      192 | 		// count asserted before the loader answers passes on the stale list and
+      193 | 		// then fails once it arrives.
+    > 194 | 		await expect(async () => expect(await listedOptions(page, operation)).toEqual(['send', 'list'])).toPass();
+          | 		                                                                                                 ^
+      195 | 		await pickOption(page, operation, 'list');
+      196 | 		await expectSelectValue(operation, 'list');
+      197 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/pack-editor.spec.ts:194:100
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry1/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 0
+
+      Array [
+    -   "send",
+        "list",
+      ]
+
+    Call Log:
+    - Test timeout of 120000ms exceeded
+
+      192 | 		// count asserted before the loader answers passes on the stale list and
+      193 | 		// then fails once it arrives.
+    > 194 | 		await expect(async () => expect(await listedOptions(page, operation)).toEqual(['send', 'list'])).toPass();
+          | 		                                                                                                 ^
+      195 | 		await pickOption(page, operation, 'list');
+      196 | 		await expectSelectValue(operation, 'list');
+      197 |
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/pack-editor.spec.ts:194:100
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry2/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/pack-editor-the-cascade-na-e349c-cted-resource-in-the-editor-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor 
     [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not ────
-  20 passed (2.9m)
+    [chromium] › tests/panel-fields.spec.ts:103:1 › a condition fits the panel, and a new row is ready to type in 
+  19 passed (7.8m)

@@ -7,6 +7,7 @@
    "input[] 303x18",
    "button[] 32x18",
    "button[] 32x18",
+   "button[] 32x18",
    "button[] 32x18"
   ]
  },
@@ -15,6 +16,7 @@
    "button[Rename workflow: Hand Agent] 8x16",
    "button[Workflow active] 24x14",
    "input[] 316x18",
+   "button[] 32x18",
    "button[] 32x18",
    "button[] 32x18",
    "button[] 32x18"

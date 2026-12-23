@@ -2,8 +2,8 @@
 Running 12 tests using 3 workers, shard 1 of 4
 
 [1/12] sweep/hand.spec.ts:38:1 › http everything on
-[2/12] sweep/hand.spec.ts:97:2 › kind if
-[3/12] sweep/hand.spec.ts:97:2 › kind set
+[2/12] sweep/hand.spec.ts:97:2 › kind set
+[3/12] sweep/hand.spec.ts:97:2 › kind if
 [4/12] sweep/hand.spec.ts:97:2 › kind switch
 [5/12] sweep/hand.spec.ts:97:2 › kind merge
 [6/12] sweep/hand.spec.ts:97:2 › kind schedule
@@ -13,4 +13,4 @@ Running 12 tests using 3 workers, shard 1 of 4
 [10/12] sweep/hand.spec.ts:97:2 › kind webhook
 [11/12] sweep/hand.spec.ts:97:2 › kind respond
 [12/12] sweep/hand.spec.ts:97:2 › kind telegram
-  12 passed (47.5s)
+  12 passed (46.0s)

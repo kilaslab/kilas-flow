@@ -2,10 +2,10 @@
  "errors": [],
  "open": {
   "count": 36,
-  "worst": 17,
+  "worst": 33,
   "over34": 0,
   "over100": 0,
-  "ms": 600
+  "ms": 617
  },
  "openPerf": {
   "long": [],
@@ -13,104 +13,104 @@
   "event": [
    {
     "type": "pointerover",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "pointerenter",
-    "at": 1480,
-    "ms": 40
+    "at": 1318,
+    "ms": 56
    },
    {
     "type": "mouseover",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "pointerdown",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "mousedown",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "pointerup",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "mouseup",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    },
    {
     "type": "click",
-    "at": 1480,
-    "ms": 40,
+    "at": 1318,
+    "ms": 56,
     "target": "BUTTON"
    }
   ]

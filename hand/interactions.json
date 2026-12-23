@@ -24,7 +24,7 @@
   "button[What is this for?] outline @1217,408",
   "button[Input Fields to Include: expression mode] outline @1318,408",
   "button[Input Fields to Include] outline @1089,436",
-  "button[What is this for?] outline @1170,472",
+  "button[What is this for?] outline @1170,473",
   "button[Duplicate Item] outline @1400,476",
   "button[Add Options] outline @1089,526",
   "li[This workflow can’t run yet. Fix these f] shadow @542,718",
@@ -32,10 +32,8 @@
   "button[node \"Shape\" configuration is invalid: a] outline @555,759",
   "button[Shape: Fields to Set is required] outline @555,803"
  ],
- "assistValue": "Hi {{ $json.customer }}",
- "caret": "20/23",
- "expression assist": "ok",
- "kvAfterDrag": "Method*\nFixed\nExpression\nGET\nURL*\nFixed\nExpression\nResult 1/3:\nhttp://127.0.0.1:1/ row 1\n‹\n›\n\nResolved per item on the server, for example {{ $json.id }}.\n\nSend query parameters\nSpecify query parameters\nFixed\nExpression\nUsing fields below\nQuery parameters\nFixed\nExpression\nFixed\nExpression\nAdd field\nSend headers\nSend body\nResponse format\nFixed\nExpression\nAutodetect\nInclude response headers and status\nFollow redirects\nNever fail on HTTP error status\nRequest timeout (seconds)\nFixed\nExpression\n\nCalls an external HTTP API and returns its response as items.\n\nkilasflow.httpRequest@1",
+ "expression assist": "FAILED TimeoutError: locator.inputValue: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Render properties' }).getByRole('combobox', { name: 'Markdown', exact: true })\u001b[22m\n",
+ "kvAfterDrag": "Method*\nFixed\nExpression\nGET\nURL*\nFixed\nExpression\nResult 1/3:\nhttp://127.0.0.1:1/ row 1\n‹\n›\n\nResolved per item on the server, for example {{ $json.id }}.\n\nAuthentication\nNone\nSend query parameters\nSpecify query parameters\nFixed\nExpression\nUsing fields below\nQuery parameters\nFixed\nExpression\nFixed\nExpression\nAdd field\nSend headers\nSend body\nResponse format\nFixed\nExpression\nAutodetect\nInclude response headers and status\nFollow redirects\nNever fail on HTTP error status\nRequest timeout (seconds)\nFixed\nExpression\n\nCalls an external HTTP API and returns its response as items.\n\nkilasflow.httpRequest@1",
  "drag from input": "ok",
  "jsonSaveEnabledWhileFocused": true,
  "jsonAfterCtrlS": {
