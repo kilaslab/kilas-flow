@@ -187,6 +187,7 @@ type ledger struct {
 	batches  []int
 	away     bool
 	full     bool
+	room     int // the most runs one write has room for; 0 is no limit
 	refuses  map[string]bool
 	stumbles int
 	hold     chan struct{}
@@ -208,7 +209,7 @@ func (ledger *ledger) RecordFinished(ctx context.Context, runs []repository.Fini
 	if ledger.away {
 		return errors.New("connection refused")
 	}
-	if ledger.full {
+	if ledger.full || (ledger.room > 0 && len(runs) > ledger.room) {
 		return &pgconn.PgError{Code: "53100", Message: "could not extend file"}
 	}
 	if ledger.stumbles > 0 {
@@ -368,6 +369,19 @@ func TestTheRecorderKeepsRunsWhileTheDiskIsFull(t *testing.T) {
 	store.set(func(store *lockedLedger) { store.full = false })
 	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 2 {
 		t.Errorf("lost %d, stored %d, want both stored", lost, store.count())
+	}
+}
+
+// A disk that is nearly full may have room for some of a batch.
+func TestTheRecorderWritesWhatFitsOnANearlyFullDisk(t *testing.T) {
+	t.Parallel()
+	store := &ledger{room: 10}
+	recorder := recorderOn(store)
+	for index := range 300 {
+		recorder.add(context.Background(), finishedRun(fmt.Sprint(index)), false)
+	}
+	if lost := closeRecorder(t, recorder, 5*time.Second); lost != 0 || store.count() != 300 {
+		t.Errorf("lost %d, stored %d, want all 300 stored", lost, store.count())
 	}
 }
 

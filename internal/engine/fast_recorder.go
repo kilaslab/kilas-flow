@@ -218,7 +218,10 @@ func (recorder *fastRecorder) write(limit context.Context, batch []pendingRun) (
 	if err == nil {
 		return len(batch), true
 	}
-	if limit.Err() != nil || database.OutOfSpace(err) || !recorder.healthy(limit) {
+	// A full disk refuses the batch and still answers reads. Part of the batch
+	// may fit, so it is split; a run that does not fit alone waits for room.
+	full := database.OutOfSpace(err)
+	if limit.Err() != nil || (full && len(batch) == 1) || (!full && !recorder.healthy(limit)) {
 		recorder.log.Warn("finished runs of fast endpoints could not be written yet", "runs", len(batch), "error", err)
 		return 0, false
 	}
