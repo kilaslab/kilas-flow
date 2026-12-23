@@ -235,7 +235,8 @@ var ragTopics = []string{"leave", "expense", "laptop", "parking"}
 
 func ragEmbedding(text string) []float64 {
 	lowered := strings.ToLower(text)
-	vector := make([]float64, len(ragTopics))
+	// 384 numbers is the smallest size the store on PostgreSQL has a table for.
+	vector := make([]float64, 384)
 	for index, topic := range ragTopics {
 		vector[index] = 0.01 + float64(strings.Count(lowered, topic))
 	}
