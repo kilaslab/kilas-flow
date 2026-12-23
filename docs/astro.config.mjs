@@ -67,6 +67,7 @@ const sidebar = [
 			{ label: 'Credentials', slug: 'concepts/credentials' },
 			{ label: 'Work with files', slug: 'guides/files' },
 			{ label: 'Data tables', slug: 'guides/data-tables' },
+			{ label: 'Transactions', slug: 'guides/transactions' },
 			{ label: 'JavaScript code', slug: 'guides/code-javascript' },
 			{ label: 'Ask a person and wait', slug: 'guides/ask-a-person' },
 			{ label: 'AI agents', slug: 'guides/ai-agents' },

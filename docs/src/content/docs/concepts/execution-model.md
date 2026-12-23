@@ -86,6 +86,7 @@ A loop goes back to an earlier node. It must pass through one of these:
 | **Loop Over Items** | Work through a list in batches | No limit |
 | **Wait** | Ask a service again until it is ready | 100 |
 | **IF** or **Switch** with a branch that leaves the loop | Repeat until a check passes, or fetch the next page | 100 for each node |
+| **Database Transaction** | [Save several database steps together](/guides/transactions/) | 100 |
 
 The next pass after the limit fails the run. Inside a Loop Over Items the count starts again
 with each batch. To check something for longer, use a Schedule trigger that checks once in
