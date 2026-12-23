@@ -7,12 +7,6 @@ KilasFlow reads the file that n8n exports and makes a workflow of its own from i
 each import you get a **report** of what changed or was left out. Most of the work is
 going through that report.
 
-We imported the 500 most viewed templates on n8n.io, as ranked on 15 December 2026. In
-365 of them nothing had to be replaced, only credentials attached. That counts imports:
-nobody ran the templates against the real services.
-[COVERAGE.md](https://github.com/kilaslab/kilas-flow/blob/main/internal/interop/n8n/templates/COVERAGE.md)
-lists the nodes that stopped the others.
-
 ## What an import does
 
 - **Nodes KilasFlow has** arrive with their settings, expressions, notes, retries and
@@ -65,16 +59,11 @@ activates, and so does a Data table node that still names n8n's table.
 The report misses a few differences. [n8n nodes](/reference/n8n-nodes/) marks them as
 *not in the report*, so look up the nodes you use there. These can touch any workflow:
 
-- **An expression can get lost** in a field that holds a number, a choice or the name of a
-  field. The node then uses its default, or the text `={{ … }}` itself. This happens to
-  the amount in Date & Time, the maximum in Limit and the batch size in Loop Over Items.
-  It also happens to the field names in Aggregate, Sort and Split Out, and to the model of
-  an OpenAI Chat Model. Set such expressions again.
 - **A run ends after two minutes** if its workflow has no **Execution timeout** of its own.
   Waiting does not count. n8n sets no limit by default.
 - **A wait ends.** A Form page, and a Wait for a webhook or a form, fail the run after 24
-  hours. A limit set on the Wait in n8n does not arrive, so set it again. No wait lasts
-  longer than 7 days, and a workflow that another one waits for can't wait.
+  hours, unless the Wait has a limit of its own. No wait lasts longer than 7 days, and a
+  workflow that another one waits for can't wait.
 - **An uploaded file is in the JSON.** A Webhook or Form Trigger gives
   `{fileName, mimeType, fileSize, data}` with the file in base64, where n8n uses binary
   data. [Convert to File](/guides/files/#a-file-from-a-form) turns it into a file.

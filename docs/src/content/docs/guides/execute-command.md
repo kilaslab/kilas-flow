@@ -106,7 +106,7 @@ start commands you wrote, with input of their own:
 
 - An embedded editor can call a sub-workflow that you publish and grant to it.
 - A scoped key that is not bound to one workflow can call every active workflow, from an
-  Execute Workflow node or on a schedule. Give such a key only to somebody who may start
+  Execute Sub-workflow node or on a schedule. Give such a key only to somebody who may start
   all of them.
 
 `KILASFLOW_COMMANDS_MODE=off` switches the node off for everybody. If you name it in

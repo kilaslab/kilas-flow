@@ -1,5 +1,5 @@
 ---
-title: Agent CLI
+title: Command line
 description: Create, run and inspect KilasFlow workflows from a shell or a coding agent, with JSON output and exit codes a script can branch on.
 sidebar:
   order: 5

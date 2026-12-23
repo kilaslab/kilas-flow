@@ -84,7 +84,8 @@ streams it.
 | `execution.waiting` | yes, deliberately non-terminal, so a feed stays open across a wait |
 | `node.completed` | yes, after the node's row is durable — and for a skipped node too, since publishing a failure for a pruned branch would light up an arm that never ran |
 | `node.failed` | yes, after the node's row is durable |
-| `node.started`, `node.output`, `workflow.saved` | no — declared, typed and never published |
+| `node.started` | yes, when the node begins |
+| `node.output`, `workflow.saved` | no — declared, typed and never published |
 | `ai.model.*`, `ai.tool.*`, `ai.agent.*` | yes, from inside a long-running AI node; nested progress, not authoritative state |
 
 Three consequences for a debugger:

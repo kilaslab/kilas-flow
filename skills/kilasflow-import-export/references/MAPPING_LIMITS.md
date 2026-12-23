@@ -112,11 +112,9 @@ nothing, so there is nothing to report.
 
 ## Node-level elements
 
-On a **mapped** node, exactly two fields are reported **dropped**:
-
-- `notes` — the node's note has no equivalent;
-- `webhookId` — n8n's per-node webhook identity is meaningless here; this
-  installation mints its own binding on activation.
+On a **mapped** node one field is reported **dropped**: `webhookId`. n8n's per-node
+webhook identity means nothing here; this installation mints its own binding on
+activation.
 
 Everything else on a mapped node crosses and is honoured: `disabled`, `onError`
 (the legacy `continueOnFail` boolean kept beside it), `alwaysOutputData`,

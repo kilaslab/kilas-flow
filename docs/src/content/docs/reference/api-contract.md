@@ -72,8 +72,8 @@ rely on one.
 
 - **The run**: `execution.started`, `execution.completed`, `execution.failed`, `execution.cancelled`,
   `execution.waiting`
-- **Its nodes**: `node.started`, `node.output`, `node.completed`, `node.failed`
-- **Others**: `workflow.saved`, `webhook.response`, and `code.console` with what a JavaScript Code node
+- **Its nodes**: `node.started`, `node.completed`, `node.failed`
+- **Others**: `webhook.response`, and `code.console` with what a JavaScript Code node
   printed
 - **AI nodes**: `ai.model.started`, `ai.model.delta`, `ai.model.completed`, `ai.model.failed`,
   `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`, `ai.tool.waiting`, `ai.tool.progress`,

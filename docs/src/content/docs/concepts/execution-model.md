@@ -169,7 +169,8 @@ no host.
 - **How long:** seven days at most. A wait for a call or a person ends after 24 hours if you
   set no *Limit wait time*, and the run fails with `wait.expired`. At a limit you set, the run
   goes on with the items it had.
-- **A link works once.** A second call gets `409`, and a call after the deadline `410`. An
+- **A link works once, and for the next pause only.** In a workflow that pauses twice, send the
+  second link between the two pauses. A second call gets `409`, and a call after the deadline `410`. An
   embed session gets `403`. **Whoever has the link can answer.**
 - **The posted body** may be as large as a webhook's. Credential headers such as
   `Authorization` and `Cookie` arrive as `[redacted]`.
