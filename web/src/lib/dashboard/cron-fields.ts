@@ -1,3 +1,5 @@
+import { dateLocale } from '#lib/i18n/date-locale.js';
+
 /**
  * How many cron fields an expression has once its zone prefix is set aside.
  *
@@ -62,8 +64,8 @@ export function formatRunTime(value: string, zone?: string, locale?: string): st
 		timeZoneName: 'short'
 	};
 	try {
-		return new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(date);
+		return new Intl.DateTimeFormat(locale ?? dateLocale(), { ...options, timeZone: zone }).format(date);
 	} catch {
-		return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(date);
+		return new Intl.DateTimeFormat(locale ?? dateLocale(), { ...options, timeZone: 'UTC' }).format(date);
 	}
 }

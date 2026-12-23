@@ -26,7 +26,7 @@
 
      controls 24 / 28 everywhere, 32 only under a coarse pointer
      rows 40px single line, 52px two-line, 36px dense tables
-     app header 2.75rem   editor toolbar 2.5rem   page max 70rem
+     app header 2.75rem   editor toolbar 2.5rem   page max 80rem
      sidebar 13rem / 3.5rem collapsed   inspector 22.5rem (resizable 20–35rem)
 
    Canvas geometry lives with it because edge routing depends on it: a step
@@ -268,7 +268,7 @@
 	--kf-inspector-w: 360px; /* resizable 320–560 */
 	--kf-inspector-w-min: 320px;
 	--kf-inspector-w-max: 560px;
-	--kf-page-max: 70rem; /* 1120px, every dashboard list */
+	--kf-page-max: 80rem; /* 1280px, every dashboard page */
 	--kf-page-pad: 20px;
 	--kf-node-size: 64px;
 	--kf-node-sub-size: 44px;
@@ -1240,6 +1240,11 @@
 
 	html {
 		@apply font-sans;
+	}
+
+	/* A native box is ticked in the accent, not in the browser's blue. */
+	:where(input[type='checkbox'], input[type='radio']) {
+		accent-color: var(--primary);
 	}
 
 	body {

@@ -28,6 +28,8 @@
 		}
 	],
 	"common_request_failed": "Permintaan tidak dapat diselesaikan.",
+	"common_unreachable": "KilasFlow tidak bisa dihubungi. Periksa koneksi Anda, lalu coba lagi.",
+	"common_today_at": "Hari ini, {time}",
 	"common_server_unreachable": "Server tidak bisa dihubungi. Periksa koneksi Anda, lalu coba lagi.",
 	"common_error_missing_title": "Halaman ini tidak ada",
 	"common_error_missing_body": "Alamatnya mungkin salah ketik, atau halamannya sudah pindah.",

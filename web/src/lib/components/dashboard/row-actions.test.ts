@@ -107,7 +107,7 @@ describe('the dashboard lists', () => {
 			return /class="([^"]*)"/.exec(tag)?.[1].split(/\s+/) ?? [];
 		};
 		for (const [list, testid] of [
-			['workflows', 'workflow-revision'],
+			['workflows', 'workflow-updated'],
 			['executions', 'execution-duration'],
 			['datastores', 'datastore-column-count']
 		] as const) {

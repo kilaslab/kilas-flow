@@ -17,7 +17,7 @@
 	"nav_whats_new_unreleased": "Latest changes",
 	"nav_whats_new_release": "Version {version}",
 	"nav_whats_new_release_dated": "Version {version}, {date}",
-	"nav_whats_new_earlier": "{count} earlier in the full changelog",
+	"nav_whats_new_earlier": "{count} more in the full changelog",
 	"nav_whats_new_full": "Full changelog",
 	"nav_whats_new_empty": "This build carries no changelog entries.",
 	"nav_help_opens_new_tab": "(opens in a new tab)",

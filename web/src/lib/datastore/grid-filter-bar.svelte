@@ -85,6 +85,12 @@
 		onApply(match, compiled.conditions);
 	}
 
+	/** Forgets the conditions, for a grid that cleared them itself. */
+	export function reset() {
+		rows = [];
+		error = null;
+	}
+
 	function clear() {
 		rows = [];
 		error = null;
