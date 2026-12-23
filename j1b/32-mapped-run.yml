@@ -1,0 +1,85 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Eksekusi
+- main:
+  - heading "Eksekusi" [level=1]
+  - paragraph: Setiap proses yang dicatat ruang kerja Anda, terbaru lebih dulu. Buka satu untuk memutar ulang grafnya.
+  - checkbox "Muat ulang otomatis" [checked]
+  - text: Muat ulang otomatis
+  - button "Muat ulang"
+  - text: Status
+  - combobox "Status": Semua status
+  - text: Alur kerja
+  - combobox "Alur kerja": Semua alur kerja
+  - text: Mulai dari
+  - textbox "Mulai dari"
+  - text: Mulai sampai
+  - textbox "Mulai sampai"
+  - text: Data kustom
+  - searchbox "Data kustom"
+  - paragraph: Showing all 2 executions.
+  - table "Eksekusi alur kerja, terbaru lebih dulu":
+    - caption: Eksekusi alur kerja, terbaru lebih dulu
+    - rowgroup:
+      - row "Pilih semua eksekusi yang dimuat Status Alur kerja Dimulai Durasi Pemicu Tindakan":
+        - columnheader "Pilih semua eksekusi yang dimuat":
+          - checkbox "Pilih semua eksekusi yang dimuat"
+        - columnheader "Status"
+        - columnheader "Alur kerja"
+        - columnheader "Dimulai"
+        - columnheader "Durasi"
+        - columnheader "Pemicu"
+        - columnheader "Tindakan"
+    - rowgroup:
+      - row "Pilih eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68 Berhasil impan calon pelanggan exec_01a2a0af-c410-7d16-8029-9bc150605c68 23 Des, 09.16.43 5 ms Webhook Tindakan untuk eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68":
+        - cell "Pilih eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68":
+          - checkbox "Pilih eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68"
+        - cell "Berhasil"
+        - cell "impan calon pelanggan exec_01a2a0af-c410-7d16-8029-9bc150605c68":
+          - link "impan calon pelanggan":
+            - /url: /executions/exec_01a2a0af-c410-7d16-8029-9bc150605c68
+          - text: exec_01a2a0af-c410-7d16-8029-9bc150605c68
+        - cell "23 Des, 09.16.43"
+        - cell "5 ms"
+        - cell "Webhook"
+        - cell "Tindakan untuk eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68":
+          - button "Tindakan untuk eksekusi exec_01a2a0af-c410-7d16-8029-9bc150605c68"
+      - row "Pilih eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8 Berhasil impan calon pelanggan exec_01a2a0af-2002-73fc-845f-1ce817c42cc8 23 Des, 09.16.01 3 ms Webhook Tindakan untuk eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8":
+        - cell "Pilih eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8":
+          - checkbox "Pilih eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8"
+        - cell "Berhasil"
+        - cell "impan calon pelanggan exec_01a2a0af-2002-73fc-845f-1ce817c42cc8":
+          - link "impan calon pelanggan":
+            - /url: /executions/exec_01a2a0af-2002-73fc-845f-1ce817c42cc8
+          - text: exec_01a2a0af-2002-73fc-845f-1ce817c42cc8
+        - cell "23 Des, 09.16.01"
+        - cell "3 ms"
+        - cell "Webhook"
+        - cell "Tindakan untuk eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8":
+          - button "Tindakan untuk eksekusi exec_01a2a0af-2002-73fc-845f-1ce817c42cc8"
+- region "Notifications alt+T"
+- text: Eksekusi · KilasFlow

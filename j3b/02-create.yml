@@ -1,0 +1,64 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Shop assistant"': Shop assistant
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo" [disabled]
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active"
+    - text: All changes saved
+    - paragraph
+    - application:
+      - img
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+    - button "Add first workflow step"
+    - heading "Start with a trigger" [level=2]
+    - paragraph: Pick what starts this workflow, then add the steps it runs.
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

@@ -1,0 +1,99 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Shop assistant"': Shop assistant
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save"
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active" [disabled]
+    - text: Unsaved changes Save your changes before activating this workflow. Runs the canvas as it is, unsaved changes included, without saving.
+    - paragraph
+    - application:
+      - img
+      - group "When chat message received":
+        - button "Open chat"
+        - paragraph: When chat message received
+        - button "When chat message received output main"
+        - button "Add a step after When chat message received"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Pin data of When chat message received"
+      - button "Rename When chat message received"
+      - button "Disable When chat message received"
+      - button "Delete When chat message received"
+    - button "Open chat"
+    - region "Chat and logs":
+      - button "Chat"
+      - button "Logs"
+      - button "Chat and logs"
+    - complementary:
+      - separator "Resize panel"
+      - region "When chat message received properties":
+        - img "Triggers node"
+        - text: Node name
+        - textbox "Node name": When chat message received
+        - paragraph: kilasflow.chatTrigger
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Webhook URL
+          - paragraph: Save the workflow to get this node's public URL. The node has to be enabled and have a path.
+          - group "Try it from the canvas":
+            - text: Try it from the canvas
+            - paragraph: Open Chat on the canvas and send a message to run this workflow while you build it. That works whether or not the chat is public.
+          - text: Make chat public
+          - button "What is this for?"
+          - switch "Make chat public"
+          - text: "Off"
+          - group "Options":
+            - text: Options
+            - combobox "Add Options": + Add option
+        - text: "When chat message received version 1 Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site."
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

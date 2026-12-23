@@ -1,0 +1,91 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Tabel data
+    - listitem "datastore_01a2a0ae-cdab-7465-bb49-3c589913d123"
+- main:
+  - link "Tabel data":
+    - /url: /datastores
+  - heading "Calon pelanggan" [level=1]
+  - paragraph: 3 kolom pengguna · 20 baris per halaman
+  - button "Impor"
+  - button "Ekspor"
+  - button "Buat REST API"
+  - button "Tambah baris"
+  - button "Tambah kolom"
+  - text: Cari baris
+  - textbox "Cari baris":
+    - /placeholder: Cari kolom teks…
+  - button "Filter"
+  - status: 1 dari 1 baris
+  - table "Baris di Calon pelanggan, urutan id":
+    - caption: Baris di Calon pelanggan, urutan id
+    - rowgroup:
+      - row "Pilih semua baris di halaman ini Urutkan menurut id menaik Urutkan menurut nama menaik · string Jadikan nama unik Ganti nama kolom nama Hapus kolom nama Urutkan menurut mail menaik · string Jadikan mail unik Ganti nama kolom mail Hapus kolom mail Urutkan menurut hatsapp menaik · string Jadikan hatsapp unik Ganti nama kolom hatsapp Hapus kolom hatsapp Urutkan menurut createdAt menaik Urutkan menurut updatedAt menaik":
+        - columnheader "Pilih semua baris di halaman ini":
+          - checkbox "Pilih semua baris di halaman ini"
+        - columnheader "Urutkan menurut id menaik":
+          - button "Urutkan menurut id menaik": id
+        - columnheader "Urutkan menurut nama menaik · string Jadikan nama unik Ganti nama kolom nama Hapus kolom nama":
+          - button "Urutkan menurut nama menaik": nama
+          - text: · string
+          - button "Jadikan nama unik"
+          - button "Ganti nama kolom nama"
+          - button "Hapus kolom nama"
+        - columnheader "Urutkan menurut mail menaik · string Jadikan mail unik Ganti nama kolom mail Hapus kolom mail":
+          - button "Urutkan menurut mail menaik": mail
+          - text: · string
+          - button "Jadikan mail unik"
+          - button "Ganti nama kolom mail"
+          - button "Hapus kolom mail"
+        - columnheader "Urutkan menurut hatsapp menaik · string Jadikan hatsapp unik Ganti nama kolom hatsapp Hapus kolom hatsapp":
+          - button "Urutkan menurut hatsapp menaik": hatsapp
+          - text: · string
+          - button "Jadikan hatsapp unik"
+          - button "Ganti nama kolom hatsapp"
+          - button "Hapus kolom hatsapp"
+        - columnheader "Urutkan menurut createdAt menaik":
+          - button "Urutkan menurut createdAt menaik": createdAt
+        - columnheader "Urutkan menurut updatedAt menaik":
+          - button "Urutkan menurut updatedAt menaik": updatedAt
+    - rowgroup:
+      - 'row "Pilih baris 1 id 1 Ubah nama di baris 1: Null Ubah mail di baris 1: Null Ubah hatsapp di baris 1: Null createdAt 23 Des, 09.16.01 updatedAt 23 Des, 09.16.01"':
+        - cell "Pilih baris 1":
+          - checkbox "Pilih baris 1"
+        - cell "id 1":
+          - button "id 1" [disabled]: "1"
+        - 'cell "Ubah nama di baris 1: Null"':
+          - 'button "Ubah nama di baris 1: Null"': "Null"
+        - 'cell "Ubah mail di baris 1: Null"':
+          - 'button "Ubah mail di baris 1: Null"': "Null"
+        - 'cell "Ubah hatsapp di baris 1: Null"':
+          - 'button "Ubah hatsapp di baris 1: Null"': "Null"
+        - cell "createdAt 23 Des, 09.16.01":
+          - button "createdAt 23 Des, 09.16.01" [disabled]: 23 Des, 09.16.01
+        - cell "updatedAt 23 Des, 09.16.01":
+          - button "updatedAt 23 Des, 09.16.01" [disabled]: 23 Des, 09.16.01
+- region "Notifications alt+T"
+- text: tabel data · KilasFlow

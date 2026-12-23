@@ -1,0 +1,10 @@
+- main:
+  - heading "Form" [level=1]
+  - text: Nama lengkap
+  - textbox "Nama lengkap": Rina Wati
+  - text: Email
+  - textbox "Email": rina@example.com
+  - text: Nomor WhatsApp
+  - textbox "Nomor WhatsApp": "0812000111"
+  - button "Submit"
+  - paragraph: This form was created with KilasFlow.

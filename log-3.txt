@@ -1,6 +1,0 @@
-
-Running 2 tests using 2 workers, shard 3 of 4
-
-[1/2] sweep/journeys.spec.ts:190:1 › j3 AI builder
-[2/2] sweep/journeys.spec.ts:224:1 › j3 by keyboard alone
-  2 passed (45.1s)

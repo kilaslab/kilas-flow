@@ -1,0 +1,22 @@
+01-open t=1.4s clicks=0 keys=0 action=133ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+02-create t=3.3s clicks=1 keys=15 action=299ms first=35 last=513 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+03-chat t=4.7s clicks=2 keys=20 action=151ms first=30 last=304 shift=0.042 focus=DIV url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+04-agent t=6.2s clicks=3 keys=26 action=242ms first=39 last=393 shift=0.205 focus=ASIDE url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+05-model t=8.2s clicks=6 keys=26 action=722ms first=53 last=948 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.chatModel/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+06-model-base t=10.3s clicks=7 keys=51 action=570ms first=52 last=806 shift=0.002 focus=property-c73 url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+07-memory t=15.9s clicks=9 keys=51 action=4534ms first=40 last=323 shift=0 focus=Fit View url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add a Memory to AI Agent' }) /     - locator resolved to <button type="button" aria-label="Add a Memory to AI Agent" data-add-attachment="820896a1-c518-474a-ae90-bf0b60827d00" class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--
+08-tool t=21.4s clicks=11 keys=51 action=4529ms first=0 last=0 shift=0 focus=Fit View url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('button', { name: 'Add a Tools to AI Agent' }) /     - locator resolved to <button type="button" aria-label="Add a Tools to AI Agent" data-add-attachment="820896a1-c518-474a-ae90-bf0b60827d00" class="nodrag absolute -translate-x-1/2 grid size-6 place-items-center rounded-full border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf
+09-tool-describe t=26.0s clicks=12 keys=51 action=4001ms first=0 last=0 shift=0 focus=Fit View url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('textbox', { name: 'Tool description' }) / 
+10-send t=29.9s clicks=13 keys=72 action=404ms first=31 last=459 shift=0.074 focus=workflow-chat-input url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+11-send-2 t=33.4s clicks=13 keys=95 action=397ms first=6 last=425 shift=0.258 focus=workflow-chat-input url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+12-public t=35.1s clicks=16 keys=95 action=134ms first=37 last=150 shift=0.039 focus=BODY url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+13-activate t=38.2s clicks=17 keys=95 action=39ms first=37 last=2658 shift=0 focus=BODY url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+address after activation: NONE
+14-reselect t=41.3s clicks=19 keys=95 action=94ms first=30 last=92 shift=0.041 focus=When chat message received url=/app/workflows/wf_01a2a0ae-cae3-7378-b22d-efef021d4123
+address after selecting again: http://127.0.0.1:31248/webhook/08ce7c7fdf41b78f6c8ffe564aee03c3
+15-hosted t=43.4s clicks=19 keys=95 action=47ms first=-1 last=-1 shift=0 focus=BODY url=/webhook/08ce7c7fdf41b78f6c8ffe564aee03c3
+16-hosted-send t=46.8s clicks=20 keys=116 action=360ms first=0 last=0 shift=0 focus=DIV url=/webhook/08ce7c7fdf41b78f6c8ffe564aee03c3

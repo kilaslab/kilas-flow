@@ -1,0 +1,19 @@
+01-open t=1.3s clicks=0 keys=0 action=75ms first=-1 last=-1 shift=0 focus=BODY url=/app/workflows
+   Tab x15 -> button[New workflow]
+02-create t=3.6s clicks=0 keys=30 action=710ms first=66 last=918 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+03-chat t=5.7s clicks=0 keys=44 action=816ms first=14 last=962 shift=0.183 focus=DIV url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+04-agent t=7.6s clicks=0 keys=54 action=703ms first=6 last=855 shift=0.078 focus=ASIDE url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+   Tab x35 -> button[Add a Chat Model to AI Agent]
+05-slot-enter t=8.8s clicks=0 keys=90 action=190ms first=11 last=185 shift=0 focus=Add a Chat Model to AI Agent url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+   focus when the picker is open from the slot: button[Add a Chat Model to AI Agent]
+   Tab x37 -> input[Search nodes]
+06-slot-pick t=10.3s clicks=0 keys=134 action=262ms first=90 last=502 shift=0.006 focus=ASIDE url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.chatModel/load-options || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+   focus after the model: aside[Node name kilasflow.chatModel Parameters Settings ]
+   NOT REACHED /Base URL$|^input\[Base URL/ in 60: input[Search nodes] > div[Nodes] > BODY > a[K KilasFlow] > button[Collapse sidebar] > a[Overview] > a[Workflows] > a[Executions] > a[Schedules] > a[Credentials] > a[Data tables] > a[API] > a[Settings] > button[Help] > button[Theme: Dark] > button[Language] > a[All workflows] > button[Rename workflow: Keyboard only] > button[Export as n8n JSON] > button[Add step] > button[Undo] > button[Tidy up] > button[Save] > button[Test run] > button[Execute] > a[Editor] > a[Executions] > button[Workflow settings] > button[History] > button[Keyboard shortcuts] > g[When chat message received main to AI Agent main] > g[OpenAI-Compatible Chat Model model to AI Agent mod] > div[When chat message received] > div[AI Agent] > button[Add a step after AI Agent] > button[Add a Memory to AI Agent] > button[Add a Tools to AI Agent] > button[Add a Output Parser to AI Agent] > div[OpenAI-Compatible Chat Model] > a[Svelte Flow attribution] > button[Zoom In] > button[Zoom Out] > button[Fit View] > button[Tidy up] > button[Execute step OpenAI-Compatible Chat Model] > button[Pin data of OpenAI-Compatible Chat Model] > button[Rename OpenAI-Compatible Chat Model] > button[Disable OpenAI-Compatible Chat Model] > but
+07-model-base t=11.6s clicks=0 keys=194 action=217ms first=5 last=366 shift=0 focus=Base URL: expression mode url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+   FAILED Error: not reached /Base URL$|^input\[Base URL/
+08-save t=12.8s clicks=0 keys=195 action=7ms first=4 last=20 shift=0 focus=Base URL: expression mode url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+09-run t=13.9s clicks=0 keys=196 action=7ms first=0 last=0 shift=0 focus=Base URL: expression mode url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+   focus after the run key: button[Base URL: expression mode]
+10-say t=17.0s clicks=0 keys=196 action=1ms first=1659 last=1857 shift=0 focus=Base URL: expression mode url=/app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb

@@ -1,0 +1,4 @@
+- main:
+  - heading "Form submitted" [level=1]
+  - paragraph: Your response has been recorded.
+  - paragraph: This form was created with KilasFlow.

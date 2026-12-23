@@ -1,0 +1,41 @@
+01-open t=1.4s clicks=0 keys=0 action=95ms first=-1 last=-1 shift=0 focus=BODY url=/datastores
+02-language t=2.2s clicks=2 keys=0 action=299ms first=37 last=480 shift=0.002 focus=Bahasa url=/datastores
+03-table t=3.6s clicks=3 keys=16 action=315ms first=38 last=557 shift=0 focus=BUTTON url=/datastores
+04-table-open t=4.5s clicks=4 keys=16 action=34ms first=14 last=67 shift=0 focus=BODY url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+05-column-nama t=5.5s clicks=5 keys=21 action=119ms first=36 last=439 shift=0 focus=BUTTON url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+06-column-email t=6.6s clicks=6 keys=27 action=131ms first=34 last=450 shift=0 focus=BUTTON url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+07-column-whatsapp t=7.8s clicks=7 keys=36 action=185ms first=32 last=504 shift=0 focus=BUTTON url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+08-workflows t=8.4s clicks=8 keys=36 action=36ms first=30 last=58 shift=0 focus=BODY url=/app/workflows
+09-create t=10.3s clicks=9 keys=59 action=451ms first=45 last=651 shift=0.026 focus=BODY url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+10-form t=11.7s clicks=10 keys=64 action=157ms first=28 last=298 shift=0.005 focus=DIV url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+11-field-Nama t=12.6s clicks=12 keys=76 action=329ms first=46 last=314 shift=0.014 focus=property-c105 url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+12-field-Email t=13.3s clicks=14 keys=81 action=171ms first=44 last=157 shift=0.003 focus=property-c112 url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+13-field-Nomor t=14.2s clicks=16 keys=95 action=338ms first=28 last=323 shift=0.011 focus=property-c119 url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+14-table-node t=16.1s clicks=17 keys=106 action=328ms first=82 last=569 shift=0.095 focus=ASIDE url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+   ERR HTTP 502 POST /api/v1/node-types/kilasflow.datastore/load-schema || error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+15-choose t=18.0s clicks=19 keys=106 action=332ms first=46 last=565 shift=0.002 focus=property-c130 url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+16-activate-wants-save t=19.3s clicks=20 keys=106 action=44ms first=42 last=59 shift=0 focus=BODY url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+17-activate t=20.8s clicks=21 keys=106 action=28ms first=26 last=40 shift=0 focus=BODY url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+18-form-node t=21.9s clicks=22 keys=106 action=49ms first=38 last=48 shift=0.019 focus=Form url=/app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+19-auto-tables t=26.2s clicks=23 keys=106 action=23ms first=49 last=57 shift=0 focus=BODY url=/datastores
+20-auto-rows t=27.2s clicks=24 keys=106 action=9ms first=26 last=57 shift=0 focus=BODY url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+21-auto-runs t=28.2s clicks=25 keys=106 action=34ms first=29 last=60 shift=0 focus=BODY url=/executions
+22-auto-run t=33.7s clicks=26 keys=106 action=4002ms first=0 last=0 shift=0 focus=BODY url=/executions
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('tbody tr').first().getByText('Simpan calon pelanggan') / 
+23-edit t=39.3s clicks=28 keys=106 action=4032ms first=46 last=50 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByRole('link', { name: /Simpan calon pelanggan/ }).first() / 
+24-manual t=44.8s clicks=29 keys=106 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('combobox', { name: /Pemetaan|Mapping/i }).first() / 
+25-map-nama t=49.4s clicks=30 keys=106 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('textbox', { name: /nama/i }).last() / 
+26-map-email t=53.9s clicks=31 keys=106 action=4002ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('textbox', { name: /email/i }).last() / 
+27-map-whatsapp t=58.4s clicks=32 keys=106 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('[data-testid="node-inspector"], aside').last().getByRole('textbox', { name: /whatsapp/i }).last() / 
+28-map-save t=64.0s clicks=33 keys=106 action=4001ms first=0 last=0 shift=0 focus=BODY url=/app/workflows
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for getByTestId('toolbar-save') / 
+29-mapped-tables t=68.2s clicks=34 keys=106 action=22ms first=40 last=45 shift=0 focus=BODY url=/datastores
+30-mapped-rows t=69.2s clicks=35 keys=106 action=14ms first=31 last=42 shift=0 focus=BODY url=/datastores/datastore_01a2a0ae-cdab-7465-bb49-3c589913d123
+31-mapped-runs t=70.2s clicks=36 keys=106 action=28ms first=45 last=52 shift=0 focus=BODY url=/executions
+32-mapped-run t=75.7s clicks=37 keys=106 action=4001ms first=0 last=0 shift=0 focus=BODY url=/executions
+   FAILED TimeoutError: locator.click: Timeout 4000ms exceeded. / Call log: /   - waiting for locator('tbody tr').first().getByText('Simpan calon pelanggan') / 

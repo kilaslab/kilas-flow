@@ -1,0 +1,51 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Ciutkan bilah sisi" [expanded]
+  - navigation "Navigasi ruang kerja":
+    - link "Ringkasan":
+      - /url: /overview
+    - link "Alur kerja":
+      - /url: /app/workflows
+    - link "Eksekusi":
+      - /url: /executions
+    - link "Jadwal":
+      - /url: /schedules
+    - link "Kredensial":
+      - /url: /credentials
+    - link "Tabel data":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Pengaturan":
+      - /url: /settings
+  - button "Bantuan"
+  - 'button "Tema: Gelap"': Tema Gelap
+  - combobox "Bahasa": Bahasa Indonesia
+- navigation "Breadcrumb":
+  - list:
+    - listitem: Alur kerja
+- main:
+  - heading "Alur kerja" [level=1]
+  - paragraph: 1 di ruang kerja ini
+  - button "Impor n8n"
+  - button "Alur kerja baru"
+  - paragraph
+  - text: Cari
+  - searchbox "Cari"
+  - text: Status
+  - combobox "Status": Semua
+  - text: Urutkan
+  - combobox "Urutkan": Terbaru diperbarui
+  - list "Alur kerja":
+    - listitem:
+      - checkbox "Pilih semua alur kerja di halaman ini"
+      - text: 1 workflow · halaman 1 dari 1
+    - listitem:
+      - checkbox "Pilih impan calon pelanggan"
+      - link "impan calon pelanggan Aktif Revisi r2 Diperbarui Hari ini":
+        - /url: /app/workflows/wf_01a2a0ae-e60b-7d19-9fdc-5ca9b75d0da2
+      - 'switch "Aktif: impan calon pelanggan" [checked]'
+      - button "Tindakan untuk impan calon pelanggan"
+- region "Notifications alt+T"
+- text: Alur kerja · KilasFlow

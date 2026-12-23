@@ -1,0 +1,332 @@
+- complementary:
+  - link "KilasFlow":
+    - /url: /app/workflows
+  - button "Collapse sidebar" [expanded]
+  - navigation "Workspace navigation":
+    - link "Overview":
+      - /url: /overview
+    - link "Workflows":
+      - /url: /app/workflows
+    - link "Executions":
+      - /url: /executions
+    - link "Schedules":
+      - /url: /schedules
+    - link "Credentials":
+      - /url: /credentials
+    - link "Data tables":
+      - /url: /datastores
+    - link "API":
+      - /url: /apis
+    - link "Settings":
+      - /url: /settings
+  - button "Help"
+  - 'button "Theme: Dark"': Theme Dark
+  - combobox "Language": English
+- main:
+  - region "Workflow editor":
+    - link "All workflows":
+      - /url: /app/workflows
+    - 'button "Rename workflow: Keyboard only"': Keyboard only
+    - button "Export as n8n JSON"
+    - button "Add step"
+    - button "Undo"
+    - button "Redo" [disabled]
+    - button "Tidy up"
+    - button "Save" [disabled]
+    - button "Test run"
+    - button "Execute"
+    - navigation "Workflow views":
+      - link "Editor":
+        - /url: /app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb
+      - link "Executions":
+        - /url: /app/workflows/wf_01a2a0b2-c9a9-727b-bcc3-3606946c8ecb/executions
+    - button "Workflow settings"
+    - button "History"
+    - button "Keyboard shortcuts"
+    - text: Inactive
+    - switch "Workflow active"
+    - text: All changes saved
+    - paragraph
+    - application:
+      - img
+      - img:
+        - group "When chat message received main to AI Agent main"
+      - img:
+        - group "OpenAI-Compatible Chat Model model to AI Agent model"
+      - group "When chat message received":
+        - button "Open chat"
+        - paragraph: When chat message received
+        - button "When chat message received output main"
+      - group "AI Agent":
+        - text: AI Agent
+        - button "AI Agent input main"
+        - button "AI Agent output main"
+        - button "Add a step after AI Agent"
+        - button "AI Agent Chat Model attachment"
+        - text: Chat Model
+        - button "AI Agent Memory attachment"
+        - button "Add a Memory to AI Agent"
+        - text: Memory
+        - button "AI Agent Tools attachment"
+        - button "Add a Tools to AI Agent"
+        - text: Tools
+        - button "AI Agent Output Parser attachment"
+        - button "Add a Output Parser to AI Agent"
+        - text: Output Parser
+      - group "OpenAI-Compatible Chat Model":
+        - paragraph: OpenAI-Compatible Chat Model
+        - paragraph: gpt-4o-mini
+        - button "OpenAI-Compatible Chat Model provides model"
+      - link "Svelte Flow attribution":
+        - /url: https://svelteflow.dev?utm_source=attribution
+        - text: Svelte Flow
+      - img
+      - button "Zoom In"
+      - button "Zoom Out"
+      - button "Fit View"
+      - button "Tidy up"
+      - button "Execute step OpenAI-Compatible Chat Model"
+      - button "Pin data of OpenAI-Compatible Chat Model"
+      - button "Rename OpenAI-Compatible Chat Model"
+      - button "Disable OpenAI-Compatible Chat Model"
+      - button "Delete OpenAI-Compatible Chat Model"
+    - button "Open chat"
+    - region "Chat and logs":
+      - button "Chat"
+      - button "Logs"
+      - button "Chat and logs"
+    - complementary:
+      - separator "Resize panel"
+      - region "OpenAI-Compatible Chat Model properties":
+        - img "AI node"
+        - text: Node name
+        - textbox "Node name": OpenAI-Compatible Chat Model
+        - paragraph: kilasflow.chatModel
+        - tablist "Node configuration":
+          - tab "Parameters" [selected]
+          - tab "Settings"
+        - tabpanel "Parameters":
+          - paragraph: Credential
+          - text: HTTP Bearer Auth
+          - combobox "HTTP Bearer Auth": None
+          - paragraph:
+            - text: No HTTP Bearer Auth credential yet —
+            - button "create one here"
+            - text: .
+          - paragraph: The workflow records only the reference. Secrets stay in credential storage.
+          - text: Model
+          - 'switch "Model: expression mode"'
+          - combobox "Model": gpt-4o-mini
+          - paragraph: "request target is not allowed: host \"api.openai.com\" is not in the allowed list"
+          - text: Base URL
+          - button "What is this for?"
+          - 'switch "Base URL: expression mode"'
+          - textbox "Base URL": https://api.openai.com/v1
+          - text: Temperature
+          - 'switch "Temperature: expression mode"'
+          - textbox "Temperature"
+          - text: Maximum tokens
+          - 'switch "Maximum tokens: expression mode"'
+          - textbox "Maximum tokens"
+          - text: Stream output
+          - switch "Stream output" [checked]
+          - text: "On"
+          - group "Options":
+            - text: Options
+            - button "What is this for?"
+            - combobox "Add Options": + Add option
+        - text: OpenAI-Compatible Chat Model version 1 Supplies an OpenAI-compatible chat model to an AI Agent.
+    - dialog "Add a step":
+      - heading "Add a step" [level=2]
+      - button "Close node picker"
+      - text: Search nodes
+      - combobox "Search nodes" [expanded]
+      - listbox "Nodes":
+        - group "AI":
+          - heading "AI" [level=3]
+          - option "AI Agent Runs a model with optional memory and tools until it answers." [selected]
+          - option "Airtable Tool Lets an AI Agent search, read, create, update and delete the records of an Airtable table through the Airtable node. You choose the base, the table and the columns; the model fills in values."
+          - option "Anthropic Chat Model Supplies a Claude model from Anthropic to an AI Agent."
+          - option "Azure OpenAI Chat Model Supplies a model deployed in Azure OpenAI to an AI Agent."
+          - option "Basic LLM Chain Prompts a language model once per item, with an optional output parser."
+          - option "Calculator Tool Evaluates an arithmetic expression for an AI Agent."
+          - option "Character Text Splitter Splits documents on one separator, then joins the pieces into chunks of at most Chunk size characters."
+          - option "Chat Memory Manager Reads, adds or deletes the messages of a conversation in the memory connected to it."
+          - 'option "Code Tool Lets an AI Agent call JavaScript you write. The code reads the model''s input as `query` and returns the answer as a string."'
+          - option "Data table Tool Lets an AI Agent read and write rows in a data table. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write."
+          - option "Date & Time Tool Lets an AI Agent read the current date, shift, round, format and compare dates, and take a part of one, through the Date & Time node. You choose the operation; the model fills in the dates and amounts."
+          - option "Default Data Loader Turns incoming JSON or extracted text into documents for a Vector Store. Connect a Text Splitter to chunk them."
+          - 'option "Embeddings Turns text into vectors through an OpenAI-compatible embeddings API: OpenAI, OpenRouter, Gemini, or a local Ollama. Attach it to a Vector Store, or use it as a step to embed each item''s text."'
+          - option "Embeddings AWS Bedrock Turns text into vectors with an Amazon Titan or Cohere embedding model on Amazon Bedrock. Attach it to a Vector Store."
+          - option "Embeddings Azure OpenAI Turns text into vectors with an embeddings model deployed in Azure OpenAI. Attach it to a Vector Store."
+          - option "Embeddings Cohere Turns text into vectors with a Cohere embed model. Attach it to a Vector Store."
+          - option "Embeddings Google Vertex Turns text into vectors with a Google embedding model on Vertex AI. Attach it to a Vector Store."
+          - option "Embeddings Hugging Face Inference Turns text into vectors with a feature-extraction model on Hugging Face Inference, or on an Inference Endpoint of your own. Attach it to a Vector Store."
+          - option "Embeddings Mistral Cloud Turns text into vectors with Mistral AI's embeddings model. Attach it to a Vector Store."
+          - option "Gmail Tool Lets an AI Agent read, send and reply to Gmail messages, and manage threads, drafts and labels, through the Gmail node."
+          - option "Google Calendar Tool Lets an AI Agent create, read, list, update and delete Google Calendar events and check a calendar's availability through the Google Calendar node. You choose the operation; the model fills in the event's details."
+          - option "Google Docs Tool Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. You choose the operation and each edit's kind; the model only fills in the text."
+          - option "Google Gemini Messages a Gemini model through Google's OpenAI-compatible endpoint."
+          - option "Google Sheets Tool Lets an AI Agent look rows up, add them, change them and delete them in a Google Sheets tab. You choose the spreadsheet, the tab and the columns; the model only fills in values."
+          - option "Google Tasks Tool Lets an AI Agent add, read, list, change and remove tasks in a Google Tasks list through the Google Tasks node. You choose the operation and the fields it sends; the model fills in their values."
+          - option "HTTP Request Tool Lets an AI Agent call an HTTP API as a tool."
+          - option "Hugging Face Inference Model Supplies a model served through Hugging Face Inference Providers to an AI Agent or a chain."
+          - option "Information Extractor Extracts the attributes you name from text, as a JSON object the model fills in."
+          - option "MCP Client Tool Lets an AI Agent use the tools of an MCP (Model Context Protocol) server."
+          - 'option "OpenAI Calls OpenAI directly: message a model, read or draw an image, transcribe, translate or speak audio."'
+          - option "OpenAI Chat Model Supplies an OpenAI chat model to an AI Agent."
+          - option "OpenAI-Compatible Chat Model Supplies an OpenAI-compatible chat model to an AI Agent."
+          - option "OpenRouter Chat Model Supplies a model from OpenRouter's catalogue to an AI Agent."
+          - option "Pinecone Vector Store Inserts documents into and retrieves them from a Pinecone index you own. The index must already exist, with the dimension of the connected embeddings model."
+          - option "Postgres Chat Memory Keeps an AI Agent's conversation in a PostgreSQL database you own, in the table n8n uses."
+          - option "Postgres PGVector Store Inserts and retrieves vectors in a PostgreSQL database you own. The table must already exist with a vector column; this node never runs CREATE EXTENSION or CREATE TABLE."
+          - option "PostgreSQL Tool Lets an AI Agent select, insert, update and delete rows through the PostgreSQL node. You write the SQL; the model only fills in values."
+          - option "Qdrant Vector Store Inserts and retrieves documents in a Qdrant collection over its REST API. Insert creates the collection when it is absent, sized to the embeddings and ranked by cosine."
+          - option "Question and Answer Chain Answers a question with a chat model, from documents a retriever finds or reference text carried on the item."
+          - option "Recursive Character Text Splitter Splits documents into overlapping chunks by paragraph, line, then word."
+          - option "Redis Chat Memory Keeps an AI Agent's conversation in a Redis server you own, under the list key n8n uses."
+          - option "Reranker Cohere Reorders a vector store's matches by how relevant Cohere's rerank model finds each to the query, and keeps the top N. Attach it to a Vector Store with Rerank Results on."
+          - option "RSS Read Tool Lets an AI Agent read an RSS or Atom feed through the RSS Read node. You set the URL; the model only fills in values."
+          - option "Sentiment Analysis Places each item's text in one of the sentiment categories you name, and routes it to that category's output."
+          - option "SerpAPI Tool Lets an AI Agent search Google through SerpAPI and read the best answer on the result page."
+          - option "Simple Memory Lets an AI Agent remember the last few messages of a conversation."
+          - option "Slack Tool Lets an AI Agent send, update and search Slack messages, read a channel's history and a thread's replies, and look members up through the Slack node. You choose the operation and who a message comes from; the model fills in the channel, the member and the text."
+          - option "Structured Output Parser Makes the model answer in a JSON shape you define."
+          - option "Summarization Chain Summarizes each item's text with a chat model, splitting long text into chunks and summarizing them by map-reduce, refine or stuff."
+          - option "Supabase Tool Lets an AI Agent create, read, update and delete the rows of a Supabase table through the Supabase node. You choose the table, the filter's columns and the columns a write sends; the model fills in values."
+          - option "Supabase Vector Store Inserts and retrieves vectors in a table of your Supabase project through its REST API. The table and its match function must already exist; this node never creates them."
+          - option "Telegram Tool Lets an AI Agent send Telegram messages and run the Telegram node's other operations."
+          - option "Text Classifier Classifies each item's text into one of the categories you name, and routes it to that category's output."
+          - option "Think Tool Gives an AI Agent a scratchpad to reason in before it answers. Obtains nothing and changes nothing."
+          - option "Token Splitter Splits documents into chunks of at most Chunk size tokens. Tokens are estimated, not counted with a model's tokenizer."
+          - 'option "Vector Store Inserts, deletes and similarity-searches documents in this server''s own vector collections: an exact scan on SQLite, pgvector on PostgreSQL."'
+          - 'option "Vector Store Retriever Gives a Question and Answer Chain a vector store to answer from: for each question the chain retrieves the closest documents."'
+          - 'option "Vector Store Tool Answers an AI Agent''s question from a vector store: retrieves the closest documents and has its own chat model answer from them."'
+          - option "Wikipedia Tool Lets an AI Agent search Wikipedia and read the summaries of the best matches."
+          - option "Workflow Tool Lets an AI Agent run another of your workflows as a tool."
+        - group "Analytics":
+          - heading "Analytics" [level=3]
+          - 'option "Google Analytics Reads a Google Analytics 4 report: metrics over a date range, split by dimensions."'
+        - group "Annotation":
+          - heading "Annotation" [level=3]
+          - option "Sticky Note A note on the canvas. It never runs and never affects a workflow's result."
+        - group "Communication":
+          - heading "Communication" [level=3]
+          - option "Discord Sends a Discord message, as a bot or through a channel webhook. Other Discord resources are not in this slice."
+          - 'option "Facebook Graph API Calls Meta''s Graph API for each item: reads or deletes a node or one of its edges, or posts to it with query parameters and, optionally, a file from the item''s binary data. Answers with the API''s JSON."'
+          - option "Gmail Gets, sends and replies to Gmail messages, with attachments, and manages threads, drafts and labels."
+          - 'option "LinkedIn Publishes a LinkedIn post as a member or an organization: text, a link to an article, or an image from the item."'
+          - option "Microsoft Outlook Gets, lists, sends, replies to, updates, moves and deletes Outlook mail, creates and sends drafts and lists mail folders, through Microsoft Graph with an Outlook OAuth2 credential. Calendars, contacts and events are not in this node."
+          - option "Reddit Creates, reads, searches and deletes posts, writes, reads and deletes comments, and reads subreddits, users and the signed-in account, through Reddit's API with a Reddit OAuth2 credential."
+          - 'option "Send Email Sends an email over SMTP: text or HTML, with attachments from the workflow''s binary data."'
+          - option "Slack Posts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. Other Slack resources are not in this slice."
+          - option "WhatsApp Business Cloud Sends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. Send and Wait is not in this slice."
+          - option "WordPress Creates, updates, gets, lists and deletes the posts and pages of a WordPress site through its REST API, signing in with an application password. Users, media and comments are not in this node."
+        - group "Core":
+          - heading "Core" [level=3]
+          - option "APITemplate.io Generates an image or a PDF from an APITemplate.io template."
+          - option "Calculator Evaluates an arithmetic expression per item."
+          - option "Code Runs Go code you write on the incoming items, in a sandbox."
+          - option "Code (JavaScript) Runs JavaScript you write on the incoming items. Code written for n8n's Code node works here too."
+          - option "Execution Data Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them."
+          - option "Extract From File Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. Scanned PDFs need OCR, which this node does not run."
+          - option "Hacker News Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. No credential is needed."
+          - option "HTTP Request Calls an external HTTP API and returns its response as items."
+          - option "IF Routes items to the true or false branch."
+          - option "KilasFlow Lists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace."
+          - option "Merge Combines several item streams."
+          - option "OpenWeatherMap Reads the current weather or the five-day forecast for a place from OpenWeatherMap."
+          - option "Respond to Chat Sends a message into the chat that started the workflow, and can wait for the reply."
+          - option "Respond to Webhook Sends the response back to whoever called the Webhook trigger."
+          - option "RSS Read Reads the entries of an RSS or Atom feed into items."
+          - option "Set Adds or replaces fields on every incoming item."
+          - option "Stop and Error Stops the workflow and fails it with the message you give."
+        - group "Data":
+          - heading "Data" [level=3]
+          - option "Microsoft Excel 365 Lists workbooks and sheets, adds sheets, reads rows from a sheet or a table, looks rows up in a table and appends rows to either, in OneDrive and Microsoft 365 workbooks through Microsoft Graph with an Excel OAuth2 credential."
+        - group "Database":
+          - heading "Database" [level=3]
+          - option "Airtable Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. Writes go ten records to a request, as Airtable allows. Attachments are not downloaded, and bases and tables themselves are not changed."
+          - option "MySQL Selects, inserts, updates and deletes rows, or runs SQL you write. Works with MariaDB too."
+          - option "PostgreSQL Selects, inserts, updates and deletes rows, or runs SQL you write."
+          - option "Redis Reads and writes keys, lists and channels on a Redis server you configure with a credential."
+          - option "SQLite Runs SQL against a SQLite database you configure with a credential."
+          - option "Supabase Creates, reads, updates and deletes rows in a table of your Supabase project through its REST API, with filters built from conditions or written as PostgREST query parameters."
+        - group "Datastore":
+          - heading "Datastore" [level=3]
+          - 'option "Data table Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update."'
+        - group "Development":
+          - heading "Development" [level=3]
+          - 'option "GitHub Works with GitHub through its REST API, signing in with a personal access token: issues and their comments, files in a repository, releases, pull request reviews, a repository''s details and listings, and repositories of users and organizations. GitHub Enterprise Server works through the credential''s server address."'
+        - group "Files":
+          - heading "Files" [level=3]
+          - option "Google Drive Searches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives."
+          - option "Google Sheets Reads, appends, updates, deletes and clears rows of a Google Sheets tab, adds and deletes tabs, and creates and deletes spreadsheets, signed in with OAuth2 or a Google service account."
+          - option "Read/Write Files from Disk Reads files from, or writes a file to, this tenant's own folder on the server. Off unless the operator sets files.root."
+        - group "Flow":
+          - heading "Flow" [level=3]
+          - option "Execute Sub-workflow Runs another of your workflows and, if you want, returns its items."
+          - option "Filter Passes on only the items whose conditions match."
+          - option "Form Page Adds a further page, or the ending, to a form that starts at a Form trigger. The run waits for the page to be submitted."
+          - option "Limit Passes on at most a fixed number of items."
+          - option "Loop Over Items Splits incoming items into batches and runs the connected body once per batch."
+          - option "No Operation Passes items through unchanged. Useful as a join point or a label."
+          - option "Switch Routes each item to the first rule it matches, or to a fallback."
+          - option "Wait Pauses the workflow for a set time, until a date, or until a webhook is called, then passes its items on unchanged. Waiting for hours or days is fine."
+        - group "Marketing":
+          - heading "Marketing" [level=3]
+          - option "YouTube Uploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories."
+        - group "Messaging":
+          - heading "Messaging" [level=3]
+          - option "Telegram Send messages, media and chat actions through a Telegram bot."
+          - option "WAHA WhatsApp through a self-hosted WAHA instance."
+        - group "Productivity":
+          - heading "Productivity" [level=3]
+          - option "Google Calendar Creates, reads, updates and deletes Google Calendar events, and checks a calendar's availability. Calendars are named by ID."
+          - 'option "Google Docs Creates Google Docs documents, reads their text and edits them: insert text or a page break, replace text everywhere, delete a range."'
+          - option "Google Tasks Adds, reads, lists, changes and removes the tasks of a Google Tasks list."
+          - option "Notion Creates, reads, queries and updates database pages, creates, reads, searches and trashes pages, reads and searches databases, and reads and appends blocks, through Notion's API with an internal integration's secret."
+        - group "Transform":
+          - heading "Transform" [level=3]
+          - option "Aggregate Collapses many items into one, gathering a field or whole items into a list."
+          - 'option "Compare Datasets Compares two item streams by matching fields and sorts every item into: in A only, same, different, or in B only."'
+          - option "Compression Compresses files into a ZIP archive or gzip files, or unpacks ZIP and gzip files, in the item's binary data."
+          - 'option "Convert to File Turns items into a file in binary data: CSV, XLSX, JSON, a text file, or a file decoded from a base64 string."'
+          - option "Crypto Hashes or signs a value, hashes and checks passwords, or generates a random string or UUID, and writes the result to a field."
+          - option "Date & Time Reads, shifts, rounds, formats and compares dates."
+          - option "Edit Image Resizes, crops, rotates, blurs or borders a picture, writes text on it, layers pictures, makes a blank one, or reads a picture's size. Reads PNG, JPEG, GIF, BMP, TIFF and WebP; writes all but WebP."
+          - option "HTML Extracts values from HTML with CSS selectors, writes an HTML table from items, or renders an HTML template."
+          - option "JWT Signs a JSON Web Token, or verifies or decodes one, with the credential your endpoints check their callers with."
+          - option "Markdown Converts Markdown to HTML, or HTML to Markdown, and writes the result to a field."
+          - option "Remove Duplicates Drops items that repeat within this run, or that earlier runs of the workflow already let through."
+          - option "Rename Keys Renames fields on each item. Dot notation reaches into nested objects."
+          - option "Sort Reorders items by one or more fields, with a JavaScript comparator, or at random."
+          - option "Split Out Turns a list field into one item per element."
+          - option "Summarize Groups items and reduces each group to one row, like a pivot table."
+          - option "XML Converts an XML document held in a field into JSON, or an item's JSON into an XML document."
+        - group "Triggers":
+          - heading "Triggers" [level=3]
+          - option "Manual Trigger Starts the workflow when you run it by hand."
+          - option "API Endpoint Serves this workflow as one endpoint of your API, such as GET /v1/users/:id."
+          - option "Email Trigger (IMAP) Starts a workflow when a new email arrives in a mailbox. Each email starts the workflow once."
+          - option "Error Trigger Starts an error workflow when another workflow fails."
+          - option "Form Shows a form at the workflow's URL and starts the workflow when someone submits it."
+          - 'option "Gmail Trigger Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail''s own message when Simplify is off."'
+          - option "Google Calendar Trigger Starts a workflow when an event in a Google Calendar is created, updated or cancelled, or when one starts or ends. Each event starts the workflow once per change."
+          - option "Google Drive Trigger Starts a workflow when a file or folder in Google Drive is created or updated, in My Drive or a shared drive."
+          - option "Google Sheets Trigger Starts a workflow when a row is added or changed in a Google Sheets tab. Rows already in the sheet when you turn the workflow on do not start it. Rows are compared by position, so deleting a row reports the rows below it as changed."
+          - option "Host Event Starts a workflow when the app KilasFlow is built into sends an event you choose."
+          - option "MCP Server Trigger Publishes the tools connected to it as an MCP server, for MCP clients to list and call."
+          - option "RSS Feed Trigger Starts a workflow when an RSS or Atom feed publishes a new entry. Each entry starts the workflow once."
+          - option "Schedule Starts a workflow on a schedule you set, such as every hour or every Monday."
+          - option "Slack Trigger Starts a workflow when Slack's Events API delivers an event. Every request is checked against the app's signing secret."
+          - option "Telegram Trigger Starts a workflow when a Telegram bot receives an update."
+          - option "Tool Trigger Lets the AI agent of the app KilasFlow is built into run this workflow as a tool."
+          - option "WAHA Trigger Starts a workflow when a WAHA session delivers an event."
+          - option "Webhook Starts a workflow when another service sends an HTTP request to its URL."
+          - option "WhatsApp Trigger Starts a workflow when Meta delivers a WhatsApp Business Account event. Every delivery is checked against the app secret."
+          - 'option "When chat message received Starts a workflow from a chat message: in the editor, on a hosted chat page, or from a chat widget on your own site."'
+          - option "When Executed by Another Workflow Starts this workflow when another workflow calls it, with the items it was given."
+      - paragraph: 153 of 153 nodes · ↑↓ to move, Enter to add
+- region "Notifications alt+T"
+- text: Workflow · KilasFlow

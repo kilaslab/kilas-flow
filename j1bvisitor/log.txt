@@ -1,0 +1,8 @@
+01-first-open t=1.1s clicks=0 keys=0 action=14ms first=-1 last=-1 shift=0 focus=BODY url=/webhook/d913896aca2272363474199bd180b430
+02-first-fill t=1.6s clicks=0 keys=0 action=15ms first=0 last=0 shift=0 focus=Nomor WhatsApp url=/webhook/d913896aca2272363474199bd180b430
+   ERR error: Blocked script execution in 'http://127.0.0.1:23871/webhook/d913896aca2272363474199bd180b430' because the document's frame is sandboxed and the 'allow-scripts' permission is not set. || error: Blocked script execution in 'http://127.0.0.1:23871/webhook/d913896aca2272363474199bd180b430' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+03-first-submit t=3.7s clicks=1 keys=0 action=52ms first=-1 last=-1 shift=0 focus=BODY url=/webhook/d913896aca2272363474199bd180b430
+04-second-open t=43.1s clicks=1 keys=0 action=9ms first=-1 last=-1 shift=0 focus=BODY url=/webhook/d913896aca2272363474199bd180b430
+05-second-fill t=43.6s clicks=1 keys=0 action=14ms first=0 last=0 shift=0 focus=Nomor WhatsApp url=/webhook/d913896aca2272363474199bd180b430
+   ERR error: Blocked script execution in 'http://127.0.0.1:23871/webhook/d913896aca2272363474199bd180b430' because the document's frame is sandboxed and the 'allow-scripts' permission is not set. || error: Blocked script execution in 'http://127.0.0.1:23871/webhook/d913896aca2272363474199bd180b430' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.
+06-second-submit t=45.7s clicks=2 keys=0 action=43ms first=-1 last=-1 shift=0 focus=BODY url=/webhook/d913896aca2272363474199bd180b430

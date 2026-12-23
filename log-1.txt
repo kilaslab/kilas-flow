@@ -1,6 +1,6 @@
 
-Running 2 tests using 2 workers, shard 1 of 4
+Running 2 tests using 2 workers, shard 1 of 2
 
-[1/2] sweep/journeys.spec.ts:165:1 › j2 developer
-[2/2] sweep/journeys.spec.ts:20:1 › j1 non-developer, Indonesian
-  2 passed (1.4m)
+[1/2] sweep/journeys.spec.ts:21:1 › j1 table first
+[2/2] sweep/journeys.spec.ts:64:1 › j3 hosted
+  2 passed (1.3m)

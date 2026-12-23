@@ -1,5 +1,0 @@
-
-Running 1 test using 1 worker, shard 4 of 4
-
-[1/1] sweep/journeys.spec.ts:265:1 › samples and first mistakes
-  1 passed (16.4s)
