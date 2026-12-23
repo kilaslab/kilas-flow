@@ -9,7 +9,7 @@
 export interface HealthOutputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is enabled */
+  /** Whether the API requires a credential. When false every call is served without one, and API keys are only enforced once authentication is on, which on a server that runs without it happens when its owner account is created */
   authEnabled: boolean;
   /** Always "ok" when the process is serving traffic */
   status: string;

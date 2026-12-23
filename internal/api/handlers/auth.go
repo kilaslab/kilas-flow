@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 
 	"github.com/kilaslab/kilas-flow/internal/api/middleware"
 	"github.com/kilaslab/kilas-flow/internal/auth"
@@ -108,10 +109,9 @@ type Auth struct {
 	issuer *auth.Issuer
 	// executions confirms that a stream ticket names an execution the caller
 	// can already see, so a ticket cannot be minted for somebody else's run.
-	executions   repository.ExecutionRepository
-	tenants      TenantResolver
-	cookieName   string
-	secureCookie bool
+	executions repository.ExecutionRepository
+	tenants    TenantResolver
+	cookies    auth.SessionCookies
 	// limiter throttles sign-in by client address and by account. It is a
 	// pointer to shared state: the buckets have to outlive one request.
 	limiter *middleware.LoginLimiter
@@ -119,6 +119,8 @@ type Auth struct {
 	// channel rather than a semaphore package: acquisition is a select with a
 	// timeout, which is exactly what a channel offers.
 	passwords chan struct{}
+	// setup is what creating the owner needs; see setup.go.
+	setup setup
 }
 
 // NewAuth builds the identity handler.
@@ -132,7 +134,6 @@ func NewAuth(store repository.AuthRepository, issuer *auth.Issuer, executions re
 	}
 	return &Auth{
 		store: store, issuer: issuer, executions: executions, tenants: tenants,
-		cookieName: auth.SessionCookieName, secureCookie: true,
 		limiter:   middleware.NewLoginLimiter(middleware.DefaultLoginAttemptsPerMinute),
 		passwords: make(chan struct{}, maxConcurrentPasswordChecks),
 	}
@@ -149,15 +150,9 @@ func (handler *Auth) WithLoginLimiter(limiter *middleware.LoginLimiter) *Auth {
 	return handler
 }
 
-// WithCookie chooses the session cookie's name and whether it is Secure.
-//
-// An insecure cookie loses the __Host- prefix as well, because a browser
-// refuses that prefix without Secure — the two cannot be set independently.
-func (handler *Auth) WithCookie(name string, secure bool) *Auth {
-	if name != "" {
-		handler.cookieName = name
-	}
-	handler.secureCookie = secure
+// WithCookies says which session cookie a sign-in sets.
+func (handler *Auth) WithCookies(cookies auth.SessionCookies) *Auth {
+	handler.cookies = cookies
 	return handler
 }
 
@@ -174,7 +169,7 @@ type loginOutput struct {
 }
 
 type logoutOutput struct {
-	SetCookie http.Cookie `header:"Set-Cookie"`
+	SetCookie []http.Cookie `header:"Set-Cookie"`
 }
 
 type meOutput struct {
@@ -241,8 +236,10 @@ type createStreamTicketOutput struct {
 	Body   StreamTicketResource
 }
 
-// loginAddress is the middleware that hands the login handler its client's
-// address.
+type requestKey struct{}
+
+// withRequest hands the operations that need it the request itself: its
+// client's address for the throttle, and its headers for the cookie.
 //
 // huma passes a handler a bare context.Context, so a value the handler needs
 // has to be put there by the operation's own middleware. Doing it here rather
@@ -250,19 +247,29 @@ type createStreamTicketOutput struct {
 // used: the throttle cannot be silently defused by a deployment that mounts
 // these operations differently, and the address is read from the connection
 // (ctx.RemoteAddr) rather than from any header a caller could set.
-var loginAddress = huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
-	next(huma.WithContext(ctx, middleware.WithClientIP(ctx.Context(), ctx.RemoteAddr())))
+var withRequest = huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
+	request, _ := humachi.Unwrap(ctx)
+	ctx = huma.WithContext(ctx, middleware.WithClientIP(ctx.Context(), ctx.RemoteAddr()))
+	next(huma.WithContext(ctx, context.WithValue(ctx.Context(), requestKey{}, request)))
 }}
+
+// requestFrom returns the request withRequest put there, or nil.
+func requestFrom(ctx context.Context) *http.Request {
+	request, _ := ctx.Value(requestKey{}).(*http.Request)
+	return request
+}
 
 // Register wires the identity operations.
 func (handler *Auth) Register(api huma.API) {
+	handler.registerSetup(api)
+
 	huma.Register(api, huma.Operation{
 		OperationID: "login", Method: http.MethodPost, Path: "/auth/login",
 		Summary: "Sign in",
 		Description: "Exchanges an email and password for a session cookie. " +
 			"The cookie is HttpOnly, so the browser can never read it back.",
 		Tags:        []string{"Auth"},
-		Middlewares: loginAddress,
+		Middlewares: withRequest,
 		Metadata:    sensitiveBody(),
 	}, handler.Login)
 
@@ -337,26 +344,14 @@ func (handler *Auth) Login(ctx context.Context, input *loginInput) (*loginOutput
 	}
 	const refusal = "email address or password is incorrect"
 
-	// Two buckets, because each covers the other's blind spot: one address
-	// working through a list of accounts meets the address bucket, and one
-	// account guessed from many addresses meets the account bucket. An attempt
-	// that cannot say which address it came from shares one bucket, which is
-	// the fail-closed reading of not knowing.
-	clientIP := middleware.ClientIPFrom(ctx)
-	if clientIP == "" {
-		clientIP = "unknown"
-	}
+	clientIP := clientAddress(ctx)
 	account := repository.NormalizeEmail(input.Body.Email)
 	accountKey := "account:" + account
-	for _, key := range []string{"address:" + clientIP, accountKey} {
-		if allowed, retryAfter := handler.limiter.Allow(key); !allowed {
-			// Not logged: the access log already carries the 429, and a
-			// refusal this cheap must not be usable to fill a log disk.
-			return nil, huma.ErrorWithHeaders(
-				huma.Error429TooManyRequests("too many sign-in attempts; wait and try again"),
-				http.Header{"Retry-After": []string{strconv.Itoa(int(retryAfter / time.Second))}},
-			)
-		}
+	// Two buckets, because each covers the other's blind spot: one address
+	// working through a list of accounts meets the address bucket, and one
+	// account guessed from many addresses meets the account bucket.
+	if err := handler.allowance("address:"+clientIP, accountKey); err != nil {
+		return nil, err
 	}
 
 	user, err := handler.store.FindUserForLogin(ctx, input.Body.Email)
@@ -393,14 +388,49 @@ func (handler *Auth) Login(ctx context.Context, input *loginInput) (*loginOutput
 	// everything else.
 	handler.limiter.Succeed(accountKey)
 
+	return handler.startSession(ctx, user)
+}
+
+// clientAddress is the address an attempt is counted under. One that cannot say
+// where it came from shares a bucket with the others like it, which is the
+// fail-closed reading of not knowing.
+func clientAddress(ctx context.Context) string {
+	if clientIP := middleware.ClientIPFrom(ctx); clientIP != "" {
+		return clientIP
+	}
+	return "unknown"
+}
+
+// allowance takes one attempt at a password out of every bucket.
+func (handler *Auth) allowance(buckets ...string) error {
+	for _, key := range buckets {
+		if allowed, retryAfter := handler.limiter.Allow(key); !allowed {
+			// Not logged: the access log already carries the 429, and a
+			// refusal this cheap must not be usable to fill a log disk.
+			return huma.ErrorWithHeaders(
+				huma.Error429TooManyRequests("too many sign-in attempts; wait and try again"),
+				http.Header{"Retry-After": []string{strconv.Itoa(int(retryAfter / time.Second))}},
+			)
+		}
+	}
+	return nil
+}
+
+// startSession signs an account in. The password hash has to be on it: the
+// session is bound to it.
+func (handler *Auth) startSession(ctx context.Context, user repository.User) (*loginOutput, error) {
 	_, token, err := handler.issuer.IssueSession(user.ID, user.TenantID, user.Email,
 		auth.UserVersion(user.PasswordHash, user.DisabledAt != nil))
 	if err != nil {
 		return nil, serverProblem(ctx, "could not start a session", err)
 	}
 
+	// Without a request to ask, the protected cookie: the safe one to be wrong
+	// with.
+	request := requestFrom(ctx)
+	secure := !handler.cookies.Insecure && (request == nil || handler.cookies.Secure(request))
 	return &loginOutput{
-		SetCookie: handler.cookie(token, int(handler.issuer.SessionTTL().Seconds())),
+		SetCookie: auth.Cookie(token, int(handler.issuer.SessionTTL().Seconds()), secure),
 		Body: PrincipalResource{
 			TenantID: user.TenantID, Kind: string(auth.KindSession),
 			UserID: user.ID, Email: user.Email, Name: user.Name,
@@ -414,7 +444,14 @@ func (handler *Auth) Login(ctx context.Context, input *loginInput) (*loginOutput
 // which the caller answers by telling the client to retry rather than by
 // waiting: the wait is what an attacker would use to hold a goroutine per
 // connection.
-func (handler *Auth) matchPassword(ctx context.Context, password, stored string) (bool, bool) {
+func (handler *Auth) matchPassword(ctx context.Context, password, stored string) (matched, busy bool) {
+	busy = !handler.inPasswordSlot(ctx, func() { matched = auth.MatchPassword(password, stored) })
+	return matched, busy
+}
+
+// inPasswordSlot runs one password computation in a slot, and reports false
+// without running it when none came free.
+func (handler *Auth) inPasswordSlot(ctx context.Context, compute func()) bool {
 	timer := time.NewTimer(passwordCheckBudget)
 	defer timer.Stop()
 
@@ -424,11 +461,12 @@ func (handler *Auth) matchPassword(ctx context.Context, password, stored string)
 		// result, so the slot is held for exactly the CPU work and not a
 		// moment longer.
 		defer func() { <-handler.passwords }()
-		return auth.MatchPassword(password, stored), false
+		compute()
+		return true
 	case <-timer.C:
-		return false, true
+		return false
 	case <-ctx.Done():
-		return false, true
+		return false
 	}
 }
 
@@ -466,7 +504,12 @@ func (handler *Auth) noteRefusal(ctx context.Context, account, clientIP, reason 
 
 // Logout clears the cookie in the browser that asked.
 func (handler *Auth) Logout(ctx context.Context, _ *struct{}) (*logoutOutput, error) {
-	return &logoutOutput{SetCookie: handler.cookie("", -1)}, nil
+	// Both of them: the browser may hold one from each way the server is
+	// reached, and the one left behind would still be a sign-in.
+	return &logoutOutput{SetCookie: []http.Cookie{
+		auth.Cookie("", -1, true),
+		auth.Cookie("", -1, false),
+	}}, nil
 }
 
 // Me describes the caller.
@@ -604,25 +647,6 @@ func (handler *Auth) CreateStreamTicket(ctx context.Context, input *createStream
 			Ticket: token, ExecutionID: ticket.ExecutionID, ExpiresAt: ticket.ExpiresAt,
 		},
 	}, nil
-}
-
-// cookie builds the session cookie.
-//
-// SameSite=Lax is the only cross-site request forgery defence here: there is no
-// CSRF token, so a state-changing request is protected because the browser
-// declines to attach this cookie to one arriving from another site. An embedded
-// editor does not rely on it — it carries an embed token instead — which is why
-// Lax is affordable.
-func (handler *Auth) cookie(value string, maxAge int) http.Cookie {
-	return http.Cookie{
-		Name:     handler.cookieName,
-		Value:    value,
-		Path:     "/",
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   handler.secureCookie,
-		SameSite: http.SameSiteLaxMode,
-	}
 }
 
 func apiKeyResource(key repository.APIKey) APIKeyResource {

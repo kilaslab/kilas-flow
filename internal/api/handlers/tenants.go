@@ -20,6 +20,14 @@ type PrincipalTenants struct {
 	// handler unauthenticated scopes to a tenant that owns nothing rather than
 	// to the tenant that owns everything.
 	fallback string
+	// signIn, when set, empties the fallback for as long as it says yes.
+	signIn SignInGate
+}
+
+// SignInGate says whether the server asks for a sign-in now, and yes when it
+// cannot find out. signin.Gate is one.
+type SignInGate interface {
+	On(ctx context.Context) bool
 }
 
 var _ TenantResolver = (*PrincipalTenants)(nil)
@@ -27,6 +35,13 @@ var _ TenantResolver = (*PrincipalTenants)(nil)
 // NewPrincipalTenants builds the resolver.
 func NewPrincipalTenants(fallbackTenantID string) *PrincipalTenants {
 	return &PrincipalTenants{fallback: fallbackTenantID}
+}
+
+// NewSignInTenants builds the resolver of a server that may ask for a sign-in
+// or not, and may start to while it runs: a request with no principal is the
+// default tenant's only while the server asks for none.
+func NewSignInTenants(signIn SignInGate) *PrincipalTenants {
+	return &PrincipalTenants{fallback: repository.DefaultTenantID, signIn: signIn}
 }
 
 // Resolve returns the tenant this request may touch.
@@ -41,6 +56,9 @@ func (resolver *PrincipalTenants) Resolve(ctx context.Context) repository.Tenant
 	}
 	if principal, found := auth.PrincipalFrom(ctx); found {
 		return repository.TenantScope{ID: principal.TenantID}
+	}
+	if resolver.signIn != nil && resolver.signIn.On(ctx) {
+		return repository.TenantScope{}
 	}
 	return repository.TenantScope{ID: resolver.fallback}
 }

@@ -76,6 +76,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
+- A server that ran without a sign-in still does, and now invites you to create its owner account.
+- A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
+- A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
 - A SQLite path with a `#` in it is refused; the message says which file to move.
@@ -2017,6 +2020,31 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **A new server has an owner, and asks everybody to sign in.** The first visit
+  creates the owner account with an email address and a password, and until then the
+  server answers its health and that page alone. There is no setting to turn on and
+  no signing key to make. When anybody but the server's own computer can reach it,
+  creating the owner takes a one-time code from its log, as a link that fills it in.
+  `kilasflow -create-owner` does the same without a browser, and
+  `kilasflow -reset-password` is the way back in for an owner who lost the password.
+  See [Who can use the server](docs/src/content/docs/operate/security.md#who-can-use-the-server).
+  - **A server that ran without a sign-in keeps working as it did.** Its dashboard
+    invites you to create the owner account, which turns sign-in on. Clients that
+    call the API without a key need one from then on; webhooks, API endpoints, forms
+    and chats answer as before. The page says so before you press the button, and
+    [the upgrade guide](docs/src/content/docs/operate/upgrades.md#a-server-that-ran-without-a-sign-in)
+    has the steps.
+  - **A server that asked for a sign-in goes on asking** when `auth.enabled: true` is
+    missing after the upgrade: an account, or an API key that has signed a request
+    in, is enough. The log says so, and `auth.enabled: false` still opens it.
+  - `auth.enabled` takes `auto` (the default), `true` and `false`. The two old values
+    mean what they meant. A script that starts a new server and calls its API without
+    a key needs `KILASFLOW_AUTH_ENABLED=false`.
+  - Signing in works over plain HTTP without `auth.cookie_insecure`, and over HTTPS
+    still gets the protected cookie. `auth.signing_key_env` is optional.
+  - `.env.example` publishes a new Compose stack on `127.0.0.1`
+    (`KILASFLOW_HOST_ADDRESS`). A stack whose `.env` does not name it is published as
+    before.
 - **Workflows with much data take half the memory on PostgreSQL.** Finished runs
   are saved together, and large ones all went out in one statement. It holds 2 MB
   at a time now, which also lets a quarter more such runs through.

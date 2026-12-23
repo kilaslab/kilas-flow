@@ -45,41 +45,41 @@ func TestASecondaryKeyOpensWhatTheOldKeySealed(t *testing.T) {
 
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY", encodedKey(0x02))
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY_SECONDARY", "")
-	cipher, _, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
+	keys, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
 	if err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
-	if _, err := cipher.Open(sealed, aad); err == nil {
+	if _, err := keys.cipher.Open(sealed, aad); err == nil {
 		t.Fatal("an old seal opened with no secondary key configured")
 	}
 
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY_SECONDARY", encodedKey(0x01))
-	cipher, oauthKey, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
+	keys, err = loadCredentialKeys(context.Background(), cfg, quietLogger())
 	if err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
-	if opened, err := cipher.Open(sealed, aad); err != nil || opened["password"] != "p" {
+	if opened, err := keys.cipher.Open(sealed, aad); err != nil || opened["password"] != "p" {
 		t.Fatalf("the secondary key did not open the old seal: %#v, %v", opened, err)
 	}
-	fresh, _ := cipher.Seal(map[string]string{"password": "q"}, aad)
+	fresh, _ := keys.cipher.Seal(map[string]string{"password": "q"}, aad)
 	if _, err := old.Open(fresh, aad); err == nil {
 		t.Fatal("a new seal was made with the secondary key")
 	}
 	// The OAuth key follows the primary only.
 	primaryOnly, _ := credentials.DeriveKey(bytes.Repeat([]byte{0x02}, credentials.KeySize), credentials.OAuthStateKeyInfo)
-	if !bytes.Equal(oauthKey, primaryOnly) {
+	if !bytes.Equal(keys.oauthState, primaryOnly) {
 		t.Fatal("the OAuth signing key is not derived from the primary key")
 	}
 
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY_SECONDARY", "not a key")
-	if _, _, err := loadCredentialKeys(context.Background(), cfg, quietLogger()); err == nil ||
+	if _, err := loadCredentialKeys(context.Background(), cfg, quietLogger()); err == nil ||
 		!strings.Contains(err.Error(), "KILASFLOW_TEST_RESEAL_KEY_SECONDARY") {
 		t.Fatalf("a malformed secondary key error = %v, want a refusal naming the variable", err)
 	}
 
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY_SECONDARY", "correct-horse-battery-staple-456")
 	var out bytes.Buffer
-	if _, _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
+	if _, err := loadCredentialKeys(context.Background(), cfg, slog.New(slog.NewTextHandler(&out, nil))); err != nil {
 		t.Fatalf("loadCredentialKeys() error = %v", err)
 	}
 	if !strings.Contains(out.String(), "variable=KILASFLOW_TEST_RESEAL_KEY_SECONDARY") {
@@ -178,20 +178,20 @@ func TestLegacySealsSettingReachesTheBootKeyring(t *testing.T) {
 	t.Setenv("KILASFLOW_TEST_RESEAL_KEY_SECONDARY", "")
 
 	cfg.Security.LegacySeals = config.LegacySealsOpen
-	open, _, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
+	open, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
 	if err != nil {
 		t.Fatalf("loadCredentialKeys(open) error = %v", err)
 	}
-	if fields, err := open.Open(legacy, aad); err != nil || fields["token"] != "t" {
+	if fields, err := open.cipher.Open(legacy, aad); err != nil || fields["token"] != "t" {
 		t.Fatalf("legacy_seals: open did not open a v0 payload: %#v, %v", fields, err)
 	}
 
 	cfg.Security.LegacySeals = config.LegacySealsRefuse
-	refusing, _, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
+	refusing, err := loadCredentialKeys(context.Background(), cfg, quietLogger())
 	if err != nil {
 		t.Fatalf("loadCredentialKeys(refuse) error = %v", err)
 	}
-	if _, err := refusing.Open(legacy, aad); err == nil {
+	if _, err := refusing.cipher.Open(legacy, aad); err == nil {
 		t.Fatal("legacy_seals: refuse opened a v0 payload")
 	}
 }

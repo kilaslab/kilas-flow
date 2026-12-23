@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/auth"
+	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/repository"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 )
 
 // accounts is the account store a test can change between requests.
@@ -101,7 +103,7 @@ func sessionRequest(handler http.Handler, cookie *http.Cookie) *httptest.Respons
 // prefix, with both stores pointed at the same place.
 func gateOptions(issuer *auth.Issuer, lookup UserLookup) AuthOptions {
 	return AuthOptions{
-		Enabled: true, Sessions: issuer, Users: lookup, APIPrefix: "/api/v1",
+		SignIn: signin.Fixed(config.AuthOn), Sessions: issuer, Users: lookup, APIPrefix: "/api/v1",
 	}
 }
 
@@ -346,8 +348,8 @@ func TestADisabledGateAdmitsRequestsWithoutReadingAnyAccount(t *testing.T) {
 	lookup := &accounts{user: user}
 
 	for name, opts := range map[string]AuthOptions{
-		"with an account store": {Enabled: false, APIPrefix: "/api/v1", Users: lookup},
-		"with no account store": {Enabled: false, APIPrefix: "/api/v1"},
+		"with an account store": {SignIn: signin.Fixed(config.AuthOff), APIPrefix: "/api/v1", Users: lookup},
+		"with no account store": {SignIn: signin.Fixed(config.AuthOff), APIPrefix: "/api/v1"},
 	} {
 		handler, seen := gated(opts)
 		recorder := sessionRequest(handler, sessionCookie(t, issuer, user))

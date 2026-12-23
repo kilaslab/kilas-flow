@@ -2,7 +2,9 @@
 #
 #   cp .env.example .env     # and read it: one line matters, the rest are optional
 #   docker compose up -d
-#   open http://localhost:8080/app/workflows
+#   open http://localhost:8080
+#
+# The first visit creates the account that owns the server.
 #
 # This file only pulls and runs. It never builds, because a reader whose goal is
 # to see the product should not be made to compile it first — a source build
@@ -46,8 +48,19 @@ services:
     # KILASFLOW_SERVER_PORT=8080); only the host side is worth moving, and it is
     # worth moving because 8080 is the single most contended port on a developer
     # machine.
+    #
+    # .env.example sets KILASFLOW_HOST_ADDRESS to 127.0.0.1, so a new stack is
+    # reachable from this computer only until you say otherwise. Without the
+    # variable the port is open to the network, as it was before it existed: a
+    # stack people already use must not vanish because this file was updated.
     ports:
-      - "${KILASFLOW_HOST_PORT:-8080}:8080"
+      - "${KILASFLOW_HOST_ADDRESS:-0.0.0.0}:${KILASFLOW_HOST_PORT:-8080}:8080"
+
+    # The same address again, for the server: it cannot see how its port is
+    # published. It puts the address in the links it logs, and it asks the first
+    # visitor for a one-time code unless only this computer can reach it.
+    environment:
+      KILASFLOW_SERVER_PUBLISHED_ON: "${KILASFLOW_HOST_ADDRESS:-0.0.0.0}:${KILASFLOW_HOST_PORT:-8080}"
 
     # A named volume rather than a bind mount, and not only for tidiness. The
     # image runs as `nonroot` (uid 65532) and cannot write into a host directory

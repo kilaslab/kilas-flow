@@ -17,6 +17,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/api"
 	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/signin"
 )
 
 // This file is the acceptance proof for the escape hatch: it walks every
@@ -35,7 +36,7 @@ const contractPagePath = "docs/src/content/docs/reference/api-contract.md"
 // contractRowCount is how many operations the page promises. It is asserted
 // rather than derived: a parser that silently matches nothing would otherwise
 // make the walk pass by walking no rows at all.
-const contractRowCount = 76
+const contractRowCount = 78
 
 // Synthetic path parameters, so every row resolves. A placeholder the row does
 // not carry is ignored; an id that names no existing resource still proves the
@@ -67,6 +68,7 @@ func bootContractServer(t *testing.T) *httptest.Server {
 	t.Helper()
 
 	handler := api.NewServer(api.Deps{
+		SignIn:  signin.Fixed(config.AuthOff),
 		Config:  config.Default(),
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DB:      stubPinger{},

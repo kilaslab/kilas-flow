@@ -148,7 +148,7 @@ func newTenantDeletionWorld(t *testing.T, tenantIDs ...string) *tenantDeletionWo
 	}
 
 	cfg := config.Default()
-	cfg.Auth.Enabled = true
+	cfg.Auth.Enabled = config.AuthOn
 
 	return &tenantDeletionWorld{
 		handler: newTestServer(t, api.Deps{

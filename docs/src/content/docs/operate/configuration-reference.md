@@ -44,6 +44,24 @@ Host is the interface to bind, e.g. "0.0.0.0" or "127.0.0.1".
 
 Port is the TCP port to listen on. Must be 1-65535.
 
+### server.published_on
+
+- Type: `string`
+- Default: `''`
+- Environment: `KILASFLOW_SERVER_PUBLISHED_ON`
+- Required: no
+
+PublishedOn is the address and port this server is reached at when a
+container hides them, as "address:port". compose.yaml sets it to what it
+publishes; set it yourself only if you write your own.
+
+It names the links in the log. And on a new server it says whether only
+this computer can reach the port: the visitor who creates the owner
+account needs no code from the log if that address is a loopback one.
+
+Leave it empty when the container uses the host's network: nothing is
+published then, and the server sees its visitors itself.
+
 ### server.read_header_timeout
 
 - Type: `duration`
@@ -349,29 +367,37 @@ override.
 
 ### auth.enabled
 
-- Type: `bool`
-- Default: `false`
+- Type: `string`
+- Default: `'auto'`
 - Environment: `KILASFLOW_AUTH_ENABLED`
 - Required: no
 
-Enabled gates the whole surface. It defaults to false because turning
-authentication on for an existing installation locks its operator out of
-a server they were reaching a moment ago — the API keys and accounts that
-would let them back in do not exist yet. An operator opts in once they
-have bootstrapped a user, and the server says so loudly at boot until
-they do.
+Enabled says whether this server asks for a sign-in: auto, true or false.
+
+auto leaves it to the server. A new one asks its first visitor to create
+the owner account and requires a sign-in from then on. One that was
+already in use without accounts keeps working as it did, and invites its
+operator to create that account, which turns sign-in on.
+
+true always requires one, and false never does: with false, anyone who
+can reach the port owns the server.
 
 ### auth.signing_key_env
 
 - Type: `string`
 - Default: `'KILASFLOW_AUTH_SIGNING_KEY'`
 - Environment: `KILASFLOW_AUTH_SIGNING_KEY_ENV`
-- Required: yes, when auth.enabled is true — boot is refused without a key
+- Required: no
 
 SigningKeyEnv names the environment variable holding the session and
 stream-ticket signing key: exactly 32 bytes, encoded as base64, hex, or
 raw bytes (`openssl rand -base64 32`). Like the credential and embed keys,
 it never comes from the config file.
+
+You need no key of your own. Without one the server derives it from the
+credential encryption key, or, when there is none of those either, makes
+one up and keeps it in the database. Set it to be able to change it, which
+signs everybody out.
 
 It is deliberately a different variable from the embed key. One key
 signing both would mean a forged value of either kind could be presented
@@ -396,11 +422,12 @@ is no server-side revocation to cut it short.
 - Environment: `KILASFLOW_AUTH_COOKIE_INSECURE`
 - Required: no
 
-CookieInsecure drops the Secure attribute and the __Host- cookie prefix.
+CookieInsecure always drops the Secure attribute and the __Host- prefix
+from the session cookie.
 
-Only for an operator serving plain HTTP on a trusted network. It makes
-the session cookie readable by a network attacker and plantable by a
-sibling host, which is exactly what the prefix exists to prevent.
+You should not need it. A sign-in over HTTPS gets the protected cookie,
+and one over plain HTTP gets the unprotected one, because a browser keeps
+no other there. Setting this gives up the protection over HTTPS too.
 
 ### auth.bootstrap_tenant
 
@@ -416,10 +443,11 @@ BootstrapTenant is the tenant a fresh installation creates.
 - Type: `string`
 - Default: `''`
 - Environment: `KILASFLOW_AUTH_BOOTSTRAP_EMAIL`
-- Required: together with auth.enabled and a bootstrap password, on the first start only
+- Required: only for a server nobody opens in a browser, together with a bootstrap password
 
-BootstrapEmail is the address of the first account, created once and only
-on an installation that has none: a deployment that already has users is
+BootstrapEmail is the address of the first account, for a server nobody
+opens in a browser. It is created once and only on an installation that
+has none: a deployment that already has users is
 never handed another owner by an environment variable somebody forgot to
 remove.
 
@@ -428,12 +456,10 @@ remove.
 - Type: `string`
 - Default: `'KILASFLOW_BOOTSTRAP_PASSWORD'`
 - Environment: `KILASFLOW_AUTH_BOOTSTRAP_PASSWORD_ENV`
-- Required: together with auth.enabled and a bootstrap email, on the first start only
+- Required: only for a server nobody opens in a browser, together with a bootstrap email
 
 BootstrapPasswordEnv names the variable holding the first account's
-password. The password never comes from the file. Used once, with
-bootstrap_email and enabled: true on the same first start, or the lock
-closes before the key is cut.
+password. The password never comes from the file, and it is used once.
 
 ### auth.operator_key_env
 
