@@ -13,8 +13,12 @@ export const DEFAULT_RANK_SEP = 80;
 export const DEFAULT_NODE_SEP = 50;
 export const DEFAULT_MARGIN_X = 48;
 export const DEFAULT_MARGIN_Y = 48;
-/** Vertical clearance between a node and the tiles attached beneath it: the slots' two-line labels, and air. */
-export const DEFAULT_ATTACHMENT_GAP = 56;
+/**
+ * Vertical clearance between a node and the tiles attached beneath it: the
+ * slots' two-line labels, the "+" of a slot still empty, and the toolbar of a
+ * tile that is selected (document.ts, SLOT_ROW).
+ */
+export const DEFAULT_ATTACHMENT_GAP = 128;
 /** Clearance put between two tiles the layout left on top of each other. */
 const OVERLAP_GAP = 32;
 
