@@ -150,7 +150,7 @@ func (held *consumer) run() {
 		if steady || held.stored.Load() > before {
 			failures = 0
 		}
-		if errors.Is(err, errNotActive) {
+		if errors.Is(err, errNotOurs) {
 			// The service has not looked since. It stops this consumer, and
 			// starts one for the version that is active now.
 			held.service.poke()

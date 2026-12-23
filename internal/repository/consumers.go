@@ -57,6 +57,78 @@ type ConsumerStore interface {
 
 var _ ConsumerStore = (*GORMPollCursorStore)(nil)
 
+// ConsumerLease names the lease a consumed message's run is stored under: the
+// trigger's row and the owner it was claimed for. The zero value names none.
+type ConsumerLease struct {
+	TriggerID, Owner string
+}
+
+var (
+	// ErrLeaseLost reports that a consumed message was not stored because its
+	// trigger is gone or belongs to another process by now.
+	ErrLeaseLost = errors.New("the trigger is no longer this process's to consume for")
+	// ErrAlreadyQueued reports that a consumed message has a run already.
+	ErrAlreadyQueued = errors.New("the message has a run already")
+)
+
+// lockWorkflow has the workflow's row locked as the foreign key of its new run
+// is about to anyway. A publish locks that row before the trigger's, and so has
+// this to: the other way round the two could wait for each other.
+func (lease ConsumerLease) lockWorkflow(tx *gorm.DB) *gorm.DB {
+	if lease == (ConsumerLease{}) {
+		return tx
+	}
+	return tx.Clauses(clause.Locking{Strength: "KEY SHARE"})
+}
+
+// hold keeps the trigger's row, and whose it is, as they are until tx ends: a
+// purge that deletes it, a publish, and a process that wants to take it over
+// come before or after this message, never in between. The lease's own renewal
+// is not held up. SQLite runs one transaction at a time and needs no lock.
+func (lease ConsumerLease) hold(tx *gorm.DB, tenantID string) error {
+	var held []string
+	if err := tx.Model(&pollCursorModel{}).Clauses(clause.Locking{Strength: "KEY SHARE"}).
+		Where("id = ? AND tenant_id = ? AND lease_owner = ? AND next_poll_at IS NULL", lease.TriggerID, tenantID, lease.Owner).
+		Pluck("id", &held).Error; err != nil {
+		return fmt.Errorf("check the consumer's lease: %w", err)
+	}
+	if len(held) == 0 {
+		return ErrLeaseLost
+	}
+	return nil
+}
+
+// take holds the lease a consumed message comes under and claims the message
+// for executionID, which tx is about to store.
+func (claim QueuedClaim) take(tx *gorm.DB, tenantID, executionID string) error {
+	if claim.Lease == (ConsumerLease{}) {
+		return nil
+	}
+	if err := claim.Lease.hold(tx, tenantID); err != nil {
+		return err
+	}
+	if claim.Route == "" || claim.DeliveryID == "" {
+		return nil
+	}
+	window := claim.Window
+	if window <= 0 {
+		window = DefaultDeliveryWindow
+	}
+	now := time.Now().UTC()
+	table := tx.NamingStrategy.TableName("webhook_deliveries")
+	taken := tx.Exec("INSERT INTO "+table+" (tenant_id, route, delivery_id, execution_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?) "+
+		"ON CONFLICT (route, delivery_id) DO UPDATE SET execution_id = excluded.execution_id, expires_at = excluded.expires_at, created_at = excluded.created_at "+
+		"WHERE "+table+".tenant_id = excluded.tenant_id AND "+table+".expires_at < ?",
+		tenantID, claim.Route, claim.DeliveryID, executionID, now.Add(window), now, now)
+	if taken.Error != nil {
+		return fmt.Errorf("claim the message: %w", taken.Error)
+	}
+	if taken.RowsAffected == 0 && claim.Repeat {
+		return ErrAlreadyQueued
+	}
+	return nil
+}
+
 // consumerRows selects the consuming triggers of active workflows, each with
 // its place in its workspace.
 func consumerRows(tx *gorm.DB) *gorm.DB {
@@ -150,8 +222,11 @@ func (store *GORMPollCursorStore) RenewConsumers(ctx context.Context, owner stri
 	var rows []ConsumerRow
 	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var ids []string
+		// The weaker lock, which a message being stored does not stand in the
+		// way of (see ConsumerLease.hold): a busy trigger has one most of the
+		// time, and would be passed over until its lease ran out.
 		if err := tx.Model(&pollCursorModel{}).
-			Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			Clauses(clause.Locking{Strength: "NO KEY UPDATE", Options: clause.LockingOptionsSkipLocked}).
 			Where("next_poll_at IS NULL AND lease_owner = ?", owner).
 			Pluck("id", &ids).Error; err != nil {
 			return fmt.Errorf("find own consumers: %w", err)

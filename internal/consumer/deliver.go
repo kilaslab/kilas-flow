@@ -22,25 +22,19 @@ const (
 	// storeTimeout bounds storing one message. It is not cut short when the
 	// consumer is told to stop.
 	storeTimeout = 8 * time.Second
-	// claimAttempts is how often a message's claim is read again after
-	// somebody else had it meanwhile.
-	claimAttempts = 3
 )
 
-// errNotActive reports a message for a version that no longer runs.
-var errNotActive = errors.New("the workflow is not active in this version any more")
+// errNotOurs reports a message this consumer may not store any more.
+var errNotOurs = errors.New("the workflow is not active in this version any more, or another process consumes for its trigger")
 
 // Queue stores runs. The engine's Service implements it.
 type Queue interface {
+	// QueueConsumed stores a run under claim.Lease, or answers with
+	// repository.ErrLeaseLost, ErrNotFound or ErrAlreadyQueued.
 	QueueConsumed(ctx context.Context, tenant repository.TenantScope, claim repository.QueuedClaim, executionID, workflowID, versionID, triggerNodeID string, payload json.RawMessage) (execution.Record, error)
 	// AdmitWebhook answers with execution.ErrTenantQueueFull while a
 	// workspace has as many runs waiting as it may.
 	AdmitWebhook(ctx context.Context, tenantID string) error
-}
-
-// DeliveryClaims remembers messages, as it does the deliveries of webhooks.
-type DeliveryClaims interface {
-	ClaimDelivery(ctx context.Context, tenantID, route, deliveryID, executionID string, window time.Duration) (string, bool, error)
 }
 
 // deliver is the consumer's Deliver.
@@ -55,63 +49,48 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 	if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
 		return err
 	}
+	// The wait can have been long, and the lease can have ended in it.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// From here on the message is stored whoever wants this consumer to stop:
 	// cut short, nobody would know whether it was.
 	store, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
 	defer cancel()
-	if err := held.store(store, message, payload); err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return errNotActive
-		}
+	err = held.store(store, message, payload)
+	switch {
+	case err == nil, errors.Is(err, repository.ErrAlreadyQueued):
+		held.stored.Add(1)
+		return nil
+	case errors.Is(err, repository.ErrLeaseLost), errors.Is(err, repository.ErrNotFound):
+		return errNotOurs
+	default:
 		return fmt.Errorf("store the run of a message: %w", err)
 	}
-	held.stored.Add(1)
-	return nil
 }
 
-// store queues a message's run, together with the claim that names the message
-// if it has a key. Any error means that the message may not be stored and must
-// come again; nothing here fails open.
+// store queues a message's run, in one transaction with the claim that names
+// the message, if it has a key, and with a look at whether the trigger is still
+// this process's: what this process believes about its lease can be old by now.
+// Any error but ErrAlreadyQueued means that the message may not be stored and
+// must come again; nothing here fails open.
 func (held *consumer) store(ctx context.Context, message Message, payload json.RawMessage) error {
-	for attempt := 1; ; attempt++ {
-		executionID, err := workflow.NewID("exec")
-		if err != nil {
-			return err
-		}
-		var claim repository.QueuedClaim
-		if message.Key != "" {
-			// The row's ID is no route a webhook can have, and is stable for
-			// as long as the workflow stays active.
-			deliveryID := deliveryIDOf(message.Key)
-			owner, claimed, err := held.service.options.Claims.ClaimDelivery(ctx, held.row.TenantID, held.row.ID, deliveryID,
-				repository.PendingDelivery(executionID), RememberedFor)
-			if err != nil {
-				return err
-			}
-			claim = repository.QueuedClaim{Route: held.row.ID, DeliveryID: deliveryID, Window: RememberedFor}
-			if !claimed {
-				stored, pending := repository.DeliveryExecution(owner)
-				switch {
-				case !message.Repeat:
-					// Another message of the same key: its publisher reuses
-					// them. This one was never here, so it runs.
-					claim = repository.QueuedClaim{}
-				case !pending:
-					return nil
-				default:
-					// Claimed, and never stored: whoever stores it first
-					// under this ID has it.
-					executionID = stored
-				}
-			}
-		}
-		_, err = held.service.options.Queue.QueueConsumed(ctx, repository.TenantScope{ID: held.row.TenantID}, claim,
-			executionID, held.row.WorkflowID, held.row.VersionID, held.row.NodeID, payload)
-		if errors.Is(err, repository.ErrClaimLost) && attempt < claimAttempts {
-			continue
-		}
+	executionID, err := workflow.NewID("exec")
+	if err != nil {
 		return err
 	}
+	claim := repository.QueuedClaim{
+		Lease:  repository.ConsumerLease{TriggerID: held.row.ID, Owner: held.service.owner},
+		Repeat: message.Repeat, Window: RememberedFor,
+	}
+	if message.Key != "" {
+		// The row's ID is no route a webhook can have, and is stable for
+		// as long as the workflow stays active.
+		claim.Route, claim.DeliveryID = held.row.ID, deliveryIDOf(message.Key)
+	}
+	_, err = held.service.options.Queue.QueueConsumed(ctx, repository.TenantScope{ID: held.row.TenantID}, claim,
+		executionID, held.row.WorkflowID, held.row.VersionID, held.row.NodeID, payload)
+	return err
 }
 
 // deliveryIDOf fits a key of any length into the column.

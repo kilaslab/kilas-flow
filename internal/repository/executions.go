@@ -510,6 +510,10 @@ func (store *GORMExecutionStore) QueueTriggeredAs(ctx context.Context, tenant Te
 // QueueClaimed is QueueTriggeredAs for a delivery that holds a claim naming
 // executionID as pending. Both are written or neither is: a claim that no
 // longer names it is answered with ErrClaimLost.
+//
+// For a consumed message the claim is taken here, and only under its trigger's
+// lease: without that the answer is ErrLeaseLost, and for a message that has a
+// run already ErrAlreadyQueued.
 func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant TenantScope, claim QueuedClaim, executionID, workflowID, versionID string, trigger execution.Trigger, triggerNodeID string, input json.RawMessage) (execution.Record, error) {
 	if err := tenant.validate(); err != nil {
 		return execution.Record{}, err
@@ -537,11 +541,14 @@ func (store *GORMExecutionStore) QueueClaimed(ctx context.Context, tenant Tenant
 		// Re-reading the workflow inside the transaction is what stops a
 		// deactivation racing a queued trigger into an execution nobody wanted.
 		var parent workflowModel
-		if err := tx.Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
+		if err := claim.Lease.lockWorkflow(tx).Where("tenant_id = ? AND id = ? AND active = ?", tenant.ID, workflowID, true).First(&parent).Error; err != nil {
 			return mapNotFound(err, "active workflow")
 		}
 		if parent.ActiveVersionID == nil || *parent.ActiveVersionID != versionID {
 			return fmt.Errorf("%w: workflow version is no longer active", ErrNotFound)
+		}
+		if err := claim.take(tx, tenant.ID, executionID); err != nil {
+			return err
 		}
 		if err := tx.Create(&model).Error; err != nil {
 			return err

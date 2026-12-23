@@ -1180,7 +1180,6 @@ func run(args []string) error {
 			Versions: workflows,
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
 			Queue:    runtime,
-			Claims:   workflows,
 			Request:  triggerRequest,
 			WorkerID: resolveWorkerID(*workerIDOverride),
 			Logger:   log,

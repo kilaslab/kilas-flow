@@ -54,7 +54,6 @@ type Options struct {
 	// another type is left for a process that knows it.
 	Handlers map[string]Handler
 	Queue    Queue
-	Claims   DeliveryClaims
 	Request  func(tenantID string) engine.Request
 	WorkerID string
 	Logger   *slog.Logger
@@ -94,8 +93,8 @@ type Service struct {
 
 // New constructs the service.
 func New(options Options) (*Service, error) {
-	if options.Store == nil || options.Versions == nil || options.Queue == nil || options.Claims == nil {
-		return nil, errors.New("consumers need lease storage, a version loader, a queue and delivery claims")
+	if options.Store == nil || options.Versions == nil || options.Queue == nil {
+		return nil, errors.New("consumers need lease storage, a version loader and a queue")
 	}
 	if options.Interval <= 0 {
 		options.Interval = DefaultInterval

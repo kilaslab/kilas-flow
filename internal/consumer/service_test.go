@@ -48,6 +48,9 @@ func (broker *memoryBroker) handlers() map[string]consumer.Handler {
 	return map[string]consumer.Handler{nodes.RabbitMQTriggerNodeType: broker}
 }
 
+// consumedType is the node type all triggers here have.
+const consumedType = nodes.RabbitMQTriggerNodeType
+
 func queueOf(claim consumer.Claim) string { return claim.Node.Parameters["queue"].(string) }
 
 func (broker *memoryBroker) publish(queue string, messages ...consumer.Message) {
