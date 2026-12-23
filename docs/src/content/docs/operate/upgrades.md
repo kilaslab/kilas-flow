@@ -281,16 +281,13 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
 - [ ] **Dates compare.** `{{ $now > $today }}` was always false. Read again the conditions that
   compare dates.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
-  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. `DateTime.fromISO()` and `.toDateTime()` read a day
-  without a time in the workflow's zone, no longer in UTC. Outside UTC, an hour or a day taken from
-  `DateTime.fromMillis()`, `fromSeconds()` or `fromISO()` is now the workflow's, so take out an offset
-  you added by hand (`.plus({hours: 7})`). The changelog has [every expression that
-  answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
-- [ ] **Dates from `DateTime.fromMillis()`, `fromSeconds()`, `fromISO()` and `fromFormat()` are in the
-  workflow's time zone**, and so are those from `.toDateTime()` on a number or with a format. They were in UTC or in the offset of their text. If the workflow is not in UTC,
-  remove a correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset,
-  such as PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep
-  an offset.
+  `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. The changelog has [every expression that answers
+  differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
+- [ ] **Dates from `DateTime.fromISO()`, `fromFormat()`, `fromMillis()` and `fromSeconds()` are in the
+  workflow's time zone.** So are those from `.toDateTime()` on a number, on a day without a time or with
+  a format. They were in UTC, or in the offset of their text. If the workflow is not in UTC, remove a
+  correction such as `.plus({hours: 7})`. Check dates you write to a column without an offset, such as
+  PostgreSQL's `timestamp`. The [grammar](/reference/expression-grammar/#dates) says how to keep an offset.
 - [ ] **Whole numbers from a database are numbers.** They were text or nothing, so `{{ $json.id > 0 }}`
   was false and `{{ $json.qty + 1 }}` gave text. This also covers a data table's `id`.
 - [ ] **An object leaves out members that are not there.** They were sent as `null`. Write

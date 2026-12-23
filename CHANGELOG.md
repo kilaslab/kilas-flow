@@ -39,6 +39,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   and n8n loaders that do so import and export.
 - Tab reaches every step of a workflow of any size, in the order of the flow. Home and
   End go to the first and the last step.
+- **A library of workflow templates** in the documentation: 37 workflows to copy
+  into the editor, from social media posts and customer support to APIs with a
+  log-in. Each has a page with its steps, a drawing, what to fill in and its
+  JSON. Programs find them in `templates.json`, and the files are in
+  `examples/templates/`.
 
 ### Changed
 
@@ -51,14 +56,6 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   view you had.
 - Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
   workflows.
-- **A library of workflow templates** in the documentation: 37 workflows to copy
-  into the editor, from social media posts and customer support to APIs with a
-  log-in. Each has a page with its steps, a drawing, what to fill in and its
-  JSON. Programs find them in `templates.json`, and the files are in
-  `examples/templates/`.
-
-### Changed
-
 - **A date an expression makes is in the workflow's time zone**, as in n8n and in the
   Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
   `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and `fromFormat()`
