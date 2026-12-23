@@ -65,6 +65,8 @@ export type AutoLayoutOptions = {
 	 * tile, and a rank that starts where the labels end wires through them.
 	 */
 	extraWidth?: Record<string, number | undefined>;
+	/** The output ports of each node from the top down, as its tile draws them. */
+	outputs?: Record<string, string[] | undefined>;
 	/** Node ids that annotate the canvas. They are never positioned here. */
 	annotations?: Iterable<string>;
 	attachmentGap?: number;
@@ -268,7 +270,7 @@ export function tidyDocument(document: Document, options: AutoLayoutOptions = {}
 	const positions = new Map(
 		layoutGraph(
 			nodes.map((node) => ({ id: node.id })),
-			topOutputFirst(document.connections ?? []).map((connection) => ({
+			topOutputFirst(document.connections ?? [], options.outputs ?? {}).map((connection) => ({
 				source: connection.source.nodeId,
 				target: connection.target.nodeId,
 				attachment: connection.kind !== 'main'
@@ -304,8 +306,11 @@ export function tidyDocument(document: Document, options: AutoLayoutOptions = {}
  * to the first, and knows nothing of outputs: a Switch had its branches upside
  * down, with every wire crossing all the others.
  */
-function topOutputFirst(connections: Connection[]): Connection[] {
-	const rank = ({ source: { port } }: Connection) => {
+function topOutputFirst(connections: Connection[], outputs: Record<string, string[] | undefined>): Connection[] {
+	const rank = ({ source: { nodeId, port } }: Connection) => {
+		// "loop" and "done" say nothing of which is on top: the tile does.
+		const row = outputs[nodeId]?.indexOf(port) ?? -1;
+		if (row >= 0) return row;
 		if (port === 'error') return Number.MAX_SAFE_INTEGER;
 		if (port === 'false') return 1;
 		return Number.isInteger(Number(port)) ? Number(port) : 0;

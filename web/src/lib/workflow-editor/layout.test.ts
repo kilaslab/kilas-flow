@@ -284,6 +284,16 @@ describe('tidy with attachments, annotations and real sizes', () => {
 		expect(y.only).toBe(y.start);
 	});
 
+	it('takes the order of outputs with names from the tile', () => {
+		const step = (id: string) => ({ id, name: id, type: 't', typeVersion: 1, position: { x: 0, y: 0 } });
+		const wire = (port: string, target: string) => ({ id: port, kind: 'main', source: { nodeId: 'each', port }, target: { nodeId: target, port: 'main' } });
+		for (const connections of [[wire('loop', 'work'), wire('done', 'end')], [wire('done', 'end'), wire('loop', 'work')]]) {
+			const tidied = tidyDocument({ nodes: ['each', 'work', 'end'].map(step), connections } as never, { outputs: { each: ['done', 'loop'] } });
+			const y = (id: string) => tidied.nodes!.find((node) => node.id === id)!.position.y;
+			expect(y('end')).toBeLessThan(y('work'));
+		}
+	});
+
 	it('stacks the branches of a node in the order of its outputs, however they were wired', () => {
 		const down = (source: string, ports: string[]) => {
 			const node = (id: string) => ({ id, name: id, type: 'x', typeVersion: 1, position: { x: 0, y: 0 } });
