@@ -134,6 +134,10 @@ func (handler *Handler) awaitFast(w http.ResponseWriter, r *http.Request, bindin
 				return
 			default:
 			}
+			if run.Parked() {
+				handler.awaitResponse(w, r, binding, execution.Record{ID: run.ID, TenantID: binding.TenantID})
+				return
+			}
 			record := run.Record()
 			if held && record.Status == execution.StatusCancelled {
 				problem(w, http.StatusServiceUnavailable, shutdownCancelledDetail)

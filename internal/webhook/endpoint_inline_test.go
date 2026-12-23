@@ -334,6 +334,40 @@ func TestRunsTheQueueHasToSeeAreNotInline(t *testing.T) {
 	})
 }
 
+// A workflow that waits where nothing said it would, as one whose node reads
+// what to do from an expression, is parked and goes on like any other.
+func TestAnInlineRunThatWaitsAfterAllIsParked(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		reads := h.reading(t)
+		h, acts := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		acts.do = func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
+			return nil, &engine.SuspendError{Mode: engine.WaitModeInterval, ExpiresAt: time.Now().Add(100 * time.Millisecond)}
+		}
+		active := h.activate(t, endpointDocument("Waits after all", automaticEndpoint("/waits", nil),
+			readingNode("look"), acts.node("wait"), respondNode(`{"ok":true}`, 200)))
+		router, base := h.endpointServer(t)
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- call(router, base+"/v1/waits") }()
+		eventually(t, "the run waits", func() bool {
+			rows := h.rows(t, active.ID)
+			return len(rows) == 1 && rows[0].Status == "waiting" && rows[0].LeaseOwner == ""
+		})
+		eventually(t, "the wait is over and the run with it", func() bool {
+			if _, err := h.runtime.SweepWaits(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			return h.rows(t, active.ID)[0].Status == "succeeded"
+		})
+		if response := <-done; response.Code != http.StatusOK || response.Body.String() != `{"ok":true}` {
+			t.Errorf("the caller got %d %s, want the answer from after the wait", response.Code, response.Body)
+		}
+		record := h.stored(t, active.ID, 1)[0]
+		if record.Status != execution.StatusSucceeded || len(record.NodeRuns) != 4 || reads.calls.Load() != 1 {
+			t.Errorf("the run ended as %s with %d steps, the first done %d times", record.Status, len(record.NodeRuns), reads.calls.Load())
+		}
+	})
+}
+
 // A run that takes longer can be followed and cancelled like any other, also
 // from another process.
 func TestALongInlineRunIsShownAndCanBeCancelled(t *testing.T) {

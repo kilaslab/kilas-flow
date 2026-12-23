@@ -101,6 +101,7 @@ type FastRun struct {
 	once     sync.Once
 	done     chan struct{}
 	record   execution.Record
+	parked   bool
 }
 
 // Answered is closed when a Respond to Webhook node answered the caller, with
@@ -115,6 +116,10 @@ func (run *FastRun) Done() <-chan struct{} { return run.done }
 
 // Record is the ended run with its node runs. Read it once Done is closed.
 func (run *FastRun) Record() execution.Record { return run.record }
+
+// Parked reports that the run did not end but waits for something, and is the
+// queue's from here on. Read it once Done is closed. A fast run never is.
+func (run *FastRun) Parked() bool { return run.parked }
 
 // EnableFast lets this process execute fast runs. Call it once, before the
 // first request, in a process that also runs workers; without it StartFast

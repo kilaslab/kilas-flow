@@ -260,7 +260,16 @@ func (run *inlineRun) work(ctx context.Context, version fastVersion, resume resu
 	timer := time.AfterFunc(inlineQuiet, func() { shown <- run.show(runCtx) })
 
 	result, runErr := run.execute(runCtx, version, resume)
-	if !timer.Stop() && <-shown {
+	visible := !timer.Stop() && <-shown
+	var suspended *SuspendError
+	if !visible && errors.As(runErr, &suspended) {
+		// Nothing in the workflow said it would wait. It is parked like a
+		// queued run, which it has to be first.
+		if visible = run.show(context.WithoutCancel(ctx)); !visible {
+			runErr = fmt.Errorf("the run could not be stored, so it cannot wait")
+		}
+	}
+	if visible {
 		run.trace.drain()
 		run.settleShown(ctx, version, result, runErr, resume)
 		return
@@ -342,6 +351,8 @@ func (run *inlineRun) settleShown(ctx context.Context, version fastVersion, resu
 	service := run.service
 	run.FastRun.record = service.outcomeOf(run.record, version, result, runErr, !run.hasAnswered()).record
 	defer close(run.done)
+	var suspended *SuspendError
+	run.parked = errors.As(runErr, &suspended)
 	if _, err := service.settleRun(ctx, run.record, version.document, version.nodeTypes, 0, result, runErr, resume, run.trace); err != nil {
 		service.log.Error("an inline run could not be settled", "execution", run.ID, "error", err)
 	}
