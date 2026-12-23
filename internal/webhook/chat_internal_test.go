@@ -47,6 +47,7 @@ func TestAChatRepliesWithTheLastNodesFirstItem(t *testing.T) {
 	succeeded, skipped, failed := execution.StatusSucceeded, execution.StatusSkipped, execution.StatusFailed
 	for name, test := range map[string]struct {
 		runs       []execution.NodeRun
+		output     string // the execution's own
 		want       string
 		wantNodeID string
 		empty      bool
@@ -65,6 +66,14 @@ func TestAChatRepliesWithTheLastNodesFirstItem(t *testing.T) {
 				chatNodeRun("table", 3, succeeded, map[string]any{"id": float64(7)}),
 			},
 			want: `{"id":7}`, wantNodeID: "table",
+		},
+		"a data table's run keeps no rows, and its rows are the answer": {
+			runs: []execution.NodeRun{
+				chatNodeRun("agent", 2, succeeded, map[string]any{"output": "Hello!"}),
+				{NodeID: "table", Sequence: 3, Status: succeeded, Output: json.RawMessage(`{"datastore":{"ids":[7],"rows":1}}`)},
+			},
+			output: `{"table":[[{"json":{"id":7,"output":"saved"}}]]}`,
+			want:   `{"id":7,"output":"saved"}`, wantNodeID: "table",
 		},
 		"the first item of several": {
 			runs: []execution.NodeRun{chatNodeRun("split", 2, succeeded, map[string]any{"text": "one"}, map[string]any{"text": "two"})},
@@ -110,7 +119,7 @@ func TestAChatRepliesWithTheLastNodesFirstItem(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			reply, nodeID, found := chatReply(execution.Record{Status: succeeded, NodeRuns: test.runs}, "chat")
+			reply, nodeID, found := chatReply(execution.Record{Status: succeeded, NodeRuns: test.runs, Output: json.RawMessage(test.output)}, "chat")
 			encoded, _ := json.Marshal(reply)
 			if string(encoded) != test.want || nodeID != test.wantNodeID || found == test.empty {
 				t.Errorf("reply = %s from %q (found %v), want %s from %q (found %v)", encoded, nodeID, found, test.want, test.wantNodeID, !test.empty)

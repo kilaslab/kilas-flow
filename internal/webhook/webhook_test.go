@@ -21,6 +21,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/config"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/database"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
 	"github.com/kilaslab/kilas-flow/internal/execution"
@@ -48,6 +49,7 @@ type harness struct {
 	// executors are the node executors the engine runs, for a test that
 	// builds a second worker over the same catalog.
 	executors *engine.Registry
+	tables    *datastore.Engine
 }
 
 // recordingRunner remembers what a delivery queued.
@@ -199,7 +201,11 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 	executors := engine.NewRegistry()
 	policy := safehttp.DefaultPolicy()
 	policy.AllowPrivateNetworks = true
-	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil); err != nil {
+	tables, err := datastore.NewEngine(db, "")
+	if err != nil {
+		t.Fatalf("NewEngine() error = %v", err)
+	}
+	if err := nodes.RegisterExecutors(executors, policy, sqlnode.Guard{}, ai.NewLoopRuntime(), nil, nil, nodes.WithDatastoreEngine(tables)); err != nil {
 		t.Fatalf("RegisterExecutors() error = %v", err)
 	}
 
@@ -255,6 +261,7 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 		db:          db,
 		broker:      broker,
 		executors:   executors,
+		tables:      tables,
 	}
 }
 
