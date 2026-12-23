@@ -92,6 +92,16 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 	// Every collection writes one line with the live heap: the runtime's own
 	// count, free of what RSS adds to it.
 	deployment.Environment = []string{"GODEBUG=gctrace=1"}
+	// A customer's commands need Linux 6.12 and a server that is not root, which
+	// not every machine this runs on has, so they are asked for.
+	customers := os.Getenv("KILASFLOW_RESILIENCE_CUSTOMER_COMMANDS") != ""
+	if customers {
+		granted := []string{}
+		for index := range soakTenants {
+			granted = append(granted, fmt.Sprintf("kilasflow.executeCommand=tenant-%d", index))
+		}
+		deployment.Settings["nodes"] = object{"grant": granted}
+	}
 	if err := deployment.Start(ctx, options.Binary); err != nil {
 		return nil, err
 	}
@@ -103,14 +113,27 @@ func runSoak(ctx context.Context, options soakOptions) (*Report, error) {
 		if err != nil {
 			return nil, err
 		}
+		if customers {
+			if err := saveCommand(ctx, tenant.Tenant, stub); err != nil {
+				return nil, err
+			}
+		}
 		tenants = append(tenants, tenant)
+	}
+	home, err := provisionHome(ctx, operator, stub)
+	if err != nil {
+		return nil, err
 	}
 
 	load := &soakLoad{stub: stub, latency: map[string][]float64{}, counts: map[string]int64{}, failures: map[string]int64{}, examples: map[string]string{}}
 	loadCtx, stopLoad := context.WithTimeout(ctx, options.Duration)
 	defer stopLoad()
 	var arrivals sync.WaitGroup
-	for _, traffic := range soakKinds(load) {
+	kinds := append(soakKinds(load), commandKind(load, "command", func(int64) *Tenant { return home }))
+	if customers {
+		kinds = append(kinds, commandKind(load, "confined", func(sequence int64) *Tenant { return tenants[sequence%soakTenants].Tenant }))
+	}
+	for _, traffic := range kinds {
 		arrivals.Go(func() { load.run(loadCtx, traffic, options.Rate, tenants) })
 	}
 	arrivals.Go(func() { load.followStreams(loadCtx, tenants) })
@@ -257,6 +280,53 @@ func provisionSoakTenant(ctx context.Context, operator *api, stub *Stub, id stri
 		}
 	}
 	return tenant, nil
+}
+
+// leftBehind is how long the program that every command starts in the background
+// would sleep. No other process has it on its command line.
+const leftBehind = "86397"
+
+// provisionHome puts a workflow with Execute Command in the server's own
+// workspace, the only one that has the node without being granted it.
+func provisionHome(ctx context.Context, operator *api, stub *Stub) (*Tenant, error) {
+	key, err := operator.call(ctx, http.MethodPost, "/tenants/default/api-keys", object{"label": "soak"})
+	if err != nil {
+		return nil, err
+	}
+	home := &Tenant{ID: "default", Client: newAPI(operator.base, text(key, "token")), Workflows: map[string]string{}, Webhooks: map[string]string{}}
+	return home, saveCommand(ctx, home, stub)
+}
+
+func saveCommand(ctx context.Context, tenant *Tenant, stub *Stub) error {
+	return saveWorkflow(ctx, tenant, "command", chain("Command", webhookNode("command", "POST", "immediate"),
+		node("run", "kilasflow.executeCommand", object{
+			"command":   `sleep ` + leftBehind + ` & printf %s "$KEY" > "$KEY.txt" && cat "$KEY.txt" && rm "$KEY.txt"`,
+			"variables": object{"values": []object{{"name": "KEY", "value": expr("$json.body.key")}}},
+		}),
+		callStub("done", stub, "command", "$json.stdout", 0)), true)
+}
+
+func commandKind(load *soakLoad, name string, whose func(sequence int64) *Tenant) kind {
+	return kind{name, 0.5, func(ctx context.Context, _ *soakTenant, sequence int64) error {
+		key := fmt.Sprintf("%s-%d", name, sequence)
+		_, err := deliver(ctx, whose(sequence), "command", object{"key": key})
+		if err == nil {
+			load.accepted.Store("command/"+key, true)
+		}
+		return err
+	}}
+}
+
+// commandsLeft counts the programs that outlived the command that started them.
+func commandsLeft() (int, error) {
+	entries, err := filepath.Glob("/proc/[0-9]*/cmdline")
+	left := 0
+	for _, entry := range entries {
+		if line, _ := os.ReadFile(entry); strings.Contains(string(line), "sleep\x00"+leftBehind) {
+			left++
+		}
+	}
+	return left, err
 }
 
 // soakLoad delivers the traffic and keeps count.
@@ -691,7 +761,7 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 	drained := eventually(ctx, 3*time.Minute, func() error {
 		lost, repeated, delivered = lost[:0], repeated[:0], 0
 		calls := map[string]map[string]int{}
-		for _, name := range []string{"light", "pause", "slow"} {
+		for _, name := range []string{"light", "pause", "slow", "command"} {
 			calls[name] = load.stub.Calls(name)
 		}
 		load.accepted.Range(func(key, _ any) bool {
@@ -746,6 +816,13 @@ func judgeSoak(ctx context.Context, report *Report, deployment *Deployment, opti
 		err = fmt.Errorf("%d samples of %d are missing one", sampler.unread, len(sampler.rows))
 	}
 	report.check("the gauges could be read", err)
+	report.check("no command left a program behind", eventually(ctx, 20*time.Second, func() error {
+		left, err := commandsLeft()
+		if err == nil && left > 0 {
+			err = fmt.Errorf("%d programs outlived the command that started them", left)
+		}
+		return err
+	}))
 
 	quarter := len(sampler.rows) / 4
 	if quarter < 4 {
