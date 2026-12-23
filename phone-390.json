@@ -6,21 +6,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -333,
-     "right": 5,
-     "bottom": -333
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "start": {
   "area": [
@@ -29,21 +15,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -333,
-     "right": 5,
-     "bottom": -333
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "shape": {
   "area": [
@@ -52,21 +24,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -333,
-     "right": 5,
-     "bottom": -333
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "if": {
   "area": [
@@ -75,21 +33,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -333,
-     "right": 5,
-     "bottom": -333
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "push": {
   "area": [
@@ -98,21 +42,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -333,
-     "right": 5,
-     "bottom": -333
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "start-panned": {
   "area": [
@@ -121,21 +51,7 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -176,
-     "right": 5,
-     "bottom": -489
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  },
  "push-panned": {
   "area": [
@@ -144,20 +60,6 @@
    390,
    680
   ],
-  "parts": [
-   {
-    "what": "nodrag absolute grid size-6 shrink-0 place-items-center roun",
-    "over": {
-     "left": -380,
-     "top": -98,
-     "right": 5,
-     "bottom": -567
-    },
-    "size": [
-     15,
-     15
-    ]
-   }
-  ]
+  "parts": []
  }
 }

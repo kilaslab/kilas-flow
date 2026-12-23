@@ -1,168 +1,418 @@
 
 Running 52 tests using 2 workers, shard 1 of 1
 
-[1/52] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
-[2/52] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[1/52] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (dark)
+[2/52] [chromium] › tests/accessibility.spec.ts:73:2 › the main surfaces have no serious accessibility problem that axe can see (light)
 [3/52] [chromium] › tests/accessibility.spec.ts:184:1 › the owner setup and the sign-in page have no serious accessibility problem that axe can see
 [4/52] [chromium] › tests/accessibility.spec.ts:215:1 › a workflow is read, connected and left with the keyboard alone
 [5/52] [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again
-[6/52] [chromium] › tests/canvas-every-node.spec.ts:100:1 › Tab pressed faster than the canvas draws loses no step
-[7/52] [chromium] › tests/canvas-every-node.spec.ts:113:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
-[8/52] [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole
-[9/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole (retry #1)
-[10/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #1)
-[11/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole (retry #2)
-[12/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #2)
-  1) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole 
+[6/52] [chromium] › tests/canvas-every-node.spec.ts:101:1 › Tab pressed faster than the canvas draws loses no step
+[7/52] [chromium] › tests/canvas-every-node.spec.ts:114:1 › Shift+Tab leaves a selected step, and comes back to it from its panel
+[8/52] [chromium] › tests/canvas-every-node.spec.ts:132:2 › on a phone 360 px wide the toolbar of a step is whole
+[9/52] [chromium] › tests/canvas-every-node.spec.ts:132:2 › on a phone 390 px wide the toolbar of a step is whole
+[10/52] [chromium] › tests/canvas-every-node.spec.ts:195:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
+[11/52] [chromium] › tests/canvas-every-node.spec.ts:195:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
+[12/52] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
+[13/52] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
+[14/52] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
+[15/52] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
+[16/52] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
+[17/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #1)
+[18/52] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
+[19/52] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
+[20/52] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
+[21/52] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
+[22/52] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
+[23/52] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
+[24/52] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
+[25/52] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
+[26/52] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
+[27/52] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
+[28/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again (retry #2)
+[29/52] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
+[30/52] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
+[31/52] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
+[32/52] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
+[33/52] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
+[34/52] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
+[35/52] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
+  1) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again 
 
-    Error: expect(received).toBeLessThanOrEqual(expected)
+    Error: expect(received).toEqual(expected) // deep equality
 
-    Expected: <= 360
-    Received:    365.76336669921875
+    - Expected  - 136
+    + Received  + 211
 
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
+    @@ -11,142 +11,217 @@
+        "n9",
+        "n10",
+        "n11",
+        "n12",
+        "n13",
+    -   "n14",
+    -   "n15",
+    -   "n16",
+    -   "n17",
+    -   "n18",
+    -   "n19",
+    -   "n20",
+    -   "n21",
+    -   "n22",
+    -   "n23",
+    -   "n24",
+    -   "n25",
+    -   "n26",
+    -   "n27",
+    -   "n28",
+    -   "n29",
+    -   "n30",
+    -   "n31",
+    -   "n32",
+    -   "n33",
+    -   "n34",
+    -   "n35",
+    -   "n36",
+    -   "n37",
+    -   "n38",
+    -   "n39",
+    -   "n40",
+    -   "n41",
+    -   "n42",
+    -   "n43",
+    -   "n44",
+    -   "n45",
+    -   "n46",
+    -   "n47",
+    -   "n48",
+    -   "n49",
+    -   "n50",
+    -   "n51",
+    -   "n52",
+    -   "n53",
+    -   "n54",
+    -   "n55",
+    -   "n56",
+    -   "n57",
+    -   "n58",
+    -   "n59",
+    -   "n60",
+    -   "n61",
+    -   "n62",
+    -   "n63",
+    -   "n64",
+    -   "n65",
+    -   "n66",
+    -   "n67",
+    -   "n68",
+    -   "n69",
+    -   "n70",
+    -   "n71",
+    -   "n72",
+    -   "n73",
+    -   "n74",
+    -   "n75",
+    -   "n76",
+    -   "n77",
+    -   "n78",
+    -   "n79",
+    -   "n80",
+    -   "n81",
+    -   "n82",
+    -   "n83",
+    -   "n84",
+    -   "n85",
+    -   "n86",
+    -   "n87",
+    -   "n88",
+    -   "n89",
+    -   "n90",
+    -   "n91",
+    -   "n92",
+    -   "n93",
+    -   "n94",
+    -   "n95",
+    -   "n96",
+    -   "n97",
+    -   "n98",
+    -   "n99",
+    -   "n100",
+    -   "n101",
+    -   "n102",
+    -   "n103",
+    -   "n104",
+    -   "n105",
+    -   "n106",
+    -   "n107",
+    -   "n108",
+    -   "n109",
+    -   "n110",
+    -   "n111",
+    -   "n112",
+    -   "n113",
+    -   "n114",
+    -   "n115",
+    -   "n116",
+    -   "n117",
+    -   "n118",
+    -   "n119",
+    -   "n120",
+    -   "n121",
+    -   "n122",
+    -   "n123",
+    -   "n124",
+    -   "n125",
+    -   "n126",
+    -   "n127",
+    -   "n128",
+    -   "n129",
+    -   "n130",
+    -   "n131",
+    -   "n132",
+    -   "n133",
+    -   "n134",
+    -   "n135",
+    -   "n136",
+    -   "n137",
+    -   "n138",
+    -   "n139",
+    -   "n140",
+    -   "n141",
+    -   "n142",
+    -   "n143",
+    -   "n144",
+    -   "n145",
+    -   "n146",
+    -   "n147",
+    -   "n148",
+    -   "n149",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+      ]
 
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/attachments/kilasflow-server-log-be02f7cc9d1b110c437c2a23ca19ba51b5e9c84e.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 360
-    Received:    365.76336669921875
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/attachments/kilasflow-server-log-d9849361071eb7e9ac740dcfd0c9e9c6429e5506.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 360
-    Received:    365.76336669921875
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/attachments/kilasflow-server-log-43205d54d2737463de6774a238fe9a318b4b8aa1.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-85b9b--toolbar-of-a-step-is-whole-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[13/52] [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole
-  2) [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: false
-    Received: true
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      67 | 	await expect(tile(page, 'n0')).toBeFocused();
-      68 | 	for (let stops = 0; stops < 3 * LARGE; stops += 1) {
-    > 69 | 		await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
-         | 		                                                                                       ^
-      70 | 		const now = await focused(page);
-      71 | 		if (now.kind === 'node') nodes.push(now.id);
-      72 | 		if (now.kind === 'node' && !now.inView) hidden.push(now.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:69:90
+      76 | 		await page.keyboard.press('Tab');
+      77 | 	}
+    > 78 | 	expect(nodes).toEqual(Array.from({ length: LARGE }, (_, i) => `n${i}`));
+         | 	              ^
+      79 | 	expect(hidden, 'focused out of sight').toEqual([]);
+      80 | 	expect(edges.size).toBe(LARGE - 1);
+      81 | 	// It left the canvas for what comes after it, with no picker opened.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:78:16
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/attachments/kilasflow-server-log-7b3e88751cd753b58b1b2f804fcd9158a0d565c1.log
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium/attachments/kilasflow-server-log-88cf9414da8f13e115bcf571d9b322a8d0b07cfa.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -181,29 +431,381 @@ Running 52 tests using 2 workers, shard 1 of 1
 
     Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: expect(received).toEqual(expected) // deep equality
 
-    Expected: false
-    Received: true
+    - Expected  - 136
+    + Received  + 211
 
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
+    @@ -11,142 +11,217 @@
+        "n9",
+        "n10",
+        "n11",
+        "n12",
+        "n13",
+    -   "n14",
+    -   "n15",
+    -   "n16",
+    -   "n17",
+    -   "n18",
+    -   "n19",
+    -   "n20",
+    -   "n21",
+    -   "n22",
+    -   "n23",
+    -   "n24",
+    -   "n25",
+    -   "n26",
+    -   "n27",
+    -   "n28",
+    -   "n29",
+    -   "n30",
+    -   "n31",
+    -   "n32",
+    -   "n33",
+    -   "n34",
+    -   "n35",
+    -   "n36",
+    -   "n37",
+    -   "n38",
+    -   "n39",
+    -   "n40",
+    -   "n41",
+    -   "n42",
+    -   "n43",
+    -   "n44",
+    -   "n45",
+    -   "n46",
+    -   "n47",
+    -   "n48",
+    -   "n49",
+    -   "n50",
+    -   "n51",
+    -   "n52",
+    -   "n53",
+    -   "n54",
+    -   "n55",
+    -   "n56",
+    -   "n57",
+    -   "n58",
+    -   "n59",
+    -   "n60",
+    -   "n61",
+    -   "n62",
+    -   "n63",
+    -   "n64",
+    -   "n65",
+    -   "n66",
+    -   "n67",
+    -   "n68",
+    -   "n69",
+    -   "n70",
+    -   "n71",
+    -   "n72",
+    -   "n73",
+    -   "n74",
+    -   "n75",
+    -   "n76",
+    -   "n77",
+    -   "n78",
+    -   "n79",
+    -   "n80",
+    -   "n81",
+    -   "n82",
+    -   "n83",
+    -   "n84",
+    -   "n85",
+    -   "n86",
+    -   "n87",
+    -   "n88",
+    -   "n89",
+    -   "n90",
+    -   "n91",
+    -   "n92",
+    -   "n93",
+    -   "n94",
+    -   "n95",
+    -   "n96",
+    -   "n97",
+    -   "n98",
+    -   "n99",
+    -   "n100",
+    -   "n101",
+    -   "n102",
+    -   "n103",
+    -   "n104",
+    -   "n105",
+    -   "n106",
+    -   "n107",
+    -   "n108",
+    -   "n109",
+    -   "n110",
+    -   "n111",
+    -   "n112",
+    -   "n113",
+    -   "n114",
+    -   "n115",
+    -   "n116",
+    -   "n117",
+    -   "n118",
+    -   "n119",
+    -   "n120",
+    -   "n121",
+    -   "n122",
+    -   "n123",
+    -   "n124",
+    -   "n125",
+    -   "n126",
+    -   "n127",
+    -   "n128",
+    -   "n129",
+    -   "n130",
+    -   "n131",
+    -   "n132",
+    -   "n133",
+    -   "n134",
+    -   "n135",
+    -   "n136",
+    -   "n137",
+    -   "n138",
+    -   "n139",
+    -   "n140",
+    -   "n141",
+    -   "n142",
+    -   "n143",
+    -   "n144",
+    -   "n145",
+    -   "n146",
+    -   "n147",
+    -   "n148",
+    -   "n149",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+      ]
 
-      67 | 	await expect(tile(page, 'n0')).toBeFocused();
-      68 | 	for (let stops = 0; stops < 3 * LARGE; stops += 1) {
-    > 69 | 		await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
-         | 		                                                                                       ^
-      70 | 		const now = await focused(page);
-      71 | 		if (now.kind === 'node') nodes.push(now.id);
-      72 | 		if (now.kind === 'node' && !now.inView) hidden.push(now.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:69:90
+      76 | 		await page.keyboard.press('Tab');
+      77 | 	}
+    > 78 | 	expect(nodes).toEqual(Array.from({ length: LARGE }, (_, i) => `n${i}`));
+         | 	              ^
+      79 | 	expect(hidden, 'focused out of sight').toEqual([]);
+      80 | 	expect(edges.size).toBe(LARGE - 1);
+      81 | 	// It left the canvas for what comes after it, with no picker opened.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:78:16
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/attachments/kilasflow-server-log-a2c843a0293aa0b1a538fcc2204102a7e61c632f.log
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry1/attachments/kilasflow-server-log-d6be903d1a7d04547e888d1065fc2b09addda83f.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -222,29 +824,385 @@ Running 52 tests using 2 workers, shard 1 of 1
 
     Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
 
-    Error: expect(received).toBe(expected) // Object.is equality
+    Error: expect(received).toEqual(expected) // deep equality
 
-    Expected: false
-    Received: true
+    - Expected  - 138
+    + Received  + 213
 
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
+    @@ -9,144 +9,219 @@
+        "n7",
+        "n8",
+        "n9",
+        "n10",
+        "n11",
+    -   "n12",
+    -   "n13",
+    -   "n14",
+    -   "n15",
+    -   "n16",
+    -   "n17",
+    -   "n18",
+    -   "n19",
+    -   "n20",
+    -   "n21",
+    -   "n22",
+    -   "n23",
+    -   "n24",
+    -   "n25",
+    -   "n26",
+    -   "n27",
+    -   "n28",
+    -   "n29",
+    -   "n30",
+    -   "n31",
+    -   "n32",
+    -   "n33",
+    -   "n34",
+    -   "n35",
+    -   "n36",
+    -   "n37",
+    -   "n38",
+    -   "n39",
+    -   "n40",
+    -   "n41",
+    -   "n42",
+    -   "n43",
+    -   "n44",
+    -   "n45",
+    -   "n46",
+    -   "n47",
+    -   "n48",
+    -   "n49",
+    -   "n50",
+    -   "n51",
+    -   "n52",
+    -   "n53",
+    -   "n54",
+    -   "n55",
+    -   "n56",
+    -   "n57",
+    -   "n58",
+    -   "n59",
+    -   "n60",
+    -   "n61",
+    -   "n62",
+    -   "n63",
+    -   "n64",
+    -   "n65",
+    -   "n66",
+    -   "n67",
+    -   "n68",
+    -   "n69",
+    -   "n70",
+    -   "n71",
+    -   "n72",
+    -   "n73",
+    -   "n74",
+    -   "n75",
+    -   "n76",
+    -   "n77",
+    -   "n78",
+    -   "n79",
+    -   "n80",
+    -   "n81",
+    -   "n82",
+    -   "n83",
+    -   "n84",
+    -   "n85",
+    -   "n86",
+    -   "n87",
+    -   "n88",
+    -   "n89",
+    -   "n90",
+    -   "n91",
+    -   "n92",
+    -   "n93",
+    -   "n94",
+    -   "n95",
+    -   "n96",
+    -   "n97",
+    -   "n98",
+    -   "n99",
+    -   "n100",
+    -   "n101",
+    -   "n102",
+    -   "n103",
+    -   "n104",
+    -   "n105",
+    -   "n106",
+    -   "n107",
+    -   "n108",
+    -   "n109",
+    -   "n110",
+    -   "n111",
+    -   "n112",
+    -   "n113",
+    -   "n114",
+    -   "n115",
+    -   "n116",
+    -   "n117",
+    -   "n118",
+    -   "n119",
+    -   "n120",
+    -   "n121",
+    -   "n122",
+    -   "n123",
+    -   "n124",
+    -   "n125",
+    -   "n126",
+    -   "n127",
+    -   "n128",
+    -   "n129",
+    -   "n130",
+    -   "n131",
+    -   "n132",
+    -   "n133",
+    -   "n134",
+    -   "n135",
+    -   "n136",
+    -   "n137",
+    -   "n138",
+    -   "n139",
+    -   "n140",
+    -   "n141",
+    -   "n142",
+    -   "n143",
+    -   "n144",
+    -   "n145",
+    -   "n146",
+    -   "n147",
+    -   "n148",
+    -   "n149",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+    +   "n9",
+    +   "n10",
+    +   "n11",
+    +   "n0",
+    +   "n1",
+    +   "n2",
+    +   "n3",
+    +   "n4",
+    +   "n5",
+    +   "n6",
+    +   "n7",
+    +   "n8",
+      ]
 
-      67 | 	await expect(tile(page, 'n0')).toBeFocused();
-      68 | 	for (let stops = 0; stops < 3 * LARGE; stops += 1) {
-    > 69 | 		await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(false);
-         | 		                                                                                       ^
-      70 | 		const now = await focused(page);
-      71 | 		if (now.kind === 'node') nodes.push(now.id);
-      72 | 		if (now.kind === 'node' && !now.inView) hidden.push(now.id);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:69:90
+      76 | 		await page.keyboard.press('Tab');
+      77 | 	}
+    > 78 | 	expect(nodes).toEqual(Array.from({ length: LARGE }, (_, i) => `n${i}`));
+         | 	              ^
+      79 | 	expect(hidden, 'focused out of sight').toEqual([]);
+      80 | 	expect(edges.size).toBe(LARGE - 1);
+      81 | 	// It left the canvas for what comes after it, with no picker opened.
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:78:16
 
     attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
     test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry2/test-failed-1.png
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry2/attachments/kilasflow-server-log-ed404a442e02cc7ddac41b80786e95e7a5b4197f.log
+    test-results/canvas-every-node-Tab-goes-15f6e-and-out-of-the-canvas-again-chromium-retry2/attachments/kilasflow-server-log-a9ea79632943c7902f84b492eb4c730a66d835c7.log
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
     attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
@@ -262,437 +1220,31 @@ Running 52 tests using 2 workers, shard 1 of 1
     ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-[14/52] [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay
-[15/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay (retry #1)
-[16/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay (retry #2)
-  3) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay 
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/attachments/kilasflow-server-log-81861da9225d43c858b9c57d37dad9aef830d30b.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/attachments/kilasflow-server-log-ed78bba76797ea6d2609be43968a366a6daad2ad.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/attachments/kilasflow-server-log-4e63c1798c6571fd68ebeca50949a61102f0909e.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-ca247-he-editor-and-in-the-replay-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[17/52] [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay
-[18/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay (retry #1)
-[19/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay (retry #2)
-  4) [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay 
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by topic on Address change' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/attachments/kilasflow-server-log-a69e641ae506c751ed7723696d30800d3044ef19.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by topic on Address change' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/attachments/kilasflow-server-log-63f233a7abf7d7e28673c136cba556ceee177789.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: locator.click: Error: strict mode violation: getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ }) resolved to 2 elements:
-        1) <div role="button" tabindex="-1" data-handleid="2" data-nodeid="switch" data-handlepos="right" data-id="1-switch-2-source" aria-label="Sort by topic output Address change" class="svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator">…</div> aka getByRole('button', { name: 'Sort by topic output Address' })
-        2) <button type="button" data-add-step="switch" aria-label="Add a step after Sort by topic on Address change" class="nodrag pointer-events-auto grid size-6 shrink-0 place-items-center rounded-md border border-dashed border-border bg-card text-muted-foreground transition-colors hover:border-(--kf-selection) hover:text-(--kf-accent-text) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">…</button> aka getByRole('button', { name: 'Add a step after Sort by topic on Address change' })
-
-    Call log:
-      - waiting for getByTestId('workflow-canvas').locator('.svelte-flow__node[data-id="switch"]').getByRole('button', { name: /Address change/ })
-
-
-      206 |
-      207 | 		// The + of a free output adds the step to that output.
-    > 208 | 		await tile(page, 'switch').getByRole('button', { name: /Address change/ }).click();
-          | 		                                                                           ^
-      209 | 		await page.keyboard.type('no operation');
-      210 | 		await page.keyboard.press('Enter');
-      211 | 		await expect(canvas(page).locator('.svelte-flow__edge')).toHaveCount(count - free + 2);
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:208:78
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/attachments/kilasflow-server-log-28d4887006da90ac15aff1b5ff13a70c44d2d390.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-a-Switch-157da-he-editor-and-in-the-replay-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[20/52] [chromium] › tests/canvas-hands-on.spec.ts:46:1 › a wire dropped on a node connects to it, and its end moves to another node
-[21/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole (retry #1)
-[22/52] [chromium] › tests/canvas-hands-on.spec.ts:82:1 › a right click opens the editor’s menu on the canvas, a wire and a selection
-[23/52] [chromium] › tests/canvas-hands-on.spec.ts:126:1 › what is pasted lands in view
-[24/52] [chromium] › tests/canvas-hands-on.spec.ts:144:1 › a wire dropped beside a tile’s own output connects to it all the same
-[25/52] [chromium] › tests/canvas-hands-on.spec.ts:154:1 › the wires of a Switch stay on their own rules, and one undo takes the edit back
-[26/52] [chromium] › tests/canvas-hands-on.spec.ts:194:1 › Ctrl+S while a note is written saves the note, and what is typed counts as a change
-[27/52] [chromium] › tests/canvas-hands-on.spec.ts:211:1 › a double click on Execute starts one run and leaves it running, and a stop that fails says so
-[28/52] [chromium] › tests/canvas-hands-on.spec.ts:245:1 › the last step keeps its + in sight beside the panel it opens
-[29/52] [chromium] › tests/canvas-reads-whole.spec.ts:32:1 › slot labels, step names and the workflow name are whole; the next step clears the agent
-[30/52] [chromium] › tests/canvas-reads-whole.spec.ts:71:1 › a sticky note is typed on the note, as one undoable edit
-[31/52] (retries) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole (retry #2)
-[32/52] [chromium] › tests/edge-curves.spec.ts:17:1 › forward wires are curves and a backward wire goes under the nodes
-[33/52] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1440 px, with nothing in the way
-[34/52] [chromium] › tests/editor-first-hour.spec.ts:33:2 › an agent's slots are filled one after the other at 1280 px, with nothing in the way
-[35/52] [chromium] › tests/editor-first-hour.spec.ts:51:1 › a step added after a wide node stands clear of it
-[36/52] [chromium] › tests/editor-first-hour.spec.ts:67:1 › a small workflow is built, run and saved with the keyboard alone
-[37/52] [chromium] › tests/editor-first-hour.spec.ts:118:1 › a form is tried by answering its questions, and as JSON for whoever wants it
-[38/52] [chromium] › tests/editor-first-hour.spec.ts:166:1 › a run opens in a tab of its own, and a step run from its toolbar keeps the focus
-  5) [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole 
-
-    Error: expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 390
-    Received:    396.1450500488281
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/attachments/kilasflow-server-log-aba32081d12bcf4700728ab0ea78123e346f5c32.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 390
-    Received:    396.1450500488281
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/attachments/kilasflow-server-log-141af921210274bcd9307f69a4cb57dde2f1ba41.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry1/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 390
-    Received:    396.1450500488281
-
-    Call Log:
-    - Timeout 15000ms exceeded while waiting on the predicate
-
-      148 | 				return plus.x + plus.width;
-      149 | 			})
-    > 150 | 			.toBeLessThanOrEqual(area.x + area.width);
-          | 			 ^
-      151 | 		for (const id of ids) {
-      152 | 			await tile(page, id).click();
-      153 | 			await page.getByRole('dialog').getByRole('button', { name: /close/i }).first().click();
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/canvas-every-node.spec.ts:150:5
-
-    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/test-failed-1.png
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/attachments/kilasflow-server-log-1024a9b2e633073eac3c2c030f04672c8f25bbd7.log
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/video.webm
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-    Error Context: test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/error-context.md
-
-    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
-    test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/trace.zip
-    Usage:
-
-        pnpm exec playwright show-trace test-results/canvas-every-node-on-a-pho-8503a--toolbar-of-a-step-is-whole-chromium-retry2/trace.zip
-
-    ────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-[39/52] [chromium] › tests/editor-first-hour.spec.ts:185:1 › on a phone the switch and the name stay in sight, and a toast leaves the run button free
-[40/52] [chromium] › tests/editor-first-hour.spec.ts:209:1 › on a slow line a new workflow lands on the editor’s outline while its code still loads
-[41/52] [chromium] › tests/editor-first-hour.spec.ts:237:1 › Execute pressed while Save is still on its way runs once the save has answered
-[42/52] [chromium] › tests/editor-first-hour.spec.ts:251:1 › Execute that waited for a save the server refused neither runs nor sends it again
-[43/52] [chromium] › tests/editor-first-hour.spec.ts:269:1 › edits left behind on purpose are not saved by an Execute that was waiting
-[44/52] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
-[45/52] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
-[46/52] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
-[47/52] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
-[48/52] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
-[49/52] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
-[50/52] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
-[51/52] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
-[52/52] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
-[53/52] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
-[54/52] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
-[55/52] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
-[56/52] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
-[57/52] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
-[58/52] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
-[59/52] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
-[60/52] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
-[61/52] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
-[62/52] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
-[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
-[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 36 (worst 33 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
-
+[36/52] [chromium] › tests/editor-placement-picker.spec.ts:60:1 › Tab with a node selected adds the next step connected, selected, and in view beside the inspector
+[37/52] [chromium] › tests/editor-placement-picker.spec.ts:97:1 › nodes added with nothing selected land in free spots, not on top of each other
+[38/52] [chromium] › tests/editor-placement-picker.spec.ts:134:1 › deleting the middle of a chain joins its neighbours, and one undo brings the node and its wires back
+[39/52] [chromium] › tests/editor-placement-picker.spec.ts:153:1 › the trigger list is one group led by Manual Trigger, and Escape hands focus back
+[40/52] [chromium] › tests/editor-placement-picker.spec.ts:173:1 › the picker finds a node by the name n8n gives it, and offers HTTP Request when nothing matches
+[41/52] [chromium] › tests/editor-placement-picker.spec.ts:224:1 › the API and the CLI serve the same aliases the picker searches
+[42/52] [chromium] › tests/editor-placement-picker.spec.ts:237:1 › picker rows are 40 px, the keyboard row carries the selection rule, and a group keeps its heading in view
+[43/52] [chromium] › tests/editor-placement-picker.spec.ts:270:1 › every port is one colour whatever the node, while the glyphs say what each node does
+[44/52] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[45/52] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[46/52] [chromium] › tests/workflow-executions-view.spec.ts:27:1 › the Executions tab lists the workflow's runs beside the one picked
+[47/52] [chromium] › tests/workflow-executions-view.spec.ts:64:1 › a new run joins the list without taking the pane from the run being read
+[48/52] [chromium] › tests/workflow-executions-view.spec.ts:83:1 › deleting the run on screen moves to the next older one
+[49/52] [chromium] › tests/workflow-executions-view.spec.ts:100:1 › a retry from the pane opens the new run in the list
+[50/52] [chromium] › tests/workflow-executions-view.spec.ts:123:1 › the status filter narrows the list and the pane follows it
+[51/52] [chromium] › tests/workflow-executions-view.spec.ts:154:1 › a workflow with no runs says so and points at the editor
+[52/52] [chromium] › tests/workflow-executions-view.spec.ts:164:1 › the workspace list filtered to one workflow links its Executions view
+[53/52] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[54/52] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
 [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
-[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 36 (worst 100 ms), 1 of 37 (worst 83 ms), 1 of 35 (worst 100 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 38 (worst 67 ms), 1 of 38 (worst 50 ms), 1 of 38 (worst 67 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
 
-  5 failed
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+  1 failed
     [chromium] › tests/canvas-every-node.spec.ts:54:1 › Tab goes through every step of a large workflow in the order of the flow, and out of the canvas again 
-    [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 360 px wide the toolbar of a step is whole 
-    [chromium] › tests/canvas-every-node.spec.ts:131:2 › on a phone 390 px wide the toolbar of a step is whole 
-    [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 4 outputs gives each a row, in the editor and in the replay 
-    [chromium] › tests/canvas-every-node.spec.ts:194:2 › a Switch with 8 outputs gives each a row, in the editor and in the replay 
-  47 passed (2.5m)
+  51 passed (1.6m)
