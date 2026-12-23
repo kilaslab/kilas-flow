@@ -182,7 +182,7 @@ workers, and either set `database.max_open_conns` per process or raise
 leases and logs when the default `kilasflow-<host>-<pid>-<random>` is not
 what an operator wants to read.
 
-Workflows that query PostgreSQL or MySQL keep connections of their own, up to
+Workflows that query PostgreSQL keep connections of their own, up to
 `sql.pool_connections` (default 10) per credential in each process. Count them as
 well when a credential points at the same server.
 
