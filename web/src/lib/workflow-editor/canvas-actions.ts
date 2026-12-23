@@ -52,6 +52,8 @@ export type CanvasActions = {
 	togglePinned: (nodeID: string) => void;
 	/** Opens the pinned-data editor on this node. */
 	editPinned: (nodeID: string) => void;
+	/** Whether one node is selected and no more, which is when it shows its toolbar. */
+	isOnlyNodeSelected: () => boolean;
 	/** Whether this connection is all that is selected, which is when it shows its actions unhovered. */
 	isSelectedAlone: (edgeID: string) => boolean;
 	/** Writes back what was typed on a sticky note. */
