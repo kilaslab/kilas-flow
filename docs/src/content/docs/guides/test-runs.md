@@ -104,7 +104,11 @@ A workflow can make the same decision itself, for nodes that are not yours:
 ```
 
 An IF node on `{{ $execution.test }}` keeps a test run away from the branch that
-emails customers.
+emails customers. JavaScript code reads the same flag:
+
+```js
+if ($execution.test) return items;
+```
 
 ## Source
 

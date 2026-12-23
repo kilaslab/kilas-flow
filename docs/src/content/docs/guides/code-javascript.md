@@ -81,9 +81,8 @@ The rest of n8n's Code-node globals are there, reading the same data an
   it by its number (so `$items('Name', 0, $runIndex)` in a loop that runs in
   step works) or as `-1`, and naming an earlier run is refused.
 - `$workflow`, `$execution` (`id`, `mode`, `resumeUrl`, `approvalUrl`,
-  `resumeFormUrl`, but not `test`: to know whether this is a [test
-  run](/guides/test-runs/), put `{{ $execution.test }}` in a field of a
-  Set node before this one), `$runIndex`,
+  `resumeFormUrl`, and `test`, which is true in a [test
+  run](/guides/test-runs/)), `$runIndex`,
   `$nodeVersion`, and `$env`, which holds only the variables an expression's
   `$env` holds. `$vars` holds the tenant's
   [variables](/reference/expression-grammar/#variables), the same object an

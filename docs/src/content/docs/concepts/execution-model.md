@@ -53,7 +53,7 @@ above the destination is fed its output from that run, and recorded as
 `reused`, when nothing that could change the output has changed. That means the
 node, the connections into it and every node above it are the same in both
 documents, and it ran once and succeeded. A trigger is reused when the new run
-names no input, or the same input. Anything else executes. Three kinds of
+starts from it and names no input, or the same input. Anything else executes. Three kinds of
 output are never reused, because the stored trace is not what the node
 emitted: datastore rows, values the trace redacted, and binary attachments.
 
@@ -348,7 +348,8 @@ not discard the others. A node whose answer depends on the whole batch is never
 split this way. Aggregate, Summarize, Limit, Remove Duplicates, Sort, Respond to
 Webhook, the Code nodes, Execute Workflow and their like run as one call and give
 the same output whether they continue or not. A failure there belongs to the
-whole call. The per-item modes (the Code nodes' **Run Once for Each Item**,
+whole call. A Wait and a *Send and Wait for Response* pause once for all their
+items. The per-item modes (the Code nodes' **Run Once for Each Item**,
 Execute Workflow's **Each Item**) still continue past a failed item.
 
 A node whose code failed while running its whole batch as one call (the Code
@@ -416,7 +417,7 @@ with both links, and with neither once it is no longer `waiting`.
 Other nodes park a run the same way: a [Form
 Page](/concepts/webhooks/#multi-page-forms), [Respond to
 Chat](/concepts/chat-trigger/#when-nobody-answers) when it waits for a reply,
-*Send and Wait for Response* on Gmail and Telegram, and [Human
+*Send and Wait for Response* on Gmail, Send Email and Telegram, and [Human
 Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs), which holds an AI
 Agent's tool call until somebody allows it.
 

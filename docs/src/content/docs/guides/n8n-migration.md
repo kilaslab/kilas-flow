@@ -148,6 +148,10 @@ runs. A Rename Keys node whose regular expressions were not carried, a Data
 table node that still names n8n's table and an HTTP Request node with no
 credential all activate.
 
+A mapped node set to a resource or operation that KilasFlow doesn't have is
+always blocking, and the workflow can't be activated until you replace it. It
+never imports as another operation.
+
 ### 4. Recreate credentials
 
 **Credentials are never carried, and this is deliberate.** An n8n credential
@@ -426,6 +430,10 @@ itself, seconds field included. One difference is named on import: n8n offset
 each non-custom time by a randomly chosen second, where the imported schedule
 fires exactly on the calendar. Both import only: the trigger exports back as
 a Schedule Trigger.
+
+A polling trigger keeps its Poll Times, every mode and every rule of them, and
+goes back with them. See [when a trigger
+looks](/concepts/webhooks/#triggers-that-look-for-something-new).
 
 The other triggers in the table carry their settings under n8n's names. What
 differs:
@@ -969,13 +977,11 @@ on whether a row exists is **blocking** and arrives as a read.
 **Send Email** carries its addresses, body, attachments and options, and asks for
 an `smtp` credential. The attribution line is not added.
 
-:::caution[Send Email's Send and Wait does not wait here]
-A Send Email node whose operation is Send and Wait for Response imports as a
-plain send, and the report doesn't say so: the workflow would go on without the
-answer, and the question is not in the mail. Replace it with a Gmail or Telegram
-[Send and Wait](/concepts/webhooks/#send-and-wait), or with a Wait node whose
-resume link you mail yourself.
-:::
+Its Send and Wait for Response imports as [the same operation
+here](/concepts/webhooks/#send-and-wait), with the response type, buttons,
+custom form and wait limit, and goes back the same way. `responseFormCustomCss`
+is dropped, because the page is KilasFlow's own. A custom form answers with each
+field under its label.
 
 **RSS Read** carries its URL and options, except `ignoreSSL`: certificates are
 always checked.
@@ -1010,8 +1016,10 @@ Get Many with no window exports with explicit empty bounds and First
 Occurrence, said in the export report. An all-day event's End is the day after
 its last day, as in n8n. The trigger reports a new recurring series once (only
 Event Started and Event Ended read each occurrence), reads an all-day event in
-the calendar's own time zone, and starts a new baseline if Google no longer
-keeps changes as far back as its last check. Google Docs' Create answers `id`
+the calendar's own time zone. If it looks so rarely that Google no longer has the
+changes since its last look, it reads the calendar itself, up to 50,000 events,
+and reports what was created or updated since then, and the cancelled events that
+Google still returns. Google Docs' Create answers `id`
 and `name` as n8n's does, and a simplified Update answers the first action's
 reply (such as `occurrencesChanged`). Docs' "delete a content range" action has
 no n8n equivalent and is named in the export report. The Docs credential asks
@@ -3059,7 +3067,8 @@ A switched-off node never runs, so the blocking issues about its own setup (a
 credential to attach, a node type with no equivalent) are reported as `lossy`
 instead, and the workflow can be activated. To use such a node, connect it to
 the flow and switch it on: its issues apply again from then on. A node n8n had
-already switched off keeps that flag and gets no note. The import changes
+already switched off keeps that flag and gets no note; one with no equivalent
+here is reported as `lossy` and doesn't stop the activation. The import changes
 nothing when no trigger reaches any node besides itself, for example a
 sub-workflow whose Execute Workflow Trigger is missing, or a trigger standing
 alone beside the chain meant to follow it. There the unconnected part is the

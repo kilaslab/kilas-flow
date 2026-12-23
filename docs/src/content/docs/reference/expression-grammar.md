@@ -147,7 +147,6 @@ port, the n8n accessors read the first port in name order.
 | --- | --- |
 | `$node["Name"].json.field` | a field of the corresponding item |
 | `$node["Name"].field` | the same value, unwrapped |
-| `$node["Name"].binary` | its attachments |
 | `$('Name').item` | the item this one descends from, or a refusal |
 | `$('Name').first(branch?, run?)` | its first item on the output this node is connected to |
 | `$('Name').last(branch?, run?)` | its last item on the output this node is connected to |
@@ -371,9 +370,13 @@ The getters read like properties: `.year`, `.month`, `.day`, `.hour`, `.minute`,
 `.second`, `.millisecond`, `.weekday` (Luxon numbering — Monday is 1, Sunday is
 7), `.zoneName`, `.offset` (minutes) and `.isValid`.
 
-Compare two dates by their numbers: `$now.toMillis() > $json.due.toDateTime().toMillis()`,
-or `$now.diff(other, 'days') > 0`. The operators `<`, `>` and `==` do not
-compare date values; between two of them every one is false. `fromISO()` and
+`<`, `>`, `<=` and `>=` compare two dates by the moment they stand for, whatever
+their zones, and `$now - $today` is a number of milliseconds. `==` and `===` ask
+whether two dates are the same moment. In the JavaScript Code node two dates are
+objects, so `==` is false there.
+
+Text is not a date, not even ISO text. Convert it first:
+`{{ $now > $json.due.toDateTime() }}`. `fromISO()` and
 `toDateTime()` read a calendar day (`2026-12-31`) or a date and time with an
 offset (`2026-12-31T09:00:00+07:00` or `…Z`). For a time without one, use
 `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm')`, which reads it in the

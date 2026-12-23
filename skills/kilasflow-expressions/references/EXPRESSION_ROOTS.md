@@ -27,7 +27,7 @@ A body must begin with one of these.
 | `$items` | a function: `$items('Name', output?, run?)` is that node's items on one output (0 by default), `$items()` this node's input items; a run earlier than the node's latest is an error |
 | `$(` | the prefix of the callable form `$('Name')` |
 | `$env` | the allowlisted environment |
-| `$execution` | `.id`, `.mode`, `.resumeUrl`, `.approvalUrl` |
+| `$execution` | `.id`, `.mode`, `.test`, `.resumeUrl`, `.approvalUrl`, `.resumeFormUrl` |
 | `$workflow` | `.id`, `.name`, `.active` |
 | `$itemIndex`, `$runIndex`, `$vars` | the current item's position, this node's run counter, and the workflow's static variables |
 | `$now`, `$today` | the current instant, and the start of today, as dates |

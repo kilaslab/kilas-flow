@@ -14,9 +14,9 @@ the module against that file when it starts.
 
 Here you build one from source to a running node: the repository's example
 `pkg/sdk/example/fetch`, which fetches a URL once per input item, signed with a
-credential attached to the node. All you need is the Go toolchain that the
-repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build the module
-once; the server never compiles a pack.
+credential attached to the node. To build the pack you need only the Go toolchain
+that the repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build
+the module once; the server never compiles a pack.
 
 The rules for each manifest field are in the [module packs
 reference](/reference/node-packs/#module-packs).
@@ -219,15 +219,22 @@ real loader in CI.
 
 ## 4. Install it
 
-Point the server at the directory and start it:
+Build the server with its editor, which also takes Node.js and pnpm, point it at
+the directory and start it:
 
 ```sh
+make build-all
+export KILASFLOW_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 KILASFLOW_PACKS_DIR=./packs-local ./bin/kilasflow
 ```
 
+Keep the key: it encrypts the credentials you store, and a server started with
+another one cannot read them.
+
 A server that already has a packs directory takes the pack with `kilasflow pack
-install ./packs-local/fetch`, which runs the checks below before it changes
-anything; see [the CLI
+install --yes ./packs-local/fetch`, and serves it after a restart. The command
+runs the checks below before it changes anything, and with `--dry-run` it only
+runs them; see [the CLI
 reference](/reference/cli/#kilasflow-pack-install-uninstall-and-list).
 
 At boot the loader reads the manifest and checksum, checks the module against

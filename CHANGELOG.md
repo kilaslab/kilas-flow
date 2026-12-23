@@ -46,6 +46,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   for its whole input also when the node's *On Error* setting is to continue.
   With that setting it paused for each item in turn: three items meant three
   waits, or three messages that each wanted an answer.
+- **Poll times that cannot run are refused.** A workflow whose polling trigger
+  has an unknown mode, an hour of 25 or a cron expression that never fires no
+  longer activates or runs by hand, and the message names the rule. A workflow
+  that is already active with such a rule goes on polling, as often as before if
+  it has no valid rule, and the server log names it.
+- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
+  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
+  as in n8n; it was every minute, or that many minutes.
+- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
+  up to 4 hours, or at its next poll time if that is sooner. The first poll after
+  activation starts at 1 minute and never waits more than 15.
+- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
+- An expression holds at most 128 KiB of text and nests at most 1,000 levels deep.
+  A longer or deeper one is refused where the workflow is checked.
 
 ### Fixed
 
@@ -68,6 +82,69 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   expressions instead of plain text.
 - A form's dropdown choice that is an expression is no longer empty in an export
   to n8n.
+- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
+  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
+  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
+  of several poll times. They now follow all of them, in the workflow's timezone
+  or the server's default. The first look still comes right after activation, so
+  what arrives before the first poll time is not missed. The editor shows Poll
+  Times as a form; it showed an empty group.
+- **New poll times take effect when you publish them**, also when a poll is
+  running at that moment. Before, a trigger that polled once in two hours kept to
+  the poll it had planned.
+- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
+  for some weeks, and less for some calendars. A trigger that asked further back
+  started over and reported nothing. It now reads the calendar itself and reports
+  every event created or updated since its last poll, and the cancelled ones that
+  Google still returns. A single cancelled date of a repeating event starts one
+  run, not two.
+- **A poll that finds many items emits all of them.** The RSS trigger lost every
+  new entry past the 20th in one poll, the Gmail trigger every message past the
+  first 100 changes, or past the newest 25 after a long pause. The rest now
+  follow a minute later. An RSS feed with more than 200 entries no longer emits
+  its old ones over and over.
+- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
+  read status counted for the first poll only; after it, any new mail started a
+  run. A search with a quote left open no longer swallows the filters after it.
+- **The RSS trigger starts over when its feed URL changes**, instead of starting
+  runs for what the other feed already holds. The first entry of a feed that was
+  empty at activation now starts one.
+- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
+  runs at 14:00, n8n's default, instead of midnight.
+- Dates compare in expressions. `{{ $now > $today }}`, `<`, `>=` and `<=` were
+  always false, and `{{ $now - $today }}` gave nothing, without an error; an IF
+  built on one took the wrong branch. They now compare by instant and subtract
+  to milliseconds. `==` between two dates still asks whether they are the same
+  instant, and `$now` stays the same instant for all of a node's fields.
+- The Sort node, and Summarize's Min and Max, put date values in time order
+  when they have different offsets or fractions of a second.
+- An expression previewed against a run reads `$now`, `$today` and `DateTime` in
+  the workflow's time zone, else in `execution.default_timezone`, as the run
+  did. It always answered in UTC.
+- `$execution.test` is there in JavaScript code (Code, Code Tool, Sort by code),
+  as in an expression. It was undefined, so a script that checked it called real
+  services in a test run.
+- A bug that made a node panic no longer stops the whole server, and the runs
+  of everybody else with it. The node fails with "the node stopped because of a
+  bug in KilasFlow", Continue on Error and the error workflow work as for any
+  other failure, and the details are in the server's log only. Such a node is
+  not tried again, even with Retry on Fail, since it may have sent something
+  already. A trigger that panics while it is polled fails that poll alone.
+- A sub-workflow whose output cannot be stored ends as failed. Its run stayed
+  "running" and was started again when its lease ran out.
+- An MCP client is no longer told the text of a panic in a tool.
+- A WebAssembly node pack built with `pkg/sdk` runs. Its answer was refused with
+  "neither a list of items nor a list per port". A module that prints a bare list
+  still works.
+- A WebAssembly pack in `item` mode, the default, runs for every input item. The
+  second item stopped the server.
+- A WebAssembly pack says which input item each of its output items came from, so
+  `$('Node').item` works after it. A pack in `batch` mode runs as one call also
+  when it continues on error.
+- An **Embeddings** node (OpenAI, OpenRouter, Gemini or a local Ollama) that is
+  only attached to a vector store no longer has to be fed items. A store built
+  in the editor was refused with "requires an incoming main connection"; an
+  imported one worked.
 
 ## [0.2.0] - 2026-12-23
 

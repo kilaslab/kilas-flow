@@ -367,6 +367,11 @@ accepts is one the server accepts.
 | `credentials` | no | Credential types the module may name and read non-secret fields from. Each must exist in this build **and** sign an HTTP request — a module's only way out is an authenticated request, so a database credential is refused with that reason. |
 | `limits` | no | Bounds for one run, each at or below its ceiling (`Ceilings()` in `internal/wasmpack`): wall clock, memory pages, output bytes, host calls. A field left out takes the shipped default. |
 
+A module reads one JSON document from stdin and writes one to stdout:
+`{"items": [...]}`, or `{"outputs": [[...], [...]]}` with a list per port. One
+that fails writes `{"error": "message"}` and exits with a code other than 0.
+`pkg/sdk` does all of this for you.
+
 ### What the loader does with a module
 
 1. Reads the manifest and its checksum, then the module file.

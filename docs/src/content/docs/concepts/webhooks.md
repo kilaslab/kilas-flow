@@ -431,8 +431,14 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool; to have a person approve
+page. With several items, or with **On Error** set to continue, it still asks
+once. If the server stops between sending the mail and saving that it did, the
+question goes out a second time, and only the second mail's links work. A Send and Wait cannot run as an agent's tool; to have a person approve
 what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
+
+The **Send Email** node has the same operation over SMTP, for any mailbox. It
+sends from its From address with an `smtp` credential, takes several recipients,
+and the first of them to answer decides.
 
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one
@@ -708,24 +714,33 @@ self-registered address needs `server.public_url`.
 ## Triggers that look for something new
 
 The mail, Google and RSS triggers have no address. While the workflow is active
-the server asks the mailbox, file, calendar, sheet or feed for what is new, once
-a minute unless *Poll Times* says otherwise, and starts **one run for each new
-item**. The runs show the trigger `poll`. The first look after activation only
-notes what is already there, and starts nothing.
+the server asks the mailbox, file, calendar, sheet or feed for what is new, and
+starts **one run for each new item**. The runs show the trigger `poll`.
 
-*Poll Times* takes one rule as JSON:
+*Poll Times* says when to look. With none it is every minute. Each row is one
+rule, and the server looks at every time that any of them names:
 
-```json
-{ "item": [{ "mode": "everyX", "value": 10, "unit": "minutes" }] }
-```
+| Mode | Looks |
+| --- | --- |
+| Every Minute, Every Hour | At that pace. *Every Hour* takes a minute. |
+| Every Day, Every Week, Every Month | At an hour and minute, on a weekday or a day of the month. |
+| Every X | So many minutes or hours after the last look. |
+| Custom | When a cron expression says, such as `0 9 * * 1-5` for weekdays at 09:00. |
 
-`unit` is `seconds` (15 at least), `minutes` or `hours`, and
-`{"mode": "everyHour"}` looks once an hour. Any other mode, a cron expression
-included, looks every minute.
+Hours are in the workflow's time zone, or in `execution.default_timezone` when it
+has none. A rule that can never run is refused when you activate the workflow.
 
-A look that fails is logged and tried again at the next interval, from the same
-place. Running the workflow by hand does not look: it starts with the input you
-give it.
+- **The first look** comes right after activation, whatever the rules say. It
+  only notes what is already there, and starts nothing.
+- **After a restart** the times stay as they were. A look that was missed while
+  the server was down happens once when it is back.
+- **A look that fails** is logged and tried again after 5 minutes, then 10, 20
+  and so on up to 4 hours, or at the next poll time if that is sooner. It goes on
+  from the same place, so nothing is skipped.
+- **Many new items** at once can take several looks, a minute apart.
+
+Running the workflow by hand does not look: it starts with the input you give
+it.
 
 ## MCP Server Trigger
 

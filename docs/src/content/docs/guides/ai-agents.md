@@ -1,14 +1,36 @@
 ---
 title: AI agents
-description: What the AI Agent node can do beyond answering with tools. Tools at the same time, agents that call other agents, a model chosen by rules, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
+description: Build an agent with a model, tools and memory, then go further. Tools at the same time, agents that call other agents, a model chosen by rules, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
 ---
 
 The **AI Agent** node gives a model a task and a set of tools, and lets it work
-until it has an answer. It needs a chat model. A memory, an output parser and
-any number of tools are optional, and each is a node you connect to it.
+until it has an answer.
 
-This page is about the switches on the agent itself. All of them are off until
-you turn them on, so an agent you already have keeps working the way it does.
+## Build your first agent
+
+1. Add **When chat message received**. Its messages arrive as `chatInput`, which
+   is what the agent reads unless you change its **Prompt**.
+2. Add an **AI Agent** after it, and say in **System message** who it is and what
+   it may do.
+3. Connect a chat model to its **Chat Model** input. OpenAI, Anthropic, Azure
+   OpenAI, OpenRouter and Hugging Face have a node each. **OpenAI-Compatible Chat
+   Model** is for the rest: Gemini, Groq, DeepSeek, Mistral, or an Ollama server
+   of your own. This is the only connection it needs.
+4. Connect tools to **Tools**. It can call an HTTP API, read and write a
+   data table, run another workflow, use an MCP server and search [your
+   documents](/guides/vector-search/). Gmail, Slack, Google Sheets, Telegram and
+   more have a tool of their own. A tool's description is how the model decides when to use
+   it.
+5. Connect **Simple Memory** to **Memory** so it remembers the conversation.
+   Postgres and Redis memories do the same in a database of yours.
+6. Open the test chat under the canvas and talk to it. The logs beside it show
+   every model call and tool call.
+
+An **Output Parser** makes the answer an object with the fields you describe,
+for a step that needs data instead of prose.
+
+The rest of this page is about the switches on the agent itself. All of them are
+off until you turn them on.
 
 ## Use a second model when the first one fails
 

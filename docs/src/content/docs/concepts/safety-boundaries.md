@@ -566,7 +566,9 @@ starts from a fixed set of roots such as `$json`, and allows field reads,
 operators and calls to functions on a closed list. It has no statements, no
 assignment and no access to the host. No denylist blocks `require('fs')`: it
 cannot be written. Unknown functions fail at parse time,
-which means at save time. An evaluation stops after 10 million steps and fails its
+which means at save time. An expression holds at most 128 KiB of text and nests
+at most 1,000 levels deep; a longer or deeper one is refused. An evaluation stops
+after 10 million steps and fails its
 node, and `repeat`, `padStart` and `padEnd` build at most 16 MiB of text, so an
 expression cannot hold a worker or exhaust the server's memory.
 
@@ -592,6 +594,21 @@ in a folder of its own below that directory, and a leading `/` in a path means t
 folder. A `..` or a symbolic link that leads out of it is refused. The node keeps no
 disk quota, so set one on the volume, and leave the setting empty on a shared
 server unless every tenant may keep files there.
+
+## A bug in a node
+
+Every node runs behind a guard. If its code panics, that node fails with "the
+node stopped because of a bug in KilasFlow", and the server and every other run
+go on. **On Error** and the error workflow apply as for any failure. The node is
+not tried again, even with **Retry on Fail**, because it may have sent something
+already. The details are in the server's log, under `panicked`, and nowhere else.
+
+Go gives no way to survive a few faults: running out of memory, a stack
+overflow, and a library's own goroutine that panics. Those end the process. Its
+runs are taken up again once their leases expire, here or on another server. A
+run starts at most three times, so one that ends the server each time then
+fails with `execution.crashed`. Give the process a memory limit and let your
+orchestrator restart it.
 
 ## Payloads
 
