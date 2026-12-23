@@ -94,7 +94,7 @@ import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } 
 		strandedOptions,
 		unreadable
 	} from '#lib/workflow-editor/collection.js';
-import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
+import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressionTemplate, shownText, flipMode, isExpression, needsMultiline } from '#lib/workflow-editor/parameter.js';
 	import CodeEditor from './code-editor.svelte';
 	import ExpressionText from './expression-text.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
@@ -515,7 +515,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		scheduler.request(text, item);
 		return () => scheduler.cancel();
 	});
-	const stringValue = $derived(typeof value === 'string' ? value : value === undefined || value === null ? '' : String(value));
+	const stringValue = $derived(shownText(value));
 	// Said while the text is there, not refused: "-" and "1." are on their way
 	// to being numbers, and a stored word is what the field holds.
 	const numberInvalid = $derived(property.kind === 'number' && typeof value === 'string' && !['', '-', '.', '-.'].includes(value.trim()) && Number.isNaN(Number(value)));

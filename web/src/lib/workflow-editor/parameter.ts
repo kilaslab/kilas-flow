@@ -127,3 +127,18 @@ export function choiceAfterMove(value: unknown, options: readonly { value: strin
 	if (typeof value !== 'string' || value === '' || options.length === 0) return undefined;
 	return options.some((option) => option.value === value) ? undefined : options[0].value;
 }
+
+/**
+ * A stored value as the text of a plain box. An imported node may keep an ID as
+ * n8n's locator, an object around it, where the field here is text: it read
+ * "[object Object]", and typing beside it wrote that into the document.
+ */
+export function shownText(value: unknown): string {
+	if (typeof value === 'string') return value;
+	if (value === undefined || value === null) return '';
+	if (typeof value === 'object' && (value as Record<string, unknown>).__rl === true) {
+		const inner = (value as Record<string, unknown>).value;
+		return isExpression(inner) ? inner.value : shownText(inner);
+	}
+	return String(value);
+}

@@ -1,6 +1,9 @@
 package nodes
 
-import "github.com/kilaslab/kilas-flow/internal/node"
+import (
+	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
+)
 
 // googleDriveOperations are the operations the editor offers for each
 // resource. The executor also runs a file operation on a folder, as documents
@@ -77,6 +80,12 @@ func googleDriveParameters() []node.PropertyDefinition {
 			Description: "To share or delete a folder, that folder. To make, copy or move something, the folder it goes into, where empty is My Drive. " +
 				"In a search with nothing else to look for, the folder to list.",
 			DisplayOptions: without(on("search", "create", "createFromText", "upload", "copy", "move", "share", "delete", "deleteFolder"), "drive"),
+		},
+		{
+			Key: "folderNoRootId", Label: "Folder to Delete", Kind: node.PropertyString,
+			Description: "The folder an imported workflow deletes. It is used instead of Folder ID.",
+			// Only an import writes it, so only a node that has it shows it.
+			DisplayOptions: with(on("deleteFolder"), node.Condition{Key: "folderNoRootId", Operator: property.OperatorExists}),
 		},
 		{
 			Key: "driveId", Label: "Drive", Kind: node.PropertyString,
