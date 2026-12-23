@@ -29,6 +29,7 @@
 		nodeNames = [],
 		fieldPaths = [],
 		suggestOnFocus = false,
+		combobox = false,
 		oninput,
 		onpick,
 		ondrop
@@ -50,6 +51,8 @@
 		fieldPaths?: readonly string[];
 		/** Suggest as soon as it takes focus: the box a typed `{{` just opened. */
 		suggestOnFocus?: boolean;
+		/** Announced as a combobox: a field's own expression. A box in a row stays a text box, which may have suggestions too. */
+		combobox?: boolean;
 		oninput: (event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => void;
 		/** The template after a suggestion was taken. */
 		onpick: (template: string) => void;
@@ -130,7 +133,7 @@
 		placeholder,
 		spellcheck: expression ? ('false' as const) : undefined,
 		...(expression
-			? { 'aria-controls': shown ? listID : undefined, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown ? optionID(active) : undefined }
+			? { ...(combobox ? { role: 'combobox', 'aria-expanded': shown } : {}), 'aria-controls': shown ? listID : undefined, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown ? optionID(active) : undefined }
 			: {}),
 		onkeydown,
 		onkeyup: follow,

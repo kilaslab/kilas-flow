@@ -499,7 +499,7 @@
 					{#if onDisabledChange}
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-disabled-label-${node.id}`} class="font-medium">{m.properties_disabled_label()}</span>
-							<Switch data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
+							<Switch class="after:-inset-x-2" data-node-disabled checked={Boolean(node.disabled)} aria-labelledby={`node-disabled-label-${node.id}`} aria-describedby={`node-disabled-hint-${node.id}`} onCheckedChange={(checked) => onDisabledChange?.(checked)} />
 						</div>
 						<p id={`node-disabled-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_disabled_hint()}</p>
 					{/if}
@@ -516,7 +516,7 @@
 						<p id={`node-notes-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_hint()}</p>
 						<div class="flex min-h-7 items-center justify-between gap-3 text-xs">
 							<span id={`node-notes-flow-label-${node.id}`} class="font-medium">{m.properties_notes_in_flow()}</span>
-							<Switch data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
+							<Switch class="after:-inset-x-2" data-node-notes-in-flow checked={note.inFlow} aria-labelledby={`node-notes-flow-label-${node.id}`} aria-describedby={`node-notes-flow-hint-${node.id}`} onCheckedChange={(checked) => onNoteChange?.({ inFlow: checked })} />
 						</div>
 						<p id={`node-notes-flow-hint-${node.id}`} class="text-2xs leading-4 text-muted-foreground">{m.properties_notes_in_flow_hint()}</p>
 					{/if}

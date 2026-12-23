@@ -176,7 +176,7 @@
 	"properties_error_not_a_number": "This has to be a number.",
 	"properties_condition_heading": "Condition {index}",
 	"properties_auth_service": "A service’s own credential",
-	"properties_create_credential": "Create a {type} credential",
-	"properties_add_credential_elsewhere": "Add a {type} credential under Credentials",
+	"properties_create_credential": "Create a credential for {type}",
+	"properties_add_credential_elsewhere": "Add a credential for {type} under Credentials",
 	"properties_options_need_credential": "Choose a credential first to load this list."
 }
