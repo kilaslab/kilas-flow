@@ -6,7 +6,8 @@ import { createCredential } from './seed';
 
 // A stand-in for Claude Code: it prints what the real program prints for a run
 // that reads a file, changes it and runs the tests, writes that file, and calls
-// the workflow's tools when it is given any. No model is called.
+// the workflow's tools when it is given any. A prompt that starts with "Echo" is
+// answered with itself. No model is called.
 const LINES = [
 	{ type: 'system', subtype: 'init', session_id: 's', model: 'claude-sonnet-5-6' },
 	{ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: 'src/cart.js' } }] } },
@@ -34,7 +35,10 @@ export async function scriptedCodingAgent(): Promise<string> {
 case "$*" in
 *--help*) echo "--restricted --safe-mode --permission-prompts --strict-mcp-config --max-budget-usd"; exit 0 ;;
 esac
-cat > /dev/null
+asked=$(cat)
+case "$asked" in
+"Echo "*) printf '{"type":"system","subtype":"init","session_id":"s","model":"claude-sonnet-5-6"}\\n{"type":"result","subtype":"success","is_error":false,"result":"You asked: %s","num_turns":1,"session_id":"s","total_cost_usd":0.001,"usage":{"input_tokens":9,"output_tokens":4}}\\n' "$asked"; exit 0 ;;
+esac
 tools=$(echo "$*" | sed -n 's/.*--mcp-config \\([^ ]*\\).*/\\1/p')
 if [ -n "$tools" ]; then
 	curl -sS --noproxy '*' -o /dev/null -H "Authorization: $(sed -n 's/.*"Authorization":"\\([^"]*\\)".*/\\1/p' "$tools")" -H 'Content-Type: application/json' \\
