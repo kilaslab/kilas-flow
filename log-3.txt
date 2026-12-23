@@ -1,0 +1,12 @@
+
+Running 8 tests using 3 workers, shard 3 of 4
+
+[1/8] sweep/form.spec.ts:16:2 › form all fields dark 390
+[2/8] sweep/form.spec.ts:16:2 › form all fields light 390
+[3/8] sweep/form.spec.ts:16:2 › form all fields dark 1280
+[4/8] sweep/form.spec.ts:60:1 › form long Indonesian phone
+[5/8] sweep/form.spec.ts:83:1 › form double and slow submit
+[6/8] sweep/form.spec.ts:110:1 › form answers: last node, no attribution, failing run, off
+[7/8] sweep/form.spec.ts:142:1 › form pages: next page, working, ending, redirect, back, reuse
+[8/8] sweep/form.spec.ts:190:1 › approval pages
+  8 passed (17.1s)

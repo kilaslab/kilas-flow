@@ -1,0 +1,129 @@
+
+Running 8 tests using 3 workers, shard 1 of 4
+
+[1/8] sweep/chat.spec.ts:26:2 › hosted chat light 1280
+[2/8] sweep/chat.spec.ts:26:2 › hosted chat dark 1280
+[3/8] sweep/chat.spec.ts:26:2 › hosted chat light 390
+  1) sweep/chat.spec.ts:26:2 › hosted chat light 390 ───────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Start a conversation' })
+
+
+      38 | 		await shot(page, `${key}-1welcome`, { png: scheme === 'light' });
+      39 | 		const out: Record<string, unknown> = { title: await page.title(), lang: await page.locator('html').getAttribute('lang'), welcomeFocus: await tabOrder(page, 3) };
+    > 40 | 		await page.getByRole('button', { name: 'Start a conversation' }).click();
+         | 		                                                                 ^
+      41 | 		await page.waitForTimeout(300);
+      42 | 		await shot(page, `${key}-2empty`);
+      43 | 		out.audit = await audit(page);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/chat.spec.ts:40:68
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/chat-hosted-chat-light-390/attachments/kilasflow-server-log-64f04dceb6254ea8c81e704661bdb46564b5c6db.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/chat-hosted-chat-light-390/error-context.md
+
+
+  2) sweep/chat.spec.ts:26:2 › hosted chat dark 1280 ───────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Start a conversation' })
+
+
+      38 | 		await shot(page, `${key}-1welcome`, { png: scheme === 'light' });
+      39 | 		const out: Record<string, unknown> = { title: await page.title(), lang: await page.locator('html').getAttribute('lang'), welcomeFocus: await tabOrder(page, 3) };
+    > 40 | 		await page.getByRole('button', { name: 'Start a conversation' }).click();
+         | 		                                                                 ^
+      41 | 		await page.waitForTimeout(300);
+      42 | 		await shot(page, `${key}-2empty`);
+      43 | 		out.audit = await audit(page);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/chat.spec.ts:40:68
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/chat-hosted-chat-dark-1280/attachments/kilasflow-server-log-2ccf860c22d11ecbe8f6324bf511d4f68fc13316.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/chat-hosted-chat-dark-1280/error-context.md
+
+
+  3) sweep/chat.spec.ts:26:2 › hosted chat light 1280 ──────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Start a conversation' })
+
+
+      38 | 		await shot(page, `${key}-1welcome`, { png: scheme === 'light' });
+      39 | 		const out: Record<string, unknown> = { title: await page.title(), lang: await page.locator('html').getAttribute('lang'), welcomeFocus: await tabOrder(page, 3) };
+    > 40 | 		await page.getByRole('button', { name: 'Start a conversation' }).click();
+         | 		                                                                 ^
+      41 | 		await page.waitForTimeout(300);
+      42 | 		await shot(page, `${key}-2empty`);
+      43 | 		out.audit = await audit(page);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/chat.spec.ts:40:68
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/chat-hosted-chat-light-1280/attachments/kilasflow-server-log-4f833cf58dc40d6201b5bfa4e591eff9ab9a1e9f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/chat-hosted-chat-light-1280/error-context.md
+
+
+[4/8] sweep/chat.spec.ts:26:2 › hosted chat dark 390
+[5/8] sweep/chat.spec.ts:95:1 › chat errors and reconnect
+[6/8] sweep/chat.spec.ts:142:2 › widget light 1280
+[7/8] sweep/chat.spec.ts:142:2 › widget dark 390
+[8/8] sweep/embed.spec.ts:36:2 › embed editor en dark full
+  4) sweep/chat.spec.ts:26:2 › hosted chat dark 390 ────────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Start a conversation' })
+
+
+      38 | 		await shot(page, `${key}-1welcome`, { png: scheme === 'light' });
+      39 | 		const out: Record<string, unknown> = { title: await page.title(), lang: await page.locator('html').getAttribute('lang'), welcomeFocus: await tabOrder(page, 3) };
+    > 40 | 		await page.getByRole('button', { name: 'Start a conversation' }).click();
+         | 		                                                                 ^
+      41 | 		await page.waitForTimeout(300);
+      42 | 		await shot(page, `${key}-2empty`);
+      43 | 		out.audit = await audit(page);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/chat.spec.ts:40:68
+
+    attachment #1: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    sweep/test-results/chat-hosted-chat-dark-390/attachments/kilasflow-server-log-b9cc77556e4f818c0ffbd289edaee50fce44a8f6.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: sweep/test-results/chat-hosted-chat-dark-390/error-context.md
+
+
+  5) sweep/embed.spec.ts:36:2 › embed editor en dark full ──────────────────────────────────────────
+
+    TimeoutError: locator.waitFor: Timeout 20000ms exceeded.
+    Call log:
+      - waiting for locator('#f').contentFrame().locator('.svelte-flow__node').first() to be visible
+
+
+      45 | 		await page.waitForTimeout(60);
+      46 | 		await shot(page, `${key}-0loading`);
+    > 47 | 		await frame.locator('.svelte-flow__node').first().waitFor({ timeout: 20_000 });
+         | 		                                                  ^
+      48 | 		const out: Record<string, unknown> = { ready: Date.now() - started };
+      49 | 		await page.waitForTimeout(600);
+      50 | 		await shot(page, `${key}-1`, { png: true });
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/embed.spec.ts:47:53
+
+    Error Context: sweep/test-results/embed-embed-editor-en-dark-full/error-context.md
+
+
+  5 failed
+    sweep/chat.spec.ts:26:2 › hosted chat light 1280 ───────────────────────────────────────────────
+    sweep/chat.spec.ts:26:2 › hosted chat dark 1280 ────────────────────────────────────────────────
+    sweep/chat.spec.ts:26:2 › hosted chat light 390 ────────────────────────────────────────────────
+    sweep/chat.spec.ts:26:2 › hosted chat dark 390 ─────────────────────────────────────────────────
+    sweep/embed.spec.ts:36:2 › embed editor en dark full ───────────────────────────────────────────
+  3 passed (40.7s)

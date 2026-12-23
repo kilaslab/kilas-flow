@@ -1,0 +1,89 @@
+{
+ "/overview": {
+  "paint": [
+   "first-paint 1100",
+   "first-contentful-paint 4440"
+  ],
+  "bytes": 341863,
+  "files": 70,
+  "perf": {
+   "long": [
+    {
+     "at": 4376,
+     "ms": 53
+    }
+   ],
+   "shift": [
+    {
+     "at": 4910,
+     "value": 0.0004,
+     "input": false,
+     "who": [
+      "#text  362->361",
+      "#text  159->158",
+      "A text-xs text-(--kf-accent-text) underline underline-offset-2 158->158"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "/login": {
+  "paint": [
+   "first-paint 1096",
+   "first-contentful-paint 5648"
+  ],
+  "bytes": 378004,
+  "files": 88,
+  "perf": {
+   "long": [],
+   "shift": [
+    {
+     "at": 6108,
+     "value": 0.0002,
+     "input": false,
+     "who": [
+      "BUTTON rounded-lg border border-transparent bg-clip-padding text-sm 112->112",
+      "svg lucide lucide-chevron-down lucide-icon size-4 text-muted-for 242->242"
+     ]
+    }
+   ],
+   "event": []
+  }
+ },
+ "/app/workflows/wf_01a2a094-a7f2-733c-9d61-e84ce9334742": {
+  "paint": [
+   "first-paint 1100"
+  ],
+  "bytes": 410290,
+  "files": 90,
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  }
+ },
+ "/approve/x": {
+  "paint": [
+   "first-paint 1104",
+   "first-contentful-paint 2188"
+  ],
+  "bytes": 171346,
+  "files": 31,
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  }
+ },
+ "/docs": {
+  "paint": [],
+  "bytes": 0,
+  "files": 0,
+  "perf": {
+   "long": [],
+   "shift": [],
+   "event": []
+  }
+ }
+}

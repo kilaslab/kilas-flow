@@ -1,0 +1,52 @@
+
+Running 7 tests using 3 workers, shard 4 of 4
+
+[1/7] sweep/public.spec.ts:32:1 › crash page
+[2/7] sweep/public.spec.ts:6:1 › titles, favicon, unknown routes
+[3/7] sweep/form.spec.ts:238:1 › approve route
+[4/7] sweep/public.spec.ts:52:1 › server down and back
+  1) sweep/form.spec.ts:238:1 › approve route ──────────────────────────────────────────────────────
+
+    Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL
+    Call log:
+      - navigating to "http://127.0.0.1:25564undefined", waiting until "load"
+
+
+      280 | 	const e = await waiting(server.baseURL, hook.id);
+      281 | 	await prepare(page, { width: 900, height: 600 });
+    > 282 | 	await page.goto(server.baseURL + e.approvalUrl);
+          | 	           ^
+      283 | 	await page.waitForTimeout(600);
+      284 | 	await shot(page, 'approve/not-an-approval');
+      285 | 	const r = await page.goto(server.baseURL + e.resumeUrl);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/form.spec.ts:282:13
+
+    Error Context: sweep/test-results/form-approve-route/error-context.md
+
+
+[5/7] sweep/public.spec.ts:73:1 › first paint on a slow connection
+  2) sweep/public.spec.ts:52:1 › server down and back ──────────────────────────────────────────────
+
+    TimeoutError: locator.click: Timeout 10000ms exceeded.
+    Call log:
+      - waiting for getByRole('link', { name: /workflows/i }).first()
+
+
+      64 | 		out[`credentials-${at}`] = await text(page);
+      65 | 	}
+    > 66 | 	await page.getByRole('link', { name: /workflows/i }).first().click();
+         | 	                                                             ^
+      67 | 	await page.waitForTimeout(8000);
+      68 | 	await shot(page, 'public/down-workflows');
+      69 | 	out.workflows = await text(page);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/public.spec.ts:66:63
+
+    Error Context: sweep/test-results/public-server-down-and-back/error-context.md
+
+
+[6/7] sweep/public.spec.ts:98:1 › api reference
+[7/7] sweep/public.spec.ts:136:1 › webhook answers in a browser
+  2 failed
+    sweep/form.spec.ts:238:1 › approve route ───────────────────────────────────────────────────────
+    sweep/public.spec.ts:52:1 › server down and back ───────────────────────────────────────────────
+  5 passed (50.2s)
