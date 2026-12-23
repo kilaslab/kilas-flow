@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at 9ff793b808ce8f8e5360e1616751f6d9ce487677.
+Captured by the Showcase workflow from main at dcf6d80665eb3eab9ef69156331d8e134066479a.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -240,6 +240,46 @@ The capture's own output is in [capture.log](./capture.log).
 ## 57-failed-request-retried
 
 ![57-failed-request-retried](./57-failed-request-retried.png)
+
+## 60-human-review-canvas-light
+
+![60-human-review-canvas-light](./60-human-review-canvas-light.png)
+
+## 61-human-review-node-light
+
+![61-human-review-node-light](./61-human-review-node-light.png)
+
+## 62-human-review-waiting-light
+
+![62-human-review-waiting-light](./62-human-review-waiting-light.png)
+
+## 63-human-review-page-light
+
+![63-human-review-page-light](./63-human-review-page-light.png)
+
+## 64-human-review-approved-light
+
+![64-human-review-approved-light](./64-human-review-approved-light.png)
+
+## 66-human-review-canvas-dark
+
+![66-human-review-canvas-dark](./66-human-review-canvas-dark.png)
+
+## 67-human-review-node-dark
+
+![67-human-review-node-dark](./67-human-review-node-dark.png)
+
+## 68-human-review-waiting-dark
+
+![68-human-review-waiting-dark](./68-human-review-waiting-dark.png)
+
+## 69-human-review-page-dark
+
+![69-human-review-page-dark](./69-human-review-page-dark.png)
+
+## 70-human-review-approved-dark
+
+![70-human-review-approved-dark](./70-human-review-approved-dark.png)
 
 ## example-nextjs-01-automations
 
