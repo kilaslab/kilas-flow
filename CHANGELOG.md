@@ -82,6 +82,23 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **Execute Command runs programs on your own server.** A workflow can call
+  FFmpeg, ImageMagick or a script of yours where KilasFlow runs, and go on with
+  what it printed. Text from outside goes in as a variable or an argument, which
+  no shell reads. n8n's Execute Command imports as it, and the import points out
+  a command that holds an expression.
+  - A new server's own workspace has the node from its first owner on. A server
+    that ever ran without a sign-in, or was upgraded from 0.1.0, has it once
+    `KILASFLOW_COMMANDS_MODE=on` says so.
+  - A workspace made for a customer is without it until the operator names it in
+    `nodes.grant`. Its commands are then kept to that workspace's folder, with no
+    network.
+  - The published image has no shell: `compose.commands.yaml` builds one with
+    FFmpeg and fonts.
+  - The [guide](docs/src/content/docs/guides/execute-command.md) says what to
+    know first.
+- **A node that cannot run on this server says why in the editor**, at the top of
+  its panel, where a run used to be the first to tell.
 - **The editor works without a mouse.** Tab goes through nodes and
   connections, and "Connect to…" in a node's menu joins two steps without
   dragging. Screen readers hear what a node is, whether it is off or pinned,
