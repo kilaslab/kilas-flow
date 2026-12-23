@@ -1,7 +1,10 @@
 package n8n
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -95,6 +98,31 @@ func googleSheetsIssue(field, reason string, severity IssueSeverity) Unsupported
 	return Unsupported{Severity: severity, Field: field, Reason: reason}
 }
 
+// keepUnsetExpressions keeps a column's text that has {{ }} in it and is not set
+// to be an expression. n8n writes such text into the cell as it stands, and this
+// server's node would read it as an expression. The author most likely meant one,
+// so the import says what it found.
+func keepUnsetExpressions(columns any) []Unsupported {
+	mapper, _ := columns.(map[string]any)
+	values, _ := mapper["value"].(map[string]any)
+	var issues []Unsupported
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		text, plain := values[name].(string)
+		if !plain || !strings.Contains(text, "{{") {
+			continue
+		}
+		literal, err := json.Marshal(text)
+		if err != nil {
+			continue
+		}
+		values[name] = expressionValue("{{ " + string(literal) + " }}")
+		issues = append(issues, googleSheetsIssue("columns", fmt.Sprintf(
+			"the column %q holds the text %s, which is not set to be an expression, so n8n writes it into the cell as it stands, and so does this server. "+
+				"If a value was meant, write the expression again, and check that the node it names is in this workflow", name, text), SeverityLossy))
+	}
+	return issues
+}
+
 // googleSheetsToKilas maps n8n's Google Sheets node onto the native one.
 //
 // The parameters cross as they are, with expressions marked, because the native
@@ -111,6 +139,7 @@ func googleSheetsToKilas(node Node) (map[string]any, []Unsupported) {
 		switch key {
 		case "columns":
 			parameters[key] = sheetsMapper(value, fromN8NTree)
+			issues = append(issues, keepUnsetExpressions(parameters[key])...)
 		default:
 			parameters[key] = fromN8NTree(value)
 		}

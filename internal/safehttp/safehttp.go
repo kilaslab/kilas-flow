@@ -521,13 +521,24 @@ func sameHostname(first, next *url.URL) bool {
 	return normalise(first) == normalise(next)
 }
 
+func (policy Policy) responseLimit() int64 {
+	if policy.MaxResponseBytes <= 0 {
+		return DefaultPolicy().MaxResponseBytes
+	}
+	return policy.MaxResponseBytes
+}
+
+// TooLarge says that what is larger than the policy reads, and which setting
+// says so: a video or a backup is often past the default, and whoever runs the
+// server can raise it.
+func (policy Policy) TooLarge(what string) error {
+	return fmt.Errorf("%s is larger than the %d bytes this server reads; an operator raises outbound.max_response_bytes (KILASFLOW_OUTBOUND_MAX_RESPONSE_BYTES), and for a file binary.max_bytes too", what, policy.responseLimit())
+}
+
 // ReadBody reads at most MaxResponseBytes and reports when the limit was hit,
 // so a workflow cannot be used to pull an unbounded response into memory.
 func (policy Policy) ReadBody(body io.Reader) ([]byte, bool, error) {
-	limit := policy.MaxResponseBytes
-	if limit <= 0 {
-		limit = DefaultPolicy().MaxResponseBytes
-	}
+	limit := policy.responseLimit()
 	contents, err := io.ReadAll(io.LimitReader(body, limit+1))
 	if err != nil {
 		return nil, false, err

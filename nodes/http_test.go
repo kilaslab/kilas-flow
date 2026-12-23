@@ -602,7 +602,7 @@ func TestHTTPRequestRefusesAnOversizedResponse(t *testing.T) {
 				workflow.NodeInput{}, engine.Request{Binaries: binaryStore(t)})
 			return err
 		}
-		if err := run(127); err == nil || !strings.Contains(err.Error(), "larger than 127 bytes") || !strings.Contains(err.Error(), "outbound.max_response_bytes") {
+		if err := run(127); err == nil || !strings.Contains(err.Error(), "larger than the 127 bytes") || !strings.Contains(err.Error(), "outbound.max_response_bytes") {
 			t.Errorf("%s: Execute() error = %v, want a refusal naming the bound and its setting", name, err)
 		}
 		if err := run(128); err != nil {
