@@ -2026,7 +2026,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   creates the owner account with an email address and a password, and until then the
   server answers its health and that page alone. There is no setting to turn on and
   no signing key to make. When anybody but the server's own computer can reach it,
-  creating the owner takes a one-time code from its log, as a link that fills it in.
+  a web proxy on that computer included, creating the owner takes a one-time code
+  from its log, as a link that fills it in. The install guide has tested Caddy and
+  nginx settings.
   `kilasflow -create-owner` does the same without a browser, and
   `kilasflow -reset-password` is the way back in for an owner who lost the password.
   See [Who can use the server](docs/src/content/docs/operate/security.md#who-can-use-the-server).
@@ -2588,6 +2590,11 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- Publishing a revision, in the version panel or over the API, registers its
+  triggers with their services, as activating does. Going back to an older revision
+  whose trigger the running one no longer had could leave a workflow active without
+  receiving anything. When a service refuses, the revision that was running keeps
+  running and the panel says why.
 - A custom node whose output panics as it is written no longer ends the server
   from an endpoint or webhook that runs in the process that took the request:
   its run fails, and the next one starts.
