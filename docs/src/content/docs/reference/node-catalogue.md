@@ -4237,7 +4237,7 @@ Parameters:
 | `redirectURL` | string | no | — | Where the caller is sent. The status code defaults to 307 unless you set one, so a POST stays a POST — a 302 turns it into a GET in every browser. |
 | `responseDataSource` | options | no | `automatic` | Which of the first item's files is sent. Its type and name become the Content-Type and Content-Disposition headers unless you set those headers yourself. Options: `automatic`, `set`. |
 | `inputFieldName` | string | no | `data` | The binary property of the first item that holds the file to send. |
-| `responseHeaders` | keyValue | no | — |  |
+| `responseHeaders` | keyValue | no | — | Headers of the answer. A name on two rows is sent twice, as two cookies need. |
 | `responseKey` | string | no | — | Wrap a JSON response under this key, so the caller receives `{"key": …}` rather than a bare object or array. |
 
 ## kilasflow.retrieverVectorStore

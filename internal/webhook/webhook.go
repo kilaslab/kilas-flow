@@ -1376,35 +1376,6 @@ func responseStatus(binding repository.WebhookBinding) int {
 	return http.StatusOK
 }
 
-// responseHeaderEntries reads the response headers a trigger or a Respond node
-// was configured with, in either shape they are stored in: n8n's
-// `{entries: [{name, value}]}` collection, or KilasFlow's own key/value map.
-func responseHeaderEntries(value any) map[string]string {
-	headers := map[string]string{}
-	if wrapper, ok := value.(map[string]any); ok {
-		if entries, present := wrapper["entries"].([]any); present {
-			for _, entry := range entries {
-				fields, ok := entry.(map[string]any)
-				if !ok {
-					continue
-				}
-				name, _ := fields["name"].(string)
-				text, _ := fields["value"].(string)
-				if strings.TrimSpace(name) != "" {
-					headers[name] = text
-				}
-			}
-			return headers
-		}
-		for name, entry := range wrapper {
-			if text, ok := entry.(string); ok {
-				headers[name] = text
-			}
-		}
-	}
-	return headers
-}
-
 // credentialTypesForAuth is the credential type each inbound mode verifies with.
 //
 // The type is read from the mode rather than from whichever entry the binding's
@@ -1923,9 +1894,7 @@ func terminal(status execution.Status) bool {
 // all — did neither.
 func (handler *Handler) respondImmediate(w http.ResponseWriter, r *http.Request, binding repository.WebhookBinding, kind TriggerKind) {
 	options, _ := binding.Parameters["options"].(map[string]any)
-	for name, value := range responseHeaderEntries(options["responseHeaders"]) {
-		w.Header().Set(name, value)
-	}
+	replaceHeaders(w.Header(), responseHeaderEntries(options["responseHeaders"]))
 	status := responseStatus(binding)
 
 	if noBody, _ := options["noResponseBody"].(bool); noBody {
@@ -2169,7 +2138,7 @@ func itemJSON(item workflow.Item) map[string]any {
 // nodeResponse is one answer produced by a Respond to Webhook node.
 type nodeResponse struct {
 	statusCode int
-	headers    map[string]string
+	headers    http.Header
 	body       string
 	// file is the stored file the answer sends in place of body, and open
 	// reads its contents; withFile binds it to the run that wrote them.
@@ -2216,13 +2185,13 @@ func parseResponse(payload json.RawMessage) (nodeResponse, bool) {
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		return nodeResponse{}, false
 	}
-	response := nodeResponse{statusCode: http.StatusOK, headers: map[string]string{}}
+	response := nodeResponse{statusCode: http.StatusOK, headers: responseHeaderEntries(decoded["headers"])}
 	if code, ok := decoded["statusCode"].(float64); ok && code >= 100 && code <= 599 {
 		response.statusCode = int(code)
 	}
-	for name, value := range responseHeaderEntries(decoded["headers"]) {
-		response.headers[name] = value
-	}
+	// A header sent several times stands here in full, and once under headers
+	// for a server from before there was such a list.
+	replaceHeaders(response.headers, responseHeaderEntries(decoded[RepeatedHeadersKey]))
 	response.body, _ = decoded["body"].(string)
 	if file, ok := decoded["binary"].(map[string]any); ok {
 		if id, _ := file["id"].(string); id != "" {
@@ -2240,9 +2209,7 @@ func writeResponse(w http.ResponseWriter, response nodeResponse) {
 		writeFileResponse(w, response)
 		return
 	}
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		if json.Valid([]byte(response.body)) {
 			w.Header().Set("Content-Type", "application/json")
@@ -2300,9 +2267,7 @@ func writeFileResponse(w http.ResponseWriter, response nodeResponse) {
 		return
 	}
 	defer contents.Close()
-	for key, value := range response.headers {
-		w.Header().Set(key, value)
-	}
+	replaceHeaders(w.Header(), response.headers)
 	if w.Header().Get("Content-Type") == "" {
 		w.Header().Set("Content-Type", "application/octet-stream")
 	}

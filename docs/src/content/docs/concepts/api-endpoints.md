@@ -173,6 +173,11 @@ Respond to Webhook node chooses. To send a cookie or any other header from the
 workflow, put it under *Headers* of the Respond to Webhook node. The caller gets
 it as written, and whoever reads the run sees a `Set-Cookie` as `[redacted]`.
 
+To set two cookies, add two rows named `Set-Cookie`: each is sent as a header of
+its own. This works for other headers that may repeat too, such as `Link`. A header
+that holds one value by nature, such as `Content-Type`, `Location` or
+`Access-Control-Allow-Origin`, is sent once, with the value of the last row.
+
 ### Work after the answer
 
 Mail, reports and calls to slow services need not keep a caller waiting. Put them

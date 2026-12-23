@@ -182,7 +182,8 @@ The trigger's `responseMode` parameter decides what the caller gets back.
 `options.responseCode` sets the status (100–599, otherwise `200`), and the
 legacy top-level `responseCode` is read too, so a workflow saved either way keeps
 answering with the code it was configured for. `options.responseHeaders` adds
-headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map.
+headers, in n8n's `{entries: [{name, value}]}` shape or as a plain map; a name on
+two rows [is sent twice](#one-header-several-times).
 `options.responseData` sends that text instead of the JSON body, as
 `text/html; charset=utf-8`, which is what n8n's own HTTP layer does with a
 string. Like every webhook answer, it renders
@@ -244,6 +245,27 @@ certain event types answers `200 {"filtered": true, …}` for an update it was
 restricted away from. Filtering is not verification and the answer is different
 on purpose: the delivery was received correctly and deliberately not acted on, so
 the sender is told `200` and stops retrying.
+
+### One header several times
+
+A header list, of a trigger or of a Respond to Webhook node, may hold a name on two
+rows, and the answer then carries that header twice. `Set-Cookie` needs it: a login
+that sets a session and a refresh cookie sends two. In the document the values are a
+list under the name:
+
+```json
+"responseHeaders": {
+  "Set-Cookie": ["session=…; Path=/; HttpOnly", "refresh=…; Path=/v1/refresh; HttpOnly"]
+}
+```
+
+Headers that hold one value are sent once, with the value of the last row:
+`Content-Type`, `Content-Length`, `Content-Disposition`, `Location`, `ETag`,
+`Access-Control-Allow-Origin` and others like them. The security headers KilasFlow
+sets itself stay as they are, however often a workflow names them.
+
+n8n sends only the last value of a header listed twice. An import keeps every value
+and says so in its report, and so does an export.
 
 ### Trigger filters
 

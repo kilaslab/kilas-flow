@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/sqlbuild"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -2054,6 +2056,7 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		parameters["options"] = fromN8NTree(options)
+		issues = append(issues, repeatedHeadersImported(options)...)
 	}
 
 	switch responseMode := stringParameter(node.Parameters, "responseMode"); responseMode {
@@ -2150,13 +2153,23 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	if value, present := node.Parameters["responseCode"]; present {
 		written["responseCode"] = toN8NTree(value)
 	}
+	var issues []ExportIssue
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
-		written["options"] = toN8NTree(options)
+		converted := toN8NTree(options)
+		// An imported node still holds n8n's list; the editor's own field holds
+		// a map, which n8n reads as no headers at all.
+		if headers, ok := options["responseHeaders"].(map[string]any); ok && !expression.IsExpression(headers) && len(headers) > 0 {
+			tree, isMap := converted.(map[string]any)
+			if _, listed := headers["entries"].([]any); isMap && !listed {
+				tree["responseHeaders"], issues = headerEntriesToN8N(headers)
+			}
+		}
+		written["options"] = converted
 	}
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
 		written["authentication"] = authentication
 	}
-	return written, nil
+	return written, issues
 }
 
 // toN8NTree is the export inverse of fromN8NTree.
@@ -2710,6 +2723,7 @@ func respondToKilas(node Node) (map[string]any, []Unsupported) {
 	if headers := responseHeaderEntries(options); len(headers) > 0 {
 		parameters["responseHeaders"] = headers
 	}
+	issues = append(issues, repeatedHeadersImported(options)...)
 	if key := stringParameter(options, "responseKey"); key != "" {
 		parameters["responseKey"] = key
 	}
@@ -2775,25 +2789,111 @@ func respondFileToKilas(source, parameters map[string]any) []Unsupported {
 }
 
 // responseHeaderEntries reads n8n's `{entries: [{name, value}]}` header list.
+//
+// A name listed twice holds a list of its values, in the order they were
+// written: a login that sets a session and a refresh cookie lists Set-Cookie
+// twice, and one key for both kept only the second.
 func responseHeaderEntries(options map[string]any) map[string]any {
-	collection, ok := options["responseHeaders"].(map[string]any)
-	if !ok {
-		return nil
+	headers := map[string]any{}
+	repeated := map[string]bool{}
+	for _, entry := range namedHeaderEntries(options) {
+		value := fromN8NValue(entry.value)
+		held, present := headers[entry.name]
+		switch {
+		case !present:
+			headers[entry.name] = value
+		case repeated[entry.name]:
+			headers[entry.name] = append(held.([]any), value)
+		default:
+			headers[entry.name], repeated[entry.name] = []any{held, value}, true
+		}
 	}
+	return headers
+}
+
+// headerEntry is one row of n8n's header list.
+type headerEntry struct {
+	name  string
+	value any
+}
+
+// namedHeaderEntries are the rows of `options.responseHeaders` that name one.
+func namedHeaderEntries(options map[string]any) []headerEntry {
+	collection, _ := options["responseHeaders"].(map[string]any)
 	entries, _ := collection["entries"].([]any)
-	headers := make(map[string]any, len(entries))
+	named := make([]headerEntry, 0, len(entries))
 	for _, entry := range entries {
 		fields, ok := entry.(map[string]any)
 		if !ok {
 			continue
 		}
-		name, _ := fields["name"].(string)
-		if strings.TrimSpace(name) == "" {
-			continue
+		if name, _ := fields["name"].(string); strings.TrimSpace(name) != "" {
+			named = append(named, headerEntry{name: name, value: fields["value"]})
 		}
-		headers[name] = fromN8NValue(fields["value"])
 	}
-	return headers
+	return named
+}
+
+// repeatedHeadersImported says where an answer will now carry more than it did.
+//
+// n8n keeps the last value of a header listed twice, so the workflow has been
+// answering with one cookie of the two its author wrote.
+func repeatedHeadersImported(options map[string]any) []Unsupported {
+	names := make([]string, 0)
+	for _, entry := range namedHeaderEntries(options) {
+		names = append(names, entry.name)
+	}
+	repeated := repeatedHeaderNames(names)
+	if len(repeated) == 0 {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: "options.responseHeaders",
+		Reason: fmt.Sprintf("n8n sends only the last value of a header listed twice (%s); here every one is sent. "+
+			"Remove the ones the caller should not get", strings.Join(repeated, ", ")),
+	}}
+}
+
+// repeatedHeaderNames are the names given more than once, in any spelling, of
+// the headers an answer can carry several times.
+func repeatedHeaderNames(names []string) []string {
+	seen := map[string]int{}
+	repeated := make([]string, 0)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(strings.TrimSpace(name))
+		if seen[canonical]++; seen[canonical] == 2 && !webhook.SentOnce(canonical) {
+			repeated = append(repeated, canonical)
+		}
+	}
+	return repeated
+}
+
+// headerEntriesToN8N writes a header map as n8n's `{entries: [{name, value}]}`.
+//
+// A header sent several times becomes one row for each value. n8n reads them
+// all and sends the last, which is said rather than left to be found out by a
+// caller that misses its cookie.
+func headerEntriesToN8N(headers map[string]any) (map[string]any, []ExportIssue) {
+	entries := make([]any, 0, len(headers))
+	names := make([]string, 0, len(headers))
+	for _, name := range sortedKeys(headers) {
+		values, isList := headers[name].([]any)
+		if !isList {
+			values = []any{headers[name]}
+		}
+		for _, value := range values {
+			entries = append(entries, map[string]any{"name": name, "value": toN8NValue(value)})
+			names = append(names, name)
+		}
+	}
+	var issues []ExportIssue
+	if repeated := repeatedHeaderNames(names); len(repeated) > 0 {
+		issues = append(issues, ExportIssue{
+			Severity: SeverityLossy, Field: "options.responseHeaders",
+			Reason: fmt.Sprintf("n8n sends only the last value of a header listed twice (%s)", strings.Join(repeated, ", ")),
+		})
+	}
+	return map[string]any{"entries": entries}, issues
 }
 
 // respondToN8N writes the response mode the node actually holds.
@@ -2816,15 +2916,12 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	}
 	parameters := map[string]any{"respondWith": respondWith, "options": map[string]any{}}
 	options := map[string]any{}
+	var issues []ExportIssue
 	if code, ok := numberParameter(node.Parameters, "responseCode"); ok {
 		options["responseCode"] = code
 	}
 	if headers, ok := node.Parameters["responseHeaders"].(map[string]any); ok && len(headers) > 0 {
-		entries := make([]any, 0, len(headers))
-		for _, name := range sortedKeys(headers) {
-			entries = append(entries, map[string]any{"name": name, "value": toN8NValue(headers[name])})
-		}
-		options["responseHeaders"] = map[string]any{"entries": entries}
+		options["responseHeaders"], issues = headerEntriesToN8N(headers)
 	}
 	if key := stringParameter(node.Parameters, "responseKey"); key != "" {
 		options["responseKey"] = key
@@ -2846,7 +2943,7 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 			parameters["inputFieldName"] = toN8NValue(name)
 		}
 	}
-	return parameters, nil
+	return parameters, issues
 }
 
 // --- Sub-workflows ----------------------------------------------------------

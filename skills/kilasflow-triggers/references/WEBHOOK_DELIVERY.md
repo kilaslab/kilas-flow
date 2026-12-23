@@ -84,7 +84,9 @@ on the Webhook node and answered by the webhook boundary.
 **Immediate** (the default) acknowledges without waiting, with n8n's own body
 `{"message":"Workflow was started"}`. `options.responseCode` sets the status
 (100–599; anything else is 200) and the legacy top-level `responseCode` is read
-too; `options.responseHeaders` adds headers in either shape;
+too; `options.responseHeaders` adds headers in either shape, and a list of values under
+one name sends it once for each (two cookies: `"Set-Cookie": ["a=1", "b=2"]`,
+which works in a Respond to Webhook node's `responseHeaders` too);
 `options.responseData` sends that text instead of the JSON body as
 `text/html; charset=utf-8`; `options.noResponseBody` sends the status with no
 body. A form trigger answers its submitter with a rendered page instead.

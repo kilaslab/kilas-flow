@@ -244,6 +244,7 @@ func webhookTrigger() node.Definition {
 					{
 						Key: "responseHeaders", Label: "Response Headers", Kind: node.PropertyKeyValue,
 						Description: "Headers added to the acknowledgement.",
+						TypeOptions: &node.TypeOptions{RepeatedNames: true},
 					},
 					{
 						Key: "noResponseBody", Label: "No Response Body", Kind: node.PropertyBoolean, Default: false,
@@ -345,7 +346,11 @@ func respondToWebhookNode() node.Definition {
 					{Key: "responseDataSource", Equals: ResponseDataSourceSet},
 				},
 			},
-			{Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue},
+			{
+				Key: "responseHeaders", Label: "Headers", Kind: node.PropertyKeyValue,
+				Description: "Headers of the answer. A name on two rows is sent twice, as two cookies need.",
+				TypeOptions: &node.TypeOptions{RepeatedNames: true},
+			},
 			{
 				Key: "responseKey", Label: "Response key", Kind: node.PropertyString,
 				Description: "Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than " +
@@ -878,10 +883,7 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		if code < 100 || code > 599 {
 			return nil, fmt.Errorf("node %q: responseCode %d is not a valid HTTP status", ir.Name, code)
 		}
-		headers := map[string]any{}
-		for key, value := range mapValue(parameters["responseHeaders"]) {
-			headers[key] = textValue(value, "")
-		}
+		headers, repeated := respondHeaders(mapValue(ir.Parameters["responseHeaders"]), mapValue(parameters["responseHeaders"]))
 
 		var body string
 		var file *workflow.BinaryRef
@@ -905,6 +907,13 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
 			}
 			if with == RespondWithRedirect {
+				// Under any spelling: the redirect's own address is the answer,
+				// not one the header list names in lower case.
+				for name := range headers {
+					if strings.EqualFold(name, "Location") {
+						delete(headers, name)
+					}
+				}
 				headers["Location"] = textValue(parameters["redirectURL"], "")
 			}
 			if body, err = wrapResponseKey(body, textValue(parameters["responseKey"], "")); err != nil {
@@ -922,6 +931,9 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		// what n8n does with several items, so only it is published.
 		if index == 0 {
 			response := map[string]any{"statusCode": float64(code), "headers": headers, "body": body}
+			if len(repeated) > 0 {
+				response[webhook.RepeatedHeadersKey] = repeated
+			}
 			if file != nil {
 				// The reference, never the bytes: this detail is persisted with
 				// the node's trace row and relayed as an event, and the HTTP
@@ -942,6 +954,48 @@ func executeRespond(ctx context.Context, ir workflow.IRNode, input workflow.Node
 		}
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// respondHeaders reads the node's header list: one value of every name, and
+// all the values of each name that is sent several times.
+//
+// A name is given twice as a list under it, which is how the editor and the n8n
+// importer store it, or under two spellings. Whether a value is such a list is
+// read from what the author saved: an expression that comes out as a list has
+// always been sent as its JSON text, and still is. Set-Cookie is the exception,
+// because JSON text is no cookie: there the list is one cookie each.
+func respondHeaders(saved, resolved map[string]any) (headers map[string]any, repeated map[string][]string) {
+	headers = map[string]any{}
+	values, spelled := map[string][]string{}, map[string]string{}
+	names := make([]string, 0, len(resolved))
+	for name := range resolved {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(name)
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = name
+		}
+		list, isList := resolved[name].([]any)
+		if _, written := saved[name].([]any); !isList || (!written && canonical != "Set-Cookie") {
+			list = []any{resolved[name]}
+		}
+		for _, value := range list {
+			values[canonical] = append(values[canonical], textValue(value, ""))
+		}
+	}
+	for canonical, list := range values {
+		name := spelled[canonical]
+		headers[name] = list[len(list)-1]
+		if len(list) > 1 && !webhook.SentOnce(name) {
+			if repeated == nil {
+				repeated = map[string][]string{}
+			}
+			repeated[name] = list
+		}
+	}
+	return headers, repeated
 }
 
 // wrapResponseKey wraps a JSON response under the key the node names.

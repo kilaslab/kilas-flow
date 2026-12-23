@@ -387,6 +387,7 @@
 		"The item's file (automatic)": "File di item (otomatis)",
 		"A named binary property": "Field file tertentu",
 		"The binary property of the first item that holds the file to send.": "Field di item pertama yang berisi file untuk dikirim.",
+		"Headers of the answer. A name on two rows is sent twice, as two cookies need.": "Header jawaban. Nama yang ada di dua baris dikirim dua kali, seperti yang dibutuhkan dua cookie.",
 		"Response key": "Kunci jawaban",
 		"Wrap a JSON response under this key, so the caller receives `{\"key\": …}` rather than a bare object or array.": "Membungkus jawaban JSON dengan kunci ini, jadi pemanggil menerima `{\"key\": …}`, bukan objek atau daftar langsung.",
 		"Schedule": "Jadwal",

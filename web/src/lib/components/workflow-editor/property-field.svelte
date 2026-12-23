@@ -28,7 +28,7 @@
 	import type { MapperColumn, PropertyDefinition } from '#lib/api/generated/models/index.js';
 	// Self-import rather than <svelte:self>, which Svelte 5 deprecates.
 	import PropertyField from './property-field.svelte';
-	import { renameKeyValue } from '#lib/workflow-editor/key-value.js';
+	import { keyValueObject, keyValueRows, renameKeyValue, type KeyValueRow } from '#lib/workflow-editor/key-value.js';
 	import {
 		ASSIGNMENT_TYPES,
 		defaultForType,
@@ -765,35 +765,46 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		return isExpression(item) ? expressionTemplate(item) : displayValue(item);
 	}
 
-	function toggleKeyValueExpression(key: string) {
-		const item = objectValue[key];
-		onChange({ ...objectValue, [key]: isExpression(item) ? asFixed(item) : asExpression(item) });
+	/** Whether a name on two rows is two values, as two Set-Cookie headers are. */
+	const repeatedNames = $derived(property.typeOptions?.repeatedNames === true);
+	const keyValues = $derived(keyValueRows(objectValue, repeatedNames));
+
+	function changeKeyValue(index: number, change: Partial<KeyValueRow>) {
+		onChange(keyValueObject(keyValues.map((row, at) => (at === index ? { ...row, ...change } : row))));
 	}
 
-	function keyValueInput(key: string, item: unknown, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+	function toggleKeyValueExpression(index: number) {
+		const item = keyValues[index].value;
+		changeKeyValue(index, { value: isExpression(item) ? asFixed(item) : asExpression(item) });
+	}
+
+	function keyValueInput(index: number, item: unknown, event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
 		const control = event.currentTarget;
 		const text = control.value;
 		if (isExpression(item)) {
-			onChange({ ...objectValue, [key]: { mode: 'expression', value: text } });
+			changeKeyValue(index, { value: { mode: 'expression', value: text } });
 			return;
 		}
 		const turned = expressionFromTyping(keyValueText(item), text, control.selectionStart ?? text.length);
 		if (turned) {
-			onChange({ ...objectValue, [key]: turned.value });
+			changeKeyValue(index, { value: turned.value });
 			if (turned.value.value !== text) void placeCaretIn(control, turned.caret);
 			return;
 		}
-		onChange({ ...objectValue, [key]: parseValue(text) });
+		// Where a list means several rows, text that reads as one is still text:
+		// parsed, it would come apart into rows under the caret.
+		const literal = repeatedNames && (item === null || typeof item !== 'object');
+		changeKeyValue(index, { value: literal ? text : parseValue(text) });
 	}
 
-	function renameKey(previousKey: string, nextKey: string) {
-		onChange(renameKeyValue(objectValue, previousKey, nextKey));
+	function renameKey(index: number, nextKey: string) {
+		if (!repeatedNames) onChange(renameKeyValue(objectValue, keyValues[index].name, nextKey));
+		else if (nextKey.trim()) changeKeyValue(index, { name: nextKey });
+		else removeKeyValue(index);
 	}
 
-	function removeKeyValue(key: string) {
-		const next = { ...objectValue };
-		delete next[key];
-		onChange(next);
+	function removeKeyValue(index: number) {
+		onChange(keyValueObject(keyValues.filter((_, at) => at !== index)));
 	}
 
 	function addKeyValue() {
@@ -1412,15 +1423,18 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		</div>
 	{:else if property.kind === 'keyValue'}
 		<div class="grid gap-2">
-			{#each Object.entries(objectValue) as [key, item] (key)}
+			<!-- Keyed by the name and its place among its likes: a row renamed onto
+			     another moves up beside it, and by position the caret would stay
+			     behind in whatever row took its place. -->
+			{#each keyValues as { name: key, value: item }, index (`${key}#${keyValues.slice(0, index).filter((row) => row.name === key).length}`)}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(key, event.currentTarget.value)} />
-						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(key), true)}
+						<input aria-label={m.properties_field_name_aria({ label: property.label })} value={key} class="h-7 min-w-0 rounded border border-input bg-background px-1 font-sans text-2xs" onchange={(event) => renameKey(index, event.currentTarget.value)} />
+						{@render modeToggle(isExpression(item), m.properties_key_expression_mode_aria({ label: property.label, key }), m.properties_mode_fixed(), m.properties_mode_expr(), () => toggleKeyValueExpression(index), true)}
 					</div>
 					<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
-						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(key, item, event)} onpick={(next) => onChange({ ...objectValue, [key]: { mode: 'expression', value: next } })} />
-						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(key)}>
+						<ExpressionText label={m.properties_field_value_aria({ label: property.label })} value={keyValueText(item)} expression={isExpression(item)} maxRows={8} class={isExpression(item) || (item !== null && typeof item === 'object') ? 'font-mono' : 'font-sans'} nodeNames={upstreamNodeNames} fieldPaths={upstreamFieldPaths} oninput={(event) => keyValueInput(index, item, event)} onpick={(next) => changeKeyValue(index, { value: { mode: 'expression', value: next } })} />
+						<button type="button" aria-label={m.properties_remove_property({ label: key || m.properties_assignment_fallback() })} class="grid size-7 place-items-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive" onclick={() => removeKeyValue(index)}>
 							<X aria-hidden="true" class="size-3.5" />
 						</button>
 					</div>

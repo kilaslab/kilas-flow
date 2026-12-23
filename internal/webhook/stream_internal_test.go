@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -223,6 +224,8 @@ func TestAStreamSendsEachDeltaThenTheResult(t *testing.T) {
 		"responseHeaders": map[string]any{"entries": []any{
 			map[string]any{"name": "X-Request-Source", "value": "kilas"},
 			map[string]any{"name": "Content-Type", "value": "application/json"},
+			map[string]any{"name": "Set-Cookie", "value": "a=1"},
+			map[string]any{"name": "Set-Cookie", "value": "b=2"},
 		}},
 	}})
 	started := time.Now()
@@ -252,6 +255,9 @@ func TestAStreamSendsEachDeltaThenTheResult(t *testing.T) {
 		if got := recorder.Header().Get(header); got != want {
 			t.Errorf("%s = %q, want %q", header, got, want)
 		}
+	}
+	if got := recorder.Header().Values("Set-Cookie"); !slices.Equal(got, []string{"a=1", "b=2"}) {
+		t.Errorf("Set-Cookie = %q, want both", got)
 	}
 	body := recorder.Body.String()
 	if strings.Contains(body, "writer") || strings.Contains(body, "secret-model-name") {

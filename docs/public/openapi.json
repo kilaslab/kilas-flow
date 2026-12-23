@@ -6954,6 +6954,9 @@
           "password": {
             "type": "boolean"
           },
+          "repeatedNames": {
+            "type": "boolean"
+          },
           "rows": {
             "format": "int64",
             "type": "integer"
