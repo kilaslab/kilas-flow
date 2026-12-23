@@ -180,6 +180,7 @@ func RegisterAll(registry *node.Registry) error {
 		codeNode(),
 		stickyNoteNode(),
 		loopNode(),
+		transactionNode(),
 		telegramTrigger(),
 		switchNode(),
 		filterNode(),

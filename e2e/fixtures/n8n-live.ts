@@ -98,6 +98,8 @@ export const STUB_EXECUTED = [
 	'kilasflow.calculator@1',
 	'kilasflow.stickyNote@1',
 	'kilasflow.loop@1',
+	// Saves and takes back rows of a SQLite file in node-coverage.spec.ts.
+	'kilasflow.databaseTransaction@1',
 	'kilasflow.telegramTrigger@1',
 	'kilasflow.aggregate@1',
 	'kilasflow.splitOut@1',

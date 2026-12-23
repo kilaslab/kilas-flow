@@ -94,6 +94,9 @@ func (upload *Upload) Files() []*Received {
 	return upload.files
 }
 
+// ExecutionID is the execution the files belong to.
+func (upload *Upload) ExecutionID() string { return upload.scope.ExecutionID }
+
 // Queue queues the execution the files belong to. payload is the request
 // without them, a JSON object; queue gets it with the files named under
 // RequestKey, and the execution's ID. What a failure leaves is what Queue's

@@ -251,7 +251,8 @@ func newHarnessConfigured(t *testing.T, db *database.DB, tenant repository.Tenan
 
 	return harness{
 		handler: webhook.NewHandler(workflows, runner, credentialStore, broker, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: 2 * time.Second}).
-			WithTriggers(triggers),
+			WithTriggers(triggers).
+			WithEndpointAnswers(repository.NewEndpointAnswerStore(db.DB), 0),
 		workflows:   workflows,
 		credentials: credentialStore,
 		runtime:     runtime,

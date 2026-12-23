@@ -86,6 +86,15 @@ func TestAChatRepliesWithTheLastNodesFirstItem(t *testing.T) {
 			},
 			want: `{"output":"late"}`, wantNodeID: "late",
 		},
+		// A chat model runs even where the agent it serves is on a branch
+		// nobody took. What it puts out is its settings, not an answer.
+		"a sub-node that ran last is not the last node": {
+			runs: []execution.NodeRun{
+				chatNodeRun("agent", 1, succeeded, map[string]any{"output": "kept"}),
+				chatNodeRun("model", 2, succeeded, map[string]any{"$ai": map[string]any{"kind": "chatModel", "credentialId": "cred_1"}}),
+			},
+			want: `{"output":"kept"}`, wantNodeID: "agent",
+		},
 		"skipped and failed runs are passed over": {
 			runs: []execution.NodeRun{
 				chatNodeRun("agent", 1, succeeded, map[string]any{"output": "kept"}),

@@ -85,6 +85,7 @@ import NotebookTabs from '@lucide/svelte/icons/notebook-tabs';
 import NotebookText from '@lucide/svelte/icons/notebook-text';
 import OctagonAlert from '@lucide/svelte/icons/octagon-alert';
 import Orbit from '@lucide/svelte/icons/orbit';
+import PackageCheck from '@lucide/svelte/icons/package-check';
 import Pause from '@lucide/svelte/icons/pause';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import Repeat from '@lucide/svelte/icons/repeat';
@@ -302,6 +303,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-spreadsheet': FileSpreadsheet,
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
+	'package-check': PackageCheck,
 	'shield-check': ShieldCheck,
 	'user-check': UserCheck,
 	'users-round': UsersRound,

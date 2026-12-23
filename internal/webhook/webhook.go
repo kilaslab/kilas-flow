@@ -117,6 +117,10 @@ type Handler struct {
 	// endpointRequests receives one row per request an API endpoint
 	// answered. Nil keeps no log.
 	endpointRequests EndpointRequestRecorder
+	// endpointAnswers keeps what API endpoints answered requests with an
+	// Idempotency-Key, for endpointAnswerWindow. Nil refuses such a request.
+	endpointAnswers      EndpointAnswers
+	endpointAnswerWindow time.Duration
 	// binaries is where a Respond to Webhook node's file response is read
 	// from. Nil answers such a response with a generic 503 and logs the
 	// setting that is missing. A chat that takes uploads also checks for it,
@@ -480,7 +484,8 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	}
 	// Every answer below that does not start a run leaves no file behind.
 	defer handler.discardUpload(binding, delivery.Upload)
-	if !handler.checkEndpointRequest(w, binding, &delivery) {
+	idempotent, allowed := handler.idempotentRequest(w, r, binding, delivery)
+	if !allowed || !handler.checkEndpointRequest(w, binding, &delivery) {
 		return
 	}
 
@@ -602,6 +607,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		return
 	}
 
+	if idempotent != nil {
+		handler.serveIdempotent(w, r, released, binding, kind, payload.Text, delivery.Upload, *idempotent)
+		return
+	}
 	// A run in this process has no record until it has an effect, and files
 	// belong to a record. So a request with files is queued, however the
 	// endpoint runs its others.
@@ -663,7 +672,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.respondImmediate(w, r, binding, kind)
 		return
 	case modeStreaming:
-		handler.streamResponse(w, r, binding, record)
+		handler.streamResponse(w, r, binding, record, nil)
 		return
 	}
 	// The request's own context: the wait tells a stop from a hang-up by it.
@@ -777,10 +786,7 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// A retry dedupe may fail open; the replay guard may not, or a
 				// database hiccup would let a captured request run twice. The
 				// sender is told to try again, which a genuine sender can.
-				handler.logger.Warn("a signed delivery could not be checked for replay",
-					"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", claimErr)
-				handler.count(binding.TenantID, metrics.WebhookRefused)
-				problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
+				handler.replayUnchecked(w, binding, claimErr)
 				return execution.Record{}, false
 			}
 			ownerID, unfinished := repository.DeliveryExecution(owner)
@@ -847,13 +853,6 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 		_ = handler.bindings.RecordDeliveryExecution(accept, binding.TenantID, binding.Route, deliveryID, record.ID)
 	}
 	if err != nil {
-		// Logged rather than only answered: the caller gets a generic 500 on
-		// purpose, and without this the cause — a workflow that fails to
-		// compile, a version that was archived — is invisible to the operator.
-		if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
-			handler.logger.Error("a webhook delivery could not be queued",
-				"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
-		}
 		if deliveryID != "" && executionID == "" && (r.Context().Err() == nil || fast) {
 			// Nothing ran, so the claim must not stand: the sender's retry of
 			// the same delivery would be answered as a duplicate of nothing.
@@ -869,20 +868,40 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 					"route", binding.Route, "error", releaseErr)
 			}
 		}
-		handler.count(binding.TenantID, metrics.WebhookRefused)
-		if notStarted(err) {
-			answerNotStarted(w, err)
-			return execution.Record{}, false
-		}
-		if errors.Is(err, binary.ErrTooLarge) {
-			problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
-			return execution.Record{}, false
-		}
-		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+		handler.refuseUnqueued(w, binding, err)
 		return execution.Record{}, false
 	}
 	handler.count(binding.TenantID, metrics.WebhookAccepted)
 	return record, true
+}
+
+// refuseUnqueued answers a request whose run could not be queued.
+func (handler *Handler) refuseUnqueued(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	// Logged rather than only answered: the caller gets a generic 500 on
+	// purpose, and without this the cause — a workflow that fails to compile, a
+	// version that was archived — is invisible to the operator.
+	if !notStarted(err) || errors.Is(err, repository.ErrUnavailable) {
+		handler.logger.Error("a webhook delivery could not be queued",
+			"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	}
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	switch {
+	case notStarted(err):
+		answerNotStarted(w, err)
+	case errors.Is(err, binary.ErrTooLarge):
+		problem(w, http.StatusRequestEntityTooLarge, "A file in this message is larger than this server keeps.")
+	default:
+		problem(w, http.StatusInternalServerError, "The workflow could not be queued.")
+	}
+}
+
+// replayUnchecked refuses a signed request that could not be checked for
+// replay.
+func (handler *Handler) replayUnchecked(w http.ResponseWriter, binding repository.WebhookBinding, err error) {
+	handler.logger.Warn("a signed delivery could not be checked for replay",
+		"route", binding.Route, "workflow", binding.WorkflowID, "node", binding.NodeID, "error", err)
+	handler.count(binding.TenantID, metrics.WebhookRefused)
+	problem(w, http.StatusServiceUnavailable, "The request could not be checked for replay. Try again.")
 }
 
 // claimAttempts is how often a delivery reads its claim again after another
@@ -2134,8 +2153,9 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node. The trigger is the answer only
-// where nothing else ran: its data is the caller's own request.
+// node the caller would call the last node. So is a sub-node, which configures
+// another node (see configuresANode). The trigger is the answer only where
+// nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
 	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
@@ -2182,11 +2202,26 @@ func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Ite
 			return nil
 		}
 		ran = true
-		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+		if items, _ := nodeRunItems(record, run); len(items) > 0 && !configuresANode(items) {
 			return items
 		}
 	}
 	return nil
+}
+
+// configuresANode reports items that are the settings a sub-node (a chat model,
+// embeddings, a memory, a tool) hands the node it is attached to: one $ai
+// descriptor each and nothing else. A sub-node runs whether or not the node it
+// serves does or succeeds, so it can be the last one that ran, and its settings,
+// a provider's address and a credential's id among them, are no answer to a
+// caller.
+func configuresANode(items []workflow.Item) bool {
+	for _, item := range items {
+		if _, found := item.JSON["$ai"].(map[string]any); !found || len(item.JSON) != 1 {
+			return false
+		}
+	}
+	return len(items) > 0
 }
 
 // nodeRunItems returns the items one node run put out, over all its ports, and
@@ -2385,6 +2420,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func problem(w http.ResponseWriter, status int, detail string) {
+	if answer, held := w.(*keptAnswer); held {
+		// The boundary's word and not the workflow's.
+		answer.refusal = true
+	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]any{

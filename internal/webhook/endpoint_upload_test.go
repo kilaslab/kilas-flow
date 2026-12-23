@@ -1206,3 +1206,68 @@ func TestOnlyTheBoundaryNamesARunsFiles(t *testing.T) {
 		t.Errorf("a caller's own field of that name = %v with files %v, want it left in the body", item.JSON["body"], item.Binary)
 	}
 }
+
+// A client that lost the answer to its upload sends the files again, under the
+// key it sent first.
+func TestAnUploadSentAgainWithItsKeyRunsOnce(t *testing.T) {
+	eachEndpointSite(t, func(t *testing.T, site endpointSite) {
+		site.boundary.WithEndpointAnswers(repository.NewEndpointAnswerStore(site.db.DB), time.Hour)
+		site.takes(t, "/claims", nil, respondNode(`{{ JSON.stringify({ claim: $execution.id }) }}`, 201))
+		send := func(key string, parts ...formPart) *httptest.ResponseRecorder {
+			// A client draws a new boundary for every try.
+			request := formRequest(site.base+"/claims", parts...)
+			request.Header.Set("Idempotency-Key", key)
+			return site.call(request)
+		}
+		title := formPart{field: "title", contents: "Broken screen"}
+
+		first := send("claim-1", title, invoice)
+		if first.Code != http.StatusCreated {
+			t.Fatalf("the first request = %d %s", first.Code, first.Body)
+		}
+		repeats(t, "the same files", first, send("claim-1", title, invoice))
+		if stored := site.storedFiles(t); len(stored) != 1 || site.queuedCount() != 1 {
+			t.Errorf("%d runs, and binary storage holds %v, want one of each", site.queuedCount(), stored)
+		}
+		if _, contents := site.triggerItem(t, site.runner.queued[0]); contents["invoice"] != uploadedText {
+			t.Errorf("the run has %q", contents)
+		}
+
+		other := invoice
+		other.contents += "!"
+		refusedWith(t, "another file", send("claim-1", title, other), http.StatusConflict, "idempotency_key_reused")
+		refusedWith(t, "another field", send("claim-1", formPart{field: "title", contents: "x"}, invoice), http.StatusConflict, "idempotency_key_reused")
+		refusedWith(t, "no file", send("claim-1", title), http.StatusConflict, "idempotency_key_reused")
+		if stored := site.storedFiles(t); len(stored) != 1 || site.queuedCount() != 1 {
+			t.Errorf("after the refusals: %d runs, and binary storage holds %v", site.queuedCount(), stored)
+		}
+
+		// A form without a file, on an endpoint that takes them.
+		plain := send("claim-2", title)
+		repeats(t, "a form without a file", plain, send("claim-2", title))
+	})
+}
+
+func TestEqualUploadsAtTheSameMomentRunOnce(t *testing.T) {
+	eachEndpointSite(t, func(t *testing.T, site endpointSite) {
+		site.boundary.WithEndpointAnswers(repository.NewEndpointAnswerStore(site.db.DB), time.Hour)
+		site.takes(t, "/claims", map[string]any{"responseMode": "immediate"})
+		var all sync.WaitGroup
+		for range 8 {
+			all.Go(func() {
+				request := formRequest(site.base+"/claims", invoice)
+				request.Header.Set("Idempotency-Key", "claim-1")
+				recorder := httptest.NewRecorder()
+				site.router.ServeHTTP(recorder, request)
+				if recorder.Code != http.StatusOK && recorder.Code != http.StatusConflict {
+					t.Errorf("a request = %d %s", recorder.Code, recorder.Body)
+				}
+			})
+		}
+		all.Wait()
+		site.drain(t)
+		if stored := site.storedFiles(t); len(stored) != 1 || site.queuedCount() != 1 {
+			t.Errorf("%d runs, and binary storage holds %v, want one of each", site.queuedCount(), stored)
+		}
+	})
+}
