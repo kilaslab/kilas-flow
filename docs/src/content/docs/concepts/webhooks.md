@@ -36,6 +36,7 @@ active.
 | **Slack**, **WhatsApp**, **Telegram** and **WAHA** triggers | the service delivers an event: see [Triggers a service calls](#triggers-a-service-calls) |
 | **Email (IMAP)**, **Gmail**, **Google Calendar**, **Google Drive**, **Google Sheets** and **RSS Feed** triggers | the server [looks and finds something new](#triggers-that-look-for-something-new) |
 | **RabbitMQ** trigger | a message arrives in a queue: see [Message queues](/guides/message-queues/) |
+| **Kafka** trigger | a message arrives in a topic: see [Message queues](/guides/message-queues/#kafka-trigger) |
 | **Error Trigger** | a workflow that names this one as its error workflow [fails](/guides/get-notified/#an-error-workflow-that-calls-your-backend) |
 | **When Executed by Another Workflow** | an [Execute Sub-workflow](/concepts/execution-model/#sub-workflows) node calls it |
 

@@ -70,7 +70,7 @@ the API surface, the SDK or the configuration.
 | --- | --- |
 | `make lint` | `go vet`, `gofmt`, `svelte-check`, and the web test suite |
 | `make lint-go` | `golangci-lint` with `.golangci.yml` (errcheck, ineffassign, staticcheck, unused) finds no issue; it needs golangci-lint v2.14.0 installed (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0`), which is why `make lint` does not run it |
-| `make test` | `go test ./...`, cgo-free like the production binary (landlock confinement needs a cgo-free build, so `-race` cannot stay); the PostgreSQL, MySQL and RabbitMQ tests skip without a server (`KILASFLOW_TEST_POSTGRES_DSN`, `KILASFLOW_TEST_MYSQL_DSN`, `KILASFLOW_TEST_RABBITMQ_URL`) |
+| `make test` | `go test ./...`, cgo-free like the production binary (landlock confinement needs a cgo-free build, so `-race` cannot stay); the PostgreSQL, MySQL, RabbitMQ and Kafka tests skip without a server (`KILASFLOW_TEST_POSTGRES_DSN`, `KILASFLOW_TEST_MYSQL_DSN`, `KILASFLOW_TEST_RABBITMQ_URL`, `KILASFLOW_TEST_KAFKA_BROKERS`) |
 | `make docs-build` | the documentation site builds and every internal link resolves |
 | `make docs-snippets-check` | the docs' SDK snippets typecheck, and quoted code matches its source |
 | `make generate-api-check` | the committed web API client matches the served OpenAPI document |

@@ -1,10 +1,10 @@
 ---
 title: Message queues
-description: Start a workflow for each message in a RabbitMQ queue, when a message leaves the queue, and what happens when something fails in between.
+description: Start a workflow for each message in a RabbitMQ queue or a Kafka topic, when a message counts as consumed, and what happens when something fails in between.
 ---
 
-A workflow can start for each message in a queue of a message broker you run. The
-trigger does not look at intervals as [other
+A workflow can start for each message in a [RabbitMQ](#rabbitmq-trigger) queue or
+a [Kafka](#kafka-trigger) topic you run. The trigger does not look at intervals as [other
 triggers](/concepts/webhooks/#triggers-that-look-for-something-new) do. It keeps
 one connection open for as long as the workflow is active, and a message starts
 its run at once.
@@ -47,7 +47,7 @@ The list of runs shows these as started by **Poll**, as it does for every trigge
 that fetches its items itself. Running the workflow by hand does not read the
 queue: it starts with the input you give it.
 
-## When a message leaves the queue
+### When a message leaves the queue
 
 **A message is taken off the queue when its run is stored, not when the run ends.**
 From then on the run is KilasFlow's to finish. If it fails, the message does not
@@ -76,27 +76,114 @@ forgets which messages were seen.
 are executed side by side, so a later one can finish first. A message that is
 sent again can come after ones that were behind it.
 
+## Kafka Trigger
+
+1. Add a [Kafka credential](/reference/credential-types/#kafka) with one or more
+   brokers as `host:port`, and press Test. SSL is on unless you turn it off. With
+   Authentication on, it logs in with a user and password: SCRAM, or Plain, which
+   sends the password as it is and so needs SSL.
+2. Add a **Kafka Trigger**, choose the credential, write the name of the topic and
+   a **Group ID** of the workflow's own. The topic has to exist.
+3. Activate the workflow. It consumes within about five seconds.
+
+:::note[Every broker must be reachable]
+A cluster answers the first question with the addresses of all its brokers
+(`advertised.listeners`), and the trigger connects to those. An address that only
+works inside the cluster's network, such as `kafka:9092`, fails even though the
+one in the credential works. The outbound policy and the credential's allowed
+domains hold for each of them too.
+:::
+
+Each message starts one run, with this item:
+
+```json
+{
+  "message": "{\"order\": 42}",
+  "topic": "orders",
+  "key": "customer-7",
+  "partition": 2,
+  "offset": 1841,
+  "timestamp": "2026-12-24T07:08:09.120Z"
+}
+```
+
+| Option | What it does |
+| --- | --- |
+| Read From Beginning | Where a group that has no offsets yet starts: at the oldest message the topic still has. Off, which is the default, at the next message after the trigger first connected. |
+| JSON Parse Message | `message` is the parsed JSON. A message that is not JSON stays text. |
+| Only Message | The item is the message alone. What is not a JSON object is put under `message`. |
+| Return Headers | Adds `headers`. A header that comes more than once is a list. |
+
+A message without a value, which is how a compacted topic says that a key was
+deleted, has `message: null`; an empty one has `""`. Bytes that are not UTF-8 text
+come as base64, with `messageIsBase64: true` or `keyIsBase64: true` beside them,
+and such headers are named in `headersInBase64`. Messages of a transaction
+come once it is committed.
+
+Not supported: schema registries, a pattern of topics, and sending messages.
+
+### When an offset is committed
+
+**An offset is committed when the message's run is stored, not when the run ends.**
+From then on the run is KilasFlow's to finish. If it fails, the message does not
+come back: retry the run, or let an [error
+workflow](/guides/get-notified/#an-error-workflow-that-calls-your-backend) deal
+with it.
+
+Nothing is lost when the server, a broker or the network fails, and delivery is
+**at least once**: what was stored but not committed yet is handed out again. A
+message that was stored for this trigger is recognised for 24 hours and does not
+run twice, whether a failure, another member or an administrator who moved the
+group's offsets brings it back. After that, or once the workflow was deactivated
+in between, it runs again.
+
+**Order.** Messages of one partition are queued as runs in the order they have
+there. Those of different partitions are stored side by side. Runs are executed
+side by side, so a later one can finish first.
+
+### The consumer group
+
+- **Other members share the messages.** Members of one group divide the topic's
+  partitions among them, whether they are other workflows, another KilasFlow or
+  your own programs. For every workflow to get every message, give each its own
+  Group ID.
+- **Restarting and publishing** go on from the group's offsets. The place where a
+  new group starts is committed before the first message, so nothing is skipped
+  between two starts. A partition added to the topic later is read from its
+  beginning.
+- **You deactivate the workflow**: messages wait in the topic. Activate it again
+  and it goes on where it was, as long as the cluster still has the messages and
+  the offsets. Kafka forgets the offsets of a group that nobody is in, after seven
+  days by default. The group then starts like a new one: with Read From Beginning
+  off, it skips what came meanwhile.
+- **The topic is deleted and created again**: Kafka forgets the group's offsets
+  with it. A server that was consuming the old topic reads the new one from its
+  beginning; one that was restarted in between starts like a new group.
+
 ## When something is wrong
 
 The trigger tries again by itself, after a second at first and then less and
 less often, up to once a minute. The server's log says why, with the workflow and
-the node: a refused login, a queue or a virtual host that does not exist, a host
+the node: a refused login, a queue, a virtual host or a topic that does not exist, a host
 that [the outbound policy](/concepts/safety-boundaries/) forbids.
 
 - **You edit or delete the credential**: the trigger connects again with it
   within about five seconds. A secret that is [kept in a
   vault](/concepts/credentials/) and changes there is read at the next connection.
 - **You publish another version**: the old one stops, and the new one consumes
-  within about five seconds. **You deactivate the workflow**: messages wait in the
-  queue from then on.
+  within about five seconds. **You deactivate the workflow**: messages wait with
+  the broker from then on.
 - **The workspace's queue is full**
   ([`execution.max_queued_per_tenant`](/operate/configuration-reference/#executionmax_queued_per_tenant)):
   the trigger waits up to a minute, gives its messages back, and connects again
   once there is room.
 - **A message is larger than**
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes):
-  it stays in the queue, and nothing behind it runs, until you take it out or
-  raise the limit. The log gives its size.
+  it stays with the broker, and nothing behind it runs, until you take it out or
+  raise the limit. The log gives its size. In Kafka, other partitions wait too. The
+  log names the partition and the offset: raise the limit, or deactivate the
+  workflow and move the group behind it with `kafka-consumer-groups.sh
+  --reset-offsets`. A compressed batch may expand to four times the limit.
 
 :::caution[Quorum queues drop a message after 20 returns]
 A connection that ends returns the messages it held, and RabbitMQ 4 counts that
@@ -115,7 +202,8 @@ share the triggers through leases in the database:
 - **A process that is stopped** finishes storing the message it is at, leaves the
   broker and frees its leases. Another one takes over within about five seconds.
 - **A process that dies** keeps its leases for 30 seconds. After that another one
-  takes over, or the same server once it is started again.
+  takes over, or the same server once it is started again. In Kafka the group waits
+  up to 20 seconds more before it gives the dead member's partitions away.
 - **A process that cannot reach the database** stops consuming 10 seconds before
   its leases run out.
 

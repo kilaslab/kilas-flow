@@ -214,7 +214,7 @@ internal/
   chatwidget/           serves the browser chat widget
   scheduler/            runs cron-triggered workflows
   poller/               runs the triggers that ask a service for news (Gmail, Drive, RSS)
-  consumer/             keeps the triggers running that read a message broker (RabbitMQ)
+  consumer/             keeps the triggers running that read a message broker (RabbitMQ, Kafka)
   hostevents/           starts workflows on the events a host publishes
   triggerfilter/        decides whether a trigger's item starts a run
   tools/                runs a workflow as a tool of the host's own agent
@@ -238,6 +238,7 @@ internal/
   sqlnode/              connects workflows to databases the user configures
   redisclient/, mail/   the Redis, SMTP and IMAP clients, under the outbound policy
   rabbitmq/             the RabbitMQ consumer, and the guard between it and the broker
+  kafkaclient/          the Kafka consumer, its guarded dial and what a cluster may bring into memory
   awssigv4/, jwtkey/    signing AWS requests, and reading a JWT credential's key
   runcode/              compiles and executes user-supplied Go for the Code node
   jsrun/                runs Code-node JavaScript on an embedded engine, with n8n's globals
