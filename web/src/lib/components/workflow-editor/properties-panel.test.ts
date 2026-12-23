@@ -429,14 +429,14 @@ describe('making a credential from the picker', () => {
 	it('turns the empty hint into a button that makes one here', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [], onCreateCredential() {} });
 		expect(markup).toMatch(/data-testid="credential-create-here"/);
-		expect(markup).not.toContain('credential under Credentials');
+		expect(markup).not.toMatch(/Add a credential for .* under Credentials/);
 	});
 
 	it('keeps pointing at the Credentials page when the host cannot make one', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [] });
 		expect(markup).not.toMatch(/data-testid="credential-new-option"/);
 		expect(markup).not.toMatch(/data-testid="credential-create-here"/);
-		expect(markup).toContain('credential under Credentials');
+		expect(markup).toMatch(/Add a credential for .* under Credentials/);
 	});
 });
 

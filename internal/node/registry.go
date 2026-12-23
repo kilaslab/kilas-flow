@@ -54,6 +54,12 @@ type Definition struct {
 	// so it cannot be parked, and activation refuses the two together. A send
 	// and wait operation is recognised by its name and needs no mark.
 	Pauses bool `json:"-"`
+	// Harmless is workflow.NodeDefinition.Harmless.
+	Harmless func(parameters map[string]any) bool `json:"-"`
+	// AsksFirst is workflow.NodeDefinition.AsksFirst.
+	AsksFirst bool `json:"-"`
+	// Answers is workflow.NodeDefinition.Answers.
+	Answers bool `json:"-"`
 
 	DisplayName    string                   `json:"displayName"`
 	Description    string                   `json:"description,omitempty"`
@@ -653,6 +659,9 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		WholeBatch:         definition.WholeBatch,
 		ErrorAsMessage:     definition.ErrorAsMessage,
 		Pauses:             definition.Pauses,
+		Harmless:           definition.Harmless,
+		AsksFirst:          definition.AsksFirst,
+		Answers:            definition.Answers,
 		AttachmentRoot:     attachmentRoot(definition),
 		Inputs:             append([]workflow.Port(nil), definition.Inputs...),
 		Outputs:            append([]workflow.Port(nil), definition.Outputs...),

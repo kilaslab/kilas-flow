@@ -52,7 +52,7 @@ test('typed braces suggest the step’s own fields, in a field and in a row', as
 	await page.keyboard.type('$json.tot');
 	await expect(list.getByRole('option')).toHaveCount(1);
 	await page.keyboard.press('Enter');
-	const markdown = render.getByRole('textbox', { name: 'Markdown', exact: true });
+	const markdown = render.getByRole('combobox', { name: 'Markdown', exact: true });
 	await expect(markdown).toHaveValue('Hi {{ $json.total }}');
 	await expect(list).toHaveCount(0);
 	await expect(render.getByTestId('expression-result').locator('output')).toHaveText('Hi 12');
@@ -86,7 +86,10 @@ test('JSON is kept as it is typed, finished or not', async ({ page, server }) =>
 	const claims = panel.getByRole('textbox', { name: 'Claims', exact: true });
 
 	// Saved from the keyboard, with the caret still in the field.
-	await claims.fill('{"sub": 7}');
+	// Key by key: laid out again on each one, the caret would run away.
+	await claims.fill('');
+	await claims.pressSequentially('{"sub": 7}');
+	await expect(claims).toHaveValue('{"sub": 7}');
 	await page.keyboard.press('ControlOrMeta+s');
 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
 	await expect(claims).toHaveValue('{"sub": 7}');
@@ -135,7 +138,7 @@ test('a condition fits the panel, and a new row is ready to type in', async ({ p
 	// "[object Object]" in their place.
 	const mode = http.getByRole('switch', { name: 'Headers: expression mode', exact: true });
 	await mode.click();
-	await expect(http.getByRole('textbox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
+	await expect(http.getByRole('combobox', { name: 'Headers', exact: true })).toHaveValue(/"Accept": "text\/csv"/);
 	await mode.click();
 	await save(page);
 	expect((await stored(server.baseURL, workflow.id, 'http')).parameters.headers).toEqual({ Accept: 'text/csv', 'X-Shop': '' });
