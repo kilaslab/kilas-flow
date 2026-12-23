@@ -1,6 +1,6 @@
 {
 	"datastores_page_title": "Tabel data · KilasFlow",
-	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh otomasi Anda, di samping otomasi dan kredensial yang memakainya.",
+	"datastores_subtitle": "Tabel terstruktur yang dapat dibaca dan ditulis oleh otomasi Anda, di samping otomasi dan credential yang memakainya.",
 	"datastores_new": "Tabel data baru",
 	"datastores_noun": "tabel data",
 	"datastores_column_count": [
@@ -19,7 +19,7 @@
 		}
 	],
 	"datastores_empty_title": "Belum ada tabel data",
-	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil eksekusi, berbagi data antar otomasi, dan melacak metrik untuk evaluasi.",
+	"datastores_empty_body": "Gunakan tabel data untuk menyimpan hasil run, berbagi data antar otomasi, dan melacak metrik untuk evaluasi.",
 	"datastores_rename_title": "Ganti nama tabel data",
 	"datastores_rename_description": "Nama kolom tetap; hanya tabel yang diganti namanya.",
 	"datastores_create_description": "Cukup beri nama — kolom ditambahkan setelahnya.",
@@ -39,7 +39,7 @@
 	"datastores_detail_page_title": "{name} · KilasFlow",
 	"datastores_load_failed": "Tabel data ini tidak dapat dimuat.",
 	"datastores_not_found": "Tabel data ini tidak ada",
-	"datastores_not_found_body": "Mungkin sudah dihapus, atau tautannya menunjuk ke tabel yang tidak pernah dibuat di sini.",
+	"datastores_not_found_body": "Mungkin sudah dihapus, atau link-nya menunjuk ke tabel yang tidak pernah dibuat di sini.",
 	"datastores_back_to_datastores": "Kembali ke tabel data",
 	"datastores_columns_summary": [
 		{
@@ -51,8 +51,8 @@
 				"countPlural"
 			],
 			"match": {
-				"countPlural=one": "{count} kolom pengguna · 20 baris per halaman",
-				"countPlural=other": "{count} kolom pengguna · 20 baris per halaman"
+				"countPlural=one": "{count} kolom · 20 baris per halaman",
+				"countPlural=other": "{count} kolom · 20 baris per halaman"
 			}
 		}
 	],

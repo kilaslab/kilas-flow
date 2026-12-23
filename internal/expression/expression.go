@@ -36,6 +36,9 @@ type Context struct {
 	JSON map[string]any
 	// Input is every item on each input port, exposed as `$input`.
 	Input map[string][]map[string]any
+	// Lists is shared by the contexts of one node's items, which read the same
+	// lists. Nil makes each anew.
+	Lists *Lists
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
 	// Env is the allowlisted environment, `$env`. The runtime decides what
@@ -83,6 +86,10 @@ type Context struct {
 	// runs as code, and `$execution`, `$env` and every upstream node's output
 	// are one argument away.
 	FromAIArguments map[string]any
+	// Tool is the tool call a person is being asked about, `$tool`: its name
+	// and the parameters the agent wants to give it. Nil anywhere else, where
+	// the root is an error.
+	Tool map[string]any
 
 	// --- Declarative routing ------------------------------------------------
 	//

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -11,9 +12,27 @@ import (
 // invokeTool runs a tool call whose start is already announced, and announces
 // how it ended.
 func invokeTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, tool Tool, call ToolCall, sink EventSink) (string, Usage, error) {
+	return finishTool(ctx, calls, started, iteration, call, sink, func(ctx context.Context) (string, error) {
+		return tool.Invoke(ctx, call.Arguments)
+	})
+}
+
+// finishTool runs the work of an announced tool call and announces how it
+// ended, or that it waits.
+func finishTool(ctx context.Context, calls *CallRecorder, started *CallEntry, iteration int, call ToolCall, sink EventSink, work func(context.Context) (string, error)) (string, Usage, error) {
 	ctx, spent := withToolUsage(ctx)
-	ctx, scope := withCallScope(ctx, calls, started)
-	output, err := tool.Invoke(ctx, call.Arguments)
+	ctx, scope := withCallScope(ctx, calls, started, func(made []CallEntry) {
+		sink.Emit(Event{Kind: EventToolProgress, Iteration: iteration, Tool: call.Name, Nested: made})
+	})
+	output, err := work(ctx)
+	var pause *PauseError
+	if errors.As(err, &pause) {
+		sink.Emit(Event{
+			Kind: EventToolWaiting, Iteration: iteration, Tool: call.Name,
+			Call: calls.WaitTool(started), Nested: scope.calls(),
+		})
+		return "", spent.total(), err
+	}
 	if err != nil {
 		sink.Emit(Event{
 			Kind: EventToolFailed, Iteration: iteration, Tool: call.Name, Error: err.Error(),
@@ -42,6 +61,13 @@ func InvokeTool(ctx context.Context, calls *CallRecorder, iteration int, tool To
 	started := calls.StartTool("", iteration, call.Name, arguments)
 	sink.Emit(Event{Kind: EventToolStarted, Iteration: iteration, Tool: call.Name, Detail: arguments, Call: started})
 	output, _, err := invokeTool(ctx, calls, started, iteration, tool, call, sink)
+	return output, err
+}
+
+// FinishToolCall is InvokeTool for a caller that has announced the start itself,
+// because it checks something between the two.
+func FinishToolCall(ctx context.Context, calls *CallRecorder, started *CallEntry, tool Tool, arguments json.RawMessage, sink EventSink) (string, error) {
+	output, _, err := invokeTool(ctx, calls, started, 0, tool, ToolCall{Name: tool.Definition().Name, Arguments: arguments}, sink)
 	return output, err
 }
 

@@ -66,6 +66,11 @@ func endpointNode(path, method, execution string) object {
 	})
 }
 
+func withParameter(from object, name string, value any) object {
+	from["parameters"].(object)[name] = value
+	return from
+}
+
 func set(id string, assignments object) object {
 	return node(id, "kilasflow.set", object{"assignments": assignments})
 }

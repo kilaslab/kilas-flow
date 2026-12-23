@@ -78,7 +78,9 @@ const (
 type CallStatus string
 
 const (
-	CallRunning   CallStatus = "running"
+	CallRunning CallStatus = "running"
+	// CallWaiting is a tool call the run is paused on.
+	CallWaiting   CallStatus = "waiting"
 	CallCompleted CallStatus = "completed"
 	CallFailed    CallStatus = "failed"
 )
@@ -295,15 +297,24 @@ func (message CallMessage) bytes() int {
 // recorder and returns nil, so a caller that keeps no log publishes events
 // exactly as it did before the log existed.
 type CallRecorder struct {
-	mu      sync.Mutex
-	prefix  string
-	next    int
+	*callCounter
 	item    int
 	logged  int
-	used    int
-	scrub   func(string) string
 	sources map[string]string
-	now     func() time.Time
+	// inside is the tool call whose calls this recorder keeps, for an agent
+	// that is itself a tool. It is empty for the node's own agent.
+	inside string
+}
+
+// callCounter is what every recorder of one node run shares: the numbering of
+// its calls and the size budget they are charged to.
+type callCounter struct {
+	mu     sync.Mutex
+	prefix string
+	next   int
+	used   int
+	scrub  func(string) string
+	now    func() time.Time
 }
 
 // NewCallRecorder starts the log of one node run.
@@ -316,7 +327,15 @@ func NewCallRecorder(scrub func(string) string) *CallRecorder {
 	// share one stored log, so a counter alone would repeat an ID.
 	var random [4]byte
 	_, _ = rand.Read(random[:])
-	return &CallRecorder{prefix: hex.EncodeToString(random[:]), scrub: scrub, now: func() time.Time { return time.Now().UTC() }}
+	return &CallRecorder{callCounter: &callCounter{
+		prefix: hex.EncodeToString(random[:]), scrub: scrub, now: func() time.Time { return time.Now().UTC() },
+	}}
+}
+
+// under returns a recorder for an agent that runs inside a tool call: a
+// conversation of its own whose calls belong to that one.
+func (recorder *CallRecorder) under(call *CallEntry) *CallRecorder {
+	return &CallRecorder{callCounter: recorder.callCounter, item: call.Item, inside: call.ID}
 }
 
 // SetToolSource names the sub-node that provides a tool.
@@ -464,9 +483,36 @@ func (recorder *CallRecorder) FinishTool(started *CallEntry, output string, fail
 	return entry
 }
 
+// WaitTool records that a tool call has no answer yet and the run is paused
+// on it.
+func (recorder *CallRecorder) WaitTool(started *CallEntry) *CallEntry {
+	if recorder == nil || started == nil {
+		return nil
+	}
+	entry := *started
+	entry.Status = CallWaiting
+	// The start carried them, and an update says only what changed.
+	entry.Input, entry.Truncated = nil, nil
+	return &entry
+}
+
+// ContinueConversation takes up the conversation of a paused run, whose last
+// model call was sent sent turns: the next call lists what was added since.
+func (recorder *CallRecorder) ContinueConversation(sent int) {
+	if recorder == nil {
+		return
+	}
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.logged = sent + 1
+}
+
 // open starts an entry's first half.
 func (recorder *CallRecorder) open(parentID string, kind CallKind, name string, iteration int) *CallEntry {
 	recorder.next++
+	if parentID == "" {
+		parentID = recorder.inside
+	}
 	return &CallEntry{
 		ID: recorder.prefix + "-" + strconv.Itoa(recorder.next), ParentID: parentID,
 		Kind: kind, Name: name, Item: recorder.item, Iteration: iteration,
@@ -621,17 +667,40 @@ type callScopeKey struct{}
 
 type callScope struct {
 	recorder *CallRecorder
-	parentID string
+	parent   *CallEntry
+	// progress publishes calls while the tool is still running.
+	progress func(calls []CallEntry)
 	mu       sync.Mutex
 	nested   []CallEntry
 }
 
-func withCallScope(ctx context.Context, recorder *CallRecorder, parent *CallEntry) (context.Context, *callScope) {
+func withCallScope(ctx context.Context, recorder *CallRecorder, parent *CallEntry, progress func([]CallEntry)) (context.Context, *callScope) {
 	if recorder == nil || parent == nil {
 		return ctx, nil
 	}
-	scope := &callScope{recorder: recorder, parentID: parent.ID}
+	scope := &callScope{recorder: recorder, parent: parent, progress: progress}
 	return context.WithValue(ctx, callScopeKey{}, scope), scope
+}
+
+// AgentInTool is what an agent that runs inside a tool call reports to: a
+// recorder that keeps its calls under the tool's, and a sink that shows them
+// while they happen (EventToolProgress). Its other events stay inside, because
+// a reader of the outer agent's events would take them for that agent's own
+// turns and text. Called anywhere else it returns nil, nil.
+func AgentInTool(ctx context.Context) (*CallRecorder, EventSink) {
+	scope, _ := ctx.Value(callScopeKey{}).(*callScope)
+	if scope == nil {
+		return nil, nil
+	}
+	return scope.recorder.under(scope.parent), func(event Event) {
+		calls := event.Nested
+		if event.Call != nil {
+			calls = append([]CallEntry{*event.Call}, calls...)
+		}
+		if len(calls) > 0 {
+			scope.progress(calls)
+		}
+	}
 }
 
 // calls returns the calls made inside the tool call, in order.
@@ -651,7 +720,7 @@ func CompleteInTool(ctx context.Context, model ChatModel, request ModelRequest) 
 	if scope == nil {
 		return model.Complete(ctx, request)
 	}
-	started := scope.recorder.startModel(scope.parentID, "", 0, request.Model, request.Messages, false)
+	started := scope.recorder.startModel(scope.parent.ID, "", 0, request.Model, request.Messages, false)
 	response, err := model.Complete(ctx, request)
 	if finished := scope.recorder.FinishModel(started, response, err); finished != nil {
 		started.merge(*finished)
