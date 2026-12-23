@@ -164,6 +164,14 @@ func TestPacksBuiltWithTheSDKRun(t *testing.T) {
 		t.Fatalf("LoadDir() error = %v", err)
 	}
 
+	// A batch pack is called once with every item, also when the node goes on
+	// after an error; any other is called item by item then.
+	for packType, whole := range map[string]bool{"example.echo": true, "example.fetch": false} {
+		if definition, _ := definitions.Get(packType, workflow.V(1)); definition.WholeBatch != whole {
+			t.Errorf("%s WholeBatch = %t, want %t", packType, definition.WholeBatch, whole)
+		}
+	}
+
 	store := payloads{"bin_1": []byte("hello")}
 	file := workflow.BinaryRef{ID: "bin_1", FileName: "a.txt", MediaType: "text/plain", Size: 5}
 	upper := workflow.BinaryRef{ID: "stored-upper-a.txt", FileName: "upper-a.txt", MediaType: "text/plain", Size: 5}

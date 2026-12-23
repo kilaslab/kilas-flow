@@ -80,9 +80,19 @@ func (executor *Executor) Execute(ctx context.Context, ir workflow.IRNode, input
 			return nil, err
 		}
 		for port := range ports {
-			if port < len(produced) {
-				ports[port] = append(ports[port], produced[port]...)
+			if port >= len(produced) {
+				continue
 			}
+			// The module was given this one item, so everything it put out
+			// came from it. Left unsaid, the runner pairs outputs with inputs
+			// by position, which is wrong as soon as one item makes two.
+			for at := range produced[port] {
+				if item.Paired != nil {
+					origin := *item.Paired
+					produced[port][at].Paired = &origin
+				}
+			}
+			ports[port] = append(ports[port], produced[port]...)
 		}
 	}
 	return ports, nil

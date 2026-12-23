@@ -165,3 +165,26 @@ func TestTheExecutorCallsTheModuleForEveryItem(t *testing.T) {
 		t.Fatalf("output = %+v, want one item for each of the three", output)
 	}
 }
+
+// What the module puts out for an item came from that item, however many it
+// made: the runner would otherwise pair them by position.
+func TestTheExecutorPairsAnAnswerWithTheItemItWasMadeFrom(t *testing.T) {
+	from := func(index int) workflow.Item {
+		return workflow.Item{JSON: map[string]any{}, Paired: &workflow.PairedItem{SourceNodeID: "src", ItemIndex: index}}
+	}
+	output, err := answer(t, `{"items":[{"json":{"n":1}},{"json":{"n":2}}]}`, from(0), from(1))
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(output[0]) != 4 {
+		t.Fatalf("output = %+v, want two items for each of the two", output)
+	}
+	for at, item := range output[0] {
+		if item.Paired == nil || item.Paired.SourceNodeID != "src" || item.Paired.ItemIndex != at/2 {
+			t.Errorf("item %d is paired with %+v, want input item %d", at, item.Paired, at/2)
+		}
+	}
+	if output[0][0].Paired == output[0][1].Paired {
+		t.Error("two items share one origin, so changing one changes the other")
+	}
+}
