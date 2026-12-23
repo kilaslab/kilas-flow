@@ -409,7 +409,9 @@ key, so a database dump or a replica discloses no resume capability.
 The run is told its own links before it can suspend, so a workflow can compose and
 send them itself: `$execution.resumeUrl` for a machine call and
 `$execution.approvalUrl` for the human page, plus `$execution.resumeFormUrl` for a
-wait that serves a form. **The Wait node sends nothing**: the workflow has to
+wait that serves a form. They are for the run's next
+pause only: in a workflow that pauses twice, a link sent before the first pause
+does not end the second, so send that one between the two. **The Wait node sends nothing**: the workflow has to
 reference the link (an HTTP node, a Set node, a Webhook node's URL field) for
 anyone to receive it. A waiting execution answers `GET /api/v1/executions/{id}`
 with both links, and with neither once it is no longer `waiting`.
