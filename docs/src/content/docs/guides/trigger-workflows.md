@@ -3,36 +3,29 @@ title: Start a workflow
 description: The ways your backend can start a workflow, and how to retry without starting it twice.
 ---
 
-Your backend can start a workflow in several ways. They differ in who picks the
-workflow, which saved version runs, and which key the call needs.
+Your backend can start a workflow with an event, a webhook, an API endpoint, a tool
+call or the run API. Start with events: you publish once, and every workflow that
+listens starts.
 
-| You want | Use | Runs | Credential |
+| You want to | Use | Version that runs | The call needs |
 | --- | --- | --- | --- |
-| Every workflow that listens for a domain event to start | [`POST /api/v1/events`](#publish-a-host-event) | each workflow's **active** revision | the tenant API key |
-| Your own AI agent to run a workflow and use its answer | [`POST /api/v1/tools/{name}/call`](/guides/agent-tools/) | the **active** revision | the tenant API key, or a scoped key with `workflow:run` |
-| One workflow, called at an address you were given | [`POST /webhook/{route}`](#call-a-webhook) | the active revision | whatever the trigger node checks, or nothing |
-| One workflow, called like any HTTP API, at a method and path you chose | [`/endpoints/{handle}/v1/…`](/concepts/api-endpoints/) | the active revision | an endpoint key, a signature, a token, or nothing |
-| One workflow, by id, with input you choose | [`POST /api/v1/workflows/{id}/run`](#run-a-workflow-by-id) | the **latest saved** revision, active or not | the tenant API key, or a scoped key with `workflow:run` |
+| Start every workflow that listens for something | [`POST /api/v1/events`](#publish-a-host-event) | active | the tenant's API key |
+| Let a sender that isn't your backend start one | [`POST /webhook/{route}`](#call-a-webhook) | active | what the trigger checks, or nothing |
+| Offer a workflow as an HTTP API at a path you choose | [`/endpoints/{handle}/v1/…`](/concepts/api-endpoints/) | active | an endpoint key, a signature, a token, or nothing |
+| Let your AI agent call one and use the answer | [`POST /api/v1/tools/{name}/call`](/guides/agent-tools/) | active | the tenant's key, or a scoped key with `workflow:run` |
+| Run a test or a one-off job | [`POST /api/v1/workflows/{id}/run`](#run-a-workflow-by-id) | latest saved, active or not | the tenant's key, or a scoped key with `workflow:run` |
 
-Start with host events. You publish once and every workflow that listens starts.
-A retry is safe, and the version that runs is the one you put live. Use a
-webhook when the sender is not your backend, or when you want an answer from the
-workflow in the same call, and an API endpoint when the caller also needs a
-readable address, checked input or a key of its own. Keep the run API for tests and one-off jobs, because
-it ignores whether a workflow is active.
+A tool call and an API endpoint wait for the workflow's answer. A webhook
+[can](#what-the-caller-gets-back). The others answer before the work is done, so
+your backend [gets the results](/guides/get-notified/) another way.
 
-A [tool call](/guides/agent-tools/) and an API endpoint wait for the workflow's
-answer, a webhook [can](#what-the-caller-gets-back), and the others answer before
-the work is done. A workflow can also start by itself, on a schedule or when an
-app has something new: [Which trigger to use](/concepts/webhooks/#which-trigger-to-use)
-lists every trigger. To learn how a run ended, see [Get the
-results](/guides/get-notified/).
+A workflow can also start by itself, on a schedule or when an app has something new.
+[Which trigger to use](/concepts/webhooks/#which-trigger-to-use) lists every trigger.
 
 ## Publish a host event
 
-A host event is a fact your product raises: a message arrived, a contact was
-tagged, a booking was made. You publish it once, and KilasFlow starts every
-active workflow whose event trigger lists that type.
+A host event says that something happened in your product: a message arrived, a
+booking was made.
 
 ```sh
 curl -X POST "$KILASFLOW_URL/api/v1/events" \
@@ -42,29 +35,7 @@ curl -X POST "$KILASFLOW_URL/api/v1/events" \
   -d '{"eventId":"m-1","type":"message.received","payload":{"text":"hi"}}'
 ```
 
-The answer is `202` and names what happened:
-
-```json
-{
-  "matched": [{ "workflowId": "wf_…", "executionId": "exec_…" }],
-  "filtered": []
-}
-```
-
-`matched` has one entry for each workflow that queued an execution. `filtered`
-lists workflows that were considered and did not run, each with a `reason`:
-`duplicate` for an event already delivered to that workflow (with that run's
-`executionId`), `filter` for one the trigger's own conditions refused (with a
-`detail`), and `inactive` for a workflow switched off at that moment. An event that no
-workflow listens for is accepted and matches nothing, so a publish never fails
-because nobody is subscribed. An entry of either list also carries the
-workflow's `metadata` when the host set any, so the host can act on its own
-labels without a lookup ([Host
-metadata](/guides/embedding/#host-metadata-your-own-labels-on-a-workflow)). The request fields are `type` (required),
-`eventId`, `occurredAt` and `payload`. The full contract is
-[Host events](/reference/api/host-events/).
-
-With the SDK:
+Or with the [SDK](/guides/sdk/):
 
 ```ts
 const outcome = await client.publishEvent(
@@ -73,10 +44,34 @@ const outcome = await client.publishEvent(
 );
 ```
 
+Only `type` is required. `eventId`, `occurredAt` and `payload` are optional. Publishing
+takes the tenant's full API key: embed sessions and scoped keys are refused.
+
+The answer is `202`, also when no workflow listens for the event:
+
+```json
+{
+  "matched": [{ "workflowId": "wf_…", "executionId": "exec_…" }],
+  "filtered": []
+}
+```
+
+`matched` has an entry for each run that started. `filtered` lists the workflows that
+listen but did not run, each with a `reason`:
+
+| `reason` | Why it did not run |
+| --- | --- |
+| `duplicate` | This workflow already got the event. `executionId` is that run. |
+| `filter` | The trigger's own conditions refused it. `detail` says more. |
+| `inactive` | The workflow was switched off at that moment. |
+
+An entry also has the workflow's `metadata`, if you [set
+any](/guides/embedding/#put-your-own-labels-on-a-workflow).
+
 ### Subscribe a workflow to the event
 
-A workflow listens with the **Host Event** trigger (`kilasflow.hostEvent`). Its
-`events` parameter lists the types it starts for:
+Start the workflow with the **Host Event** trigger and activate it. `events` lists the
+types it starts for:
 
 ```json
 {
@@ -89,64 +84,46 @@ A workflow listens with the **Host Event** trigger (`kilasflow.hostEvent`). Its
 }
 ```
 
-The editor's picker offers the types that node packs on the server declare. The
-host's own product pack is the usual place to declare them, with a schema and a
-sample for each ([the pack guide](/guides/node-authoring/)). The server routes
-on the exact string in `events`, so a workflow saved through the API can name a
-type no pack declares.
+The next node reads the event as `{{ $json.type }}` and `{{ $json.payload }}`, beside
+`occurredAt` and `eventId`.
 
-To start only for some of these events, set **Only run when** (`triggerFilter`) on
-the trigger, for example on `{{ $json.payload.channel }}`: an event that does not
-match queues nothing ([trigger filters](/concepts/webhooks/#trigger-filters)).
+To start for only some of these events, set **Only run when** (`triggerFilter`), for
+example on `{{ $json.payload.channel }}`. See [trigger
+filters](/concepts/webhooks/#trigger-filters).
 
-The trigger's item is the event document, `{type, payload, occurredAt,
-eventId}`. A workflow branches on `{{ $json.type }}` and reads
-`{{ $json.payload }}`. The workflow must be active. Deactivating it removes it
-from the fan-out.
-
-A product with many events can give its users a trigger of its own instead: a
-node pack with your name, your icon and a picker of your events in your users'
-language ([a trigger for your own product](/guides/node-authoring/#a-trigger-for-your-own-product)).
+The editor's picker offers only event types that a node pack on the server declares. A
+workflow saved through the API can name any type. To give your users a list of your
+events under your product's name, make [a trigger for your own
+product](/guides/node-authoring/#a-trigger-for-your-own-product).
 
 ### Publish only what someone listens for
 
-An event nobody listens for costs a request and moves your customer's data for
-nothing. Ask which types have a listener, keep the answer for a few seconds, and
-publish only those:
+An event that nobody listens for costs a request and sends your customer's data for
+nothing. Ask which types have a listener, and publish only those:
 
 ```ts
 const types = await client.listEventSubscriptions(); // ['message.received']
 ```
 
-`GET /api/v1/events/subscriptions` takes the same key as publishing and answers
-`{"types": [...]}`. The list changes when a workflow is activated, deactivated
-or deleted, so cache it for as long as you accept a newly activated workflow
-missing its first events.
+Over HTTP, `GET /api/v1/events/subscriptions` answers `{"types": ["message.received"]}`
+to the same key. The list changes when a workflow is activated, deactivated or deleted.
+If you cache it, a newly activated workflow misses events until your cache expires.
 
-### Retries
+### Retry a publish
 
-Two things make a retried publish safe, and they stack:
+Use one stable id of your own, such as the message id, for both the `Idempotency-Key`
+and the `eventId`. Never make a new one for each attempt.
 
-- **`Idempotency-Key`.** A retry with the same key and the same request gets the
-  first answer back with `Idempotent-Replayed: true` and starts nothing. The key
-  is remembered for `idempotency.retention` (24 hours by default). The same key
-  with a different request is a `409`. See [Idempotent requests](/guides/idempotency/).
-- **`eventId`.** Without a header, the `eventId` is the idempotency key. Either
-  way, the same `eventId` reaches each workflow once within a five-minute
-  window, even when the two publishes carry different keys. The second publish
-  answers with that workflow under `filtered` with reason `duplicate`.
-
-Use your own stable id for both, such as the message id. Do not mint a new key
-for each attempt, because that defeats both.
-
-Only the tenant's full API key may publish. Embed sessions and scoped keys are
-refused, because one publish fans out across the whole tenant.
+- The same `Idempotency-Key` gets the first answer back and starts nothing. See
+  [Idempotent requests](/guides/idempotency/). Without the header, the `eventId` is the
+  key.
+- The same `eventId` reaches each workflow once within five minutes, even under
+  different keys.
 
 ## Call a webhook
 
-A workflow with a Webhook trigger (`kilasflow.webhook`) has its own address.
-Read it from the API. It is minted once, before the workflow is ever active, and
-never changes:
+A workflow with a Webhook trigger has its own address. Read it from the API, before or
+after you activate the workflow:
 
 ```sh
 curl "$KILASFLOW_URL/api/v1/workflows/$WORKFLOW_ID/webhooks" \
@@ -154,16 +131,7 @@ curl "$KILASFLOW_URL/api/v1/workflows/$WORKFLOW_ID/webhooks" \
 # [{"nodeId":"hook","method":"POST","path":"order-lookup","url":"/webhook/2fca2844…"}]
 ```
 
-`url` is relative. Put your KilasFlow base URL in front of it. The route is
-opaque and per trigger node, and anyone who holds it can deliver, so protect it
-with the trigger's own check. The Webhook node supports basic auth, a fixed
-header and a JWT, each against a stored credential. For an HMAC signature or a
-key per caller, use an [API endpoint](/concepts/api-endpoints/). A delivery that
-fails the check answers `401` and never becomes an execution. The embedding guide shows
-how to attach a header credential to the trigger from your backend
-([store a credential, attach it to the trigger](/guides/embedding/#2-store-a-credential-attach-it-to-the-trigger)).
-A deployment can refuse unauthenticated triggers outright with
-`webhook.require_auth`.
+Put your server's address in front of `url`. The route never changes.
 
 ```sh
 curl -X POST "$KILASFLOW_URL/webhook/$ROUTE" \
@@ -172,24 +140,29 @@ curl -X POST "$KILASFLOW_URL/webhook/$ROUTE" \
   -d '{"email":"ada@example.com","plan":"trial"}'
 ```
 
-The route is served outside `/api/v1`, so it is not in the OpenAPI document and
-the [API contract](/reference/api-contract/) does not cover it. Its behaviour is
-on [Webhooks](/reference/api/webhooks/) and in
-[Triggers and webhooks](/concepts/webhooks/).
+:::caution[Anyone with the address can call it]
+Set the trigger's authentication to basic auth, a fixed header or a JWT, each with a
+[stored credential](/guides/embedding/#create-a-workflow-with-a-protected-webhook). A
+call that fails the check answers `401` and starts nothing. With `webhook.require_auth`
+the server refuses every trigger that has no check.
+:::
+
+For an HMAC signature or a key per caller, use an [API
+endpoint](/concepts/api-endpoints/). To sign events from your own product, see [Events
+from your app](/guides/app-events/).
 
 ### What the caller gets back
 
-The trigger's `responseMode` decides it:
+The trigger's `responseMode` decides:
 
-- **`immediate`** (the default) answers `{"message":"Workflow was started"}`
-  and does not name the run.
-- **`lastNode`** waits for the run and returns the last node's data.
-- **`responseNode`** answers when a Respond to Webhook node runs, and the rest
-  of the workflow keeps going.
+| `responseMode` | Answer |
+| --- | --- |
+| `immediate` (default) | `{"message":"Workflow was started"}`, without the run's id |
+| `lastNode` | the last node's data, after the run ends |
+| `responseNode` | what a Respond to Webhook node sends, while the workflow goes on |
 
-For a backend that wants to hand the user an answer now and track the run later,
-use `responseNode` and answer with the run id. `$execution.id` is available in
-expressions. These two nodes were run against a real server for this page:
+To answer at once and follow the run later, use `responseNode` and answer with
+`$execution.id`. Connect these two nodes, and put the real work after the second:
 
 ```json
 {
@@ -222,41 +195,24 @@ expressions. These two nodes were run against a real server for this page:
 }
 ```
 
-Connect the Webhook node to the Respond node and the Respond node to the real
-work. The caller gets `202 {"executionId":"exec_…"}` at once, and the workflow
-continues behind it. Store that id and watch the run through
-[Get notified of results](/guides/get-notified/). This replaces the older
-advice to list executions and take the newest, which can pick the wrong run
-when two deliveries arrive together.
+The caller gets `202 {"executionId":"exec_…"}`. Change `authentication` from `none`
+before you use this for real.
 
-Use a real `authentication` mode in production. `none` only keeps the example short.
+### Webhook limits
 
-### Retries and limits
+| Limit | Default | Past it |
+| --- | --- | --- |
+| `webhook.max_body_bytes` | 1 MiB | `413` |
+| `webhook.response_timeout` | 30 seconds | `504` to a waiting caller. The run goes on. |
+| `ratelimit.webhook_per_minute` | 600 for each tenant | `429` with `Retry-After`. Nothing ran. |
 
-- **Duplicates.** Set the trigger's `deliveryIdHeader` to the name of a header
-  your sender fills with a value unique to each event. A repeated value inside a
-  five-minute window starts nothing. The window is fixed. The retry gets
-  `{"executionId":"…","status":"…","duplicate":true}`, or a `202` if the first
-  delivery has not recorded its run yet. The retry does **not** get the first
-  run's response body. See [App events as triggers](/guides/app-events/#retries-and-the-delivery-id-header).
-- **Size.** A body over `webhook.max_body_bytes` (1 MiB by default) answers `413`.
-- **Waiting.** A caller that waits for an answer is cut off after
-  `webhook.response_timeout` (30 seconds by default) with a `504`. The run keeps
-  going. Only the synchronous answer is abandoned. If the server shuts down
-  while the caller waits, the caller keeps waiting for the run inside
-  `server.shutdown_timeout`, and gets `503` with no `Retry-After` if the run has
-  not answered when that window is about to close, or the shutdown interrupted
-  it. The run may still finish, or may have run part-way, so check its outcome
-  before you send the delivery again. A `503` *with* `Retry-After` is the other
-  case: the server was already stopping and accepted nothing, so retry it as
-  the header says.
-- **Rate.** Each tenant has a webhook allowance of `ratelimit.webhook_per_minute`
-  (600 by default). Over it, the caller gets `429` with `Retry-After`, before any
-  execution exists.
+A `503` means that the server is shutting down. With `Retry-After`, it accepted
+nothing, so send the call again. Without it, the run may have started, so check the run
+before you send again.
 
-If your own product is the sender and you want KilasFlow to verify a signature
-over each delivery, declare it on a pack trigger. The signature format and the
-sender's half are in [App events as triggers](/guides/app-events/).
+A webhook does not read `Idempotency-Key`. Name a header in the trigger's
+`deliveryIdHeader` instead, and a repeat within five minutes [starts
+nothing](/guides/app-events/#retries-and-the-delivery-id-header).
 
 ## Run a workflow by id
 
@@ -268,54 +224,35 @@ curl -X POST "$KILASFLOW_URL/api/v1/workflows/$WORKFLOW_ID/run" \
   -d '{"input":{"customerId":"c_42"}}'
 ```
 
-The answer is `202` with the new execution, including its `id`. `input` must be
-a JSON object, and becomes the trigger's item; a list or a plain value is still
-answered `202`, and the run then fails. The body also takes
-`workflowVersionId` to pin a revision, `triggerNodeId` to start from one
-trigger when the workflow has several, and `"test": true` to mark a [test
-run](/guides/test-runs/). Without `triggerNodeId` it starts from
-every trigger.
-
 ```ts
 const { id: executionId } = await client.runWorkflow(workflowId, { customerId: 'c_42' }, { idempotencyKey });
 ```
 
-Two behaviours matter:
+The answer is `202` with the new run and its `id`. This call runs the latest saved
+version, even one that is not live, so use an event or a webhook for production traffic.
 
-- **It runs the latest saved revision and ignores activation.** That is right for
-  a test run. It is wrong for production traffic, where the version that is live
-  should run. Use a host event or a webhook for that.
-- **A key can be limited to this one workflow.** A key with `workflow:run`, bound
-  to one workflow, can start that workflow, retry its runs, and read it and its
-  runs, because `workflow:run` implies `workflow:read`. Every other workflow
-  answers `404`. See [scoped keys](/operate/tenants/#scoped-api-keys). That
-  suits a job runner.
+| Field | Meaning |
+| --- | --- |
+| `input` | A JSON object, which the trigger passes on. With a list or a plain value the run fails, after a `202`. |
+| `workflowVersionId` | The version to run |
+| `triggerNodeId` | The trigger to start from. Without it, the run starts from every trigger. |
+| `test` | `true` marks a [test run](/guides/test-runs/) |
 
-Each tenant has a run allowance of `ratelimit.run_per_minute` (120 by default).
-Over it, the answer is `429` with `Retry-After`. A run spends it once, when it is
-queued. Continuing a run that waits, by an approval, a call to its resume link, a
-form or a reply through `POST /executions/{id}/chat-reply`, spends nothing: each
-wait is answered once, and the run it belongs to was counted.
+For a job runner, make a [key bound to this one
+workflow](/operate/tenants/#scoped-api-keys) with `workflow:run`. It can start the
+workflow, retry its runs and read both. Every other workflow answers `404`.
 
-## Make retries safe
+Each tenant may start `ratelimit.run_per_minute` runs, 120 by default. Past that the
+answer is `429` with `Retry-After`. Continuing a run that waits does not count.
 
-| Path | Protection | Remembered for |
-| --- | --- | --- |
-| Host event | `Idempotency-Key`, or `eventId` when there is no header. `eventId` also dedupes per workflow. | the key for `idempotency.retention`; the `eventId` for five minutes |
-| Webhook | the trigger's `deliveryIdHeader` | five minutes, fixed |
-| Run API | `Idempotency-Key` | `idempotency.retention` |
+## Limits for each tenant
 
-The limits of idempotency, such as a failed request that frees its key, are
-listed in [Idempotent requests](/guides/idempotency/#what-is-not-guaranteed).
-Protection stops at the request. A worker that dies mid-run is reclaimed, and the
-reclaimed run starts again from the beginning, so a node with a side effect can
-perform it twice. Make the side effect safe on the receiving end too.
+You can give one customer other numbers in its [tenant
+settings](/operate/tenants/#tenant-settings). If you run more than one server process,
+set `ratelimit.store: database`, or each process counts for itself.
 
-## Per-tenant limits
+## When the server dies during a run
 
-Every ingress above is counted per tenant. The defaults come from the
-`ratelimit` section ([configuration reference](/operate/configuration-reference/)).
-An operator can set different numbers for one customer through its tenant
-settings ([Tenant settings](/operate/tenants/#tenant-settings)). With more than
-one server process, set `ratelimit.store: database` so the processes share one
-allowance.
+An idempotency key protects the request, not the run. If a worker dies, the run starts
+again from its first step, and a step can repeat what it did. Make those calls
+[safe to repeat](/guides/idempotency/#what-is-not-guaranteed) at the receiving end too.

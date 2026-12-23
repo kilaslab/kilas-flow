@@ -648,6 +648,7 @@ func renderMarkdown(measured coverage) string {
 	fmt.Fprintf(&out, "| clean (no blocking issue, no credential) | %d | %.1f%% |\n\n", measured.Clean, percent(measured.Clean, measured.Total))
 	out.WriteString("A template never carries its author's credentials, so attaching your own is the step every template import ends with, in n8n too. ")
 	out.WriteString("Ready counts a credential as attachable only when KilasFlow has that credential type and the imported node accepts it.\n\n")
+	out.WriteString("Ready is about the import report: nothing was run against the real services.\n\n")
 
 	out.WriteString("## Greedy unlock order\n\n")
 	out.WriteString("Each row is the node type that turns the most remaining templates ready once the rows above it are done.\n\n")
