@@ -169,7 +169,10 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 		Description: "Which kind of call to make.",
 	}
 	operation := node.PropertyDefinition{
-		Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: appOperationMessage,
+		// Initial and no Default: what a stored step without an operation runs
+		// follows its resource (see appResourceOperation), and one default
+		// would show an image step as Message a Model.
+		Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Initial: appOperationMessage,
 		Options: offeredBy(map[string][]string{
 			appResourceText:  {appOperationMessage},
 			appResourceImage: {appOperationAnalyze, appOperationGenerate},
@@ -181,7 +184,7 @@ func appModelNode(provider appModelProvider, fullSurface bool) node.Definition {
 			{Label: "Translate Audio to English", Value: appOperationTranslate},
 			{Label: "Generate", Value: appOperationGenerate},
 		}),
-		Description: "What to do with the model. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1.",
+		Description: "What to do with the model. Left empty, it messages the model, analyzes the image or transcribes the audio. Generate draws with an image model such as gpt-image-1, or speaks with a voice model such as tts-1; transcribe and translate use whisper-1.",
 	}
 	if !fullSurface {
 		resource = node.PropertyDefinition{

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -218,6 +219,84 @@ func TestAFormAnsweredByItsLastNodeShowsAPageToAPerson(t *testing.T) {
 		t.Error("the page tells a stranger what the workflow's error was")
 	}
 	waitForStatus(t, h, h.lastExecution(t), execution.StatusFailed)
+}
+
+// A Respond to Webhook node is the author's own answer: a page, or the address
+// of one. The person gets it as a program does, at once and not after whatever
+// the workflow still has to do.
+func TestARespondNodeAnswersAFormThatWaitsForItsLastNode(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		newFormSite(t, h)
+		answers := url.Values{"Name": {"Ayu"}, "Days": {"Mon"}}
+		form := func(path string, steps ...workflow.Node) string {
+			document := orderForm(path, map[string]any{"responseMode": "lastNode"})
+			from := "trigger"
+			for _, step := range steps {
+				document.Nodes = append(document.Nodes, step)
+				document.Connections = append(document.Connections, workflow.Connection{ID: "to-" + step.ID, Kind: workflow.ConnectionMain,
+					Source: workflow.Endpoint{NodeID: from, Port: "main"}, Target: workflow.Endpoint{NodeID: step.ID, Port: "main"}})
+				from = step.ID
+			}
+			return h.url(t, h.activate(t, document))
+		}
+		redirect := workflow.Node{ID: "respond", Name: "Respond", Type: nodes.RespondNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"respondWith": "redirect", "redirectURL": "https://pay.example.test/42"}}
+		wait := workflow.Node{ID: "wait", Name: "Wait", Type: nodes.WaitNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"resume": "timeInterval", "amount": float64(1), "unit": "hours"}}
+		stop := workflow.Node{ID: "stop", Name: "Stop", Type: nodes.StopAndErrorNodeType, TypeVersion: workflow.V(1),
+			Parameters: map[string]any{"errorMessage": "Stock is empty"}}
+
+		created := serve(h.handler, asBrowser(http.MethodPost, form("respond", respondNode(`{"by":"respond"}`, 201)), "en", answers))
+		if created.Code != http.StatusCreated || strings.TrimSpace(created.Body.String()) != `{"by":"respond"}` {
+			t.Errorf("answer = %d %s, want the node's own", created.Code, created.Body)
+		}
+		for name, after := range map[string]workflow.Node{"a wait": wait, "a failure": stop} {
+			sent := serve(h.handler, asBrowser(http.MethodPost, form("respond-"+after.ID, redirect, after), "en", answers))
+			if sent.Code < 300 || sent.Code > 399 || sent.Header().Get("Location") != "https://pay.example.test/42" {
+				t.Errorf("before %s: answer = %d to %q, want the node's redirect", name, sent.Code, sent.Header().Get("Location"))
+			}
+		}
+
+		// Another process runs the workflow: no event with the answer arrives.
+		triggers := webhook.NewRegistry()
+		if err := nodes.RegisterTriggerKinds(triggers); err != nil {
+			t.Fatal(err)
+		}
+		apart := webhook.NewHandler(h.workflows, h.runner, h.credentials, nil, webhook.Limits{MaxBodyBytes: 512, ResponseTimeout: 5 * time.Second}).WithTriggers(triggers)
+		read := serve(apart, asBrowser(http.MethodPost, form("respond-apart", respondNode(`{"by":"respond"}`, 201)), "en", answers))
+		if read.Code != http.StatusCreated {
+			t.Errorf("without events: answer = %d %s, want the node's own", read.Code, read.Body)
+		}
+	})
+}
+
+// Java's own HTTP client names text/html by default, for a program that reads
+// JSON. Every browser names XHTML beside it, or says that it navigates.
+func TestOnlyABrowserReadsAPage(t *testing.T) {
+	h := newHarness(t)
+	newFormSite(t, h)
+	address := h.url(t, h.activate(t, orderForm("negotiated", map[string]any{"responseMode": "lastNode"})))
+	for name, test := range map[string]struct {
+		accept, mode string
+		page         bool
+	}{
+		"Chrome":              {"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8", "navigate", true},
+		"an old Safari":       {"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "", true},
+		"a short navigation":  {"text/html", "navigate", true},
+		"Java":                {"text/html, image/gif, image/jpeg, *; q=.2, */*; q=.2", "", false},
+		"fetch on a web page": {"*/*", "cors", false},
+		"nothing":             {"", "", false},
+	} {
+		request := asBrowser(http.MethodPost, address, "en", url.Values{"Name": {"Ayu"}, "Days": {"Mon"}})
+		request.Header.Set("Accept", test.accept)
+		if test.mode != "" {
+			request.Header.Set("Sec-Fetch-Mode", test.mode)
+		}
+		answer := serve(h.handler, request)
+		if got := strings.HasPrefix(answer.Header().Get("Content-Type"), "text/html"); got != test.page || answer.Code != http.StatusOK {
+			t.Errorf("%s: %d %s, want a page: %v", name, answer.Code, answer.Header().Get("Content-Type"), test.page)
+		}
+	}
 }
 
 // The link of a form whose workflow was switched off opens a page. A program

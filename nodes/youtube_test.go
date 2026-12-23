@@ -512,10 +512,18 @@ func TestYouTubeVideoDeleteAndRateSendTheIDsAsYouTubeReadsThem(t *testing.T) {
 			t.Errorf("%s %s sent a body: %q", request.Method, request.Path, request.Body)
 		}
 	}
-	for _, rating := range []any{nil, "love"} {
+	for _, rating := range []any{nil, "", "love"} {
 		if _, err := fake.run(t, map[string]any{"resource": "video", "operation": "rate", "videoId": "v1", "rating": rating}); err == nil {
 			t.Errorf("rating %v: no error", rating)
 		}
+	}
+	// A step that stores no rating shows Like, and does that.
+	unset := newFakeYouTube(t)
+	unset.on("POST /youtube/v3/videos/rate", func(youTubeRequest) youTubeAnswer { return youTubeAnswer{status: http.StatusNoContent} })
+	if _, err := unset.run(t, map[string]any{"resource": "video", "operation": "rate", "videoId": "v1"}); err != nil {
+		t.Errorf("no rating stored: %v", err)
+	} else {
+		wantQuery(t, unset.recorded()[0], map[string]string{"id": "v1", "rating": "like"})
 	}
 	if _, err := fake.run(t, map[string]any{"resource": "video", "operation": "delete", "videoId": "  "}); err == nil || !strings.Contains(err.Error(), "videoId") {
 		t.Errorf("blank video ID: %v", err)

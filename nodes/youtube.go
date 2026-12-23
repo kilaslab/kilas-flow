@@ -28,6 +28,10 @@ var youTubeOperations = map[string]map[string]bool{
 	"videoCategory": {"getAll": true},
 }
 
+// youTubeDefaultRating is the rating of a step that stores none, in the form
+// and in the run.
+const youTubeDefaultRating = "like"
+
 // youTubeDefaultOperation is n8n's default operation for each resource, which
 // an export leaves out.
 var youTubeDefaultOperation = map[string]string{
@@ -245,7 +249,7 @@ func youTubeNode() node.Definition {
 				VisibleWhen: youTubeShownFor([]string{"video"}, "upload"),
 			},
 			{
-				Key: "rating", Label: "Rating", Kind: node.PropertyOptions, Required: true, Default: "like",
+				Key: "rating", Label: "Rating", Kind: node.PropertyOptions, Required: true, Default: youTubeDefaultRating,
 				Options: []node.PropertyOption{
 					{Label: "Dislike", Value: "dislike"}, {Label: "Like", Value: "like"}, {Label: "None", Value: "none"},
 				},

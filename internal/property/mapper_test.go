@@ -245,12 +245,14 @@ func TestLooseColumnsPairsOnlyTheOnePossiblePair(t *testing.T) {
 			columns("nama_lengkap", "email", "no_hp"), item("Nama lengkap", "E-mail", "No HP"),
 			map[string]string{"Nama lengkap": "nama_lengkap", "E-mail": "email", "No HP": "no_hp"},
 		},
-		"an exact name wins over a loose one":    {columns("email"), item("email", "Email"), map[string]string{}},
-		"a field that is a column stays there":   {columns("email", "e_mail"), item("email"), map[string]string{}},
-		"two fields for one column are a guess":  {columns("full_name"), item("Full name", "full-name"), map[string]string{}},
-		"two columns for one field are a guess":  {columns("fullname", "full_name"), item("Full Name"), map[string]string{}},
-		"a column the server fills is no target": {columns("title"), item("ID", "created_at"), map[string]string{}},
-		"a different word is a different name":   {columns("phone"), item("Phone number"), map[string]string{}},
+		"an exact name wins over a loose one":            {columns("email"), item("email", "Email"), map[string]string{}},
+		"a field that is a column stays there":           {columns("email", "e_mail"), item("email"), map[string]string{}},
+		"two fields for one column are a guess":          {columns("full_name"), item("Full name", "full-name"), map[string]string{}},
+		"two columns for one field are a guess":          {columns("fullname", "full_name"), item("Full Name"), map[string]string{}},
+		"a column taken by its own name leaves no guess": {columns("fullname", "full_name"), item("full_name", "Full Name"), map[string]string{}},
+		"what the server fills stays out of a like name": {columns("created_at"), item("createdAt", "id"), map[string]string{}},
+		"a column the server fills is no target":         {columns("title"), item("ID", "created_at"), map[string]string{}},
+		"a different word is a different name":           {columns("phone"), item("Phone number"), map[string]string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := property.LooseColumns(testCase.schema, testCase.item); !reflect.DeepEqual(got, testCase.want) {

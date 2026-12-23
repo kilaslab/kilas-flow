@@ -113,11 +113,14 @@ func pageWord(language, english string) string {
 	return english
 }
 
-// wantsPage reports whether a request asks for a page rather than data: a
-// browser opening an address, or posting a form, names text/html, and a
-// program does not.
+// wantsPage reports whether a request asks for a page rather than data, which
+// is a browser opening an address or posting a form. Naming text/html is not
+// enough: Java's own HTTP client does by default, for a program that reads
+// JSON. A browser names XHTML beside it, or says that it is navigating.
 func wantsPage(r *http.Request) bool {
-	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/html")
+	accept := strings.ToLower(r.Header.Get("Accept"))
+	return strings.Contains(accept, "text/html") &&
+		(strings.Contains(accept, "application/xhtml+xml") || strings.EqualFold(r.Header.Get("Sec-Fetch-Mode"), "navigate"))
 }
 
 // openPage starts a hosted page: everything up to and including its heading.

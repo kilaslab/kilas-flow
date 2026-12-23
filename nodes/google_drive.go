@@ -145,7 +145,7 @@ func (executor *GoogleDriveExecutor) Execute(ctx context.Context, ir workflow.IR
 
 func (executor *GoogleDriveExecutor) executeItem(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
 	operation := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["operation"], "search")))
-	resource := strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["resource"], "file")))
+	resource := driveResource(ir)
 	if resource == "drive" {
 		return executor.sharedDrive(ctx, ir, item, request, operation)
 	}
@@ -462,9 +462,12 @@ func (executor *GoogleDriveExecutor) copy(ctx context.Context, ir workflow.IRNod
 }
 
 func (executor *GoogleDriveExecutor) delete(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	fileID := driveTargetID(ir, item)
+	fileID, err := driveTargetID(ir, item)
+	if err != nil {
+		return nil, err
+	}
 	if fileID == "" {
-		return nil, fmt.Errorf("node %q: fileId is required to delete", ir.Name)
+		return nil, fmt.Errorf("node %q: name the file or folder to delete", ir.Name)
 	}
 	if _, _, err := executor.google.do(ctx, request, ir, GoogleDriveCredentialType, http.MethodDelete, driveAPIRoot+"/files/"+url.PathEscape(fileID), driveParams(nil), nil); err != nil {
 		return nil, err
@@ -480,10 +483,12 @@ func (executor *GoogleDriveExecutor) deleteOrTrash(ctx context.Context, ir workf
 	if operation == "deletefolder" {
 		targetID = locatorValue(ir.Parameters["folderNoRootId"])
 		if targetID == "" {
-			targetID = locatorValue(ir.Parameters["folderId"])
+			var err error
+			if targetID, err = driveFolderTargetID(ir, item); err != nil {
+				return nil, err
+			}
 		}
-	}
-	if targetID == "" {
+	} else {
 		targetID = driveFileID(ir, item)
 	}
 	if targetID == "" || isMyDrive(targetID) {
@@ -587,9 +592,12 @@ func (executor *GoogleDriveExecutor) upload(ctx context.Context, ir workflow.IRN
 }
 
 func (executor *GoogleDriveExecutor) share(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	fileID := driveTargetID(ir, item)
+	fileID, err := driveTargetID(ir, item)
+	if err != nil {
+		return nil, err
+	}
 	if fileID == "" {
-		return nil, fmt.Errorf("node %q: fileId is required to share", ir.Name)
+		return nil, fmt.Errorf("node %q: name the file or folder to share", ir.Name)
 	}
 	permissions, _ := ir.Parameters["permissions"].(map[string]any)
 	role := textValue(permissions["role"], textValue(ir.Parameters["role"], "reader"))
@@ -714,20 +722,44 @@ func driveFileID(ir workflow.IRNode, item workflow.Item) string {
 	return locatorValue(item.JSON["id"])
 }
 
-// driveTargetID is what Share and Delete act on: the file or the folder the
-// node names, and the incoming item's only when it names none. An item from a
-// step before often has an id of its own, which must not win over the folder
-// somebody wrote down.
-func driveTargetID(ir workflow.IRNode, item workflow.Item) string {
-	for _, key := range []string{"fileId", "folderId"} {
-		if id := locatorValue(ir.Parameters[key]); id != "" {
-			return id
-		}
+// driveTargetID is what Share and Delete act on: for a folder the Folder ID,
+// for anything else the File ID, and the incoming item's id when that one is
+// empty. The other field is off the form and may hold what it did for another
+// operation, and Delete skips the trash, so it is not a stand-in.
+//
+// A file step that names no file, on an item without an id, still takes the
+// folder: 0.1.0 did, and nothing else is named that it could be instead.
+func driveTargetID(ir workflow.IRNode, item workflow.Item) (string, error) {
+	if driveResource(ir) == "folder" {
+		return driveFolderTargetID(ir, item)
 	}
 	if id := driveFileID(ir, item); id != "" {
-		return id
+		return id, nil
 	}
-	return driveFolderID(ir, item)
+	return driveFolderID(ir, item), nil
+}
+
+// driveFolderTargetID is the folder a step deletes or shares. A step saved by
+// 0.1.0 may name it in File ID, which its form had for folders too and the
+// form no longer shows. That value may as well be a file from before the step
+// was about a folder, so the step says what to do rather than pick one.
+func driveFolderTargetID(ir workflow.IRNode, item workflow.Item) (string, error) {
+	if id := locatorValue(ir.Parameters["folderId"]); id != "" {
+		return id, nil
+	}
+	incoming := locatorValue(item.JSON["id"])
+	if stored := locatorValue(ir.Parameters["fileId"]); stored != "" && stored != incoming {
+		return "", fmt.Errorf("node %q: Folder ID is empty, and this step also holds the File ID %q. Nothing was changed. Put the folder's ID in Folder ID, or {{ $json.id }} for the incoming item's", ir.Name, stored)
+	}
+	if incoming != "" {
+		return incoming, nil
+	}
+	return driveFolderID(ir, item), nil
+}
+
+// driveResource is what kind of thing a step is about, in lower case.
+func driveResource(ir workflow.IRNode) string {
+	return strings.ToLower(strings.TrimSpace(textValue(ir.Parameters["resource"], "file")))
 }
 
 func driveFolderID(ir workflow.IRNode, item workflow.Item) string {

@@ -98,6 +98,13 @@ func googleDriveParameters() []node.PropertyDefinition {
 			DisplayOptions: on("download", "upload"),
 		},
 		{
+			Key: "permissions", Label: "Permission", Kind: node.PropertyJSON,
+			Description: "The permission this step was saved with. What it names is used instead of the fields below: empty it to use them.",
+			// The one way to say it before those fields were there, so only a
+			// step that has it shows it.
+			DisplayOptions: with(on("share"), node.Condition{Key: "permissions", Operator: property.OperatorExists}),
+		},
+		{
 			Key: "type", Label: "Share With", Kind: node.PropertyOptions, Default: "user",
 			Options: []node.PropertyOption{
 				{Label: "A person", Value: "user"},
