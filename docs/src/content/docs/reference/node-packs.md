@@ -55,7 +55,7 @@ An unknown field is an error.
 |---|---|
 | `baseURL` | Goes in front of each operation's `url`. An operation whose `url` is a full address ignores it. |
 | `headers`, `qs`, `body`, `path` | Sent with every request. |
-| `idempotencyHeader` | A header, such as `Idempotency-Key`, that [makes retries safe](/guides/node-authoring/). |
+| `idempotencyHeader` | A header, such as `Idempotency-Key`, that [makes retries safe](/guides/node-authoring/#safe-retries). |
 
 Values can be templates. They can read `$credentials`, but only fields that are not
 secret.

@@ -1,35 +1,24 @@
 ---
 title: Your first workflow
-description: Ten minutes. You build a workflow that takes an order over HTTP, works out the total and answers the caller, first in the editor, then from a file.
+description: Build a small API that takes an order, works out the total and answers. It takes ten minutes.
 ---
 
-You are going to make a small API. Someone sends it an order, it works out the
-total, and it answers at once: `202` and `"status": "review"` for an order over
-100, `200` and `"status": "accepted"` for the rest.
+The API you build prices an order. For a total over 100 it
+answers `202` and `"status": "review"`, and for the rest `200` and
+`"status": "accepted"`.
 
-You build it in the editor, try it, switch it on and call it with `curl`. If you
-like working from files, two more steps make the same workflow over the API and
-with the command line.
+You build it in the editor (steps 2 to 4). Steps 5 and 6 make the same workflow over
+the API and from the command line.
 
-## Before you start
-
-**You followed [Installation](/start/install/) with Docker?** Then KilasFlow is
-running and you have an account. Go straight to [step
-2](#2-build-the-workflow-in-the-editor). You need `curl`, and `jq` for step 5.
-
-**You built the binary yourself?** ([Building from
-source](/start/install/#building-from-source) makes `bin/kilasflow`.) Do step 1. If
-the Docker one is still running, stop it first with `docker compose down`, because
-both use port 8080. You need two terminals in the root of the checkout, `curl` and
-`jq`.
-
-CI runs every command on this page against a fresh build and compares the
-answers. The clicks in steps 1 to 4 it replaces with API calls and the file from
-step 5.
+If you [installed KilasFlow with Docker](/start/install/), it is running and you have an
+account, so start at [step 2](#2-build-the-workflow-in-the-editor). You need `curl`, and
+`jq` for step 5.
 
 ## 1. Start the server from a build
 
-In the first terminal, start the server with its database in a folder of its own:
+This step is for the binary you [built from source](/start/install/#building-from-source).
+If the Docker one runs, stop it with `docker compose down`, because both use port 8080.
+In the root of the checkout, run:
 
 <!-- snippet: e2e server -->
 ```sh
@@ -38,21 +27,21 @@ export KILASFLOW_DATABASE_DSN=first-workflow-data/kilasflow.db
 ./bin/kilasflow
 ```
 
-It is ready when the log says `http server listening`. The warnings about an
-encryption key and an embed signing key don't matter here. Leave it running.
+The server is ready when the log says `http server listening`. You can ignore the
+warnings about an encryption key and an embed signing key. Leave it running, and use a
+second terminal in the same folder for the rest.
 
-Open **http://localhost:8080** and create the owner account with your email
-address and a password. That also signs you in.
+Open **http://localhost:8080** and create the owner account. That also signs you in.
 
 ## 2. Build the workflow in the editor
 
-Open **http://localhost:8080/app/workflows**, click **New workflow**, name it
+Open **http://localhost:8080/app/workflows** and click **New workflow**. Name it
 `Order triage` and click **Create workflow**.
 
 ### Receive the order
 
-Click the **+** above **Start with a trigger**, search for **Webhook** and pick it. Its
-settings open beside the canvas. Set:
+Click the **+** above **Start with a trigger**, search for **Webhook** and pick it. In
+its settings, set:
 
 | Field | Value |
 | --- | --- |
@@ -60,15 +49,14 @@ settings open beside the canvas. Set:
 | HTTP method | `POST` |
 | Respond | Using a Respond to Webhook node |
 
-The path is only a label. KilasFlow makes up a random address for this node, and
-you will see it in step 4.
+The path is only a label. The real address is random, and you see it in step 4.
 
 ### Work out the price
 
-Hover the Webhook node, click the **+** beside it, and add a **Set** node.
-Rename it `Price order` (right-click the node, **Rename**). Set **Input Fields
-to Include** to **No Input Fields**, so the output holds only what you set, and
-click **Add field** three times:
+Hover over the Webhook node, click the **+** beside it, and add a **Set** node.
+Right-click it, choose **Rename**, and call it `Price order`. Set **Input Fields to
+Include** to **No Input Fields**, so the output holds only what you set. Then click **Add
+field** three times:
 
 | Name | Type | Value |
 | --- | --- | --- |
@@ -76,10 +64,9 @@ click **Add field** three times:
 | `total` | Number | `{{ $json.body.quantity * $json.body.unitPrice }}` |
 | `status` | String | `{{ $json.body.quantity * $json.body.unitPrice > 100 ? 'review' : 'accepted' }}` |
 
-Typing `{{` turns a value into an [expression](/concepts/expressions/). `$json`
-is what comes into the node, here the request, so `$json.body.customer` is the
-`customer` in its JSON body. What you write inside is JavaScript: sums,
-comparisons and `? :` all work.
+`{{` starts an [expression](/concepts/expressions/), which is JavaScript. `$json` is what
+comes into the node, here the request, so `$json.body.customer` is the `customer` in its
+JSON body.
 
 ### Answer the caller
 
@@ -90,15 +77,12 @@ Add a **Respond to Webhook** node after **Price order** and set:
 | Respond with | First incoming item |
 | Status code | point at the field, switch it to **Expression**, then `{{ $json.status === 'review' ? 202 : 200 }}` |
 
-The caller gets what **Price order** made, as JSON, with the status code the
-expression picks.
-
 Click **Save**.
 
 ## 3. Run it with test data
 
-Click **Execute**. Nobody has sent an order yet, so the editor asks you for one.
-Replace its sample with:
+Click **Execute**. The editor asks you for a request. Replace its sample with this, and
+click **Run with this request**:
 
 ```text
 {
@@ -108,22 +92,21 @@ Replace its sample with:
 }
 ```
 
-and click **Run with this request**. Each node gets a tick as it finishes.
-Double-click **Price order** to see what came in beside what went out:
+Each node gets a tick as it finishes. Double-click **Price order** to see what came in
+beside what went out:
 
 ```text
 { "customer": "Ada", "total": 135, "status": "review" }
 ```
 
-Every run is kept, wherever it was started. The **Executions** tab in the toolbar
-lists them, and you can open any of them to look inside each step again.
+The **Executions** tab in the toolbar lists every run. Open one to look inside each step
+again.
 
 ## 4. Switch it on and call it
 
-Save, then turn on the switch marked **Inactive** in the toolbar. It now says
-**Active**. Click the **Webhook** node. **Webhook URL** now shows the address and says that it is live.
-Copy it into a variable in a terminal, `WEBHOOK_URL=http://localhost:8080/webhook/…`,
-and send two orders:
+Save, then turn on the switch marked **Inactive** in the toolbar. It now says **Active**.
+Click the **Webhook** node and copy the address under **Webhook URL** into a variable in
+a terminal, `WEBHOOK_URL=http://localhost:8080/webhook/…`. Then send two orders:
 
 <!-- snippet: e2e call -->
 ```sh
@@ -139,22 +122,16 @@ curl -sS -X POST "$WEBHOOK_URL" -H 'Content-Type: application/json' \
 {"customer":"Grace","status":"accepted","total":25}  HTTP 200
 ```
 
-That is a working API. Both runs are in the executions list.
+That is a working API. It accepts any order for now: one without a `unitPrice` gets
+`"total": null`. An [API endpoint](/concepts/api-endpoints/) can check each request first,
+and has an address such as `POST /v1/orders`.
 
-It trusts its callers for now: an order without a `unitPrice` gets
-`"total": null` and is accepted. An [API endpoint](/concepts/api-endpoints/) can
-check each request against a schema before the workflow starts. A webhook can
-also answer in [other ways](/concepts/webhooks/#four-ways-to-answer), such as at
-once, before the work is done.
-
-You can stop here and go on to [embedding the editor](/guides/embed-quickstart/).
-Steps 5 and 6 do the same without the editor.
+You can stop here and [put the editor in an app](/guides/embed-quickstart/).
 
 ## 5. The same workflow over the API
 
-Everything you did in the editor is also an API call, and those take a key. In the
-editor, open **Settings**, **API keys**, and create one with the label `first
-workflow`. It starts with `kfa1_` and is shown only once. Put it in a variable:
+The API takes a key. In the editor, open **Settings**, **API keys**, and create one with
+the label `first workflow`. The key starts with `kfa1_` and is shown only once.
 
 <!-- snippet: e2e api-key -->
 ```sh
@@ -162,8 +139,8 @@ export KILASFLOW_URL=http://127.0.0.1:8080
 export KILASFLOW_TOKEN=kfa1_…   # the key you just made
 ```
 
-This is the workflow you built, as a file. Where a value is an expression, the
-file says so with `{"mode": "expression", "value": "…"}`:
+This is the workflow you built, as a file. A value that is an expression is written
+`{"mode": "expression", "value": "…"}`:
 
 <!-- snippet: e2e workflow-file -->
 ```sh
@@ -238,9 +215,8 @@ echo "$WEBHOOK_URL"
 http://127.0.0.1:8080/webhook/40e923dc52b8b9ab11237e8153e0a886
 ```
 
-This is a second workflow, with an address of its own. Send it the two orders
-from step 4 and you get the same two answers. Then read the runs back, newest
-first:
+This is a second workflow with its own address. Send it the two orders from step 4, then
+read the runs back, newest first:
 
 <!-- snippet: e2e executions -->
 ```sh
@@ -253,14 +229,12 @@ curl -fsS -H "$auth" "$KILASFLOW_URL/api/v1/executions?workflowId=$WORKFLOW_ID&l
 {"status":"succeeded","trigger":"webhook"}
 ```
 
-`GET /api/v1/executions/{id}` returns one run with what went into and out of every
-node. Your own server has the whole API reference at
-**http://localhost:8080/docs**.
+`GET /api/v1/executions/{id}` returns one run with the input and output of every node.
+Your server has the API reference at **http://localhost:8080/docs**.
 
 ## 6. The same workflow from the command line
 
-This step needs the binary you built. It is a client of the API too, and reads
-the two variables from step 5:
+This step needs the binary you built. It reads the two variables from step 5:
 
 <!-- snippet: e2e cli -->
 ```sh
@@ -278,32 +252,19 @@ wf_01a27aed-487f-74df-aa3f-8ec78415855f
 {"status":"succeeded","answer":{"customer":"Ada","status":"review","total":135}}
 ```
 
-`activate` asks for `--yes` because it opens a public address. `run --wait` is
-**Execute** in the editor: it starts the workflow with the input you give, waits,
-and exits with 1 if the run failed. The [command line
+`activate` asks for `--yes` because it opens a public address. `run --wait` does what
+**Execute** does in the editor, and exits with 1 if the run failed. The [command line
 reference](/reference/cli/) has every command.
 
 ## Clean up
 
-With Docker, delete the two workflows in the editor. If you started the server
-from a build, stop it with Ctrl-C and remove what this page made:
+With Docker, delete the workflows in the editor. If you started the server from a build,
+stop it with Ctrl-C and remove what these steps made:
 
 <!-- snippet: e2e cleanup -->
 ```sh
 rm -rf first-workflow-data order-triage.json
 ```
 
-The server also made a `data` folder for its caches. Delete that too, unless you
-keep another KilasFlow in this checkout: its database is in there.
-
-## Next steps
-
-- **[Embed quickstart](/guides/embed-quickstart/)**: put this editor inside an app
-  of your own.
-- **[API endpoints](/concepts/api-endpoints/)**: give a workflow a proper address
-  such as `POST /v1/orders`, with keys, limits and checks. You can also make a
-  [REST API from a data table](/concepts/api-endpoints/#a-rest-api-from-a-data-table)
-  in a few clicks.
-- **[Import from n8n](/guides/n8n-migration/)**: bring a workflow you already have.
-- **[Loops and waiting](/concepts/execution-model/#inside-one-run)**: repeat until
-  something is ready, without keeping a worker busy.
+The server also made a `data` folder for its caches. Delete it too, unless you keep
+another KilasFlow in this checkout, because its database is in there.

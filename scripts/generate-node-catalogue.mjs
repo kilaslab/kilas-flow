@@ -274,7 +274,7 @@ const guides = {
 	customData: ['Custom execution data', '/concepts/execution-model/#custom-execution-data'],
 	failures: ['Hear about failures', '/guides/test-and-debug/#hear-about-failures'],
 	login: ['Sign up and log in', '/guides/sign-up-and-log-in/'],
-	n8n: ['Replace a placeholder', '/guides/n8n-migration/']
+	n8n: ['Replace a placeholder', '/guides/n8n-migration/#replace-a-placeholder']
 };
 
 const guideOfType = {

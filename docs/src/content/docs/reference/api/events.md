@@ -7,7 +7,7 @@ sidebar:
 
 <!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-`GET /api/v1/executions/{id}/events` sends what happens in a run as server-sent events. [Get the results](/guides/get-notified/) has a client.
+`GET /api/v1/executions/{id}/events` sends what happens in a run as server-sent events. [Get the results](/guides/get-notified/#the-event-stream-of-a-run) has a client.
 
 | Event | Meaning |
 | --- | --- |

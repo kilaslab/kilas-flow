@@ -7,7 +7,7 @@ description: "An imported node KilasFlow has no equivalent for."
 
 Replace it before running this workflow.
 
-Guide: [Replace a placeholder](/guides/n8n-migration/).
+Guide: [Replace a placeholder](/guides/n8n-migration/#replace-a-placeholder).
 
 | Type | `kilasflow.unsupported` |
 | --- | --- |

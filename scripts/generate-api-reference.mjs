@@ -849,7 +849,7 @@ function renderEvents(schemas) {
 		...frontMatter('Events', 'The events of a run on its stream, and how to go on after a lost connection.', 11),
 		generatedBy(),
 		'',
-		'`GET /api/v1/executions/{id}/events` sends what happens in a run as server-sent events. [Get the results](/guides/get-notified/) has a client.',
+		'`GET /api/v1/executions/{id}/events` sends what happens in a run as server-sent events. [Get the results](/guides/get-notified/#the-event-stream-of-a-run) has a client.',
 		'',
 		...table(['Event', 'Meaning'], sent.map((event) => [code(event.name), eventMeanings[event.name]])),
 		'New names can come with any minor release. Ignore the ones you do not know.',
