@@ -816,7 +816,7 @@
 		],
 		"kilasflow.readWriteFile": [
 			"berkas",
-			"simpan file"
+			"tulis file"
 		],
 		"kilasflow.editImage": [
 			"gambar",
