@@ -17,10 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {n: login, spec: accessibility, grep: 'owner setup and the sign-in', times: 80}
-          - {n: login2, spec: accessibility, grep: 'owner setup and the sign-in', times: 80}
-          - {n: save-fixed, spec: editor-first-hour, grep: 'built, run and saved|Execute pressed', times: 40}
-          - {n: save-main, spec: editor-first-hour, grep: 'Execute pressed', times: 3}
+          - {n: save, spec: editor-first-hour, grep: 'Execute|left behind|built, run', times: 8}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,4 +46,4 @@ jobs:
         run: pnpm exec playwright test ${{ matrix.spec }}.spec.ts -g '${{ matrix.grep }}' --repeat-each=${{ matrix.times }} --retries=0 --timeout=45000 --reporter=line
       - if: failure()
         working-directory: e2e
-        run: python3 -I lab-trace.py
+        run: python3 -I lab-trace.py; cat test-results/*/error-context.md | head -150
