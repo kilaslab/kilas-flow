@@ -244,6 +244,16 @@ func (pool *Pool) give(connection *Connection) {
 		pool.leave(connection.key)
 		return
 	}
+	if !connection.used {
+		pool.mu.Unlock()
+		if connection.session.IsClosed() || connection.session.PgConn().TxStatus() != 'I' {
+			_ = connection.db.Close()
+		} else {
+			pool.keep(connection)
+		}
+		pool.leave(connection.key)
+		return
+	}
 	pool.resets.Add(1)
 	pool.mu.Unlock()
 	go func() {
@@ -261,6 +271,7 @@ func (pool *Pool) give(connection *Connection) {
 			}
 			return
 		}
+		connection.used = false
 		pool.keep(connection)
 	}()
 }
@@ -337,12 +348,10 @@ func (pool *Pool) Close() {
 	pool.resets.Wait()
 }
 
-// resetSession is DISCARD ALL without DISCARD PLANS, which only throws away
-// work the next run would repeat, and DEALLOCATE ALL, which the driver sends.
-// Spelled out because DISCARD ALL refuses to run beside anything else and this
-// has to be one round trip.
-const resetSession = "CLOSE ALL; SET SESSION AUTHORIZATION DEFAULT; RESET ALL; UNLISTEN *; " +
-	"SELECT pg_advisory_unlock_all(); DISCARD TEMP; DISCARD SEQUENCES"
+// resetSession also throws away the server's plans of the functions the run
+// called, which the next run makes again. Leaving them would take seven
+// statements in place of one, and five times as long.
+const resetSession = "DISCARD ALL"
 
 var (
 	errInTransaction = errors.New("the connection was left inside a transaction")

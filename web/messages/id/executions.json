@@ -132,6 +132,7 @@
   "executions_ai_item": "Item {n}",
   "executions_ai_step": "Langkah {n}",
   "executions_ai_repair": "Perbaikan {n}",
+  "executions_ai_summary": "Ringkasan",
   "executions_ai_select_call": "Pilih panggilan untuk melihat apa yang masuk dan apa yang keluar.",
   "executions_ai_detail_aria": "Detail {name}",
   "executions_ai_messages": "Pesan",

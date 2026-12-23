@@ -83,10 +83,24 @@ func fastHarness(t *testing.T, h harness, options engine.FastOptions) (harness, 
 
 // fastEndpoint is GET /v1/<path> answered by a Respond node, on the fast path.
 func fastEndpoint(path string, more map[string]any) map[string]any {
-	parameters := map[string]any{"method": http.MethodGet, "version": "v1", "path": path, "execution": "fast"}
+	parameters := map[string]any{"method": http.MethodGet, "version": "v1", "path": path}
 	for name, value := range more {
 		parameters[name] = value
 	}
+	return withExecution(parameters, "fast")
+}
+
+// withExecution chooses the endpoint's Execution beside its other options.
+func withExecution(parameters map[string]any, mode string) map[string]any {
+	options := map[string]any{"execution": mode}
+	if others, ok := parameters["options"].(map[string]any); ok {
+		for name, value := range others {
+			if name != "execution" {
+				options[name] = value
+			}
+		}
+	}
+	parameters["options"] = options
 	return parameters
 }
 
@@ -211,7 +225,7 @@ func TestAFastEndpointAnswersAndRecordsWhatADurableOneDoes(t *testing.T) {
 				queued := map[string]int{}
 				for _, mode := range []string{"durable", "fast"} {
 					parameters := fastEndpoint("/"+slug+"/:id", test.parameters)
-					parameters["execution"] = mode
+					withExecution(parameters, mode)
 					active := h.activate(t, endpointDocument(name, parameters, test.nodes(driven)...))
 					before := h.queuedCount()
 					response := call(router, base+"/v1/"+slug+"/42?q=why")
@@ -695,7 +709,7 @@ func TestAFastEndpointThatWouldWaitIsNotActivated(t *testing.T) {
 		Parameters: map[string]any{"resume": "timeInterval", "amount": float64(1), "unit": "days"}}
 	for mode, want := range map[string]bool{"fast": false, "durable": true} {
 		parameters := fastEndpoint("/waits", nil)
-		parameters["execution"] = mode
+		withExecution(parameters, mode)
 		stored, err := h.workflows.SaveDraft(context.Background(), h.tenant, endpointDocument("Waits "+mode, parameters, wait, respondNode(`{}`, 200)))
 		if err != nil {
 			t.Fatalf("SaveDraft() error = %v", err)

@@ -19,6 +19,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/binary"
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
+	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/embed"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/events"
@@ -1992,9 +1993,10 @@ func findResponse(runs []execution.NodeRun) (nodeResponse, bool) {
 // "Last" is the highest sequence among the node runs that produced items, which
 // is exactly what the engine recorded in execution order. A skipped node and a
 // node that produced nothing are both passed over, so the answer is the last
-// node the caller would call the last node.
+// node the caller would call the last node. The trigger is the answer only
+// where nothing else ran: its data is the caller's own request.
 func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repository.WebhookBinding, record execution.Record) {
-	items := lastNodeItems(record.NodeRuns)
+	items := lastNodeItems(binding.NodeID, record)
 	status := responseStatus(binding)
 	switch shape, _ := binding.Parameters["responseData"].(string); shape {
 	case "noData":
@@ -2025,35 +2027,53 @@ func (handler *Handler) respondFromLastNode(w http.ResponseWriter, binding repos
 }
 
 // lastNodeItems returns the items of the last node run that produced any.
-func lastNodeItems(runs []execution.NodeRun) []workflow.Item {
-	_, items := lastNodeOutput(runs)
-	return items
-}
-
-// lastNodeOutput is lastNodeItems with the ID of the node whose run they
-// came from, for an answer that has to say which node it shows.
-func lastNodeOutput(runs []execution.NodeRun) (string, []workflow.Item) {
-	ordered := append([]execution.NodeRun(nil), runs...)
+func lastNodeItems(triggerNodeID string, record execution.Record) []workflow.Item {
+	ordered := append([]execution.NodeRun(nil), record.NodeRuns...)
 	sort.SliceStable(ordered, func(left, right int) bool {
 		return ordered[left].Sequence > ordered[right].Sequence
 	})
+	ran := false
 	for _, run := range ordered {
-		if run.Status != execution.StatusSucceeded || len(run.Output) == 0 {
+		if run.Status != execution.StatusSucceeded {
 			continue
 		}
-		var ports [][]workflow.Item
-		if err := json.Unmarshal(run.Output, &ports); err != nil {
-			continue
+		if ran && run.NodeID == triggerNodeID {
+			return nil
 		}
-		items := make([]workflow.Item, 0, 4)
-		for _, port := range ports {
-			items = append(items, port...)
-		}
-		if len(items) > 0 {
-			return run.NodeID, items
+		ran = true
+		if items, _ := nodeRunItems(record, run); len(items) > 0 {
+			return items
 		}
 	}
-	return "", nil
+	return nil
+}
+
+// nodeRunItems returns the items one node run put out, over all its ports, and
+// whether the record holds them.
+//
+// The run of a data table node keeps counts and row ids in place of the rows
+// (datastore.ProjectTrace). The rows are still in the execution's own output
+// when the node ended the workflow, which is where an answer needs them.
+func nodeRunItems(record execution.Record, run execution.NodeRun) (items []workflow.Item, stored bool) {
+	if len(run.Output) == 0 {
+		return nil, true
+	}
+	var ports [][]workflow.Item
+	if datastore.IsTraceSummary(run.Output) {
+		var outputs map[string]json.RawMessage
+		if err := json.Unmarshal(record.Output, &outputs); err != nil {
+			return nil, false
+		}
+		if err := json.Unmarshal(outputs[run.NodeID], &ports); err != nil {
+			return nil, false
+		}
+	} else if err := json.Unmarshal(run.Output, &ports); err != nil {
+		return nil, false
+	}
+	for _, port := range ports {
+		items = append(items, port...)
+	}
+	return items, true
 }
 
 func itemJSON(item workflow.Item) map[string]any {
