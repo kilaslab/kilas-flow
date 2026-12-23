@@ -104,10 +104,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"dark-1440","fontSizes":["1
 [dark-1440] › visual/surfaces.spec.ts:600:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[58/261] [dark-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › workflows list
 [dark-1440] › visual/surfaces.spec.ts:608:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-[58/261] [dark-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › workflows list
 [59/261] [dark-1440] › visual/surfaces.spec.ts:471:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1440] › visual/surfaces.spec.ts:463:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -307,10 +307,10 @@ DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["
 [light-1440] › visual/surfaces.spec.ts:568:2 › product surfaces › failed execution replay
 DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[],"oddIcons":[]}
 
+[138/261] [light-1440] › visual/surfaces.spec.ts:586:2 › product surfaces › credentials list
 [light-1440] › visual/surfaces.spec.ts:575:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[138/261] [light-1440] › visual/surfaces.spec.ts:586:2 › product surfaces › credentials list
 [139/261] [light-1440] › visual/surfaces.spec.ts:593:2 › product surfaces › data tables list
 [light-1440] › visual/surfaces.spec.ts:586:2 › product surfaces › credentials list
 DESIGN-BUDGET {"surface":"credentials-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
