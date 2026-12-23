@@ -65,6 +65,9 @@ to be fast; neither runs one twice by itself.
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
 
+An agent's tool behind a Human Review waits for its answer through all of this:
+it runs after a yes, and only then.
+
 **Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
 writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
