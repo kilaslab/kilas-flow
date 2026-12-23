@@ -71,6 +71,7 @@ import ListChecks from '@lucide/svelte/icons/list-checks';
 import ListEnd from '@lucide/svelte/icons/list-end';
 import Mail from '@lucide/svelte/icons/mail';
 import MemoryStick from '@lucide/svelte/icons/memory-stick';
+import GitFork from '@lucide/svelte/icons/git-fork';
 import Merge from '@lucide/svelte/icons/merge';
 import MessageCircle from '@lucide/svelte/icons/message-circle';
 import MessageCircleMore from '@lucide/svelte/icons/message-circle-more';
@@ -94,6 +95,7 @@ import Send from '@lucide/svelte/icons/send';
 import Server from '@lucide/svelte/icons/server';
 import Sheet from '@lucide/svelte/icons/sheet';
 import UserCheck from '@lucide/svelte/icons/user-check';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Sigma from '@lucide/svelte/icons/sigma';
 import Signpost from '@lucide/svelte/icons/signpost';
@@ -295,6 +297,7 @@ const GLYPHS: Record<string, Component> = {
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
 	'user-check': UserCheck,
+	'users-round': UsersRound,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
@@ -326,6 +329,7 @@ const GLYPHS: Record<string, Component> = {
 	form: ClipboardList,
 	'git-branch': Split,
 	'git-compare': GitCompare,
+	'git-fork': GitFork,
 	'git-merge': Merge,
 	'git-pull-request': GitPullRequest,
 	globe: Globe,

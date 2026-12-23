@@ -110,6 +110,11 @@ One binary, three shapes via `--role` (default `both`, today's behaviour):
 - `api` serves the API and the scheduler with no workers.
 - `worker` (or `workers`) runs workers with no API and no scheduler.
 
+A process that is `both` starts the run of a webhook or an API endpoint itself when
+it has a place free. Behind an `api` process every run passes the queue, which
+takes longer for each request and keeps the runs away from the process that
+answers.
+
 A split deployment is one `api` process beside N `worker` processes. The
 scheduler stays single by role, since workers never run it. Several `api`/`both`
 processes stay safe anyway: the due claim advances `next_run_at` inside the same

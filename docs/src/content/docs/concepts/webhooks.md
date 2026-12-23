@@ -7,8 +7,8 @@ sidebar:
 
 Every workflow starts from a **trigger**. You or your backend start it by hand,
 an HTTP request comes in, a schedule comes due, your app publishes an event, or
-another workflow calls it. Whatever the trigger, the run goes into the same
-queue and is checked and recorded the same way.
+another workflow calls it. Whatever the trigger, the run is checked and recorded
+the same way.
 
 A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
 one an address with a long random part, which stays the same and answers only
@@ -100,8 +100,13 @@ read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
 
-When the tenant already has as many runs waiting for a worker as
-`execution.max_queued_per_tenant` allows, a delivery is `429` with
+Where the server that receives a delivery also runs workers and has a place free,
+the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
+If the database cannot store its run, the sender gets `503` with `Retry-After: 1`
+and nothing has run, so sending it again is safe.
+
+When a delivery has to wait and the tenant already has as many runs waiting for a
+worker as `execution.max_queued_per_tenant` allows, it is `429` with
 `Retry-After: 30` and nothing is queued. The check comes before the delivery
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
@@ -606,8 +611,10 @@ server](https://core.telegram.org/bots/api#using-a-local-bot-api-server).
 **MCP Server Trigger** (`kilasflow.mcpTrigger`) publishes the tools attached to
 it as an [MCP](https://modelcontextprotocol.io) server, so an MCP client such as
 Claude Desktop, an IDE or another agent can list and call them. It takes tool
-sub-nodes on its Tools input, the same ones an AI Agent takes, and has no
-output.
+sub-nodes on its Tools input, the same ones an AI Agent takes except Human
+Review, because a client waits for its answer. It has no output. With an
+[AI Agent Tool](/guides/ai-agents/#let-one-agent-give-work-to-another) attached,
+the client gives a whole agent a task and gets its answer.
 
 Its endpoint is the trigger's webhook route, `/webhook/<route>`, and it is a
 webhook in every way that protects the server: it exists only while the

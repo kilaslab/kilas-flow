@@ -26,14 +26,11 @@ func EndpointRunsFast(parameters map[string]any) bool {
 }
 
 // EndpointRunsInline reports whether the server may choose how an API
-// Endpoint's workflow runs, and its caller waits for the run.
+// Endpoint's workflow runs. A stream is read from the events of a queued run.
 func EndpointRunsInline(parameters map[string]any) bool {
-	switch endpointExecution(parameters) {
-	case "", EndpointExecutionAutomatic:
-		return endpointHoldsCaller(parameters)
-	default:
-		return false
-	}
+	mode, _ := parameters["responseMode"].(string)
+	execution := endpointExecution(parameters)
+	return (execution == "" || execution == EndpointExecutionAutomatic) && mode != "streaming"
 }
 
 func endpointExecution(parameters map[string]any) string {
