@@ -2,7 +2,21 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Document } from '#lib/api/generated/models/index.js';
 
-import { documentFromCanvas, reconcileCanvas, renameNode, updateNodeProperty, type CanvasDocument } from './document';
+import {
+	documentFromCanvas,
+	documentFromFlow,
+	reconcileCanvas,
+	renameNode,
+	stableJSON,
+	updateNodeProperty,
+	workflowDocumentEquals,
+	type CanvasDocument,
+	type EditorFlowEdge,
+	type EditorFlowNode
+} from './document';
+import { emptyHistory, record, redo, undo, type History } from './history';
+import { tidyDocument } from './layout';
+import type { CanvasValidationIssue } from './validation';
 
 const set: Definition = {
 	type: 'kilasflow.set',
@@ -143,5 +157,164 @@ describe('reconcileCanvas', () => {
 		const held = mounted(documentFromCanvas(document, definitions));
 		const next = reconcileCanvas(held, document, [{ ...set }], [], none);
 		expect(next.nodes.every((node, index) => node !== held.nodes[index])).toBe(true);
+	});
+
+	// Undo, redo and Tidy up of 300 nodes were one frame of 250 ms: every moved
+	// node came back without its measurements, and Svelte Flow draws such a
+	// node wherever it is and measures it again.
+	it('keeps the tile and the measurements of a node that only moved', () => {
+		const before = chain(300);
+		const held = mounted(documentFromCanvas(before, definitions));
+		const after = { ...before, nodes: (before.nodes ?? []).map((node) => ({ ...node, position: { x: node.position.x + 40, y: node.position.y + 8 } })) };
+		const next = reconcileCanvas(held, after, definitions, [], none);
+		expect(next.nodes.map((node) => node.position)).toEqual(after.nodes.map((node) => node.position));
+		expect(next.nodes.every((node, index) => node.data === held.nodes[index].data && node.measured === held.nodes[index].measured)).toBe(true);
+		expect(next.edges).toBe(held.edges);
+
+		// And back again, as undo hands it over: the objects of the first draft.
+		const back = reconcileCanvas(next, before, definitions, [], none);
+		expect(back.nodes.map((node) => node.position)).toEqual((before.nodes ?? []).map((node) => node.position));
+		expect(back.nodes.every((node, index) => node.data === held.nodes[index].data)).toBe(true);
+	});
+
+	it('leaves a dragged node as Svelte Flow holds it once the draft has its place', () => {
+		const before = chain(5);
+		const held = mounted(documentFromCanvas(before, definitions));
+		const dragged = held.nodes.map((node) => ({ ...node, position: { x: node.position.x + 5, y: 3 }, dragging: false }));
+		const after = documentFromFlow(before, dragged, held.edges);
+		expect(reconcileCanvas({ nodes: dragged, edges: held.edges }, after, definitions, [], none).nodes).toBe(dragged);
+	});
+
+	it('measures a node again when it moved and changed in one step', () => {
+		const before = chain(3);
+		const held = mounted(documentFromCanvas(before, definitions));
+		const edited = updateNodeProperty(before, 'n1', 'parameters', 'value', 'other');
+		const after = { ...edited, nodes: (edited.nodes ?? []).map((node) => ({ ...node, position: { x: 1, y: 1 } })) };
+		const next = reconcileCanvas(held, after, definitions, [], none);
+		expect(next.nodes.map((node) => Boolean(node.measured))).toEqual([true, false, true]);
+		expect(next.nodes[1].data.workflowNode.parameters?.value).toBe('other');
+	});
+});
+
+/** A small seeded generator, so a failing sequence can be run again. */
+function random(seed: number) {
+	let state = seed;
+	const next = () => {
+		state = (state + 0x6d2b79f5) | 0;
+		let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+		mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+		return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+	};
+	return { next, below: (count: number) => Math.floor(next() * count) };
+}
+
+const note = { ...set, type: 'kilasflow.stickyNote', displayName: 'Note', inputs: [], outputs: [] } as unknown as Definition;
+const catalogue = [set, note];
+
+type Held = { nodes: EditorFlowNode[]; edges: EditorFlowEdge[] };
+
+/** Everything the canvas draws from: measurements aside, and each node's place told once. */
+function drawn({ nodes, edges }: Held) {
+	return {
+		nodes: nodes.map(({ measured: _measured, dragging: _dragging, selected, data, ...node }) => ({
+			...node,
+			selected: Boolean(selected),
+			data: { ...data, pinned: data.pinned ?? false, workflowNode: { ...data.workflowNode, position: node.position } }
+		})),
+		edges: edges.map(({ selected, ...edge }) => ({ ...edge, selected: Boolean(selected) }))
+	};
+}
+
+describe('a canvas edited, undone and redone at random', () => {
+	it.each([1, 2, 3, 4, 5, 6, 7, 8])('draws what a canvas built from scratch draws (seed %i)', (seed) => {
+		const pick = random(seed);
+		let draft = chain(12);
+		(draft.nodes ??= []).push({ id: 'note', name: 'note', type: note.type, typeVersion: 1, position: { x: 0, y: -200 }, parameters: { width: 200, height: 90 } } as never);
+		(draft.nodes ??= []).push({ id: 'gone', name: 'gone', type: 'kilasflow.missing', typeVersion: 1, position: { x: 0, y: 300 }, parameters: {} } as never);
+		const saved = JSON.parse(JSON.stringify(draft)) as Document;
+		let history: History<Document> = emptyHistory();
+		let issues: CanvasValidationIssue[] = [];
+		let held: Held = { nodes: [], edges: [] };
+		let created = 0;
+
+		for (let step = 0; step < 150; step += 1) {
+			const nodes = draft.nodes ?? [];
+			const target = nodes[pick.below(nodes.length)];
+			const edit = (next: Document) => {
+				history = record(history, draft, { at: step * 10_000 });
+				draft = next;
+			};
+			const action = pick.below(12);
+			if (action === 0) edit(tidyDocument(draft));
+			else if (action <= 2) {
+				// A drag, of one node or of all: Svelte Flow moves its own first.
+				const all = action === 2;
+				const by = pick.below(90);
+				held = { ...held, nodes: held.nodes.map((node) => (all || node.id === target.id ? { ...node, position: { x: node.position.x + by, y: node.position.y + 3 }, dragging: false } : node)) };
+				edit(documentFromFlow(draft, held.nodes, held.edges));
+			} else if (action === 3) edit(updateNodeProperty(draft, target.id, 'parameters', 'value', `v${step}`));
+			else if (action === 4) edit(renameNode(draft, target.id, `name ${step}`));
+			else if (action === 5) edit({ ...draft, nodes: nodes.map((node) => (node.id === target.id ? { ...node, disabled: !node.disabled } : node)) });
+			else if (action === 6) edit({ ...draft, pinData: pick.next() < 0.5 ? {} : { [target.name]: [] } } as Document);
+			else if (action === 7 && nodes.length > 3) {
+				edit({ ...draft, nodes: nodes.filter((node) => node.id !== target.id), connections: (draft.connections ?? []).filter((wire) => wire.source.nodeId !== target.id && wire.target.nodeId !== target.id) });
+			} else if (action === 8) {
+				created += 1;
+				edit({ ...draft, nodes: [...nodes, { ...target, id: `new${created}`, name: `new ${created}`, position: { x: step, y: step } }] });
+			} else if (action === 9) issues = pick.next() < 0.5 ? [] : ([{ nodeID: target.id, message: `broken ${step}`, code: 'x' }] as CanvasValidationIssue[]);
+			else {
+				const back = action === 10 ? undo(history, draft) : redo(history, draft);
+				if (back) {
+					history = back.history;
+					draft = back.state;
+				}
+			}
+
+			const selection = { nodeIDs: new Set(pick.next() < 0.3 ? [target.id] : []), edgeIDs: new Set<string>() };
+			const previous = new Map(held.nodes.map((node) => [node.id, node]));
+			const next = reconcileCanvas(held, draft, catalogue, issues, selection);
+			const scratch = documentFromCanvas(draft, catalogue, issues);
+			expect(drawn(next)).toEqual(drawn({ nodes: scratch.nodes.map((node) => ({ ...node, selected: selection.nodeIDs.has(node.id) })), edges: scratch.edges }));
+
+			// Measurements are kept for a tile that is drawn as it was, and for no other.
+			for (const node of next.nodes) {
+				if (!node.measured) continue;
+				const { position: _was, ...before } = previous.get(node.id)!.data.workflowNode;
+				const { position: _is, ...now } = (draft.nodes ?? []).find((candidate) => candidate.id === node.id)!;
+				expect(now).toEqual(before);
+			}
+			held = { nodes: next.nodes.map((node) => (node.measured ? node : { ...node, measured: { width: 68, height: 68 } })), edges: next.edges };
+
+			expect(workflowDocumentEquals(saved, draft)).toBe(stableJSON(saved) === stableJSON(draft));
+		}
+	});
+});
+
+describe('workflowDocumentEquals', () => {
+	const pick = random(42);
+	const leaves = [null, undefined, true, false, 0, -0, 1, '1', '', 'a', Number.NaN];
+	function value(depth: number): unknown {
+		const kind = depth > 0 ? pick.below(4) : 0;
+		if (kind <= 1) return leaves[pick.below(leaves.length)];
+		// No undefined in a list: a document comes from JSON, which has none.
+		if (kind === 2) return Array.from({ length: pick.below(3) }, () => value(depth - 1) ?? null);
+		return Object.fromEntries(Array.from({ length: pick.below(4) }, () => ['abcd'[pick.below(4)], value(depth - 1)]));
+	}
+
+	it('answers what comparing the two sorted JSON texts answers', () => {
+		let same = 0;
+		for (let round = 0; round < 20_000; round += 1) {
+			const left = value(3);
+			const right = pick.next() < 0.3 ? structuredClone(left) : value(3);
+			const expected = stableJSON(left) === stableJSON(right);
+			if (expected) same += 1;
+			expect(workflowDocumentEquals(left as Document, right as Document), `${stableJSON(left)} and ${stableJSON(right)}`).toBe(expected);
+		}
+		expect(same).toBeGreaterThan(5_000);
+	});
+
+	it('does not mind the order of keys, and minds the order of a list', () => {
+		expect(workflowDocumentEquals({ a: 1, b: [1, 2] } as never, { b: [1, 2], a: 1 } as never)).toBe(true);
+		expect(workflowDocumentEquals({ b: [1, 2] } as never, { b: [2, 1] } as never)).toBe(false);
 	});
 });
