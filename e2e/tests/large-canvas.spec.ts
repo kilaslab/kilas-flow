@@ -114,6 +114,9 @@ test('300 moved steps are undone and redone without drawing the ones out of view
 	await expect.poll(view).toBe(seen);
 	expect(await place(page, id)).toBe(before);
 	await expect(page.locator('.svelte-flow__edge').first()).toBeAttached();
+	// Each with the one picture of its type, drawn at its size.
+	const icons = await page.locator('.kf-node-tile').evaluateAll((all) => all.map((tile) => [...tile.querySelectorAll('svg')].map((icon) => (icon.childElementCount > 0 ? Math.round(icon.clientWidth) : 0)).join()));
+	expect(new Set(icons)).toEqual(new Set(['32']));
 	await page.keyboard.press('ControlOrMeta+Shift+z');
 	await expect.poll(view).toBe(fitted);
 	await page.keyboard.press('ControlOrMeta+z');
