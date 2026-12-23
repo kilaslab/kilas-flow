@@ -80,7 +80,7 @@ three:
   one](/operate/security/#who-can-use-the-server).
 - **Required.** It has an owner, and nothing under `/api/v1` works without a
   credential. Nothing leads back from here but the setting below.
-- **Open.** It was in use without a sign-in before this state existed. Reaching the
+- **Open.** It was in use without accounts before this state existed. Reaching the
   port is equivalent to being an administrator, the log says so at every start, and
   creating the owner closes it.
 

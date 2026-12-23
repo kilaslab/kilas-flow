@@ -171,7 +171,8 @@ func TestTheLogSaysWhatAVisitorWillMeet(t *testing.T) {
 		{"new, for a log collector", repository.SignInSetup, config.AuthAuto, "json", true, "no owner yet"},
 		{"open", repository.SignInOpen, config.AuthAuto, "text", true, "asks nobody to sign in"},
 		{"switched on over an open one", repository.SignInOpen, config.AuthOn, "text", true, "no owner yet"},
-		{"owned", repository.SignInRequired, config.AuthAuto, "text", false, ""},
+		{"owned", repository.SignInRequired, config.AuthAuto, "text", false, "because it has accounts"},
+		{"owned, and the setting says so", repository.SignInRequired, config.AuthOn, "text", false, ""},
 		{"switched off", repository.SignInSetup, config.AuthOff, "text", false, "unauthenticated"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

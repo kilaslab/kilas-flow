@@ -18,7 +18,9 @@ func TestTheMigrationTellsANewDatabaseFromAUsedOneOnPostgres(t *testing.T) {
 // The migration decides once, from what an older server left behind. Every
 // server since before 0.1.0 has written the operator tenant when it started,
 // so an installation nobody has built anything on yet still counts as used:
-// its operator reaches it without a sign-in today and has to tomorrow.
+// its operator reaches it without a sign-in today and has to tomorrow. One with
+// an account, or a key that signed a request in, asked for a sign-in, and goes
+// on asking when the setting that said so is lost in the upgrade.
 func assertInstallationsMigration(t *testing.T, open func(*testing.T) *DB) {
 	now := time.Now().UTC()
 	tenant := func(id string) func(*testing.T, *DB) {
@@ -35,8 +37,16 @@ func assertInstallationsMigration(t *testing.T, open func(*testing.T) *DB) {
 		{"a server ran here", tenant("operator"), "open"},
 		{"an account, from before the operator tenant", func(t *testing.T, db *DB) {
 			must(t, db.Exec("INSERT INTO users (id, tenant_id, email, password_hash, name, created_at, updated_at) VALUES ('u1', 'default', 'a@example.com', 'x', '', ?, ?)", now, now).Error)
-		}, "open"},
-		{"an API key", func(t *testing.T, db *DB) {
+		}, "required"},
+		{"accounts, from a server that asked for a sign-in", func(t *testing.T, db *DB) {
+			tenant("operator")(t, db)
+			must(t, db.Exec("INSERT INTO users (id, tenant_id, email, password_hash, name, created_at, updated_at) VALUES ('u1', 'default', 'a@example.com', 'x', '', ?, ?)", now, now).Error)
+		}, "required"},
+		{"an API key that signed a request in", func(t *testing.T, db *DB) {
+			tenant("operator")(t, db)
+			must(t, db.Exec("INSERT INTO api_keys (id, tenant_id, prefix, secret_hash, label, created_at, last_used_at) VALUES ('k1', 'operator', 'aa', 'x', '', ?, ?)", now, now).Error)
+		}, "required"},
+		{"an API key nobody has used", func(t *testing.T, db *DB) {
 			must(t, db.Exec("INSERT INTO api_keys (id, tenant_id, prefix, secret_hash, label, created_at) VALUES ('k1', 'default', 'aa', 'x', '', ?)", now).Error)
 		}, "open"},
 		{"a workflow", func(t *testing.T, db *DB) {

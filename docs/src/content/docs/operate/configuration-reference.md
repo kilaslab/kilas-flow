@@ -376,7 +376,7 @@ Enabled says whether this server asks for a sign-in: auto, true or false.
 
 auto leaves it to the server. A new one asks its first visitor to create
 the owner account and requires a sign-in from then on. One that was
-already in use without a sign-in keeps working as it did, and invites its
+already in use without accounts keeps working as it did, and invites its
 operator to create that account, which turns sign-in on.
 
 true always requires one, and false never does: with false, anyone who

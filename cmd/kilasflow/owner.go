@@ -189,8 +189,8 @@ func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store 
 	return store.RequireSignIn(ctx)
 }
 
-// announceSignIn says in the log what a visitor will meet: nothing when the
-// server has an owner, a link to create one when it has none, and a warning
+// announceSignIn says in the log what a visitor will meet: why there is a
+// sign-in when no setting asks for it, a link to create one when it has none, and a warning
 // when it asks nobody to sign in.
 func announceSignIn(ctx context.Context, cfg config.Config, signIn *signin.Gate, store *repository.GORMAuthStore, out io.Writer, log *slog.Logger) error {
 	state, claimable, err := signIn.Claimable(ctx)
@@ -201,6 +201,11 @@ func announceSignIn(ctx context.Context, cfg config.Config, signIn *signin.Gate,
 		if !signIn.On(ctx) {
 			log.Warn("the API is unauthenticated: anyone who can reach this port owns the installation",
 				"because", "auth.enabled is false", "env", "KILASFLOW_AUTH_ENABLED")
+		} else if cfg.Auth.Enabled == config.AuthAuto {
+			// For whoever upgraded a server without the setting that had asked
+			// for a sign-in until then, and wonders where the page comes from.
+			log.Info("this server asks for a sign-in, because it has accounts or keys in use",
+				"lost_password", "kilasflow -reset-password EMAIL", "without_sign_in", "KILASFLOW_AUTH_ENABLED=false")
 		}
 		return nil
 	}

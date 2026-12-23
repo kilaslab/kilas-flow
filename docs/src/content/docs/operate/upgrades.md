@@ -269,7 +269,7 @@ Then pull the new image and start it, and check `/api/v1/ready`, as in
 | `000056_tool_bindings` | Adds `tool_bindings`, the tools active workflows publish to the host's own AI agent. |
 | `000057_usage_day_shares` | Adds `usage_day_shares`, where runs of one tenant that end at the same moment meter themselves without waiting for each other. On SQLite it stays empty. |
 | `000058_sweep_indexes` | Adds an index to `execution_waits` and replaces the one on `discard_after` in `executions`, both for the sweeps that delete old runs. |
-| `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one that has been used keeps running [without a sign-in](#a-server-that-ran-without-a-sign-in) until it has an owner. |
+| `000059_installations` | Adds `installations`, one row that says whether the server asks for a sign-in. Its value comes from what is in the database: one with accounts, or with an API key that has signed a request in, asks for a sign-in; any other that has been used keeps running [without one](#a-server-that-ran-without-a-sign-in) until it has an owner. |
 
 What the repository does with them:
 
@@ -296,8 +296,8 @@ What the repository does with them:
 
 ### A server that ran without a sign-in
 
-0.1.0 asked for a sign-in only with `auth.enabled: true`. If you never set it,
-anyone who can reach the port can use and change everything, and 0.2.0 leaves that
+0.1.0 asked for a sign-in only with `auth.enabled: true`. If you never set that,
+nor the first account in the settings, anyone who can reach the port can use and change everything, and 0.2.0 leaves that
 as it is, so the upgrade locks nobody out. The dashboard shows an invitation, and
 the log prints a link at every start:
 
@@ -325,6 +325,22 @@ away.
 The new `compose.yaml` publishes the port as the old one did unless `.env` says
 `KILASFLOW_HOST_ADDRESS`. Set it to `127.0.0.1` if only that computer, or a proxy on
 it, has to reach KilasFlow.
+
+### A server that asked for a sign-in
+
+It goes on asking, with the same accounts, passwords, sessions and keys, also if
+`auth.enabled: true` gets lost in the upgrade. 0.2.0 takes a database of 0.1.0
+that has an account, or an API key that has signed a request in, for a server
+with a sign-in, and the log says so at every start:
+
+```text
+this server asks for a sign-in, because it has accounts or keys in use
+```
+
+That includes a server where sign-in was tried once and switched off again by
+removing the setting. To keep one of those open, set
+`KILASFLOW_AUTH_ENABLED=false`, which always wins. If nobody remembers the
+password, `kilasflow -reset-password you@example.com` sets a new one.
 
 ### Runs during the upgrade
 
@@ -360,11 +376,12 @@ changelog section that has the full entry.
 
 - [ ] **Create the owner account if your server runs without a sign-in.** It keeps
   working as it did until you do; [the steps](#a-server-that-ran-without-a-sign-in)
-  are below. With `auth.enabled: true` nothing changes, except that the session
-  signing key is now optional and `auth.cookie_insecure` no longer needed over
-  plain HTTP. **Keep that setting for the first start of 0.2.0**: without it a
-  database of 0.1.0 counts as one that asked nobody to sign in. A server you install **new** asks for the owner on its first visit:
-  scripts that start one and call its API without a key need
+  are above. A server with accounts [asks for a sign-in](#a-server-that-asked-for-a-sign-in),
+  even where 0.1.0 had the setting switched off by leaving it out:
+  `KILASFLOW_AUTH_ENABLED=false` keeps it open. With `auth.enabled: true` nothing
+  changes, except that the session signing key is now optional and
+  `auth.cookie_insecure` no longer needed over plain HTTP. A server you install
+  **new** asks for the owner on its first visit: scripts that start one and call its API without a key need
   `KILASFLOW_AUTH_ENABLED=false`, or an operator key and
   `KILASFLOW_AUTH_ENABLED=true`.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))

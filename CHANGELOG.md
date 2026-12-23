@@ -41,6 +41,7 @@ Back up first: boot applies the migrations from 000039 on, and a 0.1.0 binary
 refuses the migrated database. Each migration and an action for each line is
 in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upgrading-from-010-to-020).
 - A server that ran without a sign-in still does, and now invites you to create its owner account.
+- A server with accounts asks for a sign-in, also where `auth.enabled: true` got lost; `false` keeps it open.
 - A new server answers nobody until its first visitor created the owner account.
 - Set the orchestrator's stop grace above `server.shutdown_timeout`.
 - `server.public_url`, when set, must be an absolute `http` or `https` URL.
@@ -1996,6 +1997,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
     and chats answer as before. The page says so before you press the button, and
     [the upgrade guide](docs/src/content/docs/operate/upgrades.md#a-server-that-ran-without-a-sign-in)
     has the steps.
+  - **A server that asked for a sign-in goes on asking** when `auth.enabled: true` is
+    missing after the upgrade: an account, or an API key that has signed a request
+    in, is enough. The log says so, and `auth.enabled: false` still opens it.
   - `auth.enabled` takes `auto` (the default), `true` and `false`. The two old values
     mean what they meant. A script that starts a new server and calls its API without
     a key needs `KILASFLOW_AUTH_ENABLED=false`.
