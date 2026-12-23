@@ -36,11 +36,7 @@ func TestTheLookupsBehindTheGatesTellAMissingRecordFromAMissingDatabase(t *testi
 			t.Errorf("%s nobody stored: %v, want %v", name, err, lookup.missing)
 		}
 	}
-	connection, err := db.DB.DB()
-	if err != nil {
-		t.Fatalf("DB() error = %v", err)
-	}
-	if err := connection.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
 	for name, lookup := range lookups {

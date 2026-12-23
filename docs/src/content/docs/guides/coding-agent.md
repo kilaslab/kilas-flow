@@ -348,6 +348,9 @@ licensed. KilasFlow is affiliated with neither.
   directory of the run's own, and the system's programs. KilasFlow's data,
   settings and other tenants' folders are not readable, also to an agent with
   every command.
+- **The server beside it.** An agent runs as the server's user, and still cannot
+  change the mode, the owner or the times of a file outside its folders, nor
+  signal another process or change its limits.
 - **No secrets.** The agent never has the API key, nor a tool's credential. It gets a token for a proxy
   on the loopback interface, which adds the key, passes on model calls alone and
   ends with the run. The server's environment is not passed on. (A run on
@@ -378,6 +381,12 @@ twice unseen. (A sub-workflow is a new execution, and is not recognised.)
   listens on every port can carry the folder's contents out that way. A firewall
   around the container closes it.
 - **On Linux before 6.7** a runner in such a container cannot limit TCP at all.
+- **What a file is called, how large it is and when it changed** can be asked of
+  any path that the server's user can reach, though not what is in it.
+- **Extended attributes and access lists** cannot be set by an agent, also not in
+  its own folder. It has no `/dev/shm` and opens no terminal of its own, and in a
+  container without user namespaces no System V shared memory, which PostgreSQL
+  needs to start.
 - **Disk and memory** are bounded by the machine: put the workspace on a volume
   with a quota, and give the container a memory limit, as the Compose file does.
 - **What it writes.** A changed `package.json` or git hook runs when *you* next

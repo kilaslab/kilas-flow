@@ -2004,6 +2004,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   - `.env.example` publishes a new Compose stack on `127.0.0.1`
     (`KILASFLOW_HOST_ADDRESS`). A stack whose `.env` does not name it is published as
     before.
+- **On SQLite, reading no longer waits for writing.** Lists, pages and data table
+  reads use connections of their own, in place of the one that every write queues
+  for. With 32 callers reading and writing a data table at once, the list of runs
+  loaded in 2 ms instead of 34, and a third more requests were answered.
 - **An API Endpoint answers many times sooner, with nothing to set.** Its workflow
   now runs at once in the process that took the request, instead of through the
   queue, and is saved right before the first node that may write, send or call
@@ -2013,6 +2017,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Expressions are read once.** The server remembers the ones it evaluated
+  lately instead of parsing them again for every item and every run, so a workflow
+  that computes over many items takes noticeably less CPU.
 - **Webhooks start at once too.** A Webhook, or any other trigger another service
   calls, no longer passes the queue when the server that receives it has a place
   free. One that answers *Immediately* is saved before it is acknowledged, one that
@@ -2528,6 +2535,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
+  refused as an empty prompt, so a chat could not talk to the agent.
+  `examples/workflows/coding-agent-chat.json` is a chat with one.
+- **The Coding Agent has an icon that says what it is**: a robot between code
+  brackets, where it had a folder.
+- **`make` works in a Coding Agent's run** where the server has a user of its own:
+  the run had lost that user's number.
 - **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
   its own, such as the Vector Store Tool, left those calls out of the run's AI
   log when an MCP client called it, so usage metering missed their tokens.
@@ -3064,6 +3078,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Security
 
+- **A Coding Agent's confinement covers file attributes and other processes'
+  settings.** A run changes the mode, the owner and the times of files in its own
+  folders only, and it opens no terminal.
 - An embed session, and an agent token bound to one workflow, cannot save,
   publish, activate, run or retry a workflow holding the KilasFlow node, the
   owner's published revision included; a tenant-wide agent token may use it

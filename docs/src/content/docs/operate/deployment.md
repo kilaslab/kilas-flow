@@ -60,8 +60,9 @@ where Code nodes hold a lot of data: what their workers may take is set by
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 and [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb).
 
-What it gives up: SQLite tolerates a single writer, so the pool is pinned to
-one connection and every execution worker serialises on it. One process, one
+What it gives up: SQLite tolerates a single writer, so everything that writes
+shares one connection and every execution worker serialises on it. Reading has
+connections of its own and does not wait for that. One process, one
 file, no replication. Backups are file copies; see
 [Backups and upgrades](/operate/upgrades/).
 
@@ -90,7 +91,7 @@ Two facts that surprise operators coming from the SQLite default:
   derives from `execution.max_concurrent` plus headroom for the scheduler, the
   sweepers, the webhook receiver and the API (clamped to 4–50, idle matching
   open). Raising the worker count raises the pool with it; setting either key
-  takes it over. SQLite always reports one, because the single-writer pin and
+  takes it over. SQLite always reports one, the connection that writes, because the single-writer pin and
   the WAL pragma set are a pair and a configuration claiming otherwise would
   send an operator hunting the wrong thing.
 

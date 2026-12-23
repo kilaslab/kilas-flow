@@ -550,7 +550,8 @@ workflow can do here. Every process of a run is treated as hostile.
 | Landlock | Every file but the run's folder, home and scratch and the system's own programs; tracing and, from Linux 6.12, signalling a process outside the run. Refused below Linux 6.2 |
 | Network namespace | Everything but a loopback interface that holds the run's proxies. Needs user namespaces or root; Docker's default seccomp profile allows neither |
 | Landlock, by port | Where there is no namespace: every TCP port but the proxies' (from Linux 6.7), on any address |
-| System call filter | Any socket but TCP, io_uring, tracing and the kernel's keyrings. It lists what is refused and is not an allow list |
+| System call filter | Any socket but TCP, io_uring, tracing, the kernel's keyrings, extended attributes, setting the limits or the priority of another process, and calls newer than Linux 6.15. It lists what is refused and is not an allow list |
+| Supervisor, asked by the filter | Changing the mode, the owner or the times of a file outside the run's folders, watching one, and, before Linux 6.12, signalling a process outside the run. Landlock does not see these. The supervisor finds the file itself and makes the change only inside the folders |
 | Model proxy | The API key: the agent holds a token for this run that opens model calls alone. A run on the owner's own [subscription](/guides/coding-agent/#your-own-subscription) goes without: the agent's program holds that sign-in, one workspace of one person may use it, and it stops at editing files unless the operator raises that |
 | Tool server | The credentials of connected tools: the agent asks for a call, which runs in KilasFlow under the rules above, and is told the answer. It lists the connected tools alone and ends with the run |
 | Skills | What a run is told besides its prompt: the connected ones at the commit named, without the tools and hooks their front matter asks for |
