@@ -2038,7 +2038,7 @@ Parameters:
 
 ## kilasflow.gmailTrigger
 
-Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off.
+Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, with the whole message: simplified, or Gmail's own message when Simplify is off. Drafts, and mail you send, do not start it.
 
 | | |
 | --- | --- |
@@ -2056,7 +2056,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `simple` | boolean | no | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
-| `q` | string | no | — | Only mail this search finds, as in Gmail's own search box. |
+| `q` | string | no | — | Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too. |
 | `filters` | collection | no | — |  |
 | `filters.q` | string | no | — | More search terms, as in Gmail's own search box. |
 | `filters.sender` | string | no | — | Only mail from this address or name. |
@@ -4576,6 +4576,7 @@ Parameters:
 | `channelId` | resourceLocator | no | — | The channel to act on. The bot must be a member of it. Modes: `id`, `name`, `url`. |
 | `options` | collection | no | — |  |
 | `options.userIds` | string | no | — | Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run. |
+| `options.ownEvents` | boolean | no | `false` | Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again. |
 
 ## kilasflow.sort
 
@@ -5321,6 +5322,8 @@ Parameters:
 | `path` | string | yes | — | A label for this endpoint. The public URL uses an opaque route minted on activation. |
 | `setup` | notice | no | — | Activate the workflow, then enter its webhook URL as the Callback URL in the Meta app's WhatsApp configuration, with the credential's verify token, and subscribe to the fields you want. This server does not register the subscription for you. |
 | `updates` | multiOptions | yes | `["messages"]` | Which webhook fields start the workflow. Meta only delivers the fields the app is subscribed to. Options: `account_review_update`, `account_update`, `business_capability_update`, `message_template_quality_update`, `message_template_status_update`, `messages`, `phone_number_name_update`, `phone_number_quality_update`, `security`, `template_category_update`. |
+| `options` | collection | no | — |  |
+| `options.messageStatusUpdates` | multiOptions | no | — | Also start when a message you sent gets one of these statuses. Meta reports them under Messages. A workflow that sends a message whenever it starts then starts itself, again and again. Options: `all`, `deleted`, `delivered`, `failed`, `read`, `sent`. |
 
 ## kilasflow.wikipediaTool
 

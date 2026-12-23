@@ -229,6 +229,96 @@ func TestSlackTriggerAcknowledgesAnEventItWasNotSetToActOn(t *testing.T) {
 	}
 }
 
+// Slack tells an app of the messages it posts itself. A workflow that answers in
+// the channel it watches would answer each answer, so they start nothing, unless
+// the node asks for them.
+func TestSlackTriggerDoesNotStartOnTheAppsOwnEvents(t *testing.T) {
+	const secret = "signing-secret"
+
+	h := newHarness(t)
+	trigger := func(options map[string]any) string {
+		return chatTrigger(t, h, nodes.SlackTriggerNodeType, nodes.SlackCredentialType,
+			map[string]string{"accessToken": "xoxb-test", "signatureSecret": secret},
+			map[string]any{"path": "slack", "trigger": []any{"any_event"}, "watchWorkspace": true, "options": options})
+	}
+	careful, open := trigger(map[string]any{}), trigger(map[string]any{"ownEvents": true})
+
+	const envelope = `{"type":"event_callback","api_app_id":"A1","authorizations":[{"user_id":"UBOT","is_bot":true},{"user_id":"UADA","is_bot":false}],"event":`
+	for name, test := range map[string]struct {
+		event string
+		own   bool
+	}{
+		"a person's message":                  {`{"type":"message","channel":"C1","user":"UADA","text":"hi"}`, false},
+		"another app's message":               {`{"type":"message","subtype":"bot_message","channel":"C1","bot_id":"B2","app_id":"A2","text":"build failed"}`, false},
+		"a person's edit":                     {`{"type":"message","subtype":"message_changed","channel":"C1","message":{"user":"UADA","text":"hi!"},"previous_message":{"user":"UADA","text":"hi"}}`, false},
+		"its own message":                     {`{"type":"message","channel":"C1","user":"UBOT","bot_id":"B1","app_id":"A1","text":"hello"}`, true},
+		"its own message under another name":  {`{"type":"message","subtype":"bot_message","channel":"C1","bot_id":"B1","app_id":"A1","username":"Helper","text":"hello"}`, true},
+		"its own message, edited":             {`{"type":"message","subtype":"message_changed","channel":"C1","message":{"user":"UBOT","app_id":"A1","text":"hello!"},"previous_message":{"user":"UBOT","app_id":"A1","text":"hello"}}`, true},
+		"its own message, deleted":            {`{"type":"message","subtype":"message_deleted","channel":"C1","previous_message":{"user":"UBOT","app_id":"A1","text":"hello"}}`, true},
+		"its own message, by its profile":     {`{"type":"message","channel":"C1","bot_id":"B1","bot_profile":{"app_id":"A1"},"text":"hello"}`, true},
+		"its own message, with a preview":     {`{"type":"message","subtype":"message_changed","channel":"C1","message":{"user":"UBOT","text":"a link"}}`, true},
+		"a file it shared":                    {`{"type":"file_shared","channel_id":"C1","file_id":"F1","user_id":"UBOT"}`, true},
+		"a file a person shared":              {`{"type":"file_shared","channel_id":"C1","file_id":"F1","user_id":"UADA"}`, false},
+		"a channel it made":                   {`{"type":"channel_created","channel":{"id":"C2","creator":"UBOT"}}`, true},
+		"a channel a person made":             {`{"type":"channel_created","channel":{"id":"C2","creator":"UADA"}}`, false},
+		"a person who joins":                  {`{"type":"team_join","user":{"id":"UNEW"}}`, false},
+		"its own reaction":                    {`{"type":"reaction_added","user":"UBOT","item":{"channel":"C1"}}`, true},
+		"a reaction of a person":              {`{"type":"reaction_added","user":"UADA","item":{"channel":"C1"},"item_user":"UBOT"}`, false},
+		"a person who mentions it":            {`{"type":"app_mention","channel":"C1","user":"UADA","text":"<@UBOT> help"}`, false},
+		"a message with neither app nor user": {`{"type":"message","channel":"C1","text":"hi"}`, false},
+	} {
+		for address, want := range map[string]int{careful: map[bool]int{true: 0, false: 1}[test.own], open: 1} {
+			body, now, before := envelope+test.event+"}", unixAgo(0), h.queuedCount()
+			request := httptest.NewRequest(http.MethodPost, address, strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set(nodes.SlackTimestampHeader, now)
+			request.Header.Set(nodes.SlackSignatureHeader, slackSign(secret, now, body))
+			recorder := httptest.NewRecorder()
+			h.handler.ServeHTTP(recorder, request)
+			if queued := h.queuedCount() - before; recorder.Code != http.StatusOK || queued != want {
+				t.Errorf("%s, own events %v: answered %d and queued %d execution(s), want 200 and %d", name, address == open, recorder.Code, queued, want)
+			}
+		}
+	}
+}
+
+// Meta reports sent, delivered and read for every message an account sends, under
+// the field it reports received ones. A workflow that sends one for each would
+// start itself, so a status starts only a node that asks for it.
+func TestWhatsAppTriggerStartsOnAStatusOnlyWhenAsked(t *testing.T) {
+	const secret = "app-secret"
+
+	h := newHarness(t)
+	trigger := func(statuses ...any) string {
+		return chatTrigger(t, h, nodes.WhatsAppTriggerNodeType, nodes.WhatsAppTriggerCredentialType,
+			map[string]string{"clientSecret": secret, "verifyToken": "token"},
+			map[string]any{"path": "whatsapp", "updates": []any{"messages"}, "options": map[string]any{"messageStatusUpdates": statuses}})
+	}
+	none, read, all := trigger(), trigger("read"), trigger("all")
+
+	for name, test := range map[string]struct {
+		value string
+		want  map[string]int
+	}{
+		"a message":              {`{"messages":[{"from":"62812","text":{"body":"hi"}}]}`, map[string]int{none: 1, read: 1, all: 1}},
+		"delivered":              {`{"statuses":[{"id":"w1","status":"delivered"}]}`, map[string]int{none: 0, read: 0, all: 1}},
+		"read":                   {`{"statuses":[{"id":"w1","status":"read"}]}`, map[string]int{none: 0, read: 1, all: 1}},
+		"an error of Meta's own": {`{"errors":[{"code":131051}]}`, map[string]int{none: 1, read: 1, all: 1}},
+	} {
+		for address, want := range test.want {
+			body, before := `{"object":"whatsapp_business_account","entry":[{"id":"1","changes":[{"field":"messages","value":`+test.value+`}]}]}`, h.queuedCount()
+			request := httptest.NewRequest(http.MethodPost, address, strings.NewReader(body))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set(nodes.WhatsAppSignatureHeader, metaSign(secret, body))
+			recorder := httptest.NewRecorder()
+			h.handler.ServeHTTP(recorder, request)
+			if queued := h.queuedCount() - before; recorder.Code != http.StatusOK || queued != want {
+				t.Errorf("%s: answered %d and queued %d execution(s), want 200 and %d", name, recorder.Code, queued, want)
+			}
+		}
+	}
+}
+
 // metaSign is Meta's delivery signature: HMAC-SHA256 of the body under the
 // app secret, hex, behind `sha256=`.
 func metaSign(secret, body string) string {

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,6 +95,8 @@ func slackTrigger() node.Definition {
 				Fields: []node.PropertyDefinition{
 					{Key: "userIds", Label: "Users to Ignore", Kind: node.PropertyString,
 						Description: "Comma-separated member IDs. An event from any of them is answered and ignored, without starting a run."},
+					{Key: "ownEvents", Label: "Include the App's Own Messages", Kind: node.PropertyBoolean, Default: false,
+						Description: "Also start for what this Slack app itself posts, shares or reacts to, and for changes to its messages. A workflow that posts to the channel it watches then starts itself, again and again."},
 				},
 			},
 		},
@@ -173,7 +176,7 @@ func SlackTriggerAnswer(delivery webhook.Delivery) (webhook.Reply, bool) {
 
 // SlackTriggerFilter drops a verified delivery the node did not ask for: one
 // that is not an event, an event type outside Trigger On, another channel's,
-// or an ignored member's. It is answered 200, so Slack does not retry it.
+// the app's own, or an ignored member's. It is answered 200, so Slack does not retry it.
 func SlackTriggerFilter(delivery webhook.Delivery) (bool, string) {
 	body, _ := delivery.Body.(map[string]any)
 	event, _ := body["event"].(map[string]any)
@@ -193,7 +196,11 @@ func SlackTriggerFilter(delivery webhook.Delivery) (bool, string) {
 			return false, "the event is from a channel this trigger does not watch"
 		}
 	}
-	ignored := mapValue(parameters["options"])["userIds"]
+	options := mapValue(parameters["options"])
+	if own, _ := options["ownEvents"].(bool); !own && slackOwnEvent(body, event) {
+		return false, "the event is this Slack app's own"
+	}
+	ignored := options["userIds"]
 	user := textValue(event["user"], "")
 	for _, id := range slackIDList(ignored) {
 		if id == user && user != "" {
@@ -201,6 +208,34 @@ func SlackTriggerFilter(delivery webhook.Delivery) (bool, string) {
 		}
 	}
 	return true, ""
+}
+
+// slackOwnEvent is true for what the app that delivers the event did itself. Slack
+// tells an app of its own messages as of anybody's, so a workflow that answers in
+// the channel it watches would answer itself without end.
+//
+// A message carries the ID of the app that posted it, and one that was edited or
+// deleted carries it on the message inside. Otherwise the event names the user who
+// did it, for an app its bot user, which the delivery lists under authorizations.
+func slackOwnEvent(body, event map[string]any) bool {
+	bots := map[string]bool{}
+	authorizations, _ := body["authorizations"].([]any)
+	for _, raw := range authorizations {
+		authorization := mapValue(raw)
+		if bot, _ := authorization["is_bot"].(bool); bot {
+			bots[textValue(authorization["user_id"], "")] = true
+		}
+	}
+	delete(bots, "")
+	id := func(value any) string { text, _ := value.(string); return text }
+	app := id(body["api_app_id"])
+	for _, message := range []map[string]any{event, mapValue(event["message"]), mapValue(event["previous_message"])} {
+		if app != "" && (id(message["app_id"]) == app || id(mapValue(message["bot_profile"])["app_id"]) == app) || bots[id(message["user"])] {
+			return true
+		}
+	}
+	// A shared file and a new channel name who did it elsewhere.
+	return bots[id(event["user_id"])] || bots[id(mapValue(event["channel"])["creator"])]
 }
 
 // slackEventSelected reports whether an event is one of the selected kinds.
@@ -299,6 +334,16 @@ var whatsAppTriggerUpdates = []node.PropertyOption{
 	{Label: "Template Category Update", Value: "template_category_update"},
 }
 
+// whatsAppMessageStatuses is n8n's list for the option of the same name.
+var whatsAppMessageStatuses = []node.PropertyOption{
+	{Label: "All", Value: "all"},
+	{Label: "Deleted", Value: "deleted"},
+	{Label: "Delivered", Value: "delivered"},
+	{Label: "Failed", Value: "failed"},
+	{Label: "Read", Value: "read"},
+	{Label: "Sent", Value: "sent"},
+}
+
 func whatsAppTrigger() node.Definition {
 	return node.Definition{
 		Type:        WhatsAppTriggerNodeType,
@@ -331,6 +376,15 @@ func whatsAppTrigger() node.Definition {
 				Key: "updates", Label: "Trigger On", Kind: node.PropertyMultiOptions, Required: true,
 				Default: []any{"messages"}, Options: whatsAppTriggerUpdates,
 				Description: "Which webhook fields start the workflow. Meta only delivers the fields the app is subscribed to.",
+			},
+			{
+				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				Fields: []node.PropertyDefinition{
+					{Key: "messageStatusUpdates", Label: "Message Status Updates", Kind: node.PropertyMultiOptions,
+						Options: whatsAppMessageStatuses,
+						Description: "Also start when a message you sent gets one of these statuses. Meta reports them under Messages. " +
+							"A workflow that sends a message whenever it starts then starts itself, again and again."},
+				},
 			},
 		},
 		SharedSettings: sharedSettings(),
@@ -400,7 +454,7 @@ func WhatsAppTriggerFilter(delivery webhook.Delivery) (bool, string) {
 	if object, _ := body["object"].(string); object != "whatsapp_business_account" {
 		return false, "the delivery is not a WhatsApp Business Account event"
 	}
-	if len(whatsAppChanges(body, stringList(delivery.Binding.Parameters["updates"]))) == 0 {
+	if len(whatsAppChanges(body, delivery.Binding.Parameters)) == 0 {
 		return false, "the delivery carries no update this trigger is set to act on"
 	}
 	return true, ""
@@ -410,10 +464,18 @@ func WhatsAppTriggerFilter(delivery webhook.Delivery) (bool, string) {
 // field is selected. Each becomes the change's value with the field's name
 // beside it, which is the item an imported workflow reads:
 // `$json.messages[0].text.body`, `$json.contacts[0].wa_id`, `$json.field`.
-func whatsAppChanges(body map[string]any, selected []string) []map[string]any {
-	wanted := make(map[string]bool, len(selected))
-	for _, field := range selected {
+//
+// Meta reports what became of a message the account sent under the same field as
+// one it received. Such a change is left out unless the options name its status:
+// a workflow that sends a message for each one would start itself three times over.
+func whatsAppChanges(body, parameters map[string]any) []map[string]any {
+	wanted := map[string]bool{}
+	for _, field := range stringList(parameters["updates"]) {
 		wanted[field] = true
+	}
+	statuses := map[string]bool{}
+	for _, status := range stringList(mapValue(parameters["options"])["messageStatusUpdates"]) {
+		statuses[status] = true
 	}
 	changes := make([]map[string]any, 0, 1)
 	entries, _ := body["entry"].([]any)
@@ -430,6 +492,16 @@ func whatsAppChanges(body map[string]any, selected []string) []map[string]any {
 				item[key] = value
 			}
 			item["field"] = field
+			if reported, isStatus := item["statuses"].([]any); isStatus && field == "messages" && !statuses["all"] {
+				reported = slices.DeleteFunc(slices.Clone(reported), func(raw any) bool {
+					return !statuses[textValue(mapValue(raw)["status"], "")]
+				})
+				if len(reported) > 0 {
+					item["statuses"] = reported
+				} else if delete(item, "statuses"); item["messages"] == nil {
+					continue
+				}
+			}
 			changes = append(changes, item)
 		}
 	}
@@ -450,7 +522,7 @@ func WhatsAppTriggerKind() webhook.TriggerKind {
 type WhatsAppTriggerExecutor struct{}
 
 func (WhatsAppTriggerExecutor) Execute(_ context.Context, ir workflow.IRNode, _ workflow.NodeInput, request engine.Request) (workflow.NodeOutput, error) {
-	changes := whatsAppChanges(request.Input.JSON, stringList(ir.Parameters["updates"]))
+	changes := whatsAppChanges(request.Input.JSON, ir.Parameters)
 	items := make([]workflow.Item, 0, len(changes))
 	for _, change := range changes {
 		items = append(items, workflow.Item{JSON: change})

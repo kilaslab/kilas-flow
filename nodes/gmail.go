@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	netmail "net/mail"
 	"net/url"
 	"regexp"
 	"slices"
@@ -117,7 +118,8 @@ func gmailTrigger() node.Definition {
 		Version:     workflow.V(1),
 		DisplayName: "Gmail Trigger",
 		Description: "Starts a workflow when a new email arrives in Gmail. Each email starts the workflow once, " +
-			"with the whole message: simplified, or Gmail's own message when Simplify is off.",
+			"with the whole message: simplified, or Gmail's own message when Simplify is off. " +
+			"Drafts, and mail you send, do not start it.",
 		Category:    "Triggers",
 		Group:       []node.NodeGroup{node.GroupTrigger},
 		Icon:        &node.NodeIcon{Light: "builtin:mail"},
@@ -131,7 +133,7 @@ func gmailTrigger() node.Definition {
 					"Off: the whole message as Gmail returns it, with its payload and every part.",
 			},
 			{Key: "q", Label: "Search", Kind: node.PropertyString,
-				Description: "Only mail this search finds, as in Gmail's own search box."},
+				Description: "Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too."},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
 			{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailDownloadFields(nil)},
 			pollTimesProperty(),
@@ -830,7 +832,7 @@ func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.
 // messageItem fetches one new message whole and shapes it as the Gmail
 // node's Get does: simplified by default, Gmail's own message when simple is
 // off. A message deleted between the listing and the fetch reports not found
-// and is skipped; any other failure fails the tick, which keeps its cursor so
+// and is skipped, as is one of the mailbox's own; any other failure fails the tick, which keeps its cursor so
 // the next tick tries again.
 func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.Claim, ir workflow.IRNode, id string) (workflow.Item, bool, error) {
 	fetcher := GmailExecutor{google: pollerHandler.google}
@@ -841,11 +843,60 @@ func (pollerHandler *GmailPoller) messageItem(ctx context.Context, claim poller.
 		}
 		return workflow.Item{}, false, err
 	}
+	if gmailOwnMail(ir, raw) {
+		return workflow.Item{}, false, nil
+	}
 	if gmailSimple(ir.Parameters) {
 		return workflow.Item{JSON: simplifyGmailMessage(raw)}, true, nil
 	}
 	return workflow.Item{JSON: raw}, true, nil
 }
+
+// gmailOwnMail is true for a draft, and for a message this mailbox sent, unless
+// the trigger's filters ask for them. A new message is one of these as much as one
+// that arrives: a workflow that answers every new mail would answer its own answer
+// at the next poll, and that one at the next. Mail somebody sends to themselves is
+// in the inbox as well, and counts as arrived.
+//
+// So does mail addressed to its own sender that a rule has filed out of the inbox.
+func gmailOwnMail(ir workflow.IRNode, raw map[string]any) bool {
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	labels, search := stringList(raw["labelIds"]), gmailQuery(ir, time.UTC)
+	ids, _ := gmailFilterLabels(filters)
+	if slices.Contains(labels, "DRAFT") {
+		return !slices.Contains(ids, "DRAFT") && !boolValue(filters["includeDrafts"]) && !gmailAsksForDrafts.MatchString(search)
+	}
+	if !slices.Contains(labels, "SENT") || slices.Contains(labels, "INBOX") || slices.Contains(ids, "SENT") || gmailAsksForSent.MatchString(search) {
+		return false
+	}
+	payload, _ := raw["payload"].(map[string]any)
+	headers := gmailHeaderMap(payload)
+	addresses := func(header string) []string {
+		found := make([]string, 0, 1)
+		for _, entry := range gmailAddressList(textValue(headers[header], "")) {
+			if parsed, err := netmail.ParseAddress(entry); err == nil {
+				entry = parsed.Address
+			}
+			found = append(found, strings.ToLower(entry))
+		}
+		return found
+	}
+	senders := addresses("from")
+	return !slices.ContainsFunc(append(addresses("to"), addresses("cc")...), func(recipient string) bool {
+		return slices.Contains(senders, recipient)
+	})
+}
+
+// A search term, and not one with a minus in front, which leaves out what it names.
+const (
+	gmailTerm    = `(?i)(^|[\s({])`
+	gmailTermEnd = `($|[\s)}"])`
+)
+
+var (
+	gmailAsksForSent   = regexp.MustCompile(gmailTerm + `((in|is|label):["(]*sent|from:["(]*me)` + gmailTermEnd)
+	gmailAsksForDrafts = regexp.MustCompile(gmailTerm + `(in|is|label):["(]*drafts?` + gmailTermEnd)
+)
 
 type gmailListedMessage struct {
 	ID       string

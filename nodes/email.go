@@ -890,20 +890,28 @@ func (pollerHandler *EmailImapPoller) Poll(ctx context.Context, claim poller.Cla
 	}
 	items := make([]workflow.Item, 0, len(uids))
 	highest := cursor.UID
-	for _, uid := range uids {
+	read := func(uid uint32) (mail.IMAPMessage, error) {
 		message, err := client.FetchMessage(uid)
-		if err != nil {
+		if err == nil && action == "read" {
+			err = client.MarkSeen(uid)
+		}
+		return message, err
+	}
+	for _, uid := range uids {
+		message, err := read(uid)
+		if err != nil && len(items) == 0 {
 			return nil, claim.Cursor.Cursor, err
 		}
-		if uid > highest {
-			highest = uid
+		if err != nil {
+			// A slow server can use up the poll's time in the middle of a batch.
+			// What was read starts its runs now, and the next poll goes on
+			// behind it, instead of reading the same messages again without end.
+			encoded, _ := json.Marshal(imapPollCursor{UIDValidity: cursor.UIDValidity, UID: highest})
+			claim.LeaveBacklog()
+			return items, string(encoded), nil
 		}
+		highest = max(highest, uid)
 		items = append(items, imapMessageItem(message, format))
-		if action == "read" {
-			if err := client.MarkSeen(uid); err != nil {
-				return nil, claim.Cursor.Cursor, err
-			}
-		}
 	}
 	// A tick that drained everything the search found may still sit below the
 	// mailbox's top — messages deleted before this poll, say — so the

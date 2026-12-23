@@ -564,6 +564,14 @@ changelog section that has the full entry.
   the next activation; a workflow that is already active with one keeps polling,
   and the log names it.
   ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **A trigger no longer starts on what you send yourself.** The Gmail Trigger
+  leaves out drafts and sent mail, the Slack Trigger what its own app posts, shares
+  or reacts to, and the WhatsApp Trigger the sent, delivered and read statuses.
+  0.1.0 started on them, so a workflow that answers could answer itself without
+  end. If one of yours needs them: put `in:sent` or `in:drafts` in the Gmail
+  Trigger's Search, turn on *Include the App's Own Messages* on the Slack Trigger,
+  or name the statuses under *Message Status Updates* on the WhatsApp Trigger.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **The Gmail Trigger's filters hold for every poll.** After its first poll it
   used to let every new message through, whatever its search, sender, label or read
   status said. Such a workflow starts fewer runs now.
