@@ -16,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/chatfiles"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/events"
+	"github.com/kilaslab/kilas-flow/internal/eventstream"
 	"github.com/kilaslab/kilas-flow/internal/execution"
 	"github.com/kilaslab/kilas-flow/internal/metrics"
 	"github.com/kilaslab/kilas-flow/internal/panics"
@@ -114,6 +115,10 @@ type ServiceDeps struct {
 	// CustomData keeps the key/value pairs Execution Data nodes save on their
 	// executions. Nil leaves such a node failing with a message that says why.
 	CustomData CustomDataStore
+	// EventStreams is where Send Event nodes publish, and what the callers of
+	// an event stream listen to. With RelaySend it reaches every process. Nil
+	// leaves such a node failing with a message that says why.
+	EventStreams *eventstream.Hub
 	// WorkflowManager lists, reads, activates and deactivates the tenant's
 	// workflows for the KilasFlow node, through the API's activation path.
 	// Nil leaves such a node failing with a message that says why.
@@ -236,6 +241,7 @@ type Service struct {
 	credentials            CredentialStore
 	staticData             StaticDataStore
 	dedupe                 DedupeStore
+	eventStreams           *eventstream.Hub
 	customData             CustomDataStore
 	workflowManager        WorkflowManager
 	events                 *events.Broker
@@ -333,6 +339,7 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		credentials:            deps.Credentials,
 		staticData:             deps.StaticData,
 		dedupe:                 deps.Dedupe,
+		eventStreams:           deps.EventStreams,
 		customData:             deps.CustomData,
 		workflowManager:        deps.WorkflowManager,
 		events:                 deps.Events,
@@ -354,6 +361,11 @@ func NewService(deps ServiceDeps) (*Service, error) {
 		wake:                   make(chan struct{}, 1),
 		unsavedGrace:           unsavedGrace,
 		maxQueuedPerTenant:     int64(deps.MaxQueuedPerTenant),
+	}
+	if service.eventStreams != nil && service.relaySend != nil {
+		service.eventStreams.RelayThrough(func(payloads []string) error {
+			return service.relaySend(EventStreamsChannel(service.relayPrefix), payloads)
+		})
 	}
 	service.watchCrashSettlements()
 	return service, nil

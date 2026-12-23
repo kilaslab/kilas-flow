@@ -776,6 +776,18 @@ describe('value fonts follow fixed and expression mode', () => {
 		expect(fontOf(body, 'Headers field value')).toEqual(['sans', 'mono', 'mono']);
 	});
 
+	it('shows a header sent twice as two rows, where the field takes a name twice', () => {
+		const cookies = { 'Set-Cookie': ['session=1; Path=/', 'refresh=2; Path=/v1/refresh'], 'X-Id': '7' };
+		const HEADERS: PropertyDefinition = { key: 'headers', label: 'Headers', kind: 'keyValue', required: false };
+		const rows = (body: string) => body.match(/data-row/g)?.length;
+		const repeated = html({ ...HEADERS, typeOptions: { repeatedNames: true } }, cookies);
+		expect(rows(repeated)).toBe(3);
+		expect(repeated.match(/value="Set-Cookie"/g)).toHaveLength(2);
+		expect(repeated).toContain('refresh=2; Path=/v1/refresh');
+		// Elsewhere a list is one value, as it always was.
+		expect(rows(html(HEADERS, cookies))).toBe(2);
+	});
+
 	it('keeps Set rows of JSON types in mono even when fixed', () => {
 		const FIELDS: PropertyDefinition = { key: 'fields', label: 'Fields', kind: 'assignmentCollection', required: false };
 		const body = html(FIELDS, {

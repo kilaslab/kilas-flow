@@ -37,6 +37,7 @@ func TestTableNamesSurviveTheNamerRoundTrip(t *testing.T) {
 		"endpoint_keys":           endpointKeyModel{}.TableName,
 		"schedules":               scheduleModel{}.TableName,
 		"idempotency_keys":        idempotencyKeyModel{}.TableName,
+		"endpoint_answers":        endpointAnswerModel{}.TableName,
 	}
 
 	if len(models) != len(Models()) {

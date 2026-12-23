@@ -520,6 +520,15 @@ type Webhook struct {
 	// also the largest message a trigger takes from a message broker.
 	// Env: KILASFLOW_WEBHOOK_MAX_BODY_BYTES. Default: 1048576 (1 MiB).
 	MaxBodyBytes int64 `koanf:"max_body_bytes"`
+	// MaxUploadBytes is the largest request that brings files to an API
+	// endpoint, or to a webhook that receives files, in bytes. The files go to
+	// binary storage as they arrive, so they are not held in memory; the text
+	// fields beside them stay within max_body_bytes, and each file within
+	// binary.max_bytes. A request signed with HMAC is held in memory until its
+	// signature is checked, so there the limit is 16 MiB at the most. A value
+	// below max_body_bytes counts as max_body_bytes.
+	// Env: KILASFLOW_WEBHOOK_MAX_UPLOAD_BYTES. Default: 33554432 (32 MiB).
+	MaxUploadBytes int64 `koanf:"max_upload_bytes"`
 	// ResponseTimeout bounds one trigger delivery end to end.
 	// Env: KILASFLOW_WEBHOOK_RESPONSE_TIMEOUT. Default: 30s.
 	ResponseTimeout time.Duration `koanf:"response_timeout"`
@@ -814,11 +823,16 @@ type History struct {
 // Binary are: envKeyToPath treats the first underscore as the section
 // separator, so a two-word section could never be set from the environment.
 type Idempotency struct {
-	// Retention is how long a completed request's key is remembered. Within
-	// it, a retry carrying the same key from the same tenant is answered with
-	// the first request's outcome and repeats no side effect; a key past its
+	// Retention is how long a completed request's key is remembered, by the
+	// management API and by the API endpoints workflows serve. Within it, a
+	// retry carrying the same key from the same tenant is answered with the
+	// first request's outcome and repeats no side effect; a key past its
 	// retention behaves as never seen and the request runs again. Bounded to
 	// between 1m and 720h.
+	//
+	// An API endpoint keeps each answer in the database for as long, up to
+	// 1 MiB of it. Endpoints with many such requests or large answers need the
+	// disk space for that: 10,000 answers of 20 KB a day are about 200 MB.
 	//
 	// If you set execution.retention (default 0, keep everything, so there is
 	// nothing to align with by default), keep this at or below it: a replay of
@@ -1609,6 +1623,7 @@ func Default() Config {
 		},
 		Webhook: Webhook{
 			MaxBodyBytes:        1 << 20,
+			MaxUploadBytes:      32 << 20,
 			ResponseTimeout:     30 * time.Second,
 			RequireAuth:         false,
 			ChatCallerPerMinute: 30,
@@ -2206,6 +2221,12 @@ func (c Config) Validate() error {
 
 	if err := validatePublicURL(c.Server.PublicURL); err != nil {
 		return err
+	}
+
+	// Zero is the default. A negative limit is a mistake, and taken for the
+	// default it would let in what somebody meant to keep out.
+	if c.Webhook.MaxUploadBytes < 0 {
+		return fmt.Errorf("webhook.max_upload_bytes %d must not be negative", c.Webhook.MaxUploadBytes)
 	}
 
 	// Negative is off and zero the default, so only a number past the ceiling

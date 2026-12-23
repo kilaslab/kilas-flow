@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/schema"
 )
 
@@ -39,6 +40,22 @@ type EndpointRequest struct {
 	At          time.Time
 }
 
+// EndpointRequestGap is how many requests of a tenant were answered in one
+// minute and are not in the log, because there was no room for them while the
+// database did not keep up. At is the start of that minute.
+type EndpointRequestGap struct {
+	TenantID string
+	At       time.Time
+	Requests int64
+}
+
+// EndpointRequestSpan narrows the gaps read to a stretch of time: after From,
+// up to and including To. A zero end is open.
+type EndpointRequestSpan struct {
+	From time.Time
+	To   time.Time
+}
+
 // StatusClientClosed is the status recorded when the caller hung up before
 // any answer was written.
 const StatusClientClosed = 499
@@ -66,6 +83,9 @@ type EndpointRequestSummary struct {
 	// EndpointRequestSampleMax requests rather than all of them. The counts
 	// are always exact.
 	Sampled bool
+	// Missing is how many requests of the window are in none of the counts,
+	// because they could not be logged.
+	Missing int64
 	Items   []EndpointRequestStats
 }
 
@@ -100,9 +120,11 @@ const (
 
 // EndpointRequestRepository is the endpoint request log.
 type EndpointRequestRepository interface {
+	// RecordEndpointRequests writes all the requests or none, and may number them.
 	RecordEndpointRequests(ctx context.Context, requests []EndpointRequest) error
 	EndpointRequestStats(ctx context.Context, tenant TenantScope, since time.Time) (EndpointRequestSummary, error)
 	EndpointRequests(ctx context.Context, tenant TenantScope, filter EndpointRequestFilter) ([]EndpointRequest, error)
+	EndpointRequestGaps(ctx context.Context, tenant TenantScope, span EndpointRequestSpan) ([]EndpointRequestGap, error)
 	PruneEndpointRequests(ctx context.Context, before time.Time, batch int) (int64, error)
 }
 
@@ -135,10 +157,48 @@ func (endpointRequestModel) TableName(namer schema.Namer) string {
 	return namer.TableName("endpoint_requests")
 }
 
-// RecordEndpointRequests writes a batch of requests in one statement.
+// endpointRequestGapModel counts the requests of a tenant's minute that are not
+// in the log.
+type endpointRequestGapModel struct {
+	TenantID string    `gorm:"primaryKey;size:64"`
+	At       time.Time `gorm:"column:minute;primaryKey"`
+	Requests int64     `gorm:"not null"`
+}
+
+func (endpointRequestGapModel) TableName(namer schema.Namer) string {
+	return namer.TableName("endpoint_request_gaps")
+}
+
+// EndpointRequestsPerWrite is how many requests one write should take at most.
+// On SQLite everything else that writes waits for it, some 30 milliseconds for
+// as many as this.
+func (store *GORMEndpointRequestStore) EndpointRequestsPerWrite() int {
+	if store.db.Name() == "postgres" {
+		return 2000
+	}
+	return 1000
+}
+
+// RecordEndpointRequests writes a batch of requests: all of them or none.
+//
+// PostgreSQL may store what this gave up on, even some time later: the statement
+// was on its way when the caller stopped waiting. So there the requests are
+// numbered first, in the slice given. Written again with their numbers, the ones
+// that are stored stay as they are, and should the first statement come after
+// that, it fails on a number that is taken. SQLite is in this process, and a
+// write that failed there did not happen.
 func (store *GORMEndpointRequestStore) RecordEndpointRequests(ctx context.Context, requests []EndpointRequest) error {
 	if len(requests) == 0 {
 		return nil
+	}
+	db := store.db.WithContext(ctx)
+	postgres, again := db.Name() == "postgres", false
+	if postgres {
+		numbered, err := numberEndpointRequests(db, requests)
+		if err != nil {
+			return fmt.Errorf("record endpoint requests: %w", err)
+		}
+		again = numbered < len(requests)
 	}
 	rows := make([]endpointRequestModel, 0, len(requests))
 	for _, request := range requests {
@@ -152,11 +212,144 @@ func (store *GORMEndpointRequestStore) RecordEndpointRequests(ctx context.Contex
 			Status: request.Status, DurationMS: max(request.DurationMS, 0), KeyPrefix: clipRunes(request.KeyPrefix, 32),
 			ExecutionID: clipRunes(request.ExecutionID, 64), At: request.At.UTC(),
 		})
+		if postgres {
+			rows[len(rows)-1].ID = request.ID
+		}
 	}
-	if err := store.db.WithContext(ctx).CreateInBatches(rows, 200).Error; err != nil {
+	if err := insertEndpointRequests(db, rows, again); err != nil {
 		return fmt.Errorf("record endpoint requests: %w", err)
 	}
 	return nil
+}
+
+// numberEndpointRequests gives the requests that have none an id of their own,
+// and says how many those were.
+func numberEndpointRequests(db *gorm.DB, requests []EndpointRequest) (int, error) {
+	bare := 0
+	for _, request := range requests {
+		if request.ID == 0 {
+			bare++
+		}
+	}
+	if bare == 0 {
+		return bare, nil
+	}
+	table, err := quotedTable(db, &endpointRequestModel{})
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	err = db.Raw("SELECT nextval(sequence) FROM CAST(pg_get_serial_sequence(?, 'id') AS regclass) AS sequence, generate_series(1, ?)", table, bare).Scan(&ids).Error
+	if err != nil {
+		return 0, err
+	}
+	if len(ids) != bare {
+		return 0, fmt.Errorf("the database gave %d ids for %d requests", len(ids), bare)
+	}
+	for index := range requests {
+		if requests[index].ID == 0 {
+			requests[index].ID, ids = ids[0], ids[1:]
+		}
+	}
+	return bare, nil
+}
+
+const endpointRequestColumnNames = "id, tenant_id, workflow_id, workflow_version_id, node_id, method, pattern, status, duration_ms, key_prefix, execution_id, requested_at"
+
+// insertEndpointRequests stores rows. On PostgreSQL they go as arrays, in one
+// statement that reads the same however many there are: it takes half the time of
+// a row of parameters each. Looking whether a row is there takes as long as
+// storing it, so that is only done for rows that were sent before.
+func insertEndpointRequests(db *gorm.DB, rows []endpointRequestModel, again bool) error {
+	if db.Name() == "postgres" {
+		table, err := quotedTable(db, &endpointRequestModel{})
+		if err != nil {
+			return err
+		}
+		from, arguments := unnested([]nodeRunColumn{
+			{"bigint", column(rows, func(row *endpointRequestModel) int64 { return row.ID })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.TenantID })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.WorkflowID })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.WorkflowVersionID })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.NodeID })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.Method })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.Pattern })},
+			{"bigint", column(rows, func(row *endpointRequestModel) int64 { return int64(row.Status) })},
+			{"bigint", column(rows, func(row *endpointRequestModel) int64 { return row.DurationMS })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.KeyPrefix })},
+			{"varchar", column(rows, func(row *endpointRequestModel) string { return row.ExecutionID })},
+			{"timestamptz", column(rows, func(row *endpointRequestModel) time.Time { return row.At })},
+		})
+		statement := "INSERT INTO " + table + " (" + endpointRequestColumnNames + ") SELECT * FROM " + from
+		if again {
+			statement += " ON CONFLICT (id) DO NOTHING"
+		}
+		// Past GORM, which would spread an array over one parameter per element.
+		_, err = db.Statement.ConnPool.ExecContext(db.Statement.Context, statement, arguments...)
+		return translated(db, err)
+	}
+	// On SQLite the inserting is the work, not the statement: one for all of
+	// them, or one each, stored no more a second.
+	return db.Transaction(func(tx *gorm.DB) error { return tx.CreateInBatches(rows, 200).Error })
+}
+
+// RecordEndpointRequestGaps adds to the count of requests that are not in the
+// log: all of the counts or, when it fails, none, because the caller then adds
+// them again. Several server processes add to one row.
+func (store *GORMEndpointRequestStore) RecordEndpointRequestGaps(ctx context.Context, gaps []EndpointRequestGap) error {
+	if len(gaps) == 0 {
+		return nil
+	}
+	rows := make([]endpointRequestGapModel, 0, len(gaps))
+	for _, gap := range gaps {
+		rows = append(rows, endpointRequestGapModel{TenantID: clipRunes(gap.TenantID, 64), At: gap.At.UTC().Truncate(time.Minute), Requests: gap.Requests})
+	}
+	// In one order for every process, so two of them never wait for each other.
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].TenantID != rows[j].TenantID {
+			return rows[i].TenantID < rows[j].TenantID
+		}
+		return rows[i].At.Before(rows[j].At)
+	})
+	db := store.db.WithContext(ctx)
+	table, err := quotedTable(db, &endpointRequestGapModel{})
+	if err != nil {
+		return err
+	}
+	err = db.Transaction(func(tx *gorm.DB) error {
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "minute"}},
+			DoUpdates: clause.Assignments(map[string]any{"requests": gorm.Expr(table + ".requests + excluded.requests")}),
+		}).CreateInBatches(rows, 200).Error
+	})
+	if err != nil {
+		return fmt.Errorf("record endpoint request gaps: %w", err)
+	}
+	return nil
+}
+
+// EndpointRequestGaps lists the minutes of a span in which requests are missing
+// from the log, newest first.
+func (store *GORMEndpointRequestStore) EndpointRequestGaps(ctx context.Context, tenant TenantScope, span EndpointRequestSpan) ([]EndpointRequestGap, error) {
+	if err := tenant.validate(); err != nil {
+		return nil, err
+	}
+	query := store.db.WithContext(ctx).Where("tenant_id = ?", tenant.ID)
+	if !span.From.IsZero() {
+		query = query.Where("minute > ?", span.From.UTC())
+	}
+	if !span.To.IsZero() {
+		query = query.Where("minute <= ?", span.To.UTC())
+	}
+	var rows []endpointRequestGapModel
+	if err := query.Order("minute DESC").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("list endpoint request gaps: %w", err)
+	}
+	gaps := make([]EndpointRequestGap, 0, len(rows))
+	for _, row := range rows {
+		gaps = append(gaps, EndpointRequestGap{TenantID: row.TenantID, At: row.At.UTC(), Requests: row.Requests})
+	}
+	return gaps, nil
 }
 
 type endpointRequestCount struct {
@@ -180,8 +373,14 @@ func (store *GORMEndpointRequestStore) EndpointRequestStats(ctx context.Context,
 	}
 	tenantID := tenant.ID
 
+	err := store.db.WithContext(ctx).Model(&endpointRequestGapModel{}).Select("COALESCE(SUM(requests), 0)").
+		Where("tenant_id = ? AND minute >= ?", tenantID, since.Truncate(time.Minute)).Scan(&summary.Missing).Error
+	if err != nil {
+		return summary, fmt.Errorf("count missing endpoint requests: %w", err)
+	}
+
 	var counts []endpointRequestCount
-	err := store.db.WithContext(ctx).Model(&endpointRequestModel{}).
+	err = store.db.WithContext(ctx).Model(&endpointRequestModel{}).
 		Select("method, pattern, COUNT(*) AS requests, "+
 			"SUM(CASE WHEN status >= 400 AND status < 500 THEN 1 ELSE 0 END) AS client_errors, "+
 			"SUM(CASE WHEN status >= 500 THEN 1 ELSE 0 END) AS server_errors").
@@ -319,10 +518,14 @@ func (store *GORMEndpointRequestStore) EndpointRequests(ctx context.Context, ten
 }
 
 // PruneEndpointRequests deletes requests older than a time, at most batch at
-// a time so one sweep never holds a long lock. It returns how many went.
+// a time so one sweep never holds a long lock, and the gaps of that time. It
+// returns how many requests went.
 func (store *GORMEndpointRequestStore) PruneEndpointRequests(ctx context.Context, before time.Time, batch int) (int64, error) {
 	if batch <= 0 {
 		batch = 1000
+	}
+	if err := store.db.WithContext(ctx).Where("minute < ?", before.UTC()).Delete(&endpointRequestGapModel{}).Error; err != nil {
+		return 0, fmt.Errorf("prune endpoint request gaps: %w", err)
 	}
 	var total int64
 	for {

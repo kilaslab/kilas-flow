@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"net/http"
 	"slices"
 	"sort"
 	"strconv"
@@ -14,6 +16,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/sqlbuild"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 )
@@ -2112,7 +2115,18 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
 		carried, optionIssues := webhookOptionsToKilas(options)
 		parameters["options"] = carried
-		issues = append(issues, optionIssues...)
+		issues = append(append(issues, optionIssues...), repeatedHeadersImported(options)...)
+	}
+	if webhookTakesBody(parameters) {
+		// n8n's Webhook always hands a file over as binary data. This server's
+		// does so only when it is told to, because workflows saved before it
+		// could read the file from the body.
+		options, _ := parameters["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		options[webhookReceivesFiles] = true
+		parameters["options"] = options
 	}
 
 	switch responseMode := stringParameter(node.Parameters, "responseMode"); responseMode {
@@ -2170,11 +2184,31 @@ func webhookToKilas(node Node) (map[string]any, []Unsupported) {
 	return parameters, issues
 }
 
+// webhookReceivesFiles is this server's Webhook option that hands a file over as
+// a file. n8n has no such option: its Webhook always does.
+const webhookReceivesFiles = "receiveFiles"
+
+// webhookTakesBody reports whether a converted webhook answers a method that
+// sends a body. One that only answers GET is spared an option it cannot use.
+func webhookTakesBody(parameters map[string]any) bool {
+	methods, isList := parameters["httpMethods"].([]any)
+	if !isList {
+		methods = []any{parameters["httpMethod"]}
+	}
+	for _, method := range methods {
+		if method != "GET" && method != "HEAD" {
+			return true
+		}
+	}
+	return false
+}
+
 // webhookOptions are the options this server's Webhook reads, which are n8n's
 // by the same names.
 var webhookOptions = map[string]bool{
 	"responseCode": true, "responseData": true, "responseHeaders": true, "noResponseBody": true,
 	"allowedOrigins": true, "ipWhitelist": true, "ignoreBots": true, "rawBody": true,
+	"binaryPropertyName": true,
 }
 
 // webhookOptionsToKilas carries the Webhook's options. The ones this server
@@ -2275,8 +2309,18 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	if value, present := node.Parameters["responseCode"]; present {
 		written["responseCode"] = toN8NTree(value)
 	}
+	var issues []ExportIssue
 	if options, ok := node.Parameters["options"].(map[string]any); ok && len(options) > 0 {
+		options = maps.Clone(options)
+		delete(options, webhookReceivesFiles)
 		exported, _ := toN8NTree(options).(map[string]any)
+		// An imported node still holds n8n's list; the editor's own field holds
+		// a map, which n8n reads as no headers at all.
+		if headers, ok := options["responseHeaders"].(map[string]any); ok && !expression.IsExpression(headers) && len(headers) > 0 {
+			if _, listed := headers["entries"].([]any); exported != nil && !listed {
+				exported["responseHeaders"], issues = headerEntriesToN8N(headers)
+			}
+		}
 		if code, present := exported["responseCode"]; present {
 			if _, nested := code.(map[string]any); !nested && code != nil {
 				// The way version 2 stores a status of its author's own.
@@ -2288,7 +2332,7 @@ func webhookToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	if authentication := stringParameter(node.Parameters, "authentication"); authentication != "" && authentication != "none" {
 		written["authentication"] = authentication
 	}
-	return written, nil
+	return written, issues
 }
 
 // toN8NTree is the export inverse of fromN8NTree.
@@ -2912,7 +2956,7 @@ func respondToKilas(node Node) (map[string]any, []Unsupported) {
 	if len(headers) > 0 {
 		parameters["responseHeaders"] = headers
 	}
-	issues = append(issues, headerIssues...)
+	issues = append(append(issues, headerIssues...), repeatedHeadersImported(options)...)
 	if key := stringParameter(options, "responseKey"); key != "" {
 		parameters["responseKey"] = fromN8NValue(key)
 	}
@@ -2978,14 +3022,44 @@ func respondFileToKilas(source, parameters map[string]any) []Unsupported {
 }
 
 // responseHeaderEntries reads n8n's `{entries: [{name, value}]}` header list.
+//
+// A name listed twice, in any spelling, keeps its last value, which is the one
+// n8n sends. Set-Cookie keeps them all, in the order they were written: a login
+// that sets a session and a refresh cookie lists it twice, and means both.
 func responseHeaderEntries(options map[string]any) (map[string]any, []Unsupported) {
-	collection, ok := options["responseHeaders"].(map[string]any)
-	if !ok {
-		return nil, nil
+	named, issues := namedHeaderEntries(options)
+	headers := make(map[string]any, len(named))
+	spelled := map[string]string{}
+	var cookies []any
+	for _, entry := range named {
+		canonical := http.CanonicalHeaderKey(strings.TrimSpace(entry.name))
+		if _, seen := spelled[canonical]; !seen {
+			spelled[canonical] = entry.name
+		}
+		value := fromN8NValue(entry.value)
+		if canonical == "Set-Cookie" {
+			if cookies = append(cookies, value); len(cookies) > 1 {
+				value = cookies
+			}
+		}
+		headers[spelled[canonical]] = value
 	}
-	var issues []Unsupported
+	return headers, issues
+}
+
+// headerEntry is one row of n8n's header list.
+type headerEntry struct {
+	name  string
+	value any
+}
+
+// namedHeaderEntries are the rows of `options.responseHeaders` that name one,
+// and what is said of a row whose name is known only when the workflow runs.
+func namedHeaderEntries(options map[string]any) ([]headerEntry, []Unsupported) {
+	collection, _ := options["responseHeaders"].(map[string]any)
 	entries, _ := collection["entries"].([]any)
-	headers := make(map[string]any, len(entries))
+	named := make([]headerEntry, 0, len(entries))
+	var issues []Unsupported
 	for index, entry := range entries {
 		fields, ok := entry.(map[string]any)
 		if !ok {
@@ -2999,12 +3073,79 @@ func responseHeaderEntries(options map[string]any) (map[string]any, []Unsupporte
 					"was not carried", shownText(textOf(fields["name"]))),
 			})
 		}
-		if strings.TrimSpace(name) == "" {
-			continue
+		if strings.TrimSpace(name) != "" {
+			named = append(named, headerEntry{name: name, value: fields["value"]})
 		}
-		headers[name] = fromN8NValue(fields["value"])
 	}
-	return headers, issues
+	return named, issues
+}
+
+// repeatedHeadersImported says where an answer will now carry more than it did.
+//
+// n8n keeps the last value of a header listed twice, so the workflow has been
+// answering with one cookie of the two its author wrote.
+func repeatedHeadersImported(options map[string]any) []Unsupported {
+	cookies := 0
+	named, _ := namedHeaderEntries(options)
+	for _, entry := range named {
+		if http.CanonicalHeaderKey(strings.TrimSpace(entry.name)) == "Set-Cookie" {
+			cookies++
+		}
+	}
+	if cookies < 2 {
+		return nil
+	}
+	return []Unsupported{{
+		Severity: SeverityLossy, Field: "options.responseHeaders",
+		Reason: "n8n sends only the last cookie of a Set-Cookie header listed twice; here every one is sent. " +
+			"Remove the ones the caller should not get",
+	}}
+}
+
+// repeatedHeaderNames are the names given more than once, in any spelling, of
+// the headers an answer can carry several times.
+func repeatedHeaderNames(names []string) []string {
+	seen := map[string]int{}
+	repeated := make([]string, 0)
+	for _, name := range names {
+		canonical := http.CanonicalHeaderKey(strings.TrimSpace(name))
+		if seen[canonical]++; seen[canonical] == 2 && !webhook.SentOnce(canonical) {
+			repeated = append(repeated, canonical)
+		}
+	}
+	return repeated
+}
+
+// headerEntriesToN8N writes a header map as n8n's `{entries: [{name, value}]}`.
+//
+// A header sent several times becomes one row for each value. n8n reads them
+// all and sends the last, which is said rather than left to be found out by a
+// caller that misses its cookie.
+func headerEntriesToN8N(headers map[string]any) (map[string]any, []ExportIssue) {
+	entries := make([]any, 0, len(headers))
+	names := make([]string, 0, len(headers))
+	for _, name := range sortedKeys(headers) {
+		values, isList := headers[name].([]any)
+		// Numbers and objects in a list are one value, sent as JSON.
+		if !isList || slices.ContainsFunc(values, func(value any) bool {
+			_, text := value.(string)
+			return !text && !expression.IsExpression(value)
+		}) {
+			values = []any{headers[name]}
+		}
+		for _, value := range values {
+			entries = append(entries, map[string]any{"name": name, "value": toN8NValue(value)})
+			names = append(names, name)
+		}
+	}
+	var issues []ExportIssue
+	if repeated := repeatedHeaderNames(names); len(repeated) > 0 {
+		issues = append(issues, ExportIssue{
+			Severity: SeverityLossy, Field: "options.responseHeaders",
+			Reason: fmt.Sprintf("n8n sends only the last value of a header listed twice (%s)", strings.Join(repeated, ", ")),
+		})
+	}
+	return map[string]any{"entries": entries}, issues
 }
 
 // respondToN8N writes the response mode the node actually holds.
@@ -3027,15 +3168,12 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	}
 	parameters := map[string]any{"respondWith": respondWith, "options": map[string]any{}}
 	options := map[string]any{}
+	var issues []ExportIssue
 	if code, ok := numberOrExpression(toN8NValue(node.Parameters["responseCode"])); ok {
 		options["responseCode"] = toN8NValue(code)
 	}
 	if headers, ok := node.Parameters["responseHeaders"].(map[string]any); ok && len(headers) > 0 {
-		entries := make([]any, 0, len(headers))
-		for _, name := range sortedKeys(headers) {
-			entries = append(entries, map[string]any{"name": name, "value": toN8NValue(headers[name])})
-		}
-		options["responseHeaders"] = map[string]any{"entries": entries}
+		options["responseHeaders"], issues = headerEntriesToN8N(headers)
 	}
 	if key := stringParameter(node.Parameters, "responseKey"); key != "" {
 		options["responseKey"] = key
@@ -3057,7 +3195,7 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 			parameters["inputFieldName"] = toN8NValue(name)
 		}
 	}
-	return parameters, nil
+	return parameters, issues
 }
 
 // --- Sub-workflows ----------------------------------------------------------

@@ -107,6 +107,27 @@ func TestWebhookRequireAuthSwitchIsWiredAtBoot(t *testing.T) {
 	})
 }
 
+// The same for webhook.max_upload_bytes: unset at the handler it would fall
+// back to the default, and an operator's own limit would silently not hold.
+func TestWebhookMaxUploadBytesIsWiredAtBoot(t *testing.T) {
+	triggers := webhook.NewRegistry()
+	if err := triggers.Register("kilasflow.manual", webhook.TriggerKind{
+		Files: func(repository.WebhookBinding) (webhook.FileNaming, bool) { return webhook.FileNaming{}, true },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := webhookConfig(false)
+	cfg.Webhook.MaxBodyBytes, cfg.Webhook.MaxUploadBytes = 8, 64
+	handler := startWebhookHandler(processRoleBoth, cfg, wiringBindings{}, wiringRunner{}, nil, nil, triggers, nil, nil, slog.New(slog.DiscardHandler))
+	request := httptest.NewRequest(http.MethodPost, "/webhook/wiring-route", strings.NewReader(strings.Repeat("x", 65)))
+	request.Header.Set("Content-Type", "image/png")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, request)
+	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "64 byte") {
+		t.Errorf("an upload over the configured limit = %d %s, want 413 naming it", rec.Code, rec.Body)
+	}
+}
+
 // webhookConfig is the loaded configuration with only the switch of interest set.
 func webhookConfig(required bool) config.Config {
 	var cfg config.Config

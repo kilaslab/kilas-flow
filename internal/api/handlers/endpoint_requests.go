@@ -2,7 +2,10 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -41,7 +44,8 @@ type EndpointStatsResource struct {
 type EndpointStatsListResource struct {
 	Window  string                  `json:"window" enum:"1h,24h,7d"`
 	Since   time.Time               `json:"since" doc:"Start of the window"`
-	Sampled bool                    `json:"sampled" doc:"True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are always exact"`
+	Sampled bool                    `json:"sampled" doc:"True when the window held more requests than are read for the latency figures, which then come from the newest ones; the counts are never sampled"`
+	Missing int64                   `json:"missing" doc:"Requests of the window that are in none of these figures: they were answered, but the database did not keep up and they could not be logged. 0 but for a flood or a database that stood still"`
 	Items   []EndpointStatsResource `json:"items" doc:"One row for each route called in the window, ordered by pattern then method"`
 }
 
@@ -70,15 +74,23 @@ type EndpointRequestResource struct {
 
 // EndpointRequestListResource is a page of requests, newest first.
 type EndpointRequestListResource struct {
-	Items []EndpointRequestResource `json:"items"`
-	Next  *int64                    `json:"next" doc:"Pass as before for the next, older page; null on the last page"`
+	Items []EndpointRequestResource    `json:"items"`
+	Next  *string                      `json:"next" doc:"Pass as before for the next, older page; null on the last page"`
+	Gaps  []EndpointRequestGapResource `json:"gaps" doc:"Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route"`
+}
+
+// EndpointRequestGapResource is a stretch of the log with requests missing.
+type EndpointRequestGapResource struct {
+	From     time.Time `json:"from" doc:"Start of the first minute with requests missing"`
+	To       time.Time `json:"to" doc:"End of the last one"`
+	Requests int64     `json:"requests" doc:"How many are missing"`
 }
 
 type endpointRequestsInput struct {
 	Method  string `query:"method" maxLength:"16" doc:"Only this request method"`
 	Pattern string `query:"pattern" maxLength:"255" doc:"Only this route, as its pattern: /v1/users/:id"`
 	Outcome string `query:"outcome" enum:"success,clientError,serverError" doc:"Only requests answered below 400, with a 4xx, or with a 5xx"`
-	Before  int64  `query:"before" minimum:"0" doc:"Only requests older than this id"`
+	Before  string `query:"before" pattern:"^[1-9][0-9]{0,17}-[0-9]{1,17}$" doc:"Opaque cursor: the next of the page before, for the requests older than that page"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"100" default:"50" doc:"Requests to return"`
 }
 
@@ -92,13 +104,15 @@ func (handler *Endpoints) registerRequests(api huma.API) {
 		Summary: "Get each API endpoint's request stats", Tags: []string{"Endpoints"},
 		Description: "Counts the requests each route answered in the window, how many got a 4xx or a 5xx, " +
 			"and its median and 95th percentile time to answer. Requests refused before a run (a missing key, a 400, a 429) count too. " +
-			"Requests are kept for seven days; a path no route matches is not counted.",
+			"Requests are kept for seven days; a path no route matches is not counted. " +
+			"missing says how many requests of the window could not be logged and are in no figure.",
 	}, handler.Stats)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-endpoint-requests", Method: http.MethodGet, Path: "/endpoints/requests",
 		Summary: "List requests API endpoints answered", Tags: []string{"Endpoints"},
 		Description: "Lists requests most recently answered first: when, which route, the status, the time to answer, the key prefix and the run it started. " +
-			"No body, header, query or path value is kept. Requests are kept for seven days.",
+			"No body, header, query or path value is kept. Requests are kept for seven days. " +
+			"gaps says where requests could not be logged, and how many.",
 	}, handler.Requests)
 }
 
@@ -119,7 +133,7 @@ func (handler *Endpoints) Stats(ctx context.Context, input *endpointStatsInput) 
 	if err != nil {
 		return nil, serverProblem(ctx, "could not read the endpoint request stats", err)
 	}
-	body := EndpointStatsListResource{Window: window, Since: summary.Since, Sampled: summary.Sampled, Items: make([]EndpointStatsResource, 0, len(summary.Items))}
+	body := EndpointStatsListResource{Window: window, Since: summary.Since, Sampled: summary.Sampled, Missing: summary.Missing, Items: make([]EndpointStatsResource, 0, len(summary.Items))}
 	for _, item := range summary.Items {
 		body.Items = append(body.Items, EndpointStatsResource{
 			Method: item.Method, Pattern: item.Pattern, WorkflowID: item.WorkflowID, NodeID: item.NodeID,
@@ -139,25 +153,95 @@ func (handler *Endpoints) Requests(ctx context.Context, input *endpointRequestsI
 	if limit == 0 {
 		limit = 50
 	}
-	rows, err := handler.requests.EndpointRequests(ctx, handler.tenants.Resolve(ctx), repository.EndpointRequestFilter{
+	before, span, err := parseRequestCursor(input.Before)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity("before must be the next of an earlier page")
+	}
+	tenant := handler.tenants.Resolve(ctx)
+	rows, err := handler.requests.EndpointRequests(ctx, tenant, repository.EndpointRequestFilter{
 		Method: input.Method, Pattern: input.Pattern, Outcome: repository.EndpointRequestOutcome(input.Outcome),
-		Before: input.Before, Limit: limit + 1,
+		Before: before, Limit: limit + 1,
 	})
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the endpoint requests", err)
 	}
-	body := EndpointRequestListResource{Items: make([]EndpointRequestResource, 0, min(len(rows), limit))}
-	for index, row := range rows {
-		if index == limit {
-			next := body.Items[limit-1].ID
-			body.Next = &next
-			break
-		}
+	more := len(rows) > limit
+	rows = rows[:min(len(rows), limit)]
+	body := EndpointRequestListResource{Items: make([]EndpointRequestResource, 0, len(rows))}
+	for _, row := range rows {
 		body.Items = append(body.Items, EndpointRequestResource{
 			ID: row.ID, At: row.At, Method: row.Method, Pattern: row.Pattern, Status: row.Status, DurationMs: row.DurationMS,
 			KeyPrefix: row.KeyPrefix, ExecutionID: row.ExecutionID, WorkflowID: row.WorkflowID,
 			WorkflowVersionID: row.WorkflowVersionID, NodeID: row.NodeID,
 		})
 	}
+	if more {
+		span.From = oldestRequest(span.To, rows)
+		next := requestCursor(rows[limit-1].ID, span.From)
+		body.Next = &next
+	}
+	minutes, err := handler.requests.EndpointRequestGaps(ctx, tenant, span)
+	if err != nil {
+		return nil, serverProblem(ctx, "could not list the endpoint requests", err)
+	}
+	body.Gaps = mergeRequestGaps(minutes, body.Items)
 	return &endpointRequestsOutput{Body: body}, nil
+}
+
+// A page's cursor is the id of its last request and the time its gaps end at.
+// The requests go by id, the order they were answered in, and a slow one arrived
+// before others above it: the last one's own time would have a gap on two pages,
+// or on none.
+func requestCursor(id int64, gapsUntil time.Time) string {
+	return fmt.Sprintf("%d-%d", id, gapsUntil.UnixMicro())
+}
+
+// parseRequestCursor is the id to list requests before, and where the gaps of
+// that page begin. Without a cursor both are open.
+func parseRequestCursor(cursor string) (int64, repository.EndpointRequestSpan, error) {
+	if cursor == "" {
+		return 0, repository.EndpointRequestSpan{}, nil
+	}
+	first, second, _ := strings.Cut(cursor, "-")
+	id, err := strconv.ParseInt(first, 10, 64)
+	if err != nil {
+		return 0, repository.EndpointRequestSpan{}, err
+	}
+	at, err := strconv.ParseInt(second, 10, 64)
+	if err != nil {
+		return 0, repository.EndpointRequestSpan{}, err
+	}
+	return id, repository.EndpointRequestSpan{To: time.UnixMicro(at).UTC()}, nil
+}
+
+// oldestRequest is the time up to which a page tells of gaps, the next page
+// telling of the older ones: that of its oldest request, and never later than
+// the pages before it got to.
+func oldestRequest(reached time.Time, rows []repository.EndpointRequest) time.Time {
+	for _, row := range rows {
+		if reached.IsZero() || row.At.Before(reached) {
+			reached = row.At
+		}
+	}
+	return reached
+}
+
+// mergeRequestGaps joins the minutes with no request of the page between them,
+// so a page never has more gaps than places for one. Both lists are newest
+// first.
+func mergeRequestGaps(minutes []repository.EndpointRequestGap, items []EndpointRequestResource) []EndpointRequestGapResource {
+	gaps := []EndpointRequestGapResource{}
+	place, previous := 0, -1
+	for _, minute := range minutes {
+		for place < len(items) && !items[place].At.Before(minute.At) {
+			place++
+		}
+		if place != previous {
+			gaps, previous = append(gaps, EndpointRequestGapResource{To: minute.At.Add(time.Minute)}), place
+		}
+		gap := &gaps[len(gaps)-1]
+		gap.From = minute.At
+		gap.Requests += minute.Requests
+	}
+	return gaps
 }

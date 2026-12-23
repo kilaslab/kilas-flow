@@ -27,7 +27,7 @@ func loggedHandler(store binary.Store) (*Handler, *bytes.Buffer) {
 func fileAnswer(id string) nodeResponse {
 	return nodeResponse{
 		statusCode: http.StatusOK,
-		headers:    map[string]string{"Content-Type": "application/pdf", "X-Kilas": "yes"},
+		headers:    http.Header{"Content-Type": {"application/pdf"}, "X-Kilas": {"yes"}},
 		file:       &workflow.BinaryRef{ID: id, FileName: "report.pdf", MediaType: "application/pdf"},
 	}
 }

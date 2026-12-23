@@ -1,13 +1,14 @@
-// Package chatfiles keeps the files a public chat message brings out of the
-// execution record.
+// Package chatfiles keeps the files a public chat message or an API request
+// brings out of the execution record.
 //
-// The message is read by the webhook boundary, before any execution exists,
+// The request is read by the webhook boundary, before any execution exists,
 // while a stored file belongs to exactly one execution. So the boundary mints
 // the execution's ID first, stores the files under it, and only then queues
 // the execution, with an input that names the files instead of holding them
-// (Queue). The contents are in binary storage and nowhere else: whatever
-// deletes the execution deletes them, and no reader of the record can serve
-// them.
+// (Queue for a chat message, whose files are in memory; Upload for a request,
+// whose files are stored as they arrive). The contents are in binary storage
+// and nowhere else: whatever deletes the execution deletes them, and no reader
+// of the record can serve them.
 //
 // A retry is a new execution and gets copies of its own (Carry), so deleting
 // either run leaves the other whole.
@@ -38,6 +39,11 @@ import (
 // retried; Strip keeps the contents from being served.
 const Key = "$chatFiles"
 
+// RequestKey is the reserved key of the input of a run that an API request
+// with files started. It names them as Key does, each with the binary property
+// it is on the trigger's item. It never held contents.
+const RequestKey = "$files"
+
 // ErrGone reports a file that is named by a run's input and is no longer in
 // binary storage.
 var ErrGone = errors.New("the file is no longer in binary storage")
@@ -52,9 +58,11 @@ type File struct {
 	Data     []byte
 }
 
-// Entry is one file as a run's input names it. Data is only set by an input
-// from before files were stored ahead of the run, and is nil otherwise.
+// Entry is one file as a run's input names it. Property is only set under
+// RequestKey. Data is only set by an input from before files were stored ahead
+// of the run, and is nil otherwise.
 type Entry struct {
+	Property string
 	Name     string
 	MimeType string
 	ID       string
@@ -71,6 +79,7 @@ func Read(value any) (Entry, bool) {
 	var entry Entry
 	entry.Name, _ = record["fileName"].(string)
 	entry.MimeType, _ = record["mimeType"].(string)
+	entry.Property, _ = record["property"].(string)
 	if entry.ID, _ = record["id"].(string); entry.ID != "" {
 		return entry, true
 	}
@@ -86,10 +95,14 @@ func Read(value any) (Entry, bool) {
 	return entry, true
 }
 
-func reference(stored workflow.BinaryRef) map[string]any {
-	return map[string]any{
+func reference(stored workflow.BinaryRef, property string) map[string]any {
+	named := map[string]any{
 		"fileName": stored.FileName, "mimeType": stored.MediaType, "fileSize": stored.Size, "id": stored.ID,
 	}
+	if property != "" {
+		named["property"] = property
+	}
+	return named
 }
 
 // Queue stores files under an execution that does not exist yet and queues it.
@@ -106,31 +119,21 @@ func reference(stored workflow.BinaryRef) map[string]any {
 // been queued, so that failure leaves no file either: storage slow enough to
 // use up the accept time must not keep every message it turned away.
 func Queue(ctx context.Context, store binary.Store, tenantID string, input func(scope binary.Scope) (json.RawMessage, error), queue func(executionID string, input json.RawMessage) error) error {
-	executionID, err := workflow.NewID("exec")
+	upload, err := NewUpload(store, tenantID)
 	if err != nil {
 		return err
 	}
-	scope := binary.Scope{TenantID: tenantID, ExecutionID: executionID}
-	if err := store.Hold(scope); err != nil {
-		return fmt.Errorf("%w: %w", ErrStorage, err)
+	if err := upload.hold(); err != nil {
+		return err
 	}
-	payload, err := input(scope)
+	payload, err := input(upload.scope)
 	if err == nil {
 		err = ctx.Err()
 	}
 	if err != nil {
-		return errors.Join(err, discard(store, scope))
+		return errors.Join(err, upload.Discard())
 	}
-	if err := queue(executionID, payload); err != nil {
-		if refused(err) {
-			return errors.Join(err, discard(store, scope))
-		}
-		return err
-	}
-	// A mark that stays costs one look by the sweep, which finds the
-	// execution and takes it off; the message is queued either way.
-	_ = store.Release(scope)
-	return nil
+	return upload.settle(func() error { return queue(upload.scope.ExecutionID, payload) })
 }
 
 // refused reports a queue error the store answers before it writes anything:
@@ -157,15 +160,16 @@ func Store(store binary.Store, scope binary.Scope, files []File) ([]any, error) 
 		if err != nil {
 			return nil, fmt.Errorf("%w (file %d): %w", ErrStorage, index+1, err)
 		}
-		entries = append(entries, reference(stored))
+		entries = append(entries, reference(stored, ""))
 	}
 	return entries, nil
 }
 
-// Carried reports whether a run's input names files a retry has to copy. A list
-// this package did not write names none: such an input is the run's to refuse.
-func Carried(input json.RawMessage) bool {
-	_, entries := split(input)
+// Carried reports whether a run's input names files under key that a retry has
+// to copy. A list this package did not write names none: such an input is the
+// run's to refuse.
+func Carried(input json.RawMessage, key string) bool {
+	_, entries := split(input, key)
 	for _, raw := range entries {
 		if _, ok := Read(raw); !ok {
 			return false
@@ -174,10 +178,11 @@ func Carried(input json.RawMessage) bool {
 	return len(entries) > 0
 }
 
-// Carry copies the files a run's input names from that run to another and
-// returns the input naming the copies. A file that is gone is ErrGone.
-func Carry(store binary.Store, from, to binary.Scope, input json.RawMessage) (json.RawMessage, error) {
-	fields, entries := split(input)
+// Carry copies the files a run's input names under key from that run to
+// another and returns the input naming the copies. A file that is gone is
+// ErrGone.
+func Carry(store binary.Store, from, to binary.Scope, input json.RawMessage, key string) (json.RawMessage, error) {
+	fields, entries := split(input, key)
 	copies := make([]any, 0, len(entries))
 	for index, raw := range entries {
 		entry, ok := Read(raw)
@@ -200,16 +205,16 @@ func Carry(store binary.Store, from, to binary.Scope, input json.RawMessage) (js
 		if err != nil {
 			return nil, fmt.Errorf("%w (file %d): %w", ErrStorage, index+1, err)
 		}
-		copies = append(copies, reference(stored))
+		copies = append(copies, reference(stored, entry.Property))
 	}
-	return join(fields, copies)
+	return join(fields, key, copies)
 }
 
 // Strip is a run's input without the contents of its files, for a reader. Only
 // an input from before files were stored ahead of the run holds any; every
 // other input is returned as it is.
 func Strip(input json.RawMessage) json.RawMessage {
-	fields, entries := split(input)
+	fields, entries := split(input, Key)
 	stripped := false
 	for _, raw := range entries {
 		if entry, isObject := raw.(map[string]any); isObject {
@@ -222,16 +227,17 @@ func Strip(input json.RawMessage) json.RawMessage {
 	if !stripped {
 		return input
 	}
-	served, err := join(fields, entries)
+	served, err := join(fields, Key, entries)
 	if err != nil {
 		return json.RawMessage("null")
 	}
 	return served
 }
 
-// split is an input's fields as they were written, and the files it names.
-func split(input json.RawMessage) (map[string]json.RawMessage, []any) {
-	if !bytes.Contains(input, []byte(Key)) {
+// split is an input's fields as they were written, and the files it names
+// under key.
+func split(input json.RawMessage, key string) (map[string]json.RawMessage, []any) {
+	if !bytes.Contains(input, []byte(key)) {
 		return nil, nil
 	}
 	var fields map[string]json.RawMessage
@@ -239,24 +245,25 @@ func split(input json.RawMessage) (map[string]json.RawMessage, []any) {
 		return nil, nil
 	}
 	var entries []any
-	if json.Unmarshal(fields[Key], &entries) != nil {
+	if json.Unmarshal(fields[key], &entries) != nil {
 		return nil, nil
 	}
 	return fields, entries
 }
 
-func join(fields map[string]json.RawMessage, entries []any) (json.RawMessage, error) {
+func join(fields map[string]json.RawMessage, key string, entries []any) (json.RawMessage, error) {
 	encoded, err := json.Marshal(entries)
 	if err != nil {
 		return nil, err
 	}
-	fields[Key] = encoded
+	fields[key] = encoded
 	return json.Marshal(fields)
 }
 
 // HoldGrace is how long files may wait for their execution before Sweep asks
-// whether it was ever stored. Queueing one takes seconds at the most, so an
-// hour cannot catch a message still on its way in.
+// whether it was ever stored. The boundary gives an upload half that long to
+// arrive and queueing takes seconds, so an hour cannot catch a request still on
+// its way in.
 const HoldGrace = time.Hour
 
 // Sweep settles the files whose execution was not seen to be stored: they are

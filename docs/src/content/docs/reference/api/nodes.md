@@ -260,6 +260,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
                 "string"
               ],
               "password": false,
+              "repeatedNames": false,
               "rows": 0
             },
             "visibleWhen": [
@@ -405,6 +406,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "string"
           ],
           "password": false,
+          "repeatedNames": false,
           "rows": 0
         },
         "visibleWhen": [
@@ -568,6 +570,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
                 "string"
               ],
               "password": false,
+              "repeatedNames": false,
               "rows": 0
             },
             "visibleWhen": [
@@ -713,6 +716,7 @@ curl "$KILASFLOW_HOST/api/v1/node-types" \
             "string"
           ],
           "password": false,
+          "repeatedNames": false,
           "rows": 0
         },
         "visibleWhen": [
