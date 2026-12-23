@@ -78,7 +78,9 @@ const (
 type CallStatus string
 
 const (
-	CallRunning   CallStatus = "running"
+	CallRunning CallStatus = "running"
+	// CallWaiting is a tool call the run is paused on.
+	CallWaiting   CallStatus = "waiting"
 	CallCompleted CallStatus = "completed"
 	CallFailed    CallStatus = "failed"
 )
@@ -462,6 +464,30 @@ func (recorder *CallRecorder) FinishTool(started *CallEntry, output string, fail
 	}
 	recorder.spend(entry)
 	return entry
+}
+
+// WaitTool records that a tool call has no answer yet and the run is paused
+// on it.
+func (recorder *CallRecorder) WaitTool(started *CallEntry) *CallEntry {
+	if recorder == nil || started == nil {
+		return nil
+	}
+	entry := *started
+	entry.Status = CallWaiting
+	// The start carried them, and an update says only what changed.
+	entry.Input, entry.Truncated = nil, nil
+	return &entry
+}
+
+// ContinueConversation takes up the conversation of a paused run, whose last
+// model call was sent sent turns: the next call lists what was added since.
+func (recorder *CallRecorder) ContinueConversation(sent int) {
+	if recorder == nil {
+		return
+	}
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.logged = sent + 1
 }
 
 // open starts an entry's first half.

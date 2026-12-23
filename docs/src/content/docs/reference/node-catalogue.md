@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **157 distinct node types** across **166 type-and-version pairs**: 153 types (160 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **158 distinct node types** across **167 type-and-version pairs**: 154 types (161 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -88,6 +88,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
 | [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
 | [`kilasflow.httpTool`](#kilasflowhttptool) | HTTP Request Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
+| [`kilasflow.humanReview`](#kilasflowhumanreview) | Human Review | 1 | AI | builtin | — |
 | [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
@@ -2575,6 +2576,37 @@ Parameters:
 | `followRedirects` | boolean | no | `false` | Off, a 3xx response is returned to the workflow as it is. On, the request follows up to the deployment's redirect ceiling. |
 | `neverError` | boolean | no | `false` | Return 4xx and 5xx responses as items instead of failing the node. |
 | `requestTimeoutSeconds` | number | no | `30` |  |
+
+## kilasflow.humanReview
+
+Asks a person before an AI Agent may use the tools connected to it.
+
+| | |
+| --- | --- |
+| Display name | Human Review |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `telegramApi`, `gmailOAuth2` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `channel` | options | no | `page` | Who decides. The review page, linked from the run, the Telegram message and the mail each offer Approve and Reject; whoever has the link can answer, once. Another workflow is handed the links and can send them any way it likes, WhatsApp for one. Options: `page`, `chat`, `telegram`, `gmail`, `workflow`. |
+| `chatNotice` | notice | no | — | This confirms what they want; it does not check that they may have it. Needs a When chat message received trigger with its response mode set to Using Respond to Chat nodes. |
+| `chatId` | string | yes | — | The Telegram chat or group to ask. |
+| `to` | string | yes | — | The one address to ask. |
+| `subject` | string | no | `An AI agent needs your approval` |  |
+| `workflowId` | resourceLocator | yes | — | Runs once for each question. Its input item holds message, tool, parameters, approveUrl, rejectUrl and reviewUrl. Modes: `list`, `id`. |
+| `message` | string | yes | `{"mode":"expression","value":"The agent wants to use {{ $tool.name }}:\n\n{{ $tool.parameters.toJsonString() }}"}` | What the person reads. $tool.name is the tool the agent wants to use and $tool.parameters what it wants to give it; $json is the agent's input item. |
+| `onlyTools` | string | no | — | Tool names separated by commas, like send_refund, delete_row. The other connected tools run without asking. Empty asks for every tool, which is safest: a name that matches no tool is an error. |
+| `waitHours` | number | no | `24` | How long the person has to answer, 168 hours (7 days) at most. With no answer the tool does not run and the agent is told so. |
+| `approveLabel` | string | no | `Approve` |  |
+| `rejectLabel` | string | no | `Reject` |  |
+| `askReason` | boolean | no | `true` | Adds a text box to the review page. The agent reads the reason and can correct itself. |
 
 ## kilasflow.if
 

@@ -18,8 +18,13 @@ import (
 // alone, silently dropping every other item; the bump makes it refuse the
 // resume instead. A checkpoint without Partial is still written as version 1,
 // the same bytes older binaries write and read.
+//
+// Version 3 is a checkpoint carrying Reenter. A binary that predates it would
+// complete the node with the answer itself, so an agent asked "may I refund
+// this?" would hand the approval on as its output; the bump makes it refuse.
 const (
-	checkpointVersion               = 2
+	checkpointVersion               = 3
+	checkpointVersionPartial        = 2
 	checkpointVersionWithoutPartial = 1
 )
 
@@ -101,6 +106,21 @@ type Checkpoint struct {
 	// resume input — the resumed run never reads it — so it needs no version
 	// bump: a binary that predates it ignores the field and resumes the same.
 	Page json.RawMessage `json:"page,omitempty"`
+	// Reenter is the state the node asked to be given back when it runs again
+	// (SuspendError.Reenter). With it the resume executes the node on Input
+	// rather than completing it.
+	Reenter json.RawMessage `json:"reenter,omitempty"`
+	// Captured is what the interrupted execution had put on its trace row so
+	// far, which the row of the finished one shows too. Set beside Reenter
+	// when there is no Partial, which holds the same.
+	Captured *CapturedRun `json:"captured,omitempty"`
+}
+
+// CapturedRun is what a node run collects for its trace row while it runs.
+type CapturedRun struct {
+	Response json.RawMessage `json:"response,omitempty"`
+	Console  json.RawMessage `json:"console,omitempty"`
+	AILog    json.RawMessage `json:"aiLog,omitempty"`
 }
 
 // PartialOutput is a per-item run caught at the item that suspended.
@@ -137,6 +157,9 @@ type PendingNode struct {
 func marshalCheckpoint(checkpoint Checkpoint) ([]byte, error) {
 	checkpoint.Version = checkpointVersionWithoutPartial
 	if checkpoint.Partial != nil {
+		checkpoint.Version = checkpointVersionPartial
+	}
+	if len(checkpoint.Reenter) > 0 {
 		checkpoint.Version = checkpointVersion
 	}
 	raw, err := json.Marshal(checkpoint)
@@ -151,7 +174,7 @@ func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	if err := json.Unmarshal(raw, &checkpoint); err != nil {
 		return Checkpoint{}, fmt.Errorf("decode wait checkpoint: %w", err)
 	}
-	if checkpoint.Version != checkpointVersion && checkpoint.Version != checkpointVersionWithoutPartial {
+	if checkpoint.Version < checkpointVersionWithoutPartial || checkpoint.Version > checkpointVersion {
 		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d is not supported", checkpoint.Version)
 	}
 	// A partial run is only ever written as version 2, with its input and its
@@ -160,7 +183,10 @@ func unmarshalCheckpoint(raw []byte) (Checkpoint, error) {
 	// input and let the pending remainder complete it a second time — so it is
 	// refused rather than read as far as it goes.
 	if checkpoint.Version == checkpointVersionWithoutPartial && checkpoint.Partial != nil {
-		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", checkpoint.Version, checkpointVersion)
+		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a partial run, which only version %d may", checkpoint.Version, checkpointVersionPartial)
+	}
+	if checkpoint.Version < checkpointVersion && len(checkpoint.Reenter) > 0 {
+		return Checkpoint{}, fmt.Errorf("wait checkpoint version %d carries a node to run again, which only version %d may", checkpoint.Version, checkpointVersion)
 	}
 	if checkpoint.SuspendNode == "" {
 		return Checkpoint{}, fmt.Errorf("wait checkpoint names no suspending node")

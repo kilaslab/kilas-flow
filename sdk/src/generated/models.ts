@@ -108,6 +108,7 @@ export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 export const AICallStatus = {
   running: 'running',
+  waiting: 'waiting',
   completed: 'completed',
   failed: 'failed',
 } as const;
@@ -318,6 +319,23 @@ export interface AIToolFailedEvent {
 }
 
 export interface AIToolStartedEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
+export interface AIToolWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
@@ -1953,6 +1971,8 @@ export interface ExecutionResource {
   triggerNodeId?: string;
   /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
   waitingChatMessage?: string;
+  /** What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens */
+  waitingQuestion?: string;
   workflowId: string;
   workflowVersionId: string;
 }
@@ -3628,6 +3648,14 @@ export type StreamExecutionEvents200Item = {
   data: AIToolStartedEvent;
   /** The event name. */
   event: 'ai.tool.started';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolWaitingEvent;
+  /** The event name. */
+  event: 'ai.tool.waiting';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */

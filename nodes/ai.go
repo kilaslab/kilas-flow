@@ -1489,7 +1489,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	calls := ai.NewCallRecorder(request.Scrub)
 
 	for _, descriptor := range toolDescriptors {
-		tool, err := executor.toolFrom(ctx, ir, descriptor, request)
+		tool, err := executor.agentToolFrom(ctx, ir, descriptor, request)
 		if err != nil {
 			return nil, err
 		}
@@ -1509,7 +1509,17 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	paused, err := pausedAgentFrom(request, len(items))
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if paused != nil {
+		out = append(out, paused.Done...)
+	}
 	for index, item := range items {
+		if paused != nil && index < paused.Item {
+			continue
+		}
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1526,7 +1536,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			ModelName:        model.name,
 			SystemPrompt:     systemPrompt,
 			Input:            textValue(parameters["prompt"], ""),
-			Tools:            bindToolsToItem(tools, item),
+			Tools:            bindToolsToItem(tools, item, index),
 			MaxIterations:    int(numberValue(parameters["maxIterations"])),
 			MaxTokens:        model.maxTokens,
 			MaxRetries:       model.maxRetries,
@@ -1541,6 +1551,9 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			PresencePenalty:  model.presencePenalty,
 			ReasoningEffort:  model.reasoningEffort,
 			Controls:         agentControls(parameters, model.fallback),
+		}
+		if paused != nil && index == paused.Item {
+			agentRequest.Resume = paused.resume
 		}
 		if hasMemory {
 			// Simple Memory resolves to this deployment's own store; Postgres
@@ -1593,6 +1606,12 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		result, err := executor.runtime.Run(runCtx, agentRequest, stream.emit)
 		stream.flush()
 		cancel()
+		if suspended, err := pauseAgent(err, index, out); suspended != nil || err != nil {
+			if err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+			return nil, suspended
+		}
 		if err != nil {
 			// A run that hit the ceiling names the bound that ended it. The
 			// chat model node's Timeout option was the wrong name: that option
@@ -3511,6 +3530,9 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.mcpToolFrom(ir, descriptor, request)
 	case toolKindForm:
 		return executor.toolFormFrom(ir, descriptor, request)
+	case toolKindReview:
+		return nil, fmt.Errorf("node %q: %q asks a person before a tool runs, which only an AI Agent can wait for; connect it to an AI Agent",
+			ir.Name, textValue(descriptor["reviewNode"], "Human Review"))
 	default:
 		return nil, fmt.Errorf("node %q: connected tool %q has unknown kind %q",
 			ir.Name, textValue(descriptor["nodeName"], ""), textValue(descriptor["kind"], ""))

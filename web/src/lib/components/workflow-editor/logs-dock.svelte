@@ -504,6 +504,7 @@
 						{selectedNodeId}
 						onSelectNode={selectStep}
 						emptyText={m.executions_ai_logs_empty_editor()}
+						asking={picked ? null : runLog.asking}
 					/>
 				</div>
 			{/if}

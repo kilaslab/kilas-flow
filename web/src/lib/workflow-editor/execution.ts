@@ -372,13 +372,17 @@ function errorMessage(error: unknown, fallback: string = m.executions_run_failed
 /**
  * What a waiting execution offers its reader.
  *
+ * A run that asks somebody something (an agent's tool call that needs a yes, a
+ * message sent for approval) shows the question and the page that answers it.
+ *
  * Only an approval wait has a decision to record, so only it gets the approval
  * page; the API links one for no other mode. A timer wait says when it
  * resumes. Anything else waits on a call to its resume URL.
  */
-export type WaitingNotice = { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
+export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
 
-export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string }): WaitingNotice {
+export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string }): WaitingNotice {
+	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
 	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
 	return { kind: 'call' };

@@ -11,6 +11,7 @@ export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 export const AICallStatus = {
   running: 'running',
+  waiting: 'waiting',
   completed: 'completed',
   failed: 'failed',
 } as const;

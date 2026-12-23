@@ -2,6 +2,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Clock from '@lucide/svelte/icons/clock';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Wrench from '@lucide/svelte/icons/wrench';
@@ -121,6 +122,7 @@
 
 	const statusLabels: Record<string, () => string> = {
 		running: m.executions_ai_status_running,
+		waiting: m.executions_status_waiting,
 		completed: m.executions_ai_status_completed,
 		failed: m.executions_ai_status_failed
 	};
@@ -179,6 +181,8 @@
 				{#if call.durationMs !== undefined}<span>{formatDuration(call.durationMs)}</span>{/if}
 				{#if call.status === 'running'}
 					<LoaderCircle aria-hidden="true" class="size-3.5 animate-spin text-(--kf-info) motion-reduce:animate-none" />
+				{:else if call.status === 'waiting'}
+					<Clock aria-hidden="true" class="size-3.5 text-(--kf-info)" />
 				{:else if call.status === 'failed'}
 					<X aria-hidden="true" class="size-3.5 text-(--kf-danger)" />
 				{:else}

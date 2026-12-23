@@ -223,10 +223,14 @@ const (
 	// EventModelFailed is a model request that failed without ending the run:
 	// a fallback model answers the turn instead, or a summary was skipped. A
 	// failure that does end the run is EventAgentFailed.
-	EventModelFailed    EventKind = "ai.model.failed"
-	EventToolStarted    EventKind = "ai.tool.started"
-	EventToolCompleted  EventKind = "ai.tool.completed"
-	EventToolFailed     EventKind = "ai.tool.failed"
+	EventModelFailed   EventKind = "ai.model.failed"
+	EventToolStarted   EventKind = "ai.tool.started"
+	EventToolCompleted EventKind = "ai.tool.completed"
+	EventToolFailed    EventKind = "ai.tool.failed"
+	// EventToolWaiting is a tool call whose answer has not come yet: the run
+	// is paused until it does. The call ends with EventToolCompleted or
+	// EventToolFailed once the run has gone on.
+	EventToolWaiting    EventKind = "ai.tool.waiting"
 	EventAgentCompleted EventKind = "ai.agent.completed"
 	EventAgentFailed    EventKind = "ai.agent.failed"
 )
@@ -348,6 +352,10 @@ type AgentRequest struct {
 	// most MaxIterations-1 rounds of tools run, which is how n8n's OpenAI
 	// node counts its tool iterations.
 	AnswerAtBound bool
+	// Resume continues a run a tool paused (PauseError) instead of starting
+	// one. The rest of the request is what the paused run was given; the
+	// conversation comes from the pause, so Memory is not read again.
+	Resume *AgentResume
 }
 
 // AgentResult is one completed agent run.
