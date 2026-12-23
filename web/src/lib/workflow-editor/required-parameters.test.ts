@@ -279,6 +279,8 @@ describe('mergeRequiredIssues', () => {
 			{ code: 'workflow.invalid_topology', nodeID: 'n2', message: 'workflow node "Agent" requires an incoming "main" connection' },
 			{ code: 'workflow.invalid_topology', nodeID: 'n2', message: 'workflow node "Agent" is disconnected from the trigger' }
 		];
+		const gone = { code: 'node.unknown_type', nodeID: 'n1', message: 'node type "x.gone" version 1 is not registered' };
+		expect(mergeRequiredIssues([gone, gone], [], doc, [http]).list.map((issue) => issue.message)).toEqual(['Call API: This server does not have this node. Replace it, or install its pack.']);
 		// Refused by a run and again by an activation.
 		const { list, canvas } = mergeRequiredIssues([...refused, ...refused], [], doc, [http], () => 'PostgreSQL');
 		expect(list.map((issue) => issue.message)).toEqual([

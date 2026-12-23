@@ -305,5 +305,6 @@
 	"editor_form_test_text": "Contoh",
 	"editor_form_test_none": "Form ini belum punya field. Tambahkan dulu di node-nya.",
 	"editor_form_test_json_label": "Isian (JSON)",
-	"editor_form_test_choose": "Pilih…"
+	"editor_form_test_choose": "Pilih…",
+	"editor_issue_unknown_type": "Server ini tidak punya node ini. Ganti, atau pasang pack-nya."
 }
