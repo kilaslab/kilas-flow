@@ -26,6 +26,7 @@ type Stub struct {
 
 	mu       sync.Mutex
 	calls    map[string]int
+	arrived  map[string]time.Time // the first call of each key
 	sessions map[string]json.RawMessage
 	events   map[string]int // notification id to deliveries accepted
 
@@ -40,7 +41,7 @@ func StartStub() (*Stub, error) {
 	}
 	stub := &Stub{
 		Endpoint: listener.Addr().String(),
-		calls:    map[string]int{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
+		calls:    map[string]int{}, arrived: map[string]time.Time{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/call", stub.call)
@@ -73,6 +74,9 @@ func (stub *Stub) call(w http.ResponseWriter, r *http.Request) {
 	key := query.Get("name") + "/" + query.Get("key")
 	stub.mu.Lock()
 	stub.calls[key]++
+	if stub.calls[key] == 1 {
+		stub.arrived[key] = time.Now()
+	}
 	count := stub.calls[key]
 	stub.mu.Unlock()
 	if ms, _ := strconv.Atoi(query.Get("ms")); ms > 0 {
@@ -172,11 +176,19 @@ func (stub *Stub) Calls(name string) map[string]int {
 	return counts
 }
 
+// Arrived returns when /call was first called under a key of one name.
+func (stub *Stub) Arrived(name, key string) time.Time {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	return stub.arrived[name+"/"+key]
+}
+
 // Forget drops every counted call, for a run too long to keep them all.
 func (stub *Stub) Forget(name, key string) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	delete(stub.calls, name+"/"+key)
+	delete(stub.arrived, name+"/"+key)
 }
 
 // Webhooks returns the webhook entries registered on a WAHA session.

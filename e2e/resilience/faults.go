@@ -482,15 +482,14 @@ type ledger struct {
 	refusals map[string]int // status or error of the attempts that failed
 	slowest  time.Duration
 	answered map[string]time.Time // when an endpoint last answered
-	// decided is what the person asked by each run answered: yes or no.
-	decided map[string]bool
-	mixedUp []string // endpoint requests answered with somebody else's answer
-	gaveUp  []string
-	pending sync.WaitGroup
+	decided  map[string]decision  // by the run that asked
+	mixedUp  []string             // endpoint requests answered with somebody else's answer
+	gaveUp   []string
+	pending  sync.WaitGroup
 }
 
 func newLedger(bench *bench) *ledger {
-	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, answered: map[string]time.Time{}, decided: map[string]bool{}, refusals: map[string]int{}}
+	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, answered: map[string]time.Time{}, decided: map[string]decision{}, refusals: map[string]int{}}
 }
 
 func (ledger *ledger) start(ctx context.Context) {
@@ -575,6 +574,12 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 	}
 }
 
+// decision is what the person who was asked said, and when for the first time.
+type decision struct {
+	yes bool
+	at  time.Time
+}
+
 // review is the person who is asked. It answers each run some seconds after it
 // asked, every fourth with a no, and says the same again until it is heard.
 func (ledger *ledger) review(ctx context.Context) {
@@ -599,13 +604,13 @@ func (ledger *ledger) review(ctx context.Context) {
 				continue
 			}
 			ledger.mu.Lock()
-			yes, decided := ledger.decided[id]
+			answer, decided := ledger.decided[id]
 			if !decided {
-				yes = len(ledger.decided)%4 != 3
-				ledger.decided[id] = yes
+				answer = decision{yes: len(ledger.decided)%4 != 3, at: time.Now()}
+				ledger.decided[id] = answer
 			}
 			ledger.mu.Unlock()
-			_, _ = newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, address, object{"approved": fmt.Sprint(yes)})
+			_, _ = newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, address, object{"approved": fmt.Sprint(answer.yes)})
 		}
 	}
 }
@@ -613,26 +618,26 @@ func (ledger *ledger) review(ctx context.Context) {
 // checkReviews holds the tool behind a review to the answers: it ran where the
 // person said yes, and nowhere else.
 func (ledger *ledger) checkReviews() error {
-	worked := map[string]bool{}
-	for _, executions := range ledger.runs("review-tool") {
+	worked := map[string]time.Time{}
+	for key, executions := range ledger.runs("review-tool") {
 		for execution := range executions {
-			worked[execution] = true
+			worked[execution] = ledger.bench.stub.Arrived("review-tool", execution+"~"+key)
 		}
 	}
 	ledger.mu.Lock()
 	defer ledger.mu.Unlock()
 	var wrong []string
-	for execution := range worked {
-		if yes, decided := ledger.decided[execution]; !decided || !yes {
+	for execution, at := range worked {
+		if answer := ledger.decided[execution]; !answer.yes || at.Before(answer.at) {
 			wrong = append(wrong, execution+" used the tool without a yes")
 		}
 	}
 	refused := 0
-	for execution, yes := range ledger.decided {
-		if yes && !worked[execution] {
+	for execution, answer := range ledger.decided {
+		if answer.yes && worked[execution].IsZero() {
 			wrong = append(wrong, execution+" had its yes and did not use the tool")
 		}
-		if !yes {
+		if !answer.yes {
 			refused++
 		}
 	}
