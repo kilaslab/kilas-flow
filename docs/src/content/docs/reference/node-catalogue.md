@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **159 distinct node types** across **168 type-and-version pairs**: 155 types (162 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -114,6 +114,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.merge`](#kilasflowmerge) | Merge | 1 | Core | builtin | `n8n-nodes-base.merge` |
 | [`kilasflow.microsoftExcel`](#kilasflowmicrosoftexcel) | Microsoft Excel 365 | 1 | Data | builtin | — |
 | [`kilasflow.microsoftOutlook`](#kilasflowmicrosoftoutlook) | Microsoft Outlook | 1 | Communication | builtin | — |
+| [`kilasflow.modelSelector`](#kilasflowmodelselector) | Model Selector | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.modelSelector` |
 | [`kilasflow.mysql`](#kilasflowmysql) | MySQL | 1, 2 | Database | builtin | `n8n-nodes-base.mySql` |
 | [`kilasflow.noOp`](#kilasflownoop) | No Operation | 1 | Flow | builtin | — |
 | [`kilasflow.notion`](#kilasflownotion) | Notion | 1 | Productivity | builtin | `n8n-nodes-base.notion` |
@@ -3427,6 +3428,28 @@ Parameters:
 | `options.saveAsDraft` | boolean | no | `false` | Keep the reply as a draft instead of sending it. |
 | `options.fields` | multiOptions | no | — |  Options: `childFolderCount`, `displayName`, `isHidden`, `parentFolderId`, `totalItemCount`, `unreadItemCount`. |
 | `options.folderId` | resourceLocator | no | — | The parent folder's ID, as Microsoft Graph gives it. |
+
+## kilasflow.modelSelector
+
+Chooses which chat model answers each item, by rules you set.
+
+| | |
+| --- | --- |
+| Display name | Model Selector |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `model1` (ai_languageModel, Model 1), `model2` (ai_languageModel, Model 2) |
+| Outputs | `model` (ai_languageModel) |
+| Credentials | — |
+| n8n equivalent | `@n8n/n8n-nodes-langchain.modelSelector` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | Wire its Model output into the Chat Model input of an agent or a chain. The rules read the item that node is working on, so $json is that item. |
+| `numberInputs` | number | yes | `2` | How many models to choose from. Each has an input of its own. |
+| `rules` | fixedCollection | yes | — | Read from the top: the first rule that matches decides the model. A rule with no conditions always matches, so put one last for everything else. An item that matches no rule fails. |
 
 ## kilasflow.mysql
 

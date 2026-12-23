@@ -756,6 +756,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@n8n/n8n-nodes-langchain.memoryManager ↔ kilasflow.memoryManager",
 		"@n8n/n8n-nodes-langchain.memoryPostgresChat ↔ kilasflow.memoryPostgresChat",
 		"@n8n/n8n-nodes-langchain.memoryRedisChat ↔ kilasflow.memoryRedisChat",
+		"@n8n/n8n-nodes-langchain.modelSelector ↔ kilasflow.modelSelector",
 		"@n8n/n8n-nodes-langchain.openAi ↔ kilasflow.openAi",
 		"@n8n/n8n-nodes-langchain.outputParserAutofixing ↔ kilasflow.outputParser",
 		"@n8n/n8n-nodes-langchain.outputParserItemList ↔ kilasflow.outputParser",

@@ -26,6 +26,7 @@ type Stub struct {
 
 	mu       sync.Mutex
 	calls    map[string]int
+	arrived  map[string]time.Time // the first call of each key
 	sessions map[string]json.RawMessage
 	events   map[string]int // notification id to deliveries accepted
 
@@ -40,7 +41,7 @@ func StartStub() (*Stub, error) {
 	}
 	stub := &Stub{
 		Endpoint: listener.Addr().String(),
-		calls:    map[string]int{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
+		calls:    map[string]int{}, arrived: map[string]time.Time{}, sessions: map[string]json.RawMessage{}, events: map[string]int{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/call", stub.call)
@@ -48,6 +49,7 @@ func StartStub() (*Stub, error) {
 	mux.HandleFunc("/waha/api/sessions/{session}", stub.session)
 	mux.HandleFunc("/notify", stub.notify)
 	mux.HandleFunc("/model/chat/completions", model)
+	mux.HandleFunc("/tool-model/chat/completions", toolModel)
 	stub.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = stub.server.Serve(listener) }()
 	return stub, nil
@@ -72,6 +74,9 @@ func (stub *Stub) call(w http.ResponseWriter, r *http.Request) {
 	key := query.Get("name") + "/" + query.Get("key")
 	stub.mu.Lock()
 	stub.calls[key]++
+	if stub.calls[key] == 1 {
+		stub.arrived[key] = time.Now()
+	}
 	count := stub.calls[key]
 	stub.mu.Unlock()
 	if ms, _ := strconv.Atoi(query.Get("ms")); ms > 0 {
@@ -123,6 +128,26 @@ func model(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+// toolModel wants the tool "work" once, and has its last word when it has read
+// what became of that.
+func toolModel(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Messages []struct {
+			Role string `json:"role"`
+		} `json:"messages"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&request)
+	choice := object{"message": object{"role": "assistant", "content": "", "tool_calls": []object{{
+		"id": "call_1", "type": "function", "function": object{"name": "work", "arguments": "{}"},
+	}}}, "finish_reason": "tool_calls"}
+	for _, message := range request.Messages {
+		if message.Role == "tool" {
+			choice = object{"message": object{"role": "assistant", "content": "Done."}, "finish_reason": "stop"}
+		}
+	}
+	reply(w, http.StatusOK, object{"choices": []object{choice}, "usage": object{"prompt_tokens": 20, "completion_tokens": 8, "total_tokens": 28}})
+}
+
 func (stub *Stub) notify(w http.ResponseWriter, r *http.Request) {
 	var event struct {
 		ID string `json:"id"`
@@ -151,11 +176,19 @@ func (stub *Stub) Calls(name string) map[string]int {
 	return counts
 }
 
+// Arrived returns when /call was first called under a key of one name.
+func (stub *Stub) Arrived(name, key string) time.Time {
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	return stub.arrived[name+"/"+key]
+}
+
 // Forget drops every counted call, for a run too long to keep them all.
 func (stub *Stub) Forget(name, key string) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	delete(stub.calls, name+"/"+key)
+	delete(stub.arrived, name+"/"+key)
 }
 
 // Webhooks returns the webhook entries registered on a WAHA session.

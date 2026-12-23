@@ -237,6 +237,8 @@ func (tool *agentTool) run(ctx context.Context, arguments json.RawMessage, resum
 	if err != nil {
 		return "", err
 	}
+	// Its answer is one text for the calling agent; nobody watches it written.
+	agentRequest.Stream = false
 	agentRequest.Resume = resume
 	calls, sink := ai.AgentInTool(ctx)
 	tool.parts.nameSources(calls)

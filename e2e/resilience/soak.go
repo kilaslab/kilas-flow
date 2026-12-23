@@ -173,9 +173,13 @@ func agentChat(stub *Stub) object {
 }
 
 func wire(kind, source, port, target string) object {
+	return wireTo(kind, source, port, target, port)
+}
+
+func wireTo(kind, source, port, target, targetPort string) object {
 	return object{
 		"id": source + "-" + target, "kind": kind,
-		"source": object{"nodeId": source, "port": port}, "target": object{"nodeId": target, "port": port},
+		"source": object{"nodeId": source, "port": port}, "target": object{"nodeId": target, "port": targetPort},
 	}
 }
 
