@@ -221,3 +221,28 @@ func TestAnObjectThatComesAgainIsWrittenAgain(t *testing.T) {
 		}
 	}
 }
+
+type panicking struct{}
+
+func (panicking) MarshalJSON() ([]byte, error) { panic("a bug") }
+
+// A value that panics as it is written is caught by whoever writes the run,
+// who goes on with the same encoder: an object the first text held in part must
+// be whole in the next.
+func TestTheEncoderGoesOnAfterAPanic(t *testing.T) {
+	encoder := &ItemEncoder{}
+	shared := map[string]any{"id": 7.0, "token": "secret"}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the panic was kept from the caller")
+			}
+		}()
+		_, _ = encoder.Output(workflow.NodeOutput{{{JSON: shared}, {JSON: map[string]any{"z": map[string]any{"bad": panicking{}}}}}})
+	}()
+	got, err := encoder.Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
+	want, _ := (&ItemEncoder{}).Output(workflow.NodeOutput{{{JSON: map[string]any{"first": true}}, {JSON: shared}}})
+	if err != nil || string(got.text) != string(want.text) {
+		t.Errorf("got %s, %v, want %s", got.text, err, want.text)
+	}
+}
