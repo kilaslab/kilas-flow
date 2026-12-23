@@ -1,12 +1,6 @@
 
-Running 8 tests using 3 workers, shard 1 of 1
+Running 2 tests using 2 workers, shard 1 of 1
 
-[1/8] sweep/late.spec.ts:8:2 › refused publish light-en
-[2/8] sweep/late.spec.ts:24:2 › poll times light-en
-[3/8] sweep/late.spec.ts:8:2 › refused publish dark-id
-[4/8] sweep/late.spec.ts:24:2 › poll times dark-id
-[5/8] sweep/late.spec.ts:8:2 › refused publish phone-id
-[6/8] sweep/late.spec.ts:24:2 › poll times phone-id
-[7/8] sweep/late.spec.ts:8:2 › refused publish phone-en
-[8/8] sweep/late.spec.ts:24:2 › poll times phone-en
-  8 passed (26.8s)
+[1/2] sweep/icons.spec.ts:4:49 › icons dark
+[2/2] sweep/icons.spec.ts:4:49 › icons light
+  2 passed (4.8s)

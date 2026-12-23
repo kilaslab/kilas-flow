@@ -1,13 +1,4 @@
+Error: No tests found.
+Make sure that arguments are regular expressions matching test files.
+You may need to escape symbols like "$" or "*" and quote the arguments.
 
-Running 9 tests using 2 workers, shard 1 of 1
-
-[1/9] [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential
-[2/9] [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save
-[3/9] [chromium] › tests/live-version.spec.ts:48:1 › the editor says when saved changes are not live, and puts them live in one step
-[4/9] [chromium] › tests/live-version.spec.ts:77:1 › an embedded editor offers the step to a session that may publish, and only says it to one that may not
-[5/9] [chromium] › tests/live-version.spec.ts:100:1 › a run that did not save every field says which, in the editor and on its own page
-[6/9] [chromium] › tests/owner-setup.spec.ts:43:1 › a new server asks its first visitor for the owner account, and everybody after them to sign in
-[7/9] [chromium] › tests/owner-setup.spec.ts:77:1 › a session that ends while a workflow is being edited keeps the edits
-[8/9] [chromium] › tests/owner-setup.spec.ts:113:1 › a server that was used without a sign-in keeps working and invites its owner
-[9/9] [chromium] › tests/owner-setup.spec.ts:159:1 › a server with sign-in switched off invites nobody
-  9 passed (14.0s)
