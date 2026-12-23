@@ -92,6 +92,8 @@
 			newValue = '';
 			await load();
 			toast.success(m.settings_variables_saved_toast({ name: key }));
+			// Ready for the next pair.
+			document.getElementById('variable-new-key')?.focus();
 		} catch (error) {
 			addErrors.fail(error);
 		} finally {
