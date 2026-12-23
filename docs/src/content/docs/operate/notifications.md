@@ -5,86 +5,43 @@ sidebar:
   order: 6.5
 ---
 
-KilasFlow can tell your backend when a run ends or a workflow is switched on or
-off, so you don't need to hold an event stream open for each run. Each tenant
-can name one address, and KilasFlow posts a signed JSON event to it. Nothing is
-sent until you set that address.
+KilasFlow can post a signed event to your backend when a run ends or a workflow is
+switched on or off. Each tenant has one address of its own.
 
-| Event | Sent when | Default |
-| --- | --- | --- |
-| `execution.failed` | an execution ends failed: a node error, a timeout, a wait whose deadline passed, or a run abandoned by its worker too often | on |
-| `execution.completed` | an execution ends succeeded | off |
-| `workflow.activated` | a workflow is published (activated, or a version pinned) | off |
-| `workflow.deactivated` | an active workflow is deactivated or deleted | off |
+## Turn it on
 
-A cancelled execution sends nothing.
+1. Set a signing key on every server process, and restart. Without it, nothing is sent:
 
-## Turning it on
+   ```bash
+   export KILASFLOW_NOTIFICATIONS_SIGNING_KEY="$(openssl rand -base64 32)"
+   ```
 
-Notifications need a signing key. Put one in the environment variable
-`notifications.signing_key_env` names (`KILASFLOW_NOTIFICATIONS_SIGNING_KEY` by
-default) on every process:
+2. Give the tenant an address, with the [operator
+   key](/operate/tenants/#the-operator-credential):
 
-```bash
-export KILASFLOW_NOTIFICATIONS_SIGNING_KEY="$(openssl rand -base64 32)"
-```
+   ```bash
+   curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
+     -H "Authorization: Bearer $OPERATOR_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"settings":{"notifications":{"url":"https://app.example.com/hooks/kilasflow","events":["execution.failed","workflow.deactivated"]}}}'
+   ```
 
-While the variable is unset nothing is written, whatever a tenant's settings
-say: an event that could only ever be sent unsigned is not queued.
+`url` is an `http` or `https` address without a user name or password. Set it to `null`
+to turn notifications off. The server's [outbound policy](/operate/security/) applies, so
+a private address needs an entry in `outbound.allowed_private_endpoints`.
 
-Then set the tenant's endpoint in the `notifications` section of its
-[settings](/operate/tenants/#tenant-settings), which takes the operator
-credential:
+`events` lists what to send. Without it, only failed runs are sent.
 
-```bash
-curl -X PATCH "$KILASFLOW_URL/api/v1/tenants/acme" \
-  -H "Authorization: Bearer $OPERATOR_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"settings":{"notifications":{"url":"https://app.example.com/hooks/kilasflow","events":["execution.failed","workflow.deactivated"]}}}'
-```
-
-| Field | Value |
+| Event | Sent when |
 | --- | --- |
-| `url` | an absolute `http` or `https` URL without credentials; empty or `null` turns notifications off for the tenant |
-| `events` | the events above; empty or absent means `execution.failed` only |
+| `execution.failed` | a run fails, runs out of time, passes a wait's deadline, or loses its worker too often |
+| `execution.completed` | a run succeeds |
+| `workflow.activated` | a workflow is switched on, or a version is published |
+| `workflow.deactivated` | an active workflow is switched off or deleted |
 
-The endpoint is also checked on every delivery by the same
-[egress policy](/operate/security/) a workflow's HTTP Request node meets
-(`outbound.allowed_hosts`, the private-network guard,
-`outbound.allowed_private_endpoints`), so an endpoint that resolves to a private
-address is refused unless the operator admitted that exact host and port.
+A cancelled run sends nothing.
 
-## How a delivery travels
-
-The event is written to a durable outbox **in the same database transaction**
-as the change it reports. A committed failure therefore always has its
-notification, and a change that rolled back never does, whichever process or
-worker made it.
-
-A dispatcher in every worker process claims due events under a lease, four
-at a time, so one endpoint that hangs holds up one lane rather than every
-tenant's notifications. Each attempt is bounded by `notifications.timeout`
-(10 seconds by default, separate from the workflow `outbound.timeout`). The
-dispatcher posts the event and records the outcome:
-
-- A `2xx` response marks it delivered.
-- Anything else (another status, a timeout, a refused connection, a redirect)
-  is a failed attempt. The next one waits 30 seconds doubled per failure, capped
-  at an hour, and jittered within the upper half of that wait.
-- After `notifications.max_attempts` attempts (8 by default) the event is
-  dead: kept in the delivery log, never sent again.
-
-Redirects are not followed: a redirected POST would arrive as a bodiless GET.
-
-Delivery is **at least once**. A dispatcher that dies mid-delivery leaves the
-event leased; when the lease runs out another dispatcher sends it again, so the
-receiver can see one event twice. Every attempt carries the same event id and
-the same body, so deduplicate on the body's `id`, which the signature covers.
-The `webhook-id` header repeats it for convenience, but it is not signed: a
-delivery captured in transit could be replayed inside the timestamp tolerance
-under a different header.
-
-## The request
+## What you receive
 
 ```http
 POST /hooks/kilasflow HTTP/1.1
@@ -96,33 +53,31 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 {"id":"evt_01a21c17-36f0-78be-899d-df593b434988","type":"execution.failed","tenantId":"acme","createdAt":"2026-11-27T08:20:13.168568Z","data":{"executionId":"exec_…","workflowId":"wf_…","workflowVersionId":"wfv_…","status":"failed","trigger":"webhook","error":{"code":"node.failed","message":"…"},"startedAt":"…","finishedAt":"…"}}
 ```
 
-A `workflow.*` event's `data` carries `workflowId`, `versionId` and `name`.
+The `data` of a `workflow.*` event has `workflowId`, `versionId` and `name`.
 
-## Verifying the signature
+Answer with a `2xx` status within ten seconds (`notifications.timeout`). Anything else
+counts as failed, a redirect too. KilasFlow tries again within 30 seconds, then
+waits longer each time, up to an hour. After 8 attempts (`notifications.max_attempts`) it
+gives up, and the event stays in the [log](#the-delivery-log) as `dead`.
 
-The signature is the scheme the inbound `standardWebhooks` HMAC preset
-verifies: base64 of HMAC-SHA256 over `{webhook-timestamp}.{raw body}`, behind
-`v1,`. Recompute it over the exact bytes received, compare in constant time,
-and refuse a timestamp more than five minutes from now. A kilasflow webhook
-trigger with `hmac.preset: standardWebhooks` verifies these deliveries as they
-are.
+**The same event can arrive twice.** Skip an `id` you have handled. Take the `id` from
+the body, because the signature does not cover the `webhook-id` header.
 
-Unlike the Standard Webhooks specification, the event id is not part of what
-is signed, and the secret below is used as its text bytes rather than decoded
-from a `whsec_` value, so an off-the-shelf Standard Webhooks library does not
-verify these deliveries as they are. Ten lines of HMAC do, as does a kilasflow
-webhook trigger.
+## Check the signature
 
-Each tenant has its own secret, derived from the deployment key, so the key
-itself never leaves the operator and no secret is stored in a settings
-document:
+1. Take the raw body and the `webhook-timestamp` header.
+2. Compute the HMAC-SHA256 of `{webhook-timestamp}.{raw body}` with the tenant's secret,
+   and write it in base64.
+3. Compare `v1,` and that value with `webhook-signature`, in constant time.
+4. Refuse a timestamp more than five minutes from now.
 
-```
-secret = base64( HMAC-SHA256( key, "kilasflow-notifications:" + tenantId ) )
-```
+A Standard Webhooks library can't check it: the event id is not signed, and the secret is
+used as text. A KilasFlow trigger with `hmac.preset: standardWebhooks` can.
 
-`key` is the environment variable's value as bytes. Hand the tenant's secret
-to whoever verifies its endpoint:
+### Get a tenant's secret
+
+Each tenant has its own secret, made from your signing key and the tenant's id. Compute
+it, and give it to whoever runs that tenant's address:
 
 ```bash
 printf 'kilasflow-notifications:%s' acme \
@@ -130,32 +85,33 @@ printf 'kilasflow-notifications:%s' acme \
   | base64
 ```
 
-Changing the key changes every tenant's secret at once.
+Never give out the signing key itself. If you change it, every tenant's secret changes at
+once.
 
 ## The delivery log
-
-`GET /api/v1/notifications/deliveries` lists the caller's tenant's events,
-newest first, with their state:
 
 ```bash
 curl "$KILASFLOW_URL/api/v1/notifications/deliveries?status=dead" \
   -H "Authorization: Bearer $TENANT_KEY"
 ```
 
-Each entry carries the event id and type, the scheme and host of the endpoint
-it was bound for (the path and query are withheld, since they can carry a
-token the operator set),
-`status` (`pending`, `delivered` or `dead`), `attempts`, `lastStatusCode`,
-`lastError`, `nextAttemptAt` and the exact `payload`. An endpoint the egress
-policy refused reads `the egress policy refused the endpoint`, without the
-address or rule. `status` narrows the
-list and `limit` (1 to 200, default 50) bounds it. It needs `workflow:read` on
-a tenant key; an embed session and a workflow-bound key are refused, because
-the log spans every workflow of the tenant.
+This lists the tenant's events, newest first. It takes a tenant key with `workflow:read`.
+An embed session and a key bound to one workflow are refused.
 
-Events stay in the log for `notifications.retention` (a week by default,
-between an hour and 90 days), delivered, dead or still pending, and are
-removed with the tenant when it is [deleted](/operate/tenant-deletion/).
+| Field | Meaning |
+| --- | --- |
+| `status` | `pending`, `delivered` or `dead`. You can filter on it. |
+| `attempts`, `lastStatusCode`, `lastError` | What happened so far |
+| `nextAttemptAt` | When it is tried again |
+| `payload` | The exact body |
 
-The endpoint an event goes to is fixed when the event is written: changing a
-tenant's `url` does not re-route events already queued.
+An entry also has the event's id and type, and the scheme and host of the address. The
+rest of the address is left out, because it can hold a token. Set `limit` from 1 to 200;
+the default is 50.
+
+If `lastError` says `the egress policy refused the endpoint`, the server may not call
+that address.
+
+Events are deleted after `notifications.retention`, also those that never arrived. The
+default is a week, and you can set one hour to 90 days. A new `url` applies to new events
+only. Those already waiting still go to the old one.

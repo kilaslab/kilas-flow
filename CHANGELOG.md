@@ -33,6 +33,46 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Default Data Loader computes each document's text and metadata with expressions,
+  and n8n loaders that do so import and export.
+
+### Fixed
+
+- An n8n import no longer loses a value without saying so. Database writes from every
+  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
+  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
+  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
+  the import report, and is `blocking` where it decides what the node does. Import a
+  workflow again, or compare it with the original, if you imported it with 0.2.0 or
+  earlier.
+### Fixed
+
+- **Dates in expressions are written and read as Luxon does it**, which is what
+  the patterns in imported workflows expect. Some gave a wrong value without an
+  error. These answer differently now, here for a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `toFormat('Z')` | `+07:00` | `+7` |
+  | `toFormat('ZZ')` | `+0700` | `+07:00` |
+  | `toFormat('ZZZ')` | `ZZZ` | `+0700` |
+  | `toFormat('S')` at 250 ms | `2` | `250` |
+  | `toFormat('DD')` | `December 23, 2026` | `Dec 23, 2026` |
+  | `DateTime.fromISO('2026-12-23')`, `'2026-12-23'.toDateTime()` | midnight UTC | midnight in the workflow's zone |
+  | `DateTime.fromISO('2026-12-23T09:30')` | an error | 09:30 in the workflow's zone |
+  | `DateTime.fromISO(text, {zone: …})`, `DateTime.fromFormat(text, pattern, {zone: …})` | the zone was ignored | text without an offset is read in it |
+  | `(1766457000).toDateTime('s')`, and `'us'`, `'excel'` or a pattern | the format was ignored | read in that format |
+  | `DateTime.fromFormat('09:30', 'HH:mm')` | 09:30 in the year 0 | 09:30 today |
+  | `DateTime.fromFormat(text, 'yyyy-MM-dd HH:mm:ss.SSS')`, or with `+7` for `Z` | an error | read |
+  | `'2026-12-23T09:30+24:00'.toDateTime()` | a date that failed the run when it was saved | an error in the expression |
+
+  `format` is the same as `toFormat`, and `fromFormat` reads `Z`, `ZZ` and `ZZZ`
+  the same way. A zone may also be an offset: `'UTC+7'` or the minutes, `420`.
+  New tokens: `DDD`, `DDDD`, `W`, `WW`, `kkkk`, `o`, `ooo`, `X` and `x`. A workflow that wrote an offset for an API with `ZZ` and wanted
+  `+0700` needs `ZZZ`. The Date & Time node and the Code node are as they were.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
@@ -322,7 +362,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   back. Built from the providers' documentation and tested against local
   stand-ins that check the signature and the token; not yet run against a real
   AWS or Google account.
-- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+- **n8n's Respond to Chat imports and exports.** `@n8n/n8n-nodes-langchain.chat` (1 to 1.3) maps onto `kilasflow.respondToChat` with its message, operation (version 1's `waitUserReply`, true when left out, becomes the matching operation), memory option and Memory edge, so a chat set to `responseNodes` imports without a blocking note; the report names the wait limit or a wait with none (a wait here ends after 24 hours), approval and form replies, a missing message and options given as one expression (blocking; a memory wired to such a node is kept), the reply n8n also added to memory, and, where a step reads the node's output, 1.1's and 1.3's output shapes; export writes the version it came from, or 1.2 for a node written here or imported from 1. See [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - **A Respond to Chat question can have a time limit.** `options.limitWaitTime`,
   n8n's setting under n8n's keys, ends the wait after an interval or at a time,
   7 days away at most: the run goes on with the node's items instead of failing
@@ -369,7 +409,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   n8n's private chat has none. Until now every chat setting was dropped and an
   imported chat arrived private. The Chat Trigger now also refuses its options
   given as one expression, which it used to read as no options at all. See
-  [Migrating from n8n](docs/src/content/docs/guides/n8n-migration.md#triggers).
+  [Migrating from n8n](docs/src/content/docs/reference/n8n-nodes.md#triggers).
 - The epic acceptance capstone now runs all four proofs. Its real Telegram and
   WAHA sides (`e2e/fixtures/epic-real.ts`) register the trigger's own webhook
   at the real Bot API and in the real WAHA session over a cloudflared quick

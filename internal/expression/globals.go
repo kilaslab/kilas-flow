@@ -392,12 +392,20 @@ func registerNamespaces() {
 	dateConstructor("utc", fixed(0), func(e *evaluator, _ []any) (dateValue, error) {
 		return dateValue{at: e.ctx.clock().UTC()}, nil
 	})
-	dateConstructor("fromISO", oneOrTwo, func(_ *evaluator, args []any) (dateValue, error) {
+	dateConstructor("fromISO", oneOrTwo, func(e *evaluator, args []any) (dateValue, error) {
 		text, ok := args[0].(string)
 		if !ok {
 			return dateValue{}, fmt.Errorf("DateTime.fromISO() needs an ISO string")
 		}
-		return parseDate(text)
+		zone, err := zoneOption(e, args, 1)
+		if err != nil {
+			return dateValue{}, fmt.Errorf("DateTime.fromISO(): %w", err)
+		}
+		at, _, err := isoDate(text, zone)
+		if err != nil {
+			return dateValue{}, err
+		}
+		return dateValue{at: at}, nil
 	})
 	dateConstructor("fromMillis", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
 		millis, ok := toCount(args[0])
@@ -414,16 +422,14 @@ func registerNamespaces() {
 		return dateValue{at: time.Unix(int64(seconds), 0).UTC()}, nil
 	})
 	dateConstructor("fromFormat", arity{min: 2, max: 3}, func(e *evaluator, args []any) (dateValue, error) {
-		text := jsString(args[0])
-		pattern := luxonLayout(jsString(args[1]))
-		parsed, err := time.ParseInLocation(pattern, text, e.ctx.location())
+		zone, err := zoneOption(e, args, 2)
 		if err != nil {
-			return dateValue{}, fmt.Errorf("DateTime.fromFormat(%q, %q) could not read the date", text, jsString(args[1]))
+			return dateValue{}, fmt.Errorf("DateTime.fromFormat(): %w", err)
 		}
-		return dateValue{at: parsed}, nil
+		return fromFormat(e, jsString(args[0]), jsString(args[1]), zone)
 	})
-	dateConstructor("fromJSDate", fixed(1), func(_ *evaluator, args []any) (dateValue, error) {
-		return parseDate(args[0])
+	dateConstructor("fromJSDate", fixed(1), func(e *evaluator, args []any) (dateValue, error) {
+		return parseDate(args[0], e.ctx.location())
 	})
 }
 

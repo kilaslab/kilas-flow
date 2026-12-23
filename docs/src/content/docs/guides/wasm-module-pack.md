@@ -3,31 +3,19 @@ title: Nodes as a WebAssembly module
 description: Write a node in Go when a JSON pack can’t express what it has to do.
 ---
 
-A **module pack** is a node whose logic you write yourself and compile to
-WebAssembly. Use one when a [JSON pack](/guides/node-authoring/) can't express
-the call: you need to compute something between requests, sign them in your own
-way, or reshape a response before it becomes items.
+Write a module when a [JSON pack](/guides/node-authoring/) can't do the job: you compute
+something between two requests, sign them in your own way, or reshape an answer. You write
+Go and compile it to WebAssembly. The module runs in a sandbox, and can only do what its
+`pack.json` asks for.
 
-The module runs in a sandbox. It can reach the outside only through functions
-the server gives it, and only those its `pack.json` asks for. The server checks
-the module against that file when it starts.
+This guide builds the repository's example `pkg/sdk/example/fetch`, which fetches an
+address for each item. You need the Go version from the repository's `go.mod`, and nothing
+else.
 
-Here you build one from source to a running node: the repository's example
-`pkg/sdk/example/fetch`, which fetches a URL once per input item, signed with a
-credential attached to the node. To build the pack you need only the Go toolchain
-that the repository pins in `go.mod`, with no TinyGo and no WASI SDK. You build
-the module once; the server never compiles a pack.
+## 1. Write the module
 
-The rules for each manifest field are in the [module packs
-reference](/reference/node-packs/#module-packs).
-
-## 1. Write the module with `MainCall`
-
-A pack imports the guest SDK, `github.com/kilaslab/kilas-flow/pkg/sdk` (not the
-npm host SDK; [Community nodes](/guides/community-nodes/#two-sdks-different-audiences)
-says why the two share a name). `sdk.MainCall` is the entry point for a node
-with one output port: it reads the host's invocation envelope from stdin,
-hands your function one `sdk.Call`, and writes the items you return.
+The Go package `github.com/kilaslab/kilas-flow/pkg/sdk` is for writing nodes. It is not the
+npm package `@kilaslab/flow-sdk`, which [calls the server's API](/guides/sdk/).
 
 <!-- snippet: source pkg/sdk/example/fetch/main.go -->
 ```go
@@ -92,42 +80,24 @@ func run(call sdk.Call) ([]sdk.Item, error) {
 func main() { sdk.MainCall(run) }
 ```
 
-What each part relies on:
+- **`sdk.MainCall`** runs your function and returns its items. For more than one output,
+  use `sdk.MainPorts`, which returns a list for each.
+- **`call.Parameters`** has the node's fields, with expressions already worked out.
+- **`sdk.HTTP`** asks the server to send a request. The server's outbound policy and the
+  credential's domains apply. `TimeoutMS` can only shorten the time limit.
+  `response.Truncated` says that the answer was too large and was cut.
+- **`Credential`** names a credential type. The server signs the request with the
+  credential on the node, and the module never sees the secret.
+- **`sdk.CredentialField`** reads a field that is not secret. A secret field answers
+  `denied`, and a missing one `not_found`. Compare errors with `errors.Is` and
+  `sdk.ErrDeniedError`, `ErrNotFoundError`, `ErrBlockedError` or `ErrTooLargeError`.
+- **`sdk.ReadBinary`** and **`sdk.WriteBinary`** read and write files.
+- **An error** that you return fails the node, with your message.
 
-- **`call.Parameters`** are the node's parameters, already resolved by the
-  host (expressions included) and validated against the manifest. The module
-  never evaluates an expression itself.
-- **`sdk.HTTP`** describes a request; the host sends it. The host checks the
-  URL against the deployment's egress (SSRF) policy and the credential's
-  allowed domains, bounds the wall clock (`TimeoutMS` can only tighten it) and
-  the response size, and answers with the status, headers and body.
-  `response.Truncated` says the body hit the deployment's cap.
-- **`HTTPRequest.Credential`** names a credential *type*. The host resolves the
-  credential of that type attached to the node and signs the request with it
-  (here, with an `httpHeaderAuth` header). The secret never enters the module's
-  memory.
-- **`sdk.CredentialField`** reads a *non-secret* field of an attached
-  credential (here an optional `baseUrl`). Asking for a secret field is
-  refused with `denied`; a field the credential does not have answers
-  `not_found`, which the example matches with `errors.Is(err,
-  sdk.ErrNotFoundError)`. Every refusal is an `*sdk.HostError` carrying the
-  host's own message, and matches `ErrDeniedError`, `ErrBlockedError`,
-  `ErrTooLargeError` and the rest the same way.
-- **Returning an error** fails that node run with your message; the rest of
-  the execution and the server are untouched.
-
-For more than one output port use `sdk.MainPorts`, which returns one item
-slice per port in the order the manifest's `module.outputs` declares them.
-Payloads use `sdk.ReadBinary` and `sdk.WriteBinary` under the `binary.read` and
-`binary.write` capabilities. (`sdk.Main`, a bare items-in/items-out function,
-is the older batch contract: it still runs, but it sees no parameters and can
-call no capability.)
+An older module that uses `sdk.Main` still runs, but it gets no parameters and can't call
+the server.
 
 ## 2. Declare it in `pack.json`
-
-The manifest is what the operator reads and approves, and what the host
-enforces: a module gets the host functions its manifest grants and nothing
-else.
 
 <!-- snippet: source pkg/sdk/example/fetch/pack.json -->
 ```json
@@ -167,34 +137,23 @@ else.
 }
 ```
 
-- **`parameters`** are the node's fields in the editor, declared exactly as in
-  a declarative pack. A module pack has no resource/operation cascade, so a
-  parameter may not scope itself to one. A picker can
-  [load its options](/guides/node-authoring/#loading-options-from-the-customers-service)
-  from your API.
-- **`module.capabilities`** grants host functions: `http` for `sdk.HTTP`,
-  `binary.read` and `binary.write` for payloads. Left empty, the module can
-  reshape items and nothing else.
-- **`module.credentials`** lists the credential types the module may name in
-  a request and read non-secret fields from (`sdk.CredentialField`). Each must
-  exist in the build and sign an HTTP request; a database credential is
-  refused, because a module's only way out is an authenticated request.
-  `required: true` makes the workflow compiler refuse the node until one is
-  attached.
-- **`module.mode`** `item` calls the module once per input item, with the
-  parameters resolved for that item; `batch` calls it once with every item.
-- **`module.limits`** bounds one run (wall clock, memory pages, output bytes,
-  host calls) at or below the deployment's ceilings. A field left out takes
-  the shipped default.
-- **`module.sha256`** pins the module's bytes. The committed template holds a
-  placeholder of 64 zeros because the `.wasm` is built, not committed; the
-  next step replaces it.
+The zeros in `sha256` are a placeholder. The next step replaces them.
+
+- **`capabilities`** lists what the module may do: `http`, `binary.read` and
+  `binary.write`. Without any, it can only change items.
+- **`credentials`** lists the types it may sign with. `required: true` means that the node
+  needs one.
+- **`mode`** is `item` to run the module once for each item, or `batch` to run it once with
+  all of them.
+- **`limits`** bounds one run.
+
+[Module packs](/reference/node-packs/#module-packs) has every field, with the defaults and
+the highest limits. A parameter can also [load its choices from your
+API](/guides/node-authoring/#loading-options-from-the-customers-service).
 
 ## 3. Build and seal it
 
-A pack is one directory under the server's packs directory
-(`packs.dir`, `KILASFLOW_PACKS_DIR`): the manifest, its `pack.sha256` checksum
-sidecar, and the module beside them. From the repository root:
+From the repository's root:
 
 ```sh
 mkdir -p packs-local/fetch
@@ -210,17 +169,16 @@ go run ./cmd/nodepackgen pack -dir packs-local/fetch
 go run ./cmd/nodepackgen validate packs-local/fetch
 ```
 
-Order matters: the module digest goes into the manifest first, and the
-manifest's checksum is written last, because changing the manifest changes its
-bytes. `nodepackgen validate` checks the manifest and the sidecar; the module's
-digest and its imports are checked by the server when it loads the pack.
-`internal/nodepack/example_fetch_test.go` runs these same steps against the
-real loader in CI.
+Keep this order. The module's checksum goes into `pack.json`, and `nodepackgen pack` then
+writes the checksum of `pack.json`. Repeat all of it after each change.
+
+`nodepackgen validate` does not look inside the module. The server does that when it loads
+the pack.
 
 ## 4. Install it
 
-Build the server with its editor, which also takes Node.js and pnpm, point it at
-the directory and start it:
+To try it on your own machine, start a server from the repository. This also takes Node.js
+and pnpm:
 
 ```sh
 make build-all
@@ -228,35 +186,24 @@ export KILASFLOW_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 KILASFLOW_PACKS_DIR=./packs-local ./bin/kilasflow
 ```
 
-Keep the key: it encrypts the credentials you store, and a server started with
-another one cannot read them.
+Keep the key. Without it, nobody can read the credentials you store on this server.
 
-A server that already has a packs directory takes the pack with `kilasflow pack
-install --yes ./packs-local/fetch`, and serves it after a restart. The command
-runs the checks below before it changes anything, and with `--dry-run` it only
-runs them; see [the CLI
-reference](/reference/cli/#kilasflow-pack-install-uninstall-and-list).
+For a server you already have, run `kilasflow pack install --yes ./packs-local/fetch` there
+and restart. `--dry-run` only checks. See [Publishing and
+installation](/guides/build-nodes-for-your-api/#publishing-and-installation).
 
-At boot the loader reads the manifest and checksum, checks the module against
-`module.sha256`, compiles it, and audits its imports: every host function the
-module reaches must be one its `capabilities` and `credentials` grant. A
-module that imports `http_request` without `http` refuses the boot, naming the
-pack and the missing capability, so a mismatch is an installation error and
-never a workflow error. A pack that fails any check refuses the whole boot.
+If the module needs a capability that `pack.json` doesn't list, the server does not start,
+and names the pack and the capability.
 
-Once the server is up, **Fetch (example)** is in the editor's node picker under
-Developer. Add it to a workflow, set **URL**, and attach an **HTTP Header Auth**
-credential (for example `Authorization` / `Bearer …`): the run's items carry
-the status and body of the response, and the request went out with the header
-the host added. Scope the credential's allowed domains to the API it is for;
-an empty list lets it go to any host the egress policy allows.
+Now find **Fetch (example)** under Developer in the node picker. Set **URL** and attach an
+**HTTP Header Auth** credential, for example `Authorization` with `Bearer …`. Set the
+credential's allowed domains to your API. An empty list lets it go to any host the server
+may call.
 
 ## 5. Test the logic with `SetHost`
 
-The capability functions link off the `wasip1` target too. In a normal
-`go test`, install a fake host with `sdk.SetHost` and call your run function
-directly; the fake answers what the test needs and records what the module
-asked for.
+In a normal `go test`, `sdk.SetHost` puts a fake server behind the module, so you can call
+your function directly:
 
 <!-- snippet: source pkg/sdk/example/fetch/main_test.go -->
 ```go
@@ -315,16 +262,5 @@ func TestRunFetchesThroughTheHostWithTheCredential(t *testing.T) {
 go test ./pkg/sdk/example/fetch
 ```
 
-`SetHost` exists only in a non-`wasip1` build (the test file carries
-`//go:build !wasip1`), so a module built for the sandbox always calls the real
-host. A fake host proves your logic, not the sandbox, so run the built pack on a
-server too before you publish it.
-
-## Where to go next
-
-- [Node pack format: module packs](/reference/node-packs/#module-packs): every
-  `module` field and what the loader does with it.
-- [Choose a path](/guides/build-nodes-for-your-api/): when a declarative pack
-  is enough and when a module is worth it.
-- [Test runs](/guides/test-runs/): the header every `http` host call carries,
-  so your API can tell a test run from a real one.
+The test file needs `//go:build !wasip1`, because `SetHost` does not exist in a module. This
+tests your logic and not the sandbox, so run the built pack on a server too.

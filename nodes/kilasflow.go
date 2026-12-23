@@ -50,8 +50,8 @@ const (
 // updating and deleting workflows are not among them: a run carries no
 // caller, so a document a workflow wrote would skip the checks the API makes
 // of whoever saves one (an embed session's or a scoped key's confinement),
-// and deleting one is the tenant-wide key's alone. The KilasFlow section of
-// docs/src/content/docs/guides/n8n-migration.md says so for users.
+// and deleting one is the tenant-wide key's alone. The n8n section of
+// docs/src/content/docs/reference/n8n-nodes.md says so for users.
 var kilasFlowOperations = map[string]map[string]bool{
 	KilasFlowResourceWorkflow: {
 		KilasFlowOperationGetAll: true, KilasFlowOperationGet: true,
