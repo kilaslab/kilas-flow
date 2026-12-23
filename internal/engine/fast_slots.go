@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 )
@@ -39,7 +40,10 @@ type fastTenant struct {
 	running int
 	// limit is the tenant's own cap, never more than the share.
 	limit int
-	queue []*fastWaiter // oldest first
+	// patient waits outside the bounds of the line: it is this process's own
+	// workers, of which there are few, and not requests.
+	patient bool
+	queue   []*fastWaiter // oldest first
 }
 
 type fastWaiter struct {
@@ -57,23 +61,36 @@ func newFastSlots(places int) *fastSlots {
 // acquire takes a place for one of tenant's runs, waiting at most wait. The
 // caller releases it with release.
 func (slots *fastSlots) acquire(ctx context.Context, tenant string, limit int, wait time.Duration) error {
+	most := slots.share
+	if limit > 0 {
+		most = min(limit, slots.share)
+	}
+	ctx, cancel := context.WithTimeoutCause(ctx, wait, ErrFastBusy)
+	defer cancel()
+	return slots.take(ctx, tenant, most)
+}
+
+// acquireAny takes a place for a holder that may have all of them, waiting for
+// as long as ctx lets it.
+func (slots *fastSlots) acquireAny(ctx context.Context, holder string) error {
+	return slots.take(ctx, holder, math.MaxInt)
+}
+
+func (slots *fastSlots) take(ctx context.Context, tenant string, most int) error {
 	slots.mu.Lock()
 	state := slots.tenants[tenant]
 	if state == nil {
 		state = &fastTenant{id: tenant}
 		slots.tenants[tenant] = state
 	}
-	state.limit = slots.share
-	if limit > 0 {
-		state.limit = min(limit, slots.share)
-	}
+	state.limit, state.patient = most, most == math.MaxInt
 	if slots.free > 0 && len(state.queue) == 0 && state.mayRun() {
 		slots.free--
 		state.running++
 		slots.mu.Unlock()
 		return nil
 	}
-	if slots.waiting >= slots.maxWaiting && !slots.dropFor(state) {
+	if !state.patient && slots.waiting >= slots.maxWaiting && !slots.dropFor(state) {
 		slots.forget(state)
 		slots.mu.Unlock()
 		return ErrFastBusy
@@ -83,19 +100,15 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant string, limit int, w
 		slots.turns = append(slots.turns, state)
 	}
 	state.queue = append(state.queue, waiter)
-	slots.waiting++
+	slots.count(state, 1)
 	slots.mu.Unlock()
 
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
 	var cause error
 	select {
 	case <-waiter.settled:
 		cause = ErrFastBusy
-	case <-timer.C:
-		cause = ErrFastBusy
 	case <-ctx.Done():
-		cause = ctx.Err()
+		cause = context.Cause(ctx)
 	}
 	slots.mu.Lock()
 	defer slots.mu.Unlock()
@@ -111,7 +124,7 @@ func (slots *fastSlots) acquire(ctx context.Context, tenant string, limit int, w
 			break
 		}
 	}
-	slots.waiting--
+	slots.count(state, -1)
 	if len(state.queue) == 0 {
 		slots.leaveTurns(state)
 	}
@@ -134,7 +147,7 @@ func (slots *fastSlots) release(tenant string) {
 		}
 		waiter := next.queue[0]
 		next.queue = next.queue[1:]
-		slots.waiting--
+		slots.count(next, -1)
 		slots.free--
 		next.running++
 		waiter.given = true
@@ -148,6 +161,12 @@ func (slots *fastSlots) release(tenant string) {
 	slots.forget(state)
 }
 
+func (slots *fastSlots) count(tenant *fastTenant, waiting int) {
+	if !tenant.patient {
+		slots.waiting += waiting
+	}
+}
+
 func (tenant *fastTenant) mayRun() bool { return tenant.running < tenant.limit }
 
 // dropFor makes room in a full line for a request of tenant's, by refusing the
@@ -156,7 +175,7 @@ func (tenant *fastTenant) mayRun() bool { return tenant.running < tenant.limit }
 func (slots *fastSlots) dropFor(tenant *fastTenant) bool {
 	longest := tenant
 	for _, state := range slots.turns {
-		if len(state.queue) > len(longest.queue)+1 {
+		if !state.patient && len(state.queue) > len(longest.queue)+1 {
 			longest = state
 		}
 	}

@@ -429,6 +429,10 @@ type Request struct {
 	// the single place tenant scoping is enforced.
 	Binaries    BinaryStore
 	Credentials CredentialResolver
+	// BeforeEffects is called before the run does anything a crash must not
+	// make it forget; see Request.Effects. Nil for a run that is stored
+	// already, which is every one but an inline run.
+	BeforeEffects func(context.Context) error
 	// Workflows runs another workflow of the same tenant.
 	//
 	// Threaded here beside the credential resolver and for the same reason: an
@@ -1776,6 +1780,11 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
+	if request.BeforeEffects != nil && state.mustBeStored(graph, node) {
+		if err := request.Effects(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// The node starts here, and every row this invocation writes keeps the
 	// moment: a retried success reads the time its retries took with it, as
 	// n8n counts a node's execution time.
@@ -2661,6 +2670,7 @@ func cloneRequest(request Request) Request {
 		Input:         request.Input,
 		Execution:     request.Execution,
 		TriggerNodeID: request.TriggerNodeID,
+		BeforeEffects: request.BeforeEffects,
 		// Shared, not copied: nothing writes a partial run's plan once it starts.
 		Partial:  request.Partial,
 		Workflow: request.Workflow,
