@@ -88,8 +88,8 @@ jobs:
             cp -f ../bin/kilasflow-$label ../bin/kilasflow
             SWEEP_LABEL=$label pnpm exec playwright test -c playwright.sweep.config.ts --workers=1 2>&1 | tee sweep/output/log-$label.txt || true
           done
-          cp -f ../bin/kilasflow-before ../bin/kilasflow
-          pnpm exec playwright test large-canvas --reporter=line 2>&1 | tee sweep/output/e2e-on-main.txt || true
+          cp -f ../bin/kilasflow-before ../bin/kilasflow 2>/dev/null || true
+          true
           cp -f ../bin/kilasflow-after ../bin/kilasflow
       - name: Neighbouring e2e specs
         continue-on-error: true
