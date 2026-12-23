@@ -232,7 +232,8 @@ newline-delimited JSON, one chunk per line:
 {"type":"end","metadata":{"nodeId":"0",…}}
 ```
 
-- Only the workflow's **AI Agents** stream. Other nodes that call a model (a
+- Only the workflow's **AI Agents** stream. An AI Agent Tool, an agent that
+  another agent calls, does not. Other nodes that call a model (a
   text classifier, an information extractor, a basic chain, an output parser
   retrying a malformed answer) write text that is not a reply, so it stays
   inside the run. A workflow with no agent streams nothing until its reply. Each

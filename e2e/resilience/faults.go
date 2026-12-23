@@ -355,6 +355,9 @@ func runFault(ctx context.Context, options faultOptions, scenario scenario) (*Re
 	}
 
 	ledger := newLedger(bench)
+	reviewCtx, stopReviews := context.WithCancel(ctx)
+	defer stopReviews()
+	go ledger.review(reviewCtx)
 	loadCtx, stopLoad := context.WithCancel(ctx)
 	defer stopLoad()
 	ledger.start(loadCtx)
@@ -440,14 +443,31 @@ func provisionFaultTenant(ctx context.Context, bench *bench) (*Tenant, error) {
 			callStub("last", stub, "later-last", fromHook, 0)),
 		"read": chain("Read", endpointNode("/read", "POST", ""), findRows("rows", bench.rows["auto"], "key", expr("$json.body.key"), 1),
 			set("answer", object{"key": expr(fromHook)})),
-		"fast":  chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
-		"clock": chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
+		"fast":   chain("Fast order", endpointNode("/fast-orders", "POST", "fast"), insertRow("row", bench.rows["fast"], object{"key": expr(runAndKey("$json.body.key"))})),
+		"review": reviewedAgent(stub, deduplicated("review"), fromHook),
+		"clock":  chain("Every minute", node("clock", "kilasflow.schedule", object{"cron": "* * * * *"}), set("tick", object{"tick": true})),
 	} {
 		if err := saveWorkflow(ctx, tenant, name, body, name != "manual"); err != nil {
 			return nil, err
 		}
 	}
 	return tenant, nil
+}
+
+// reviewedAgent is an agent whose one tool needs a person's yes.
+func reviewedAgent(stub *Stub, hook object, key string) object {
+	document := chain("Agent with a review", hook, node("agent", "kilasflow.agent", object{"prompt": "Do the work."}), callStub("last", stub, "review-last", key, 0))
+	document["nodes"] = append(document["nodes"].([]object),
+		node("model", "kilasflow.chatModel", object{"model": "scripted", "baseUrl": stub.URL("/tool-model"), "stream": false}),
+		node("review", "kilasflow.humanReview", object{"channel": "page"}),
+		node("work", "kilasflow.httpTool", object{
+			"toolName": "work", "toolDescription": "does the work", "method": "GET",
+			"url": expr(fmt.Sprintf("'%s?name=review-tool&ms=400&key=' + $execution.id + '~' + $json.body.key", stub.URL("/call"))),
+		}))
+	document["connections"] = append(document["connections"].([]any),
+		wire("ai_languageModel", "model", "model", "agent"),
+		wireTo("ai_tool", "review", "tool", "agent", "tools"), wireTo("ai_tool", "work", "tool", "review", "tools"))
+	return document
 }
 
 // ledger sends requests that promise to count once, repeats each until it is
@@ -462,13 +482,14 @@ type ledger struct {
 	refusals map[string]int // status or error of the attempts that failed
 	slowest  time.Duration
 	answered map[string]time.Time // when an endpoint last answered
+	decided  map[string]decision  // by the run that asked
 	mixedUp  []string             // endpoint requests answered with somebody else's answer
 	gaveUp   []string
 	pending  sync.WaitGroup
 }
 
 func newLedger(bench *bench) *ledger {
-	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, answered: map[string]time.Time{}, refusals: map[string]int{}}
+	return &ledger{bench: bench, started: time.Now(), accepted: map[string][]string{}, answered: map[string]time.Time{}, decided: map[string]decision{}, refusals: map[string]int{}}
 }
 
 func (ledger *ledger) start(ctx context.Context) {
@@ -499,6 +520,7 @@ func (ledger *ledger) start(ctx context.Context) {
 	}{
 		"job":    {250 * time.Millisecond, hook("job")},
 		"pause":  {time.Second, hook("pause")},
+		"review": {time.Second, hook("review")},
 		"manual": {500 * time.Millisecond, post("/workflows/"+tenant.Workflows["manual"]+"/run", func(key string) object { return object{"input": object{"key": key}} })},
 		"row":    {250 * time.Millisecond, post("/datastores/"+tenant.Datastore+"/rows", func(key string) object { return object{"values": object{"key": key}} })},
 	} {
@@ -550,6 +572,82 @@ func (ledger *ledger) ask(ctx context.Context, name string, every time.Duration)
 			}
 		})
 	}
+}
+
+// decision is what the person who was asked said, and when for the first time.
+type decision struct {
+	yes bool
+	at  time.Time
+}
+
+// review is the person who is asked. It answers each run some seconds after it
+// asked, every fourth with a no, and says the same again until it is heard.
+func (ledger *ledger) review(ctx context.Context) {
+	tenant := ledger.bench.tenant
+	since := map[string]time.Time{}
+	for ; ctx.Err() == nil; pause(ctx, 500*time.Millisecond) {
+		page, err := tenant.Client.call(ctx, http.MethodGet, "/executions?status=waiting&limit=100&workflowId="+tenant.Workflows["review"], nil)
+		if err != nil {
+			continue
+		}
+		for _, run := range list(page, "items") {
+			id := text(run, "id")
+			if since[id].IsZero() {
+				since[id] = time.Now()
+			}
+			if time.Since(since[id]) < 3*time.Second {
+				continue
+			}
+			asking, err := tenant.Client.call(ctx, http.MethodGet, "/executions/"+id, nil)
+			address := text(asking, "resumeUrl")
+			if err != nil || address == "" {
+				continue
+			}
+			ledger.mu.Lock()
+			answer, decided := ledger.decided[id]
+			if !decided {
+				answer = decision{yes: len(ledger.decided)%4 != 3, at: time.Now()}
+				ledger.decided[id] = answer
+			}
+			ledger.mu.Unlock()
+			_, _ = newAPI(tenant.Client.base, "").send(ctx, http.MethodPost, address, object{"approved": fmt.Sprint(answer.yes)})
+		}
+	}
+}
+
+// checkReviews holds the tool behind a review to the answers: it ran where the
+// person said yes, and nowhere else.
+func (ledger *ledger) checkReviews() error {
+	worked := map[string]time.Time{}
+	for key, executions := range ledger.runs("review-tool") {
+		for execution := range executions {
+			worked[execution] = ledger.bench.stub.Arrived("review-tool", execution+"~"+key)
+		}
+	}
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	var wrong []string
+	for execution, at := range worked {
+		if answer := ledger.decided[execution]; !answer.yes || at.Before(answer.at) {
+			wrong = append(wrong, execution+" used the tool without a yes")
+		}
+	}
+	refused := 0
+	for execution, answer := range ledger.decided {
+		if answer.yes && worked[execution].IsZero() {
+			wrong = append(wrong, execution+" had its yes and did not use the tool")
+		}
+		if !answer.yes {
+			refused++
+		}
+	}
+	if len(worked) == 0 || refused == 0 {
+		wrong = append(wrong, fmt.Sprintf("%d tools ran and %d were refused, want some of each", len(worked), refused))
+	}
+	if len(wrong) > 0 {
+		return fmt.Errorf("%d of %d: %s", len(wrong), len(ledger.decided), strings.Join(wrong[:min(5, len(wrong))], ", "))
+	}
+	return nil
 }
 
 // deliver repeats one request with one key until it is accepted. A key whose
@@ -619,7 +717,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.Facts["retries"], report.Facts["refusals"], report.Facts["slowestAnswerSeconds"] = ledger.retries, ledger.refusals, ledger.slowest.Seconds()
 	fmt.Printf("  accepted %v after %d retries %v, slowest answer %.1fs\n", report.Facts["accepted"], ledger.retries, ledger.refusals, ledger.slowest.Seconds())
 
-	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last"}
+	final := map[string]string{"job": "job-last", "pause": "pause-last", "manual": "manual-last", "order": "order-last", "later": "later-last", "review": "review-last"}
 	report.check("every accepted run reached its last step", eventually(ctx, 2*time.Minute, func() error {
 		var missing []string
 		for name, step := range final {
@@ -687,7 +785,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 
 	// A step may repeat only in a run that was handed to another worker.
 	repeated, unexplained := 0, []string{}
-	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last"} {
+	for _, step := range []string{"job-first", "job-last", "pause-last", "manual-last", "order-first", "order-last", "later-last", "review-tool", "review-last"} {
 		for key, executions := range ledger.runs(step) {
 			for id, count := range executions {
 				if count == 1 {
@@ -722,6 +820,7 @@ func (ledger *ledger) judge(ctx context.Context, report *Report) {
 	report.check("an endpoint that writes wrote and recorded what it answered, and nothing twice by itself", ledger.checkEndpoint(ctx, tables, "auto"))
 	report.check("a fast endpoint too, but for the records a kill took along", ledger.checkEndpoint(ctx, tables, "fast"))
 	report.check("one that only reads recorded what it answered, but for those", ledger.checkEndpoint(ctx, tables, "read"))
+	report.check("a tool behind a review runs after a yes, and only then", ledger.checkReviews())
 	report.check("the schedule never fired twice in a minute", ledger.checkSchedule(tables))
 	report.check("the database is sound", ledger.checkDatabase(ctx))
 	report.check("no log line reports a panic", ledger.checkPanics())

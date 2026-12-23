@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,21 +18,24 @@ import (
 // lease. If the process dies the lease runs out, and any worker claims the run
 // and executes it again, as it does for a queued run whose worker died.
 
-// StoreRunning stores runs a process is about to go on with, in one statement:
-// all of them or none. Each names the owner the process holds it as.
-func (store *GORMExecutionStore) StoreRunning(ctx context.Context, records []execution.Record, leaseUntil time.Time) error {
+// StoreRunning stores runs a process is about to go on with, in one statement.
+// Each names the owner the process holds it as. A run whose version is not its
+// workflow's active one any more is left out and named, as QueueClaimed refuses
+// it: the deployment that replaced it is meant to be the last word. All the
+// others are stored or, with an error, none.
+func (store *GORMExecutionStore) StoreRunning(ctx context.Context, records []execution.Record, leaseUntil time.Time) (outdated map[string]bool, err error) {
 	until := leaseUntil.UTC()
 	models := make([]executionModel, 0, len(records))
 	for _, record := range records {
 		if record.ID == "" || record.TenantID == "" || record.WorkflowID == "" || record.WorkflowVersionID == "" || record.Trigger == "" {
-			return fmt.Errorf("a running execution needs an ID, a tenant, a workflow, a version and a trigger")
+			return nil, fmt.Errorf("a running execution needs an ID, a tenant, a workflow, a version and a trigger")
 		}
 		if record.LeaseOwner == "" || leaseUntil.IsZero() {
-			return fmt.Errorf("a running execution needs a lease")
+			return nil, fmt.Errorf("a running execution needs a lease")
 		}
 		input, err := triggerPayload(record.Input)
 		if err != nil {
-			return fmt.Errorf("execution input: %w", err)
+			return nil, fmt.Errorf("execution input: %w", err)
 		}
 		models = append(models, executionModel{
 			ID: record.ID, TenantID: record.TenantID, WorkflowID: record.WorkflowID, WorkflowVersionID: record.WorkflowVersionID,
@@ -40,10 +44,86 @@ func (store *GORMExecutionStore) StoreRunning(ctx context.Context, records []exe
 			LeaseOwner: record.LeaseOwner, LeaseExpiresAt: &until,
 		})
 	}
-	if err := insertExecutions(store.db.WithContext(ctx), models); err != nil {
-		return fmt.Errorf("store running executions: %w", err)
+	db := store.db.WithContext(ctx)
+	taken := make([]string, 0, len(models))
+	if db.Name() == "postgres" {
+		taken, err = insertActive(db, models)
+	} else {
+		err = db.Transaction(func(tx *gorm.DB) error {
+			ids := make([]string, len(models))
+			for index, model := range models {
+				ids[index] = model.WorkflowID
+			}
+			var parents []workflowModel
+			if err := tx.Select("id", "tenant_id", "active_version_id").Where("id IN ? AND active = ?", ids, true).Find(&parents).Error; err != nil {
+				return err
+			}
+			current := make(map[string]bool, len(parents))
+			for _, parent := range parents {
+				if parent.ActiveVersionID != nil {
+					current[parent.TenantID+"/"+parent.ID+"/"+*parent.ActiveVersionID] = true
+				}
+			}
+			active := make([]executionModel, 0, len(models))
+			for _, model := range models {
+				if current[model.TenantID+"/"+model.WorkflowID+"/"+model.WorkflowVersionID] {
+					active, taken = append(active, model), append(taken, model.ID)
+				}
+			}
+			return insertExecutions(tx, active)
+		})
 	}
-	return nil
+	if err != nil {
+		return nil, fmt.Errorf("store running executions: %w", err)
+	}
+	if len(taken) == len(models) {
+		return nil, nil
+	}
+	outdated = make(map[string]bool, len(models)-len(taken))
+	for _, model := range models {
+		if !slices.Contains(taken, model.ID) {
+			outdated[model.ID] = true
+		}
+	}
+	return outdated, nil
+}
+
+// insertActive is insertExecutions for the runs whose version is active, in one
+// statement of PostgreSQL's, and returns their IDs.
+func insertActive(db *gorm.DB, models []executionModel) ([]string, error) {
+	table, err := quotedTable(db, &executionModel{})
+	if err != nil {
+		return nil, err
+	}
+	workflows, err := quotedTable(db, &workflowModel{})
+	if err != nil {
+		return nil, err
+	}
+	from, arguments := unnested(executionColumns(models))
+	rows, err := db.Statement.ConnPool.QueryContext(db.Statement.Context, "INSERT INTO "+table+" ("+executionColumnNames+") SELECT run.* FROM "+from+
+		" AS run("+executionColumnNames+") JOIN "+workflows+` AS parent ON parent.id = run.workflow_id AND parent.tenant_id = run.tenant_id
+		AND parent.active AND parent.active_version_id = run.workflow_version_id AND parent.deleted_at IS NULL RETURNING id`, arguments...)
+	if err != nil {
+		return nil, translated(db, err)
+	}
+	defer rows.Close()
+	taken := make([]string, 0, len(models))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		taken = append(taken, id)
+	}
+	return taken, translated(db, rows.Err())
+}
+
+// translated is err as GORM reports it, for a statement sent past it.
+func translated(db *gorm.DB, err error) error {
+	if translator, ok := db.Dialector.(gorm.ErrorTranslator); ok && err != nil {
+		return translator.Translate(err)
+	}
+	return err
 }
 
 // settleRunning ends runs StoreRunning stored, and returns the status each of
@@ -159,25 +239,29 @@ func insertExecutions(db *gorm.DB, models []executionModel) error {
 	if db.Name() != "postgres" {
 		return db.Omit("Workflow", "WorkflowVersion").CreateInBatches(&models, nodeRunInsertRows).Error
 	}
-	return insertUnnested(db, &executionModel{},
-		"id, tenant_id, workflow_id, workflow_version_id, status, trigger, trigger_node_id, input, output, error, started_at, finished_at, lease_owner, lease_expires_at, discard_after",
-		[]nodeRunColumn{
-			{"varchar", column(models, func(model *executionModel) string { return model.ID })},
-			{"varchar", column(models, func(model *executionModel) string { return model.TenantID })},
-			{"varchar", column(models, func(model *executionModel) string { return model.WorkflowID })},
-			{"varchar", column(models, func(model *executionModel) string { return model.WorkflowVersionID })},
-			{"varchar", column(models, func(model *executionModel) string { return model.Status })},
-			{"varchar", column(models, func(model *executionModel) string { return model.Trigger })},
-			{"varchar", column(models, func(model *executionModel) string { return model.TriggerNodeID })},
-			{"bytea", column(models, func(model *executionModel) []byte { return model.Input })},
-			{"bytea", column(models, func(model *executionModel) []byte { return model.Output })},
-			{"bytea", column(models, func(model *executionModel) []byte { return model.Error })},
-			{"timestamptz", column(models, func(model *executionModel) time.Time { return model.StartedAt })},
-			{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.FinishedAt })},
-			{"varchar", column(models, func(model *executionModel) string { return model.LeaseOwner })},
-			{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.LeaseExpiresAt })},
-			{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.DiscardAfter })},
-		})
+	return insertUnnested(db, &executionModel{}, executionColumnNames, executionColumns(models))
+}
+
+const executionColumnNames = "id, tenant_id, workflow_id, workflow_version_id, status, trigger, trigger_node_id, input, output, error, started_at, finished_at, lease_owner, lease_expires_at, discard_after"
+
+func executionColumns(models []executionModel) []nodeRunColumn {
+	return []nodeRunColumn{
+		{"varchar", column(models, func(model *executionModel) string { return model.ID })},
+		{"varchar", column(models, func(model *executionModel) string { return model.TenantID })},
+		{"varchar", column(models, func(model *executionModel) string { return model.WorkflowID })},
+		{"varchar", column(models, func(model *executionModel) string { return model.WorkflowVersionID })},
+		{"varchar", column(models, func(model *executionModel) string { return model.Status })},
+		{"varchar", column(models, func(model *executionModel) string { return model.Trigger })},
+		{"varchar", column(models, func(model *executionModel) string { return model.TriggerNodeID })},
+		{"bytea", column(models, func(model *executionModel) []byte { return model.Input })},
+		{"bytea", column(models, func(model *executionModel) []byte { return model.Output })},
+		{"bytea", column(models, func(model *executionModel) []byte { return model.Error })},
+		{"timestamptz", column(models, func(model *executionModel) time.Time { return model.StartedAt })},
+		{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.FinishedAt })},
+		{"varchar", column(models, func(model *executionModel) string { return model.LeaseOwner })},
+		{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.LeaseExpiresAt })},
+		{"timestamptz", column(models, func(model *executionModel) *time.Time { return model.DiscardAfter })},
+	}
 }
 
 func insertNodeRuns(db *gorm.DB, models []executionNodeRunModel) error {
@@ -200,8 +284,5 @@ func insertUnnested(db *gorm.DB, model any, names string, columns []nodeRunColum
 	from, arguments := unnested(columns)
 	// Past GORM, which would spread an array over one parameter per element.
 	_, err = db.Statement.ConnPool.ExecContext(db.Statement.Context, "INSERT INTO "+table+" ("+names+") SELECT * FROM "+from, arguments...)
-	if translator, ok := db.Dialector.(gorm.ErrorTranslator); ok && err != nil {
-		err = translator.Translate(err)
-	}
-	return err
+	return translated(db, err)
 }
