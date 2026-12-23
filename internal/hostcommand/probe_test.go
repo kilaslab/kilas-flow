@@ -322,6 +322,38 @@ func TestCustomersThatHoldTheirThreadsLeaveTheOwnerRoom(t *testing.T) {
 	holding.Wait()
 }
 
+// Customers that come and go as they like do not get the owner's commands to fill the
+// container, nor keep one that runs already from starting what it needs.
+func TestCustomersThatComeAndGoWhileTheOwnerRuns(t *testing.T) {
+	confines(t)
+	s := newServer(t, nil)
+	probeIn(t, s, "home")
+	until := time.Now().Add(6 * time.Second)
+	var running sync.WaitGroup
+	for index := range 4 {
+		tenant := fmt.Sprintf("customer%d", index)
+		probeIn(t, s, tenant)
+		running.Go(func() {
+			for time.Now().Before(until) {
+				// It holds them for longer than the limits take to follow.
+				_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: tenant, Program: "./probe",
+					Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "80 1s"}}})
+			}
+		})
+	}
+	running.Go(func() {
+		s.must(t, "home", `i=0; while [ $i -lt 100 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`)
+	})
+	running.Go(func() {
+		for time.Now().Before(until) {
+			// More than there is, so it ends itself.
+			_, _ = s.Run(t.Context(), hostcommand.Command{Tenant: "home", Program: "./probe",
+				Variables: []hostcommand.Variable{{Name: probeVariable, Value: manyThreads + "5000 1s"}}})
+		}
+	})
+	running.Wait()
+}
+
 // The walls leave a customer what the node is mostly for. The image for commands
 // runs this test too; see scripts/smoke-commands.sh.
 func TestACustomerRendersAVideo(t *testing.T) {

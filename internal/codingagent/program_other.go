@@ -16,6 +16,12 @@ func programShare(int, int) (int, int, error) { return 0, 0, errNoConfinement }
 
 func placesShort() bool { return false }
 
+func roomFor(int, int) bool { return true }
+
+type follower struct{ held int }
+
+func (*follower) customers(int, int) {}
+
 func limitProcesses(int, int, bool, bool, bool, int) error { return errNoConfinement }
 
 func endFirst() {}

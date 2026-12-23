@@ -100,6 +100,12 @@ func placesShort() bool {
 	return around.bounded && around.free < around.most/2
 }
 
+// roomFor says whether wanted more leave the server its reserve.
+func roomFor(wanted, beside int) bool {
+	around := placesAround(os.DirFS("/"))
+	return !around.bounded || around.free >= around.reserve(beside)+uint64(max(wanted, 0))
+}
+
 var errNeighbours = errors.New("too many processes of KilasFlow's user run outside the container KilasFlow is in; run it as a user that nothing else on the machine has")
 
 // limitProcesses holds the calling process, which is about to become a program, to
@@ -114,6 +120,7 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 		return err
 	}
 	limit := uint64(threads)
+	hard := limit
 	if !alone {
 		counted, around, err := countedAndFree()
 		if err != nil {
@@ -122,12 +129,12 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 		if own.Cur != unix.RLIM_INFINITY {
 			around.limit(own.Cur, counted)
 		}
-		if limit, err = around.ceiling(counted, threads, beside, customer, apart, held); err != nil {
+		if limit, hard, err = around.ceiling(counted, threads, beside, customer, apart, held); err != nil {
 			return err
 		}
 	}
-	limit = min(limit, own.Max)
-	if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: limit, Max: limit}); err != nil {
+	hard = min(hard, own.Max)
+	if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: min(limit, hard), Max: hard}); err != nil {
 		return fmt.Errorf("its number of processes could not be limited (%w)", err)
 	}
 	return nil
@@ -138,18 +145,19 @@ func limitProcesses(threads, beside int, alone, customer, apart bool, held int) 
 // of the server's reserve. A customer's is lower by half of the rest, so that the
 // owner's still start something when customers took all of theirs. So is the owner's
 // where customers are apart, each counted alone, less what customers have already
-// (held): no limit of the owner's keeps the rest of their half for them.
+// (held). That changes while the owner's runs, so its hard limit is without it, and a
+// follower moves the other one.
 //
 // The kernel counts a user's processes outside the container too. A customer's limit
 // never goes above what the container has, so it is no higher when those end.
-func (around places) ceiling(counted uint64, threads, beside int, customer, apart bool, held int) (uint64, error) {
+func (around places) ceiling(counted uint64, threads, beside int, customer, apart bool, held int) (limit, hard uint64, err error) {
 	together := uint64(threads) * uint64(max(beside, 1))
 	if !customer {
 		together *= 2
 	}
-	limit := counted + together + otherThreads
+	limit = counted + together + otherThreads
 	if !around.bounded {
-		return limit, nil
+		return limit, limit, nil
 	}
 	kept, half := around.reserve(beside), around.half(beside)
 	if customer {
@@ -158,16 +166,49 @@ func (around places) ceiling(counted uint64, threads, beside int, customer, apar
 		kept += half - min(half, uint64(max(held, 0)))
 	}
 	if around.free < kept+noRoom {
-		return 0, errNoPlaces
+		return 0, 0, errNoPlaces
 	}
+	hard = min(limit, counted+around.free-around.reserve(beside))
 	limit = min(limit, counted+around.free-kept)
 	if customer {
 		limit = min(limit, around.most-kept)
 		if limit < counted+noRoom {
-			return 0, errNeighbours
+			return 0, 0, errNeighbours
+		}
+		hard = limit
+	}
+	return limit, hard, nil
+}
+
+// follower moves the limit of an owner's program with the number of threads that
+// customers' programs have, which the kernel counts in it: as they start more the
+// program loses none of its own, and as they end it does not take their places.
+type follower struct {
+	held        int
+	first, hard uint64
+}
+
+func (follow *follower) customers(supervisor, held int) {
+	var own, now unix.Rlimit
+	if unix.Getrlimit(unix.RLIMIT_NPROC, &own) != nil {
+		return
+	}
+	for _, pid := range descendants(supervisor) {
+		if unix.Prlimit(pid, unix.RLIMIT_NPROC, nil, &now) != nil {
+			continue
+		}
+		if follow.hard == 0 && now.Max < own.Max {
+			follow.first, follow.hard = now.Cur, now.Max
+		}
+		// One without it is not the program yet, or set a limit of its own.
+		if follow.hard == 0 || now.Max != follow.hard {
+			continue
+		}
+		moved := min(uint64(max(int64(follow.first)+int64(held-follow.held), noRoom)), follow.hard)
+		if moved != now.Cur {
+			_ = unix.Prlimit(pid, unix.RLIMIT_NPROC, &unix.Rlimit{Cur: moved, Max: follow.hard}, nil)
 		}
 	}
-	return limit, nil
 }
 
 // countedAndFree is the count of the user's processes and the places around them at
