@@ -3354,23 +3354,32 @@ func outputParserNode() node.Definition {
 			{
 				Key: "schemaType", Label: "Schema source", Kind: node.PropertyOptions, Default: ai.OutputSchemaJSONSchema,
 				Options: []node.PropertyOption{
-					{Label: "JSON Schema", Value: ai.OutputSchemaJSONSchema},
+					{Label: "Fields or JSON Schema", Value: ai.OutputSchemaJSONSchema},
 					{Label: "Example JSON", Value: ai.OutputSchemaExample},
 					{Label: "Item List", Value: ai.OutputSchemaItemList},
 				},
-				Description: "Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them.",
+				Description: "Name the fields the answer has, show one example of it, or describe one item of a list.",
 			},
 			{
-				Key: "jsonSchema", Label: "JSON Schema", Kind: node.PropertyString,
-				Description: "The output shape as a JSON Schema object.",
+				Key: "jsonSchema", Label: "Answer", Kind: node.PropertyString,
+				TypeOptions: &node.TypeOptions{Editor: node.EditorJSONSchema},
+				Description: "What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "schemaType", Equals: ai.OutputSchemaJSONSchema},
+					{Key: "schemaType", Equals: ai.OutputSchemaItemList},
+				},
 			},
 			{
-				Key: "exampleJson", Label: "Example JSON", Kind: node.PropertyString,
-				Description: "One example of the output; the shape is inferred from it.",
+				Key: "exampleJson", Label: "Example JSON", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 6},
+				Description: "One example of the answer. Every field in it is required, with the type it has here. For an item list it is one item, and is read only when Answer is empty.",
+				VisibleWhen: []node.VisibilityCondition{
+					{Key: "schemaType", Equals: ai.OutputSchemaExample},
+					{Key: "schemaType", Equals: ai.OutputSchemaItemList},
+				},
 			},
 			{
 				Key: "maxRetries", Label: "Maximum retries", Kind: node.PropertyNumber, Default: float64(ai.DefaultOutputMaxRetries),
-				Description: "How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails.",
+				Description: "How often the model is told what was wrong and asked again, before the run fails.",
 			},
 		},
 		SharedSettings: sharedSettings(),
