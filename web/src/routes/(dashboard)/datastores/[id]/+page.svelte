@@ -15,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.datastores_detail_page_title({ name: detail?.name ?? m.datastores_noun() })}</title>
+	<title>{m.datastores_detail_page_title({ name: detail?.name ?? m.nav_datastores() })}</title>
 </svelte:head>
 
 <section class="mx-auto w-full max-w-(--kf-page-max) 2xl:max-w-none">

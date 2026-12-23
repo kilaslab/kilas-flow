@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-// @ts-expect-error a build script, plain JavaScript
 import { addressOf, closure, filesOfRoute, preloadScript } from '../../scripts/preload-routes.mjs';
 
 const manifest = {

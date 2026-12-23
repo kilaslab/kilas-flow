@@ -1,3 +1,4 @@
+// @ts-nocheck: a build script, run by node as it is.
 /**
  * Writes into the built index.html which files each page needs, so a browser
  * asks for all of them while it reads the document.

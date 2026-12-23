@@ -1,6 +1,7 @@
 {
 	"settings_page_title": "Pengaturan · KilasFlow",
 	"settings_intro": "Akun, API key untuk panggilan server-ke-server, variabel yang dipakai bersama oleh otomasi, dan server ini.",
+	"settings_language_body": "Bahasa halaman-halaman ini, di browser ini. Otomasi dan data Anda tidak berubah.",
 	"settings_account": "Akun",
 	"settings_account_loading": "Memuat akun…",
 	"settings_account_auth_off": "Autentikasi nonaktif di server ini, jadi tidak ada akun yang bisa ditampilkan: API melayani setiap panggilan tanpa credential. Aktifkan autentikasi di server untuk masuk.",
