@@ -455,6 +455,18 @@ func load(pack *Pack, lookup credentialLookup) (node.Definition, *routing.Node, 
 		definition.Parameters = append(definition.Parameters, declared)
 	}
 
+	if declaresNative(pack) {
+		// The interpreter hands a native operation all of the node's input at
+		// once, so the runner must not split it. An operation that declares a
+		// `wait` is a request like any other and is asked item by item.
+		parameters, routes := definition.Parameters, description.Cascade.Routes
+		definition.WholeBatchFor = func(stored map[string]any) bool {
+			shown := property.WithDefaults(parameters, stored)
+			resource, _ := shown[ResourceKey].(string)
+			operation, _ := shown[OperationKey].(string)
+			return routes[resource][operation].Native
+		}
+	}
 	return definition, description, nil
 }
 

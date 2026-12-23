@@ -34,6 +34,11 @@ type Definition struct {
 	// splits it into one-item calls, not even to tolerate a failure item by
 	// item: a failure fails the whole call, which onError handles as usual.
 	WholeBatch bool `json:"-"`
+	// WholeBatchFor marks a node that is WholeBatch in some configurations
+	// only, such as a send and wait: one question is asked for the whole
+	// input, while the node's other operations work item by item. Read with
+	// the node's stored parameters; nil is never.
+	WholeBatchFor func(parameters map[string]any) bool `json:"-"`
 	// ErrorAsMessage marks a node whose tolerated failures carry `error` as
 	// the message alone, which is what n8n's Code node writes. Other nodes
 	// carry the {message, node} object; n8n's own shape differs from node to
@@ -657,6 +662,7 @@ func (registry *Registry) Lookup(nodeType string, version workflow.TypeVersion) 
 		LoopEntry:          definition.LoopEntry,
 		ReentryPoint:       definition.ReentryPoint,
 		WholeBatch:         definition.WholeBatch,
+		WholeBatchFor:      definition.WholeBatchFor,
 		ErrorAsMessage:     definition.ErrorAsMessage,
 		Pauses:             definition.Pauses,
 		Harmless:           definition.Harmless,

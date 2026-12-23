@@ -3119,6 +3119,11 @@ func perItemTolerance(node workflow.IRNode, policy retry) bool {
 	if node.Definition.LoopEntry || node.Definition.WholeBatch || settingBool(node.Settings, "executeOnce") {
 		return false
 	}
+	// A send and wait asks once for its whole input: run item by item it would
+	// mail the question once per item and wait for every answer in turn.
+	if batch := node.Definition.WholeBatchFor; batch != nil && batch(node.Parameters) {
+		return false
+	}
 	return itemInputPorts(node) == 1
 }
 
