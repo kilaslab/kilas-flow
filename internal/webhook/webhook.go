@@ -564,6 +564,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		handler.serveFast(w, r, released, binding, payload, runner)
 		return
 	}
+	if runner, inline := handler.inlineRunner(r, binding); inline && handler.serveInline(w, r, released, binding, payload, runner) {
+		return
+	}
 	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
 	if !queued {
 		return
@@ -638,7 +641,11 @@ func (handler *Handler) queueAdmitted(w http.ResponseWriter, r *http.Request, bi
 		}
 	}
 	return handler.acceptRun(w, r, binding, resume, false, func(ctx context.Context) (execution.Record, error) {
-		return handler.queueRun(ctx, binding, payload, files)
+		record, err := handler.queueRun(ctx, binding, payload, files)
+		if binding.Endpoint != nil && errors.Is(err, repository.ErrNotFound) {
+			err = fmt.Errorf("%w: %w", errRouteChanged, err)
+		}
+		return record, err
 	})
 }
 
