@@ -33,6 +33,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Fixed
+
+- An n8n import no longer loses a value without saying so. Database writes from every
+  version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
+  and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
+  Information Extractor's attributes. Whatever a node here cannot evaluate is named in
+  the import report, and is `blocking` where it decides what the node does. Import a
+  workflow again, or compare it with the original, if you imported it with 0.2.0 or
+  earlier.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
