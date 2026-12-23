@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // A resource mapper types the columns inside whatever a resource locator
@@ -36,6 +37,10 @@ type ResourceMapperDeclaration struct {
 	// item does not carry — leaves it off rather than offering a mode that
 	// cannot work.
 	SupportsAutoMap bool `json:"supportsAutoMap,omitempty"`
+	// MatchesLoosely says automatic mapping also matches a name that differs
+	// from the column's only in case, spaces, underscores and hyphens, by the
+	// rule of LooseColumns.
+	MatchesLoosely bool `json:"matchesLoosely,omitempty"`
 	// MatchingColumnsRequired means the operation identifies existing rows and
 	// therefore needs at least one column to match on. Update and upsert do;
 	// insert does not.
@@ -307,6 +312,50 @@ func MappedColumns(schema []MapperField, mapping Mapping, item map[string]any) (
 		dropped = nil
 	}
 	return values, dropped
+}
+
+// LooseColumns names the item under its columns' own names where the two
+// differ only in case, spaces, underscores and hyphens, so a form's "Nama
+// lengkap" reaches the column nama_lengkap. The answer is item key to column.
+//
+// An exact name always wins: a column the item already names is not taken by
+// another key, and a key that names a column stays there. The rest are paired
+// only when the pair is the one possible one. Two keys that could fill the same
+// column, or two columns one key could fill, are left alone, because choosing
+// would be a guess with somebody's data. A read-only column is never a match.
+func LooseColumns(schema []MapperField, item map[string]any) map[string]string {
+	exact := make(map[string]struct{}, len(schema))
+	columns := make(map[string][]string, len(schema))
+	for _, field := range schema {
+		exact[field.ID] = struct{}{}
+		if _, named := item[field.ID]; !named && !field.ReadOnly {
+			folded := foldedName(field.ID)
+			columns[folded] = append(columns[folded], field.ID)
+		}
+	}
+	keys := make(map[string][]string, len(item))
+	for key := range item {
+		if _, named := exact[key]; !named {
+			folded := foldedName(key)
+			keys[folded] = append(keys[folded], key)
+		}
+	}
+	matched := map[string]string{}
+	for folded, candidates := range columns {
+		if folded != "" && len(candidates) == 1 && len(keys[folded]) == 1 {
+			matched[keys[folded][0]] = candidates[0]
+		}
+	}
+	return matched
+}
+
+func foldedName(name string) string {
+	return strings.Map(func(char rune) rune {
+		if char == '_' || char == '-' || unicode.IsSpace(char) {
+			return -1
+		}
+		return unicode.ToLower(char)
+	}, name)
 }
 
 func isMatching(columns []string, id string) bool {

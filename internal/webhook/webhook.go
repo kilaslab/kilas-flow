@@ -485,6 +485,10 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	// is the trigger item.
 	if kind.Page != nil {
 		page := kind.Page.Form(delivery)
+		// Taken off before anything reads the answers: it is the page's own
+		// and no field of the form.
+		repeat := takeSendKey(&delivery)
+		page.SendKey = newSendKey()
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 			handler.count(binding.TenantID, metrics.WebhookAccepted)
@@ -506,6 +510,9 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 				return
 			}
 			delivery.Body = submission
+			if repeat != "" {
+				withFormSend(r, repeat)
+			}
 		}
 	}
 	if kind.Verify != nil {
@@ -550,11 +557,15 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		writeJSON(w, http.StatusOK, map[string]any{"filtered": true, "reason": filtered.Reason})
 		return
 	}
-	payload, err := json.Marshal(item)
+	text, err := json.Marshal(item)
 	if err != nil {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusBadRequest, "The request could not be encoded.")
 		return
+	}
+	payload := engine.Payload{Text: text}
+	if readsBackAsItIs(item) {
+		payload.Item = item
 	}
 
 	// A crawler that found the URL is acknowledged and not run, which is what
@@ -575,7 +586,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
+	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
 	if !queued {
 		return
 	}
@@ -688,8 +699,12 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 	// change without the secret.
 	deliveryID, window := deliveryIdentifier(r, binding), handler.limits.DeliveryWindow
 	signed, replayGuarded := signedDeliveryFrom(r)
-	if replayGuarded {
+	formSend, fromPage := formSendFrom(r)
+	switch {
+	case replayGuarded:
 		deliveryID, window = signed.id, max(window, signed.window)
+	case fromPage:
+		deliveryID, window = formSend, max(window, formSendWindow)
 	}
 	// The claim names the execution before it exists, so a server that dies
 	// between the two leaves a claim the retry can finish: it queues under the
@@ -735,6 +750,9 @@ func (handler *Handler) acceptRun(w http.ResponseWriter, r *http.Request, bindin
 				// counted as accepted rather than filtered, because a filter is a
 				// choice the trigger made and this is the dedupe doing its job.
 				handler.count(binding.TenantID, metrics.WebhookAccepted)
+				if fromPage && !replayGuarded {
+					return handler.sentBefore(w, r, binding, ownerID)
+				}
 				handler.answerDuplicate(w, r, binding, ownerID)
 				return execution.Record{}, false
 			}
@@ -942,6 +960,7 @@ func (handler *Handler) hostedPage(r *http.Request, path string) (repository.Web
 				continue
 			}
 			form := kind.Page.Form(Delivery{Request: r, Binding: binding})
+			form.SendKey = newSendKey()
 			return binding, renderForm(pageLanguage(r), form, requestURL(r), nil, nil), true, nil
 		}
 	}

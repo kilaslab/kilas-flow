@@ -156,9 +156,9 @@ func TestHostedPagesSpeakTheBrowsersLanguage(t *testing.T) {
 	h := newHarness(t)
 	address := h.url(t, h.activate(t, orderForm("language", nil)))
 	for language, want := range map[string][]string{
-		"id-ID,id;q=0.9,en;q=0.8": {`<html lang="id">`, "<h1>Order</h1>", ">Kirim</button>", "Pilih…", "Formulir ini dibuat dengan KilasFlow."},
+		"id-ID,id;q=0.9,en;q=0.8": {`<html lang="id">`, "<h1>Order</h1>", ">Kirim</span>", "Pilih…", "Formulir ini dibuat dengan KilasFlow."},
 		"fr-FR,id;q=0.7,en;q=0.3": {`<html lang="id">`},
-		"en-US,en;q=0.9,id;q=0.8": {`<html lang="en">`, ">Submit</button>", "Choose…"},
+		"en-US,en;q=0.9,id;q=0.8": {`<html lang="en">`, ">Submit</span>", "Choose…"},
 		"de":                      {`<html lang="en">`},
 		"":                        {`<html lang="en">`},
 	} {

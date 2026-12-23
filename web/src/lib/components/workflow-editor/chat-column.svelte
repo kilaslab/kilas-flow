@@ -39,6 +39,7 @@
 		dirty = false,
 		busy = false,
 		onFocusIssue,
+		readIssues = (issues) => issues,
 		onShowRun,
 		onEscape
 	}: {
@@ -52,6 +53,8 @@
 		/** Another run of this workflow is in progress. */
 		busy?: boolean;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** The server's issues in the words the canvas uses for them, those fixed since left out. */
+		readIssues?: (issues: CanvasValidationIssue[]) => CanvasValidationIssue[];
 		/** A message's run was picked for the logs, which a narrow dock has to switch to. */
 		onShowRun?: () => void;
 		/** Escape in the column: the dock collapses, as Close used to close the floating chat. */
@@ -311,7 +314,7 @@
 						{/if}
 						{#if message.issues && message.issues.length > 0}
 							<ul class="space-y-1 pt-0">
-								{#each message.issues as issue, index (index)}
+								{#each readIssues(message.issues) as issue, index (index)}
 									<li>
 										{#if issue.nodeID && onFocusIssue}
 											<button

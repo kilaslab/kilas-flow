@@ -131,9 +131,9 @@
 	);
 	const palette = $derived(stickyPalette(node.parameters?.color));
 	// A note is written where it is read: a double click turns its text into
-	// a field, and leaving the field (or Escape, or Ctrl/Cmd+Enter) keeps what
-	// was typed as one undoable edit. An expression has no text to type over,
-	// so it opens in the panel as before.
+	// a field, and what is typed is in the draft as it is typed, so that closing
+	// the tab asks first. Leaving the field, Escape or Ctrl/Cmd+Enter ends it.
+	// An expression has no text to type over, so it opens in the panel.
 	let writing = $state(false);
 	let noteText = $state('');
 	const plainNote = $derived(typeof (node.parameters?.content ?? '') === 'string');
@@ -151,10 +151,18 @@
 		actions?.writeNote(node.id, noteText);
 	}
 	function onNoteKeydown(event: KeyboardEvent) {
+		// Save is the editor's, from here too: it keeps the note and lets go of it.
+		if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+			leaveNote(event);
+			return;
+		}
 		// The canvas's own keys (Delete, D, Escape) are letters in here.
 		event.stopPropagation();
 		if (event.key !== 'Escape' && !(event.key === 'Enter' && (event.metaKey || event.ctrlKey))) return;
 		event.preventDefault();
+		leaveNote(event);
+	}
+	function leaveNote(event: KeyboardEvent) {
 		const tile = (event.currentTarget as HTMLElement).closest<HTMLElement>('.svelte-flow__node');
 		stopWriting();
 		tile?.focus({ preventScroll: true });
@@ -238,6 +246,7 @@
 				aria-label={m.canvas_note_text()}
 				data-testid="sticky-note-field"
 				bind:value={noteText}
+				oninput={() => actions?.writeNote(node.id, noteText)}
 				use:focusAtEnd
 				onkeydown={onNoteKeydown}
 				onblur={stopWriting}
@@ -286,12 +295,13 @@
 		{#if editable}
 			<NodeToolbar position={Position.Top} offset={8}>
 				<div class="nodrag flex items-center gap-1 rounded-lg border border-border bg-popover p-0 shadow-(--kf-shadow-2)">
-					{#if actions?.canRun() && !chatTrigger}
+					{#if actions?.offersRun() && !chatTrigger}
 						<button
 							type="button"
-							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+							class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-disabled:pointer-events-none aria-disabled:opacity-40"
 							aria-label={m.canvas_node_run_step_aria({ name: node.name })}
 							title={m.canvas_menu_run_step()}
+							aria-disabled={!actions.canRun() || undefined}
 							data-run-step={node.id}
 							onclick={() => actions?.runStep(node.id)}
 						>

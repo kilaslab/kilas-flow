@@ -90,3 +90,20 @@ export function viewportRevealing(node: Box, viewport: Viewport, area: { width: 
 	if (x === viewport.x && y === viewport.y) return null;
 	return { x, y, zoom };
 }
+
+/**
+ * The box to bring into view for a node and the one it was added to: both,
+ * with room for the new node's toolbar beside them and its name below. Where
+ * the two do not fit the canvas together, the new node alone.
+ */
+export function boxAround(node: Box, owner: Box, view: { zoom: number; area: { width: number; height: number } }, margin = 16): Box {
+	// The toolbar is drawn at its own size at any zoom, centred over the node;
+	// the name is part of the graph.
+	const half = Math.max(node.width / 2, 76 / view.zoom);
+	const centre = node.x + node.width / 2;
+	const x = Math.min(centre - half, owner.x);
+	const y = Math.min(node.y, owner.y);
+	const box = { x, y, width: Math.max(centre + half, owner.x + owner.width) - x, height: Math.max(node.y + node.height + 44, owner.y + owner.height) - y };
+	const fits = box.width * view.zoom <= view.area.width - 2 * margin && box.height * view.zoom <= view.area.height - 2 * margin;
+	return fits ? box : node;
+}

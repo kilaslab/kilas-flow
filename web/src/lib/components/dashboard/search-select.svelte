@@ -45,6 +45,7 @@
 		disabled = false,
 		invalid = false,
 		describedby,
+		contentClass,
 		onchange
 	}: {
 		id: string;
@@ -58,6 +59,8 @@
 		disabled?: boolean;
 		invalid?: boolean;
 		describedby?: string;
+		/** On the list, for one that opens over a raised dialog. */
+		contentClass?: string;
 		onchange?: (value: string) => void;
 	} = $props();
 
@@ -98,6 +101,7 @@
 			{placeholder}
 			autocomplete="off"
 			spellcheck={false}
+			data-value={value}
 			aria-invalid={invalid ? 'true' : undefined}
 			aria-describedby={describedby}
 			oninput={(event) => {
@@ -115,7 +119,9 @@
 			<ChevronsUpDown aria-hidden="true" class="size-3.5" />
 		</Combobox.Trigger>
 	</div>
-	<Select.Content class={cn('max-h-60 w-(--bits-combobox-anchor-width) min-w-(--bits-combobox-anchor-width) p-1')}>
+	<!-- The listbox scrolls, not the plain box bits-ui puts in it: the text box
+	     names the first as its own, and nothing says what the second is. -->
+	<Select.Content viewportClass="overflow-visible!" class={cn('max-h-60 w-(--bits-combobox-anchor-width) min-w-(--bits-combobox-anchor-width) p-1', contentClass)}>
 		{#each shown as option (option.value)}
 			<!-- bits-ui marks a disabled option with data-disabled only; assistive
 			     technology needs it said. -->

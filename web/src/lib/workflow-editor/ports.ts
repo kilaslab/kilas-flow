@@ -3,6 +3,7 @@ import { portWords } from '#lib/i18n/node-copy.js';
 import * as m from '#lib/paraglide/messages.js';
 import { resolveDefinition } from './document';
 import { isExpression } from './parameter';
+import { rowOutputCount } from './row-outputs';
 
 // A few node types derive their ports from their own parameters on the server
 // (nodes/flow.go, nodes/datastore.go, nodes/rag.go). The canvas has to derive
@@ -249,9 +250,14 @@ export function staleConnections(document: Document, nodeID: string, definitions
 	if (!definition) return [];
 
 	const ports = resolvedPorts(node, definition);
+	// A category still without a name leaves one placeholder port, until the
+	// name is typed: the rows are what says which outputs there are.
+	const rows = rowOutputCount(node);
+	const outputs = new Set(ports.outputs.map((port) => port.name));
+	for (let index = 0; index < (rows ?? 0); index += 1) outputs.add(String(index));
 	return (document.connections ?? []).filter(
 		(connection) =>
-			(connection.source.nodeId === nodeID && !ports.outputs.some((port) => port.name === connection.source.port)) ||
+			(connection.source.nodeId === nodeID && !outputs.has(connection.source.port)) ||
 			(connection.target.nodeId === nodeID && !ports.inputs.some((port) => port.name === connection.target.port))
 	);
 }

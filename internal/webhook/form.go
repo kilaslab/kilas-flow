@@ -86,6 +86,10 @@ type Form struct {
 	// Action is where the page submits to. Empty posts to the page's own
 	// address, which is what a form served at its own URL wants.
 	Action string `json:"-"`
+	// SendKey is this copy of the page's own one-time value, posted back with
+	// the answers so that sending them twice starts one run (see
+	// form_repeat.go). Empty renders none.
+	SendKey string `json:"-"`
 }
 
 // Form field kinds beyond the ones a form trigger has always rendered, using
@@ -317,7 +321,13 @@ func renderForm(language string, form Form, action string, submitted map[string]
 		builder.WriteString("<p class=\"problems\" role=\"alert\">" +
 			html.EscapeString(pageWord(language, "Nothing has been sent yet. Please check:")) + " " + strings.Join(links, ", ") + ".</p>\n")
 	}
-	builder.WriteString("<form method=\"post\" enctype=\"multipart/form-data\" action=\"" + html.EscapeString(strings.TrimSpace(action)) + "\">\n<div class=\"fields\">\n")
+	builder.WriteString("<form method=\"post\" enctype=\"multipart/form-data\" action=\"" + html.EscapeString(strings.TrimSpace(action)) + "\">\n")
+	if form.SendKey != "" {
+		// autocomplete off: Firefox otherwise puts an earlier copy's value
+		// back into a page it reloads.
+		builder.WriteString("<input type=\"hidden\" name=\"" + formSendKeyField + "\" value=\"" + html.EscapeString(form.SendKey) + "\" autocomplete=\"off\">\n")
+	}
+	builder.WriteString("<div class=\"fields\">\n")
 	for index, field := range form.Fields {
 		state := fieldState{language: language, index: index, value: submitted[field.Label]}
 		if slices.Contains(missing, field.Label) {
@@ -329,13 +339,25 @@ func renderForm(language string, form Form, action string, submitted map[string]
 	if button == "" {
 		button = "Submit"
 	}
-	builder.WriteString("</div>\n<button type=\"submit\">" + html.EscapeString(pageWord(language, button)) + "</button>\n</form>\n")
+	builder.WriteString("</div>\n" + sendButton(language, button) + "\n</form>\n")
 	line := ""
 	if form.Attribution {
 		line = pageWord(language, "This form was created with KilasFlow.")
 	}
 	closePage(&builder, line)
 	return []byte(builder.String())
+}
+
+// sendButton is a form's submit button, which says that it is sending once
+// it was pressed and the browser waits for the answer. The page runs no
+// script, so the stylesheet decides (see .send): the button was clicked and
+// nothing on the page is left to fill in, which is when a browser sends. The
+// second word is hidden from a screen reader, which would read both.
+//
+// tabindex: Safari gives a clicked button no focus without one.
+func sendButton(language, label string) string {
+	return "<button type=\"submit\" class=\"send\" tabindex=\"0\"><span>" + html.EscapeString(pageWord(language, label)) +
+		"</span><span aria-hidden=\"true\">" + html.EscapeString(pageWord(language, "Sending…")) + "</span></button>"
 }
 
 // RenderFormMessage builds the page a submission is answered with.

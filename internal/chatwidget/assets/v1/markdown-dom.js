@@ -10,19 +10,25 @@ import { parseChatMarkdown, SAFE_HREF } from './markdown.js';
 /** The rendered form of a reply's markdown. */
 export function renderMarkdown(doc, source) {
     const fragment = doc.createDocumentFragment();
-    for (const block of parseChatMarkdown(source))
-        fragment.append(renderBlock(doc, block));
+    const blocks = parseChatMarkdown(source);
+    // A reply that opens with "## Title" has no level above it: its headings are
+    // numbered from the first one it uses, so none is skipped, and keep the
+    // size of the level they were written at.
+    const levels = [...new Set(blocks.flatMap((block) => (block.kind === 'heading' ? [block.level] : [])))].sort();
+    for (const block of blocks)
+        fragment.append(renderBlock(doc, block, levels));
     return fragment;
 }
-function renderBlock(doc, block) {
+function renderBlock(doc, block, levels) {
     switch (block.kind) {
         case 'paragraph':
             return withInline(doc.createElement('p'), block.inline);
         case 'heading': {
-            // The widget's own title is an h2, so a reply's headings start below
-            // it and keep the panel's outline intact.
-            const tag = block.level === 1 ? 'h3' : block.level === 2 ? 'h4' : 'h5';
-            return withInline(doc.createElement(tag), block.inline);
+            // The widget's own title is an h2 (an h1 where the chat is the whole
+            // page), so a reply's headings start below it.
+            const heading = doc.createElement(`h${3 + levels.indexOf(block.level)}`);
+            heading.dataset.level = String(block.level);
+            return withInline(heading, block.inline);
         }
         case 'quote':
             return withInline(doc.createElement('blockquote'), block.inline);

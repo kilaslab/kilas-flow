@@ -47,6 +47,7 @@ func gmailNode() node.Definition {
 		Parameters:     gmailParameters(),
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailExecutorID,
+		WholeBatchFor:  gmailIsSendAndWait,
 		Validate:       validateGmailConfiguration,
 	}
 }
@@ -57,18 +58,25 @@ func validateGmailConfiguration(n workflow.Node) error {
 	if !gmailIsSendAndWait(n.Parameters) {
 		return nil
 	}
-	responseType, literal := n.Parameters["responseType"].(string)
+	return validateSendAndWaitForm(n.Parameters)
+}
+
+// validateSendAndWaitForm refuses the response settings a send and wait that
+// also answers by a custom form cannot run. Values an expression supplies are
+// checked when the node runs.
+func validateSendAndWaitForm(parameters map[string]any) error {
+	responseType, literal := parameters["responseType"].(string)
 	if literal && responseType != "" {
 		if err := webhook.SendAndWaitResponseTypeRefusal(responseType, true); err != nil {
 			return fmt.Errorf("send and wait %w", err)
 		}
 		if responseType == webhook.SendAndWaitCustomForm {
-			if err := validateGmailCustomForm(n.Parameters); err != nil {
+			if err := validateGmailCustomForm(parameters); err != nil {
 				return err
 			}
 		}
 	}
-	return webhook.ValidateSendAndWaitLimit(n.Parameters)
+	return webhook.ValidateSendAndWaitLimit(parameters)
 }
 
 // validateGmailCustomForm checks a custom form's fields as written; fields an

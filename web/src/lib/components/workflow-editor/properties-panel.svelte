@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import { goto } from '$app/navigation';
 	import { createListCredentialTypes } from '#lib/api/generated/credentials/credentials.js';
@@ -14,7 +14,7 @@
 	import type { PropertyScope } from '#lib/workflow-editor/document.js';
 	import { nodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
 	import { SIGN_IN_WITH_SERVICE, credentialGate, credentialGone, credentialIdsToProbe, credentialPresenceKey, credentialTypesFor, loaderCredentialId, probeCredentials, requiresCredential, signInParameters, signInWay } from '#lib/workflow-editor/credentials.js';
-	import { API_ENDPOINT_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
+	import { API_ENDPOINT_NODE_TYPE, CHAT_TRIGGER_NODE_TYPE, savedNodeBinds, webhookAddress } from '#lib/workflow-editor/webhook-address.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -24,6 +24,7 @@
 	import { isAnnotation } from '#lib/workflow-editor/node-visual.js';
 	import type { ExpressionPreviewSource } from '#lib/workflow-editor/expression-preview.js';
 	import { STICKY_SWATCHES } from '#lib/workflow-editor/sticky.js';
+	import { emptyLocator } from '#lib/workflow-editor/resource-locator.js';
 	import WebhookAddress from './webhook-address.svelte';
 	import UnsupportedSummary from './unsupported-summary.svelte';
 	import { UNSUPPORTED_TYPE } from '#lib/workflow-editor/catalog.js';
@@ -246,6 +247,15 @@
 			}
 		}
 	}));
+	// A save or an activation can give a node its address (a chat made public),
+	// so either asks again. The answer on screen stays until the new one is in.
+	let askedFor: { id: string; saved: Node | null; active: boolean } | null = null;
+	$effect(() => {
+		const now = { id: node.id, saved: savedNode, active };
+		const changed = askedFor !== null && askedFor.id === now.id && (askedFor.saved !== now.saved || askedFor.active !== now.active);
+		askedFor = now;
+		if (changed) untrack(() => { if (webhooks.isEnabled) void webhooks.refetch(); });
+	});
 	const webhookView = $derived(
 		definition.webhook
 			? webhookAddress({
@@ -261,6 +271,11 @@
 				})
 			: null
 	);
+	/** What people call the address of these triggers; a webhook's is a URL to them too. */
+	const ADDRESS_TITLES: Record<string, () => string> = {
+		'kilasflow.formTrigger': m.properties_address_form,
+		[CHAT_TRIGGER_NODE_TYPE]: m.properties_address_chat
+	};
 	const activeTab = $derived(tab === 'parameters' && (definition.parameters?.length ?? 0) === 0 ? 'settings' : tab);
 	// An import placeholder's parameters are the capsule an export gives back
 	// to n8n, shown as a summary rather than as fields to fill in.
@@ -320,6 +335,18 @@
 	 * definition, because everything in this request comes from a browser and
 	 * the server makes an outbound call shaped by it.
 	 */
+	/** The setting a list or a set of columns is read from, when it still has to be chosen: asking before that can only fail. */
+	function unchosenFor(loader: OptionsLoader | undefined): PropertyDefinition | undefined {
+		return (definition.parameters ?? []).find(
+			(candidate) =>
+				candidate.kind === 'resourceLocator' &&
+				candidate.required &&
+				(loader?.dependsOn ?? []).includes(candidate.key) &&
+				propertyVisible(candidate, loaderParameters, String(node.typeVersion ?? '')) &&
+				emptyLocator(candidate, loaderParameters[candidate.key])
+		);
+	}
+
 	async function loadOptions(property: PropertyDefinition, mode?: string) {
 		if (credentialMissingFor(mode ? (property.modes ?? []).find((candidate) => candidate.name === mode)?.loadOptions : property.loadOptions)) return { options: [], reason: m.properties_options_need_credential() };
 		// A refusal (a non-2xx) never arrives here: apiFetch throws, and the
@@ -342,6 +369,8 @@
 	async function loadSchema(property: PropertyDefinition) {
 		if (credentialMissingFor(property.mapper?.schema)) return { fields: [], reason: m.properties_options_need_credential() };
 		// Same contract as loadOptions: failures reach the field as a throw.
+		const unchosen = unchosenFor(property.mapper?.schema);
+		if (unchosen) return { fields: [], reason: m.properties_columns_choose_first({ field: unchosen.label }) };
 		const response = await loadNodePropertySchema(node.type, {
 			version: String(node.typeVersion ?? ''),
 			property: property.key,
@@ -449,6 +478,7 @@
 				<!-- The title is where n8n renames from, and the name is what
 				     expressions address: an imported node whose name cannot be
 				     changed is a node nothing can safely reference. -->
+				<h2 class="contents">
 				<label class="sr-only" for={`node-name-${node.id}`}>{m.properties_node_name()}</label>
 				<input
 					id={`node-name-${node.id}`}
@@ -463,6 +493,7 @@
 					}}
 					onchange={(event) => onRename?.(event.currentTarget.value)}
 				/>
+				</h2>
 			{:else}
 				<h2 class="truncate text-sm font-semibold leading-tight">{node.name}</h2>
 			{/if}
@@ -489,7 +520,7 @@
 	     read and copy, and a read-only viewer needs it as much as an editor. -->
 	<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-2" role="tabpanel" id="node-tabpanel" aria-labelledby={`node-tab-${activeTab}`}>
 		{#if activeTab === 'parameters' && webhookView}
-			<WebhookAddress address={webhookView} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
+			<WebhookAddress address={webhookView} title={ADDRESS_TITLES[node.type]?.()} endpoint={node.type === API_ENDPOINT_NODE_TYPE} onRetry={() => void webhooks.refetch()} />
 		{/if}
 		<div class="space-y-3" inert={readOnly} class:opacity-70={readOnly}>
 			{#if !gateShown}{@render credentialSection()}{/if}

@@ -534,3 +534,13 @@ describe('placeholderDefinition', () => {
 		expect(drawn.outputs).toEqual([MAIN]);
 	});
 });
+
+describe('where ports sit on a tile', () => {
+	// The `+` of an unconnected output is 24px: closer than that, one lies over the next.
+	it('keeps two or three a + apart around the middle, and spreads the rest evenly', () => {
+		expect([0, 1].map((index) => portOffset(index, 2))).toEqual(['calc(50% + -12px)', 'calc(50% + 12px)']);
+		expect([0, 1, 2].map((index) => portOffset(index, 3))).toEqual(['calc(50% + -24px)', 'calc(50% + 0px)', 'calc(50% + 24px)']);
+		expect(portOffset(0, 1)).toBe('50%');
+		expect(portOffset(3, 4)).toBe('80%');
+	});
+});

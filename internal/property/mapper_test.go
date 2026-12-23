@@ -216,3 +216,46 @@ func TestAMapperOffersTheModelSwitchOnlyWhenItAsksFor(t *testing.T) {
 		t.Errorf("an opted-in mapper serializes as %s, want modelDefinable true", opted)
 	}
 }
+
+// The cases of web/src/lib/workflow-editor/resource-mapper.test.ts too: the
+// panel tells the reader which columns will be filled by the same rule.
+func TestLooseColumnsPairsOnlyTheOnePossiblePair(t *testing.T) {
+	t.Parallel()
+
+	columns := func(names ...string) []property.MapperField {
+		fields := []property.MapperField{{ID: "id", ReadOnly: true}, {ID: "createdAt", ReadOnly: true}}
+		for _, name := range names {
+			fields = append(fields, property.MapperField{ID: name})
+		}
+		return fields
+	}
+	item := func(names ...string) map[string]any {
+		values := map[string]any{}
+		for _, name := range names {
+			values[name] = "x"
+		}
+		return values
+	}
+	for name, testCase := range map[string]struct {
+		schema []property.MapperField
+		item   map[string]any
+		want   map[string]string
+	}{
+		"case, spaces, underscores and hyphens": {
+			columns("nama_lengkap", "email", "no_hp"), item("Nama lengkap", "E-mail", "No HP"),
+			map[string]string{"Nama lengkap": "nama_lengkap", "E-mail": "email", "No HP": "no_hp"},
+		},
+		"an exact name wins over a loose one":    {columns("email"), item("email", "Email"), map[string]string{}},
+		"a field that is a column stays there":   {columns("email", "e_mail"), item("email"), map[string]string{}},
+		"two fields for one column are a guess":  {columns("full_name"), item("Full name", "full-name"), map[string]string{}},
+		"two columns for one field are a guess":  {columns("fullname", "full_name"), item("Full Name"), map[string]string{}},
+		"a column the server fills is no target": {columns("title"), item("ID", "created_at"), map[string]string{}},
+		"a different word is a different name":   {columns("phone"), item("Phone number"), map[string]string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := property.LooseColumns(testCase.schema, testCase.item); !reflect.DeepEqual(got, testCase.want) {
+				t.Errorf("LooseColumns() = %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}

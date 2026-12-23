@@ -1,4 +1,6 @@
-import { MarkerType, type Edge as FlowEdge, type Node as FlowNode } from '@xyflow/svelte';
+// Types only: pages that never draw a canvas read documents too, and one value
+// from this package brings all of it along.
+import type { Edge as FlowEdge, MarkerType, Node as FlowNode } from '@xyflow/svelte';
 
 import type { Connection, Definition, Document, Item, Node as WorkflowNode } from '#lib/api/generated/models/index.js';
 import * as m from '#lib/paraglide/messages.js';
@@ -82,6 +84,13 @@ const ROW = 136;
 /** The pitch a step after a labelled output uses: one label width wider, so
  *  the new tile clears the true/false or branch names its source prints. */
 export const BRANCH_COLUMN = COLUMN + 24;
+/**
+ * How far under its consumer a node that fills a slot goes. The slots' names
+ * and their "+" buttons end 122px below the consumer's top, and the toolbar
+ * of the new node, which is selected, takes 38px above it: any closer and the
+ * toolbar lies over the "+" of the next slot to fill.
+ */
+export const SLOT_ROW = 184;
 /** The tile the pitch is made for (`w-17`); what is over it is the gap between two. */
 const TILE_WIDTH = 68;
 
@@ -110,15 +119,28 @@ export function nextNodePosition(index: number): { x: number; y: number } {
  * Switch's branches) carries its labels to the right of the tile, and a step
  * dropped at the ordinary column used to sit inside them.
  */
-export function positionAfter(source: { x: number; y: number }, occupied: { x: number; y: number }[], column: number = COLUMN): { x: number; y: number } {
+export function positionAfter(source: { x: number; y: number }, occupied: Occupied[], column: number = COLUMN): { x: number; y: number } {
 	const candidate = { x: source.x + column, y: source.y };
-	// A tile is 68px under a 128px label, so anything closer than this overlaps
-	// something the reader needs. Both bounds stay under the grid pitch, so a
-	// node in the neighbouring column or row never counts as a collision.
-	while (occupied.some((node) => Math.abs(node.x - candidate.x) < 128 && Math.abs(node.y - candidate.y) < 120)) {
+	while (occupied.some((node) => inTheWay(node, candidate))) {
 		candidate.y += ROW;
 	}
 	return candidate;
+}
+
+/** A node already on the canvas: where its corner is, and its width when it is wider than a tile. */
+export type Occupied = { x: number; y: number; width?: number };
+
+/**
+ * Whether a tile put at `candidate` would sit on `node`, or on its name.
+ *
+ * A tile is 68px under a 128px label, so anything closer than this overlaps
+ * something the reader needs. Both bounds stay under the grid pitch, so a node
+ * in the neighbouring column or row never counts as a collision. A hub is two
+ * to three tiles wide, and it is in the way for all of its width.
+ */
+function inTheWay(node: Occupied, candidate: { x: number; y: number }, clear: { x: number; y: number } = { x: 128, y: 120 }): boolean {
+	const right = candidate.x - node.x;
+	return right > -clear.x && right < Math.max(clear.x, (node.width ?? 0) + clear.x - TILE_WIDTH) && Math.abs(node.y - candidate.y) < clear.y;
 }
 
 /**
@@ -137,11 +159,11 @@ export function positionAfter(source: { x: number; y: number }, occupied: { x: n
  */
 export function positionFree(
 	preferred: { x: number; y: number },
-	occupied: { x: number; y: number }[],
+	occupied: Occupied[],
 	clear: { x: number; y: number } = { x: 128, y: 120 }
 ): { x: number; y: number } {
 	const candidate = { ...preferred };
-	while (occupied.some((node) => Math.abs(node.x - candidate.x) < clear.x && Math.abs(node.y - candidate.y) < clear.y)) {
+	while (occupied.some((node) => inTheWay(node, candidate, clear))) {
 		candidate.y += ROW;
 	}
 	return candidate;
@@ -173,9 +195,9 @@ export function freeOffset(
  * model, a memory or a tool is not a next step, and putting it there left the
  * wire to its slot doubling back under the tile it came from.
  */
-export function positionBelow(owner: { x: number; y: number }, occupied: { x: number; y: number }[]): { x: number; y: number } {
-	const candidate = { x: owner.x, y: owner.y + ROW };
-	while (occupied.some((node) => Math.abs(node.x - candidate.x) < 128 && Math.abs(node.y - candidate.y) < 120)) {
+export function positionBelow(owner: { x: number; y: number }, occupied: Occupied[]): { x: number; y: number } {
+	const candidate = { x: owner.x, y: owner.y + SLOT_ROW };
+	while (occupied.some((node) => inTheWay(node, candidate))) {
 		candidate.x += COLUMN;
 	}
 	return candidate;
@@ -383,7 +405,7 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 		id: connection.id,
 		type: attachment ? 'default' : 'smoothstep',
 		class: attachment ? 'kf-edge-attachment' : undefined,
-		...(attachment ? {} : { markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: 'var(--xy-edge-stroke)' } }),
+		...(attachment ? {} : { markerEnd: { type: 'arrowclosed' as MarkerType, width: 14, height: 14, color: 'var(--xy-edge-stroke)' } }),
 		source: connection.source.nodeId,
 		sourceHandle: connection.source.port,
 		target: connection.target.nodeId,
@@ -769,7 +791,10 @@ export function cloneWorkflowDocument(document: Document): Document {
 function valuesFromDefinitions(definitions: NonNullable<Definition['parameters']>): Record<string, unknown> {
 	const values: Record<string, unknown> = {};
 	for (const definition of definitions) {
-		if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
+		// A new node starts with `initial` where the definition has one; `default`
+		// is also what a stored node without the value means, and may differ.
+		if (Object.hasOwn(definition, 'initial')) values[definition.key] = clone(definition.initial);
+		else if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
 	}
 	return values;
 }

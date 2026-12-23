@@ -1,6 +1,7 @@
 {
 	"settings_page_title": "Settings · KilasFlow",
 	"settings_intro": "Account, API keys for server-to-server calls, variables your workflows share, and this instance.",
+	"settings_language_body": "The language of these pages, in this browser. Your workflows and data stay as they are.",
 	"settings_account": "Account",
 	"settings_account_loading": "Loading account…",
 	"settings_account_auth_off": "Authentication is off on this instance, so there is no account to show: the API serves every call without a credential. Enable auth on the server to sign in.",

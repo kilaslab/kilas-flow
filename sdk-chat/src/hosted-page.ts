@@ -119,7 +119,7 @@ export function mountHostedChat(doc: Document = document, languages: readonly st
 		return;
 	}
 	try {
-		new ChatWidget({ ...config.options, target: container });
+		new ChatWidget({ ...config.options, target: container }, undefined, true);
 	} catch (error) {
 		console.error('[kilasflow-chat] the chat could not be mounted:', error);
 		showError(doc, container, 'The chat could not be started.');

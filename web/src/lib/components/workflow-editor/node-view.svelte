@@ -8,6 +8,7 @@
 	import type { ExecutionNodeRunResource } from '#lib/api/generated/models/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import RecordedError from '#lib/components/workflow-editor/recorded-error.svelte';
+	import RunWarnings from '#lib/components/workflow-editor/run-warnings.svelte';
 	import RunDataPane from '#lib/components/workflow-editor/run-data-pane.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { PairedHover } from '#lib/workflow-editor/paired-hover.svelte.js';
@@ -27,6 +28,7 @@
 		canRunStep,
 		onRunStep,
 		parameters,
+		foot,
 		runPicker,
 		trigger = false
 	}: {
@@ -38,6 +40,8 @@
 		canRunStep: boolean;
 		onRunStep: () => void;
 		parameters: Snippet;
+		/** Under the parameters, for what the editor has to say about them. */
+		foot?: Snippet;
 		/** Shown above Output when the node ran more than once. */
 		runPicker?: Snippet;
 		/** A trigger has no input: its column is left out. */
@@ -121,6 +125,7 @@
 							<ArrowRightToLine aria-hidden="true" class="size-3.5 shrink-0" />{m.ndv_drag_hint()}
 						</p>
 					{/if}
+					{@render foot?.()}
 				</section>
 
 				<section aria-label={m.executions_output()} class="flex min-h-0 flex-col gap-2 bg-muted/40 p-3" data-node-view-column="out">
@@ -131,6 +136,7 @@
 						</div>
 					{/if}
 					{#if run}
+						<RunWarnings {run} />
 						<div class="min-h-0 flex-1"><RunDataPane value={run.output} slot="out" {nodeKey} fill pairedLineage={hover.partnerOf('out')} onHoverItem={hover.from('out')} /></div>
 					{:else}
 						{@render empty(m.ndv_no_output_title(), m.ndv_no_output_body(), { label: m.canvas_menu_run_step(), testid: 'node-view-run-step-empty', run: onRunStep })}

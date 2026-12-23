@@ -118,7 +118,7 @@ export function mountHostedChat(doc = document, languages = visitorLanguages()) 
         return;
     }
     try {
-        new ChatWidget({ ...config.options, target: container });
+        new ChatWidget({ ...config.options, target: container }, undefined, true);
     }
     catch (error) {
         console.error('[kilasflow-chat] the chat could not be mounted:', error);

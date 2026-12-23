@@ -10,6 +10,7 @@ import {
 	columnBadges,
 	columnFormFields,
 	columnNameProblem,
+	suggestedColumnName,
 	columnSpec,
 	columnTitle,
 	displayType,
@@ -543,5 +544,20 @@ describe('a table its reader did not build', () => {
 		expect(shortCellText('2001-05-12', column('catatan'))).toBe('2001-05-12');
 		expect([true, false].map((value) => shortCellText(value, column('aktif', 'boolean')))).toEqual(['Ya', 'Tidak']);
 		expect(shortCellText('REG-0001', column('nomor'))).toBe('REG-0001');
+	});
+});
+
+describe('suggestedColumnName', () => {
+	it('turns a name as people write it into one a column can have', () => {
+		expect(suggestedColumnName('Nama lengkap', [])).toBe('nama_lengkap');
+		expect(suggestedColumnName('  Prénom (client) ', [])).toBe('prenom_client');
+		expect(suggestedColumnName('2nd e-mail', [])).toBe('nd_e_mail');
+	});
+
+	it('offers nothing where there is nothing to fix or to offer', () => {
+		expect(suggestedColumnName('email', [])).toBeNull();
+		expect(suggestedColumnName('', [])).toBeNull();
+		expect(suggestedColumnName('東京', [])).toBeNull();
+		expect(suggestedColumnName('Full name', ['full_name'])).toBeNull();
 	});
 });

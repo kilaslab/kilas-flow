@@ -13,6 +13,8 @@ import type { Node, WebhookDeclaration, WebhookRouteResource } from '#lib/api/ge
 export type WebhookAddress =
 	/** The node has no path on the canvas, so there is nothing to bind. */
 	| { kind: 'needs-path' }
+	/** A chat only its author can use. It has an address once it is made public. */
+	| { kind: 'private' }
 	/** A path is set but the saved revision does not carry it, so no route exists to ask about. */
 	| { kind: 'needs-save' }
 	/**
@@ -46,7 +48,7 @@ export function webhookPathOf(declaration: WebhookDeclaration, node: Node | null
  * doing it anyway would blame the answer for a state the user can fix.
  */
 export function savedNodeBinds(declaration: WebhookDeclaration, saved: Node | null | undefined): boolean {
-	return Boolean(saved) && !saved?.disabled && webhookPathOf(declaration, saved) !== '';
+	return Boolean(saved) && !saved?.disabled && !privateChat(saved) && webhookPathOf(declaration, saved) !== '';
 }
 
 /**
@@ -69,6 +71,13 @@ export function absoluteWebhookURL(url: string, origin: string): string {
  */
 export const API_ENDPOINT_NODE_TYPE = 'kilasflow.apiEndpoint';
 
+/** The chat trigger's type: it has an address only while it is public (nodes.chatIsPublic). */
+export const CHAT_TRIGGER_NODE_TYPE = 'kilasflow.chatTrigger';
+
+function privateChat(node: Node | null | undefined): boolean {
+	return node?.type === CHAT_TRIGGER_NODE_TYPE && node.parameters?.public !== true;
+}
+
 /** A minted route's length: 16 random bytes in hex (mintWebhookRoute, internal/repository/webhooks.go). */
 const ROUTE_LENGTH = 32;
 
@@ -86,6 +95,7 @@ export type WebhookAddressInput = {
 };
 
 export function webhookAddress(input: WebhookAddressInput): WebhookAddress {
+	if (privateChat(input.node)) return { kind: 'private' };
 	if (webhookPathOf(input.declaration, input.node) === '') return { kind: 'needs-path' };
 	if (!savedNodeBinds(input.declaration, input.saved)) return { kind: 'needs-save' };
 	if (input.failed) return { kind: 'unavailable' };

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { goto, preloadCode } from '$app/navigation';
 	import { page as route } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import FilePlus2 from '@lucide/svelte/icons/file-plus-2';
@@ -119,7 +120,8 @@
 	let creating = $state(false);
 	let sampleBusyKey = $state<string | null>(null);
 	let sampleError = $state<string | null>(null);
-	let togglingID = $state<string | null>(null);
+	/** The rows whose switch is being saved. Each waits only for its own answer. */
+	const toggling = new SvelteSet<string>();
 	let notices = $state<ActivationNoticeView[]>([]);
 	// Names the workflow the notices below belong to. On a list, "the trigger
 	// node" is not enough to find the thing that needs configuring.
@@ -194,6 +196,13 @@
 		createErrors.reset();
 	}
 
+	// The editor's own files, asked for as soon as somebody is about to need
+	// them: naming the workflow takes about as long as they do.
+	const warmEditor = () => void preloadCode('/(dashboard)/app/workflows/[id]').catch(() => {});
+	$effect(() => {
+		if (createOpen) warmEditor();
+	});
+
 	async function createNewWorkflow() {
 		const trimmedName = name.trim();
 		createErrors.reset();
@@ -214,9 +223,9 @@
 			};
 			const response = await createWorkflow(document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
-			await loadWorkflows();
-			createOpen = false;
-			resetCreateDialog();
+			// The dialog stays, busy, until the editor is there: on a slow
+			// connection it would otherwise close on a list where nothing
+			// happened. Leaving the page takes it away.
 			await goto(`/app/workflows/${response.data.id}`);
 		} catch (error) {
 			createErrors.fail(error);
@@ -232,6 +241,7 @@
 		if (sampleBusyKey) return;
 		sampleBusyKey = sample.key;
 		sampleError = null;
+		warmEditor();
 		try {
 			const response = await createWorkflow(sample.document);
 			if (response.status !== 201) throw new Error(m.workflows_unexpected_workflow_create());
@@ -244,8 +254,8 @@
 	}
 
 	async function toggleActivation(workflow: WorkflowSummary) {
-		if (togglingID) return;
-		togglingID = workflow.id;
+		if (toggling.has(workflow.id)) return;
+		toggling.add(workflow.id);
 		activationError = null;
 		rowError = null;
 		// The previous workflow's notices are about a workflow the user has
@@ -278,7 +288,7 @@
 			// otherwise.
 			await loadWorkflows();
 		} finally {
-			togglingID = null;
+			toggling.delete(workflow.id);
 		}
 	}
 
@@ -630,7 +640,7 @@
 							{/if}
 							<!-- On and off is one switch, as a list of workflows reads at a
 							     glance; the label beside the name says which state it is in. -->
-							<span class="inline-flex shrink-0 items-center" title={togglingID === workflow.id ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
+							<span class="inline-flex shrink-0 items-center" title={toggling.has(workflow.id) ? (workflow.active ? m.workflows_deactivating() : m.workflows_activating()) : workflow.active ? m.workflows_deactivate() : m.workflows_activate()}>
 								<Switch
 									bind:checked={() => workflow.active, () => void toggleActivation(workflow)}
 									aria-label={m.workflows_active_switch({ name: workflow.name })}

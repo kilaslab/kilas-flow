@@ -309,10 +309,10 @@ button:disabled { cursor: not-allowed; }
 .kf-bubble > :first-child { margin-top: 0; }
 .kf-bubble > :last-child { margin-bottom: 0; }
 .kf-bubble p, .kf-bubble ul, .kf-bubble ol, .kf-bubble pre, .kf-bubble blockquote, .kf-table { margin: 0 0 0.6em; }
-.kf-bubble h3, .kf-bubble h4, .kf-bubble h5 { margin: 0.8em 0 0.35em; line-height: 1.3; font-weight: 650; }
-.kf-bubble h3 { font-size: 1.15em; }
-.kf-bubble h4 { font-size: 1.05em; }
-.kf-bubble h5 { font-size: 1em; }
+.kf-bubble [data-level] { margin: 0.8em 0 0.35em; line-height: 1.3; font-weight: 650; }
+.kf-bubble [data-level='1'] { font-size: 1.15em; }
+.kf-bubble [data-level='2'] { font-size: 1.05em; }
+.kf-bubble [data-level='3'] { font-size: 1em; }
 .kf-bubble ul, .kf-bubble ol { padding-inline-start: 1.35em; }
 .kf-bubble li + li { margin-top: 0.2em; }
 .kf-bubble blockquote { padding-inline-start: 0.8em; border-inline-start: 3px solid var(--_border); color: var(--_text-muted); }

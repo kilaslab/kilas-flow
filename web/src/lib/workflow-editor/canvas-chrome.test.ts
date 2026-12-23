@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, boxAround, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -131,5 +131,23 @@ describe('viewportRevealing', () => {
 
 	it('does nothing before the canvas has a size', () => {
 		expect(viewportRevealing(tile, { x: -5000, y: 0, zoom: 1 }, { width: 0, height: 0 })).toBeNull();
+	});
+});
+
+describe('boxAround', () => {
+	const owner = { x: 300, y: 0, width: 240, height: 56 };
+	const added = { x: 300, y: 184, width: 48, height: 48 };
+	const area = { width: 700, height: 600 };
+
+	it('holds the new node, its toolbar and its name, and the node it was added to', () => {
+		const box = boxAround(added, owner, { zoom: 1, area });
+		expect(box.x).toBe(324 - 76);
+		expect(box.x + box.width).toBe(540);
+		expect(box.y).toBe(0);
+		expect(box.y + box.height).toBeGreaterThan(added.y + added.height + 30);
+	});
+
+	it('is the new node alone where the two do not fit together', () => {
+		expect(boxAround(added, { ...owner, x: 2000 }, { zoom: 1, area })).toEqual(added);
 	});
 });

@@ -118,6 +118,53 @@ export function expressionFromTyping(previous: string, next: string, caret: numb
 }
 
 /**
+ * What typing `typed` at the caret of a template becomes when the editor has
+ * already written that character, or null to let it be typed.
+ *
+ * `{{` brings its own ` }}`, so an author who writes the whole expression
+ * types braces that are there: `{{ $json.tier }}` used to end up as
+ * `{{ $json.tier }} }}`, which runs and compares with "gold }}". A closing
+ * brace typed before the closing braces steps over them instead, and the
+ * blanks before them count for one. So does the space typed after `{{`.
+ *
+ * A brace that closes an object inside the expression is typed as usual.
+ */
+export function typeOver(text: string, caret: number, typed: string): { value: string; caret: number } | null {
+	const open = text.lastIndexOf('{{', caret - 1);
+	if (open < 0 || caret < open + 2) return null;
+	const before = text.slice(0, caret);
+	const after = text.slice(caret);
+	const body = before.slice(open + 2);
+	if (typed === ' ') return body === ' ' && after.startsWith(' }}') ? { value: text, caret } : null;
+	if (typed !== '}') return null;
+	// The second brace of the pair, right after the first was stepped over.
+	if (body.endsWith('}') && openBraces(body.slice(0, -1)) === 0) {
+		return after.startsWith('}') ? { value: text, caret: caret + 1 } : null;
+	}
+	if (openBraces(body) !== 0) return null;
+	const blanks = /^\s*(?=\}\})/.exec(after)?.[0];
+	if (blanks === undefined) return null;
+	if (/\s$/.test(before)) return { value: before + after.slice(blanks.length), caret: caret + 1 };
+	return { value: text, caret: caret + blanks.length + 1 };
+}
+
+/** How many `{` an expression's text leaves open, those in a string aside; NaN inside one. */
+function openBraces(body: string): number {
+	let depth = 0;
+	let quote = '';
+	for (let at = 0; at < body.length; at += 1) {
+		const char = body[at];
+		if (quote !== '') {
+			if (char === '\\') at += 1;
+			else if (char === quote) quote = '';
+		} else if (char === '"' || char === "'" || char === '`') quote = char;
+		else if (char === '{') depth += 1;
+		else if (char === '}') depth -= 1;
+	}
+	return quote === '' ? depth : Number.NaN;
+}
+
+/**
  * What a choice becomes when the setting its list follows has moved on: the
  * first of the new list, or undefined to leave it. A Telegram step taken from
  * Message to Chat kept "sendMessage", which Chat does not have, and could not

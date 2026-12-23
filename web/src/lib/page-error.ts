@@ -34,22 +34,58 @@ export async function serverAnswers(fetcher: typeof fetch = fetch): Promise<bool
 }
 
 /**
- * Asks until the server answers, then calls `back` once. Returns the function
+ * Asks until the server answers, then calls `back` once, saying whether it had
+ * failed to answer before. Returns the function
  * that stops asking. The next question is only asked after the last one was
  * answered or failed, so a slow server is never asked twice at once.
  */
-export function whenServerIsBack(back: () => void, { every = 2000, probe = () => serverAnswers() } = {}): () => void {
+export function whenServerIsBack(back: (wasAway: boolean) => void, { every = 2000, probe = () => serverAnswers() } = {}): () => void {
 	let stopped = false;
+	let wasAway = false;
 	let timer: ReturnType<typeof setTimeout>;
 	const ask = async () => {
 		const answers = await probe();
 		if (stopped) return;
-		if (answers) back();
-		else timer = setTimeout(ask, every);
+		if (answers) back(wasAway);
+		else {
+			wasAway = true;
+			timer = setTimeout(ask, every);
+		}
 	};
 	timer = setTimeout(ask, every);
 	return () => {
 		stopped = true;
 		clearTimeout(timer);
 	};
+}
+
+const RELOADED = 'kilasflow.reloaded-for';
+
+/**
+ * Whether the error page may open this address again by itself although the
+ * server has answered all along: once for each page that would not load.
+ *
+ * A healthy server can go on failing one file (two replicas on different
+ * builds, an ad blocker, a stale proxy cache). The health check passes at once
+ * then, and the page reloaded every two seconds for good. After the first try
+ * it is left to the button. Without storage it is never done alone, since
+ * nothing would stop the second one.
+ */
+export function mayReloadAlone(address: string, storage: () => Storage = () => sessionStorage): boolean {
+	try {
+		if (storage().getItem(RELOADED) === address) return false;
+		storage().setItem(RELOADED, address);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Forgets that try once a page has opened, so the next restart of the server is watched for again. */
+export function pageOpened(storage: () => Storage = () => sessionStorage): void {
+	try {
+		storage().removeItem(RELOADED);
+	} catch {
+		// Nothing was remembered either.
+	}
 }
