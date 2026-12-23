@@ -11,9 +11,9 @@
 	"editor_test_runs_only": "Setiap run dari editor ini adalah uji coba",
 	"editor_test_runs_off": "Uji coba nonaktif: run dari editor adalah run nyata",
 	"editor_sample_input_title": "Jalankan {name} dengan contoh request",
-	"editor_sample_input_description": "Run manual dari pemicu webhook tidak punya request untuk dimulai. Masukkan request sebagai JSON: request itu menjadi output pemicu, seperti pengiriman asli. Browser ini menyimpannya untuk run berikutnya.",
+	"editor_sample_input_description": "Run manual dari trigger webhook tidak punya request untuk dimulai. Masukkan request sebagai JSON: request itu menjadi output trigger, seperti pengiriman asli. Browser ini menyimpannya untuk run berikutnya.",
 	"editor_sample_input_label": "Request (JSON)",
-	"editor_sample_input_hint": "Satu objek JSON. Kebanyakan otomasi membaca headers, query dan body; pemicu yang menaruh body di tingkat atas membaca field-nya langsung.",
+	"editor_sample_input_hint": "Satu objek JSON. Kebanyakan otomasi membaca headers, query dan body; trigger yang menaruh body di tingkat atas membaca field-nya langsung.",
 	"editor_sample_input_run": "Jalankan dengan request ini",
 	"editor_sample_input_error_empty": "Masukkan request, atau batalkan.",
 	"editor_sample_input_error_syntax": "Ini bukan JSON yang valid: {detail}",
@@ -111,7 +111,7 @@
 		}
 	],
 	"editor_add_first_step": "Tambah langkah otomasi pertama",
-	"editor_empty_title": "Mulai dengan pemicu",
+	"editor_empty_title": "Mulai dengan trigger",
 	"editor_empty_body": "Pilih apa yang memulai otomasi ini, lalu tambahkan langkah yang dijalankannya.",
 	"editor_execute_workflow": "Jalankan otomasi",
 	"editor_chat": "Chat",
@@ -170,14 +170,14 @@
 				"countPlural"
 			],
 			"match": {
-				"countPlural=one": "{count} pemberitahuan aktivasi. Otomasi aktif, tetapi masih ada yang perlu diselesaikan pada pemicu sebelum ia dapat menerima apa pun.",
-				"countPlural=other": "{count} pemberitahuan aktivasi. Otomasi aktif, tetapi masih ada yang perlu diselesaikan pada pemicu sebelum ia dapat menerima apa pun."
+				"countPlural=one": "{count} pemberitahuan aktivasi. Otomasi aktif, tetapi masih ada yang perlu diselesaikan pada trigger sebelum ia dapat menerima apa pun.",
+				"countPlural=other": "{count} pemberitahuan aktivasi. Otomasi aktif, tetapi masih ada yang perlu diselesaikan pada trigger sebelum ia dapat menerima apa pun."
 			}
 		}
 	],
 	"editor_copy_for_node": "untuk {name}",
 	"editor_dismiss_notice_aria": "Tutup pemberitahuan aktivasi untuk {name}",
-	"editor_activation_trigger_failed": "Pemicu tidak dapat mendaftar ke layanannya, sehingga otomasi dibiarkan nonaktif — {error}",
+	"editor_activation_trigger_failed": "Trigger tidak dapat mendaftar ke layanannya, sehingga otomasi dibiarkan nonaktif — {error}",
 	"editor_chat_thinking": "Berpikir…",
 	"editor_chat_using_tool": "Memakai {tool}…",
 	"editor_chat_tools_used": "Langkah",
@@ -229,7 +229,7 @@
 	"editor_settings_no_timeout": "Tanpa batas waktu",
 	"editor_settings_error_workflow_label": "Kalau gagal, jalankan",
 	"editor_settings_error_workflow_none": "Tidak ada",
-	"editor_settings_error_workflow_hint": "Otomasi yang dijalankan kalau eksekusi otomasi ini gagal, mulai dari pemicu Saat otomasi gagal di dalamnya.",
+	"editor_settings_error_workflow_hint": "Otomasi yang dijalankan kalau eksekusi otomasi ini gagal, mulai dari trigger Saat otomasi gagal di dalamnya.",
 	"editor_settings_error_workflow_missing": "{id} (tidak ditemukan)",
 	"editor_settings_error_workflow_loading": "Memuat otomasi…",
 	"editor_settings_error_workflow_failed": "Daftar otomasi tidak dapat dimuat, jadi hanya pilihan saat ini yang ditampilkan.",
