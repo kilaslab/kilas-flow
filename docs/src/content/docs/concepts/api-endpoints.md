@@ -532,8 +532,13 @@ workflow version that answered. The SDK has `getEndpointStats()` and
 - The log keeps no body, header, query or path value. It names the route, `/v1/users/:id`.
 - Requests that match no route are not logged. Status `499` means the caller left before the
   answer.
-- Requests are kept for **seven days**. If the database falls behind, some are left out, and
-  the server log says how many.
+- Requests are kept for **seven days**.
+- **The page says how many requests are missing** from the log, and when. This happens only when the
+  database stays behind and the server has 131,072 requests waiting to be logged, or a quarter of that
+  for one workspace. The callers still get their answers. Over the API, `missing` counts them in the
+  stats, and `gaps` lists them as `from`, `to` and `requests`. Both count all routes, whatever filter is
+  set.
+- A crash loses about the last second of the log. The runs are not affected.
 - With more than 20,000 requests in the period, the times come from the newest 20,000.
 
 ## Embedding
