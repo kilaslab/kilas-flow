@@ -224,7 +224,7 @@ func TestAWorkflowSwitchedOffMeanwhileDoesNotAct(t *testing.T) {
 				if err := change(active); err != nil {
 					t.Fatal(err)
 				}
-				run, err := h.runtime.StartInline(context.Background(), binding, []byte(`{}`), accepted)
+				run, err := h.runtime.StartInline(context.Background(), binding, engine.Payload{Text: []byte(`{}`)}, accepted)
 				if accepted {
 					if !errors.Is(err, engine.ErrNotStored) {
 						t.Errorf("%s: StartInline() error = %v, want ErrNotStored", name, err)

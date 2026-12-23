@@ -542,11 +542,15 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 		writeJSON(w, http.StatusOK, map[string]any{"filtered": true, "reason": filtered.Reason})
 		return
 	}
-	payload, err := json.Marshal(item)
+	text, err := json.Marshal(item)
 	if err != nil {
 		handler.count(binding.TenantID, metrics.WebhookRefused)
 		problem(w, http.StatusBadRequest, "The request could not be encoded.")
 		return
+	}
+	payload := engine.Payload{Text: text}
+	if readsBackAsItIs(item) {
+		payload.Item = item
 	}
 
 	// A crawler that found the URL is acknowledged and not run, which is what
@@ -567,7 +571,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 	if runner, inline := handler.inlineRunner(r, binding, kind); inline && handler.serveInline(w, r, released, binding, kind, payload, runner) {
 		return
 	}
-	record, queued := handler.queueDelivery(w, r, released, binding, payload, nil)
+	record, queued := handler.queueDelivery(w, r, released, binding, payload.Text, nil)
 	if !queued {
 		return
 	}
