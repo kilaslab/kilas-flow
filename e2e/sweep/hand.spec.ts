@@ -101,16 +101,19 @@ for (const [name, last] of Object.entries({
 		await shot(panel, `hand/${name}`);
 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
-		await page.waitForTimeout(500);
+		await page.waitForTimeout(700);
+		await node(page, 'probe').focus();
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(600);
 		await shot(page, `hand/${name}-view`);
 		await page.keyboard.press('Escape');
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.waitForTimeout(400);
 		await shot(page, `hand/${name}-phone`);
 		log.phone = await audit(page);
-		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 }, force: true }).catch(() => undefined);
-		await page.waitForTimeout(500);
+		await node(page, 'probe').focus();
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(600);
 		await shot(page, `hand/${name}-phone-view`);
 		write(`hand/${name}`, log);
 	});
@@ -223,7 +226,7 @@ test('interactions', async ({ page, server }) => {
 		log.caret = await panel.getByRole('combobox', { name: 'Markdown', exact: true }).evaluate((e: any) => e.selectionStart + '/' + e.value.length);
 	});
 	await step(log, 'drag from input', async () => {
-		const p2 = await open(page, server.baseURL, N('p', 'Fetch', 'kilasflow.httpRequest', 0, { url: '', sendQuery: true, queryParameters: { q: '' }, options: {} }), true);
+		const p2 = await open(page, server.baseURL, N('p', 'Fetch', 'kilasflow.httpRequest', 0, { url: 'http://127.0.0.1:1/', sendQuery: true, queryParameters: { q: '' }, options: {} }), true);
 		void p2;
 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
 		const view = page.getByTestId('node-view');
