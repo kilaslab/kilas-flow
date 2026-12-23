@@ -155,6 +155,23 @@ func apiEndpointTrigger() node.Definition {
 							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
 					},
 					{
+						Key: "idempotencyKey", Label: "Idempotency Key", Kind: node.PropertyOptions, Default: workflow.EndpointIdempotencyAccept,
+						Options: []node.PropertyOption{
+							{Label: "Accept: a repeated request runs once", Value: workflow.EndpointIdempotencyAccept},
+							{Label: "Require: refuse a request without one", Value: workflow.EndpointIdempotencyRequire},
+							{Label: "Ignore", Value: workflow.EndpointIdempotencyIgnore},
+						},
+						Description: "What to do with an Idempotency-Key header. Accept: a caller that sends one can send the same request again, for example after a timeout, " +
+							"and gets the first answer; the workflow does not run a second time. Requests without the header run as always. " +
+							"Require answers 400 to a request without one, before any run. Ignore leaves the header to the workflow. GET requests ignore it.",
+						VisibleWhen: []node.VisibilityCondition{
+							{Key: "method", Equals: http.MethodPost},
+							{Key: "method", Equals: http.MethodPut},
+							{Key: "method", Equals: http.MethodPatch},
+							{Key: "method", Equals: http.MethodDelete},
+						},
+					},
+					{
 						Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionAutomatic,
 						Options: []node.PropertyOption{
 							{Label: "Automatic", Value: workflow.EndpointExecutionAutomatic},
@@ -246,6 +263,11 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 		case nil, "", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
 		default:
 			return fmt.Errorf("execution must be %s, %s or %s", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
+		}
+		switch options["idempotencyKey"] {
+		case nil, "", workflow.EndpointIdempotencyAccept, workflow.EndpointIdempotencyRequire, workflow.EndpointIdempotencyIgnore:
+		default:
+			return fmt.Errorf("idempotencyKey must be %s, %s or %s", workflow.EndpointIdempotencyAccept, workflow.EndpointIdempotencyRequire, workflow.EndpointIdempotencyIgnore)
 		}
 		if value, present := options["streamNodes"]; present && value != nil {
 			if _, ok := value.(string); !ok {

@@ -13,6 +13,9 @@ work once and answers a retry with the first outcome ([a few cases are not
 covered](#what-is-not-guaranteed)). You can send the header when you run a
 workflow, publish an event, call a tool, insert a row or upsert a row.
 
+The [API endpoints](/concepts/api-endpoints/#idempotent-requests) you build take
+the header too, by rules of their own. This page is about KilasFlow's own API.
+
 The key is claimed before the work runs and is kept in the database. So a retry
 may reach any replica, and still works after a restart.
 

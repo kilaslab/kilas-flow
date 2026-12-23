@@ -441,3 +441,22 @@ func lineLength(rest string) int {
 	}
 	return len(rest)
 }
+
+// EndsTransaction reports whether one statement that Check admits commits the
+// transaction it is sent in, as MySQL does before and after any statement that
+// changes the schema.
+func EndsTransaction(dialect Dialect, text string) bool {
+	if dialect.name != MySQL.name {
+		return false
+	}
+	for _, backslashEscapes := range dialect.backslashReadings() {
+		statements, err := split(dialect, text, backslashEscapes)
+		if err != nil || len(statements) != 1 || len(statements[0].words) == 0 {
+			return true
+		}
+		if word := statements[0].words[0]; word == "TRUNCATE" || dialect.twoWord[word] != nil {
+			return true
+		}
+	}
+	return false
+}
