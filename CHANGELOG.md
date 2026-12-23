@@ -35,6 +35,32 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Added
 
+- **Database Transaction**: the steps connected to it are saved in PostgreSQL, MySQL or
+  SQLite as a whole, or not at all. A failed step, a time limit or a server that stops
+  takes everything back.
+- **A request to an API endpoint can be sent again without running twice.** With an
+  `Idempotency-Key` header, a repeated `POST`, `PUT`, `PATCH` or `DELETE` gets the first
+  answer for 24 hours (`idempotency.retention`), marked `Idempotent-Replayed: true`. The
+  same key with a different request is a `409`. Migration `000061_endpoint_answers` adds
+  the table.
+- **A file sent to an API endpoint is a file in the workflow**, and no longer base64 in the
+  database. A request with files may be 32 MiB large (`webhook.max_upload_bytes`) and is
+  always queued. Body Schema takes files as `"format": "binary"`. The Webhook trigger does
+  the same with the option **Receive Files**, which is off for saved workflows and on for a
+  webhook imported from n8n.
+- **A web page can get live updates from your workflows.** A Respond to Webhook node set to
+  **Event stream** keeps the caller connected to a channel, and the new **Send Event** node
+  sends to it from any workflow. Nothing is stored.
+- **One answer can set several cookies.** A header name on two rows of a Respond to Webhook
+  node, or of a trigger's *Response Headers*, is sent twice.
+- **RabbitMQ Trigger** and **Kafka Trigger** start a run for each message of a queue or a
+  topic, at least once, and both credentials can be tested. n8n's triggers import.
+  `execution.max_consumers_per_tenant` (50) and `execution.max_consumers` (1,000) limit them.
+- **Supabase sign-in with Connect.** A `supabaseOAuth2Api` credential connects a Supabase
+  account, and the Supabase node works in any project that the account can see. An imported
+  node that signs in with OAuth2 keeps its project.
+- The API page says how many requests could not be logged. The API has it as `missing` in
+  `GET /endpoints/stats` and `gaps` in `GET /endpoints/requests`.
 - The Default Data Loader computes each document's text and metadata with expressions,
   and n8n loaders that do so import and export.
 - Tab reaches every step of a workflow of any size, in the order of the flow. Home and
@@ -47,6 +73,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Changed
 
+- **The MySQL node keeps its connections open between runs**, as PostgreSQL and Redis do: up
+  to `sql.pool_connections` (10) for each credential in each process, for a minute.
+- The API page's request log no longer has holes at thousands of requests a second, and a
+  database that is away for some seconds costs no row. Migration `000063` adds a small table.
+- A list of texts under a header name in a Respond to Webhook node is sent as one header for
+  each text. It was sent as the JSON of the list.
+- An n8n import keeps every `Set-Cookie` of a header list. n8n sends only the last one, and
+  the reports say so.
+- Cookies whose name begins with `kilasflow_` belong to the server. An answer that sets one
+  goes out without it, and `Clear-Site-Data` no longer clears cookies from a workflow.
 - Google Docs actions, Discord embeds and the Structured Output Parser's schema are forms
   instead of JSON boxes. Saved and imported workflows keep working.
 - A Google Docs revision ID saved without a mode counts as required, as in n8n. It was
@@ -79,6 +115,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ### Fixed
 
+- Response headers of a Webhook trigger are exported to n8n. They were lost.
+- Changing a credential's `hostname` asks for its stored secret again.
+- Deleting a workflow also removes its polling state.
 - An n8n import no longer loses a value without saying so. Database writes from every
   version of the PostgreSQL and MySQL nodes keep their columns, HTTP Request versions 1
   and 2 keep their method and body, a Wait keeps its limit, and a flat schema becomes an
