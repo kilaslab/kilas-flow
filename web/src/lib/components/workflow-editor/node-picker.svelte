@@ -123,6 +123,11 @@
 		if (open && !wasOpen) {
 			returnFocus = globalThis.document.activeElement instanceof HTMLElement ? globalThis.document.activeElement : null;
 			void tick().then(() => searchInput?.focus());
+			// Opened with a key, the control that was pressed may take the focus
+			// back once the press is over: the search has it after the next paint.
+			afterNextPaint(() => {
+				if (open && !dialogElement?.contains(globalThis.document.activeElement)) searchInput?.focus();
+			});
 			// Reopened while it was leaving, the list is where it was scrolled to.
 			void revealActive();
 		}
@@ -178,6 +183,14 @@
 		void tick().then(() => returnFocus?.focus());
 	}
 
+	/** Escape closes the picker wherever the focus is: the canvas behind it stays reachable. */
+	function closeFromOutside(event: KeyboardEvent) {
+		if (!open || event.key !== 'Escape' || (event.target instanceof Node && dialogElement?.contains(event.target))) return;
+		event.preventDefault();
+		event.stopPropagation();
+		close();
+	}
+
 	function choose(definition: CatalogEntry) {
 		open = false;
 		// Deliberately not `onDismiss`: that is the parent's "nothing was chosen"
@@ -230,6 +243,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydowncapture={closeFromOutside} />
 
 {#if present}
 	<!-- A panel on the right edge, over the canvas but not hiding it: the

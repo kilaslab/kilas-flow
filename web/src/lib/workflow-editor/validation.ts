@@ -12,6 +12,8 @@ export type CanvasValidationIssue = {
 	 * node and parameter say the same thing.
 	 */
 	parameter?: string;
+	/** The credential type the issue is about, when a node lacks one (`body/nodes/3/credentials/postgres`). */
+	credential?: string;
 };
 
 type ProblemError = {
@@ -43,6 +45,8 @@ export function validationIssuesFromApiError(error: unknown): CanvasValidationIs
 		}
 		const parameter = issue.nodeID ? parameterAt(detail.location) : undefined;
 		if (parameter) issue.parameter = parameter;
+		const credential = issue.nodeID && typeof detail.location === 'string' ? /^body\/nodes\/\d+\/credentials\/([^/]+)$/.exec(detail.location)?.[1] : undefined;
+		if (credential) issue.credential = credential;
 		// An issue about the workflow itself — no node, no connection, and for a
 		// refused document no structured value at all — is still an issue.
 		// Dropping it left the editor with nothing to show for a refusal the user

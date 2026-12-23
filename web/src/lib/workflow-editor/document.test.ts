@@ -186,6 +186,18 @@ describe('workflow editor document helpers', () => {
 		expect(offset).toEqual({ x: 400, y: 300 });
 	});
 
+	it('keeps a new step off all of a hub, which is wider than a tile', () => {
+		const hub = { x: 152, y: 0, width: 240 };
+		// The hub ends at 392, so the column at 304 is under it.
+		expect(positionAfter({ x: 152, y: 0 }, [hub]).y).toBeGreaterThan(0);
+		expect(positionAfter({ x: 304, y: 0 }, [hub])).toEqual({ x: 456, y: 0 });
+	});
+
+	it('leaves room under a slot for its "+" and for the toolbar of the node that fills the one beside it', () => {
+		// The "+" ends 120px below the consumer's top; the toolbar takes 38 above the new node.
+		expect(positionBelow({ x: 0, y: 0 }, []).y - 38).toBeGreaterThan(120);
+	});
+
 	// BUG-w1jp70: a sub-node picked for an attachment slot belongs under the
 	// consumer, where the slot's handle and its dashed "+" are.
 	it('puts a node added for an attachment slot below its consumer, and steps sideways past what is there', () => {

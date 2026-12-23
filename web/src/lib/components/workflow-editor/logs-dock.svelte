@@ -64,6 +64,7 @@
 		onReplyChat,
 		onAbandonChat,
 		onFocusIssue,
+		readIssues,
 		aiLog,
 		runLog,
 		nodes,
@@ -88,6 +89,8 @@
 		/** Cancels a run left waiting for the chat's answer: the session is reset, or the editor left (`leaving`). */
 		onAbandonChat?: (executionId: string, leaving?: boolean) => Promise<void>;
 		onFocusIssue?: (issue: CanvasValidationIssue) => void;
+		/** The server's issues in the words the canvas uses for them, those fixed since left out. */
+		readIssues?: (issues: CanvasValidationIssue[]) => CanvasValidationIssue[];
 		/** The editor's latest run: its calls and its steps. */
 		aiLog: AiLog;
 		runLog: RunLog;
@@ -467,7 +470,7 @@
 					onfocusin={() => (pane = 'chat')}
 					onpointerdown={() => (pane = 'chat')}
 				>
-					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} onShowRun={showPickedRun} onEscape={collapseFromChat} />
+					<ChatColumn bind:this={chatColumn} {session} {copy} hasMemory={chatMemory} {dirty} busy={running} {onFocusIssue} {readIssues} onShowRun={showPickedRun} onEscape={collapseFromChat} />
 				</div>
 				{#if !narrow}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
