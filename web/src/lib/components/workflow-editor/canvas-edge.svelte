@@ -96,7 +96,7 @@
 	{/if}
 	{#if showActions || moving}
 		{#each grips as grip (grip.end)}
-			<EdgeReconnectAnchor type={grip.end} position={{ x: grip.x, y: grip.y }} size={16} bind:reconnecting={moving} class="kf-edge-grip" onmouseenter={enter} onmouseleave={leave} data-edge-grip={grip.end} title={m.canvas_edge_move_end()}>
+			<EdgeReconnectAnchor type={grip.end} position={{ x: grip.x, y: grip.y }} size={16} bind:reconnecting={moving} class="grid place-items-center" onmouseenter={enter} onmouseleave={leave} data-edge-grip={grip.end} title={m.canvas_edge_move_end()}>
 				<span aria-hidden="true" class="block size-2 rounded-full border border-(--kf-selection) bg-(--kf-canvas)"></span>
 			</EdgeReconnectAnchor>
 		{/each}
