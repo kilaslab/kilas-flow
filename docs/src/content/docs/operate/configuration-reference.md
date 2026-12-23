@@ -936,8 +936,8 @@ of them is deactivated, and the log names the tenant.
 - Required: no
 
 MaxConsumers bounds the same connections of one process, over all
-tenants. Triggers past it wait for a place, or for another process that
-runs the scheduler to take them.
+tenants. Every trigger past it waits, whichever tenant it belongs to,
+for a place or for another process that runs the scheduler.
 
 ### execution.fast_concurrency
 

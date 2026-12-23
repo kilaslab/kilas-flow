@@ -481,8 +481,8 @@ func TestTLSIsCheckedUnlessTheCredentialSaysOtherwise(t *testing.T) {
 	host, port, _ := net.SplitHostPort(listener.Addr().String())
 	settings := settingsFor(broker, host, port)
 	settings.TLS = true
-	if _, err := rabbitmq.Dial(context.Background(), settings); err == nil || !strings.Contains(err.Error(), "certificate") {
-		t.Errorf("error = %v, want the certificate refused", err)
+	if _, err := rabbitmq.Dial(context.Background(), settings); err == nil || !strings.Contains(err.Error(), "certificate") || !rabbitmq.IsLasting(err) {
+		t.Errorf("error = %v, want the certificate refused, and as something that lasts", err)
 	}
 	trusted, unchecked := settings, settings
 	trusted.CA, unchecked.InsecureCerts = authority, true
