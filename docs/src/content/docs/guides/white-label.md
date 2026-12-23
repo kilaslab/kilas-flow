@@ -83,9 +83,10 @@ panel), and `hideSave` hides the toolbar's Save. Two things they are not:
 
 ## Localisation
 
-The editor's chrome (buttons, panels, errors) is localised, and so are the names
-and settings of the common built-in nodes. A pack speaks the language it was
-written in. The language is the host's choice at mount:
+The editor's chrome (buttons, panels, errors) is localised, and so are the
+descriptions and settings of the common built-in nodes. A node keeps its English
+name in every language, and the search also finds it by the translated one. A
+pack speaks the language it was written in. The language is the host's choice at mount:
 
 ```js
 import { mountWorkflowEditor } from '@kilaslab/flow-sdk/browser';

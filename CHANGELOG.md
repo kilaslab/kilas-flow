@@ -2447,15 +2447,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shared by worker processes. Set `ai.memory_store: memory` for the old
   in-process behaviour. The chat panel's memory notice no longer says a
   restart forgets the conversation.
-- **The Indonesian editor speaks one language.** The names, descriptions and
-  settings of 28 common built-in nodes, the settings every node has and the
-  true/false branches are translated, where only the editor around them was. A
-  node is still found by its English name. A workflow is now called "otomasi",
-  and words that read stiffly in Indonesian (trigger, input, output, error) are
-  the ones people use. English is unchanged.
+- **The Indonesian editor speaks one language.** The descriptions and settings of
+  28 common built-in nodes, the settings every node has and the true/false
+  branches are translated, where only the editor around them was. Nodes keep
+  their English names (Set, If, Merge) and are also found by an Indonesian word.
+  A workflow is now called "otomasi", and terms that read stiffly in Indonesian
+  (trigger, run, expression, credential, error) stay the ones people use. English
+  is unchanged.
 - **A failed step says what went wrong first.** The run view and the editor show
   the sentence the service answered with; the method, path, status and error code
   are folded under "Technical detail".
+- **An embedded run reads for the host's customer.** The run's id is folded under
+  "Technical detail" and a node's panel shows the node's name instead of its type
+  id; the dashboard keeps both in view. A step that put out one item opens as its
+  fields rather than as a table with JSON in its cells. On a phone, a run's start time no longer
+  runs into its duration in the embedded list.
 - **An embedded editor has one Execute button**, the one on the canvas. The
   toolbar's second one is gone there, and a session minted with `testRuns` shows
   a "Test run" label in place of a switch that could not be switched. The
