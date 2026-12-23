@@ -203,6 +203,7 @@ func (service *Service) StartFast(ctx context.Context, binding repository.Webhoo
 	if service.metrics != nil {
 		service.metrics.ExecutionStarted(record.TenantID, string(record.Trigger))
 	}
+	service.unwritten.add(run, record.TenantID)
 	go service.runFast(runCtx, run, record, version, release)
 	return run, nil
 }
@@ -230,6 +231,7 @@ func (service *Service) cachedVersion(ctx context.Context, cache *freshcache.Cac
 // runFast executes a run to its end and hands its record over to be written.
 func (service *Service) runFast(ctx context.Context, run *FastRun, record execution.Record, version fastVersion, release func()) {
 	defer release()
+	defer service.unwritten.handedOver(run)
 	service.fast.running.Add(1)
 	defer service.fast.running.Add(-1)
 
@@ -259,6 +261,7 @@ func (service *Service) runFast(ctx context.Context, run *FastRun, record execut
 	// has caught up. An error workflow reads the run it reports, so that one
 	// is written first.
 	service.fast.recorder.add(ctx, finished, outcome.reports)
+	service.unwritten.handedOver(run)
 	service.logTerminal(settle, record, version.document.Name)
 	if outcome.reports {
 		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, outcome.code, runErr)

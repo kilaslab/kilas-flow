@@ -139,7 +139,7 @@ describe('the dashboard option select (FEAT-f3hx3a)', () => {
 	// mounted on the first open and kept, so the exit animation still plays.
 	it('mounts its list only once it has been opened', () => {
 		const source = readFileSync(new URL('./option-select.svelte', import.meta.url), 'utf8');
-		expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*if \(open\) mounted = true;\s*\}\}/);
+		expect(source).toMatch(/onOpenChange=\{\(open\) => \{\s*if \(open\) mounted = true;/);
 		expect(source).toMatch(/\{#if mounted\}\s*<Select\.Content class=\{cn\('nokey /);
 		expect(html(render(OptionSelect, { props: { value: 'failed', options: statuses } }).body)).not.toContain('Succeeded');
 	});

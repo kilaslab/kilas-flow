@@ -369,7 +369,17 @@ func respondToWebhookNode() node.Definition {
 // in its own right rather than a Webhook with a page because the page is the
 // point: 9 of the 100 templates in the corpus start from a hosted form, and
 // every one of them imported as a blocking placeholder.
+//
+// Its settings are in the order the person making the form thinks of them:
+// what the page says and asks, what happens after, and last who may open it
+// and the endpoint underneath, which hardly anybody touches.
 func formTrigger() node.Definition {
+	fields := formFieldsProperty(nil)
+	// A form with no field cannot run, so a new one starts with the field most
+	// forms ask first.
+	fields.Initial = map[string]any{"values": []any{map[string]any{
+		"fieldLabel": "Name", "fieldType": FormFieldText, "requiredField": true,
+	}}}
 	return node.Definition{
 		Type:        FormTriggerNodeType,
 		Version:     workflow.V(1),
@@ -393,26 +403,13 @@ func formTrigger() node.Definition {
 		Outputs:     mainOutput(),
 		Parameters: []node.PropertyDefinition{
 			{
-				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
-				Description: "A label for this endpoint. The public URL uses an opaque route minted on activation.",
-			},
-			{
-				Key: "formMethods", Label: "Methods", Kind: node.PropertyMultiOptions,
-				Default: []any{http.MethodGet, http.MethodPost},
-				Description: "A form is a GET that renders the page and a POST that submits it. Both are required; " +
-					"changing them breaks the form.",
-				Options: []node.PropertyOption{
-					{Label: "GET", Value: http.MethodGet}, {Label: "POST", Value: http.MethodPost},
-				},
-			},
-			{
 				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Required: true, Default: "Form",
 			},
 			{
 				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page.",
 			},
-			formFieldsProperty(nil),
+			fields,
 			{
 				Key: "responseMode", Label: "Respond", Kind: node.PropertyOptions, Required: true, Default: ResponseModeImmediate,
 				Options: []node.PropertyOption{
@@ -426,19 +423,15 @@ func formTrigger() node.Definition {
 				Description: "Add a line naming KilasFlow under the form.",
 			},
 			{
-				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
-				Options: []node.PropertyOption{
-					{Label: "None", Value: WebhookAuthNone},
-					{Label: "Basic auth", Value: WebhookAuthBasic},
-					{Label: "Header auth", Value: WebhookAuthHeader},
-				},
-			},
-			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
+				// The thank-you text is there to be filled in from the start.
+				// Empty, the visitor reads the usual one in their own language.
+				Initial: map[string]any{"responseData": ""},
 				Fields: []node.PropertyDefinition{
 					{
-						Key: "responseData", Label: "Response Data", Kind: node.PropertyString,
-						Description: "The thank-you text shown after a submission.",
+						Key: "responseData", Label: "Thank-You Text", Kind: node.PropertyString,
+						TypeOptions: &node.TypeOptions{Rows: 2},
+						Description: "What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node.",
 						VisibleWhen: []node.VisibilityCondition{{Key: "responseMode", Equals: ResponseModeImmediate}},
 					},
 					{
@@ -448,6 +441,27 @@ func formTrigger() node.Definition {
 						Key: "ipWhitelist", Label: "IP Allow-list", Kind: node.PropertyString,
 						Description: "Comma-separated addresses or CIDR ranges allowed to open and submit this form.",
 					},
+				},
+			},
+			{
+				Key: "authentication", Label: "Authentication", Kind: node.PropertyOptions, Required: true, Default: WebhookAuthNone,
+				Options: []node.PropertyOption{
+					{Label: "None", Value: WebhookAuthNone},
+					{Label: "Basic auth", Value: WebhookAuthBasic},
+					{Label: "Header auth", Value: WebhookAuthHeader},
+				},
+			},
+			{
+				Key: "path", Label: "Path", Kind: node.PropertyString, Required: true,
+				Description: "A label of your own. It is not part of the form's address, which is at the top of this panel.",
+			},
+			{
+				Key: "formMethods", Label: "Methods", Kind: node.PropertyMultiOptions,
+				Default: []any{http.MethodGet, http.MethodPost},
+				Description: "A form is a GET that renders the page and a POST that submits it. Both are required; " +
+					"changing them breaks the form.",
+				Options: []node.PropertyOption{
+					{Label: "GET", Value: http.MethodGet}, {Label: "POST", Value: http.MethodPost},
 				},
 			},
 		},

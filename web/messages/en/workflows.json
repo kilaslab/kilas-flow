@@ -88,9 +88,13 @@
   "workflows_revision_label": "Revision",
   "workflows_revision_abbrev": "r",
   "workflows_updated_label": "Updated",
-  "workflows_updated_today": "Today",
-  "workflows_updated_yesterday": "Yesterday",
-  "workflows_updated_days_ago": "{count}d ago",
+  "workflows_activated_toast": "“{name}” is active",
+  "workflows_deactivated_toast": "“{name}” is off",
+  "workflows_bulk_activated_one_toast": "Activated 1 workflow",
+  "workflows_bulk_activated_toast": "Activated {count} workflows",
+  "workflows_bulk_deactivated_one_toast": "Deactivated 1 workflow",
+  "workflows_bulk_deactivated_toast": "Deactivated {count} workflows",
+  "workflows_renamed_toast": "Saved “{name}”",
   "workflows_loading": "Loading…",
   "workflows_refresh": "Refresh",
   "workflows_rename": "Rename",
@@ -302,5 +306,6 @@
   "workflows_imported_toast": "Imported “{name}”",
   "workflows_deleted_toast": "Deleted “{name}”",
   "workflows_bulk_deleted_one_toast": "Deleted 1 workflow",
-  "workflows_bulk_deleted_toast": "Deleted {count} workflows"
+  "workflows_bulk_deleted_toast": "Deleted {count} workflows",
+  "workflows_run_stopped": "Run stopped."
 }

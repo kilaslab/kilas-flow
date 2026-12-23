@@ -996,3 +996,64 @@ func TestDatastoreNodeDescriptionStatesItsConcurrency(t *testing.T) {
 		}
 	}
 }
+
+// A form asks "Title" and "Score "; the columns are title and score. The two
+// can only be the same thing, and the row used to be saved empty.
+func TestDatastoreAutoMappingReachesAColumnSpelledAnotherWay(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Loose")
+	var events []engine.NodeEvent
+	request := datastoreRequest()
+	request.Events = func(event engine.NodeEvent) { events = append(events, event) }
+	item := workflow.Item{JSON: map[string]any{"Title": "Rina", "SCORE": 7.0, "submittedAt": "2026-12-23"}}
+
+	output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationInsert, map[string]any{
+		"columns": map[string]any{"mappingMode": property.MappingAuto},
+	}), nil), workflow.NodeInput{"main": []workflow.Item{item}}, request)
+	if err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if row := output[0][0].JSON; row["title"] != "Rina" || row["score"] != 7.0 {
+		t.Fatalf("row = %+v, want the form's title and score", row)
+	}
+	if len(events) != 0 {
+		t.Fatalf("events = %+v, want nothing to warn about", events)
+	}
+	if _, renamed := item.JSON["title"]; renamed {
+		t.Fatalf("item = %+v, want the incoming item left as it was", item.JSON)
+	}
+}
+
+func TestDatastoreAutoMappingSaysWhenNothingMatched(t *testing.T) {
+	t.Parallel()
+	store := datastoreEngine(t)
+	id := datastoreTable(t, store, "Nothing")
+	run := func(items ...workflow.Item) (int, []engine.NodeEvent) {
+		var events []engine.NodeEvent
+		request := datastoreRequest()
+		request.Events = func(event engine.NodeEvent) { events = append(events, event) }
+		output, err := nodes.NewDatastoreExecutor(store).Execute(context.Background(), datastoreNode(t, datastoreRowParams(id, nodes.DatastoreOperationInsert, map[string]any{
+			"columns": map[string]any{"mappingMode": property.MappingAuto},
+		}), nil), workflow.NodeInput{"main": items}, request)
+		if err != nil {
+			t.Fatalf("Execute() error = %v, want a run that worked before to go on working", err)
+		}
+		return len(output[0]), events
+	}
+
+	rows, events := run(workflow.Item{JSON: map[string]any{"Phone": "1"}}, workflow.Item{JSON: map[string]any{"Phone": "2"}})
+	if rows != 2 || len(events) != 1 || events[0].Name != engine.ConsoleEventName || events[0].NodeID != "ds-1" {
+		t.Fatalf("rows = %d, events = %+v, want two rows and one warning from the node", rows, events)
+	}
+	for _, want := range []string{`"level":"warn"`, "Phone", "title, score", "item 1", "1 more"} {
+		if !strings.Contains(string(events[0].Detail), want) {
+			t.Errorf("warning = %s, want it to say %q", events[0].Detail, want)
+		}
+	}
+
+	// An empty item asks for an empty row, which is a counter's way to work.
+	if rows, events := run(workflow.Item{JSON: map[string]any{}}); rows != 1 || len(events) != 0 {
+		t.Fatalf("rows = %d, events = %+v, want a row and no warning for an item with no fields", rows, events)
+	}
+}

@@ -17,7 +17,7 @@ import { scanSvelte, scanTs, sourceFiles, utilityOf, variantsOf, type ClassSet, 
 //    type rhythm's business (FEAT-pqnxx4), and list-row links are rows, not
 //    controls.
 // 3. One content width — every dashboard page's content column is
-//    --kf-page-max (70rem); the old 896/1024/full spread is gone.
+//    --kf-page-max (80rem); the old 896/1024/full spread is gone.
 
 const SRC = fileURLToPath(new URL('../../', import.meta.url));
 

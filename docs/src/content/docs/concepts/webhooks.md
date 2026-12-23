@@ -7,8 +7,8 @@ sidebar:
 
 Every workflow starts from a **trigger**. You or your backend start it by hand,
 an HTTP request comes in, a schedule comes due, your app publishes an event, or
-another workflow calls it. Whatever the trigger, the run goes into the same
-queue and is checked and recorded the same way.
+another workflow calls it. Whatever the trigger, the run is checked and recorded
+the same way.
 
 A **webhook** is the trigger other systems call over HTTP. KilasFlow gives each
 one an address with a long random part, which stays the same and answers only
@@ -100,8 +100,13 @@ read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
 
-When the tenant already has as many runs waiting for a worker as
-`execution.max_queued_per_tenant` allows, a delivery is `429` with
+Where the server that receives a delivery also runs workers and has a place free,
+the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
+If the database cannot store its run, the sender gets `503` with `Retry-After: 1`
+and nothing has run, so sending it again is safe.
+
+When a delivery has to wait and the tenant already has as many runs waiting for a
+worker as `execution.max_queued_per_tenant` allows, it is `429` with
 `Retry-After: 30` and nothing is queued. The check comes before the delivery
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server
@@ -299,6 +304,20 @@ top:
 It needs no script, so it gets none; it loads nothing but its inline stylesheet;
 and the one thing the sandbox grants is the form submission the page exists for,
 which arrives with `Origin: null` like any other post from a sandboxed page.
+
+What a person filling a form in meets:
+
+- **A required field left out** brings the form back (400) with the answers kept,
+  the field marked and its name linked at the top. A password is not repeated and
+  a file has to be chosen again. Nothing runs.
+- **The answer is a page.** With `responseMode: lastNode` a browser reads that the
+  form was submitted, or that the workflow behind it did not finish. A program that
+  posts the form without asking for `text/html` still reads the last node's data.
+- **The server's own words follow the browser's language**, English or Indonesian.
+  Titles, labels, options and messages are shown as the author wrote them, and the
+  default button ("Submit") counts as the server's.
+- **A form whose workflow is switched off** opens a page that says so (404). Every
+  other caller gets the same uniform 404 problem document as before.
 
 ## Multi-page forms
 

@@ -82,6 +82,16 @@ const ROW = 136;
 /** The pitch a step after a labelled output uses: one label width wider, so
  *  the new tile clears the true/false or branch names its source prints. */
 export const BRANCH_COLUMN = COLUMN + 24;
+/** The tile the pitch is made for (`w-17`); what is over it is the gap between two. */
+const TILE_WIDTH = 68;
+
+/**
+ * The pitch to the step after a tile `width` wide. A hub is two to three tiles
+ * wide, so the ordinary column put the next step against its edge or under it.
+ */
+export function columnAfter(width: number, labelled: boolean): number {
+	return Math.max(COLUMN, Math.round(width) + COLUMN - TILE_WIDTH) + (labelled ? BRANCH_COLUMN - COLUMN : 0);
+}
 
 export function nextNodePosition(index: number): { x: number; y: number } {
 	return { x: 60 + (index % 4) * COLUMN, y: 60 + Math.floor(index / 4) * ROW };
@@ -375,17 +385,24 @@ function projectEdge(connection: Connection, labels: Map<string, string>, valida
 }
 
 export function documentFromFlow(base: Document, nodes: EditorFlowNode[], edges: EditorFlowEdge[]): Document {
+	// A node or wire that did not change is carried over by reference, as every
+	// other edit does it. Copying them all made letting go of one node of 300
+	// redraw every tile: a 270 ms frame at the end of each drag. The held one is
+	// the document's own; what the canvas carries in `data` is a copy.
+	const nodeByID = new Map((base.nodes ?? []).map((node) => [node.id, node]));
+	const wireByID = new Map((base.connections ?? []).map((wire) => [wire.id, wire]));
 	return {
-		...clone(base),
-		nodes: nodes.map(({ position, data }) => ({
-			...clone(data.workflowNode),
-			position: { x: position.x, y: position.y }
-		})),
-		connections: edges.map(({ data, source, sourceHandle, target, targetHandle }) => ({
-			...clone(data.connection),
-			source: { nodeId: source, port: sourceHandle ?? data.connection.source.port },
-			target: { nodeId: target, port: targetHandle ?? data.connection.target.port }
-		}))
+		...base,
+		nodes: nodes.map(({ id, position, data }) => {
+			const held = nodeByID.get(id) ?? data.workflowNode;
+			return held.position.x === position.x && held.position.y === position.y ? held : { ...held, position: { x: position.x, y: position.y } };
+		}),
+		connections: edges.map(({ id, data, source, sourceHandle, target, targetHandle }) => {
+			const held = wireByID.get(id) ?? data.connection;
+			const next = { source: { nodeId: source, port: sourceHandle ?? held.source.port }, target: { nodeId: target, port: targetHandle ?? held.target.port } };
+			const same = held.source.nodeId === next.source.nodeId && held.source.port === next.source.port && held.target.nodeId === next.target.nodeId && held.target.port === next.target.port;
+			return same ? held : { ...held, ...next };
+		})
 	};
 }
 
@@ -742,7 +759,10 @@ export function cloneWorkflowDocument(document: Document): Document {
 function valuesFromDefinitions(definitions: NonNullable<Definition['parameters']>): Record<string, unknown> {
 	const values: Record<string, unknown> = {};
 	for (const definition of definitions) {
-		if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
+		// A new node starts with `initial` where the definition has one; `default`
+		// is also what a stored node without the value means, and may differ.
+		if (Object.hasOwn(definition, 'initial')) values[definition.key] = clone(definition.initial);
+		else if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
 	}
 	return values;
 }

@@ -72,6 +72,16 @@ describe('parseLatestRelease', () => {
 });
 
 describe('inlineParts', () => {
+	it('reads single stars as emphasis, and leaves a cron or a product alone', () => {
+		expect(inlineParts('*Execute Sub-workflow* has a mode, *Start it*: done')).toEqual([
+			{ kind: 'em', text: 'Execute Sub-workflow' },
+			{ kind: 'text', text: ' has a mode, ' },
+			{ kind: 'em', text: 'Start it' },
+			{ kind: 'text', text: ': done' }
+		]);
+		for (const text of ['every 0 9 * * * in UTC', '2*3*4']) expect(inlineParts(text)).toEqual([{ kind: 'text', text }]);
+	});
+
 	it('separates code, strong text and absolute links from plain text', () => {
 		expect(inlineParts('Set `a.b` to **on**, see [the guide](https://example.com/guide).')).toEqual([
 			{ kind: 'text', text: 'Set ' },

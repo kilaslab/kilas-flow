@@ -25,6 +25,7 @@ export interface PropertyDefinition {
   fields?: PropertyDefinition[] | null;
   /** @nullable */
   groups?: PropertyGroup[] | null;
+  initial?: unknown;
   key: string;
   kind: string;
   label: string;

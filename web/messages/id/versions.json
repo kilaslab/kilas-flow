@@ -38,7 +38,7 @@
 	"versions_saved_revisions_aria": "Revisi tersimpan",
 	"versions_row_revision": "revisi {revision}",
 	"versions_load_older": "Muat revisi yang lebih lama",
-	"versions_compared_heading": "Dibandingkan dengan kanvas",
+	"versions_compared_heading": "Yang berubah sejak revisi ini",
 	"versions_loading_revision": "Memuat revisi ini…",
 	"versions_identical": "Identik dengan yang ada di kanvas.",
 	"versions_differences": [
@@ -87,5 +87,6 @@
 	"versions_unexpected_events_response": "Respons peristiwa penerbitan tidak terduga",
 	"versions_unexpected_version_response": "Respons versi otomasi tidak terduga",
 	"versions_unexpected_restore_response": "Respons pemulihan otomasi tidak terduga",
-	"versions_unexpected_publish_response": "Respons penerbitan otomasi tidak terduga"
+	"versions_unexpected_publish_response": "Respons penerbitan otomasi tidak terduga",
+	"versions_restored_toast": "Revisi dikembalikan ke kanvas"
 }

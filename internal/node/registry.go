@@ -1157,6 +1157,7 @@ func cloneProperties(properties []PropertyDefinition) []PropertyDefinition {
 	for index, declared := range properties {
 		cloned[index] = declared
 		cloned[index].Default = cloneValue(declared.Default)
+		cloned[index].Initial = cloneValue(declared.Initial)
 		cloned[index].Options = append([]PropertyOption(nil), declared.Options...)
 		for optionIndex := range cloned[index].Options {
 			option := &cloned[index].Options[optionIndex]

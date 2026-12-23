@@ -38,6 +38,7 @@
 		event.preventDefault();
 		if (!email.trim() || !password) {
 			error = m.auth_credentials_required();
+			document.getElementById(email.trim() ? 'login-password' : 'login-email')?.focus();
 			return;
 		}
 		signingIn = true;
@@ -47,7 +48,9 @@
 			if (response.status !== 200) throw new Error(m.auth_error_unexpected_response());
 			await goto(next);
 		} catch (thrown) {
-			error = message(thrown);
+			// The server writes this one without a capital, as its logs do.
+			const text = message(thrown);
+			error = text.charAt(0).toUpperCase() + text.slice(1);
 		} finally {
 			signingIn = false;
 		}
@@ -71,14 +74,14 @@
 			<form class="mt-5 grid gap-4" onsubmit={submit}>
 				<div class="grid gap-2">
 					<label for="login-email" class="text-sm font-medium">{m.auth_email()}</label>
-					<Input id="login-email" type="email" autocomplete="username" bind:value={email} placeholder={m.auth_email_placeholder()} />
+					<Input id="login-email" type="email" autocomplete="username" bind:value={email} placeholder={m.auth_email_placeholder()} autofocus />
 				</div>
 				<div class="grid gap-2">
 					<label for="login-password" class="text-sm font-medium">{m.auth_password()}</label>
-					<Input id="login-password" type="password" autocomplete="current-password" bind:value={password} placeholder="••••••••" />
+					<Input id="login-password" type="password" autocomplete="current-password" bind:value={password} aria-invalid={error ? 'true' : undefined} aria-describedby={error ? 'login-error' : undefined} oninput={() => (error = null)} />
 				</div>
 				{#if error}
-					<p role="alert" class="text-sm text-destructive">{error}</p>
+					<p id="login-error" role="alert" class="text-sm text-destructive">{error}</p>
 				{/if}
 				<Button type="submit" disabled={signingIn}>
 					<LogIn aria-hidden="true" />

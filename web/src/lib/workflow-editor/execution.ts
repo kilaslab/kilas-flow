@@ -12,6 +12,7 @@ import Pin from '@lucide/svelte/icons/pin';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 
+import { dateLocale } from '#lib/i18n/date-locale.js';
 import * as m from '#lib/paraglide/messages.js';
 import type { Connection, Definition, ExecutionNodeRunResource, Node } from '#lib/api/generated/models/index.js';
 import { resolveDefinition } from './document';
@@ -223,6 +224,12 @@ export function parseConsole(value: unknown): ConsoleDetail | null {
 	return lines.length > 0 || truncated ? { lines, truncated } : null;
 }
 
+/** The first few warnings of a run that finished: what a step that succeeded still has to say. */
+export function runWarnings(run: { console?: unknown }): string[] {
+	const lines = parseConsole(run.console)?.lines ?? [];
+	return lines.filter((line) => line.level === 'warn').slice(0, 3).map((line) => line.text);
+}
+
 /** warn and error stand out from ordinary output; debug recedes. */
 export function consoleTone(level: string): string {
 	switch (level) {
@@ -403,9 +410,8 @@ export function formatTimestamp(value: string | undefined, locale?: string): str
 		return m.executions_timestamp_unknown();
 	}
 	// `locale` is the embed's: a host that named its editor's language wants
-	// its dates in it too. Left out, the browser's own locale decides, which
-	// is what the dashboard has always done.
-	return date.toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+	// its dates in it too. Left out, the app's own language decides.
+	return date.toLocaleString(locale ?? dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 /**

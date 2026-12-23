@@ -5,6 +5,8 @@
 	import { cn } from '#lib/utils.js';
 	import { acceptCompletion, assistKey, assistPrefixAt, expressionCompletions, type CompletionCandidate } from '#lib/workflow-editor/expression-assist.js';
 
+	import { typeOver } from '#lib/workflow-editor/parameter.js';
+
 	/**
 	 * A text box that may hold an expression: a field's own template, one side
 	 * of a condition, a Set or key-value row. As an expression it suggests, at
@@ -93,6 +95,21 @@
 		void tick().then(() => tick()).then(follow);
 	}
 
+	/** Steps over the braces the editor closed by itself, when the author types them too. */
+	function onbeforeinput(event: InputEvent & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) {
+		const box = event.currentTarget;
+		const at = box.selectionStart;
+		if (!expression || event.inputType !== 'insertText' || event.data === null || at === null || at !== box.selectionEnd) return;
+		const over = typeOver(box.value, at, event.data);
+		if (!over) return;
+		event.preventDefault();
+		const changed = box.value !== over.value;
+		if (changed) box.value = over.value;
+		box.setSelectionRange(over.caret, over.caret);
+		if (changed) box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+		else follow();
+	}
+
 	async function take(candidate: CompletionCandidate) {
 		if (prefix === null) return;
 		const next = acceptCompletion(value, Math.min(caret, value.length), prefix, candidate.insert);
@@ -136,6 +153,7 @@
 			? { ...(combobox ? { role: 'combobox', 'aria-expanded': shown } : {}), 'aria-controls': shown ? listID : undefined, 'aria-autocomplete': 'list' as const, 'aria-activedescendant': shown ? optionID(active) : undefined }
 			: {}),
 		onkeydown,
+		onbeforeinput,
 		onkeyup: follow,
 		onclick: follow,
 		onfocus: () => {

@@ -88,9 +88,13 @@
   "workflows_revision_label": "Revisi",
   "workflows_revision_abbrev": "r",
   "workflows_updated_label": "Diperbarui",
-  "workflows_updated_today": "Hari ini",
-  "workflows_updated_yesterday": "Kemarin",
-  "workflows_updated_days_ago": "{count} h lalu",
+  "workflows_activated_toast": "“{name}” aktif",
+  "workflows_deactivated_toast": "“{name}” dimatikan",
+  "workflows_bulk_activated_one_toast": "1 otomasi diaktifkan",
+  "workflows_bulk_activated_toast": "{count} otomasi diaktifkan",
+  "workflows_bulk_deactivated_one_toast": "1 otomasi dimatikan",
+  "workflows_bulk_deactivated_toast": "{count} otomasi dimatikan",
+  "workflows_renamed_toast": "“{name}” disimpan",
   "workflows_loading": "Memuat…",
   "workflows_refresh": "Muat ulang",
   "workflows_rename": "Ubah nama",
@@ -301,5 +305,6 @@
   "workflows_imported_toast": "“{name}” berhasil diimpor",
   "workflows_deleted_toast": "“{name}” dihapus",
   "workflows_bulk_deleted_one_toast": "1 otomasi dihapus",
-  "workflows_bulk_deleted_toast": "{count} otomasi dihapus"
+  "workflows_bulk_deleted_toast": "{count} otomasi dihapus",
+  "workflows_run_stopped": "Eksekusi dihentikan."
 }

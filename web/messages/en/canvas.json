@@ -20,7 +20,9 @@
 	"canvas_picker_search_label": "Search nodes",
 	"canvas_picker_search_placeholder": "Search nodes",
 	"canvas_picker_search_triggers": "Search triggers",
-	"canvas_picker_search_kind": "Search {kind} nodes",
+	"canvas_picker_search_models": "Search chat models",
+	"canvas_picker_search_memory": "Search memory",
+	"canvas_picker_search_tools": "Search tools",
 	"canvas_picker_title": "Add a step",
 	"canvas_picker_title_trigger": "Choose a trigger",
 	"canvas_picker_title_connected": "Add a connected step",
@@ -42,6 +44,7 @@
 	"canvas_port_no_row": "No row",
 	"canvas_expression_literal": "No \\{\\{ \\}\\} expression yet — this will be sent as literal text.",
 	"canvas_expression_unbalanced": "Unbalanced \\{\\{ \\}\\} — the server will reject this expression.",
+	"canvas_expression_stray_braces": "There is an extra \\}\\} after the expression, which becomes part of the value.",
 	"canvas_expression_unknown_root": "{name} is not an available root. Use {roots}.",
 	"canvas_expression_unknown_root_bare": "{name} is not an available root.",
 	"canvas_expression_unknown_function": "{name}() is not available in expressions. The server will reject this expression.",
@@ -105,5 +108,9 @@
 	"canvas_node_unpin_aria": "Unpin data of {name}",
 	"canvas_node_edit_pinned_aria": "Edit pinned data of {name}",
 	"canvas_run_reused": "from the last run",
-	"canvas_run_stale": "from before your last edit"
+	"canvas_edge_move_end": "Drag to another step",
+	"canvas_menu_aria_wire": "Connection actions",
+	"canvas_menu_aria_canvas": "Canvas actions",
+	"canvas_run_stale": "from before your last edit",
+	"canvas_note_text": "Note text"
 }

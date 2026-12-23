@@ -279,3 +279,42 @@ export function editColumn(
 	}
 	return text;
 }
+
+/** A column's or a field's name without what the data table's automatic mapping ignores. */
+function foldedName(name: string): string {
+	return name.replace(/[\s_-]/g, '').toLowerCase();
+}
+
+/**
+ * Which of the columns automatic mapping fills from an item with these names,
+ * and which get nothing. The server's rule (property.LooseColumns): an exact
+ * name first; then, for a mapper that matches loosely, a name that differs only
+ * in case, spaces, underscores and hyphens, where one field fits one column.
+ */
+export function incomingColumns(columns: MapperColumn[], names: readonly string[], loosely: boolean): { filled: MapperColumn[]; empty: MapperColumn[] } {
+	const given = new Set(names);
+	const known = new Set(columns.map((column) => column.id));
+	const count = (list: string[]) => {
+		const counts = new Map<string, number>();
+		for (const name of list) counts.set(foldedName(name), (counts.get(foldedName(name)) ?? 0) + 1);
+		return counts;
+	};
+	const writable = columns.filter((column) => !column.readOnly);
+	const free = count(writable.filter((column) => !given.has(column.id)).map((column) => column.id));
+	const spare = count([...given].filter((name) => !known.has(name)));
+	const fills = (column: MapperColumn) => {
+		if (given.has(column.id)) return true;
+		const folded = foldedName(column.id);
+		return loosely && folded !== '' && free.get(folded) === 1 && spare.get(folded) === 1;
+	};
+	return { filled: writable.filter(fills), empty: writable.filter((column) => !fills(column)) };
+}
+
+/** The names an item has at its top, out of the dotted paths the completions are made of. */
+export function topLevelNames(paths: readonly string[]): string[] {
+	const known = new Set(paths);
+	return paths.filter((path) => {
+		const dot = path.indexOf('.');
+		return dot <= 0 || !known.has(path.slice(0, dot));
+	});
+}

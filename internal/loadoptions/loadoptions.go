@@ -177,9 +177,17 @@ func (resolver *Resolver) Load(
 	credentialID string,
 	resolve CredentialResolver,
 ) (Result, error) {
+	// A list out of this server's own database is a cheap read, and the person
+	// asking may have made the table or the workflow a moment ago: a remembered
+	// answer kept telling them it did not exist. What is remembered is a list
+	// somebody else's service answers, which every such loader reads with a
+	// credential or over HTTP.
+	remembered := loader.Source != property.LoaderInternal || loader.CredentialType != ""
 	key := cacheKey(loader, scope, credentialID)
-	if cached, found := resolver.cache.get(key); found {
-		return cached, nil
+	if remembered {
+		if cached, found := resolver.cache.get(key); found {
+			return cached, nil
+		}
 	}
 
 	var result Result
@@ -198,7 +206,9 @@ func (resolver *Resolver) Load(
 		if err != nil {
 			return Result{}, err
 		}
-		resolver.cache.put(key, result)
+		if remembered {
+			resolver.cache.put(key, result)
+		}
 		return result, nil
 	case property.LoaderHTTP:
 		result, err = resolver.loadHTTP(ctx, loader, scope, credentialID, resolve)

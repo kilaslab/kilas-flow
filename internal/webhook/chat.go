@@ -408,7 +408,7 @@ func (handler *Handler) refuseChatWithoutPage(w http.ResponseWriter, r *http.Req
 		return false
 	}
 	handler.count(binding.TenantID, metrics.WebhookRefused)
-	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+	nothingHere(w, r)
 	return true
 }
 
@@ -1550,14 +1550,12 @@ func chatNonce() (string, error) {
 // to this chat once they are in.
 func (handler *Handler) writeChatSignIn(w http.ResponseWriter, r *http.Request) {
 	login := handler.instanceURL("/login?next=" + url.QueryEscape(r.URL.Path))
+	language := pageLanguage(r)
 	var page strings.Builder
-	page.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	page.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	page.WriteString("<title>Sign in to chat</title>\n")
-	page.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	page.WriteString("<h1>Sign in to chat</h1>\n")
-	page.WriteString("<p class=\"description\">This chat is open to people signed in to KilasFlow. Sign in and you are brought back to it.</p>\n")
-	page.WriteString("<p><a href=\"" + html.EscapeString(login) + "\">Sign in to KilasFlow</a></p>\n")
-	page.WriteString("</main>\n</body>\n</html>\n")
+	openPage(&page, language, pageWord(language, "Sign in to chat"), "")
+	page.WriteString("<p class=\"description\">" + html.EscapeString(pageWord(language,
+		"This chat is open to people signed in to KilasFlow. Sign in and you are brought back to it.")) + "</p>\n")
+	page.WriteString("<p><a href=\"" + html.EscapeString(login) + "\">" + html.EscapeString(pageWord(language, "Sign in to KilasFlow")) + "</a></p>\n")
+	closePage(&page, "")
 	writePage(w, http.StatusUnauthorized, []byte(page.String()))
 }

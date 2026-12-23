@@ -18,7 +18,8 @@
 	import { describeScope, readKeyForm, scopeOptions, type KeyField, type KeyFormProblem } from '#lib/endpoints/keys.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { copyToClipboard } from '#lib/clipboard.js';
-	import { formatTimestamp } from '#lib/workflow-editor/execution.js';
+	import { whenInline } from '#lib/dashboard/when.js';
+	import { dateLocale } from '#lib/i18n/date-locale.js';
 
 	/**
 	 * The endpoint keys of the workspace: the keys callers send to an API
@@ -195,7 +196,7 @@
 						<Dialog.Description id="new-endpoint-key-description">{m.endpoint_keys_create_description()}</Dialog.Description>
 					</Dialog.Header>
 					{#if minted}
-						<div class="grid gap-2">
+						<div class="grid grid-cols-[minmax(0,1fr)] gap-2">
 							<p id="minted-endpoint-key-label" class="text-sm font-medium">{m.endpoint_keys_copy_now()}</p>
 							<div class="flex items-center gap-2">
 								<code id="minted-endpoint-key" aria-labelledby="minted-endpoint-key-label" data-testid="minted-endpoint-key" class="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs select-all">{minted.token}</code>
@@ -317,8 +318,8 @@
 								<p class="truncate text-sm font-medium">{key.name}</p>
 								<p class="truncate text-xs text-muted-foreground">
 									<span class="font-mono">{key.prefix}</span>
-									{m.endpoint_keys_created({ at: formatTimestamp(key.createdAt) })}
-									· {key.rateLimitPerMinute > 0 ? m.endpoint_keys_rate({ rate: key.rateLimitPerMinute.toLocaleString() }) : m.endpoint_keys_no_rate()}
+									{m.endpoint_keys_created({ at: whenInline(key.createdAt) })}
+									· {key.rateLimitPerMinute > 0 ? m.endpoint_keys_rate({ rate: key.rateLimitPerMinute.toLocaleString(dateLocale()) }) : m.endpoint_keys_no_rate()}
 								</p>
 								{#if scope === null}
 									<p class="text-xs text-muted-foreground">{m.endpoint_keys_every_endpoint()}</p>

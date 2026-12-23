@@ -79,3 +79,29 @@ export function themeDocument(
 		for (const name of Object.keys(properties)) root.style.removeProperty(name);
 	};
 }
+
+/** Read by app.html before the first paint; the two must name the same key. */
+export const EMBED_THEME_STORAGE_KEY = 'kilasflow.embed-theme';
+
+/** The theme the host named last time, if any: what the frame opens in while it waits. */
+export function rememberedEmbedTheme(): 'light' | 'dark' | undefined {
+	try {
+		const theme = localStorage.getItem(EMBED_THEME_STORAGE_KEY);
+		return theme === 'light' || theme === 'dark' ? theme : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * Remembers the theme a host named, for the moment before the next session
+ * arrives. A host that names none leaves nothing behind.
+ */
+export function rememberEmbedTheme(theme: 'light' | 'dark' | undefined): void {
+	try {
+		if (theme) localStorage.setItem(EMBED_THEME_STORAGE_KEY, theme);
+		else localStorage.removeItem(EMBED_THEME_STORAGE_KEY);
+	} catch {
+		// A frame without storage opens in the default theme, as before.
+	}
+}
