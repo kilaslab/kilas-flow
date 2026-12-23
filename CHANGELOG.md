@@ -70,6 +70,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   first 100 changes, or past the newest 25 after a long pause. The rest now
   follow a minute later. An RSS feed with more than 200 entries no longer emits
   its old ones over and over.
+- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
+  read status counted for the first poll only; after it, any new mail started a
+  run.
 - **The RSS trigger starts over when its feed URL changes**, instead of starting
   runs for what the other feed already holds. The first entry of a feed that was
   empty at activation now starts one.

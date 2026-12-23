@@ -656,9 +656,9 @@ type gmailPollCursor struct {
 	HistoryID string   `json:"historyId"`
 	Seen      []string `json:"seen"`
 	// At is when the mailbox was last read up to, in Unix seconds. It bounds
-	// the search that takes over once Gmail has forgotten HistoryID, which it
-	// may after about a week: a trigger that polls once a month gets there
-	// every time.
+	// the search a trigger with filters makes, and the one that takes over from
+	// history once Gmail has forgotten HistoryID, which it may after about a
+	// week: a trigger that polls once a month gets there every time.
 	At int64 `json:"at,omitempty"`
 	// Pending are the messages that search found and no poll has fetched yet,
 	// oldest first.
@@ -672,17 +672,21 @@ const (
 	gmailPollHistoryPages = 10
 	// gmailPollListPages caps a search at 10 pages of 500 messages.
 	gmailPollListPages = 10
-	// gmailPollSeen caps the memory of messages already emitted.
+	// gmailPollSeen caps the memory of messages already emitted. A search that
+	// finds more keeps all it found, because the next reads some of it again.
 	gmailPollSeen = 200
 	// gmailPollOverlap is read again by a search that starts at At, for mail
-	// Gmail dates a little before it arrives. Seen keeps it from repeating.
+	// Gmail dates a little before it arrives, or lets a search find a little
+	// after. Seen keeps it from repeating.
 	gmailPollOverlap = 5 * time.Minute
 )
 
+// newestSeen forgets the oldest IDs beyond a limit.
+func newestSeen(seen []string, limit int) []string {
+	return seen[max(0, len(seen)-limit):]
+}
+
 func (cursor gmailPollCursor) encode() string {
-	if len(cursor.Seen) > gmailPollSeen {
-		cursor.Seen = cursor.Seen[len(cursor.Seen)-gmailPollSeen:]
-	}
 	encoded, _ := json.Marshal(cursor)
 	return string(encoded)
 }
@@ -705,7 +709,7 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 	if len(cursor.Pending) > 0 {
 		return pollerHandler.pollPending(ctx, claim, ir, cursor)
 	}
-	if strings.TrimSpace(cursor.HistoryID) != "" {
+	if strings.TrimSpace(cursor.HistoryID) != "" && !gmailFiltered(ir) {
 		items, next, err := pollerHandler.pollHistory(ctx, claim, ir, cursor)
 		if err == nil {
 			return items, next, nil
@@ -717,8 +721,20 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 	return pollerHandler.pollListed(ctx, claim, ir, cursor)
 }
 
+// gmailFiltered is true for a trigger that wants some of the mail and not all
+// of it. Which that is only a search can say: history lists every new message,
+// and a search term or a label's name means what Gmail makes of it.
+func gmailFiltered(ir workflow.IRNode) bool {
+	labels := url.Values{}
+	filters, _ := ir.Parameters["filters"].(map[string]any)
+	gmailLabelFilter(labels, filters)
+	return gmailQuery(ir) != "" || len(labels) > 0
+}
+
 func (pollerHandler *GmailPoller) bootstrap(ctx context.Context, claim poller.Claim, ir workflow.IRNode) ([]workflow.Item, string, error) {
-	listed, err := pollerHandler.listMessages(ctx, claim, ir, 0)
+	// What the next search reads again is all that has to be known: the mail of
+	// the last few minutes.
+	listed, err := pollerHandler.listMessages(ctx, claim, ir, gmailPollMoment(claim))
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
@@ -726,9 +742,11 @@ func (pollerHandler *GmailPoller) bootstrap(ctx context.Context, claim poller.Cl
 	for _, message := range listed {
 		nextSeen = append(nextSeen, message.ID)
 	}
-	return nil, gmailPollCursor{
-		HistoryID: pollerHandler.profileHistoryID(ctx, claim, ir), Seen: nextSeen, At: gmailPollMoment(claim),
-	}.encode(), nil
+	next := gmailPollCursor{Seen: nextSeen, At: gmailPollMoment(claim)}
+	if !gmailFiltered(ir) {
+		next.HistoryID = pollerHandler.profileHistoryID(ctx, claim, ir)
+	}
+	return nil, next.encode(), nil
 }
 
 func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
@@ -769,7 +787,7 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 	}
 	next := gmailPollCursor{
 		HistoryID: strings.TrimSpace(textValue(payload["historyId"], cursor.HistoryID)),
-		Seen:      nextSeen, At: gmailPollMoment(claim),
+		Seen:      newestSeen(nextSeen, gmailPollSeen), At: gmailPollMoment(claim),
 	}
 	// The answer's historyId is the mailbox's newest, past the pages not read
 	// yet. Going on from the last record that was read is what keeps them.
@@ -821,15 +839,24 @@ func gmailLastRecord(records []any) string {
 	return last
 }
 
-// pollListed finds new mail by searching for it, when there is no history to
-// read: Gmail no longer knows the stored ID, or never gave one, or answers with
-// one empty page after another. It starts a
-// fresh history ID first, so what arrives during the search is not lost.
+// pollListed finds new mail by searching for it since the last poll: when the
+// trigger has filters, or when there is no history to read, because Gmail no
+// longer knows the stored ID, never gave one, or answers with one empty page
+// after another. It starts a fresh history ID first, so what arrives during the
+// search is not lost. A trigger with filters keeps none: were they removed, it
+// would bring back the mail they had left out.
 func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
-	if historyID := pollerHandler.profileHistoryID(ctx, claim, ir); historyID != "" {
+	if gmailFiltered(ir) {
+		cursor.HistoryID = ""
+	} else if historyID := pollerHandler.profileHistoryID(ctx, claim, ir); historyID != "" {
 		cursor.HistoryID = historyID
 	}
-	listed, err := pollerHandler.listMessages(ctx, claim, ir, cursor.At)
+	since := cursor.At
+	if since == 0 && claim.Cursor.LastPollAt != nil {
+		// A cursor from before At was kept.
+		since = claim.Cursor.LastPollAt.Unix()
+	}
+	listed, err := pollerHandler.listMessages(ctx, claim, ir, since)
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
@@ -845,10 +872,12 @@ func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.C
 			seen[listed[index].ID] = struct{}{}
 		}
 	}
+	cursor.Seen = newestSeen(append(cursor.Seen, cursor.Pending...), max(gmailPollSeen, len(listed)))
 	return pollerHandler.pollPending(ctx, claim, ir, cursor)
 }
 
-// pollPending fetches the next of the messages a search found.
+// pollPending fetches the next of the messages a search found, which counts them
+// as seen already.
 func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
 	batch := cursor.Pending[:min(len(cursor.Pending), gmailPollBatch)]
 	cursor.Pending = cursor.Pending[len(batch):]
@@ -861,7 +890,6 @@ func (pollerHandler *GmailPoller) pollPending(ctx context.Context, claim poller.
 		if found {
 			items = append(items, produced)
 		}
-		cursor.Seen = append(cursor.Seen, id)
 	}
 	if len(cursor.Pending) > 0 {
 		claim.LeaveBacklog()
