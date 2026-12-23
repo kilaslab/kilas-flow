@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **157 distinct node types** across **166 type-and-version pairs**: 153 types (160 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **158 distinct node types** across **167 type-and-version pairs**: 154 types (161 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one — the index table first, then a section per type with its parameters, ports, credential requirements and the n8n node it maps to. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`.
 
@@ -88,6 +88,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [`kilasflow.html`](#kilasflowhtml) | HTML | 1 | Transform | builtin | — |
 | [`kilasflow.httpRequest`](#kilasflowhttprequest) | HTTP Request | 1 | Core | builtin | `n8n-nodes-base.httpRequest`, `@aldinokemal2104/n8n-nodes-gowa.gowa`, `n8n-nodes-gowa.gowa` |
 | [`kilasflow.httpTool`](#kilasflowhttptool) | HTTP Request Tool | 1 | AI | builtin | `@n8n/n8n-nodes-langchain.toolHttpRequest` |
+| [`kilasflow.humanReview`](#kilasflowhumanreview) | Human Review | 1 | AI | builtin | — |
 | [`kilasflow.if`](#kilasflowif) | IF | 1 | Core | builtin | `n8n-nodes-base.if` |
 | [`kilasflow.informationExtractor`](#kilasflowinformationextractor) | Information Extractor | 1 | AI | builtin | — |
 | [`kilasflow.jsCode`](#kilasflowjscode) | Code (JavaScript) | 1 | Core | builtin | — |
@@ -197,9 +198,21 @@ Parameters:
 | `systemMessage` | string | no | — | The message sent to the agent before the conversation starts. Supports expressions. |
 | `systemPrompt` | string | no | — | Kept for graphs saved before the system message existed. It is used only when no system message is set. |
 | `maxIterations` | number | no | `10` |  |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 | `returnIntermediateSteps` | boolean | no | `false` | Include the full ordered message list, tool turns included, in the output item. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the prompt, for a vision model to read. The attachments are also carried through to the output item. Turn off for a model that reads text only. |
 | `enableStreaming` | boolean | no | `false` | Stream the model's response in real time as it generates text. |
+| `options` | collection | no | — | An option you do not add is off. |
+| `options.toolConcurrency` | number | no | `5` | How many of the tools the model asks for in one step run at the same time. Without this option they run one after another. Leave it off when one tool depends on what another has changed. |
+| `options.planning` | boolean | no | `true` | The agent writes down its steps for a longer task and keeps them up to date while it works. The plan is in the output as plan. |
+| `options.forceToolCallOnFirstIteration` | boolean | no | `true` | The model must use a tool before it may answer. Useful when it tends to answer from memory instead of looking things up. |
+| `options.summarizeAboveTokens` | number | no | `50000` | Once the conversation is longer than this many tokens, its older part is replaced by a summary the same model writes. Set it below the model's context size. |
+| `options.searchToolsAbove` | number | no | `20` | With more tools than this, the model gets a tool search and loads only the ones it needs, instead of reading every tool's description on every step. |
+| `options.maxToolCalls` | number | no | `25` | How many tool calls one item may make. After that the agent has to answer with what it has. |
+| `options.maxTotalTokens` | number | no | `200000` | How many tokens one item may use, prompts and answers together. The agent stops after the step that reaches it, and the output says stoppedBy: tokens. |
+| `options.maxCost` | number | no | `1` | What one item may cost, in the currency of the two prices below, which this limit needs. The agent stops after the step that reaches it, and the output says stoppedBy: cost. |
+| `options.inputTokenPrice` | number | no | `0` | What your provider charges for the model. With a price set, the output holds the item's cost. |
+| `options.outputTokenPrice` | number | no | `0` |  |
 
 ## kilasflow.agentSkill
 
@@ -357,8 +370,6 @@ Parameters:
 | `authentication` | options | yes | `none` | API key accepts the workspace's endpoint keys, sent as X-API-Key or Authorization: Bearer; the workflow reads which key called as {{ $json.apiKey.name }}. HMAC signature checks a signature the caller computes over the request body with a shared secret, for machine-to-machine calls such as webhooks from another service. Basic, header, JWT and HMAC need a credential of the matching type attached before the workflow can be activated. Options: `none`, `apiKey`, `basicAuth`, `headerAuth`, `jwtAuth`, `hmacAuth`. |
 | `responseMode` | options | yes | `responseNode` | Streaming answers with a text/event-stream: each piece of text an AI node generates arrives as a delta event, and the run's result arrives last as a done event. Options: `responseNode`, `lastNode`, `immediate`, `streaming`. |
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
-| `execution` | options | no | `durable` | Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests in flight and the records of the last moment; Durable runs them again. Keep Durable where a lost request costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `durable`, `fast`. |
-| `executionNotice` | notice | no | — | If this server crashes, the requests it is running and the records of the last moment are lost. Keep Durable for an endpoint where that costs something, such as one that takes a payment. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
 | `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
@@ -369,6 +380,7 @@ Parameters:
 | `options.paramsSchema` | json | no | — | A JSON Schema of type object for the path parameters, such as `{"type":"object","properties":{"id":{"type":"integer"}}}` for `/users/:id`. Values are converted like the query's. |
 | `options.streamNodes` | string | no | — | Comma-separated names of the AI nodes whose text the caller sees as it is generated. Empty streams every AI node in the run; name the one that writes the answer when another, such as a classifier, should stay private. |
 | `options.rateLimit` | number | no | — | How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. Further requests get 429 with Retry-After. Empty or 0 is no limit of its own. |
+| `options.execution` | options | no | `automatic` | Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. Durable saves every run before it starts and after every step. Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, so do not choose it where that costs something, such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply. Options: `automatic`, `durable`, `fast`. |
 
 ## kilasflow.apiTemplateIo
 
@@ -467,6 +479,7 @@ Parameters:
 | `text` | string | no | — | The user message. Supports expressions. |
 | `messages` | fixedCollection | no | — | Ordered System, Human, and AI messages sent before the user message. Each row's text supports expressions. |
 | `passthroughBinaryImages` | boolean | no | `true` | Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only. |
+| `needsFallback` | boolean | no | `false` | Adds a second model input. When the main model still fails after its own retries, the fallback answers instead. |
 
 ## kilasflow.chainRetrievalQa
 
@@ -2563,6 +2576,37 @@ Parameters:
 | `followRedirects` | boolean | no | `false` | Off, a 3xx response is returned to the workflow as it is. On, the request follows up to the deployment's redirect ceiling. |
 | `neverError` | boolean | no | `false` | Return 4xx and 5xx responses as items instead of failing the node. |
 | `requestTimeoutSeconds` | number | no | `30` |  |
+
+## kilasflow.humanReview
+
+Asks a person before an AI Agent may use the tools connected to it.
+
+| | |
+| --- | --- |
+| Display name | Human Review |
+| Category | AI (transform) |
+| Versions | `1` |
+| Inputs | `tools` (ai_tool, Tools) |
+| Outputs | `tool` (ai_tool) |
+| Credentials | `telegramApi`, `gmailOAuth2` |
+| n8n equivalent | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `channel` | options | no | `page` | Who decides. The review page, linked from the run, the Telegram message and the mail each offer Approve and Reject; whoever has the link can answer, once. Another workflow is handed the links and can send them any way it likes, WhatsApp for one. Options: `page`, `chat`, `telegram`, `gmail`, `workflow`. |
+| `chatNotice` | notice | no | — | This confirms what they want; it does not check that they may have it. Needs a When chat message received trigger with its response mode set to Using Respond to Chat nodes. |
+| `chatId` | string | yes | — | The Telegram chat or group to ask. |
+| `to` | string | yes | — | The one address to ask. |
+| `subject` | string | no | `An AI agent needs your approval` |  |
+| `workflowId` | resourceLocator | yes | — | Runs once for each question. Its input item holds message, tool, parameters, approveUrl, rejectUrl and reviewUrl. Modes: `list`, `id`. |
+| `message` | string | yes | `{"mode":"expression","value":"The agent wants to use {{ $tool.name }}:\n\n{{ $tool.parameters.toJsonString() }}"}` | What the person reads. $tool.name is the tool the agent wants to use and $tool.parameters what it wants to give it; $json is the agent's input item. |
+| `onlyTools` | string | no | — | Tool names separated by commas, like send_refund, delete_row. The other connected tools run without asking. Empty asks for every tool, which is safest: a name that matches no tool is an error. |
+| `waitHours` | number | no | `24` | How long the person has to answer, 168 hours (7 days) at most. With no answer the tool does not run and the agent is told so. |
+| `approveLabel` | string | no | `Approve` |  |
+| `rejectLabel` | string | no | `Reject` |  |
+| `askReason` | boolean | no | `true` | Adds a text box to the review page. The agent reads the reason and can correct itself. |
 
 ## kilasflow.if
 

@@ -165,9 +165,10 @@ longer than the sender's own timeout.
 
 **Last node** waits for the run and returns the last node's data as the body.
 "Last" means the highest-sequence node run that succeeded and produced items,
-with a skipped node and an empty node both passed over. The trigger's
+with a skipped node and an empty node both passed over, though never as far back
+as the trigger: its data is the caller's own request. The trigger's
 `responseData` parameter picks the shape: the default is the first item as a
-JSON object, `allEntries` is always a JSON array (including for one item), and
+JSON object, `allEntries` is always a JSON array (including for one item, and `[]` for none), and
 `noData` sends the configured status with an empty body. That is n8n's own "No
 Data", and deliberately not a `204`, because the option is about the body rather
 than about the status. Two answers come from the platform rather than the
@@ -417,7 +418,8 @@ execution, and spent by the first answer.
 The mail is HTML, with the message escaped and its line breaks kept, sent once
 for the node and read against its first item. `options.appendAttribution`
 (default on) adds a "sent automatically with KilasFlow" line to the mail and the
-page. A Send and Wait cannot run as an agent's tool.
+page. A Send and Wait cannot run as an agent's tool; to have a person approve
+what an agent does, use [Human Review](/guides/ai-agents/#ask-a-person-before-a-tool-runs).
 
 The Telegram node's **Send and Wait for Response** (`pack.telegram`, message
 `sendAndWait`) works the same way, with the chat in place of the mail: one

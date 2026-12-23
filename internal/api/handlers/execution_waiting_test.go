@@ -108,7 +108,7 @@ func TestAConfinedCallerReadsAWaitWithoutItsLinks(t *testing.T) {
 			resumeAt := time.Date(2026, 9, 23, 10, 5, 0, 0, time.UTC)
 			controller := &waitingController{
 				record: execution.Record{ID: "exec-1", WorkflowID: "wf-1", Status: execution.StatusWaiting, Trigger: execution.TriggerManual},
-				links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?"},
+				links:  engine.ResumeLinks{ResumeURL: "/resume/tok", ApprovalURL: "/approve/tok", ResumeAt: &resumeAt, ChatWait: true, ChatMessage: "Which size?", Question: "Refund 40?"},
 			}
 			output, err := NewExecutions(controller, nil, nil, fixedTenant("tenant-a"), nil).Get(test.ctx, &executionPathInput{ID: "exec-1"})
 			if err != nil {
@@ -127,6 +127,9 @@ func TestAConfinedCallerReadsAWaitWithoutItsLinks(t *testing.T) {
 			}
 			if output.Body.ResumeAt == nil || output.Body.WaitingChatMessage == nil {
 				t.Errorf("resumeAt = %v, waitingChatMessage = %v, want both kept", output.Body.ResumeAt, output.Body.WaitingChatMessage)
+			}
+			if output.Body.WaitingQuestion != "Refund 40?" {
+				t.Errorf("waitingQuestion = %q, want what the person is asked", output.Body.WaitingQuestion)
 			}
 		})
 	}

@@ -2102,6 +2102,28 @@ to the project's host.
 | `@n8n/n8n-nodes-langchain.chainRetrievalQa` | `kilasflow.chainRetrievalQa` |
 | `@n8n/n8n-nodes-langchain.toolCode` | `kilasflow.codeTool` |
 
+An agent's or a chain's **fallback model** crosses both ways, and so does the
+agent's option that forces a tool call on the first step. A fallback model that
+is still connected but switched off is left out, as n8n does not use it either.
+Batching is dropped: items run one after another.
+
+n8n's nodes that ask a person before an agent's tool runs (their type ends in
+`HitlTool`) import as **Human Review**, with the tools still behind them:
+
+| n8n | Human Review asks |
+| --- | --- |
+| `telegramHitlTool`, `gmailHitlTool`, `chatHitlTool` | In the same place. They export as the same n8n node. |
+| `slackHitlTool`, `discordHitlTool`, `microsoftTeamsHitlTool`, `microsoftOutlookHitlTool`, `googleChatHitlTool`, `whatsAppHitlTool`, `emailSendHitlTool` | On the run's review page, and nobody is notified. Reported. To send the question yourself, set **Ask** to *Through another workflow*. |
+
+- There is always a Reject button, also where n8n offered only Approve.
+- n8n waits without a limit unless one is set. Here a question stays open for 7
+  days at most, and the import reports it when that changes something.
+- A Telegram review that only named users could approve in n8n blocks activation
+  until you fill in the chat again, because here whoever opens the link can
+  answer.
+- Human Review on the review page or through another workflow has no n8n node.
+  It is exported under its own type and reported, like any node n8n lacks.
+
 An AI cluster's typed edges (`ai_languageModel`, `ai_memory`, `ai_tool`,
 `ai_embedding`, `ai_document`, `ai_vectorStore`, `ai_reranker`, `ai_retriever`) need no translation. n8n keys a
 connection by its source node, and for a typed channel the source is the sub-node

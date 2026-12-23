@@ -69,13 +69,18 @@ const (
 	// CallRepair asks again because the answer did not match the output
 	// schema; Iteration is the attempt, so the first repair is 2.
 	CallRepair CallPurpose = "repair"
+	// CallSummary shortens an agent's conversation when it has grown past the
+	// size the agent was given; Iteration is the turn it came before.
+	CallSummary CallPurpose = "summary"
 )
 
 // CallStatus is where a logged call stands.
 type CallStatus string
 
 const (
-	CallRunning   CallStatus = "running"
+	CallRunning CallStatus = "running"
+	// CallWaiting is a tool call the run is paused on.
+	CallWaiting   CallStatus = "waiting"
 	CallCompleted CallStatus = "completed"
 	CallFailed    CallStatus = "failed"
 )
@@ -356,6 +361,24 @@ func (recorder *CallRecorder) StartModelFor(purpose CallPurpose, iteration int, 
 	return recorder.startModel("", purpose, iteration, model, messages, true)
 }
 
+// StartSummary records the model call that shortens an agent's conversation.
+// It is a request of its own, so the entry lists all of it.
+func (recorder *CallRecorder) StartSummary(iteration int, model string, messages []Message) *CallEntry {
+	return recorder.startModel("", CallSummary, iteration, model, messages, false)
+}
+
+// RestartConversation makes the next model call list every message it sends:
+// what it sends no longer begins with what the last one was sent, or a call
+// that failed left no answer for the next one to follow.
+func (recorder *CallRecorder) RestartConversation() {
+	if recorder == nil {
+		return
+	}
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.logged = 0
+}
+
 func (recorder *CallRecorder) startModel(parentID string, purpose CallPurpose, iteration int, model string, messages []Message, conversation bool) *CallEntry {
 	if recorder == nil {
 		return nil
@@ -441,6 +464,30 @@ func (recorder *CallRecorder) FinishTool(started *CallEntry, output string, fail
 	}
 	recorder.spend(entry)
 	return entry
+}
+
+// WaitTool records that a tool call has no answer yet and the run is paused
+// on it.
+func (recorder *CallRecorder) WaitTool(started *CallEntry) *CallEntry {
+	if recorder == nil || started == nil {
+		return nil
+	}
+	entry := *started
+	entry.Status = CallWaiting
+	// The start carried them, and an update says only what changed.
+	entry.Input, entry.Truncated = nil, nil
+	return &entry
+}
+
+// ContinueConversation takes up the conversation of a paused run, whose last
+// model call was sent sent turns: the next call lists what was added since.
+func (recorder *CallRecorder) ContinueConversation(sent int) {
+	if recorder == nil {
+		return
+	}
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	recorder.logged = sent + 1
 }
 
 // open starts an entry's first half.

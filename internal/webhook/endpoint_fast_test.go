@@ -47,7 +47,7 @@ func newFastHarness(t *testing.T, options engine.FastOptions, configure func(*en
 	return fastHarness(t, newHarnessWith(t, configure), options)
 }
 
-func fastHarness(t *testing.T, h harness, options engine.FastOptions) (harness, *step) {
+func fastHarness(t *testing.T, h harness, options engine.FastOptions, inline ...engine.InlineOptions) (harness, *step) {
 	t.Helper()
 	driven := &step{do: func(_ context.Context, input workflow.NodeInput) (workflow.NodeOutput, error) {
 		return workflow.NodeOutput{input["main"]}, nil
@@ -68,6 +68,11 @@ func fastHarness(t *testing.T, h harness, options engine.FastOptions) (harness, 
 	if err := h.runtime.EnableFast(options); err != nil {
 		t.Fatalf("EnableFast() error = %v", err)
 	}
+	for _, options := range inline {
+		if err := h.runtime.EnableInline(options); err != nil {
+			t.Fatalf("EnableInline() error = %v", err)
+		}
+	}
 	pool, stopPool := context.WithCancel(context.Background())
 	if err := h.runtime.Start(pool, 1); err != nil {
 		t.Fatalf("Start() error = %v", err)
@@ -83,10 +88,24 @@ func fastHarness(t *testing.T, h harness, options engine.FastOptions) (harness, 
 
 // fastEndpoint is GET /v1/<path> answered by a Respond node, on the fast path.
 func fastEndpoint(path string, more map[string]any) map[string]any {
-	parameters := map[string]any{"method": http.MethodGet, "version": "v1", "path": path, "execution": "fast"}
+	parameters := map[string]any{"method": http.MethodGet, "version": "v1", "path": path}
 	for name, value := range more {
 		parameters[name] = value
 	}
+	return withExecution(parameters, "fast")
+}
+
+// withExecution chooses the endpoint's Execution beside its other options.
+func withExecution(parameters map[string]any, mode string) map[string]any {
+	options := map[string]any{"execution": mode}
+	if others, ok := parameters["options"].(map[string]any); ok {
+		for name, value := range others {
+			if name != "execution" {
+				options[name] = value
+			}
+		}
+	}
+	parameters["options"] = options
 	return parameters
 }
 
@@ -193,7 +212,7 @@ func TestAFastEndpointAnswersAndRecordsWhatADurableOneDoes(t *testing.T) {
 		h = newHarnessConfigured(t, h.db, h.tenant, func(deps *engine.ServiceDeps) {
 			deps.CustomData = repository.NewExecutionStore(h.db.DB)
 		})
-		h, driven := fastHarness(t, h, engine.FastOptions{})
+		h, driven := fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
 		router, base := h.endpointServer(t)
 		for name, test := range workflows {
 			t.Run(name, func(t *testing.T) {
@@ -209,9 +228,9 @@ func TestAFastEndpointAnswersAndRecordsWhatADurableOneDoes(t *testing.T) {
 				slug := strings.ReplaceAll(name, " ", "-")
 				results := map[string]string{}
 				queued := map[string]int{}
-				for _, mode := range []string{"durable", "fast"} {
+				for _, mode := range []string{"durable", "automatic", "fast"} {
 					parameters := fastEndpoint("/"+slug+"/:id", test.parameters)
-					parameters["execution"] = mode
+					withExecution(parameters, mode)
 					active := h.activate(t, endpointDocument(name, parameters, test.nodes(driven)...))
 					before := h.queuedCount()
 					response := call(router, base+"/v1/"+slug+"/42?q=why")
@@ -222,16 +241,18 @@ func TestAFastEndpointAnswersAndRecordsWhatADurableOneDoes(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if results["fast"] != results["durable"] {
-					t.Errorf("the fast run differs:\n--- fast\n%s\n--- durable\n%s", results["fast"], results["durable"])
+				for _, mode := range []string{"fast", "automatic"} {
+					if results[mode] != results["durable"] {
+						t.Errorf("the %s run differs:\n--- %s\n%s\n--- durable\n%s", mode, mode, results[mode], results["durable"])
+					}
 				}
-				if queued["durable"] != 1 || queued["fast"] != 0 {
+				if queued["durable"] != 1 || queued["fast"] != 0 || queued["automatic"] != 0 {
 					t.Errorf("queued = %v, want only the durable run queued", queued)
 				}
 			})
 		}
 		executions, nodeRuns := h.usage(t)
-		if executions != int64(2*len(workflows)) || nodeRuns%2 != 0 || nodeRuns == 0 {
+		if executions != int64(3*len(workflows)) || nodeRuns%3 != 0 || nodeRuns == 0 {
 			t.Errorf("usage = %d runs, %d node runs, want both ways metered alike", executions, nodeRuns)
 		}
 	})
@@ -695,7 +716,7 @@ func TestAFastEndpointThatWouldWaitIsNotActivated(t *testing.T) {
 		Parameters: map[string]any{"resume": "timeInterval", "amount": float64(1), "unit": "days"}}
 	for mode, want := range map[string]bool{"fast": false, "durable": true} {
 		parameters := fastEndpoint("/waits", nil)
-		parameters["execution"] = mode
+		withExecution(parameters, mode)
 		stored, err := h.workflows.SaveDraft(context.Background(), h.tenant, endpointDocument("Waits "+mode, parameters, wait, respondNode(`{}`, 200)))
 		if err != nil {
 			t.Fatalf("SaveDraft() error = %v", err)

@@ -91,7 +91,7 @@ export const AICallKind = {
 } as const;
 
 /**
- * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.
+ * Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.
  */
 export type AICallPurpose = typeof AICallPurpose[keyof typeof AICallPurpose];
 
@@ -100,6 +100,7 @@ export const AICallPurpose = {
   step: 'step',
   answer: 'answer',
   repair: 'repair',
+  summary: 'summary',
 } as const;
 
 export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
@@ -107,6 +108,7 @@ export type AICallStatus = typeof AICallStatus[keyof typeof AICallStatus];
 
 export const AICallStatus = {
   running: 'running',
+  waiting: 'waiting',
   completed: 'completed',
   failed: 'failed',
 } as const;
@@ -190,7 +192,7 @@ export interface AICall {
   /** The call this one happened inside: the model call that asked for a tool, or the tool call that made a model call of its own. */
   parentId?: string;
   previousMessages?: number;
-  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made. */
+  /** Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made. */
   purpose?: AICallPurpose;
   /** The model's answer. */
   response?: AICallMessage;
@@ -232,6 +234,23 @@ export interface AIModelCompletedEvent {
 }
 
 export interface AIModelDeltaEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
+export interface AIModelFailedEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
@@ -300,6 +319,23 @@ export interface AIToolFailedEvent {
 }
 
 export interface AIToolStartedEvent {
+  at: string;
+  /** Redacted, type-specific detail */
+  data?: unknown;
+  executionId: string;
+  /**
+     * Monotonic per execution; send back as Last-Event-ID to resume
+     * @minimum 0
+     */
+  id: number;
+  nodeId?: string;
+  sequence?: number;
+  status?: string;
+  type: string;
+  workflowId?: string;
+}
+
+export interface AIToolWaitingEvent {
   at: string;
   /** Redacted, type-specific detail */
   data?: unknown;
@@ -1935,6 +1971,8 @@ export interface ExecutionResource {
   triggerNodeId?: string;
   /** The question a Respond to Chat node asked, for a run waiting on the chat's reply only */
   waitingChatMessage?: string;
+  /** What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens */
+  waitingQuestion?: string;
   workflowId: string;
   workflowVersionId: string;
 }
@@ -3575,6 +3613,14 @@ export type StreamExecutionEvents200Item = {
   /** The retry time in milliseconds. */
   retry?: number;
 } | {
+  data: AIModelFailedEvent;
+  /** The event name. */
+  event: 'ai.model.failed';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
   data: AIModelStartedEvent;
   /** The event name. */
   event: 'ai.model.started';
@@ -3602,6 +3648,14 @@ export type StreamExecutionEvents200Item = {
   data: AIToolStartedEvent;
   /** The event name. */
   event: 'ai.tool.started';
+  /** The event ID. */
+  id?: number | string;
+  /** The retry time in milliseconds. */
+  retry?: number;
+} | {
+  data: AIToolWaitingEvent;
+  /** The event name. */
+  event: 'ai.tool.waiting';
   /** The event ID. */
   id?: number | string;
   /** The retry time in milliseconds. */

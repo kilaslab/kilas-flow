@@ -185,6 +185,8 @@
 			<h4 class="text-xs font-medium text-destructive">{m.executions_error()}</h4>
 			<div class="mt-1">{@render block('error', call.error, call.truncated?.error, 'danger')}</div>
 		</section>
+	{:else if call.status === 'waiting'}
+		<p class="text-xs text-muted-foreground" aria-live="polite">{m.executions_ai_waiting()}</p>
 	{:else if call.status === 'running'}
 		<p class="text-xs text-muted-foreground" aria-live="polite">{m.executions_ai_still_running()}</p>
 	{/if}

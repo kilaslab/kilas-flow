@@ -4,6 +4,8 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 
+	import { currentLocale } from '#lib/i18n/locale.svelte.js';
+	import { localizeDefinitions } from '#lib/i18n/node-copy.js';
 	import { message } from '#lib/api/http.js';
 	import { cancelExecution, createGetExecution, createGetExecutionDocument } from '#lib/api/generated/executions/executions.js';
 	import { createListNodeTypes } from '#lib/api/generated/nodes/nodes.js';
@@ -53,14 +55,18 @@
 			}
 		}
 	}));
-	const nodeTypes = createListNodeTypes<Definition[]>(() => ({
-		query: {
-			select: (response) => {
-				if (response.status !== 200) throw new Error(m.executions_unexpected_node_catalogue());
-				return response.data ?? [];
+	const nodeTypes = createListNodeTypes<Definition[]>(() => {
+		// Read here, not in `select`: a change of language builds the list again.
+		const locale = currentLocale();
+		return {
+			query: {
+				select: (response) => {
+					if (response.status !== 200) throw new Error(m.executions_unexpected_node_catalogue());
+					return localizeDefinitions(response.data ?? [], locale);
+				}
 			}
-		}
-	}));
+		};
+	});
 	// Replay the document this execution ran, not the workflow's current
 	// draft: the graph may have changed many times since the run. The server
 	// answers with the revision the execution pinned, or, for a run of an
@@ -292,7 +298,23 @@
 		</div>
 
 		{#if status === 'waiting'}
-			{#if waiting.kind === 'approval'}
+			{#if waiting.kind === 'question'}
+				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4" data-testid="waiting-question">
+					<h2 class="text-sm font-medium">{m.executions_waiting_question()}</h2>
+					<p class="mt-2 max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm">{waiting.question}</p>
+					<p class="mt-2 text-xs leading-5 text-muted-foreground">{m.executions_waiting_question_body()}</p>
+					<div class="mt-3 flex flex-wrap gap-2">
+						{#if waiting.url}
+							<Button href={waiting.url} target="_blank" rel="noopener">{m.executions_open_review_page()}</Button>
+						{/if}
+						{#if stoppable}
+							<Button variant="outline" onclick={() => void stop()} disabled={stopping}>
+								{stopping ? m.executions_stopping() : m.executions_stop_waiting()}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else if waiting.kind === 'approval'}
 				<div class="rounded-xl border border-info/30 bg-(--kf-info-subtle) p-4">
 					<h2 class="text-sm font-medium">{m.executions_waiting_approval()}</h2>
 					<p class="mt-1 text-xs leading-5 text-muted-foreground">

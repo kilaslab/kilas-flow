@@ -93,6 +93,7 @@ import Search from '@lucide/svelte/icons/search';
 import Send from '@lucide/svelte/icons/send';
 import Server from '@lucide/svelte/icons/server';
 import Sheet from '@lucide/svelte/icons/sheet';
+import UserCheck from '@lucide/svelte/icons/user-check';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Sigma from '@lucide/svelte/icons/sigma';
 import Signpost from '@lucide/svelte/icons/signpost';
@@ -118,7 +119,9 @@ import Zap from '@lucide/svelte/icons/zap';
 
 import type { Definition, Node as WorkflowNode, Port } from '#lib/api/generated/models/index.js';
 import { brandMark, type BrandMark } from './brand-marks.js';
+import { hasNodeCopy } from '#lib/i18n/node-copy.js';
 import { isExpression } from './parameter';
+import { propertyVisible, withDefaults } from './visibility';
 
 /**
  * A node's silhouette on the canvas, and the one thing a reader learns before
@@ -291,6 +294,7 @@ const GLYPHS: Record<string, Component> = {
 	'file-text': FileText,
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
+	'user-check': UserCheck,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,
@@ -669,6 +673,15 @@ export function placeholderDefinition(
 	return { ...definition, inputs, outputs };
 }
 
+/** The label of the choice `value` of parameter `key`, as the panel lists it for this configuration. */
+function optionLabel(definition: Definition, key: string, value: unknown, parameters: Record<string, unknown>): string | undefined {
+	const configured = withDefaults(definition.parameters ?? [], parameters);
+	const property = (definition.parameters ?? []).find(
+		(parameter) => parameter.key === key && (parameter.options ?? []).length > 0 && propertyVisible(parameter, configured, String(definition.version))
+	);
+	return property?.options?.find((option) => option.value === value)?.label;
+}
+
 /**
  * The one line under a node's name.
  *
@@ -686,6 +699,10 @@ export function nodeSubtitle(node: WorkflowNode, definition: Definition): string
 	if (!template) return null;
 
 	const parameters = node.parameters ?? {};
+	// The stored values are short English words ("post: message"), which is
+	// what an English tile shows. In another language they are foreign ones, so
+	// the choice is shown the way the panel writes it.
+	const words = hasNodeCopy();
 	const rendered = template.replace(/\{\{\s*\$parameter\.([A-Za-z0-9_]+)\s*\}\}/g, (_, key: string) => {
 		const value = parameters[key];
 		// An expression is shown as the marker rather than its template: the
@@ -701,10 +718,14 @@ export function nodeSubtitle(node: WorkflowNode, definition: Definition): string
 				.map((entry) => options.find((option) => option.value === String(entry))?.label ?? String(entry))
 				.join(', ');
 		}
-		return typeof value === 'object' ? '' : String(value);
+		if (typeof value === 'object') return '';
+		return (words && optionLabel(definition, key, value, parameters)) || String(value);
 	});
 
 	const trimmed = rendered
+		// "Row/Row: Insert": some labels already name the resource the template
+		// puts before them.
+		.replace(/^(.+?)\s*[/:]\s*(?=\1: )/, '')
 		// A template like "{{ $parameter.resource }}: {{ $parameter.operation }}"
 		// with both parameters unset used to render the bare separators — a
 		// Telegram tile showing a stray ":" — so leading and trailing separator

@@ -159,11 +159,12 @@
             "type": "integer"
           },
           "purpose": {
-            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made.",
+            "description": "Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made.",
             "enum": [
               "step",
               "answer",
-              "repair"
+              "repair",
+              "summary"
             ],
             "type": "string"
           },
@@ -182,6 +183,7 @@
           "status": {
             "enum": [
               "running",
+              "waiting",
               "completed",
               "failed"
             ],
@@ -412,6 +414,50 @@
         ],
         "type": "object"
       },
+      "AIModelFailedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
       "AIModelStartedEvent": {
         "additionalProperties": false,
         "properties": {
@@ -545,6 +591,50 @@
         "type": "object"
       },
       "AIToolStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "data": {
+            "description": "Redacted, type-specific detail"
+          },
+          "executionId": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Monotonic per execution; send back as Last-Event-ID to resume",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "nodeId": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "workflowId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "executionId",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AIToolWaitingEvent": {
         "additionalProperties": false,
         "properties": {
           "at": {
@@ -3609,6 +3699,10 @@
           },
           "waitingChatMessage": {
             "description": "The question a Respond to Chat node asked, for a run waiting on the chat's reply only",
+            "type": "string"
+          },
+          "waitingQuestion": {
+            "description": "What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens",
             "type": "string"
           },
           "workflowId": {
@@ -11744,6 +11838,39 @@
                       {
                         "properties": {
                           "data": {
+                            "$ref": "#/components/schemas/AIModelFailedEvent"
+                          },
+                          "event": {
+                            "const": "ai.model.failed",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.model.failed",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
                             "$ref": "#/components/schemas/AIModelStartedEvent"
                           },
                           "event": {
@@ -11871,6 +11998,39 @@
                           "event"
                         ],
                         "title": "Event ai.tool.started",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AIToolWaitingEvent"
+                          },
+                          "event": {
+                            "const": "ai.tool.waiting",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event ai.tool.waiting",
                         "type": "object"
                       },
                       {

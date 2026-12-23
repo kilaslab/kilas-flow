@@ -1,6 +1,7 @@
 package nodes_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -254,4 +255,43 @@ func TestStreamingIsAnEndpointResponseMode(t *testing.T) {
 		}
 	}
 	t.Error("the endpoint offers no Stream From Nodes option")
+}
+
+// An endpoint nobody chose Execution for stores none, so that one whose author
+// chose Durable can be told from it: the editor writes the defaults of a
+// node's own fields into every node it adds, and an option's only once somebody
+// adds the option. Fast stored as a field of its own, where only unreleased
+// builds had it, is not honoured: the editor could not show it.
+func TestAnEndpointsExecutionIsAutomaticUntilItIsChosen(t *testing.T) {
+	t.Parallel()
+	endpoint, _ := apiEndpointDefinitions(t)
+	for _, property := range endpoint.Parameters {
+		if property.Key == "execution" {
+			t.Error("Execution is a field of its own, whose default the editor would write into every endpoint")
+		}
+	}
+	for name, test := range map[string]struct {
+		set  map[string]any
+		fast bool
+	}{
+		"nothing":                         {set: map[string]any{}},
+		"other options":                   {set: map[string]any{"options": map[string]any{"responseCode": 201}}},
+		"automatic":                       {set: map[string]any{"options": map[string]any{"execution": "automatic"}}},
+		"durable":                         {set: map[string]any{"options": map[string]any{"execution": "durable"}}},
+		"fast":                            {set: map[string]any{"options": map[string]any{"execution": "fast"}}, fast: true},
+		"durable, where main had it once": {set: map[string]any{"execution": "durable"}},
+		"fast, where main had it once":    {set: map[string]any{"execution": "fast"}},
+	} {
+		parameters := map[string]any{"method": "GET", "path": "/users", "authentication": "none", "responseMode": nodes.ResponseModeNode}
+		maps.Copy(parameters, test.set)
+		if err := endpoint.Validate(workflow.Node{Parameters: parameters}); err != nil {
+			t.Errorf("%s was refused: %v", name, err)
+		}
+		if got := workflow.EndpointRunsFast(parameters); got != test.fast {
+			t.Errorf("%s runs fast: %v, want %v", name, got, test.fast)
+		}
+	}
+	if err := endpoint.Validate(workflow.Node{Parameters: map[string]any{"path": "/users", "options": map[string]any{"execution": "sometimes"}}}); err == nil {
+		t.Error("an unknown execution was accepted")
+	}
 }

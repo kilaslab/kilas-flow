@@ -64,15 +64,18 @@ func TestAPartialOutputRoundTripsThroughTheStoredCheckpoint(t *testing.T) {
 
 // Only a checkpoint carrying a partial run is written as version 2, which a
 // binary that predates it refuses instead of resuming a per-item run with one
-// item and dropping the rest. Every other checkpoint stays version 1, the
-// bytes those binaries read. This binary reads both, and still refuses a
-// version it does not know.
-func TestOnlyACheckpointCarryingAPartialRunIsVersionTwo(t *testing.T) {
+// item and dropping the rest, and only one whose node runs again as version 3,
+// which one that would complete the node with the answer refuses. Every other
+// checkpoint stays version 1, the bytes those binaries read. This binary reads
+// them all, and still refuses a version it does not know.
+func TestACheckpointIsOnlyAsNewAsWhatItCarries(t *testing.T) {
+	partial := &PartialOutput{Output: workflow.NodeOutput{{}}}
 	for _, tc := range []struct {
 		partial *PartialOutput
+		reenter json.RawMessage
 		want    int
-	}{{nil, 1}, {&PartialOutput{Output: workflow.NodeOutput{{}}}, 2}} {
-		raw, err := marshalCheckpoint(Checkpoint{SuspendNode: "hold", Partial: tc.partial})
+	}{{nil, nil, 1}, {partial, nil, 2}, {nil, json.RawMessage(`1`), 3}, {partial, json.RawMessage(`1`), 3}} {
+		raw, err := marshalCheckpoint(Checkpoint{SuspendNode: "hold", Partial: tc.partial, Reenter: tc.reenter})
 		if err != nil {
 			t.Fatalf("marshalCheckpoint() error = %v", err)
 		}
@@ -86,8 +89,13 @@ func TestOnlyACheckpointCarryingAPartialRunIsVersionTwo(t *testing.T) {
 			t.Errorf("partial %v: unmarshalCheckpoint() error = %v", tc.partial, err)
 		}
 	}
-	if _, err := unmarshalCheckpoint([]byte(`{"version":3,"suspendNode":"hold"}`)); err == nil {
-		t.Error("a version 3 checkpoint decoded, want it refused")
+	for _, refused := range []string{
+		`{"version":4,"suspendNode":"hold"}`, `{"version":0,"suspendNode":"hold"}`,
+		`{"version":2,"suspendNode":"hold","reenter":1}`, `{"version":1,"suspendNode":"hold","reenter":1}`,
+	} {
+		if _, err := unmarshalCheckpoint([]byte(refused)); err == nil {
+			t.Errorf("%s decoded, want it refused", refused)
+		}
 	}
 }
 

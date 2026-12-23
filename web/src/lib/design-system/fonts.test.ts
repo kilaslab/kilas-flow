@@ -118,7 +118,7 @@ describe('the faces the build ships', () => {
 
 	it('costs a Latin page at most 120 KB, both families, and Latin Extended text no more', () => {
 		// English and Indonesian copy, and the punctuation the messages use.
-		const latin = facesFor('Jalankan alur kerja 0123456789 — “…” · × é');
+		const latin = facesFor('Jalankan otomasi 0123456789 — “…” · × é');
 		expect(latin.map((face) => face.family).sort()).toEqual([familyOf('--kf-font-mono'), familyOf('--kf-font-sans')]);
 		expect(bytes(latin)).toBeGreaterThan(0);
 		expect(bytes(latin)).toBeLessThanOrEqual(BUDGET);

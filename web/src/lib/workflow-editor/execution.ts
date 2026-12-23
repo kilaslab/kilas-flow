@@ -321,39 +321,76 @@ export function prettyJSON(value: unknown): string {
 	}
 }
 
-/** A wrapped error title: the message first, never a sideways-scrolling blob. */
-export function errorTitle(error: unknown): string {
+/**
+ * What the server writes before a node's own words: `node "Send": ` on the
+ * node's record, `execute node "Send": ` on the run's (engine nodeFailure).
+ */
+const NODE_PREFIX = /^(?:execute )?node "((?:[^"\\]|\\.)*)": (?=\S)/;
+
+/**
+ * What it writes before a service's own explanation of a refused call
+ * (internal/routing refusedCall): `POST /api/messages returned 409 (resource
+ * conversation, operation send): `. Only when an explanation follows; a refusal
+ * without one has nothing better to show than its status.
+ */
+const REFUSED_CALL_PREFIX = /^[A-Z]+ \S* ?returned \d{3}(?: \([^()]*\))?: (?=\S)/;
+
+/**
+ * A recorded failure as a reader needs it: `sentence` is what went wrong, in
+ * the words of whoever refused, and `node` is the node that failed, for a place
+ * that does not name it already. The request, its status and the error code are
+ * in the record, which RecordedError unfolds whole.
+ */
+export function describeError(error: unknown): { sentence: string; node?: string } {
+	let sentence = errorMessage(error);
+	let node: string | undefined;
+	// Runs recorded before the server stopped naming a node twice name it twice.
+	for (let named = NODE_PREFIX.exec(sentence); named; named = NODE_PREFIX.exec(sentence)) {
+		node = named[1].replace(/\\(["\\])/g, '$1');
+		sentence = sentence.slice(named[0].length);
+	}
+	return { sentence: sentence.replace(REFUSED_CALL_PREFIX, ''), ...(node ? { node } : {}) };
+}
+
+/** Why a finished run did not succeed, in the one line the editor has for it. */
+export function runFailureLine(execution: { status: string; error?: unknown }): string {
+	if (errorMessage(execution.error, '') === '') return m.workflows_execution_status({ status: statusLabel(execution.status).toLowerCase() });
+	const { node, sentence } = describeError(execution.error);
+	return node ? `${node}: ${sentence}` : sentence;
+}
+
+function errorMessage(error: unknown, fallback: string = m.executions_run_failed()): string {
 	if (typeof error === 'string') return error;
 	if (error !== null && typeof error === 'object') {
 		const record = error as Record<string, unknown>;
 		if (typeof record.message === 'string' && record.message) return record.message;
 		if (typeof record.code === 'string' && record.code) return record.code;
 	}
-	return m.executions_run_failed();
-}
-
-/** The rest of the error record, when it carries more than the title. */
-export function errorDetail(error: unknown): string | null {
-	if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
-	const record = error as Record<string, unknown>;
-	const extras = Object.entries(record).filter(([key, value]) => key !== 'message' && typeof value !== 'object' && value !== undefined && value !== null && String(value) !== '');
-	if (extras.length === 0) return null;
-	return extras.map(([key, value]) => `${key}: ${String(value)}`).join(' · ');
+	return fallback;
 }
 
 /**
  * What a waiting execution offers its reader.
  *
+ * A run that asks somebody something (an agent's tool call that needs a yes, a
+ * message sent for approval) shows the question and the page that answers it.
+ *
  * Only an approval wait has a decision to record, so only it gets the approval
  * page; the API links one for no other mode. A timer wait says when it
  * resumes. Anything else waits on a call to its resume URL.
  */
-export type WaitingNotice = { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
+export type WaitingNotice = { kind: 'question'; question: string; url?: string } | { kind: 'approval'; approvalUrl: string } | { kind: 'timer'; resumeAt: string } | { kind: 'call' };
 
-export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string }): WaitingNotice {
+export function waitingNotice(execution: { approvalUrl?: string; resumeAt?: string; resumeUrl?: string; waitingQuestion?: string }): WaitingNotice {
+	if (execution.waitingQuestion) return { kind: 'question', question: execution.waitingQuestion, url: execution.resumeUrl };
 	if (execution.approvalUrl) return { kind: 'approval', approvalUrl: execution.approvalUrl };
 	if (execution.resumeAt) return { kind: 'timer', resumeAt: execution.resumeAt };
 	return { kind: 'call' };
+}
+
+/** A calendar day (2001-05-12), which has no time zone to be moved by. */
+export function formatDay(value: string, locale?: string): string {
+	return new Date(`${value}T00:00:00Z`).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 export function formatTimestamp(value: string | undefined, locale?: string): string {

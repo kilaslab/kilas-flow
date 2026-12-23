@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -568,7 +569,7 @@ func declaredCredentialOrder(definition node.Definition) []string {
 }
 
 func agentNode() node.Definition {
-	return node.Definition{
+	definition := node.Definition{
 		Type:        AgentNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "AI Agent",
@@ -619,6 +620,7 @@ func agentNode() node.Definition {
 				Description: "Kept for graphs saved before the system message existed. It is used only when no system message is set.",
 			},
 			{Key: "maxIterations", Label: "Maximum tool iterations", Kind: node.PropertyNumber, Default: 10},
+			needsFallbackProperty(),
 			{
 				Key: "returnIntermediateSteps", Label: "Return intermediate steps", Kind: node.PropertyBoolean, Default: false,
 				Description: "Include the full ordered message list, tool turns included, in the output item.",
@@ -631,11 +633,14 @@ func agentNode() node.Definition {
 				Key: "enableStreaming", Label: "Enable streaming", Kind: node.PropertyBoolean, Default: false,
 				Description: "Stream the model's response in real time as it generates text.",
 			},
+			agentOptions(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     AgentExecutorID,
 		Validate:       validateAgentConfiguration,
 	}
+	definition.PortsFor = withFallbackPort(definition.Inputs, definition.Outputs)
+	return definition
 }
 
 // Chain prompt sources, named as n8n names them: auto takes the text from a
@@ -662,7 +667,7 @@ const (
 )
 
 func chainLlmNode() node.Definition {
-	return node.Definition{
+	definition := node.Definition{
 		Type:        ChainNodeType,
 		Version:     workflow.V(1),
 		DisplayName: "Basic LLM Chain",
@@ -751,11 +756,14 @@ func chainLlmNode() node.Definition {
 				Key: "passthroughBinaryImages", Label: "Passthrough binary images", Kind: node.PropertyBoolean, Default: true,
 				Description: "Send input images to the model: the incoming item's image attachments go with the user message, for a vision model to read. An attachment an Image (Binary) row already sends is not sent twice. Turn off for a model that reads text only.",
 			},
+			needsFallbackProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     ChainExecutorID,
 		Validate:       validateChainConfiguration,
 	}
+	definition.PortsFor = withFallbackPort(definition.Inputs, definition.Outputs)
+	return definition
 }
 
 func validateChatModelConfiguration(n workflow.Node) error {
@@ -873,7 +881,7 @@ func validateAgentConfiguration(n workflow.Node) error {
 	if statementText(n.Parameters, "prompt") == "" {
 		return fmt.Errorf("prompt is required")
 	}
-	return nil
+	return validateAgentOptions(n.Parameters)
 }
 
 // executeChatModel emits a model descriptor for the agent that reads it.
@@ -1264,6 +1272,9 @@ type resolvedModel struct {
 	frequencyPenalty *float64
 	presencePenalty  *float64
 	reasoningEffort  string
+	// fallback answers when this model fails. Only the nodes with a Fallback
+	// Model input set it.
+	fallback *resolvedModel
 }
 
 // resolveModel performs the steps every model consumer repeats: read the
@@ -1464,6 +1475,12 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err != nil {
 		return nil, err
 	}
+	if model.fallback, err = executor.resolveFallback(ctx, ir, input, request); err != nil {
+		return nil, err
+	}
+	// Tools publish events of their own (a Code Tool's console), and may run
+	// at the same time, while the runner's sink takes one caller at a time.
+	request.Events = oneAtATime(request.Events)
 	tools := make([]ai.Tool, 0, len(toolDescriptors))
 	// One call log for the node run, whatever the number of items: its size
 	// budget is the run's. Everything it keeps goes through the request's
@@ -1472,7 +1489,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	calls := ai.NewCallRecorder(request.Scrub)
 
 	for _, descriptor := range toolDescriptors {
-		tool, err := executor.toolFrom(ctx, ir, descriptor, request)
+		tool, err := executor.agentToolFrom(ctx, ir, descriptor, request)
 		if err != nil {
 			return nil, err
 		}
@@ -1492,7 +1509,17 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		items = []workflow.Item{{JSON: map[string]any{}}}
 	}
 	out := make([]workflow.Item, 0, len(items))
+	paused, err := pausedAgentFrom(request, len(items))
+	if err != nil {
+		return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+	}
+	if paused != nil {
+		out = append(out, paused.Done...)
+	}
 	for index, item := range items {
+		if paused != nil && index < paused.Item {
+			continue
+		}
 		parameters, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
@@ -1509,7 +1536,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			ModelName:        model.name,
 			SystemPrompt:     systemPrompt,
 			Input:            textValue(parameters["prompt"], ""),
-			Tools:            bindToolsToItem(tools, item),
+			Tools:            bindToolsToItem(tools, item, index),
 			MaxIterations:    int(numberValue(parameters["maxIterations"])),
 			MaxTokens:        model.maxTokens,
 			MaxRetries:       model.maxRetries,
@@ -1523,6 +1550,10 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			FrequencyPenalty: model.frequencyPenalty,
 			PresencePenalty:  model.presencePenalty,
 			ReasoningEffort:  model.reasoningEffort,
+			Controls:         agentControls(parameters, model.fallback),
+		}
+		if paused != nil && index == paused.Item {
+			agentRequest.Resume = paused.resume
 		}
 		if hasMemory {
 			// Simple Memory resolves to this deployment's own store; Postgres
@@ -1575,6 +1606,12 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		result, err := executor.runtime.Run(runCtx, agentRequest, stream.emit)
 		stream.flush()
 		cancel()
+		if suspended, err := pauseAgent(err, index, out); suspended != nil || err != nil {
+			if err != nil {
+				return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+			}
+			return nil, suspended
+		}
 		if err != nil {
 			// A run that hit the ceiling names the bound that ended it. The
 			// chat model node's Timeout option was the wrong name: that option
@@ -1596,13 +1633,13 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		}
 
 		outputValue := any(result.Output)
-		// A run that stopped at the iteration bound answered with the stated
+		// A run that stopped at the iteration bound, or at a limit, answered with the stated
 		// fallback, not with the parser's schema, so there is nothing to parse:
 		// unmarshalling that sentence failed the node with "parser output is not
 		// valid JSON" on a run the loop had already decided was a success. The
 		// fallback is returned as it stands, the way a graph without a parser
 		// would return it.
-		if hasParser && !result.MaxIterationsReached {
+		if hasParser && !result.MaxIterationsReached && result.StoppedBy == "" {
 			// The loop validated this against the schema; a parse failure
 			// here means a graph bypassed the runner, and failing names it.
 			var parsed any
@@ -1625,6 +1662,7 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		if boolValue(parameters["returnIntermediateSteps"]) {
 			payload["intermediateSteps"] = agentSteps(result.Messages)
 		}
+		addAgentExtras(payload, agentRequest.Controls, result)
 		output := workflow.Item{JSON: payload}
 		if boolOr(parameters, "passthroughBinaryImages", true) && len(item.Binary) > 0 {
 			binary := make(map[string]workflow.BinaryRef, len(item.Binary))
@@ -1636,6 +1674,19 @@ func (executor *AgentExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 		out = append(out, output)
 	}
 	return workflow.NodeOutput{out}, nil
+}
+
+// oneAtATime makes an event sink safe to call from tools that run together.
+func oneAtATime(sink engine.NodeEventSink) engine.NodeEventSink {
+	if sink == nil {
+		return nil
+	}
+	var mu sync.Mutex
+	return func(event engine.NodeEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		sink(event)
+	}
 }
 
 // runTimeout is the deployment's ceiling on one node's model work. The chat
@@ -1852,6 +1903,9 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 	if err != nil {
 		return nil, err
 	}
+	if model.fallback, err = executor.models.resolveFallback(ctx, ir, input, request); err != nil {
+		return nil, err
+	}
 
 	items := input["main"]
 	if len(items) == 0 {
@@ -1877,18 +1931,8 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 			// a small local model it usually fails outright.
 			messages = withFormatInstructions(messages, ai.FormatInstructions(parserSchema))
 		}
-		modelRequest := ai.ModelRequest{
-			Model:            model.name,
-			Messages:         messages,
-			Temperature:      model.temperature,
-			TopP:             model.topP,
-			FrequencyPenalty: model.frequencyPenalty,
-			PresencePenalty:  model.presencePenalty,
-			MaxTokens:        model.maxTokens,
-			MaxRetries:       model.maxRetries,
-			Timeout:          model.timeout,
-			ReasoningEffort:  model.reasoningEffort,
-		}
+		modelRequest := model.settings()
+		modelRequest.Messages = messages
 		// Cancelled explicitly rather than deferred: this is a loop, and a
 		// deferred cancel would hold every item's context alive until the
 		// whole node finished.
@@ -1908,7 +1952,7 @@ func (executor *ChainExecutor) Execute(ctx context.Context, ir workflow.IRNode, 
 // run's call log; nil keeps none.
 func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflow.IRNode, request engine.Request, calls *ai.CallRecorder, model resolvedModel, modelRequest ai.ModelRequest, parserSchema map[string]any, parserRetries int, hasParser bool) (workflow.Item, error) {
 	messages := modelRequest.Messages
-	var lastErr error
+	var lastErr, mainErr error
 	attempts := 1
 	if hasParser {
 		attempts += parserRetries
@@ -1947,7 +1991,24 @@ func (executor *ChainExecutor) completeChainItem(ctx context.Context, ir workflo
 			response, err = model.model.Complete(runCtx, modelRequest)
 		}
 		cancel()
+		if err != nil && model.fallback != nil && ctx.Err() == nil {
+			// The fallback takes this attempt over, and the item's repairs
+			// after it: a model that is down is not asked again.
+			request.Events.Emit(engine.NodeEvent{
+				NodeID: ir.ID, Name: string(ai.EventModelFailed),
+				Detail: eventDetail(ai.Event{Kind: ai.EventModelFailed, Iteration: attempt, Model: model.name, Error: err.Error(), Call: calls.FinishModel(call, ai.ModelResponse{}, err)}),
+			})
+			calls.RestartConversation()
+			mainErr = fmt.Errorf("%s failed: %w", model.name, err)
+			model = *model.fallback
+			modelRequest = model.settings()
+			attempt--
+			continue
+		}
 		if err != nil {
+			if mainErr != nil {
+				err = fmt.Errorf("%w; the fallback model %s failed too: %w", mainErr, model.name, err)
+			}
 			request.Events.Emit(engine.NodeEvent{
 				NodeID: ir.ID, Name: string(ai.EventAgentFailed),
 				Detail: eventDetail(ai.Event{Kind: ai.EventAgentFailed, Iteration: attempt, Model: model.name, Error: err.Error(), Call: calls.FinishModel(call, ai.ModelResponse{}, err)}),
@@ -3469,6 +3530,9 @@ func (executor *AgentExecutor) toolFrom(ctx context.Context, ir workflow.IRNode,
 		return executor.mcpToolFrom(ir, descriptor, request)
 	case toolKindForm:
 		return executor.toolFormFrom(ir, descriptor, request)
+	case toolKindReview:
+		return nil, fmt.Errorf("node %q: %q asks a person before a tool runs, which only an AI Agent can wait for; connect it to an AI Agent",
+			ir.Name, textValue(descriptor["reviewNode"], "Human Review"))
 	default:
 		return nil, fmt.Errorf("node %q: connected tool %q has unknown kind %q",
 			ir.Name, textValue(descriptor["nodeName"], ""), textValue(descriptor["kind"], ""))

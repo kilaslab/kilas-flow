@@ -348,6 +348,11 @@ type Connection struct {
 	session *pgx.Conn
 	// unclean says the run left something no reset removes.
 	unclean bool
+	// used says the run sent something the session may have to be reset for,
+	// which is everything but readInOneTrip's queries.
+	used bool
+	// described is what the server said about the queries readInOneTrip sent.
+	described map[string]*pgconn.StatementDescription
 }
 
 // Close ends the run's use of the connection: it is closed, or cleaned and
@@ -925,6 +930,45 @@ func sameFile(left, right string) bool {
 // a document a tenant may author, so string-building the statement would make
 // every workflow an injection vector into the user's own database.
 func (connection *Connection) Query(ctx context.Context, statement string, parameters []any, limits Limits) (Result, error) {
+	return connection.query(ctx, statement, parameters, limits, connection.queryRows)
+}
+
+// QueryReadOnly is Query in a READ ONLY transaction of its own, so nothing the
+// statement calls can write to the database either.
+func (connection *Connection) QueryReadOnly(ctx context.Context, statement string, parameters []any, limits Limits) (Result, error) {
+	return connection.query(ctx, statement, parameters, limits, func(ctx context.Context, statement string, parameters []any) (*sql.Rows, func(error) error, error) {
+		tx, err := connection.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return nil, nil, err
+		}
+		end := func(err error) error {
+			if err != nil {
+				_ = tx.Rollback()
+				var refusal *pgconn.PgError
+				if errors.As(err, &refusal) && refusal.Code == "25006" {
+					return fmt.Errorf("%w: %w", ErrWouldWrite, err)
+				}
+				return err
+			}
+			return tx.Commit()
+		}
+		rows, err := tx.QueryContext(ctx, statement, parameters...)
+		if err != nil {
+			return nil, nil, end(err)
+		}
+		return rows, end, nil
+	})
+}
+
+func (connection *Connection) queryRows(ctx context.Context, statement string, parameters []any) (*sql.Rows, func(error) error, error) {
+	rows, err := connection.db.QueryContext(ctx, statement, parameters...)
+	return rows, func(err error) error { return err }, err
+}
+
+// query sends a statement with send, which also returns what ends it: given
+// the error the rows ended with, it returns the one to report.
+func (connection *Connection) query(ctx context.Context, statement string, parameters []any, limits Limits,
+	send func(context.Context, string, []any) (*sql.Rows, func(error) error, error)) (Result, error) {
 	if connection == nil || connection.db == nil {
 		return Result{}, fmt.Errorf("database connection is not open")
 	}
@@ -948,14 +992,20 @@ func (connection *Connection) Query(ctx context.Context, statement string, param
 	queryCtx, cancel := context.WithTimeout(ctx, limits.Timeout)
 	defer cancel()
 
+	if result, err := connection.readInOneTrip(queryCtx, statement, parameters, limits.MaxRows); err == nil || queryCtx.Err() != nil {
+		return result, err
+	}
 	connection.sends(statement)
-	rows, err := connection.db.QueryContext(queryCtx, statement, parameters...)
+	rows, end, err := send(queryCtx, statement, parameters)
 	if err != nil {
 		return Result{}, fmt.Errorf("query failed: %w", answered(err))
 	}
-	defer rows.Close()
-
-	return scanRows(rows, limits.MaxRows)
+	result, err := scanRows(rows, limits.MaxRows)
+	_ = rows.Close()
+	if err = end(err); err != nil {
+		return Result{}, err
+	}
+	return result, nil
 }
 
 // unresettable are the calls whose effect a session cannot be rid of. A setting
@@ -967,6 +1017,7 @@ var unresettable = regexp.MustCompile(`(?i)set_config|setseed`)
 // that Close ends the connection. A function that makes the same call inside
 // is not seen: what it set is then reset, to empty text.
 func (connection *Connection) sends(statement string) {
+	connection.used = true
 	if connection.pool != nil && unresettable.MatchString(statement) {
 		connection.unclean = true
 	}

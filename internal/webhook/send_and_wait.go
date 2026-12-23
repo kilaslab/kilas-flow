@@ -70,7 +70,19 @@ type SendAndWaitPage struct {
 	DisapproveLabel string `json:"disapproveLabel,omitempty"`
 	Disapprove      bool   `json:"disapprove,omitempty"`
 	Attribution     bool   `json:"attribution"`
+	// AskReason adds a text box to the disapprove choice, whose text is
+	// recorded as the answer's note.
+	AskReason bool `json:"askReason,omitempty"`
 }
+
+// sendAndWaitNote is the disapprove form's text box, and the answer's key.
+const sendAndWaitNote = "note"
+
+// sendAndWaitRefusal is the id of that form.
+const sendAndWaitRefusal = "refusal"
+
+// sendAndWaitNoteMax bounds what a note keeps.
+const sendAndWaitNoteMax = 2000
 
 func (page SendAndWaitPage) approveLabel() string {
 	if label := strings.TrimSpace(page.ApproveLabel); label != "" {
@@ -115,16 +127,21 @@ func renderSendAndWaitApproval(language string, page SendAndWaitPage, choice str
 	if strings.TrimSpace(page.Message) != "" {
 		builder.WriteString("<p class=\"question\">" + html.EscapeString(page.Message) + "</p>\n")
 	}
+	// The box belongs to the refusal's form, but stands above both buttons.
+	if page.AskReason && page.Disapprove && choice != "true" {
+		builder.WriteString("<div class=\"field\">\n<label for=\"" + sendAndWaitNote + "\">" + html.EscapeString(pageWord(language, "Reason, if you say no (optional)")) + "</label>\n")
+		builder.WriteString("<textarea id=\"" + sendAndWaitNote + "\" name=\"" + sendAndWaitNote + "\" form=\"" + sendAndWaitRefusal + "\" rows=\"3\" maxlength=\"" + strconv.Itoa(sendAndWaitNoteMax) + "\"></textarea>\n</div>\n")
+	}
 	builder.WriteString("<div class=\"actions\">\n")
 	button := func(approved, label string) {
 		// The approval is the filled button and the refusal the quiet one, so
 		// the two are never mistaken for each other.
-		class := ""
+		class, id := "", ""
 		if approved == "false" {
-			class = " class=\"quiet\""
+			class, id = " class=\"quiet\"", " id=\""+sendAndWaitRefusal+"\""
 		}
 		// Posts to the page's own address: the token is all it needs.
-		builder.WriteString("<form method=\"post\" action=\"\">\n")
+		builder.WriteString("<form method=\"post\" action=\"\"" + id + ">\n")
 		builder.WriteString("<input type=\"hidden\" name=\"approved\" value=\"" + approved + "\">\n")
 		builder.WriteString("<button type=\"submit\"" + class + ">" + html.EscapeString(pageWord(language, label)) + "</button>\n</form>\n")
 	}
@@ -208,6 +225,12 @@ func (handler *FormWaiting) submitSendAndWait(w http.ResponseWriter, r *http.Req
 			data = map[string]any{"approved": true, "respondedAt": respondedAt}
 		case choice == "false" && sendAndWait.Disapprove:
 			data = map[string]any{"approved": false, "respondedAt": respondedAt}
+			if note, _ := body[sendAndWaitNote].(string); sendAndWait.AskReason && strings.TrimSpace(note) != "" {
+				if runes := []rune(note); len(runes) > sendAndWaitNoteMax {
+					note = string(runes[:sendAndWaitNoteMax])
+				}
+				data[sendAndWaitNote] = strings.TrimSpace(note)
+			}
 		default:
 			writeAnswer(w, r, http.StatusBadRequest, "Response rejected",
 				"This page does not offer that choice.", sendAndWait.Attribution)

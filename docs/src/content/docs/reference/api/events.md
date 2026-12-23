@@ -28,9 +28,11 @@ sidebar:
 | `ai.model.started` | no | An AI node sent one request to its model. `data` names the model and the tool-loop iteration. |
 | `ai.model.delta` | no | Streamed model output. `data.delta` is the next chunk of text, coalesced to about four updates per second. |
 | `ai.model.completed` | no | One model request finished. `data.usage` carries token counts when the provider reports them. |
+| `ai.model.failed` | no | One model request failed and the run goes on: the fallback model answers instead, or a summary was skipped. `data.error` says why. A failure that ends the run is `ai.agent.failed`. |
 | `ai.tool.started` | no | An agent called a tool. `data.tool` names it and `data.detail` carries the redacted arguments. |
 | `ai.tool.completed` | no | A tool call returned. `data.detail` carries the redacted result. |
 | `ai.tool.failed` | no | A tool call failed. `data.error` says why; the agent sees the error and may retry. |
+| `ai.tool.waiting` | no | A tool call waits for a person, and the run is parked until they answer. `ai.tool.completed` or `ai.tool.failed` ends the same call later. |
 | `ai.agent.completed` | no | An agent produced its final answer. |
 | `ai.agent.failed` | no | An agent run ended with an error. |
 | `execution.event` | no | Any event type added after this client was built. The payload's `type` carries its real name; ignore what you do not recognise. |

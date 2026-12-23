@@ -71,14 +71,16 @@ var indonesianPageWords = map[string]string{
 	"Your answers were received, but the workflow behind this form did not finish.":        "Jawaban Anda sudah diterima, tetapi proses di balik formulir ini tidak selesai.",
 	"One moment": "Tunggu sebentar",
 	"Your answers were received and the next step is being prepared. This page reloads on its own.": "Jawaban Anda sudah diterima dan langkah berikutnya sedang disiapkan. Halaman ini memuat ulang sendiri.",
-	"Approval required": "Perlu persetujuan",
-	"Approve":           "Setujui",
-	"Disapprove":        "Tolak",
-	"Decline":           "Tolak",
-	"✅ Approve":         "✅ Setujui",
-	"❌ Decline":         "❌ Tolak",
-	"Got it, thanks":    "Terima kasih",
-	"Already answered":  "Sudah dijawab",
+	"Approval required":                "Perlu persetujuan",
+	"Approve":                          "Setujui",
+	"Disapprove":                       "Tolak",
+	"Decline":                          "Tolak",
+	"Reject":                           "Tolak",
+	"Reason, if you say no (optional)": "Alasan, kalau menolak (opsional)",
+	"✅ Approve":                        "✅ Setujui",
+	"❌ Decline":                        "❌ Tolak",
+	"Got it, thanks":                   "Terima kasih",
+	"Already answered":                 "Sudah dijawab",
 	"A response to this message has already been recorded.": "Pesan ini sudah pernah dijawab.",
 	"No longer waiting": "Tidak menunggu lagi",
 	"This message is no longer waiting for a response.": "Pesan ini tidak lagi menunggu jawaban.",
@@ -217,6 +219,8 @@ button.quiet { background: transparent; border-color: var(--field-line); color: 
 button.quiet:hover { background: var(--page); }
 button:active { transform: translateY(1px); }
 .fields + button { margin-top: 28px; }
+.question + .field { margin-top: 20px; }
+.field + .actions { margin-top: 16px; }
 .actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; }
 a { color: var(--focus); font-weight: 600; text-underline-offset: 3px; }
 .working { margin-top: 24px; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
