@@ -15,14 +15,15 @@ server.
 | **Gmail**, the same operation | One address | The same | you send from a Google account. |
 | **Telegram**, *Operation* **sendAndWait** | A chat or a group. Anybody in it can press the button. | `data.approved` or `data.text`; no form | the answer should come within minutes. |
 | **Form Page** after a **Form** trigger | The person who sent the form | That page's fields: `Phone` | the same person has more to fill in, and the next page depends on the last. |
-| **Wait**, *Resume* **On form submitted** | Whoever you send `{{ $execution.resumeFormUrl }}` to | The fields. With no fields it is an approval page at `{{ $execution.approvalUrl }}`, and gives `approved` and `note`. | the question goes out some other way, such as WhatsApp or your own app. |
-| **Wait**, *Resume* **On webhook call** | A program: whatever posts to `{{ $execution.resumeUrl }}` | The request: `body.answer` | your own page or backend collects the answer. |
+| **Wait**, *Resume* **On form submitted** | Whoever you send its link to, `resumeFormUrl` | The fields. With no fields it is an approval page, linked as `approvalUrl`, and gives `approved` and `note`. | the question goes out some other way, such as WhatsApp or your own app. |
+| **Wait**, *Resume* **On webhook call** | A program: whatever posts to `resumeUrl` | The request: `body.answer` | your own page or backend collects the answer. |
 | **Respond to Chat**, *Operation* **Send a message and wait for the reply** | The person who is chatting | `chatInput` | the workflow starts from a [chat](/concepts/chat-trigger/#respond-to-chat). |
 | **Human Review** between an AI Agent and its tools | A person you choose, by page, chat, Telegram, Gmail or another workflow | Nothing. The tool runs, or the agent reads that it was refused. | [an agent](/guides/ai-agents/#ask-a-person-before-a-tool-runs) wants to do something risky. |
 | A node pack's operation that waits | Whoever the service asks | What the service sends back | your product has [its own way of asking](/guides/node-authoring/#an-operation-that-waits-for-the-answer). |
 
 A Wait node sends nothing. Put the node that sends the link before it, and the
-Wait right after.
+Wait right after. The link is an expression on `$execution`, such as
+`{{ $execution.resumeFormUrl }}`.
 
 The first three nodes ask once for all their items. To ask about each item in
 turn, put the node on the *loop* output of a **Loop Over Items** and lead it back
