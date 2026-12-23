@@ -120,7 +120,7 @@ test('export and import', async ({ page, server }) => {
 		const errors = await prepare(p, look as any);
 		const n = new Notes(p, `dialogs/${name}`);
 		await p.goto(`${server.baseURL}/app/workflows`); await settle(p);
-		await n.step('open import', async () => { await p.getByRole('button', { name: /Import/i }).first().click(); await wait(p); await n.shot('import', true); return focus(p); });
+		await n.step('open import', async () => { await p.getByRole('button', { name: /Impor/i }).first().click(); await wait(p); await n.shot('import', true); return focus(p); });
 		await n.step('empty', async () => { await p.locator('[role=dialog] form button[type=submit]').click(); await wait(p); await n.shot('import-empty'); });
 		await n.step('bad json', async () => { await p.locator('#import-paste').fill('{"name": oops'); await p.locator('[role=dialog] form button[type=submit]').click(); await wait(p); await n.shot('import-bad'); });
 		await n.step('import', async () => { await p.locator('#import-paste').fill(JSON.stringify(n8n, null, 1)); await wait(p, 900); await n.shot('import-filled', true); await p.locator('[role=dialog] form button[type=submit]').click(); await wait(p, 1200); await n.shot('import-report', true); return focus(p); });
