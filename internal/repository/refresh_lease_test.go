@@ -410,3 +410,27 @@ func TestALateClaimSpendsTheSuccessorOnlyUnderItsOwnLease(t *testing.T) {
 		t.Fatalf("stored refresh token = %q, %v", stored["refresh_token"], err)
 	}
 }
+
+// interruptedLeases answers as SQLite does when a run's deadline passes in the
+// middle of a statement: with its own error, not the context's.
+type interruptedLeases struct{ repository.RenewalLeases }
+
+func (interruptedLeases) Claim(ctx context.Context, _ repository.IdempotencyClaim) (repository.IdempotencyClaimResult, error) {
+	<-ctx.Done()
+	return repository.IdempotencyClaimResult{}, errors.New("clear expired idempotency key: interrupted (9)")
+}
+
+// A run that ran out of time says so, wherever in the wait that was.
+func TestADeadlineWhileClaimingIsToldAsOne(t *testing.T) {
+	t.Parallel()
+	provider := newRotatingProvider(t, 0)
+	inner, _ := leasedStore(t)
+	store := repository.NewRefreshingCredentialStore(inner, provider.server.Client(), "", "", "", repository.WithRenewalLease(interruptedLeases{}))
+	tenant := repository.TenantScope{ID: "default"}
+	created := seedAuthorizationCode(t, inner, tenant, provider.server.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := store.Resolve(ctx, tenant, created.ID); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Resolve() error = %v, want the deadline", err)
+	}
+}

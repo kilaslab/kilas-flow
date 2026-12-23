@@ -418,7 +418,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 	for {
 		record, fields, err := store.CredentialRepository.Resolve(ctx, tenant, credentialID)
 		if err != nil {
-			return credentials.Record{}, nil, err
+			return credentials.Record{}, nil, endedBy(ctx, err)
 		}
 		if !kind.needsToken(fields, time.Now().UTC()) {
 			return record, fields, nil
@@ -435,7 +435,7 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		asked := time.Now()
 		release, held, err := store.claimRefresh(ctx, tenant, credentialID, refreshToken)
 		if err != nil {
-			return credentials.Record{}, nil, fmt.Errorf("%s: could not claim the token refresh: %w", kind.describe(record), err)
+			return credentials.Record{}, nil, endedBy(ctx, fmt.Errorf("%s: could not claim the token refresh: %w", kind.describe(record), err))
 		}
 		if !held {
 			// Another process is spending this refresh token. Its answer is
@@ -460,6 +460,15 @@ func (store *RefreshingCredentialStore) renew(ctx context.Context, tenant Tenant
 		// The refresh token was spent between the read above and the claim;
 		// the row now holds its successor, or a token that needs nothing.
 	}
+}
+
+// endedBy is why a statement failed: the end of ctx if that has come, which a
+// database reports in words of its own, and err otherwise.
+func endedBy(ctx context.Context, err error) error {
+	if ended := ctx.Err(); ended != nil {
+		return ended
+	}
+	return err
 }
 
 // refreshHeld refreshes under a held lease. The row is read again first,
