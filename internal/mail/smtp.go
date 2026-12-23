@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/smtp"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -77,8 +78,18 @@ func Send(ctx context.Context, settings SMTPSettings) error {
 	if err := writer.Close(); err != nil {
 		return fmt.Errorf("the SMTP server refused the message: %w", err)
 	}
-	return client.Quit()
+	// The server has taken the message, so it is sent. A connection that ends
+	// badly from here on is not a failure: reported as one, it would have the
+	// caller send the same message again.
+	hangUp := time.AfterFunc(goodbyeTimeout, func() { _ = client.Close() })
+	defer hangUp.Stop()
+	_ = client.Quit()
+	return nil
 }
+
+// goodbyeTimeout is how long a server that has taken the message gets to
+// answer QUIT.
+const goodbyeTimeout = 2 * time.Second
 
 // PingSMTP proves a credential: the same dial, greeting, upgrade and login a
 // send performs, and nothing after it — no envelope is opened and no message

@@ -33,52 +33,41 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Added
+
+- The Send Email node can ask a question by mail and wait for the answer
+  (*Send and Wait for Response*), over any SMTP server: the approval buttons,
+  text answer, custom form, wait limit and output of the Gmail node. n8n's Send
+  Email node set to that operation imports onto it and exports back.
+
 ### Changed
 
-- **Poll times that cannot run are refused.** A workflow whose polling trigger
-  has an unknown mode, an hour of 25 or a cron expression that never fires no
-  longer activates or runs by hand, and the message names the rule. A workflow
-  that is already active with such a rule goes on polling, as often as before if
-  it has no valid rule, and the server log names it.
-- *Every Hour* polls at the minute it is set to (0 when none is), instead of an
-  hour after the last poll. *Every X* without a unit or a value is every 2 hours,
-  as in n8n; it was every minute, or that many minutes.
-- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
-  up to 4 hours, or at its next poll time if that is sooner. The first poll after
-  activation starts at 1 minute and never waits more than 15.
-- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
 
 ### Fixed
 
-- **Polling triggers poll when their Poll Times say.** The Gmail, Email (IMAP),
-  Google Calendar, Drive and Sheets, and RSS triggers polled every minute on
-  *Every Day*, *Every Week*, *Every Month* and *Custom*, and read only the first
-  of several poll times. They now follow all of them, in the workflow's timezone
-  or the server's default. The first look still comes right after activation, so
-  what arrives before the first poll time is not missed. The editor shows Poll
-  Times as a form; it showed an empty group.
-- **New poll times take effect when you publish them**, also when a poll is
-  running at that moment. Before, a trigger that polled once in two hours kept to
-  the poll it had planned.
-- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
-  for some weeks, and less for some calendars. A trigger that asked further back
-  started over and reported nothing. It now reads the calendar itself and reports
-  every event created or updated since its last poll, and the cancelled ones that
-  Google still returns. A single cancelled date of a repeating event starts one
-  run, not two.
-- **A poll that finds many items emits all of them.** The RSS trigger lost every
-  new entry past the 20th in one poll, the Gmail trigger every message past the
-  first 100 changes, or past the newest 25 after a long pause. The rest now
-  follow a minute later. An RSS feed with more than 200 entries no longer emits
-  its old ones over and over.
-- **The Gmail trigger's filters hold for every poll.** Search, sender, labels and
-  read status counted for the first poll only; after it, any new mail started a
-  run. A search with a quote left open no longer swallows the filters after it.
-- **The RSS trigger starts over when its feed URL changes**, instead of starting
-  runs for what the other feed already holds. The first entry of a feed that was
-  empty at activation now starts one.
-- A weekly or monthly time in an imported n8n Cron node that leaves out its hour
-  runs at 14:00, n8n's default, instead of midnight.
+- An n8n node with an operation KilasFlow does not have no longer imports as
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
 
 ## [0.2.0] - 2026-12-23
 
@@ -2040,6 +2029,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Large request bodies cost less.** A run that starts in the process that took
+  its request uses the body that was read there instead of reading it again, and
+  what is stored of its nodes is no longer copied several times on the way to
+  PostgreSQL. A 500 KB body takes about a quarter less CPU.
 - **Expressions are read once.** The server remembers the ones it evaluated
   lately instead of parsing them again for every item and every run, so a workflow
   that computes over many items takes noticeably less CPU.

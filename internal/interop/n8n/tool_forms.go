@@ -677,7 +677,7 @@ func sendAndWaitToKilas(channel string, customForm bool, node Node, parameters m
 				parameters["jsonOutput"] = gmailJSONOutput(value, rows)
 				issues = append(issues, Unsupported{
 					Severity: SeverityLossy, Field: "jsonOutput",
-					Reason: fmt.Sprintf("before Gmail 2.3 n8n keys a custom form's answer by each field's label and ignores its "+
+					Reason: fmt.Sprintf("the n8n "+channel+" node keys a custom form's answer by each field's label at this version and ignores its "+
 						"fieldName; the fieldName of %s was dropped so the answer keeps n8n's keys, and does not go back out on export",
 						quotedList(stripped)),
 				})

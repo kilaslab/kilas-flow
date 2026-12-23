@@ -2,7 +2,6 @@ package webhook
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -20,7 +19,7 @@ import (
 // Service implements it.
 type FastRunner interface {
 	FastEnabled() bool
-	StartFast(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage) (*engine.FastRun, error)
+	StartFast(ctx context.Context, binding repository.WebhookBinding, payload engine.Payload) (*engine.FastRun, error)
 }
 
 var _ FastRunner = (*engine.Service)(nil)
@@ -44,7 +43,7 @@ func (handler *Handler) fastRunner(binding repository.WebhookBinding) (FastRunne
 // as the queue does. The engine's Service implements it.
 type InlineRunner interface {
 	InlineEnabled() bool
-	StartInline(ctx context.Context, binding repository.WebhookBinding, payload json.RawMessage, accepted bool) (*engine.FastRun, error)
+	StartInline(ctx context.Context, binding repository.WebhookBinding, payload engine.Payload, accepted bool) (*engine.FastRun, error)
 }
 
 var _ InlineRunner = (*engine.Service)(nil)
@@ -69,7 +68,7 @@ func (handler *Handler) inlineRunner(r *http.Request, binding repository.Webhook
 
 // serveInline starts the run and answers, from the run or as soon as it is
 // taken, and reports false, with nothing done, when the run has to be queued.
-func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload json.RawMessage, runner InlineRunner) bool {
+func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, kind TriggerKind, payload engine.Payload, runner InlineRunner) bool {
 	if handler.refuseEnded(w, released, binding.TenantID) {
 		return true
 	}
@@ -106,7 +105,7 @@ func (handler *Handler) serveInline(w http.ResponseWriter, r, released *http.Req
 // serveFast starts the run and answers from it. The request has passed every
 // gate; the claim of its delivery identifier is taken as for a queued run, so
 // a repeated delivery does not run twice.
-func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload json.RawMessage, runner FastRunner) {
+func (handler *Handler) serveFast(w http.ResponseWriter, r, released *http.Request, binding repository.WebhookBinding, payload engine.Payload, runner FastRunner) {
 	if handler.refuseEnded(w, released, binding.TenantID) {
 		return
 	}

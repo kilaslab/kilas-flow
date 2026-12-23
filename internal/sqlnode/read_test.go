@@ -322,8 +322,10 @@ func TestAReadSurvivesAChangedTable(t *testing.T) {
 func TestAReadIsBoundedByTheStatementTimeout(t *testing.T) {
 	live := newLivePostgres(t, 1, time.Minute)
 	connection := live.open(t)
+	// Long enough for a busy server to have begun: PostgreSQL ignores a request
+	// to cancel that comes before the query does.
 	_, err := connection.Query(context.Background(),
-		"SELECT count(*) FROM generate_series(1, 100000000) a, generate_series(1, 1000) b", nil, sqlnode.Limits{Timeout: 100 * time.Millisecond})
+		"SELECT count(*) FROM generate_series(1, 100000000) a, generate_series(1, 1000) b", nil, sqlnode.Limits{Timeout: 2 * time.Second})
 	if err == nil || !strings.Contains(err.Error(), "deadline") {
 		t.Fatalf("error = %v, want a timeout", err)
 	}
@@ -331,4 +333,14 @@ func TestAReadIsBoundedByTheStatementTimeout(t *testing.T) {
 	next := live.open(t)
 	defer next.Close()
 	one(t, next, "SELECT 1 AS one")
+	// The server is told as well: it would work on it for an hour.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		running := one(t, next, "SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%generate_series(1, 1000) b%' AND pid <> pg_backend_pid()")
+		if running == int64(0) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%v such queries still run", running)
+		}
+	}
 }
