@@ -206,18 +206,18 @@ DESIGN-BUDGET {"surface":"version-panel","project":"dark-1440","fontSizes":["11p
 [dark-1440] › visual/surfaces.spec.ts:498:2 › product surfaces › chat panel
 DESIGN-BUDGET {"surface":"chat-panel","project":"dark-1440","fontSizes":["11px","12px","13px","16px"],"smallText":[],"heightOwners":{"24":"button[Zoom In].svelte-flow__controls-button.svelte-flow__controls-zoomin","28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","1px":"span.kf-port.kf-port-attachment"},"fontWeights":["400","500","600"],"radii":["1px","4px","6px","10px"],"controlHeights":[24,28],"backgrounds":10,"contrastFailures":[],"oddIcons":[]}
 
-[88/273] [dark-1440] › visual/surfaces.spec.ts:513:2 › product surfaces › failed execution replay
 [dark-1440] › visual/surfaces.spec.ts:506:2 › product surfaces › executions list
 DESIGN-BUDGET {"surface":"executions-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[88/273] [dark-1440] › visual/surfaces.spec.ts:513:2 › product surfaces › failed execution replay
 [89/273] [dark-1440] › visual/surfaces.spec.ts:520:2 › product surfaces › credentials with the new-credential dialog open
 [dark-1440] › visual/surfaces.spec.ts:513:2 › product surfaces › failed execution replay
 DESIGN-BUDGET {"surface":"execution-failed","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[],"oddIcons":[]}
 
-[90/273] [dark-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 [dark-1440] › visual/surfaces.spec.ts:520:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[90/273] [dark-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 [91/273] [dark-1440] › visual/surfaces.spec.ts:538:2 › product surfaces › data tables list
 [dark-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 DESIGN-BUDGET {"surface":"credentials-list","project":"dark-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
@@ -319,24 +319,24 @@ DESIGN-BUDGET {"surface":"executions-list","project":"light-1440","fontSizes":["
 [light-1440] › visual/surfaces.spec.ts:513:2 › product surfaces › failed execution replay
 DESIGN-BUDGET {"surface":"execution-failed","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2","3px":"span.kf-run-badge"},"fontWeights":["400","500","600"],"radii":["3px","4px","6px","10px"],"controlHeights":[28],"backgrounds":8,"contrastFailures":[],"oddIcons":[]}
 
-[150/273] [light-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 [light-1440] › visual/surfaces.spec.ts:520:2 › product surfaces › credentials with the new-credential dialog open
 DESIGN-BUDGET {"surface":"credentials-dialog","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[150/273] [light-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 [151/273] [light-1440] › visual/surfaces.spec.ts:538:2 › product surfaces › data tables list
 [light-1440] › visual/surfaces.spec.ts:531:2 › product surfaces › credentials list
 DESIGN-BUDGET {"surface":"credentials-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
 
-[152/273] [light-1440] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 [light-1440] › visual/surfaces.spec.ts:538:2 › product surfaces › data tables list
 DESIGN-BUDGET {"surface":"datastores-list","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":4,"contrastFailures":[],"oddIcons":[]}
 
+[152/273] [light-1440] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 [153/273] [light-1440] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
-[light-1440] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
-DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
-
 [light-1440] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
+
+[light-1440] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
+DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
 [154/273] [light-1440] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [155/273] [light-1440] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
@@ -455,10 +455,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"light-1440","fontSizes":["
 [light-1440] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1440","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[184/273] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [light-1440] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1440","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
+[184/273] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [185/273] [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -515,10 +515,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"dark-1280","fontSizes":["1
 [dark-1280] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
+[199/273] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [dark-1280] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-[199/273] [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [200/273] [dark-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [dark-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -635,10 +635,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"dark-1280","fontSizes":["1
 [dark-1280] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"dark-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[229/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [dark-1280] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"dark-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
+[229/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [230/273] [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -695,10 +695,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"light-1280","fontSizes":["
 [light-1280] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[244/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [light-1280] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
+[244/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [245/273] [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -755,10 +755,10 @@ DESIGN-BUDGET {"surface":"datastores-list","project":"light-1280","fontSizes":["
 [light-1280] › visual/surfaces.spec.ts:545:2 › product surfaces › data table detail
 DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":["11px","12px","13px","14px","16px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
 
-[259/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [light-1280] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
+[259/273] [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 [260/273] [light-1280] › visual/surfaces.spec.ts:416:2 › product surfaces › editor with a nine-node agent workflow
 [light-1280] › visual/surfaces.spec.ts:408:2 › product surfaces › workflows list
 DESIGN-BUDGET {"surface":"workflows-list","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":5,"contrastFailures":[],"oddIcons":[]}
@@ -818,4 +818,4 @@ DESIGN-BUDGET {"surface":"datastore-detail","project":"light-1280","fontSizes":[
 [light-1280] › visual/surfaces.spec.ts:553:2 › product surfaces › settings
 DESIGN-BUDGET {"surface":"settings","project":"light-1280","fontSizes":["11px","12px","13px","14px"],"smallText":[],"heightOwners":{"28":"button[Language].gap-2.rounded-lg.border.h-7.pr-2"},"radiusOwners":{"6px":"a.flex.items-center.gap-2.rounded-md.focus-visible:outline-2","4px":"span.grid.size-5.place-items-center.rounded.bg-sidebar-primary","10px":"button.gap-2.rounded-lg.border.h-7.pr-2"},"fontWeights":["400","500","600"],"radii":["4px","6px","10px"],"controlHeights":[28],"backgrounds":6,"contrastFailures":[],"oddIcons":[]}
 
-  273 passed (2.8m)
+  273 passed (3.2m)
