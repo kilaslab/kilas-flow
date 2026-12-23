@@ -177,7 +177,7 @@ mostly the one to go on from:
   the group behind it.
 - **A batch that takes too much memory to read**: a compressed one may expand to
   four times that limit and 12 MiB more, a message may have 4,096 headers, and a
-  batch about 170,000 messages. Move the group behind it.
+  batch about 200,000 messages. Move the group behind it.
 - **Compressed messages in the format from before Kafka 0.11**, which a topic can
   still hold when it is older than its brokers. Move the group behind them.
 
