@@ -155,7 +155,7 @@ Parameters:
 | `method` | query | no | string | Only this request method |
 | `pattern` | query | no | string | Only this route, as its pattern: /v1/users/:id |
 | `outcome` | query | no | string | Only requests answered below 400, with a 4xx, or with a 5xx |
-| `before` | query | no | integer | Only requests older than this id |
+| `before` | query | no | string | Opaque cursor: the next of the page before, for the requests older than that page |
 | `limit` | query | no | integer | Requests to return |
 
 Responses:
@@ -171,7 +171,7 @@ Fields of the `EndpointRequestListResource` body:
 | --- | --- | --- | --- |
 | `gaps` | yes | `array or null` | Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route |
 | `items` | yes | `array or null` | — |
-| `next` | yes | `integer or null` | Pass as before for the next, older page; null on the last page |
+| `next` | yes | `string or null` | Pass as before for the next, older page; null on the last page |
 
 Response (skeleton — every field, placeholder values):
 
@@ -199,7 +199,7 @@ Response (skeleton — every field, placeholder values):
       "workflowVersionId": "string"
     }
   ],
-  "next": 0
+  "next": "string"
 }
 ```
 

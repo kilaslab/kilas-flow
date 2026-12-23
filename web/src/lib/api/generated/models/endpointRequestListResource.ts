@@ -22,5 +22,5 @@ export interface EndpointRequestListResource {
      * Pass as before for the next, older page; null on the last page
      * @nullable
      */
-  next: number | null;
+  next: string | null;
 }

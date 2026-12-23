@@ -2943,9 +2943,8 @@
           },
           "next": {
             "description": "Pass as before for the next, older page; null on the last page",
-            "format": "int64",
             "type": [
-              "integer",
+              "string",
               "null"
             ]
           }
@@ -11160,15 +11159,14 @@
             }
           },
           {
-            "description": "Only requests older than this id",
+            "description": "Opaque cursor: the next of the page before, for the requests older than that page",
             "explode": false,
             "in": "query",
             "name": "before",
             "schema": {
-              "description": "Only requests older than this id",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
+              "description": "Opaque cursor: the next of the page before, for the requests older than that page",
+              "pattern": "^[1-9][0-9]{0,17}-[0-9]{1,17}$",
+              "type": "string"
             }
           },
           {

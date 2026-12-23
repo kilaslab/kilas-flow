@@ -236,7 +236,7 @@ this section is the part of it that asks something of you.
    There is no
    promise that the two versions can serve one database side by side, and a
    0.1.0 process started against a database 0.2.0 has migrated exits with
-   `database is at schema version 60 but this build of kilasflow knows
+   `database is at schema version 63 but this build of kilasflow knows
    migrations only up to 38`.
 4. Go through "Running the server" in the checklist below before you start
    0.2.0, above all if you set `server.public_url` or
@@ -412,7 +412,7 @@ changelog section that has the full entry.
   `compose.yaml` now sets `stop_grace_period: 20s`. If you use your own
   Compose file, the `compose.yaml` of 0.1.0, Kubernetes or another
   orchestrator, set its stop or
-  termination grace period above
+  termination grace period five seconds above
   [`server.shutdown_timeout`](/operate/configuration-reference/#servershutdown_timeout),
   and raise both together. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **`outbound.allowed_hosts` now covers every outbound request**, the

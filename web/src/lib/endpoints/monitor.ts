@@ -76,21 +76,27 @@ export function errorShare(stats: EndpointStatsResource): number {
 	return Math.max(1, Math.round((errors / stats.requests) * 100));
 }
 
-/** A line of the request list: a request, or how many are missing at that place. */
-export type RequestLine = { request: EndpointRequestResource; gap?: undefined } | { gap: EndpointRequestGapResource; request?: undefined };
+/** A line of the request list, by a key of its own: a request, or how many are missing at that place. */
+export type RequestLine = { key: string } & ({ request: EndpointRequestResource; gap?: undefined } | { gap: EndpointRequestGapResource; request?: undefined });
 
 /**
  * The request list with its gaps in place, newest first: each before the first
- * request that arrived before it, or at the end.
+ * request that arrived before it, or at the end. A gap read twice is one, as it
+ * was read when more were missing: the count of a minute only grows.
  */
 export function withGaps(requests: readonly EndpointRequestResource[], gaps: readonly EndpointRequestGapResource[]): RequestLine[] {
+	const byStart = new Map<string, EndpointRequestGapResource>();
+	for (const gap of gaps) {
+		const known = byStart.get(gap.from);
+		if (!known || gap.requests > known.requests) byStart.set(gap.from, gap);
+	}
+	const places: RequestLine[] = [...byStart.values()].map((gap) => ({ key: `gap ${gap.from}`, gap }));
 	const lines: RequestLine[] = [];
 	let next = 0;
 	for (const request of requests) {
 		const at = Date.parse(request.at);
-		for (; next < gaps.length && Date.parse(gaps[next].from) > at; next++) lines.push({ gap: gaps[next] });
-		lines.push({ request });
+		for (; next < places.length && Date.parse(places[next].gap!.from) > at; next++) lines.push(places[next]);
+		lines.push({ key: `request ${request.id}`, request });
 	}
-	for (; next < gaps.length; next++) lines.push({ gap: gaps[next] });
-	return lines;
+	return [...lines, ...places.slice(next)];
 }

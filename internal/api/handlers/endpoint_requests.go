@@ -2,7 +2,10 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -72,7 +75,7 @@ type EndpointRequestResource struct {
 // EndpointRequestListResource is a page of requests, newest first.
 type EndpointRequestListResource struct {
 	Items []EndpointRequestResource    `json:"items"`
-	Next  *int64                       `json:"next" doc:"Pass as before for the next, older page; null on the last page"`
+	Next  *string                      `json:"next" doc:"Pass as before for the next, older page; null on the last page"`
 	Gaps  []EndpointRequestGapResource `json:"gaps" doc:"Where requests are missing between the ones on this page, newest first: they were answered, but the database did not keep up and they could not be logged. Whichever filter is set, a gap counts the requests of every route"`
 }
 
@@ -87,7 +90,7 @@ type endpointRequestsInput struct {
 	Method  string `query:"method" maxLength:"16" doc:"Only this request method"`
 	Pattern string `query:"pattern" maxLength:"255" doc:"Only this route, as its pattern: /v1/users/:id"`
 	Outcome string `query:"outcome" enum:"success,clientError,serverError" doc:"Only requests answered below 400, with a 4xx, or with a 5xx"`
-	Before  int64  `query:"before" minimum:"0" doc:"Only requests older than this id"`
+	Before  string `query:"before" pattern:"^[1-9][0-9]{0,17}-[0-9]{1,17}$" doc:"Opaque cursor: the next of the page before, for the requests older than that page"`
 	Limit   int    `query:"limit" minimum:"1" maximum:"100" default:"50" doc:"Requests to return"`
 }
 
@@ -150,57 +153,77 @@ func (handler *Endpoints) Requests(ctx context.Context, input *endpointRequestsI
 	if limit == 0 {
 		limit = 50
 	}
+	before, span, err := parseRequestCursor(input.Before)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity("before must be the next of an earlier page")
+	}
 	tenant := handler.tenants.Resolve(ctx)
 	rows, err := handler.requests.EndpointRequests(ctx, tenant, repository.EndpointRequestFilter{
 		Method: input.Method, Pattern: input.Pattern, Outcome: repository.EndpointRequestOutcome(input.Outcome),
-		Before: input.Before, Limit: limit + 1,
+		Before: before, Limit: limit + 1,
 	})
 	if err != nil {
 		return nil, serverProblem(ctx, "could not list the endpoint requests", err)
 	}
-	body := EndpointRequestListResource{Items: make([]EndpointRequestResource, 0, min(len(rows), limit))}
-	for index, row := range rows {
-		if index == limit {
-			next := body.Items[limit-1].ID
-			body.Next = &next
-			break
-		}
+	more := len(rows) > limit
+	rows = rows[:min(len(rows), limit)]
+	body := EndpointRequestListResource{Items: make([]EndpointRequestResource, 0, len(rows))}
+	for _, row := range rows {
 		body.Items = append(body.Items, EndpointRequestResource{
 			ID: row.ID, At: row.At, Method: row.Method, Pattern: row.Pattern, Status: row.Status, DurationMs: row.DurationMS,
 			KeyPrefix: row.KeyPrefix, ExecutionID: row.ExecutionID, WorkflowID: row.WorkflowID,
 			WorkflowVersionID: row.WorkflowVersionID, NodeID: row.NodeID,
 		})
 	}
-	if body.Gaps, err = handler.requestGaps(ctx, tenant, input.Before, body.Items, body.Next == nil); err != nil {
-		return nil, serverProblem(ctx, "could not list the endpoint requests", err)
-	}
-	return &endpointRequestsOutput{Body: body}, nil
-}
-
-// requestGaps is where requests are missing from a page of the log. Each
-// minute belongs to one page: the one with the first request older than it, or
-// the last.
-func (handler *Endpoints) requestGaps(ctx context.Context, tenant repository.TenantScope, before int64, items []EndpointRequestResource, last bool) ([]EndpointRequestGapResource, error) {
-	var span repository.EndpointRequestSpan
-	if !last {
-		span.From = items[len(items)-1].At
-	}
-	if before > 0 {
-		at, found, err := handler.requests.EndpointRequestTime(ctx, tenant, before)
-		if err != nil {
-			return nil, err
-		}
-		if !found && len(items) > 0 {
-			// Deleted since by the sweep, and so is all that was older.
-			at = items[0].At
-		}
-		span.To = at
+	if more {
+		span.From = oldestRequest(span.To, rows)
+		next := requestCursor(rows[limit-1].ID, span.From)
+		body.Next = &next
 	}
 	minutes, err := handler.requests.EndpointRequestGaps(ctx, tenant, span)
 	if err != nil {
-		return nil, err
+		return nil, serverProblem(ctx, "could not list the endpoint requests", err)
 	}
-	return mergeRequestGaps(minutes, items), nil
+	body.Gaps = mergeRequestGaps(minutes, body.Items)
+	return &endpointRequestsOutput{Body: body}, nil
+}
+
+// A page's cursor is the id of its last request and the time its gaps end at.
+// The requests go by id, the order they were answered in, and a slow one arrived
+// before others above it: the last one's own time would have a gap on two pages,
+// or on none.
+func requestCursor(id int64, gapsUntil time.Time) string {
+	return fmt.Sprintf("%d-%d", id, gapsUntil.UnixMicro())
+}
+
+// parseRequestCursor is the id to list requests before, and where the gaps of
+// that page begin. Without a cursor both are open.
+func parseRequestCursor(cursor string) (int64, repository.EndpointRequestSpan, error) {
+	if cursor == "" {
+		return 0, repository.EndpointRequestSpan{}, nil
+	}
+	first, second, _ := strings.Cut(cursor, "-")
+	id, err := strconv.ParseInt(first, 10, 64)
+	if err != nil {
+		return 0, repository.EndpointRequestSpan{}, err
+	}
+	at, err := strconv.ParseInt(second, 10, 64)
+	if err != nil {
+		return 0, repository.EndpointRequestSpan{}, err
+	}
+	return id, repository.EndpointRequestSpan{To: time.UnixMicro(at).UTC()}, nil
+}
+
+// oldestRequest is the time up to which a page tells of gaps, the next page
+// telling of the older ones: that of its oldest request, and never later than
+// the pages before it got to.
+func oldestRequest(reached time.Time, rows []repository.EndpointRequest) time.Time {
+	for _, row := range rows {
+		if reached.IsZero() || row.At.Before(reached) {
+			reached = row.At
+		}
+	}
+	return reached
 }
 
 // mergeRequestGaps joins the minutes with no request of the page between them,

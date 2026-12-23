@@ -79,11 +79,11 @@
 
 	const routes = $derived(mergeRoutes(endpoints.data?.items ?? [], stats.data?.items ?? []));
 
-	// The request list pages by id, newest first. A change of filter starts it
+	// The request list pages by a cursor, newest first. A change of filter starts it
 	// again; an answer for a filter that has since changed is dropped.
 	let requests = $state<EndpointRequestResource[]>([]);
 	let gaps = $state<EndpointRequestGapResource[]>([]);
-	let next = $state<number | null>(null);
+	let next = $state<string | null>(null);
 	let loadingRequests = $state(false);
 	let requestsFailed = $state(false);
 	let generation = 0;
@@ -269,14 +269,12 @@
 							{m.endpoints_error()}
 							<button type="button" class="ml-1 underline underline-offset-2" onclick={() => void loadRequests(requests.length > 0)}>{m.endpoints_refresh()}</button>
 						</p>
-					{:else if requests.length === 0 && !loadingRequests}
-						<p class="mt-2 text-xs text-muted-foreground">{m.endpoints_requests_none()}</p>
 					{/if}
 					{#if requests.length === 0 && loadingRequests}
 						<!-- Holds the place of the first requests, so what is under them stays put. -->
 						<div class="mt-2 h-(--kf-row-h-2line) kf-skeleton rounded-lg" aria-hidden="true"></div>
 					{/if}
-					{#if requests.length > 0 || gaps.length > 0}
+					{#if requests.length > 0 || gaps.length > 0 || (!loadingRequests && !requestsFailed)}
 						<RequestLog {requests} {gaps} busy={loadingRequests} />
 					{/if}
 					{#if next !== null}

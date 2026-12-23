@@ -19,7 +19,9 @@ package endpointlog
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,38 +36,41 @@ const (
 	// about 250 bytes, whatever its caller sent, so this is some 30 MB. A
 	// tenant's quarter of it is five seconds of 6,000 requests each.
 	DefaultCapacity = 1 << 17
-	// DefaultBatchSize keeps one write to some 25 milliseconds on SQLite,
-	// where everything else that writes waits for it.
+	// DefaultBatchSize is how many rows are written without waiting for the
+	// interval. While the writer is behind, one write takes as many as the
+	// database is good for: Sink.EndpointRequestsPerWrite.
 	DefaultBatchSize = 500
 	DefaultInterval  = time.Second
+	// DefaultWriteTimeout is how long one write may take.
+	DefaultWriteTimeout = 10 * time.Second
 	// Retention is how long a request stays in the log.
 	Retention = 7 * 24 * time.Hour
 )
 
 const (
-	// catchUpBatches is how many batches one write takes while the writer is
-	// behind. On a busy database the wait for a turn is most of a write's time,
-	// so what is behind has to move more with each turn.
-	catchUpBatches = 4
-	writeTimeout   = 10 * time.Second
-	retryPause     = time.Second
-	// closeTimeout bounds what Close spends on the rows left, and gapsTimeout
-	// what it spends on counting those it could not write.
-	closeTimeout = 5 * time.Second
-	gapsTimeout  = 2 * time.Second
-	// maxGaps is how many tenants' minutes are counted apart while the
-	// database is away. Past it they are counted by the hour.
+	retryPause = time.Second
+	// CloseTimeout is the longest Close takes. The server's own shutdown, 15
+	// seconds unless configured, comes before it, and the container is killed 20
+	// seconds after the signal (stop_grace_period in compose.yaml).
+	CloseTimeout = 4 * time.Second
+	// gapsTimeout is what Close spends on a write of what was left out, once
+	// before the rows and once after them.
+	gapsTimeout = time.Second
+	// maxGaps is how many tenants' minutes are counted apart while the database
+	// is away.
 	maxGaps = 10_000
 )
 
 // Sink is where the log is written.
 type Sink interface {
-	// RecordEndpointRequests stores all the rows or none.
+	// RecordEndpointRequests stores all the rows or none. It may number the rows
+	// it is given. A write whose answer was lost may have gone through, or still
+	// do so later: given again, with their numbers, its rows are stored once.
 	RecordEndpointRequests(ctx context.Context, requests []repository.EndpointRequest) error
-	// EndpointRequestRecorded reports whether a row is stored: a write whose
-	// answer was lost may have gone through.
-	EndpointRequestRecorded(ctx context.Context, request repository.EndpointRequest) (bool, error)
-	// RecordEndpointRequestGaps adds to the count of rows that were left out.
+	// EndpointRequestsPerWrite is the most rows one write should take.
+	EndpointRequestsPerWrite() int
+	// RecordEndpointRequestGaps adds to the count of rows that were left out:
+	// all of the counts or none.
 	RecordEndpointRequestGaps(ctx context.Context, gaps []repository.EndpointRequestGap) error
 }
 
@@ -76,31 +81,44 @@ type Options struct {
 	Interval  time.Duration
 	// TenantShare is how many queued rows one tenant may hold at once;
 	// zero means a quarter of Capacity.
-	TenantShare int
-	Logger      *slog.Logger
+	TenantShare  int
+	WriteTimeout time.Duration
+	Logger       *slog.Logger
 }
 
 // Writer queues requests and writes them in batches.
 type Writer struct {
-	sink      Sink
-	capacity  int
-	batchSize int
-	interval  time.Duration
-	logger    *slog.Logger
-	share     int
+	sink         Sink
+	capacity     int
+	batchSize    int
+	interval     time.Duration
+	writeTimeout time.Duration
+	logger       *slog.Logger
+	share        int
 
 	mu sync.Mutex
-	// batches are the rows to write, oldest first. All but the last are full,
+	// batches are the rows that wait, oldest first. All but the last are full,
 	// so adding a row never copies those that wait.
 	batches [][]repository.EndpointRequest
+	// queued and pending count the rows in hand as well: they are in memory
+	// until the database has them.
 	queued  int
 	pending map[string]int
 	gaps    map[gap]int64
+	// newest is each tenant's latest minute in gaps.
+	newest  map[string]time.Time
 	dropped int64
 	failed  int64
-	// unsure is how many rows the last write sent when it failed, until it is
-	// known whether they were stored. Only Run's goroutine reads it.
-	unsure int
+	// closed is set when nothing is written any more, and told once a request
+	// after that was logged as lost.
+	closed bool
+	told   bool
+
+	// hand holds the oldest rows, taken off batches to be written, until the
+	// database has them, and perWrite is how many of them one write takes. Only
+	// Run's goroutine uses them.
+	hand     []repository.EndpointRequest
+	perWrite int
 
 	kick     chan struct{}
 	stopOnce sync.Once
@@ -129,6 +147,9 @@ func New(sink Sink, options Options) *Writer {
 	if options.Interval <= 0 {
 		options.Interval = DefaultInterval
 	}
+	if options.WriteTimeout <= 0 {
+		options.WriteTimeout = DefaultWriteTimeout
+	}
 	if options.TenantShare <= 0 {
 		options.TenantShare = max(options.Capacity/4, 1)
 	}
@@ -138,20 +159,33 @@ func New(sink Sink, options Options) *Writer {
 	limit, giveUp := context.WithCancel(context.Background())
 	return &Writer{
 		sink: sink, capacity: options.Capacity, batchSize: options.BatchSize, interval: options.Interval,
-		logger: options.Logger, share: options.TenantShare, pending: map[string]int{}, gaps: map[gap]int64{},
-		kick: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		writeTimeout: options.WriteTimeout, logger: options.Logger, share: options.TenantShare,
+		pending: map[string]int{}, gaps: map[gap]int64{}, newest: map[string]time.Time{},
+		perWrite: sink.EndpointRequestsPerWrite(),
+		kick:     make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		limit: limit, giveUp: giveUp,
 	}
 }
 
 // Record queues one request. It never waits for the database: with the queue
 // full, or its tenant already holding its share of it, the row is left out and
-// counted.
+// counted. So is a request answered after Close, by a caller the server's
+// shutdown did not wait for.
 func (writer *Writer) Record(request repository.EndpointRequest) {
 	// These two are cut from what the caller sent, and would keep all of it in
 	// memory while the row waits: a request line can be a megabyte.
 	request.Method, request.KeyPrefix = strings.Clone(request.Method), strings.Clone(request.KeyPrefix)
 	writer.mu.Lock()
+	if writer.closed {
+		writer.dropped++
+		tell := !writer.told
+		writer.told = true
+		writer.mu.Unlock()
+		if tell {
+			writer.logger.Warn("requests are still being answered after the shutdown, and are not in the endpoint request log")
+		}
+		return
+	}
 	if writer.queued >= writer.capacity || writer.pending[request.TenantID] >= writer.share {
 		writer.dropped++
 		writer.missed(request)
@@ -175,14 +209,31 @@ func (writer *Writer) Record(request repository.EndpointRequest) {
 
 // missed counts a row that will not be in the log. The caller holds the lock.
 func (writer *Writer) missed(request repository.EndpointRequest) {
-	key := gap{request.TenantID, request.At.UTC().Truncate(time.Minute)}
-	if _, counted := writer.gaps[key]; !counted && len(writer.gaps) >= maxGaps {
-		key.at = key.at.Truncate(time.Hour)
-	}
-	writer.gaps[key]++
+	writer.addGap(request.TenantID, request.At.UTC().Truncate(time.Minute), 1)
 }
 
-// Dropped is how many requests were not logged because the queue was full.
+// addGap adds to the count of a tenant's minute. With too many minutes counted
+// the tenant's newest count moves on to the minute of the new one. It then says
+// too much of that minute, but the figures of the last hour never say too
+// little. The caller holds the lock.
+func (writer *Writer) addGap(tenant string, minute time.Time, requests int64) {
+	newest, known := writer.newest[tenant]
+	if _, counted := writer.gaps[gap{tenant, minute}]; !counted && known && len(writer.gaps) >= maxGaps {
+		if minute.After(newest) {
+			requests += writer.gaps[gap{tenant, newest}]
+			delete(writer.gaps, gap{tenant, newest})
+		} else {
+			minute = newest
+		}
+	}
+	writer.gaps[gap{tenant, minute}] += requests
+	if !known || minute.After(newest) {
+		writer.newest[tenant] = minute
+	}
+}
+
+// Dropped is how many requests were not logged because the queue was full or
+// the writer closed.
 func (writer *Writer) Dropped() int64 {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
@@ -223,9 +274,12 @@ func (writer *Writer) Run(ctx context.Context) {
 		reached := writer.flush(ctx, false)
 		if reached && tick {
 			// Once: under steady traffic there is always another begun batch.
-			if reached = writer.flush(ctx, true); reached {
-				writer.recordGaps(ctx)
-			}
+			reached = writer.flush(ctx, true)
+		}
+		if tick || !reached {
+			// Also when the rows fail: they may be what the database is too slow
+			// for.
+			writer.recordGaps(ctx)
 		}
 		if reached {
 			continue
@@ -242,9 +296,15 @@ func (writer *Writer) Run(ctx context.Context) {
 }
 
 // flush writes the full batches or, with rest set, one write of whatever there
-// is, and reports whether the database took them.
+// is, and reports whether the database took them. Once Close is called it leaves
+// the rest to finish.
 func (writer *Writer) flush(ctx context.Context, rest bool) bool {
 	for since := time.Now(); ; {
+		select {
+		case <-writer.stop:
+			return true
+		default:
+		}
 		rows := writer.next(rest)
 		if len(rows) == 0 {
 			return true
@@ -264,89 +324,69 @@ func (writer *Writer) flush(ctx context.Context, rest bool) bool {
 	}
 }
 
-// next is what one write takes: full batches, several while the writer is
-// behind, and with rest set also the last one as far as it is filled. The rows
-// stay queued until they are settled.
+// next is what one write takes of the rows in hand. With none in hand it takes
+// full batches, as many as go into one write, and with rest set also the last
+// one as far as it is filled.
 func (writer *Writer) next(rest bool) []repository.EndpointRequest {
+	if len(writer.hand) == 0 {
+		writer.hand = writer.take(rest)
+	}
+	return writer.hand[:min(len(writer.hand), writer.perWrite)]
+}
+
+// take moves rows from the queue to the writer's hand.
+func (writer *Writer) take(rest bool) []repository.EndpointRequest {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
-	count := min(len(writer.batches), catchUpBatches)
-	if last := count - 1; last >= 0 && len(writer.batches[last]) < cap(writer.batches[last]) {
-		if rest {
-			// Cut to what is read here: a row added meanwhile begins a batch of
-			// its own.
-			writer.batches[last] = writer.batches[last][:len(writer.batches[last]):len(writer.batches[last])]
-		} else {
-			count--
-		}
+	count := min(len(writer.batches), max(writer.sink.EndpointRequestsPerWrite()/writer.batchSize, 1))
+	if last := count - 1; !rest && last >= 0 && len(writer.batches[last]) < cap(writer.batches[last]) {
+		count--
 	}
-	if count == 1 {
-		return writer.batches[0]
+	if count <= 0 {
+		return nil
 	}
-	var rows []repository.EndpointRequest
-	for _, batch := range writer.batches[:max(count, 0)] {
-		rows = append(rows, batch...)
-	}
+	rows := slices.Concat(writer.batches[:count]...)
+	clear(writer.batches[:count])
+	writer.batches = writer.batches[count:]
 	return rows
 }
 
-// settle takes rows the writer is done with off the queue. They are its oldest.
+// settle takes the first of the rows in hand off the queue: the writer is done
+// with them.
 func (writer *Writer) settle(rows []repository.EndpointRequest) {
-	held := map[string]int{}
-	for _, row := range rows {
-		held[row.TenantID]++
-	}
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	writer.queued -= len(rows)
-	for tenant, count := range held {
-		if writer.pending[tenant] -= count; writer.pending[tenant] <= 0 {
-			delete(writer.pending, tenant)
+	for _, row := range rows {
+		if writer.pending[row.TenantID]--; writer.pending[row.TenantID] <= 0 {
+			delete(writer.pending, row.TenantID)
 		}
 	}
-	for left := len(rows); left > 0; {
-		first := writer.batches[0]
-		if len(first) > left {
-			writer.batches[0] = first[left:]
-			return
-		}
-		left -= len(first)
-		writer.batches[0] = nil
-		writer.batches = writer.batches[1:]
-	}
+	writer.hand = writer.hand[len(rows):]
 }
 
-// write stores rows in order and settles them, and reports false when the
-// database could not be reached, or has no room, for the rest. Rows it refuses
-// are narrowed down to the one it will not take, so that one cannot keep the
-// others out.
+// write stores the first of the rows in hand, in order, and settles them. It
+// reports false when the database could not be reached, or has no room, for the
+// rest. Rows it refuses are narrowed down to the one it will not take, so that
+// one cannot keep the others out.
 func (writer *Writer) write(ctx context.Context, rows []repository.EndpointRequest) bool {
-	if writer.unsure > 0 {
-		// The last write failed without a word on whether it went through.
-		limited, cancel := context.WithTimeout(ctx, writeTimeout)
-		stored, err := writer.sink.EndpointRequestRecorded(limited, rows[0])
-		cancel()
-		if err != nil {
-			return false
-		}
-		sent := rows[:min(writer.unsure, len(rows))]
-		writer.unsure = 0
-		if stored {
-			writer.settle(sent)
-			if rows = rows[len(sent):]; len(rows) == 0 {
-				return true
-			}
-		}
-	}
-	limited, cancel := context.WithTimeout(ctx, writeTimeout)
+	began := time.Now()
+	limited, cancel := context.WithTimeout(ctx, writer.writeTimeout)
 	err := writer.sink.RecordEndpointRequests(limited, rows)
+	slow := errors.Is(limited.Err(), context.DeadlineExceeded)
 	cancel()
 	if err == nil {
 		writer.settle(rows)
+		if time.Since(began) < writer.writeTimeout/4 {
+			writer.perWrite = min(writer.perWrite*2, writer.sink.EndpointRequestsPerWrite())
+		}
 		return true
 	}
 	if !database.RowRefused(err) {
-		writer.unsure = len(rows)
+		if slow {
+			// As many again might take as long again, for ever.
+			writer.perWrite = max(len(rows)/2, 1)
+		}
 		writer.logger.Warn("endpoint requests could not be logged yet", "count", len(rows), "error", err)
 		return false
 	}
@@ -374,7 +414,7 @@ func (writer *Writer) recordGaps(ctx context.Context) {
 		writer.mu.Unlock()
 		return
 	}
-	writer.gaps = map[gap]int64{}
+	writer.gaps, writer.newest = map[gap]int64{}, map[string]time.Time{}
 	writer.mu.Unlock()
 
 	var total int64
@@ -383,14 +423,14 @@ func (writer *Writer) recordGaps(ctx context.Context) {
 		gaps = append(gaps, repository.EndpointRequestGap{TenantID: key.tenant, At: key.at, Requests: requests})
 		total += requests
 	}
-	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, writer.writeTimeout)
 	defer cancel()
 	if err := writer.sink.RecordEndpointRequestGaps(ctx, gaps); err != nil {
 		writer.logger.Warn("the number of endpoint requests left out of the log could not be written yet", "count", total, "error", err)
 		writer.mu.Lock()
 		defer writer.mu.Unlock()
 		for key, requests := range counted {
-			writer.gaps[key] += requests
+			writer.addGap(key.tenant, key.at, requests)
 		}
 		return
 	}
@@ -398,8 +438,12 @@ func (writer *Writer) recordGaps(ctx context.Context) {
 }
 
 // finish writes what is queued for as long as Close may wait, and counts the
-// rest as left out.
+// rest as left out. What was left out before goes first: it is one small write,
+// and a server that is killed over the rows has told of it.
 func (writer *Writer) finish(ctx context.Context) {
+	limited, cancel := context.WithTimeout(ctx, gapsTimeout)
+	writer.recordGaps(limited)
+	cancel()
 	for ctx.Err() == nil {
 		rows := writer.next(true)
 		if len(rows) == 0 {
@@ -413,22 +457,23 @@ func (writer *Writer) finish(ctx context.Context) {
 		}
 	}
 	writer.mu.Lock()
+	writer.closed = true
 	left := writer.queued
-	for _, batch := range writer.batches {
+	for _, batch := range append(writer.batches, writer.hand) {
 		for _, row := range batch {
 			writer.missed(row)
 		}
 	}
 	writer.failed += int64(left)
-	writer.batches, writer.queued, writer.pending = nil, 0, map[string]int{}
+	writer.batches, writer.hand, writer.queued, writer.pending = nil, nil, 0, map[string]int{}
 	writer.mu.Unlock()
 	if left > 0 {
 		writer.logger.Warn("endpoint requests were not logged at shutdown", "count", left)
 	}
 	// Under a limit of its own: the rows may have used up theirs.
-	ctx, cancel := context.WithTimeout(context.Background(), gapsTimeout)
+	limited, cancel = context.WithTimeout(context.Background(), gapsTimeout)
 	defer cancel()
-	writer.recordGaps(ctx)
+	writer.recordGaps(limited)
 }
 
 func (writer *Writer) wake() {
@@ -438,12 +483,12 @@ func (writer *Writer) wake() {
 	}
 }
 
-// Close stops Run after it has written what is queued, and waits for it, some
-// seconds at the most.
+// Close stops Run after it has written what is queued, and waits for it,
+// CloseTimeout at the most.
 func (writer *Writer) Close() {
 	writer.stopOnce.Do(func() {
 		close(writer.stop)
-		time.AfterFunc(closeTimeout, writer.giveUp)
+		time.AfterFunc(CloseTimeout-gapsTimeout, writer.giveUp)
 	})
 	<-writer.done
 }

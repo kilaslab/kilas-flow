@@ -675,7 +675,8 @@ queued, such as a `401` or a `429`, has no run.
 
 The same figures are `GET /api/v1/endpoints/stats?window=1h|24h|7d` and
 `GET /api/v1/endpoints/requests` (filters `method`, `pattern`,
-`outcome=success|clientError|serverError`, paged with `before`), and the SDK's
+`outcome=success|clientError|serverError`; pass an answer's `next` as `before`
+for the next page), and the SDK's
 `getEndpointStats()` and `listEndpointRequests()`. In the first, `missing` is the
 number of requests of the window that could not be logged. In the second, `gaps`
 holds the same for the page's stretch of time: `from`, `to` and `requests`. Both
@@ -701,8 +702,13 @@ What is recorded, and what is not:
   the period and in the list at the place they are missing from. The quarter
   keeps a flood of calls to one workspace's URLs (anyone can call them, and
   refused calls are logged too) from pushing other workspaces' requests out.
-- Requests answered while the server shuts down are still written. A crash can
-  lose about the last second of the log; the runs themselves are not affected.
+- Requests answered while the server shuts down are still written, for up to
+  four seconds after `server.shutdown_timeout`; what that is too short for is
+  counted as missing. A request still being answered when the shutdown time is
+  over is neither in the log nor counted.
+- A crash loses what was not written yet: about the last second of the log, and
+  more when the log is behind. That is not counted either. The runs themselves
+  are not affected.
 - With more than 20,000 requests in the period, the latency figures come from
   the newest 20,000 and the page says so; the counts are of every logged request.
 - Deleting a workspace deletes its log. A request still being answered at
