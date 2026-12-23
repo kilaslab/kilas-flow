@@ -44,6 +44,7 @@
 		"kilasflow.filter",
 		"kilasflow.formTrigger",
 		"kilasflow.googleDocs",
+		"kilasflow.googleDocsTool",
 		"kilasflow.httpRequest",
 		"kilasflow.if",
 		"kilasflow.jsCode",
@@ -723,7 +724,6 @@
 		"The first character to delete. 1 is the start of the body.": "Karakter pertama yang dihapus. 1 adalah awal isi dokumen.",
 		"The first character to keep after the range.": "Karakter pertama setelah rentang yang tidak ikut dihapus.",
 		"The revisionId that Get answers with Simplify off.": "revisionId dari jawaban Ambil, dengan Sederhanakan dimatikan.",
-		"The text to insert, or the text to look for when it is replaced.": "Teks yang ditambahkan, atau teks yang dicari kalau aksinya mengganti.",
 		"What to change in the document. They run from top to bottom.": "Apa yang diubah di dokumen. Dijalankan dari atas ke bawah.",
 		"Where it goes, counted in characters. 1 is the start of the body.": "Letaknya, dihitung per karakter. 1 adalah awal isi dokumen.",
 		"Write Control": "Cek revisi",
@@ -739,7 +739,14 @@
 		"One example of the answer. Every field in it is required, with the type it has here. For an item list it is one item, and is read only when Answer is empty.": "Satu contoh jawaban. Semua field di dalamnya wajib ada, dengan tipe seperti di sini. Untuk daftar item, isinya satu item, dan hanya dibaca kalau Jawaban kosong.",
 		"Schema source": "Bentuk jawaban dari",
 		"Structured Output Parser": "Structured Output Parser",
-		"What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself.": "Apa yang harus dijawab model. Disimpan sebagai objek JSON Schema, yang juga bisa Anda tulis sendiri."
+		"What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself.": "Apa yang harus dijawab model. Disimpan sebagai objek JSON Schema, yang juga bisa Anda tulis sendiri.",
+		"The text to insert, or the text to look for when it is replaced. To look for a placeholder such as {{name}}, switch the field to Fixed after typing it.": "Teks yang ditambahkan, atau teks yang dicari kalau aksinya mengganti. Untuk mencari penanda seperti {{name}}, ubah field ini ke Fixed setelah mengetiknya.",
+		"Google Docs Tool": "Google Docs Tool",
+		"Lets an AI Agent create, read and edit Google Docs documents through the Google Docs node. You choose the operation and each edit's kind; the model only fills in the text.": "Memungkinkan AI Agent membuat, membaca, dan mengubah dokumen Google Docs lewat node Google Docs. Anda yang memilih aksi dan jenis perubahannya; model hanya mengisi teksnya.",
+		"Tool name": "Nama tool",
+		"Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores.": "Nama yang dipanggil model, kalau mau beda. Bawaannya nama node, dengan huruf, angka, dan garis bawah saja.",
+		"Tool description": "Deskripsi tool",
+		"What the tool does, written for the model.": "Apa yang dilakukan tool ini, ditulis untuk model."
 	},
 	"words": {
 		"kilasflow.formTrigger": [

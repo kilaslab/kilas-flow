@@ -177,7 +177,7 @@ func googleDocsActionFields() []node.PropertyDefinition {
 		},
 		{
 			Key: "text", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
-			Description: "The text to insert, or the text to look for when it is replaced.",
+			Description: "The text to insert, or the text to look for when it is replaced. To look for a placeholder such as {{name}}, switch the field to Fixed after typing it.",
 			VisibleWhen: when("object", "text"),
 		},
 		{
