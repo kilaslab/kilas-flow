@@ -2055,6 +2055,8 @@ to the project's host.
 | n8n node type | KilasFlow node type |
 | --- | --- |
 | `@n8n/n8n-nodes-langchain.agent` | `kilasflow.agent` |
+| `@n8n/n8n-nodes-langchain.agentTool` | `kilasflow.agentTool` |
+| `@n8n/n8n-nodes-langchain.modelSelector` | `kilasflow.modelSelector` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenAi` | `kilasflow.lmChatOpenAi` |
 | `@n8n/n8n-nodes-langchain.lmChatOpenRouter` | `kilasflow.lmChatOpenRouter` |
 | `@n8n/n8n-nodes-langchain.lmChatAnthropic` | `kilasflow.lmChatAnthropic` |

@@ -699,6 +699,16 @@ var mappings = []mapping{
 		refuseKilas: refuseNonToolsAgent,
 	},
 	{
+		// The same agent offered to another agent as a tool. Its versions are
+		// its own: n8n's agent has a 3.1 this one does not.
+		n8nType: "@n8n/n8n-nodes-langchain.agentTool", kilasType: "kilasflow.agentTool", kilasVersion: workflow.V(1),
+		exportTypeVersion: 3, publishedVersions: []float64{2.2, 3}, toKilas: agentToolToKilas, toN8N: agentToolToN8N,
+	},
+	{
+		n8nType: "@n8n/n8n-nodes-langchain.modelSelector", kilasType: "kilasflow.modelSelector", kilasVersion: workflow.V(1),
+		exportTypeVersion: 1, toKilas: modelSelectorToKilas, toN8N: modelSelectorToN8N,
+	},
+	{
 		n8nType: "@n8n/n8n-nodes-langchain.chainLlm", kilasType: "kilasflow.chainLlm", kilasVersion: workflow.V(1),
 		exportTypeVersion: 1.9, toKilas: chainToKilas, toN8N: chainToN8N,
 	},
@@ -3645,7 +3655,7 @@ func applySubnodeFlags(nodes []Node, typeByID map[string]string, connections []w
 			continue
 		}
 		switch typeByID[nodes[index].ID] {
-		case "kilasflow.agent", "kilasflow.chainLlm":
+		case "kilasflow.agent", agentToolNodeType, "kilasflow.chainLlm":
 		default:
 			continue
 		}
@@ -3793,7 +3803,7 @@ func inputIndexesFor(catalog workflow.Catalog, nodeType string, version workflow
 
 // takesFallbackModel reports a node type that can be given a second model.
 func takesFallbackModel(kilasType string) bool {
-	return kilasType == "kilasflow.agent" || kilasType == "kilasflow.chainLlm"
+	return kilasType == "kilasflow.agent" || kilasType == agentToolNodeType || kilasType == "kilasflow.chainLlm"
 }
 
 // typedInputIndex is the position of a typed connection's target port among the

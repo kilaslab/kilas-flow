@@ -544,8 +544,9 @@ func checkNotifications(ctx context.Context, before Tables, stub *Stub) error {
 
 var logLine = regexp.MustCompile(`level=(ERROR|WARN) msg=("[^"]*"|\S+)`)
 
-// expectedWarnings are lines the seeded workflows cause on purpose.
-var expectedWarnings = []string{`"execution finished"`, `"http request"`, `"notification delivery failed"`, `"vector store unavailable"`}
+// expectedWarnings are how the lines begin that the seeded workflows cause on
+// purpose, or a PostgreSQL without pgvector.
+var expectedWarnings = []string{`"execution finished"`, `"http request"`, `"notification delivery failed"`, `"vector store unavailable"`, `"skipped a vector migration`}
 
 func scanLogs(deployment *Deployment, binary string) error {
 	paths, err := filepath.Glob(filepath.Join(deployment.Dir, "*-"+filepath.Base(binary)+"-*.log"))
@@ -569,7 +570,7 @@ func scanLogs(deployment *Deployment, binary string) error {
 			}
 			if match[1] == "WARN" {
 				for _, expected := range expectedWarnings {
-					if match[2] == expected {
+					if strings.HasPrefix(match[2], expected) {
 						continue lines
 					}
 				}

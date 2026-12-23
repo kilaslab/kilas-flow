@@ -85,6 +85,7 @@ and the server serves the same list at `GET /api/v1/expression-grammar`.
 | `$itemIndex` | the current item's position |
 | `$now`, `$today` | the current instant, and the start of today |
 | `$fromAI('name')` | a parameter an AI agent fills in |
+| `$tool.name`, `$tool.parameters` | the tool an agent wants to use and what it wants to give it, in a Human Review's settings |
 
 `$now` and `$today` are fixed for the whole evaluation of one parameter tree, so
 a node that reads the clock twice sees one instant, and a test can pin it. They
@@ -112,9 +113,9 @@ arguments.
 anywhere else it is a clear error rather than a value. Without that gate an
 author would use it in an HTTP URL and get something meaningless.
 
-In a parameter of a tool (the HTTP Request, Workflow, Calculator and Data table
-tools), `$fromAI('name')` evaluates to the model's argument as a value, the way
-`$json.name` would. The argument is never spliced into the expression's source,
+In a parameter of a tool (the HTTP Request, Workflow, Calculator, Data table and
+AI Agent tools), `$fromAI('name')` evaluates to the model's argument as a value,
+the way `$json.name` would. The argument is never spliced into the expression's source,
 so `{{ 'Order ' + $fromAI('id') }}` sends `Order ` followed by whatever the
 model wrote, even when that text spells `{{ $env.TOKEN }}` or code. An argument
 that is itself an expression marker is refused. `$fromai` and `$fromAi`, the

@@ -95,9 +95,17 @@ test('the embedded run list opens a read-only trace and tells the host which run
 	await row.getByTestId('embed-open-execution').click();
 	const trace = frame.getByTestId('embed-execution-trace');
 	await expect(trace).toBeVisible();
-	await expect(trace.getByTestId('embed-execution-id')).toContainText(executionId);
+	// The run's id is for the host's support, so it waits behind a fold.
+	await expect(trace.getByTestId('embed-execution-id')).toBeHidden();
+	await trace.getByText('Technical detail', { exact: true }).click();
+	await expect(trace.getByTestId('embed-execution-id')).toBeVisible();
+	await expect(trace.getByTestId('embed-execution-id')).toHaveText(executionId);
 	await expect(trace.getByTestId('embed-execution-trigger')).toContainText('Manual');
-	await expect(trace.locator('[data-testid="execution-canvas"] .svelte-flow__node[data-id="set1"]')).toBeVisible();
+	const step = trace.locator('[data-testid="execution-canvas"] .svelte-flow__node[data-id="set1"]');
+	await expect(step).toBeVisible();
+	await step.click();
+	await expect(trace.locator('[data-run-pane="out"] [data-mode="schema"]')).toHaveAttribute('aria-checked', 'true');
+	await expect(trace.locator('[data-run-pane="out"] [data-schema-field="v"]')).toBeVisible();
 	await expect
 		.poll(async () => (await hostEvents(page)).find((event) => event.type === 'kilasflow:execution-selected'))
 		.toMatchObject({ origin: server.baseURL, executionId, workflowId: workflow.id });
@@ -154,8 +162,22 @@ test('the run list follows the session locale', async ({ page, server, stub }) =
 		locale: 'id'
 	});
 	const list = page.frameLocator('#e2e-frame').getByTestId('embed-executions');
-	await expect(list.getByRole('heading', { name: 'Eksekusi' })).toBeVisible({ timeout: 30_000 });
+	await expect(list.getByRole('heading', { name: 'Run', exact: true })).toBeVisible({ timeout: 30_000 });
 	await expect(list.locator(`[data-testid="embed-execution-row"][data-execution-id="${executionId}"]`)).toContainText('Berhasil');
 	await list.getByTestId('embed-open-execution').first().click();
-	await expect(page.frameLocator('#e2e-frame').getByTestId('embed-back-to-runs')).toHaveText(/Semua eksekusi/);
+	await expect(page.frameLocator('#e2e-frame').getByTestId('embed-back-to-runs')).toHaveText(/Semua run/);
+});
+
+test('on a phone, a run\'s start time stays clear of its duration', async ({ page, server, stub }) => {
+	await page.setViewportSize({ width: 390, height: 780 });
+	const workflow = await createWorkflow(server.baseURL, twoStepWorkflow('E2E Embed Runs Phone'));
+	await waitForExecution(server.baseURL, await runWorkflow(server.baseURL, workflow.id));
+	const session = await createEmbedSession(server.baseURL, { workflowId: workflow.id, origin: stub.origin });
+	await openHost(page, { serverURL: server.baseURL, hostURL: stub.url('/host'), workflowId: workflow.id, token: session.token, scopes: session.scopes, surface: 'executions', locale: 'id' });
+
+	const row = page.frameLocator('#e2e-frame').getByTestId('embed-execution-row').first();
+	await expect(row).toBeVisible({ timeout: 30_000 });
+	const start = (await row.getByTestId('embed-open-execution').boundingBox())!;
+	const duration = (await row.getByRole('cell').nth(2).boundingBox())!;
+	expect(start.x + start.width).toBeLessThanOrEqual(duration.x);
 });

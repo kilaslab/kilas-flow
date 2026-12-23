@@ -280,9 +280,14 @@ func (executor *RootChainExecutor) executeSentimentAnalysisV2(ctx context.Contex
 	calls := chainCallLog(request)
 	for index, item := range input["main"] {
 		calls.BeginItem(index)
-		resolved, err := expression.Resolve(ir.Parameters, expressionContext(item, input, request, index))
+		scope := expressionContext(item, input, request, index)
+		resolved, err := expression.Resolve(ir.Parameters, scope)
 		if err != nil {
 			return nil, fmt.Errorf("node %q: %w", ir.Name, err)
+		}
+		answering, err := model.forItem(scope)
+		if err != nil {
+			return nil, err
 		}
 		text := chainInputText(resolved, "inputText", item)
 		if text == "" {
@@ -296,8 +301,8 @@ func (executor *RootChainExecutor) executeSentimentAnalysisV2(ctx context.Contex
 			},
 			ai.FormatInstructions(schema),
 		)
-		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, model,
-			chainModelRequest(model, messages), schema, retries, true)
+		answer, err := executor.chain.completeChainItem(ctx, ir, request, calls, answering,
+			chainModelRequest(answering, messages), schema, retries, true)
 		if err != nil {
 			return nil, err
 		}
