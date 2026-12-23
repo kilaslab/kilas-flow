@@ -58,8 +58,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} di antaranya aktif: menghapusnya menghentikan pemicunya.",
-        "countPlural=other": "{count} di antaranya aktif: menghapusnya menghentikan pemicunya."
+        "countPlural=one": "{count} di antaranya aktif: menghapusnya menghentikan trigger-nya.",
+        "countPlural=other": "{count} di antaranya aktif: menghapusnya menghentikan trigger-nya."
       }
     }
   ],
@@ -71,7 +71,7 @@
   "workflows_samples_body": "Setiap contoh dibuka di editor sebagai draf Anda sendiri, dengan catatan cara menjalankannya.",
   "workflows_sample_use": "Gunakan ini",
   "workflows_sample_manual_title": "Jalankan secara manual",
-  "workflows_sample_manual_description": "Pemicu manual dan satu node yang mengisi dua field. Tekan Jalankan lalu baca item yang dihasilkan.",
+  "workflows_sample_manual_description": "Trigger manual dan satu node yang mengisi dua field. Tekan Jalankan lalu baca item yang dihasilkan.",
   "workflows_sample_webhook_title": "Jawab panggilan HTTP",
   "workflows_sample_webhook_description": "Webhook yang menyusun salam dari permintaan lalu mengirimkannya kembali ke pemanggil.",
   "workflows_sample_ollama_title": "Mengobrol dengan model lokal",
@@ -106,7 +106,7 @@
   "workflows_delete_title": "Hapus {name}?",
   "workflows_noun": "otomasi",
   "workflows_noun_capitalised": "Otomasi",
-  "workflows_delete_active_note": "Otomasi ini aktif — menghapusnya menghentikan pemicunya.",
+  "workflows_delete_active_note": "Otomasi ini aktif — menghapusnya menghentikan trigger-nya.",
   "workflows_delete_description": "Eksekusinya tetap di riwayat. Tindakan ini tidak dapat dibatalkan.",
   "workflows_deleting": "Menghapus…",
   "workflows_import_n8n": "Impor n8n",
@@ -167,7 +167,7 @@
   "workflows_webhook_addresses": "Alamat webhook",
   "workflows_webhook_addresses_count": "Alamat webhook · {count}",
   "workflows_webhook_addresses_note": "Setiap URL webhook berubah saat impor — awali dengan host Anda dan arahkan sistem pengirim ke alamat baru. Jalur lama tidak akan berfungsi.",
-  "workflows_no_webhooks": "Tidak ada pemicu di otomasi ini yang memerlukan alamat publik.",
+  "workflows_no_webhooks": "Tidak ada trigger di otomasi ini yang memerlukan alamat publik.",
   "workflows_copied": "Tersalin",
   "workflows_copy_url": "Salin URL",
   "workflows_copy_webhook_url_for": "Salin URL webhook untuk {name}",
