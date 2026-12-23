@@ -71,7 +71,7 @@ for (const look of [{ theme: 'dark', locale: 'en' }, { theme: 'light', locale: '
 		await shot(page, `${tag}/phone-2-panel`, { png: true });
 		await page.getByRole('dialog').getByRole('button').first().click(); await page.waitForTimeout(400);
 		await shot(page, `${tag}/phone-3-dirty`, { png: true });
-		const session = await createEmbedSession(server.baseURL, { workflowId: w.id, origin: stub.origin });
+		const session = await (await fetch(`${server.baseURL}/api/v1/embed-sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workflowId: w.id, scopes: ['workflow:read', 'workflow:write', 'workflow:run', 'workflow:publish', 'workflow:activate'], origin: stub.origin }) })).json();
 		const query = new URLSearchParams({ server: server.baseURL, workflow: w.id, token: session.token, scopes: session.scopes.join(','), locale: look.locale });
 		await page.goto(`${stub.url('/host')}?${query}`); await page.waitForTimeout(3500);
 		await shot(page, `${tag}/phone-embed`, { png: true });
