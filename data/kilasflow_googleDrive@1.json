@@ -1,0 +1,35 @@
+{
+ "entry": "kilasflow.googleDrive@1",
+ "width": 359,
+ "params": {
+  "scroll": 1082,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 200x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSearches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.\n\nkilasflow.googleDrive@1",
+ "text": "Node name\n\nGoogle Drive\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nGoogle Drive OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a Google Drive OAuth2 credential\n\nResource\nFixed\nExpression\nFile\nOperation\nFixed\nExpression\nSearch\nFile ID\nFixed\nExpression\nFolder ID\nFixed\nExpression\nDrive\nFixed\nExpression\nCorpora\nFixed\nExpression\nSearch Method\nFixed\nExpression\nQuery\nFixed\nExpression\nName\nFixed\nExpression\nContent\nFixed\nExpression\nBinary property\nFixed\nExpression\nReturn All\nLimit\nFixed\nExpression\n\nSearches, downloads, moves and manages files in Google Drive, My Drive and shared drives, and manages shared drives.\n\nkilasflow.googleDrive@1",
+ "edit": {
+  "label": "File ID",
+  "back": "kept text",
+  "stored": "{\"fileId\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 200x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

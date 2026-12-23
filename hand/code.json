@@ -1,0 +1,32 @@
+{
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Code] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Code input main] under p[panel-node-kind]",
+   "div[Code output main] under p[panel-node-kind]",
+   "a[Svelte Flow attribution] under div[JavaScript]",
+   "button[Zoom In] under div[91]",
+   "button[Zoom Out] under div[91]",
+   "button[Fit View] under div[91]",
+   "button[Tidy up] under div[91]",
+   "button[Execute step Code] under div[Node name Code (JavaScript)]",
+   "button[Pin data of Code] under div[Node name Code (JavaScript)]",
+   "button[Rename Code] under div[Node name Code (JavaScript)]",
+   "button[Disable Code] under div[Node name Code (JavaScript)]",
+   "button[canvas-execute] under div[JavaScript]"
+  ]
+ }
+}

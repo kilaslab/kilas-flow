@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.whatsApp@1",
+ "width": 359,
+ "params": {
+  "scroll": 938,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 223x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. Send and Wait is not in this slice.\n\nkilasflow.whatsApp@1",
+ "text": "Node name\n\nWhatsApp Business Cloud\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nWhatsApp Business Cloud\nChoose…\n\nThis node needs a credential before it can run. Create a WhatsApp Business Cloud credential\n\nResource\nFixed\nExpression\nMessage\nOperation\nFixed\nExpression\nSend Template\nSender Phone Number ID*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nRecipient's Phone Number*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nText Body\nFixed\nExpression\nLink\nFixed\nExpression\nTemplate\nFixed\nExpression\nComponents\nFixed\nExpression\n\nSends WhatsApp messages through Meta's Cloud API (text, media by link, media ID or from the item's file, a location, or an approved template with text variables) and uploads, resolves, downloads and deletes media. Send and Wait is not in this slice.\n\nkilasflow.whatsApp@1",
+ "edit": {
+  "label": "Sender Phone Number ID*",
+  "back": "kept text",
+  "stored": "{\"phoneNumberId\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 223x16"
+  ]
+ },
+ "errors": []
+}

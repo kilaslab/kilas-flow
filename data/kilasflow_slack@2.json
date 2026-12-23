@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.slack@2",
+ "width": 359,
+ "params": {
+  "scroll": 895,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 123x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nPosts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. Other Slack resources are not in this slice.\n\nkilasflow.slack@2",
+ "text": "Node name\n\nSlack\n\nParameters\nSettings\nAuthentication\nFixed\nExpression\nAccess Token\n\nCREDENTIAL*\n(REQUIRED)\n\nSlack\nChoose…\n\nThis node needs a credential before it can run. Create a Slack credential\n\nResource\nFixed\nExpression\nMessage\nOperation\nFixed\nExpression\nSend\nSend Message To\nFixed\nExpression\nChannel\nChannel\nFixed\nExpression\nBy ID\nUser\nFixed\nExpression\nBy ID\nMessage Type\nFixed\nExpression\nSimple Text Message\nMessage Text\nFixed\nExpression\nOptions\n+ Add option\n\nPosts, updates and searches Slack messages, reads a channel's history and a thread's replies, and reads members, their presence and their profiles. Other Slack resources are not in this slice.\n\nkilasflow.slack@2",
+ "edit": {
+  "label": "Channel",
+  "back": "kept text",
+  "stored": "{\"channelId\":{\"__rl\":true,\"mode\":\"id\",\"value\":\"kept text\"}}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 123x16"
+  ]
+ },
+ "errors": []
+}

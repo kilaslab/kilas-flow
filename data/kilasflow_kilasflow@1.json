@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.kilasflow@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nLists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace.\n\nkilasflow.kilasflow@1",
+ "text": "Node name\n\nKilasFlow\n\nParameters\nSettings\nResource\nFixed\nExpression\nWorkflow\nOperation\nFixed\nExpression\nGet Many\nReturn All\nLimit\nFixed\nExpression\nFilters\n+ Add option\n\nLists, reads, activates and deactivates this workspace's workflows, and lists, reads and deletes its executions. It acts on the workspace the workflow belongs to, needs no credential, and cannot reach another workspace.\n\nkilasflow.kilasflow@1",
+ "edit": {
+  "label": "Limit",
+  "back": "7",
+  "stored": "{\"limit\":7}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

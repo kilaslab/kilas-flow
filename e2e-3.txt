@@ -1,0 +1,192 @@
+
+Running 21 tests using 2 workers, shard 3 of 4
+
+[1/21] [chromium] › tests/node-states.spec.ts:278:1 › Shift+F10 on a focused node opens its menu
+[2/21] [chromium] › tests/node-states.spec.ts:253:1 › a menu opened inside a multi-selection acts on all of it, and on its own for a node outside it
+[3/21] [chromium] › tests/node-states.spec.ts:291:1 › Settings edits the disabled flag, the note and whether it shows in the flow, and all of it is saved
+[4/21] [chromium] › tests/node-states.spec.ts:366:1 › a failed replay draws success, error and not-reached three ways, none of them in the accent
+[5/21] [chromium] › tests/node-states.spec.ts:418:1 › Execute draws the run on the editor canvas, and a node opens with its data from that run
+[6/21] [chromium] › tests/node-states.spec.ts:503:1 › a step runs alone on the last run’s data, P pins that data, and the edited pin runs unsaved
+[7/21] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[8/21] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[9/21] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
+[10/21] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[11/21] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
+[12/21] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
+[13/21] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
+[14/21] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
+[15/21] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
+[16/21] [chromium] › tests/pack-editor.spec.ts:44:1 › a pack node is picked from the node picker and saved
+[17/21] [chromium] › tests/pack-editor.spec.ts:76:1 › a pack node is configured through the cascade and credential picker, saved, and run
+[18/21] [chromium] › tests/pack-editor.spec.ts:153:1 › the cascade narrows operations to the selected resource in the editor
+[19/21] [chromium] › tests/pack-editor.spec.ts:207:1 › a credential created for the pack type authenticates the outbound call
+[20/21] [chromium] › tests/panel-fields.spec.ts:26:1 › typed braces suggest the step’s own fields, in a field and in a row
+[21/21] [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not
+[22/21] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #1)
+[23/21] (retries) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not (retry #2)
+  1) [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not ───
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+    Timeout: 15000ms
+    - Expected  - 1
+    + Received  + 3
+
+    - {"sub": 7}
+    + {
+    +   "sub": 7
+    + }
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+        34 × locator resolved to <textarea rows="4" id="property-c30" spellcheck="false" class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive"></textarea>
+           - unexpected value "{
+      "sub": 7
+    }"
+
+
+      90 | 	await page.keyboard.press('ControlOrMeta+s');
+      91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
+    > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
+         | 	                     ^
+      93 |
+      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
+      95 | 	await claims.fill('{"sub": 7, "scope": ');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/attachments/kilasflow-server-log-92ba220c453598966d217864b222dc86c9c7505f.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+    Timeout: 15000ms
+    - Expected  - 1
+    + Received  + 3
+
+    - {"sub": 7}
+    + {
+    +   "sub": 7
+    + }
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+        34 × locator resolved to <textarea rows="4" id="property-c30" spellcheck="false" class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive"></textarea>
+           - unexpected value "{
+      "sub": 7
+    }"
+
+
+      90 | 	await page.keyboard.press('ControlOrMeta+s');
+      91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
+    > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
+         | 	                     ^
+      93 |
+      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
+      95 | 	await claims.fill('{"sub": 7, "scope": ');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/attachments/kilasflow-server-log-8ece27ec59aa114a3dbbfa7fdfdecf6d7fab7eae.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+    Timeout: 15000ms
+    - Expected  - 1
+    + Received  + 3
+
+    - {"sub": 7}
+    + {
+    +   "sub": 7
+    + }
+
+    Call log:
+      - Expect "toHaveValue" getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Token properties' }).getByRole('textbox', { name: 'Claims', exact: true })
+        34 × locator resolved to <textarea rows="4" id="property-c30" spellcheck="false" class="min-h-7 resize-y rounded-md border border-input bg-background px-2 py-1 font-mono text-2xs aria-invalid:border-destructive"></textarea>
+           - unexpected value "{
+      "sub": 7
+    }"
+
+
+      90 | 	await page.keyboard.press('ControlOrMeta+s');
+      91 | 	await expect.poll(async () => (await stored(server.baseURL, workflow.id, 'token')).parameters.claims).toEqual({ sub: 7 });
+    > 92 | 	await expect(claims).toHaveValue('{"sub": 7}');
+         | 	                     ^
+      93 |
+      94 | 	// Left half-written, it is still there to finish, and says what it lacks.
+      95 | 	await claims.fill('{"sub": 7, "scope": ');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/panel-fields.spec.ts:92:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/attachments/kilasflow-server-log-16c2d5dfd97467c494be5ecbc7b7017f4d93bec5.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/panel-fields-JSON-is-kept-as-it-is-typed-finished-or-not-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/panel-fields.spec.ts:75:1 › JSON is kept as it is typed, finished or not ────
+  20 passed (2.9m)

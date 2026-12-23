@@ -1,0 +1,35 @@
+{
+ "entry": "kilasflow.googleGemini@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 170x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nMessages a Gemini model through Google's OpenAI-compatible endpoint.\n\nkilasflow.googleGemini@1",
+ "text": "Node name\n\nGoogle Gemini\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nGoogle Gemini\nChoose…\n\nThis node needs a credential before it can run. Create a Google Gemini credential\n\nResource*\nFixed\nExpression\nText\nOperation\nFixed\nExpression\nMessage a Model\nModel*\nFixed\nExpression\nFrom list\ngemini-2.5-flash\n\nChoose a credential first to load this list.\n\nBase URL\nFixed\nExpression\nMessages*\nAdd message\n\nRequired. The node can’t run until this is filled in.\n\nOutput Content as JSON\nOptions\n+ Add option\n\nMessages a Gemini model through Google's OpenAI-compatible endpoint.\n\nkilasflow.googleGemini@1",
+ "edit": {
+  "label": "Base URL",
+  "back": "kept text",
+  "stored": "{\"baseUrl\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 170x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

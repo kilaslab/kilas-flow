@@ -1,0 +1,438 @@
+
+Running 22 tests using 2 workers, shard 2 of 4
+
+[1/22] [chromium] › tests/expression-unknown-node.spec.ts:52:1 › a field naming a missing node says so, and stops once a node takes that name
+[2/22] [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked
+[3/22] [chromium] › tests/first-workflow.spec.ts:43:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[4/22] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[5/22] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[6/22] [chromium] › tests/i18n.spec.ts:10:1 › the dashboard editor renders a second locale
+[7/22] [chromium] › tests/i18n.spec.ts:31:1 › the embedded editor follows the locale its host sends
+[8/22] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
+[9/22] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
+[10/22] [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save
+[11/22] (retries) [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked (retry #1)
+[12/22] (retries) [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked (retry #2)
+  1) [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+    Expected: 2
+    Received: 0
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+        34 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      79 | 	const panel = page.getByRole('region', { name: 'Shape properties' });
+      80 | 	const values = panel.getByRole('textbox', { name: 'Fields to Set field value' });
+    > 81 | 	await expect(values).toHaveCount(2);
+         | 	                     ^
+      82 |
+      83 | 	await expect(values.nth(0)).not.toHaveAttribute('aria-invalid', 'true');
+      84 | 	await expect(values.nth(1)).toHaveAttribute('aria-invalid', 'true');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-unknown-node.spec.ts:81:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/attachments/kilasflow-server-log-67fabad53bab918fcdef435319b5361a7599cf08.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+    Expected: 2
+    Received: 0
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+        34 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      79 | 	const panel = page.getByRole('region', { name: 'Shape properties' });
+      80 | 	const values = panel.getByRole('textbox', { name: 'Fields to Set field value' });
+    > 81 | 	await expect(values).toHaveCount(2);
+         | 	                     ^
+      82 |
+      83 | 	await expect(values.nth(0)).not.toHaveAttribute('aria-invalid', 'true');
+      84 | 	await expect(values.nth(1)).toHaveAttribute('aria-invalid', 'true');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-unknown-node.spec.ts:81:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/attachments/kilasflow-server-log-de8dcbf31f807f338db134a0c6795bef1ad6ef96.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+    Expected: 2
+    Received: 0
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' }) with timeout 15000ms
+      - waiting for getByRole('region', { name: 'Shape properties' }).getByRole('textbox', { name: 'Fields to Set field value' })
+        34 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      79 | 	const panel = page.getByRole('region', { name: 'Shape properties' });
+      80 | 	const values = panel.getByRole('textbox', { name: 'Fields to Set field value' });
+    > 81 | 	await expect(values).toHaveCount(2);
+         | 	                     ^
+      82 |
+      83 | 	await expect(values.nth(0)).not.toHaveAttribute('aria-invalid', 'true');
+      84 | 	await expect(values.nth(1)).toHaveAttribute('aria-invalid', 'true');
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/expression-unknown-node.spec.ts:81:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/attachments/kilasflow-server-log-af045ae4eb9593594417fe894d7f0dd6e880ee7e.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/expression-unknown-node-a--f8b3a-e-is-the-row-that-is-marked-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[13/22] [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential
+[14/22] (retries) [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save (retry #1)
+[15/22] (retries) [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential (retry #1)
+[16/22] (retries) [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save (retry #2)
+[17/22] (retries) [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential (retry #2)
+  2) [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:24:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/attachments/kilasflow-server-log-53cd716b50752b99dbf4fe5e4b6a1292690c6cfa.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:24:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/attachments/kilasflow-server-log-86f4370acbf3c227e5d85519d5b87b6f5dede63a.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:24:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/attachments/kilasflow-server-log-d0de3374ffc621bd57d54226acb1b2959f119b17.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-a-missin-7acf4-e-node-and-attached-on-save-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+[18/22] [chromium] › tests/inspector-controls.spec.ts:35:1 › an on/off property is a switch that shows what it reveals and is saved
+[19/22] [chromium] › tests/inspector-controls.spec.ts:60:1 › Fixed | Expression is one 24 px switch whose filled segment follows the mode
+[20/22] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the if inspector nests at most two bordered containers
+[21/22] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the switch inspector nests at most two bordered containers
+[22/22] [chromium] › tests/inspector-nesting.spec.ts:117:2 › the set inspector nests at most two bordered containers
+[23/22] [chromium] › tests/node-states.spec.ts:69:1 › a disabled node is dimmed and struck through, and the note shows only where it was asked to
+[24/22] [chromium] › tests/node-states.spec.ts:88:1 › D and the toolbar button disable and enable the selected node, and the flag is saved
+[25/22] [chromium] › tests/node-states.spec.ts:107:1 › the node context menu offers the editor’s actions and is a keyboard-reachable menu
+[26/22] [chromium] › tests/node-states.spec.ts:145:1 › Disable, Pin, Duplicate and Delete from the context menu act on the node, and an enabled-again node reads Disable
+[27/22] [chromium] › tests/node-states.spec.ts:193:1 › the menu of a node the opening inspector cuts off stays open, and the node comes into view once it closes
+[28/22] [chromium] › tests/node-states.spec.ts:224:1 › a node cut off by the inspector comes into view when its menu is left for the inspector, or reopened and closed
+  3) [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential 
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('#e2e-frame').contentFrame().getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:94:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/attachments/kilasflow-server-log-a0451bf886af990801d1ffe03964003ec9a01d9b.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('#e2e-frame').contentFrame().getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:94:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/attachments/kilasflow-server-log-18e24429201fa746e9174bbd0d4005eb41598f70.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 120000ms exceeded.
+
+    Error: locator.click: Test timeout of 120000ms exceeded.
+    Call log:
+      - waiting for locator('#e2e-frame').contentFrame().getByRole('region', { name: 'Call API properties' }).getByTestId('credential-auth-type')
+
+
+       at ../helpers/styled-select.ts:28
+
+      26 |  */
+      27 | export async function pickOption(scope: Scope, trigger: Locator, option: string): Promise<void> {
+    > 28 | 	await trigger.click();
+         | 	              ^
+      29 | 	const list = selectList(scope);
+      30 | 	await expect(list).toBeVisible();
+      31 | 	await list.getByRole('option', { name: option, exact: true }).click();
+        at pickOption (/home/runner/work/kilas-flow/kilas-flow/e2e/helpers/styled-select.ts:28:16)
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/inline-credential.spec.ts:94:8
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/attachments/kilasflow-server-log-572a2728c340b4079250bae04fa3985f17e111e4.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/inline-credential-the-embe-67e08-or-offers-no-new-credential-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  3 failed
+    [chromium] › tests/expression-unknown-node.spec.ts:76:1 › a Set row naming a missing node is the row that is marked 
+    [chromium] › tests/inline-credential.spec.ts:8:1 › a missing credential is made from the node and attached on save 
+    [chromium] › tests/inline-credential.spec.ts:72:1 › the embedded editor offers no new credential 
+  19 passed (7.2m)

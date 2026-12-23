@@ -1,0 +1,61 @@
+{
+ "entry": "kilasflow.youTube@1",
+ "width": 359,
+ "params": {
+  "scroll": 947,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 178x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nUploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories.\n\nkilasflow.youTube@1",
+ "text": "Node name\n\nYouTube\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nYouTube OAuth2\nChoose…\n\nThis node needs a credential before it can run. Create a YouTube OAuth2 credential\n\nResource\nFixed\nExpression\nChannel\nOperation\nFixed\nExpression\nGet Many\nRegion Code\nFixed\nExpression\nFields\n*\nBranding Settings\nContent Details\nContent Owner Details\nID\nLive Streaming Details\nLocalizations\nPlayer\nRecording Details\nSnippet\nStatistics\nStatus\nTopic Details\nReturn All\nLimit\nFixed\nExpression\nFilters\n+ Add option\nOptions\n+ Add option\n\nUploads, finds, reads, updates, rates and deletes YouTube videos, manages playlists and their items, and reads channels and video categories.\n\nkilasflow.youTube@1",
+ "edit": {
+  "label": "Region Code",
+  "back": "kept text",
+  "stored": "{\"regionCode\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 178x16",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "input[] 14x14",
+   "button[] 32x18"
+  ]
+ },
+ "errors": []
+}

@@ -1,11 +1,15 @@
 
-Running 7 tests using 3 workers, shard 3 of 3
+Running 11 tests using 3 workers, shard 3 of 4
 
-[1/7] sweep/hand.spec.ts:139:1 › picker
-[2/7] sweep/hand.spec.ts:123:2 › look dark id
-[3/7] sweep/hand.spec.ts:123:2 › look light en
-[4/7] sweep/hand.spec.ts:190:1 › interactions
-[5/7] sweep/hand.spec.ts:293:1 › credential forms
-[6/7] sweep/hand.spec.ts:316:1 › credential from node
-[7/7] sweep/hand.spec.ts:333:1 › large workflow feel
-  7 passed (1.4m)
+[1/11] sweep/panels.spec.ts:36:2 › panels 14
+[2/11] sweep/panels.spec.ts:36:2 › panels 28
+[3/11] sweep/panels.spec.ts:36:2 › panels 21
+[4/11] sweep/panels.spec.ts:36:2 › panels 35
+[5/11] sweep/panels.spec.ts:36:2 › panels 42
+[6/11] sweep/panels.spec.ts:36:2 › panels 49
+[7/11] sweep/panels.spec.ts:36:2 › panels 56
+[8/11] sweep/panels.spec.ts:36:2 › panels 63
+[9/11] sweep/panels.spec.ts:36:2 › panels 70
+[10/11] sweep/panels.spec.ts:36:2 › panels 77
+[11/11] sweep/panels.spec.ts:36:2 › panels 84
+  11 passed (1.5m)

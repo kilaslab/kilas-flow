@@ -1,0 +1,34 @@
+{
+ "errors": [],
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[] 32x18"
+  ]
+ },
+ "phone": {
+  "small": [
+   "button[Rename workflow: Hand Shape] 8x16",
+   "button[Workflow active] 24x14",
+   "input[] 316x18",
+   "button[] 32x18"
+  ],
+  "covered": [
+   "div[Manual Trigger output main] under p[panel-node-kind]",
+   "div[Prepare input main] under p[panel-node-kind]",
+   "div[Prepare output main] under p[panel-node-kind]",
+   "div[Shape input main] under p[panel-node-kind]",
+   "div[Shape output main] under p[panel-node-kind]",
+   "a[Svelte Flow attribution] under div[Boolean value true Fixed Expression]",
+   "button[Zoom In] under input[Fields to Set field value]",
+   "button[Zoom Out] under div[Boolean value true Fixed Expression]",
+   "button[Fit View] under input[Fields to Set field name]",
+   "button[Tidy up] under button[Fields to Set field value]",
+   "button[Execute step Shape] under div[Node name Set]",
+   "button[Pin data of Shape] under div[Node name Set]",
+   "button[Rename Shape] under div[Node name Set]",
+   "button[Disable Shape] under div[Node name Set]",
+   "button[canvas-execute] under button[Fields to Set field value]"
+  ]
+ }
+}

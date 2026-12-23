@@ -1,0 +1,33 @@
+{
+ "entry": "kilasflow.postgres@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 156x16"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nRuns SQL against a PostgreSQL database you configure with a credential.\n\nkilasflow.postgres@1",
+ "text": "Node name\n\nPostgreSQL\n\nParameters\nSettings\n\nCREDENTIAL*\n(REQUIRED)\n\nPostgreSQL\nChoose…\n\nThis node needs a credential before it can run. Create a PostgreSQL credential\n\nOperation*\nFixed\nExpression\nQuery (returns rows)\nSQL*\nFixed\nExpression\n\nRequired. The node can’t run until this is filled in.\n\nParameters\nFixed\nExpression\nStatement timeout (seconds)\nFixed\nExpression\nMaximum rows\nFixed\nExpression\n\nRuns SQL against a PostgreSQL database you configure with a credential.\n\nkilasflow.postgres@1",
+ "edit": {
+  "label": "SQL*",
+  "back": "kept text",
+  "stored": "{\"statement\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 156x16"
+  ]
+ },
+ "errors": []
+}

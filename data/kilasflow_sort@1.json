@@ -1,0 +1,31 @@
+{
+ "entry": "kilasflow.sort@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nReorders items by one or more fields, with a JavaScript comparator, or at random.\n\nkilasflow.sort@1",
+ "text": "Node name\n\nSort\n\nParameters\nSettings\nSort Type\nFixed\nExpression\nSimple\nFields to Sort By\nFixed\nExpression\n\nReorders items by one or more fields, with a JavaScript comparator, or at random.\n\nkilasflow.sort@1",
+ "edit": {
+  "label": "Fields to Sort By",
+  "back": "kept text",
+  "stored": "{\"sortFieldsUI\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18"
+  ]
+ },
+ "errors": []
+}

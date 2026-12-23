@@ -1,0 +1,39 @@
+{
+ "entry": "kilasflow.chatModel@1",
+ "width": 359,
+ "params": {
+  "scroll": 776,
+  "client": 776
+ },
+ "audit": {
+  "small": [
+   "input[] 303x18",
+   "button[credential-create-here] 186x16",
+   "button[] 32x18"
+  ]
+ },
+ "selected": "Parameters",
+ "settings": {
+  "scroll": 776,
+  "client": 776
+ },
+ "settingsText": "NODE STATE\n\nDisabled\n\nA disabled node is skipped: a run passes its input items through without executing it.\n\nNotes\n\nDocumentation for this node. It is saved with the workflow.\n\nDisplay note in flow\n\nShows the note under the node on the canvas.\n\nOn Error\nFixed\nExpression\nStop Workflow\nRetry on Fail\nTimeout (seconds)\nFixed\nExpression\nAlways Output Data\n\nSupplies an OpenAI-compatible chat model to an AI Agent.\n\nkilasflow.chatModel@1",
+ "text": "Node name\n\nOpenAI-Compatible Chat Model\n\nParameters\nSettings\n\nCREDENTIAL\n\nHTTP Bearer Auth\nNone\n\nCreate a HTTP Bearer Auth credential\n\nModel*\nFixed\nExpression\ngpt-4o-mini\nBase URL\nFixed\nExpression\nTemperature\nFixed\nExpression\nMaximum tokens\nFixed\nExpression\nStream output\nOptions\n+ Add option\n\nSupplies an OpenAI-compatible chat model to an AI Agent.\n\nkilasflow.chatModel@1",
+ "edit": {
+  "label": "Base URL",
+  "back": "kept text",
+  "stored": "{\"baseUrl\":\"kept text\"}"
+ },
+ "viewAudit": {
+  "small": [
+   "input[] 358x18",
+   "button[credential-create-here] 186x16",
+   "button[] 32x18"
+  ]
+ },
+ "errors": [
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+  "error: Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+ ]
+}
