@@ -23,6 +23,9 @@ func NewLoopRuntime() LoopRuntime { return LoopRuntime{} }
 // Run drives model turns and tool calls until the model answers without asking
 // for another tool, or the iteration bound is reached.
 func (LoopRuntime) Run(ctx context.Context, request AgentRequest, sink EventSink) (AgentResult, error) {
+	if RuntimeOverride != nil {
+		return RuntimeOverride.Run(ctx, request, sink)
+	}
 	if err := request.Validate(); err != nil {
 		return AgentResult{}, err
 	}
@@ -317,6 +320,19 @@ func InvokeTool(ctx context.Context, calls *CallRecorder, iteration int, tool To
 	return output, err
 }
 
+// InvokeToolUnder is InvokeTool for a loop that logs its own model calls: the
+// call is recorded under parent and what the tool spent comes back with it.
+func InvokeToolUnder(ctx context.Context, calls *CallRecorder, parent *CallEntry, iteration int, tool Tool, arguments json.RawMessage, sink EventSink) (string, Usage, error) {
+	parentID := ""
+	if parent != nil {
+		parentID = parent.ID
+	}
+	call := ToolCall{Name: tool.Definition().Name, Arguments: arguments}
+	started := calls.StartTool(parentID, iteration, call.Name, arguments)
+	sink.Emit(Event{Kind: EventToolStarted, Iteration: iteration, Tool: call.Name, Detail: argumentsDetail(arguments), Call: started})
+	return invokeTool(ctx, calls, started, iteration, tool, call, sink)
+}
+
 // LoadMemory reads a conversation under a memory node's bounds, starting at a
 // turn a conversation can start with.
 func LoadMemory(ctx context.Context, memory Memory, session SessionKey, policy Retention) ([]Message, error) {
@@ -493,3 +509,6 @@ func jsonString(value string) json.RawMessage {
 	}
 	return encoded
 }
+
+// RuntimeOverride is the trial's switch, set by tests only.
+var RuntimeOverride AgentRuntime

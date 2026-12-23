@@ -355,7 +355,7 @@ func run(args []string) error {
 		return err
 	}
 	if err := nodes.RegisterExecutors(executorRegistry, outboundPolicy(cfg.Outbound), sqlGuard,
-		ai.NewLoopRuntime(), agentMemory.store, codeCompiler,
+		EinoRuntime, agentMemory.store, codeCompiler,
 		nodes.WithDatabaseCeiling(databaseCeiling(cfg.SQL)), nodes.WithVectorStore(vectorStore),
 		nodes.WithDatastoreEngine(datastoreEngine),
 		nodes.WithCodeCaches(codeArtifacts, moduleCache),
