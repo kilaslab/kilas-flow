@@ -12,8 +12,9 @@ import (
 // say which. A node that names one its KilasFlow node does not have must not
 // import as that node: it would activate, and do another thing than its author
 // chose or fail on its first run. The case that hurts is a send and wait
-// imported as a plain send: the message goes out without its question, and the
-// run carries on as if it had been approved.
+// imported as a plain send. It mostly failed for want of a message to send,
+// but with a body left over from an earlier setting that went out in place of
+// the question, and the run carried on as if it had been approved.
 //
 // Most mappings refuse such a node themselves (refuseKilas), in words of their
 // own. This is the rule for every one that does not, held against the target

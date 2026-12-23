@@ -73,8 +73,8 @@ func TestSendEmailImportsItsV1AndV2Spellings(t *testing.T) {
 }
 
 // n8n's send and wait imports as this node's own, ready but for its credential,
-// and goes back out as it came. Imported as a plain send, which it once was, the
-// mail went without its question and the workflow on as if it had been approved.
+// and goes back out as it came. Imported as a plain send, which it once was, it
+// failed for want of a body, or mailed the one left over in the node.
 func TestSendEmailCarriesASendAndWaitBothWays(t *testing.T) {
 	t.Parallel()
 
@@ -166,6 +166,72 @@ func TestADiscordSendAndWaitNeverImportsAsAPlainSend(t *testing.T) {
 	}
 	if blocking := blockingFor(result, "Legacy"); len(blocking) != 1 || !strings.Contains(blocking[0].Reason, "waits for the answer") {
 		t.Errorf("blocking issues = %#v, want one that says it waits for an answer", blocking)
+	}
+}
+
+// A plain send's options are read per item like any other parameter, so an
+// expression in one is one here, and one again in n8n.
+func TestSendEmailCarriesTheExpressionsInItsOptions(t *testing.T) {
+	t.Parallel()
+
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, `{"fromEmail":"a@example.test","toEmail":"b@example.test","html":"hi",
+	  "options":{"ccEmail":"=c@{{ $json.d }}","replyTo":"r@example.test","allowUnauthorizedCerts":true}}`))
+	options, _ := nodeByName(result.Document, "Legacy").Parameters["options"].(map[string]any)
+	if got := expressionTemplate(t, options["ccEmail"]); got != "c@{{ $json.d }}" {
+		t.Errorf("ccEmail = %q, want the expression", got)
+	}
+	if options["replyTo"] != "r@example.test" || options["allowUnauthorizedCerts"] != true {
+		t.Errorf("options = %#v, want the plain ones as they were", options)
+	}
+	exported, err := n8n.Export(result.Document, registry(t))
+	if err != nil {
+		t.Fatalf("Export() error = %v", err)
+	}
+	for _, node := range exported.Document.Nodes {
+		if node.Name != "Legacy" {
+			continue
+		}
+		want := map[string]any{"ccEmail": "=c@{{ $json.d }}", "replyTo": "r@example.test", "allowUnauthorizedCerts": true}
+		if got := mustJSON(t, node.Parameters["options"]); got != mustJSON(t, want) {
+			t.Errorf("exported options = %s, want %s", got, mustJSON(t, want))
+		}
+	}
+}
+
+// A dropdown's choice may be an expression, in a row of the editor's or as an
+// import stores it.
+func TestAnExpressionInAFormsChoicesIsExported(t *testing.T) {
+	t.Parallel()
+
+	const choices = `{"values":[{"option":"=Pay {{ $json.half }}"},{"option":"Nothing"}]}`
+	result := importFixture(t, emailNodeFixture("n8n-nodes-base.emailSend", 2.1, `{"operation":"sendAndWait","fromEmail":"a@example.test","toEmail":"b@example.test","message":"ok?",
+	  "responseType":"customForm","formFields":{"values":[{"fieldLabel":"What","fieldType":"dropdown","fieldOptions":`+choices+`}]}}`))
+	exportedChoices := func() string {
+		exported, err := n8n.Export(result.Document, registry(t))
+		if err != nil {
+			t.Fatalf("Export() error = %v", err)
+		}
+		for _, node := range exported.Document.Nodes {
+			if node.Name == "Legacy" {
+				rows := node.Parameters["formFields"].(map[string]any)["values"].([]any)
+				return mustJSON(t, rows[0].(map[string]any)["fieldOptions"])
+			}
+		}
+		t.Fatal("no node was exported")
+		return ""
+	}
+	if got := exportedChoices(); got != choices {
+		t.Errorf("exported %s, want %s", got, choices)
+	}
+	for index := range result.Document.Nodes {
+		if result.Document.Nodes[index].Name == "Legacy" {
+			row := result.Document.Nodes[index].Parameters["formFields"].(map[string]any)["values"].([]any)[0].(map[string]any)
+			row["fieldOptions"] = map[string]any{"values": []any{
+				map[string]any{"option": map[string]any{"mode": "expression", "value": "Pay {{ $json.half }}"}}, map[string]any{"option": "Nothing"}}}
+		}
+	}
+	if got := exportedChoices(); got != choices {
+		t.Errorf("exported %s from the editor's rows, want %s", got, choices)
 	}
 }
 

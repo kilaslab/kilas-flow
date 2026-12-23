@@ -40,15 +40,34 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   text answer, custom form, wait limit and output of the Gmail node. n8n's Send
   Email node set to that operation imports onto it and exports back.
 
+### Changed
+
+- A Wait, and a *Send and Wait for Response* in Gmail and Telegram, pauses once
+  for its whole input also when the node's *On Error* setting is to continue.
+  With that setting it paused for each item in turn: three items meant three
+  waits, or three messages that each wanted an answer.
+
 ### Fixed
 
 - An n8n node with an operation KilasFlow does not have no longer imports as
-  another one. n8n's Send Email node set to *Send and Wait for Response*
-  imported as a plain send, with nothing in the report: the mail went out
-  without its question and the workflow carried on as if it had been approved.
-  Any operation a mapped node does not have is now blocking in the report and
-  cannot be activated, and a Send Email node already stored with one is refused
-  at activation.
+  another one. It is blocking in the report and cannot be activated. n8n's Send
+  Email node set to *Send and Wait for Response* imported as a plain send, with
+  nothing in the report. Such a node failed on every run because it had no
+  message to send, or, when a text or HTML body from an earlier setting was
+  still in it, mailed that and carried on without waiting for an answer. A Send
+  Email node already stored with an operation it does not have is refused at
+  activation.
+- An n8n node that KilasFlow has no equivalent for, and that was switched off in
+  n8n, stays switched off and no longer keeps the workflow from activating.
+- A mail that the server accepted counts as sent even if the server then closes
+  the connection without a goodbye. The Send Email node failed there, so a retry
+  sent the mail again.
+- Send Email accepts recipients with a name, such as
+  `"Doe, Jane" <jane@example.com>`.
+- Expressions in the options of n8n's Send Email node, such as CC, import as
+  expressions instead of plain text.
+- A form's dropdown choice that is an expression is no longer empty in an export
+  to n8n.
 
 ## [0.2.0] - 2026-12-23
 

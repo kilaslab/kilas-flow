@@ -2429,8 +2429,9 @@ func formFieldsToN8N(raw any) []any {
 				entries := make([]any, 0, len(choices))
 				for _, choice := range choices {
 					// The node's own control stores `{option}` rows and an
-					// import stores strings; both go out as n8n's rows.
-					if typed, isRow := choice.(map[string]any); isRow {
+					// import stores the choice itself, text or an expression,
+					// which is a map too; both go out as n8n's rows.
+					if typed, isMap := choice.(map[string]any); isMap && !expression.IsExpression(choice) {
 						choice = typed["option"]
 					}
 					entries = append(entries, map[string]any{"option": toN8NValue(choice)})
@@ -8259,6 +8260,9 @@ func emailSendToKilas(node Node) (map[string]any, []Unsupported) {
 		converted["options"] = carried
 		return converted, issues
 	}
+	if len(options) > 0 {
+		converted["options"] = deepFromN8NValue(options)
+	}
 	issues := make([]Unsupported, 0)
 	if value, present := options["appendAttribution"]; present && value != false {
 		issues = append(issues, Unsupported{
@@ -8286,13 +8290,13 @@ func refuseUnsupportedEmailSend(node Node) string {
 // emailSendToN8N writes them back; the keys round-trip as themselves.
 func emailSendToN8N(node workflow.Node) (map[string]any, []Lossy) {
 	parameters, issues := packToN8N(node)
-	if stringParameter(node.Parameters, "operation") != "sendAndWait" {
-		return parameters, issues
-	}
 	for _, collection := range []string{"options", "approvalOptions"} {
 		if nested, present := parameters[collection]; present {
 			parameters[collection] = deepToN8NValue(nested)
 		}
+	}
+	if stringParameter(node.Parameters, "operation") != "sendAndWait" {
+		return parameters, issues
 	}
 	if _, present := parameters["formFields"]; present {
 		parameters["formFields"] = map[string]any{"values": formFieldsToN8N(node.Parameters["formFields"])}

@@ -157,8 +157,8 @@ func importOperationNode(t *testing.T, catalogue *node.Registry, nodeType string
 
 // A node whose operation KilasFlow does not have must say so in the import
 // report and must not activate. The one this is about first is a send and wait
-// imported as a plain send, which mails the message without its question and
-// carries on as if somebody had approved.
+// imported as a plain send: with a body left over in the node, as here, that
+// was mailed in place of the question and the run carried on.
 func TestAnUnknownOperationNeverImportsAsAnotherOne(t *testing.T) {
 	t.Parallel()
 
@@ -184,6 +184,71 @@ func TestAnUnknownOperationNeverImportsAsAnotherOne(t *testing.T) {
 				}
 				if err == nil {
 					t.Errorf("%v activates as %s with %v", overlay, imported.Type, imported.Parameters)
+				}
+			}
+		})
+	}
+}
+
+// A node its author switched off never runs, so nothing about it keeps the
+// workflow from activating: not an operation KilasFlow does not have, not a
+// setting it refuses, not a type it does not know. It stays switched off, says
+// in the report what it is, and goes back to n8n as it came.
+func TestASwitchedOffPlaceholderLetsTheWorkflowActivate(t *testing.T) {
+	t.Parallel()
+
+	catalogue := registry(t)
+	for nodeType, test := range map[string]struct {
+		version    float64
+		parameters string
+	}{
+		// An operation the node does not have.
+		"n8n-nodes-base.redis":       {1, `{"operation":"zadd","key":"k"}`},
+		"n8n-nodes-base.googleDrive": {3, `{"resource":"file","operation":"star"}`},
+		"n8n-nodes-base.html":        {1.2, `{"operation":"somethingNew"}`},
+		"n8n-nodes-base.dataTable":   {1, `{"resource":"row","operation":"exportCsv"}`},
+		// A node its own mapping refuses, and a type with no mapping.
+		"n8n-nodes-base.discord":   {1, `{"text":"hi"}`},
+		"n8n-nodes-base.pagerDuty": {1, `{"operation":"create"}`},
+	} {
+		t.Run(nodeType, func(t *testing.T) {
+			t.Parallel()
+			enabled := legacyNodeFixture(nodeType, test.version, test.parameters)
+			disabled := strings.Replace(enabled, `"name":"Legacy"`, `"name":"Legacy","disabled":true`, 1)
+
+			result := importFixture(t, enabled)
+			if len(blockingFor(result, "Legacy")) == 0 || nodeByName(result.Document, "Legacy").Disabled {
+				t.Fatalf("switched on, it imports with nothing blocking, so this proves nothing: %#v", result.Unsupported)
+			}
+
+			result = importFixture(t, disabled)
+			imported := nodeByName(result.Document, "Legacy")
+			if imported.Type != n8n.UnsupportedNodeType || !imported.Disabled {
+				t.Errorf("imported as %s, switched off = %v, want the placeholder, switched off", imported.Type, imported.Disabled)
+			}
+			if blocking := blockingFor(result, "Legacy"); len(blocking) != 0 {
+				t.Errorf("reported as blocking: %#v", blocking)
+			}
+			reported := false
+			for _, issue := range result.Unsupported {
+				reported = reported || issue.NodeName == "Legacy" && issue.Severity == n8n.SeverityLossy && issue.Type == nodeType
+			}
+			if !reported {
+				t.Errorf("the report does not name the node: %#v", result.Unsupported)
+			}
+			document := result.Document
+			document.ID = "wf_imported"
+			if _, err := workflow.Compile(document, catalogue); err != nil {
+				t.Errorf("the workflow does not activate: %v", err)
+			}
+
+			exported, err := n8n.Export(result.Document, catalogue)
+			if err != nil {
+				t.Fatalf("Export() error = %v", err)
+			}
+			for _, node := range exported.Document.Nodes {
+				if node.Name == "Legacy" && (node.Type != nodeType || !node.Disabled) {
+					t.Errorf("exported as %s, switched off = %v", node.Type, node.Disabled)
 				}
 			}
 		})

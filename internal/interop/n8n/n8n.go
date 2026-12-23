@@ -3980,8 +3980,15 @@ func placeholderFor(converted *workflow.Node, name, id string, node Node, arityB
 			converted.Parameters[placeholderReplacementParametersKey] = parameters
 		}
 	}
+	// A node its author switched off stays off, and one that never runs keeps
+	// nothing from activating, so the report does not call it blocking. The
+	// import's own switching off reads the same (switchOffStranded).
+	severity := SeverityBlocking
+	if node.Disabled {
+		converted.Disabled, severity = true, SeverityLossy
+	}
 	return ImportIssue{
-		Severity: SeverityBlocking,
+		Severity: severity,
 		NodeName: name, NodeID: id, Type: node.Type, TypeVersion: sourceTypeVersion(node.TypeVersion),
 		Reason:      reason,
 		Replacement: replacement.Hint, ReplacementType: replacement.Type,
