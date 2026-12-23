@@ -164,3 +164,6 @@ pack.waha@202409
 pack.waha@202502
 pack.wahaTrigger@202409
 pack.wahaTrigger@202502
+kilasflow.agentTool@1
+kilasflow.humanReview@1
+kilasflow.modelSelector@1
