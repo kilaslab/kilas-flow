@@ -202,19 +202,27 @@ func countedAndFree() (uint64, places, error) {
 
 // placesAround reads the control groups around this process, and what the machine has.
 //
-// Where nothing else limits them, processes take the machine's memory, a tenth of a
-// megabyte each at the least. The kernel lets there be as many as fill an eighth of it
-// with their stacks alone, so programs start where all on the machine stay below a
-// quarter of that, and below half of the numbers there are for them.
+// Processes take the machine's memory: a small one 0.7 MB on Linux 7.0 with four
+// processors, which no limit of a program sees. The kernel's own number (threads-max)
+// follows the memory, about seven for each MB. So programs start where all on the
+// machine stay below a sixteenth of that and a thousand, a third of the memory at most,
+// and below half of the numbers there are for them.
 func placesAround(root fs.FS) places {
 	var around places
-	machine := uint64(math.MaxUint64)
-	for name, part := range map[string]uint64{"proc/sys/kernel/threads-max": 4, "proc/sys/kernel/pid_max": 2} {
-		if text, err := fs.ReadFile(root, name); err == nil {
-			if most, err := strconv.ParseUint(strings.TrimSpace(string(text)), 10, 64); err == nil {
-				machine = min(machine, most/part)
-			}
+	number := func(folder, name string) (uint64, bool) {
+		text, err := fs.ReadFile(root, path.Join(folder, name))
+		if err != nil {
+			return 0, false
 		}
+		value, err := strconv.ParseUint(strings.TrimSpace(string(text)), 10, 64)
+		return value, err == nil
+	}
+	machine := uint64(math.MaxUint64)
+	if most, limited := number("proc/sys/kernel", "threads-max"); limited {
+		machine = most/16 + 1024
+	}
+	if most, limited := number("proc/sys/kernel", "pid_max"); limited {
+		machine = min(machine, most/2)
 	}
 	// The fourth is what is ready to run, and how many there are.
 	if load, err := fs.ReadFile(root, "proc/loadavg"); err == nil && machine != math.MaxUint64 {
@@ -228,14 +236,6 @@ func placesAround(root fs.FS) places {
 	groups, err := fs.ReadFile(root, "proc/self/cgroup")
 	if err != nil {
 		return around
-	}
-	number := func(folder, name string) (uint64, bool) {
-		text, err := fs.ReadFile(root, path.Join(folder, name))
-		if err != nil {
-			return 0, false
-		}
-		value, err := strconv.ParseUint(strings.TrimSpace(string(text)), 10, 64)
-		return value, err == nil
 	}
 	for line := range strings.Lines(string(groups)) {
 		_, line, _ = strings.Cut(strings.TrimSpace(line), ":")
