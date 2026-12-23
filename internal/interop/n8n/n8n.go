@@ -1086,7 +1086,7 @@ var mappings = []mapping{
 	{
 		n8nType: "n8n-nodes-base.discord", kilasType: DiscordNodeType, kilasVersion: workflow.V(2),
 		exportTypeVersion: 2, publishedVersions: []float64{2},
-		toKilas: discordToKilas, toN8N: packToN8N, refuseKilas: refuseUnsupportedDiscord,
+		toKilas: discordToKilas, toN8N: discordToN8N, refuseKilas: refuseUnsupportedDiscord,
 	},
 	{
 		n8nType: "n8n-nodes-base.whatsApp", kilasType: WhatsAppNodeType, kilasVersion: workflow.V(1),

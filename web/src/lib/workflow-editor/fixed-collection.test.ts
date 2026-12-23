@@ -5,8 +5,10 @@ import { addOption } from './collection';
 import {
 	editableGroup,
 	groupEntries,
+	groupFields,
 	newGroupEntry,
 	repeatedGroup,
+	rowsShow,
 	singleGroup,
 	visibleGroupFields,
 	writeGroupEntries,
@@ -192,5 +194,35 @@ describe('a repeatable group stored as a bare list', () => {
 
 	it('is stored under the group once it is edited, with nothing left of the list', () => {
 		expect(writeGroupEntries(group, [{ field: 'seconds' }], [{ field: 'days' }])).toEqual({ interval: [{ field: 'days' }] });
+	});
+});
+
+describe('a value from when the field was a JSON box', () => {
+	const group = rule.groups![0];
+	const entry = { field: 'days', note: 'kept' };
+
+	it('is read from its text, and written as an object once it is edited', () => {
+		for (const text of [JSON.stringify({ interval: [entry] }), JSON.stringify([entry])]) {
+			expect(rowsShow(group, text)).toBe(true);
+			expect(groupEntries(group, text)).toEqual([entry]);
+		}
+		expect(writeGroupEntries(group, JSON.stringify({ interval: [entry], other: 1 }), [entry, entry])).toEqual({ interval: [entry, entry], other: 1 });
+	});
+
+	it('has rows only when they show all of it', () => {
+		for (const nothing of [undefined, null, '', ' ', {}, [], { interval: null }, { interval: [] }]) expect(rowsShow(group, nothing)).toBe(true);
+		for (const other of ['not json', { interval: 'text' }, { interval: { mode: 'expression', value: '{{ $json.rows }}' } }, { interval: [entry, 'text'] }, [{ mode: 'expression', value: '{{ $json.row }}' }], { elsewhere: [] }]) {
+			expect(rowsShow(group, other)).toBe(false);
+		}
+	});
+
+	it('is one set of fields too', () => {
+		const single = { ...rule, typeOptions: {} };
+		const stored = { interval: JSON.stringify(entry) };
+		expect(editableGroup(single, stored)).toBe(group);
+		expect(groupFields(group, stored)).toEqual(entry);
+		expect(writeGroupField(group, stored, 'field', 'weeks')).toEqual({ interval: { field: 'weeks', note: 'kept' } });
+		expect(editableGroup(single, 'not json')).toBeNull();
+		expect(editableGroup(single, { interval: 'not json' })).toBeNull();
 	});
 });

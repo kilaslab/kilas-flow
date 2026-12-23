@@ -2,8 +2,10 @@ package nodes_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -217,6 +219,64 @@ func TestGoogleDocsResolvesMarkedNestedValuesAndKeepsPlaceholdersLiteral(t *test
 		replace := calls[index].Body["requests"].([]any)[0].(map[string]any)["replaceAllText"].(map[string]any)
 		if replace["containsText"].(map[string]any)["text"] != "{{name}}" || replace["replaceText"] != want {
 			t.Errorf("item %d: replace = %#v, want {{name}} replaced with %q (a resolved value is never evaluated again)", index, replace, want)
+		}
+	}
+}
+
+// The actions were a JSON box before they were rows, so a saved workflow can
+// hold them as the rows' object, as its text, or as a list on its own.
+func TestGoogleDocsRunsTheSameActionsHoweverTheyAreStored(t *testing.T) {
+	actions := []any{
+		map[string]any{"action": "insert", "object": "text", "text": "Hello", "locationChoice": "location", "index": float64(3)},
+		// What a new row leaves unsaid is what its form shows.
+		map[string]any{"text": "Bye"},
+		map[string]any{"action": "replaceAll", "object": "text", "text": "a", "replaceText": "b"},
+		map[string]any{"action": "delete", "object": "contentRange", "startIndex": "2", "endIndex": float64(6), "insertSegment": "body", "segmentId": "leftover"},
+	}
+	want := []any{
+		map[string]any{"insertText": map[string]any{"text": "Hello", "location": map[string]any{"index": float64(3), "segmentId": ""}}},
+		map[string]any{"insertText": map[string]any{"text": "Bye", "endOfSegmentLocation": map[string]any{"segmentId": ""}}},
+		map[string]any{"replaceAllText": map[string]any{"containsText": map[string]any{"text": "a", "matchCase": false}, "replaceText": "b"}},
+		map[string]any{"deleteContentRange": map[string]any{"range": map[string]any{"startIndex": float64(2), "endIndex": float64(6), "segmentId": ""}}},
+	}
+	text, err := json.Marshal(map[string]any{"actionFields": actions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, stored := range map[string]any{"rows": map[string]any{"actionFields": actions}, "text": string(text), "list": actions} {
+		fake := newFakeDocs(t)
+		fake.on("POST /v1/documents/doc1:batchUpdate", func(fakeGoogleCall) (int, any) {
+			return http.StatusOK, map[string]any{"documentId": "doc1"}
+		})
+		if _, err := runDocs(t, fake, map[string]any{"operation": "update", "documentURL": "doc1", "actionsUi": stored}); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := fake.recorded()[0].Body["requests"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: requests = %#v, want %#v", name, got, want)
+		}
+	}
+}
+
+func TestGoogleDocsWriteControl(t *testing.T) {
+	for name, test := range map[string]struct{ stored, want any }{
+		"fields":       {map[string]any{"control": "targetRevisionId", "value": "r1"}, map[string]any{"targetRevisionId": "r1"}},
+		"text":         {`{"control":"requiredRevisionId","value":"r2"}`, map[string]any{"requiredRevisionId": "r2"}},
+		"default mode": {map[string]any{"value": "r3"}, map[string]any{"requiredRevisionId": "r3"}},
+		"nothing yet":  {map[string]any{"value": ""}, nil},
+	} {
+		fake := newFakeDocs(t)
+		fake.on("POST /v1/documents/doc1:batchUpdate", func(fakeGoogleCall) (int, any) {
+			return http.StatusOK, map[string]any{"documentId": "doc1"}
+		})
+		if _, err := runDocs(t, fake, map[string]any{
+			"operation": "update", "documentURL": "doc1",
+			"actionsUi":    map[string]any{"actionFields": []any{map[string]any{"action": "insert", "text": "x"}}},
+			"updateFields": map[string]any{"writeControlObject": test.stored},
+		}); err != nil {
+			t.Fatalf("%s: Execute() error = %v", name, err)
+		}
+		if got := fake.recorded()[0].Body["writeControl"]; !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: writeControl = %#v, want %#v", name, got, test.want)
 		}
 	}
 }

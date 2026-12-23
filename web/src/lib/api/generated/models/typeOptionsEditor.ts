@@ -11,4 +11,6 @@ export type TypeOptionsEditor = typeof TypeOptionsEditor[keyof typeof TypeOption
 
 export const TypeOptionsEditor = {
   code: 'code',
+  color: 'color',
+  jsonSchema: 'jsonSchema',
 } as const;

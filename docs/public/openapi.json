@@ -6911,7 +6911,9 @@
         "properties": {
           "editor": {
             "enum": [
-              "code"
+              "code",
+              "color",
+              "jsonSchema"
             ],
             "type": "string"
           },

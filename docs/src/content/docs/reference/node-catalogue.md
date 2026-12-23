@@ -1180,7 +1180,7 @@ Parameters:
 
 ## kilasflow.discord
 
-Sends a Discord message, as a bot or through a channel webhook. Other Discord resources are not in this slice.
+Sends a Discord message, as a bot or through a channel webhook.
 
 | | |
 | --- | --- |
@@ -1211,7 +1211,7 @@ Parameters:
 | `options.message_reference` | string | no | — | The ID of the message this one answers. Bot connection only. |
 | `options.username` | string | no | — | Post under this name. Webhook connection only. |
 | `options.avatar_url` | string | no | — | Post with this avatar. Webhook connection only. |
-| `embeds` | json | no | — | `{"values": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{"inputMethod": "json", "json": {…}}` with a whole embed object. |
+| `embeds` | fixedCollection | no | — | Cards shown under the message, up to 10. |
 
 ## kilasflow.documentLoader
 
@@ -2343,9 +2343,8 @@ Parameters:
 | `title` | string | yes | — |  |
 | `documentURL` | string | yes | — | The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
 | `simple` | boolean | no | `true` | Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
-| `actionsUi` | json | no | — | `{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
-| `updateFields` | collection | no | — |  |
-| `updateFields.writeControlObject` | json | no | — | `{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
+| `actionsUi` | fixedCollection | no | — | What to change in the document. They run from top to bottom. |
+| `updateFields` | fixedCollection | no | — | Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is. |
 
 ## kilasflow.googleDocsTool
 
@@ -2375,9 +2374,8 @@ Parameters:
 | `title` | string | yes | — |  |
 | `documentURL` | string | yes | — | The document's link, https://docs.google.com/document/d/…, or the ID inside it. |
 | `simple` | boolean | no | `true` | Get answers the document's text; Update answers the document's ID. Off answers Google's full response. |
-| `actionsUi` | json | no | — | `{"actionFields": [{"action": "insert", "object": "text", "text": "Hello"}]}`. Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex). |
-| `updateFields` | collection | no | — |  |
-| `updateFields.writeControlObject` | json | no | — | `{"control": "requiredRevisionId", "value": "…"}`: refuse the edit unless the document is at this revision. |
+| `actionsUi` | fixedCollection | no | — | What to change in the document. They run from top to bottom. |
+| `updateFields` | fixedCollection | no | — | Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is. |
 
 ## kilasflow.googleDrive
 
@@ -3896,10 +3894,10 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `schemaType` | options | no | `jsonSchema` | Describe the output shape directly, show one example it is inferred from, or describe one item of a list and have the answer held to a list of them. Options: `jsonSchema`, `exampleJson`, `itemList`. |
-| `jsonSchema` | string | no | — | The output shape as a JSON Schema object. |
-| `exampleJson` | string | no | — | One example of the output; the shape is inferred from it. |
-| `maxRetries` | number | no | `2` | How many responses that fail validation are retried by telling the model what was wrong — the auto-fixing loop — before the run fails. |
+| `schemaType` | options | no | `jsonSchema` | Name the fields the answer has, show one example of it, or describe one item of a list. Options: `jsonSchema`, `exampleJson`, `itemList`. |
+| `jsonSchema` | string | no | — | What the model has to answer with. It is stored as a JSON Schema object, which you can also write yourself. |
+| `exampleJson` | string | no | — | One example of the answer. Every field in it is required, with the type it has here. For an item list it is one item, and is read only when Answer is empty. |
+| `maxRetries` | number | no | `2` | How often the model is told what was wrong and asked again, before the run fails. |
 
 ## kilasflow.postgres
 
