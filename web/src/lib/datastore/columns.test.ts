@@ -483,6 +483,12 @@ describe('sortable', () => {
 	});
 });
 
+it('reads a yes or no as either language shows it, and refuses anything else', () => {
+	expect(['true', 'Yes', 'Ya', '1'].map((text) => coerceValue('boolean', 'Aktif', text))).toEqual(Array(4).fill({ ok: true, value: true }));
+	expect(['false', 'No', 'Tidak', '0'].map((text) => coerceValue('boolean', 'Aktif', text))).toEqual(Array(4).fill({ ok: true, value: false }));
+	expect(coerceValue('boolean', 'Aktif', 'mungkin').ok).toBe(false);
+});
+
 describe('a table its reader did not build', () => {
 	afterEach(() => setLocale('en'));
 	const column = (name: string, type = 'string') => gridColumns([{ name, type } as never]).find((entry) => entry.name === name)!;
@@ -507,6 +513,7 @@ describe('a table its reader did not build', () => {
 		expect(shortCellText('2001-05-12', column('lahir', 'dateOnly'))).toBe('12 Mei 2001');
 		expect(cellHover('2001-05-12', column('lahir', 'dateOnly'))).toBe('2001-05-12');
 		expect(shortCellText('2001-05-12', column('catatan'))).toBe('2001-05-12');
+		expect([true, false].map((value) => shortCellText(value, column('aktif', 'boolean')))).toEqual(['Ya', 'Tidak']);
 		expect(shortCellText('REG-0001', column('nomor'))).toBe('REG-0001');
 	});
 });

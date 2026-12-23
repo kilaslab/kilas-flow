@@ -187,13 +187,13 @@ export function columnTitle(column: { name: string }): string {
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
- * cellText for the same reader: dates in the language of the headers, a
- * calendar day written like the timestamps beside it, and an identifier cut to
- * what tells two apart. The hover still says the stored value, and so does the
- * cell once it is edited.
+ * cellText for the same reader: a yes or no and the dates in the language of
+ * the headers, a calendar day written like the timestamps beside it, and an
+ * identifier cut to what tells two apart. The hover still says the stored value.
  */
 export function shortCellText(value: unknown, column: GridColumn): string {
 	const locale = currentLocale();
+	if (typeof value === 'boolean') return value ? m.datastores_yes() : m.datastores_no();
 	const text = cellText(value, column, locale);
 	if (UUID.test(text)) return `${text.slice(0, 8)}…`;
 	return column.type === 'dateOnly' && calendarDayPattern.test(text) && calendarDay(text) ? formatDay(text, locale) : text;
@@ -275,8 +275,8 @@ export function coerceValue(wire: string, column: string, raw: string, options: 
 			return { ok: true, value: text };
 		}
 		case 'boolean': {
-			if (/^(true|1|yes)$/i.test(text)) return { ok: true, value: true };
-			if (/^(false|0|no)$/i.test(text)) return { ok: true, value: false };
+			if (/^(true|1|yes|ya)$/i.test(text)) return { ok: true, value: true };
+			if (/^(false|0|no|tidak)$/i.test(text)) return { ok: true, value: false };
 			return { ok: false, error: m.datastores_column_needs_boolean({ column }) };
 		}
 		case 'date':

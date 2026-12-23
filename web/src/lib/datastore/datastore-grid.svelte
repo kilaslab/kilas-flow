@@ -404,8 +404,9 @@
 		// A json cell edits as its JSON (never "[object Object]"); every other
 		// cell edits as stored, so a datetime keeps its ISO instant rather than
 		// the localized, yearless text the grid shows, which would not parse back.
+		// A yes or no edits as the word it shows; coerceValue reads either.
 		cellDraft =
-			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : String(current);
+			current === null || current === undefined ? '' : column.type === 'json' ? cellText(current, column) : typeof current === 'boolean' ? textOf(current, column) : String(current);
 		cellError = null;
 	}
 
@@ -425,12 +426,10 @@
 		}
 		const declaration = userColumns.find((candidate) => candidate.name === column.name);
 		let next: unknown = cellDraft;
-		if (declaration && declaration.type === 'boolean') {
-			next = cellDraft.trim().toLowerCase() === 'true';
-		} else if (declaration) {
+		if (declaration) {
 			if (cellDraft.trim() === '') next = null;
 			else {
-				const coerced = coerceValue(declaration.type, declaration.name, cellDraft, declaration.options ?? []);
+				const coerced = coerceValue(declaration.type, titleOf(declaration), cellDraft, declaration.options ?? []);
 				if (!coerced.ok) {
 					cellError = coerced.error;
 					return;

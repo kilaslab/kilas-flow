@@ -1962,8 +1962,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   a "Test run" label in place of a switch that could not be switched. The
   dashboard's editor keeps both.
 - **The embedded data table reads like a table, not a schema.** Columns have
-  titles ("Full name", "Created") without their types, dates follow the reader's
-  language and a UUID is cut to eight characters with the whole value on hover.
+  titles ("Full name", "Created") without their types, dates and yes or no follow
+  the reader's language, and a UUID is cut to eight characters with the whole
+  value on hover.
 - **Runs of one tenant no longer wait for each other in PostgreSQL.** Two rows
   were in everybody's way: the notice that wakes other processes was sent inside
   the transaction that queues a run, and PostgreSQL commits those one at a time
@@ -2441,6 +2442,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- Editing a boolean cell of a data table stored false for anything but the word
+  "true", "yes" and "1" included. It reads yes and no, and refuses other text.
+- An embedded editor no longer links a run to the dashboard's page of it, which
+  its frame cannot open.
 - **A run no longer gives up on a token refresh just before it could do it
   itself.** With several servers, a run that found another one renewing the same
   OAuth2 token waits for it, and takes over when that server has died. A database

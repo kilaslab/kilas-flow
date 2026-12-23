@@ -2682,17 +2682,19 @@
 			{/each}
 		</ul>
 	{/if}
+	<!-- The run's page is the dashboard's: a framed editor has no way there, so
+	     only the dashboard, which passes a header, links it. -->
 	{#if runError && !runRefused}
 		<p role="alert" class="shrink-0 border-b border-destructive/25 bg-destructive/5 px-3 py-1 text-xs text-destructive">
 			{m.editor_run_failed({ error: runError })}
-			{#if lastExecutionId}
+			{#if header && lastExecutionId}
 				<a class="ml-2 font-medium underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>
 	{:else if runMessage && !runRefused}
 		<p role="status" class="flex shrink-0 items-center gap-2 border-b border-success/25 bg-success/5 px-3 py-1 text-xs text-success">
 			<span>{runMessage}</span>
-			{#if lastExecutionId}
+			{#if header && lastExecutionId}
 				<a class="font-medium text-(--kf-accent-text) underline underline-offset-2" href={`/executions/${lastExecutionId}`}>{m.editor_view_execution()}</a>
 			{/if}
 		</p>

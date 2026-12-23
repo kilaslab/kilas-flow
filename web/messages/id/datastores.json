@@ -108,6 +108,8 @@
 	"datastores_cell_readonly_title": "Kolom sistem — hanya baca",
 	"datastores_cell_empty_title": "Kosong — klik untuk mengubah",
 	"datastores_cell_value_title": "{value} — klik untuk mengubah",
+	"datastores_yes": "Ya",
+	"datastores_no": "Tidak",
 	"datastores_column_created": "Dibuat",
 	"datastores_column_updated": "Diubah",
 	"datastores_null": "Null",
@@ -217,7 +219,7 @@
 		}
 	],
 	"datastores_column_needs_number": "{column} perlu angka.",
-	"datastores_column_needs_boolean": "{column} perlu true atau false.",
+	"datastores_column_needs_boolean": "{column} perlu Ya atau Tidak.",
 	"datastores_column_needs_datetime": "{column} perlu tanggal dan waktu.",
 	"datastores_severity_blocking": "Menghalangi",
 	"datastores_severity_lossy": "Berbeda",
