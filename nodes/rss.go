@@ -101,7 +101,7 @@ func rssFeedReadTriggerNode() node.Definition {
 				Key: "feedUrl", Label: "Feed URL", Kind: node.PropertyString, Required: true,
 				Description: "The feed to watch, such as https://example.com/feed.xml.",
 			},
-			pollTimesProperty(),
+			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     RssFeedReadTriggerExecutorID,

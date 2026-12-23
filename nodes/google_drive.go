@@ -103,7 +103,7 @@ func googleDriveTrigger() node.Definition {
 						Description: "Only files of this MIME type, such as application/pdf, or all."},
 				},
 			},
-			pollTimesProperty(),
+			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleDriveTriggerExecutorID,

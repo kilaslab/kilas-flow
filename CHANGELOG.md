@@ -2072,7 +2072,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shown whole, messages float over the canvas instead of pushing it down,
   and dropping a node in a large workflow no longer redraws every node.
 - **Node forms show only what the chosen operation uses.** Switch rules,
-  Summarize fields, reminders and trigger intervals are rows instead of JSON,
+  Summarize fields and reminders are rows instead of JSON,
   and the HTTP Request asks once how it signs in.
 - **The node panel keeps what you type** and suggests fields where the caret
   is, and the node picker opens with the steps most workflows need.
@@ -2649,7 +2649,6 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   the incoming item's `id`.
 - Gmail's Search and Filters work together, and dates without an offset use
   the workflow's time zone.
-- A trigger with several poll intervals uses the most frequent one.
 - Forms accept decimals in number fields, and turning off the attribution also
   applies to the thank-you page.
 - Focus returns to where it was after dialogs, renames and the shortcut list,

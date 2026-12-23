@@ -19,7 +19,6 @@ A sweep over all node types found forms that could not be filled in from the edi
 - [x] The operations listed are the ones the chosen resource has, in every built-in node with resources
 - [x] Gmail and Google Drive show each field only for the operations that read it, and their filters and options are fields
 - [x] A Switch's rules and a Summarize's fields are rows; workflows that store them as a list open, run and export as before
-- [x] Triggers that look for new items have a form for how often, and the most frequent row counts
 - [x] Messages, prompts and SQL have a box of several lines
 - [x] Sharing or deleting a folder in Drive acts on the folder named, not on the incoming item's id
 - [x] The Indonesian texts cover what changed

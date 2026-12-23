@@ -118,24 +118,3 @@ func TestGmailShowsOnlyWhatAnOperationReads(t *testing.T) {
 		}
 	}
 }
-
-func TestPollIntervalTakesTheMostFrequentRow(t *testing.T) {
-	t.Parallel()
-	every := func(rows ...any) string {
-		return nodes.PollInterval(map[string]any{"pollTimes": map[string]any{"item": rows}}).String()
-	}
-	for _, test := range []struct {
-		name string
-		rows []any
-		want string
-	}{
-		{"none", nil, "1m0s"},
-		{"one", []any{map[string]any{"mode": "everyX", "value": 20.0, "unit": "minutes"}}, "20m0s"},
-		{"the second is more frequent", []any{map[string]any{"mode": "everyHour"}, map[string]any{"mode": "everyX", "value": 5.0, "unit": "minutes"}}, "5m0s"},
-		{"seconds have a floor", []any{map[string]any{"mode": "everyX", "value": 1.0, "unit": "seconds"}}, "15s"},
-	} {
-		if got := every(test.rows...); got != test.want {
-			t.Errorf("%s: %s, want %s", test.name, got, test.want)
-		}
-	}
-}

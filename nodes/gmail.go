@@ -131,7 +131,7 @@ func gmailTrigger() node.Definition {
 				Description: "Only mail this search finds, as in Gmail's own search box."},
 			{Key: "filters", Label: "Filters", Kind: node.PropertyCollection, Fields: gmailFilterFields()},
 			{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailDownloadFields(nil)},
-			pollTimesProperty(),
+			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GmailTriggerExecutorID,
