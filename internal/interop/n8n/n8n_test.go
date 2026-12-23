@@ -719,6 +719,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"@devlikeapro/n8n-nodes-waha.wahaTrigger ↔ pack.wahaTrigger",
 		"@n8n/n8n-nodes-base.formTrigger ↔ kilasflow.formTrigger",
 		"@n8n/n8n-nodes-langchain.agent ↔ kilasflow.agent",
+		"@n8n/n8n-nodes-langchain.agentTool ↔ kilasflow.agentTool",
 		"@n8n/n8n-nodes-langchain.chainLlm ↔ kilasflow.chainLlm",
 		"@n8n/n8n-nodes-langchain.chainRetrievalQa ↔ kilasflow.chainRetrievalQa",
 		"@n8n/n8n-nodes-langchain.chainSummarization ↔ kilasflow.chainSummarization",

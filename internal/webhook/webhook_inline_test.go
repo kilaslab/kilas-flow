@@ -276,3 +276,74 @@ func TestTheEndOfAnAcknowledgedRunIsAnnounced(t *testing.T) {
 		subscription.Close()
 	}
 }
+
+// A script calls the webhook and asks for its run next. The run is written
+// after the answer, and is there all the same when it is asked for.
+func TestARunIsInTheHistoryOnceItsAnswerIsRead(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		h, _ = fastHarness(t, h, engine.FastOptions{}, engine.InlineOptions{Concurrency: 4})
+		h.reading(t)
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "lastNode"}, readingNode("act")))
+		listed := func() int {
+			h.runtime.CatchUp(context.Background(), h.tenant.ID)
+			return len(h.rows(t, active.ID))
+		}
+		for sent := 1; sent <= 20; sent++ {
+			if response := h.deliver(t, active); response.Code != http.StatusOK {
+				t.Fatalf("answered %d %s", response.Code, response.Body)
+			}
+			if got := listed(); got != sent {
+				t.Fatalf("after %d answers the history holds %d runs", sent, got)
+			}
+		}
+		// Many at once, each of whose callers asks.
+		var senders sync.WaitGroup
+		for range 40 {
+			senders.Go(func() {
+				before := listed()
+				h.deliver(t, active)
+				if got := listed(); got <= before {
+					t.Errorf("the history held %d runs before a call and %d after it", before, got)
+				}
+			})
+		}
+		senders.Wait()
+		if got := listed(); got != 60 || h.queuedCount() != 0 {
+			t.Errorf("the history holds %d of 60 runs, %d passed the queue", got, h.queuedCount())
+		}
+	})
+}
+
+// Whoever reads the history does not wait for a database that is stuck.
+func TestReadingTheHistoryDoesNotHangWithTheDatabase(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, on harness) {
+		hang := make(chan struct{})
+		h, _ := fastHarness(t, newHarnessConfigured(t, on.db, on.tenant, func(deps *engine.ServiceDeps) {
+			deps.Executions = &hangingStore{GORMExecutionStore: deps.Executions.(*repository.GORMExecutionStore), until: hang}
+		}), engine.FastOptions{}, engine.InlineOptions{Concurrency: 1})
+		h.reading(t)
+		active := h.activate(t, webhookDocument("Hook", map[string]any{"httpMethod": "POST", "path": "hook", "responseMode": "lastNode"}, readingNode("act")))
+		if response := h.deliver(t, active); response.Code != http.StatusOK {
+			t.Fatalf("answered %d %s", response.Code, response.Body)
+		}
+		began := time.Now()
+		if _, err := h.runtime.Get(context.Background(), h.tenant, "exec_unknown"); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("Get() error = %v", err)
+		}
+		if took := time.Since(began); took > 3*time.Second {
+			t.Errorf("the reader waited %v", took)
+		}
+		close(hang)
+		h.stored(t, active.ID, 1)
+	})
+}
+
+type hangingStore struct {
+	*repository.GORMExecutionStore
+	until chan struct{}
+}
+
+func (store *hangingStore) RecordFinished(ctx context.Context, runs []repository.FinishedRun) error {
+	<-store.until
+	return store.GORMExecutionStore.RecordFinished(ctx, runs)
+}

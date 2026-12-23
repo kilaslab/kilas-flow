@@ -272,7 +272,10 @@ describe('variants against the ports Go resolves', () => {
 		golden.cases.find((c) => c.nodeType === nodeType && JSON.stringify(c.parameters) === JSON.stringify(parameters))?.outputs;
 
 	// Every type the server says becomes a store or a tool in some mode.
-	const storeTypes = [...new Set(golden.cases.filter((c) => (c.outputs ?? []).some((port) => slotKinds.includes(port.kind))).map((c) => c.nodeType))].sort();
+	// A node with one fixed slot output, like the AI Agent Tool, is offered as
+	// itself: variants are for the stores, whose output follows their mode.
+	const byMode = golden.cases.filter((c) => (golden.definitions[c.nodeType]?.outputs ?? []).every((port) => !slotKinds.includes(port.kind)));
+	const storeTypes = [...new Set(byMode.filter((c) => (c.outputs ?? []).some((port) => slotKinds.includes(port.kind))).map((c) => c.nodeType))].sort();
 
 	it('knows every vector store type the server registers', () => {
 		expect(storeTypes).toEqual(['kilasflow.vectorStore', 'kilasflow.vectorStorePGVector', 'kilasflow.vectorStorePinecone', 'kilasflow.vectorStoreQdrant', 'kilasflow.vectorStoreSupabase']);

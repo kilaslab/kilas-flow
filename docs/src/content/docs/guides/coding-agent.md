@@ -187,7 +187,9 @@ and not what a session that goes on has in mind.
 ## Tools
 
 Connect any tool that fits the AI Agent: HTTP Request, Workflow, Data Table, Code,
-MCP Client, Vector Store and the app nodes. Both agents can call them, at every
+MCP Client, Vector Store, AI Agent Tool and the app nodes. The one that does not
+is **Human Review**: a Coding Agent cannot stop halfway to wait for a person.
+Both agents can call them, at every
 permission, so a tool that sends mail does so also for an agent that may only
 read files.
 

@@ -32,4 +32,5 @@ A second review of FEAT-n4k8vz and FEAT-j5t2rc, each finding reproduced by a tes
 - [x] The end of a saved run is announced
 - [x] Unknown limits send the run through the queue, which counts in the database
 - [x] A volatile function somebody defined has the query counted as writing, however it is called
+- [x] Whoever reads the history finds every run that this process has answered
 - [x] Tested on SQLite and PostgreSQL

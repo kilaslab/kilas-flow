@@ -12,6 +12,11 @@ import indonesian from './node-copy/id.json';
  * Fail" in the middle of an Indonesian panel. This holds the translations of
  * those texts, keyed by the English one as gettext does.
  *
+ * A node's own name is the exception: Set, If and Merge are what tutorials and
+ * other people's workflows call them, and a translated name reads as a different
+ * node. The name stays, the description explains it, and the translation is a
+ * word the search knows it by.
+ *
  * `nodes` applies to the types named in `types` and nowhere else: "Path" is a
  * name to recognise a webhook by there and a file's place elsewhere. `shared`
  * applies to every type: categories, the settings all nodes have, and the
@@ -60,27 +65,26 @@ function walk<T>(node: T, translate: Translate): T {
 }
 
 /**
- * The definitions with their words in `locale`. A node whose name changed keeps
- * the English one among its aliases, so searching "Schedule" still finds it.
+ * The definitions with their words in `locale`. A node keeps its name, and the
+ * translated one joins its aliases, so searching "Jadwal" finds Schedule.
  */
 export function localizeDefinitions(definitions: Definition[], locale: string = currentLocale()): Definition[] {
 	const copy = COPY[locale];
 	if (!copy) return definitions;
 	return definitions.map((definition) => {
 		const translate = translated(copy, definition.type);
-		const displayName = translate(definition.displayName);
+		const alias = translate(definition.displayName);
 		return {
 			...definition,
-			displayName,
 			description: definition.description && translate(definition.description),
 			category: translate(definition.category),
 			inputs: walk(definition.inputs, translate),
 			outputs: walk(definition.outputs, translate),
 			parameters: walk(definition.parameters, translate),
 			sharedSettings: walk(definition.sharedSettings, translate),
-			...(displayName === definition.displayName
+			...(alias === definition.displayName
 				? {}
-				: { codex: { ...definition.codex, aliases: [...(definition.codex?.aliases ?? []), definition.displayName] } })
+				: { codex: { ...definition.codex, aliases: [...(definition.codex?.aliases ?? []), alias] } })
 		};
 	});
 }

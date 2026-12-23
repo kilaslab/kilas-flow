@@ -223,6 +223,9 @@ func (service *Service) StartInline(ctx context.Context, binding repository.Webh
 			return nil, err
 		}
 	}
+	if !run.stored {
+		service.unwritten.add(run.FastRun, record.TenantID)
+	}
 	go run.work(runCtx, cancellable, version, resume, freePlace, release)
 	return run.FastRun, nil
 }
@@ -262,6 +265,7 @@ func (run *inlineRun) storeLocked(ctx context.Context) error {
 	leases.hold(record.ID, run.cancel)
 	run.service.inline.unstored.Add(-1)
 	run.record, run.stored = record, true
+	run.service.unwritten.handedOver(run.FastRun)
 	run.count()
 	run.service.activeMu.Lock()
 	run.service.active[record.ID] = run.cancel
@@ -309,6 +313,7 @@ func (run *inlineRun) show(ctx context.Context) bool {
 func (run *inlineRun) work(ctx, cancellable context.Context, version fastVersion, resume resumeURLs, freePlace, release func()) {
 	defer release()
 	service := run.service
+	defer service.unwritten.handedOver(run.FastRun)
 	defer func() {
 		if !run.stored {
 			service.inline.unstored.Add(-1)
@@ -407,6 +412,7 @@ func (run *inlineRun) settle(ctx context.Context, version fastVersion, result Re
 		close(run.done)
 	}
 	service.inline.recorder.addThen(ctx, finished, outcome.reports, nil)
+	service.unwritten.handedOver(run.FastRun)
 	if outcome.reports {
 		// The caller hears of a failure that somebody is told about once it is
 		// written.
