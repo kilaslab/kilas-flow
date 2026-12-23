@@ -187,8 +187,11 @@ func supabaseNode() node.Definition {
 				"with Connect, whose projects you choose from.",
 		},
 		{
-			Key: "projectRef", Label: "Project", Kind: node.PropertyOptions, Required: true,
-			Description: "The project to work in, one the connected account can see. An expression gives the project's reference, the " +
+			// Not marked required: the mark would also hold for an authentication
+			// given by an expression, which may well say Secret Key.
+			// validateSupabase asks for it.
+			Key: "projectRef", Label: "Project", Kind: node.PropertyOptions,
+			Description: "Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the " +
 				"20 letters and digits before .supabase.co in its URL.",
 			LoadOptions: &node.OptionsLoader{
 				Source: property.LoaderInternal, Name: loadoptions.SupabaseProjectsLoader, CredentialType: SupabaseOAuthCredentialType,
@@ -342,8 +345,8 @@ func supabaseNode() node.Definition {
 		Inputs:    mainInput(),
 		Outputs:   mainOutput(),
 		Credentials: []node.CredentialRequirement{
-			{Type: SupabaseCredentialType, Required: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseSecretKey}}},
-			{Type: SupabaseOAuthCredentialType, Required: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseOAuth2}}},
+			{Type: SupabaseCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseSecretKey}}},
+			{Type: SupabaseOAuthCredentialType, Required: true, OnlyWhenFixed: true, VisibleWhen: []node.VisibilityCondition{{Key: "authentication", Equals: SupabaseOAuth2}}},
 		},
 		Parameters:     parameters,
 		SharedSettings: sharedSettings(),
@@ -371,6 +374,10 @@ func validateSupabase(n workflow.Node) error {
 		default:
 			return unsupportedSupabaseAuthentication(authentication)
 		}
+	} else if strings.TrimSpace(n.Credentials[SupabaseCredentialType]) == "" && strings.TrimSpace(n.Credentials[SupabaseOAuthCredentialType]) == "" {
+		// Which of the two it needs is known when it runs; that it needs one is
+		// known now.
+		return fmt.Errorf("authentication is an expression: attach the credential it chooses, supabaseApi for secretKey or supabaseOAuth2Api for oAuth2")
 	}
 	if resource, literal := wordPressLiteral(parameters, "resource", SupabaseResourceRow); literal && resource != SupabaseResourceRow {
 		return fmt.Errorf("resource %q is not supported: the node works on rows (row)", resource)

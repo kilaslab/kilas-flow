@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -235,5 +236,20 @@ func TestTheSupabaseAccountTestChecksBothPermissions(t *testing.T) {
 	_, err := credentials.RunTest(t.Context(), definition, credentials.Record{Type: credentials.SupabaseOAuthType}, map[string]string{}, safehttp.DefaultPolicy())
 	if err == nil || !strings.Contains(err.Error(), "not connected") {
 		t.Errorf("RunTest() without a token = %v", err)
+	}
+}
+
+// A 429 is waited out as long as Supabase says, never for nothing and never for
+// longer than five minutes.
+func TestSupabaseRetryAfterStaysWithinBounds(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for header, want := range map[string]time.Duration{
+		"": 30 * time.Second, "soon": 30 * time.Second, "NaN": time.Second, "0": time.Second, "-5": time.Second, " 7 ": 7 * time.Second, "1.5": 1500 * time.Millisecond,
+		"300": 5 * time.Minute, "301": 5 * time.Minute, "99999999999999999999": 5 * time.Minute, "Inf": 5 * time.Minute,
+		"Tue, 01 Dec 2026 10:00:20 GMT": 20 * time.Second, "Tue, 01 Dec 2026 09:00:00 GMT": time.Second, "Wed, 02 Dec 2026 10:00:00 GMT": 5 * time.Minute,
+	} {
+		if got := credentials.SupabaseRetryAfterForTest(header, now); got != want {
+			t.Errorf("Retry-After %q = %s, want %s", header, got, want)
+		}
 	}
 }

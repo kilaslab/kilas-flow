@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
@@ -221,6 +223,56 @@ func NewSupabaseManagement(policy safehttp.Policy, client *http.Client) *Supabas
 	return &SupabaseManagement{policy: policy, client: &bound}
 }
 
+const (
+	// supabaseRefusalWait is how long a refusal stands: long enough that a busy
+	// workflow does not spend the account's requests on it, short enough that
+	// whoever puts it right need not wait.
+	supabaseRefusalWait = 10 * time.Second
+	// supabaseThrottleWait is for a 429 that says nothing of when to come back.
+	supabaseThrottleWait    = 30 * time.Second
+	supabaseMaxThrottleWait = 5 * time.Minute
+)
+
+// SupabaseRefusal is an answer of the Management API that asking again at once
+// would not change.
+type SupabaseRefusal struct {
+	reason string
+	// Wait is how long it is of no use to ask again.
+	Wait time.Duration
+	// Throttled marks a 429, which is about the account and not about what was
+	// asked for.
+	Throttled bool
+}
+
+func (refusal *SupabaseRefusal) Error() string { return refusal.reason }
+
+func refusedBySupabase(reason string) error {
+	return &SupabaseRefusal{reason: reason, Wait: supabaseRefusalWait}
+}
+
+// supabaseStatusError is an answer with a status that has no meaning of its own
+// here. One of 500 and up is a fault that may pass at once, not a refusal.
+func supabaseStatusError(status int, wanted string) error {
+	reason := fmt.Sprintf("Supabase answered %d when asked for %s", status, wanted)
+	if status >= 400 && status < 500 {
+		return refusedBySupabase(reason)
+	}
+	return errors.New(reason)
+}
+
+// supabaseRetryAfter reads a 429's Retry-After, in seconds or as a date, within
+// bounds.
+func supabaseRetryAfter(header string, now time.Time) time.Duration {
+	header = strings.TrimSpace(header)
+	wait := supabaseThrottleWait
+	if seconds, err := strconv.ParseFloat(header, 64); err == nil {
+		wait = time.Duration(min(max(seconds, 0), supabaseMaxThrottleWait.Seconds()) * float64(time.Second))
+	} else if date, err := http.ParseTime(header); err == nil {
+		wait = date.Sub(now)
+	}
+	return min(max(wait, time.Second), supabaseMaxThrottleWait)
+}
+
 // get reads one path under /v1 as the credential's account.
 func (management *SupabaseManagement) get(ctx context.Context, record Record, fields map[string]string, path string) (int, []byte, error) {
 	target, err := url.Parse(supabaseManagementURL + path)
@@ -254,9 +306,12 @@ func (management *SupabaseManagement) get(ctx context.Context, record Record, fi
 	}
 	switch status := response.StatusCode; {
 	case status == http.StatusUnauthorized:
-		return status, nil, errors.New("Supabase refused the sign-in: open the Supabase credential and press Connect again")
+		return status, nil, refusedBySupabase("Supabase refused the sign-in: open the Supabase credential and press Connect again")
 	case status == http.StatusTooManyRequests:
-		return status, nil, errors.New("Supabase's Management API answered 429, too many requests: try again in a minute")
+		return status, nil, &SupabaseRefusal{
+			reason: "Supabase's Management API answered 429, too many requests: try again in a minute",
+			Wait:   supabaseRetryAfter(response.Header.Get("Retry-After"), time.Now()), Throttled: true,
+		}
 	case status >= 300 && status < 400:
 		return status, nil, fmt.Errorf("Supabase's Management API answered %d, a redirect, which was not followed", status)
 	case status >= 200 && status < 300 && truncated:
@@ -277,9 +332,9 @@ func (management *SupabaseManagement) Projects(ctx context.Context, record Recor
 	case err != nil:
 		return nil, err
 	case status == http.StatusForbidden:
-		return nil, errors.New(supabaseProjectsPermission)
+		return nil, refusedBySupabase(supabaseProjectsPermission)
 	case status != http.StatusOK:
-		return nil, fmt.Errorf("Supabase answered %d when asked for the account's projects", status)
+		return nil, supabaseStatusError(status, "the account's projects")
 	}
 	projects, err := decodeSupabaseProjects(body)
 	if err != nil {
@@ -291,44 +346,42 @@ func (management *SupabaseManagement) Projects(ctx context.Context, record Recor
 	return projects, nil
 }
 
-// ProjectKey reads the key a project's REST API is called with. The account's
-// projects are read first, so a project it cannot see or one that is paused is
-// named as that rather than as the refusal it would end in. Nothing is ever
-// created: an account with no usable key is told to make one.
-//
-// The key bypasses row-level security. The caller sends it to the project's own
-// address and keeps it out of everything it writes.
-func (management *SupabaseManagement) ProjectKey(ctx context.Context, record Record, fields map[string]string, ref string) (string, error) {
-	if _, err := SupabaseProjectURL(ref); err != nil {
-		return "", err
-	}
-	projects, err := management.Projects(ctx, record, fields)
-	if err != nil {
-		return "", err
-	}
-	known := false
+// FindSupabaseProject is the project ref names among an account's, or an error
+// that says why its key cannot be read: the account cannot see it, or it is
+// paused or gone.
+func FindSupabaseProject(projects []SupabaseProject, ref string) (SupabaseProject, error) {
 	for _, project := range projects {
 		if project.Ref != ref {
 			continue
 		}
-		known = true
 		if reason := project.Unavailable(); reason != "" {
-			return "", fmt.Errorf("the Supabase project %s %s", ref, reason)
+			return SupabaseProject{}, fmt.Errorf("the Supabase project %s %s", ref, reason)
 		}
+		return project, nil
 	}
-	if !known {
-		return "", fmt.Errorf("the connected Supabase account cannot see a project %s: choose one from the list, or connect the organization that owns it", ref)
+	return SupabaseProject{}, fmt.Errorf("the connected Supabase account cannot see a project %s: choose one from the list, or connect the organization that owns it", printable(ref, 40))
+}
+
+// ProjectKey reads the key a project's REST API is called with; the project is
+// one of the account's own (FindSupabaseProject). Nothing is ever created: an
+// account with no usable key is told to make one.
+//
+// The key bypasses row-level security. The caller sends it to the project's own
+// address and keeps it out of everything it writes.
+func (management *SupabaseManagement) ProjectKey(ctx context.Context, record Record, fields map[string]string, project SupabaseProject) (string, error) {
+	if _, err := SupabaseProjectURL(project.Ref); err != nil {
+		return "", err
 	}
-	status, body, err := management.get(ctx, record, fields, "/projects/"+ref+"/api-keys?reveal=true")
+	status, body, err := management.get(ctx, record, fields, "/projects/"+project.Ref+"/api-keys?reveal=true")
 	switch {
 	case err != nil:
 		return "", err
 	case status == http.StatusForbidden:
-		return "", errors.New(supabaseSecretsPermission)
+		return "", refusedBySupabase(supabaseSecretsPermission)
 	case status != http.StatusOK:
-		return "", fmt.Errorf("Supabase answered %d when asked for the API keys of project %s", status, ref)
+		return "", supabaseStatusError(status, "the API keys of project "+project.Ref)
 	}
-	return chooseSupabaseKey(ref, body)
+	return chooseSupabaseKey(project.Ref, body)
 }
 
 // supabaseKeyText is a key as Supabase issues one: a secret key or a JWT. A
@@ -375,9 +428,9 @@ func chooseSupabaseKey(ref string, body []byte) (string, error) {
 	case key != "":
 		return key, nil
 	case masked:
-		return "", errors.New("Supabase listed the project's secret keys without showing them: " + supabaseSecretsPermission)
+		return "", refusedBySupabase("Supabase listed the project's secret keys without showing them: " + supabaseSecretsPermission)
 	}
-	return "", fmt.Errorf("the Supabase project %s has no secret key: create one under API Keys in the project's settings", ref)
+	return "", refusedBySupabase("the Supabase project " + ref + " has no secret key: create one under API Keys in the project's settings")
 }
 
 // supabaseAccount names the organization a token was granted for, from the
@@ -452,7 +505,7 @@ func runSupabaseTest(ctx context.Context, management *SupabaseManagement, record
 		case err != nil:
 			return "", err
 		case status == http.StatusForbidden:
-			return "", errors.New(supabaseSecretsPermission)
+			return "", refusedBySupabase(supabaseSecretsPermission)
 		case status != http.StatusOK:
 			return "", fmt.Errorf("Supabase answered %d when asked for a project's API keys", status)
 		}

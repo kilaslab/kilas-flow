@@ -12,17 +12,24 @@ import (
 func NewSupabaseExecutorForTest(policy safehttp.Policy, client *http.Client, now func() time.Time) *SupabaseExecutor {
 	executor := newSupabaseExecutor(policy, client)
 	if now != nil {
-		executor.keys.now = now
+		executor.keys.keys.now, executor.keys.projects.now = now, now
 	}
 	return executor
 }
 
-// SupabaseKeysKeptForTest counts the project keys an executor holds.
-func SupabaseKeysKeptForTest(executor *SupabaseExecutor) int {
-	executor.keys.mu.Lock()
-	defer executor.keys.mu.Unlock()
-	return len(executor.keys.entries)
+// SupabaseKeysKeptForTest counts the project keys an executor holds, and all it
+// holds of the projects: keys and refusals.
+func SupabaseKeysKeptForTest(executor *SupabaseExecutor) (held, all int) {
+	memo := executor.keys.keys
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	for _, kept := range memo.kept {
+		if kept.err == nil {
+			held++
+		}
+	}
+	return held, len(memo.kept)
 }
 
-// SupabaseKeyLimitForTest is the most of them it may hold.
-const SupabaseKeyLimitForTest = supabaseKeyLimit
+// SupabaseMemoLimitForTest is the most of them it may hold.
+const SupabaseMemoLimitForTest = supabaseMemoLimit

@@ -121,6 +121,14 @@ func pgError(w http.ResponseWriter, status int, code, message string, details, h
 	_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "message": message, "details": details, "hint": hint})
 }
 
+// gatewayRefusal is how the gateway in front of a project turns a key away: no
+// code and no details, which PostgREST's own errors always have.
+func gatewayRefusal(w http.ResponseWriter, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	_ = json.NewEncoder(w).Encode(map[string]any{"message": message, "hint": "Double check your Supabase `anon` or `service_role` API key."})
+}
+
 func pgAnswer(w http.ResponseWriter, status int, rows []map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -148,7 +156,7 @@ func (fake *fakePostgREST) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Header.Get("apikey") != key {
-		pgError(w, http.StatusUnauthorized, "", "Invalid API key", nil, "Double check your Supabase `anon` or `service_role` API key.")
+		gatewayRefusal(w, "Invalid API key")
 		return
 	}
 	const prefix = "/rest/v1/"

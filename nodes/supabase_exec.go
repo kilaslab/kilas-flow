@@ -54,10 +54,9 @@ type SupabaseExecutor struct {
 	// either be dropped or turned into a read, and the key is meant for the
 	// project's own host alone.
 	client *http.Client
-	// management and keys serve the OAuth2 sign-in: the account's projects and
-	// their keys, and the keys read lately.
-	management *credentials.SupabaseManagement
-	keys       *supabaseKeys
+	// keys serves the OAuth2 sign-in: it reads the projects' keys, and holds
+	// those read lately.
+	keys *supabaseKeys
 }
 
 // NewSupabaseExecutor builds the Supabase node over the egress policy.
@@ -70,7 +69,7 @@ func newSupabaseExecutor(policy safehttp.Policy, client *http.Client) *SupabaseE
 	bound.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &SupabaseExecutor{
 		policy: policy, client: &bound,
-		management: credentials.NewSupabaseManagement(policy, client), keys: newSupabaseKeys(),
+		keys: newSupabaseKeys(credentials.NewSupabaseManagement(policy, client)),
 	}
 }
 
@@ -553,16 +552,34 @@ func (call *supabaseCall) list(filter []supabasePair) ([]map[string]any, error) 
 	}
 }
 
+// supabaseKeyVerdict is what an answer says of the key it was asked with.
+type supabaseKeyVerdict int
+
+const (
+	// supabaseKeyTaken is any answer but a 401, and none at all.
+	supabaseKeyTaken supabaseKeyVerdict = iota
+	// supabaseKeyRefused is a 401 of the gateway in front of the project, which
+	// turned the key away before anything ran.
+	supabaseKeyRefused
+	// supabaseKeyDoubted is any other 401. A function in the database can set
+	// that status on a write PostgREST has committed (response.status).
+	supabaseKeyDoubted
+)
+
 // send makes one request for the table and reads the rows it answers with.
 // Under OAuth2 a 401 may only mean that the project's key was replaced since it
-// was read, so it is read again and the request sent once more: Supabase checks
-// the key before it runs anything.
+// was read, so it is read again and the request sent once more. A write is sent
+// again only when the gateway refused the key; after any other 401 it may have
+// been made, so the new key is for the next request.
 func (call *supabaseCall) send(method string, query []supabasePair, body map[string]any) ([]map[string]any, error) {
-	rows, status, err := call.sendOnce(method, query, body)
-	if status != http.StatusUnauthorized || call.project == nil {
+	rows, verdict, err := call.sendOnce(method, query, body)
+	if verdict == supabaseKeyTaken || call.project == nil {
 		return rows, err
 	}
 	renewed, renewErr := call.renewKey()
+	if verdict == supabaseKeyDoubted && method != http.MethodGet {
+		return nil, err
+	}
 	if renewErr != nil {
 		return nil, renewErr
 	}
@@ -572,27 +589,55 @@ func (call *supabaseCall) send(method string, query []supabasePair, body map[str
 	return rows, err
 }
 
-// sendOnce is one attempt of send. status is the answer's, or 0 when there was
-// none.
-func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map[string]any) (rows []map[string]any, status int, err error) {
+// supabaseVerdict judges the key by an answer. The gateway's refusal is a JSON
+// object whose message names the API key, with at most a hint beside it.
+// PostgREST's errors always carry a code and details, and its other answers are
+// a list of rows with headers of their own. What is neither is doubted.
+func supabaseVerdict(status int, header http.Header, contents []byte) supabaseKeyVerdict {
+	if status != http.StatusUnauthorized {
+		return supabaseKeyTaken
+	}
+	for _, name := range []string{"Content-Range", "Content-Profile", "Preference-Applied"} {
+		if header.Get(name) != "" {
+			return supabaseKeyDoubted
+		}
+	}
+	var answer map[string]any
+	if json.Unmarshal(contents, &answer) != nil {
+		return supabaseKeyDoubted
+	}
+	for name := range answer {
+		if name != "message" && name != "hint" {
+			return supabaseKeyDoubted
+		}
+	}
+	message, _ := answer["message"].(string)
+	if !strings.Contains(strings.ToLower(message), "api key") {
+		return supabaseKeyDoubted
+	}
+	return supabaseKeyRefused
+}
+
+// sendOnce is one attempt of send.
+func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map[string]any) ([]map[string]any, supabaseKeyVerdict, error) {
 	target := *call.base
 	target.Path = call.base.Path + "/" + call.table
 	target.RawPath = call.base.EscapedPath() + "/" + url.PathEscape(call.table)
 	target.RawQuery = supabaseEncode(query)
 	if err := call.executor.policy.CheckURL(&target); err != nil {
-		return nil, 0, call.fail(call.scrub(safehttp.RedactError(err)))
+		return nil, supabaseKeyTaken, call.fail(call.scrub(safehttp.RedactError(err)))
 	}
 	var payload io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			return nil, 0, call.fail(fmt.Errorf("the row does not encode as JSON: %w", err))
+			return nil, supabaseKeyTaken, call.fail(fmt.Errorf("the row does not encode as JSON: %w", err))
 		}
 		payload = bytes.NewReader(encoded)
 	}
 	request, err := http.NewRequestWithContext(call.ctx, method, target.String(), payload)
 	if err != nil {
-		return nil, 0, call.fail(errors.New("the request could not be built"))
+		return nil, supabaseKeyTaken, call.fail(errors.New("the request could not be built"))
 	}
 	request.Header.Set("Accept", "application/json")
 	if body != nil {
@@ -612,7 +657,7 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 	// Scope first: the key is placed only on a request whose host the
 	// credential allows.
 	if err := call.credential.ScopeRequest(request); err != nil {
-		return nil, 0, call.fail(err)
+		return nil, supabaseKeyTaken, call.fail(err)
 	}
 	// The trimmed key, as the bearer token and the scrubbing use: a key
 	// pasted with a newline would otherwise be an invalid apikey header.
@@ -624,7 +669,7 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 	// Apply sends the key as apikey and, for a legacy service_role or anon
 	// key (a JWT), also as the bearer token; a secret key goes in apikey alone.
 	if err := credentials.Apply(request, call.credential.Type, fields); err != nil {
-		return nil, 0, call.fail(err)
+		return nil, supabaseKeyTaken, call.fail(err)
 	}
 	response, err := call.executor.client.Do(request)
 	if err != nil {
@@ -633,32 +678,33 @@ func (call *supabaseCall) sendOnce(method string, query []supabasePair, body map
 			// A project paused since its key was read has no address left.
 			hint = "; check in the Supabase dashboard that the project is not paused"
 		}
-		return nil, 0, call.fail(fmt.Errorf("Supabase could not be reached: %w%s", call.scrub(safehttp.RedactError(err)), hint))
+		return nil, supabaseKeyTaken, call.fail(fmt.Errorf("Supabase could not be reached: %w%s", call.scrub(safehttp.RedactError(err)), hint))
 	}
 	contents, truncated, err := call.executor.policy.ReadBody(response.Body)
 	_ = response.Body.Close()
+	verdict := supabaseVerdict(response.StatusCode, response.Header, contents)
 	if err != nil {
-		return nil, response.StatusCode, call.fail(fmt.Errorf("read Supabase's answer: %w", call.scrub(err)))
+		return nil, verdict, call.fail(fmt.Errorf("read Supabase's answer: %w", call.scrub(err)))
 	}
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
 		shown := "an address that could not be read"
 		if location, err := request.URL.Parse(strings.TrimSpace(response.Header.Get("Location"))); err == nil && location.Host != "" {
 			shown = (&url.URL{Scheme: location.Scheme, Host: location.Host}).String()
 		}
-		return nil, response.StatusCode, call.fail(fmt.Errorf("Supabase answered %d, a redirect to %s, which was not followed: the key only goes to the project's own host. "+
+		return nil, verdict, call.fail(fmt.Errorf("Supabase answered %d, a redirect to %s, which was not followed: the key only goes to the project's own host. "+
 			"%s", response.StatusCode, shown, call.redirectAdvice()))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, response.StatusCode, call.refusal(response.StatusCode, contents)
+		return nil, verdict, call.refusal(response.StatusCode, contents, verdict == supabaseKeyDoubted && method != http.MethodGet)
 	}
 	if truncated {
-		return nil, response.StatusCode, call.fail(errors.New("Supabase's answer exceeds the configured response size limit; narrow the read with a filter or a smaller limit"))
+		return nil, verdict, call.fail(errors.New("Supabase's answer exceeds the configured response size limit; narrow the read with a filter or a smaller limit"))
 	}
-	rows, err = supabaseAnswerRows(contents)
+	rows, err := supabaseAnswerRows(contents)
 	if err != nil {
-		return nil, response.StatusCode, call.fail(err)
+		return nil, verdict, call.fail(err)
 	}
-	return rows, response.StatusCode, nil
+	return rows, verdict, nil
 }
 
 // scrub takes the key and every secret of the run out of an error's text.
@@ -675,8 +721,9 @@ func (call *supabaseCall) withoutKey(text string) string {
 }
 
 // refusal describes an answer PostgREST refused, by its status and its own
-// explanation: message, details and hint, with its error code.
-func (call *supabaseCall) refusal(status int, contents []byte) error {
+// explanation: message, details and hint, with its error code. maybeMade marks
+// a write that was refused in a way a write that was made can be answered.
+func (call *supabaseCall) refusal(status int, contents []byte, maybeMade bool) error {
 	var answer struct {
 		Code    any    `json:"code"`
 		Message string `json:"message"`
@@ -718,6 +765,9 @@ func (call *supabaseCall) refusal(status int, contents []byte) error {
 		return fmt.Errorf("node %q: table %q was not found%s (%s).%s", call.ir.Name, call.table, where, advice, said)
 	case code == "PGRST106" && call.schema != "":
 		return fmt.Errorf("node %q: schema %q is not one the project's API exposes; add it to the exposed schemas in the project's API settings.%s", call.ir.Name, call.schema, said)
+	case maybeMade && call.project != nil:
+		return call.fail(fmt.Errorf("Supabase answered 401, and not in the way it refuses a key, so the request was not sent again: look in the table whether it was made. "+
+			"A function or trigger of the project may set this status.%s", said))
 	case status == http.StatusUnauthorized && call.project != nil:
 		return call.fail(fmt.Errorf("Supabase answered 401: the project's key was refused, also after it was read again; check the keys under API Keys in the settings of project %s.%s", call.project.ref, said))
 	case status == http.StatusUnauthorized:

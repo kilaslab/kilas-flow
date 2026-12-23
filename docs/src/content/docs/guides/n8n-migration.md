@@ -2116,8 +2116,9 @@ credential instead and reads that key from the connected account.
   asks for a `supabaseOAuth2Api` credential: create one, press **Connect**
   ([Supabase Connect](/concepts/credentials/#supabase-connect)) and attach it. A
   node that names no project, or something that is not a project reference,
-  imports with a blocking diagnostic on `projectRef`. n8n creates a secret key in
-  a project that has none; KilasFlow only reads keys, so create one yourself.
+  imports with a blocking diagnostic on `projectRef`. n8n adds a secret
+  key of its own to a project that lacks it; KilasFlow only reads keys, so a
+  project with no secret key needs one from you.
 - **What an operation needs blocks until it is set.** A table, Get's select
   conditions, the filter of an Update or a Delete, a condition's column and
   comparison, a full-text condition's search function and a column's name:

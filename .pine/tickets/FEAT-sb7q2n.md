@@ -20,6 +20,7 @@ The account's token stays with `api.supabase.com`. A scope of `*.supabase.co` wa
 # Acceptance Criteria
 - [x] Connect with PKCE and HTTP Basic; refresh under the lease, and a rotated token stored when the run is cancelled (SQLite and PostgreSQL)
 - [x] Every row operation, and the agent's tool with the project fixed by the author
-- [x] Key choice: `kilasflow`, `default`, the first secret key, legacy `service_role`; read again once after a 401
+- [x] Key choice: `kilasflow`, `default`, the first secret key, legacy `service_role`; read again once after a 401, and a write sent again only when the gateway refused the key
+- [x] A refused read of a project or its key is remembered for ten seconds, a 429 for as long as Supabase asks, so runs do not use up the account's request limit
 - [x] Errors that name a paused or unseen project, a missing key and a missing permission, with no secret in them
 - [x] n8n's OAuth2 node imports and exports with its project

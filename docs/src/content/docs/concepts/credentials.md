@@ -39,8 +39,8 @@ ones that need more.
 
 ### Types with a Connect button
 
-Google, Microsoft, Slack, Reddit and generic OAuth2 credentials sign in through
-an app that you register with the provider. The steps are the same for each:
+Google, Microsoft, Slack, Reddit, Supabase and generic OAuth2 credentials sign in
+through an app that you register with the provider. The steps are the same for each:
 
 1. Set [`server.public_url`](/operate/configuration-reference/#serverpublic_url)
    to the address people open KilasFlow at. The providers accept a public `https`
@@ -1207,12 +1207,21 @@ Like a pasted key it bypasses row-level security, so whoever can edit a workflow
 that attaches the credential can read and write every table of every project the
 account can see.
 
-The key is kept in the server's memory for up to five minutes, never in the
-database, and only for the tenant, the credential and the sign-in that read it.
-Connecting again or changing the credential reads it anew. When a project refuses
-the key, the node reads it once more and sends the request again. So a key read
+The key is kept in the server's memory for five minutes and then dropped, never
+in the database, and only for the tenant, the credential and the sign-in that
+read it. Connecting again or changing the credential reads it anew. So a key read
 before you revoke the OAuth app in Supabase may still be used for up to five
 minutes; deleting the key itself stops it at once.
+
+When Supabase refuses the key, the node reads it once more and sends the request
+again. A create, update or delete that gets a `401` from anywhere else, such as a
+function in your database, is not sent again, because it may have been made: the
+error says so.
+
+A project that is paused or unknown, and a missing permission, are remembered for
+ten seconds, so a busy workflow does not use up the account's request limit. After
+you restore a project or change the permission, a run may fail for that long. When
+Supabase answers `429`, the node waits as long as it asks, up to five minutes.
 
 The account's token cannot sign an HTTP Request: the Management API answers it
 with the projects' keys, which would then sit in a run's items. Use a

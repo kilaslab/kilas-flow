@@ -382,7 +382,7 @@ func TestSupabaseOAuthGivesUpOnAProjectThatRefusesEveryKey(t *testing.T) {
 	fake := newFakeSupabase(t)
 	pgOrders(fake.project)
 	fake.project.override = func(w http.ResponseWriter, r *http.Request, _ pgCall) bool {
-		pgError(w, http.StatusUnauthorized, "", "Invalid API key "+r.Header.Get("apikey"), nil, "sent as "+r.Header.Get("apikey"))
+		gatewayRefusal(w, "Invalid API key "+r.Header.Get("apikey"))
 		return true
 	}
 	now := time.Now()
@@ -466,7 +466,7 @@ func TestSupabaseOAuthReadsTheKeyOnceForManyRuns(t *testing.T) {
 }
 
 // What the account may not do and what a project cannot answer are said as
-// that, with no secret in any of them, and no failure is kept.
+// that, with no secret in any of them, and no key is held afterwards.
 func TestSupabaseOAuthSaysWhatIsWrong(t *testing.T) {
 	t.Parallel()
 	refuse := func(path string, status int) func(*fakeSupabase) {
@@ -515,8 +515,8 @@ func TestSupabaseOAuthSaysWhatIsWrong(t *testing.T) {
 		if len(fake.project.received()) != 0 {
 			t.Errorf("%s: the project was called", test.name)
 		}
-		if nodes.SupabaseKeysKeptForTest(executor) != 0 {
-			t.Errorf("%s: a failure was kept", test.name)
+		if held, _ := nodes.SupabaseKeysKeptForTest(executor); held != 0 {
+			t.Errorf("%s: a key was kept", test.name)
 		}
 		fake.checkSecretsStayed(t)
 	}
@@ -669,13 +669,13 @@ func TestSupabaseOAuthBoundsTheKeysItKeeps(t *testing.T) {
 	fake := newFakeSupabase(t)
 	fake.project.virtual["orders"] = 1
 	executor := fake.executor(nil)
-	for tenant := range nodes.SupabaseKeyLimitForTest + 5 {
+	for tenant := range nodes.SupabaseMemoLimitForTest + 5 {
 		if _, err := executor.Execute(context.Background(), sbIR(sbList), oneItem(), sbRunRequest(sbToken, fmt.Sprint("tenant-", tenant))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if kept := nodes.SupabaseKeysKeptForTest(executor); kept != nodes.SupabaseKeyLimitForTest {
-		t.Errorf("%d keys kept, want %d", kept, nodes.SupabaseKeyLimitForTest)
+	if kept, _ := nodes.SupabaseKeysKeptForTest(executor); kept != nodes.SupabaseMemoLimitForTest {
+		t.Errorf("%d keys kept, want %d", kept, nodes.SupabaseMemoLimitForTest)
 	}
 }
 
@@ -765,9 +765,12 @@ func TestTheSupabaseToolKeepsTheProjectTheAuthors(t *testing.T) {
 		request := sbRunRequest(sbToken, "tenant-a")
 		request.FromAIArguments = map[string]any{"project": sbRef}
 		_, err := fake.executor(nil).Execute(context.Background(), sbIR(tool(ref)), workflow.NodeInput{"main": {{JSON: map[string]any{"project": sbRef}}}}, request)
-		if strings.Contains(fmt.Sprint(ref), "fromAI") && (err == nil || !strings.Contains(err.Error(), "projectRef")) {
+		if err == nil || !strings.Contains(err.Error(), "projectRef") {
 			t.Errorf("%v: Execute() = %v, want a refusal naming projectRef", ref, err)
 		}
+	}
+	if requests := fake.seen(); len(requests) != 0 {
+		t.Errorf("a project the author did not choose was asked for: %v", requests)
 	}
 	request := sbRunRequest(sbToken, "tenant-a")
 	request.FromAIArguments = map[string]any{}

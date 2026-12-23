@@ -4747,7 +4747,7 @@ Parameters:
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in with Connect, whose projects you choose from. Options: `secretKey`, `oAuth2`. |
-| `projectRef` | options | yes | — | The project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
+| `projectRef` | options | no | — | Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
 | `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |
@@ -4787,7 +4787,7 @@ Parameters:
 | `toolName` | string | no | — | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
 | `toolDescription` | string | yes | — | What the tool does, written for the model. |
 | `authentication` | options | no | `secretKey` | The project URL and a service role or secret key in a Supabase credential, or a Supabase account signed in with Connect, whose projects you choose from. Options: `secretKey`, `oAuth2`. |
-| `projectRef` | options | yes | — | The project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
+| `projectRef` | options | no | — | Required with OAuth2: the project to work in, one the connected account can see. An expression gives the project's reference, the 20 letters and digits before .supabase.co in its URL. |
 | `resource` | options | no | `row` |  Options: `row`. |
 | `operation` | options | no | `create` |  Options: `create`, `delete`, `get`, `getAll`, `update`. |
 | `useCustomSchema` | boolean | no | `false` | Work in a schema other than public. The schema must be exposed in the project's API settings. |

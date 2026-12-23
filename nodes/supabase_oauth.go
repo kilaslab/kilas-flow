@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -25,125 +24,118 @@ const (
 	supabaseKeyTTL = 5 * time.Minute
 	// supabaseKeyRetryGap is how long a key that replaced a refused one stands
 	// even if it is refused too, so a project that refuses every key does not
-	// cost two Management API calls for each item of a run.
+	// cost a Management API call for each item of a run.
 	supabaseKeyRetryGap = 30 * time.Second
-	// supabaseKeyLimit bounds how many keys are kept.
-	supabaseKeyLimit = 1000
-	// supabaseKeyTimeout bounds one read of a key, which outlives the run that
-	// began it when others wait for the same one.
-	supabaseKeyTimeout = time.Minute
+	// supabaseProjectsTTL is how long an account's list of projects stands. A
+	// reference may come from a webhook's caller, and one the account does not
+	// know, or a paused project, is answered from the list. It is short, so a
+	// project just created or restored works soon.
+	supabaseProjectsTTL = 10 * time.Second
+	// supabaseMemoLimit bounds how many keys, and how many lists, are held.
+	supabaseMemoLimit = 1000
+	// supabaseReadTimeout bounds one read, which outlives the run that began it
+	// when others wait for the same one.
+	supabaseReadTimeout = time.Minute
 )
 
-// supabaseKeyID says whose key an entry is. The login is a digest of what
-// Connect stored, so a credential connected again, changed or refreshed never
-// finds a key its earlier login read, and two tenants never share one.
-type supabaseKeyID struct {
-	tenant, credential, ref string
-	login                   [sha256.Size]byte
+// supabaseLoginID says whose login an answer was read with. The digest is of
+// what Connect stored, so a credential connected again, changed or refreshed
+// never finds what its earlier login read, and two tenants never share
+// anything.
+type supabaseLoginID struct {
+	tenant, credential string
+	login              [sha256.Size]byte
 }
 
-type supabaseKeyEntry struct {
-	key  string
-	read time.Time
+type supabaseKeyID struct {
+	supabaseLoginID
+	ref string
+}
+
+type supabaseKey struct {
+	text string
 	// replacement marks a key read because another was refused.
 	replacement bool
 }
 
-// supabaseKeyRead is a read in progress, so runs that need the same key at once
-// wait for one.
-type supabaseKeyRead struct {
-	done chan struct{}
-	key  string
-	err  error
-}
-
-// supabaseKeys holds the projects' keys read lately, in memory only.
+// supabaseKeys holds the accounts' projects and the projects' keys read lately.
 type supabaseKeys struct {
-	now func() time.Time
-
-	mu      sync.Mutex
-	entries map[supabaseKeyID]supabaseKeyEntry
-	reads   map[supabaseKeyID]*supabaseKeyRead
+	management *credentials.SupabaseManagement
+	projects   *supabaseMemo[supabaseLoginID, []credentials.SupabaseProject]
+	keys       *supabaseMemo[supabaseKeyID, supabaseKey]
 }
 
-func newSupabaseKeys() *supabaseKeys {
-	return &supabaseKeys{now: time.Now, entries: map[supabaseKeyID]supabaseKeyEntry{}, reads: map[supabaseKeyID]*supabaseKeyRead{}}
+func newSupabaseKeys(management *credentials.SupabaseManagement) *supabaseKeys {
+	return &supabaseKeys{
+		management: management,
+		projects:   newSupabaseMemo[supabaseLoginID, []credentials.SupabaseProject](),
+		keys:       newSupabaseMemo[supabaseKeyID, supabaseKey](),
+	}
 }
 
-// get answers the key kept for id, or reads it. refused is a key the project
+// get answers the key held for id, or reads it. refused is a key the project
 // answered 401 to, or "": it is dropped, and the answer is another key, or ""
 // when it was itself read a moment ago to replace one.
-func (keys *supabaseKeys) get(ctx context.Context, id supabaseKeyID, refused string, read func(context.Context) (string, error)) (string, error) {
-	keys.mu.Lock()
-	if entry, found := keys.entries[id]; found {
-		age := keys.now().Sub(entry.read)
-		switch {
-		case age >= supabaseKeyTTL:
-			delete(keys.entries, id)
-		case refused == "" || entry.key != refused:
-			keys.mu.Unlock()
-			return entry.key, nil
-		case entry.replacement && age < supabaseKeyRetryGap:
-			keys.mu.Unlock()
-			return "", nil
-		default:
-			delete(keys.entries, id)
-		}
-	}
-	current, running := keys.reads[id]
-	if !running {
-		current = &supabaseKeyRead{done: make(chan struct{})}
-		keys.reads[id] = current
-		go keys.run(context.WithoutCancel(ctx), id, refused != "", current, read)
-	}
-	keys.mu.Unlock()
-	select {
-	case <-current.done:
-		return current.key, current.err
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-}
-
-// run reads a key for everyone waiting for it and keeps it. A failure is not
-// kept: the next run asks again.
-func (keys *supabaseKeys) run(ctx context.Context, id supabaseKeyID, replacement bool, current *supabaseKeyRead, read func(context.Context) (string, error)) {
-	ctx, cancel := context.WithTimeout(ctx, supabaseKeyTimeout)
-	defer cancel()
-	key, err := read(ctx)
-	keys.mu.Lock()
-	defer keys.mu.Unlock()
-	current.key, current.err = key, err
-	delete(keys.reads, id)
-	if err == nil {
-		keys.makeRoom()
-		keys.entries[id] = supabaseKeyEntry{key: key, read: keys.now(), replacement: replacement}
-	}
-	close(current.done)
-}
-
-// makeRoom drops the entries past their time, and the oldest one while there
-// are too many. The caller holds the lock.
-func (keys *supabaseKeys) makeRoom() {
-	now := keys.now()
-	for id, entry := range keys.entries {
-		if now.Sub(entry.read) >= supabaseKeyTTL {
-			delete(keys.entries, id)
-		}
-	}
-	for len(keys.entries) >= supabaseKeyLimit {
-		var (
-			oldest supabaseKeyID
-			since  time.Time
-			found  bool
-		)
-		for id, entry := range keys.entries {
-			if !found || entry.read.Before(since) {
-				oldest, since, found = id, entry.read, true
+func (keys *supabaseKeys) get(ctx context.Context, id supabaseKeyID, refused string, account credentials.Record) (string, error) {
+	if refused != "" {
+		justRead := false
+		keys.keys.drop(id, func(key supabaseKey, age time.Duration) bool {
+			if key.text != refused {
+				return false
 			}
+			justRead = key.replacement && age < supabaseKeyRetryGap
+			return !justRead
+		})
+		if justRead {
+			return "", nil
 		}
-		delete(keys.entries, oldest)
 	}
+	key, err := keys.keys.get(ctx, id, func(ctx context.Context) (supabaseKey, time.Duration, error) {
+		text, stands, err := keys.read(ctx, id, account)
+		return supabaseKey{text: text, replacement: refused != ""}, stands, err
+	})
+	return key.text, err
+}
+
+// read asks the Management API for a project's key, and for the account's
+// projects when their list is not held.
+func (keys *supabaseKeys) read(ctx context.Context, id supabaseKeyID, account credentials.Record) (string, time.Duration, error) {
+	projects, err := keys.projects.get(ctx, id.supabaseLoginID, func(ctx context.Context) ([]credentials.SupabaseProject, time.Duration, error) {
+		projects, err := keys.management.Projects(ctx, account, account.Fields)
+		if err != nil {
+			return nil, supabaseRefusalStands(err), err
+		}
+		return projects, supabaseProjectsTTL, nil
+	})
+	if err != nil {
+		// Held for the login, not once more for each reference asked for.
+		return "", 0, err
+	}
+	project, err := credentials.FindSupabaseProject(projects, id.ref)
+	if err != nil {
+		// The list says so for as long as it stands. Holding this too would let
+		// made-up references push the keys out.
+		return "", 0, err
+	}
+	key, err := keys.management.ProjectKey(ctx, account, account.Fields, project)
+	if err == nil {
+		return key, supabaseKeyTTL, nil
+	}
+	stands := supabaseRefusalStands(err)
+	if refusal := (*credentials.SupabaseRefusal)(nil); errors.As(err, &refusal) && refusal.Throttled {
+		// The limit is the account's, so no other project is asked for either.
+		keys.projects.put(id.supabaseLoginID, nil, err, stands)
+	}
+	return "", stands, err
+}
+
+// supabaseRefusalStands is how long a failed read is not repeated: none for one
+// that asking again may well mend, such as a lost connection.
+func supabaseRefusalStands(err error) time.Duration {
+	if refusal := (*credentials.SupabaseRefusal)(nil); errors.As(err, &refusal) {
+		return refusal.Wait
+	}
+	return 0
 }
 
 // supabaseProjectLogin is the account and project one item's key is read from.
@@ -179,12 +171,11 @@ func (call *supabaseCall) connectAccount() error {
 		return fmt.Errorf("node %q: projectRef: %w", call.ir.Name, err)
 	}
 	call.base = base
-	call.project = &supabaseProjectLogin{ref: ref, account: account, id: supabaseKeyID{
+	call.project = &supabaseProjectLogin{ref: ref, account: account, id: supabaseKeyID{ref: ref, supabaseLoginID: supabaseLoginID{
 		tenant:     call.request.Execution.TenantID,
 		credential: call.ir.Credentials[SupabaseOAuthCredentialType],
-		ref:        ref,
 		login:      supabaseLogin(account),
-	}}
+	}}}
 	key, err := call.projectKey("")
 	if err != nil {
 		return err
@@ -212,9 +203,7 @@ func supabaseLogin(account engine.Credential) [sha256.Size]byte {
 func (call *supabaseCall) projectKey(refused string) (string, error) {
 	login := call.project
 	record := credentials.Record{Name: login.account.Name, Type: login.account.Type, Fields: login.account.Fields, AllowedDomains: login.account.AllowedDomains}
-	key, err := call.executor.keys.get(call.ctx, login.id, refused, func(ctx context.Context) (string, error) {
-		return call.executor.management.ProjectKey(ctx, record, login.account.Fields, login.ref)
-	})
+	key, err := call.executor.keys.get(call.ctx, login.id, refused, record)
 	if err != nil {
 		if ended := call.ctx.Err(); ended != nil && errors.Is(err, ended) {
 			return "", fmt.Errorf("node %q: %w", call.ir.Name, err)
