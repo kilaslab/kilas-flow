@@ -58,7 +58,7 @@ describe('localizeServerMessage', () => {
 			`"Tool "cek"": ${inner}`
 		);
 		const failed =
-			'node "Simpan": item 2: none of the incoming fields is a column of this data table, so nothing would be saved: nama, telepon. Rename the fields to match the columns, or map each column instead';
+			'node "Simpan": item 2: none of the incoming fields can be saved in this data table, because it has no column with this name: nama, telepon. Rename the fields to match the columns, or map each column instead';
 		expect(localizeServerMessage(failed)).toMatch(/^"Simpan": Item 2: .*nama, telepon/);
 	});
 
@@ -67,6 +67,18 @@ describe('localizeServerMessage', () => {
 		for (const text of ['', 'dial tcp: connection refused', 'node "HTTP": item 1: dial tcp: connection refused', 'node "A" configuration is invalid: url must be absolute']) {
 			expect(localizeServerMessage(text)).toBe(text);
 		}
+	});
+
+	it('reads a name written to look like the server, however long, in one pass', () => {
+		const layer = 'node "a" configuration is invalid: node "a": ';
+		for (const layers of [2, 40, 90]) {
+			const crafted = `node "a" configuration is invalid: ${layer.repeat(layers)}node "a" is odd`;
+			const started = performance.now();
+			expect(localizeServerMessage(crafted)).toBe(crafted);
+			expect(performance.now() - started).toBeLessThan(200);
+		}
+		const long = `node "${'a": '.repeat(100_000)}`;
+		expect(localizeServerMessage(long)).toBe(long);
 	});
 
 	it('keeps an issue it has nothing to say about as the same object', () => {

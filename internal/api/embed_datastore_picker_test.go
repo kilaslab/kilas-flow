@@ -227,3 +227,55 @@ func TestAnEmbedSessionWithoutAWorkflowLoadsNoOptions(t *testing.T) {
 		}
 	}
 }
+
+// A grant made by id carries the name its table had at mint. A table renamed
+// since leaves the name to another one, which nobody granted.
+func TestAReusedTableNameDoesNotCarryTheGrant(t *testing.T) {
+	server := newAllowAPI(t)
+	leads := createDatastoreWithColumns(t, server.a, "Leads", [2]string{"email", "string"})
+	token := server.mustMint(t, map[string]any{"datastores": []string{leads.ID}}, "workflow:read", "workflow:write")
+
+	if renamed := doJSON(t, server.a, http.MethodPut, "/api/v1/datastores/"+leads.ID, map[string]any{"name": "Old leads"}); renamed.Code != http.StatusOK {
+		t.Fatalf("rename = %d (body: %s)", renamed.Code, renamed.Body)
+	}
+	createDatastoreWithColumns(t, server.a, "Leads", [2]string{"salary", "number"})
+	if got := server.columnsOf(t, token, "name", "Leads"); got.columns() != "" || got.Reason == "" {
+		t.Errorf("columns of the new table under the old name = %q, want none and a reason", got.columns())
+	}
+	// The table itself is still granted, by its id and by the name it has now.
+	for mode, reference := range map[string]string{"id": leads.ID, "name": "Old leads"} {
+		if got := server.columnsOf(t, token, mode, reference).columns(); got != "email" {
+			t.Errorf("columns of the granted table by %s = %q, want email", mode, got)
+		}
+	}
+	// A table that does not exist reads the same as one that was not granted.
+	if unknown, withheld := server.columnsOf(t, token, "name", "Nothing"), server.columnsOf(t, token, "name", "Leads"); unknown.Reason != withheld.Reason {
+		t.Errorf("an unknown table answers %q and an ungranted one %q: they must not be told apart", unknown.Reason, withheld.Reason)
+	}
+}
+
+// The owner's own document may name a table By Name. The next session is then
+// granted that name and no id: its columns are shown by that name, the list,
+// which stores ids, leaves it out, and a name spelled like an id grants no id.
+func TestANameTheOwnersDocumentUsesGrantsItsColumns(t *testing.T) {
+	server := newAllowAPI(t)
+	leads := createDatastoreWithColumns(t, server.a, "Leads", [2]string{"email", "string"})
+	payroll := createDatastoreWithColumns(t, server.a, "Payroll", [2]string{"salary", "number"})
+	saved := doJSON(t, server.a, http.MethodPut, "/api/v1/workflows/"+server.workflow, workflowDraft(documentReferencing("Embeddable",
+		embedDatastoreNode("byName", "get", "name", "Leads"), embedDatastoreNode("odd", "get", "name", payroll.ID))))
+	if saved.Code != http.StatusOK {
+		t.Fatalf("the owner's save = %d (body: %s)", saved.Code, saved.Body)
+	}
+	token := server.mustMint(t, nil, "workflow:read", "workflow:write")
+	if got := server.columnsOf(t, token, "name", "leads").columns(); got != "email" {
+		t.Errorf("columns by the granted name = %q, want email", got)
+	}
+	if got := server.tables(t, token).labels(); got != "" {
+		t.Errorf("tables = %q, want none", got)
+	}
+	for _, reference := range []string{leads.ID, payroll.ID, "Payroll"} {
+		if got := server.columnsOf(t, token, "id", reference); got.columns() != "" {
+			t.Errorf("columns of %s = %q, want none", reference, got.columns())
+		}
+	}
+}

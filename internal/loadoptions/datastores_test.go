@@ -85,7 +85,7 @@ func TestDatastoreSchemaLoaderNeedsATable(t *testing.T) {
 
 	resolver := loadoptions.NewResolver(safehttp.DefaultPolicy(), time.Minute)
 	if err := resolver.RegisterSchema(loadoptions.DatastoreMappingColumnsLoader, loadoptions.DatastoreColumns(
-		func(_ context.Context, tenantID, ref string) ([]loadoptions.DatastoreColumn, error) {
+		func(_ context.Context, tenantID, ref string, _ func(loadoptions.DatastoreOption) bool) ([]loadoptions.DatastoreColumn, error) {
 			if tenantID != "t1" || ref != "datastore_1" {
 				t.Fatalf("describe(%q, %q), want (t1, datastore_1)", tenantID, ref)
 			}

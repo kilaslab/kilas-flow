@@ -39,7 +39,7 @@ export const SERVER_SENTENCES: readonly [sentence: string, say: (...parts: strin
 	['workflow {*} already serves this webhook path: change the path on one of them', () => m.server_webhook_taken()],
 	['Not saved, because the data table has no column with this name: {*}', (fields) => m.server_fields_not_saved({ fields })],
 	[
-		'none of the incoming fields is a column of this data table, so nothing would be saved: {*}. Rename the fields to match the columns, or map each column instead',
+		'none of the incoming fields can be saved in this data table, because it has no column with this name: {*}. Rename the fields to match the columns, or map each column instead',
 		(fields) => m.server_no_field_matches({ fields })
 	],
 	['this editor was not given access to a data table; the app it is part of decides which ones it can use', () => m.server_no_table_granted()]
@@ -53,7 +53,10 @@ const WRAPPERS: readonly [sentence: string, say: (part: string, message: string)
 	['item {n}: {*}', (item, message) => m.server_about_item({ item, message })]
 ];
 
-const PARTS: Record<string, string> = { '{q}': '"([^]+?)"', '{n}': '(\\d+)', '{*}': '([^]+)' };
+// A quoted name ends at its first quote that is not escaped. A name put in the
+// place of an id by withNodeNames is not escaped, and one with a quote in it is
+// then left in English rather than guessed at: the name is its author's text.
+const PARTS: Record<string, string> = { '{q}': '"((?:[^"\\\\]|\\\\.)*)"', '{n}': '(\\d+)', '{*}': '([^]+)' };
 
 function matcher(sentence: string): RegExp {
 	const body = sentence
@@ -66,8 +69,14 @@ function matcher(sentence: string): RegExp {
 const known = SERVER_SENTENCES.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
 const wrappers = WRAPPERS.map(([sentence, say]) => ({ pattern: matcher(sentence), say }));
 
+/** No sentence of ours is longer, and one that is holds something a person did not write to be read. */
+const LONGEST = 4000;
+/** `node "X": item 3: <sentence>` is the deepest the server nests. */
+const DEEPEST = 3;
+
 /** One of the server's sentences in the current language, or as it was written when it is not one of ours. */
-export function localizeServerMessage(text: string): string {
+export function localizeServerMessage(text: string, depth = 0): string {
+	if (text.length > LONGEST || depth > DEEPEST) return text;
 	for (const { pattern, say } of known) {
 		const match = pattern.exec(text);
 		if (match) return say(...match.slice(1).map(unquote));
@@ -76,9 +85,11 @@ export function localizeServerMessage(text: string): string {
 		const match = pattern.exec(text);
 		if (!match) continue;
 		// Said only around a sentence that is said too: half a line in each
-		// language reads worse than all of it in one.
-		const inner = localizeServerMessage(match[2]);
-		if (inner !== match[2]) return say(unquote(match[1]), inner);
+		// language reads worse than all of it in one. The first that fits is the
+		// only one tried: names are their author's text, and a name written to
+		// fit two of these doubled the work at every level of it.
+		const inner = localizeServerMessage(match[2], depth + 1);
+		return inner === match[2] ? text : say(unquote(match[1]), inner);
 	}
 	return text;
 }

@@ -82,10 +82,13 @@ func RegisterDatastores(resolver *Resolver, store DatastoreCatalogue) error {
 		return err
 	}
 	return resolver.RegisterSchema(DatastoreMappingColumnsLoader, DatastoreColumns(
-		func(ctx context.Context, tenantID, ref string) ([]DatastoreColumn, error) {
+		func(ctx context.Context, tenantID, ref string, visible func(DatastoreOption) bool) ([]DatastoreColumn, error) {
 			definition, err := describedDatastore(ctx, store, tenantID, ref)
 			if err != nil {
 				return nil, err
+			}
+			if !visible(DatastoreOption{ID: definition.ID, Name: definition.Name}) {
+				return nil, errTableNotVisible
 			}
 			columns := make([]DatastoreColumn, 0, len(definition.Columns))
 			for _, column := range definition.Columns {
@@ -200,16 +203,20 @@ func shortDatastoreID(id string) string {
 	return id[len(id)-width:]
 }
 
+// errTableNotVisible is a describe callback's answer about a table its caller
+// may not see.
+var errTableNotVisible = errors.New("the data table is not visible to this caller")
+
 // DatastoreColumns answers the datastore mapper's column list. The reference
 // is whatever the locator resolved to — an id from the list, or a name the
 // operator typed — and the describe callback owns that resolution, so this
-// layer never learns which mode the picker was in.
+// layer never learns which mode the picker was in. The callback asks visible
+// about the table it found before it reads a column of it.
 //
 // A caller held to one workflow reads the columns of a table its confinement
-// grants, by id or by name, and is told nothing about any other: the answer is
-// the same whether the table exists or not, and it is given before anything is
-// looked up.
-func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) ([]DatastoreColumn, error)) SchemaLoader {
+// grants and is told nothing about any other: unless every table of the tenant
+// is granted, a table that does not exist and one it may not see are one answer.
+func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string, visible func(DatastoreOption) bool) ([]DatastoreColumn, error)) SchemaLoader {
 	return func(ctx context.Context, scope Scope) (property.MapperSchema, error) {
 		if describe == nil {
 			return property.MapperSchema{}, fmt.Errorf("datastore storage is not available on this server")
@@ -221,10 +228,17 @@ func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) (
 		if ref == "" {
 			return property.MapperSchema{}, fmt.Errorf("choose a data table first")
 		}
-		if scope.WorkflowID != "" && !grantsDatastore(scope.Confinement, ref) {
-			return property.MapperSchema{Fields: []property.MapperField{}, Reason: noTableGranted}, nil
+		withheld := property.MapperSchema{Fields: []property.MapperField{}, Reason: noTableGranted}
+		confined := scope.WorkflowID != ""
+		if confined && scope.Confinement == nil {
+			return withheld, nil
 		}
-		columns, err := describe(ctx, scope.TenantID, ref)
+		columns, err := describe(ctx, scope.TenantID, ref, func(table DatastoreOption) bool {
+			return !confined || grantsDatastore(*scope.Confinement, ref, table)
+		})
+		if errors.Is(err, errTableNotVisible) || (err != nil && confined && !scope.Confinement.TenantDatastores) {
+			return withheld, nil
+		}
 		if err != nil {
 			return property.MapperSchema{}, fmt.Errorf("the data table's columns could not be read")
 		}
@@ -240,10 +254,30 @@ func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) (
 	}
 }
 
-// grantsDatastore reports whether a confinement grants what a locator resolved
-// to, an id or a name. No confinement grants nothing.
-func grantsDatastore(confinement *embed.Confinement, ref string) bool {
-	return confinement != nil && (confinement.AllowsDatastoreID(ref) || datastore.GrantsName(*confinement, ref))
+// grantsDatastore reports whether a confinement grants the table a reference
+// was resolved to.
+//
+// The resolved table is what is asked about, not the reference: a grant made by
+// id also carries the name the table had at mint, and a table renamed since
+// leaves that name free for another one. Only a grant that never had an id, from
+// a By-Name locator in the owner's own document, is a grant of whatever table
+// holds the name; the reference has to be that name too, so that a name spelled
+// like an id is not read as one.
+func grantsDatastore(confinement embed.Confinement, ref string, table DatastoreOption) bool {
+	if confinement.AllowsDatastoreID(table.ID) {
+		return true
+	}
+	if ref == table.ID {
+		return false
+	}
+	byName := make([]datastore.Datastore, 0, len(confinement.Datastores))
+	for _, granted := range confinement.Datastores {
+		if granted.ID == "" {
+			byName = append(byName, datastore.Datastore{Name: granted.Name})
+		}
+	}
+	_, err := datastore.ResolveByName(byName, table.Name)
+	return err == nil || errors.Is(err, datastore.ErrAmbiguousName)
 }
 
 // mapperType renders a datastore wire type in the mapper's own vocabulary.

@@ -1013,7 +1013,7 @@ func (executor *DatastoreExecutor) datastoreValues(ctx context.Context, tenant, 
 			// Every field missed, so the write would be a row of empty cells
 			// and a run that says it succeeded. An item with no field of its
 			// own is different: it asks for an empty row, and gets one.
-			return nil, fmt.Errorf("none of the incoming fields is a column of this data table, so nothing would be saved: %s. "+
+			return nil, fmt.Errorf("none of the incoming fields can be saved in this data table, because it has no column with this name: %s. "+
 				"Rename the fields to match the columns, or map each column instead", fieldList(dropped))
 		}
 		unsaved.add(dropped)

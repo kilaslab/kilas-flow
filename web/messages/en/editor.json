@@ -319,7 +319,7 @@
 	"server_tool_taken": "Another workflow already has a tool named {name}. Rename one of them",
 	"server_webhook_taken": "Another workflow already uses this webhook path. Change the path on one of them",
 	"server_fields_not_saved": "Not saved, because the data table has no column with this name: {fields}",
-	"server_no_field_matches": "None of the incoming fields is a column of this data table, so nothing was saved: {fields}. Rename the fields to match the columns, or map each column instead",
+	"server_no_field_matches": "None of the incoming fields can be saved, because the data table has no column with this name: {fields}. Rename the fields to match the columns, or map each column instead",
 	"server_no_table_granted": "This editor was not given access to a data table",
 	"server_about_step": "\"{node}\": {message}",
 	"server_about_item": "Item {item}: {message}"

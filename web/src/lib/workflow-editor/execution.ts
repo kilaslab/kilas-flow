@@ -223,6 +223,9 @@ export function parseConsole(value: unknown): ConsoleDetail | null {
 	return lines.length > 0 || truncated ? { lines, truncated } : null;
 }
 
+/** The most warnings shown for a run: past these, one more line helps nobody. */
+const MOST_WARNINGS = 20;
+
 /** One thing a run wants looked at although it succeeded, and the step that said it. */
 export type RunWarning = { nodeID: string; text: string };
 
@@ -240,13 +243,15 @@ export function runWarnings(
 ): RunWarning[] {
 	const typeOf = new Map((nodes ?? []).map((node) => [node.id, node.type]));
 	const warnings: RunWarning[] = [];
+	const seen = new Set<string>();
 	for (const run of nodeRuns ?? []) {
 		if (!run.console || printsToConsole(typeOf.get(run.nodeId))) continue;
 		for (const line of parseConsole(run.console)?.lines ?? []) {
-			if (line.level !== 'warn') continue;
-			if (!warnings.some((warning) => warning.nodeID === run.nodeId && warning.text === line.text)) {
-				warnings.push({ nodeID: run.nodeId, text: line.text });
-			}
+			const key = `${run.nodeId}\u0000${line.text}`;
+			if (line.level !== 'warn' || seen.has(key)) continue;
+			seen.add(key);
+			warnings.push({ nodeID: run.nodeId, text: line.text });
+			if (warnings.length === MOST_WARNINGS) return warnings;
 		}
 	}
 	return warnings;

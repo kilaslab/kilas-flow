@@ -319,7 +319,7 @@
 	"server_tool_taken": "Otomasi lain sudah punya tool bernama {name}. Ganti nama salah satunya",
 	"server_webhook_taken": "Otomasi lain sudah memakai path webhook ini. Ganti path di salah satunya",
 	"server_fields_not_saved": "Tidak tersimpan, karena tabelnya tidak punya kolom dengan nama ini: {fields}",
-	"server_no_field_matches": "Tidak ada field yang cocok dengan kolom tabel ini, jadi tidak ada yang disimpan: {fields}. Samakan nama field dengan kolomnya, atau petakan kolomnya satu per satu",
+	"server_no_field_matches": "Tidak ada field yang bisa disimpan, karena tabelnya tidak punya kolom dengan nama ini: {fields}. Samakan nama field dengan kolomnya, atau petakan kolomnya satu per satu",
 	"server_no_table_granted": "Editor ini belum diberi akses ke tabel data",
 	"server_about_step": "\"{node}\": {message}",
 	"server_about_item": "Item {item}: {message}"

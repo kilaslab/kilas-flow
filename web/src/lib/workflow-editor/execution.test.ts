@@ -746,6 +746,11 @@ describe('runWarnings', () => {
 		]);
 	});
 
+	it('stops at twenty', () => {
+		const lines = Array.from({ length: 5000 }, (_, index): [string, string] => ['warn', `Not saved: field${index}`]);
+		expect(runWarnings([{ nodeId: 'save', console: printed(...lines) }], nodes)).toHaveLength(20);
+	});
+
 	it('leaves what a Code node printed to its Console tab', () => {
 		expect(runWarnings([{ nodeId: 'code', console: printed(['warn', 'mine']) }], nodes)).toEqual([]);
 		expect(runWarnings(null, null)).toEqual([]);
