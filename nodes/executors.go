@@ -92,6 +92,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		SentimentAnalysisV2ExecutorID:    engine.ExecutorFunc(rootChains.executeSentimentAnalysisV2),
 		WorkflowToolExecutorID:           engine.ExecutorFunc(executeWorkflowTool),
 		HumanReviewExecutorID:            engine.ExecutorFunc(executeHumanReview),
+		AgentToolExecutorID:              engine.ExecutorFunc(executeAgentTool),
 		CalculatorExecutorID:             engine.ExecutorFunc(executeCalculator),
 		CalculatorToolExecutorID:         engine.ExecutorFunc(executeCalculatorTool),
 		ThinkToolExecutorID:              engine.ExecutorFunc(executeThinkTool),

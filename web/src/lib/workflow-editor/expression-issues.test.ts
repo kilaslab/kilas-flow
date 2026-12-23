@@ -136,7 +136,7 @@ describe('expressionIssues', () => {
 		expect(expressionIssues(document, definitions)[0].message).toContain('The server will reject this expression.');
 		try {
 			expect(setLocale('id')).toBe(true);
-			expect(expressionIssues(document, definitions)[0].message).toContain('Server akan menolak ekspresi ini.');
+			expect(expressionIssues(document, definitions)[0].message).toContain('Server akan menolak expression ini.');
 		} finally {
 			setLocale('en');
 		}

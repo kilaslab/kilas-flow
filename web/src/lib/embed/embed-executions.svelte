@@ -203,12 +203,12 @@
 								{@const started = formatTimestamp(item.startedAt, session.locale)}
 								<Table.Row class="group cursor-pointer" data-testid="embed-execution-row" data-execution-id={item.id} onclick={(event) => openRow(event, item.id)}>
 									<Table.Cell class="px-3 py-0"><StatusBadge status={item.status} /></Table.Cell>
-									<Table.Cell class="w-full max-w-0 px-3 py-0">
+									<Table.Cell class="w-full px-3 py-0">
 										<!-- The row's one tab stop: the start time is what tells
 										     two runs apart at a glance, so it is the control. -->
-										<button type="button" class="min-w-0 truncate rounded text-left text-sm font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
+										<button type="button" class="rounded text-left text-sm whitespace-nowrap font-medium underline-offset-4 group-hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" aria-label={m.embed_executions_open_run({ started })} onclick={() => openRun(item.id)} data-testid="embed-open-execution">{started}</button>
 									</Table.Cell>
-									<Table.Cell class="px-3 py-0 tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
+									<Table.Cell class="px-3 py-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDuration(item.durationMs ?? null)}</Table.Cell>
 									<Table.Cell class="px-3 py-0 whitespace-nowrap text-muted-foreground">{triggerLabel(item.trigger)}</Table.Cell>
 								</Table.Row>
 							{/each}

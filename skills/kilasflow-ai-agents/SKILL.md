@@ -33,6 +33,7 @@ kilasflow_nodes:
   - kilasflow.outputParser
   - kilasflow.calculatorTool
   - kilasflow.humanReview
+  - kilasflow.agentTool
   - kilasflow.documentLoader
   - kilasflow.textSplitter
   - kilasflow.embeddings
@@ -63,6 +64,7 @@ kilasflow_not_shipped: []
 - Use `kilasflow.chainLlm` for a single-shot call: one prompt per item through a model, with an optional output parser and no tools or memory. Use the agent when the model must choose tools or remember the conversation.
 - Use `kilasflow.outputParser` when the answer must be JSON of a known shape: give it a `jsonSchema` or an `exampleJson` and wire it to the agent's or chain's `outputParser` input. It retries a malformed answer up to `maxRetries` times.
 - Give every tool a name and a description the model can act on, as the example's `kilasflow.calculatorTool` does. `toolDescription` is the only thing the model reads about a tool, and a tool whose description is vague is a tool the model uses wrongly.
+- Split an agent that has many tools or several jobs: give each job to a `kilasflow.agentTool` on the agent's `tools` input. It takes its own `model` (required), `memory`, `tools` and `outputParser`, and its `prompt` is by default the task the calling model writes through `$fromAI('task', …)`. It does not see the conversation, so its `toolDescription` must say what to put in the task.
 - Put `kilasflow.humanReview` between the agent and any tool that pays, sends, deletes or cannot be undone: the tool's `tool` port goes to the review's `tools` input and the review's `tool` port to the agent's `tools` input, both as `ai_tool`. The run then stops at each call until a person approves it. `channel` is `page` (nobody is notified), `chat`, `telegram`, `gmail` or `workflow`; `message` may read `$tool.name` and `$tool.parameters`. Anyone with the link can answer, and `chat` asks the person chatting, so neither proves who they are. Never answer a review yourself for the user.
 - Bound the loop. The agent's `maxIterations` caps the model-and-tool rounds, `options.maxToolCalls` the tool calls, `options.maxTotalTokens` the tokens and `options.maxCost` the money (it needs `inputTokenPrice` and `outputTokenPrice`, per million tokens), each per item, and its output item carries `output`, `iterations`, `toolCalls` and `usage`, so a cost question is answered from the run rather than guessed. `returnIntermediateSteps` adds the whole message list, tool turns included, for debugging.
 - Turn on only the agent options the task needs; each is off until its key is in `options`. `toolConcurrency` runs the tools of one step together and suits tools that only read. `planning` helps with tasks of several steps. `summarizeAboveTokens` keeps a long conversation inside the model's context. `searchToolsAbove` is for an agent with dozens of tools. `forceToolCallOnFirstIteration` is for a model that answers from memory instead of looking things up.

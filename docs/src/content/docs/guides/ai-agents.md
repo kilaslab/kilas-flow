@@ -1,6 +1,6 @@
 ---
 title: AI agents
-description: What the AI Agent node can do beyond answering with tools. Tools at the same time, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
+description: What the AI Agent node can do beyond answering with tools. Tools at the same time, agents that call other agents, a fallback model, a person's approval, limits on tokens and cost, a plan, long conversations and many tools.
 ---
 
 The **AI Agent** node gives a model a task and a set of tools, and lets it work
@@ -71,6 +71,39 @@ model finds is loaded for the rest of that item.
 A model that calls a tool it has not loaded is shown the tool's inputs first,
 and the call does not run until it asks again.
 
+## Let one agent give work to another
+
+One agent with forty tools and a page of instructions gets confused. Split it: an
+agent that talks to the user, and specialists it can give a task to. Each
+specialist is an **AI Agent Tool** node, connected to the **Tools** input of the
+agent that may call it. It has a model, a memory, tools and an output parser of
+its own, on inputs of its own.
+
+- **The task** is written by the agent that calls it. The specialist sees only
+  that task and its own system message, not the conversation, so describe in
+  **Tool description** what it can do and what it needs to know.
+- **The answer** is all that comes back. A specialist may read twenty pages; the
+  agent that asked reads one paragraph.
+- **The model** can differ. A small, cheap model often does for a specialist,
+  with the larger one deciding what to ask.
+- With **Tools at once** on the calling agent, several specialists work at the
+  same time.
+- A specialist can have specialists too, and a **Human Review** in front of its
+  tools works as it does for any agent: the whole run waits, and goes on where
+  it was.
+
+- Only the agent that talks to the user streams its text. A specialist's words
+  stay inside the run.
+- Other nodes with a **Tools** input can call a specialist too: the
+  [Coding Agent](/guides/coding-agent/#tools), the OpenAI node, and an
+  [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger), which offers the
+  specialist to an MCP client. None of them can wait for a person, so a
+  specialist with a **Human Review** works only under an AI Agent.
+
+The run's logs show a specialist's calls inside the tool call that started them.
+Its tokens count towards the calling agent's `usage` and limits, and a limit set
+on the specialist itself stops only the specialist.
+
 ## Ask a person before a tool runs
 
 Put a **Human Review** node between the agent and the tools that need a yes:
@@ -117,6 +150,8 @@ Asking on Telegram, by mail or through another workflow needs the server's
 public address (`server.public_url`), or the links would lead nowhere.
 
 ## Coming from n8n
+
+n8n's AI Agent Tool imports as AI Agent Tool and goes back the same way.
 
 n8n's nodes that ask a person before a tool runs import as Human Review. The
 ones for Telegram, Gmail and the chat keep asking there and go back the same

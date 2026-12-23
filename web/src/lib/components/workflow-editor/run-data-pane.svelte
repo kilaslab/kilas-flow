@@ -4,10 +4,10 @@
 	/**
 	 * The view each side was last read in, shared by every pane on the page:
 	 * a reader who switched Output to JSON expects the next node's Output in
-	 * JSON too. Input opens as a schema, the list of fields to build from;
-	 * Output as a table, the rows the node produced.
+	 * JSON too. Until then Input opens as a schema, the list of fields to build
+	 * from, and Output as a table, the rows the node produced.
 	 */
-	const lastMode = $state<Record<'in' | 'out', DisplayMode>>({ in: 'schema', out: 'table' });
+	const lastMode = $state<{ in?: DisplayMode; out?: DisplayMode }>({});
 </script>
 
 <script lang="ts">
@@ -25,6 +25,7 @@
 
 	import OptionSelect from '#lib/components/dashboard/option-select.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { prettyJSON } from '#lib/workflow-editor/execution.js';
 	import {
@@ -89,10 +90,15 @@
 
 	const branches = $derived(runBranches(value, slot));
 	const structured = $derived(branches !== null);
-	const mode = $derived<DisplayMode>(structured ? lastMode[slot] : 'json');
 
 	let branchKey = $state<string | null>(null);
 	const branch = $derived<RunBranch | null>(branches?.find((candidate) => candidate.key === branchKey) ?? branches?.[0] ?? null);
+
+	// A table writes a nested value as JSON in its cell. A host's customer reads
+	// a single item as its fields instead, nested ones under their parent.
+	const embedded = isEmbedded();
+	const firstMode = $derived<DisplayMode>(slot === 'in' || (embedded && (branch?.items.length ?? 0) <= 1) ? 'schema' : 'table');
+	const mode = $derived<DisplayMode>(structured ? (lastMode[slot] ?? firstMode) : 'json');
 
 	let query = $state('');
 	let showLineage = $state(false);

@@ -45,7 +45,7 @@ docs) overturned four assumptions:
 | `n8n-nodes-base` coverage | **Top-30 by real usage data.** |
 | Workflow versioning | **DB-stored workflow history** (n8n's own model), not Git source control. |
 | PostgreSQL | Optional, but **unlocks extra features**; shares a customer DB under a `kflow_` prefix. |
-| AI nodes | **Native Go**, mapped on import. Microsoft Agent Framework stays an optional adapter behind `ai.AgentRuntime`, evaluated by spike — it is **not** currently implemented (`internal/ai/maf/` is a doc.go stub, no dependency in `go.mod`). |
+| AI nodes | **Native Go**, mapped on import. Microsoft Agent Framework and Eino were evaluated behind `ai.AgentRuntime` and left out; `ai.LoopRuntime` serves every AI node. |
 | Datastore storage (p9) | **One physical table per datastore**, created by runtime DDL under the `kflow_` prefix, plus a catalogue — matching n8n. Chosen by the owner. Byte quotas are explicitly not a requirement; the three remaining costs become acceptance criteria. See the p9 section. |
 | Database node scope (p4) | **Full n8n operation parity** — Delete, Execute Query, Insert, Insert or Update, Select, Update. |
 
@@ -481,14 +481,11 @@ nodes, plus `$fromAI`.
 **V2-p5-8 · Import mapping for `@n8n/n8n-nodes-langchain.*`** onto the native nodes, with a
 diagnostic for every option that has no equivalent.
 
-**V2-p5-9 · Spike: Microsoft Agent Framework for Go.** `internal/ai/maf/` is a doc.go stub
-whose comment ("publishes no tagged releases") is now stale — `agent-framework-go` reached
-v0.1.0 on 2026-09-01 and ships tool calling, MCP, approvals, multi-agent routing and
-OpenTelemetry. Evaluate it as an optional `ai.AgentRuntime` behind the existing boundary
-with explicit pass criteria: it must accept KilasFlow's injected `http.Client` (or SSRF
-policy and credential domain scoping are lost), expose streaming deltas, and report token
-usage. If it fails any criterion it stays out and `LoopRuntime` remains the default. Update
-the stale doc.go either way.
+**V2-p5-9 · Spike: Microsoft Agent Framework for Go.** Done, and removed on 2026-12-23. The
+adapter worked, but nothing ever wired it in, and `LoopRuntime` had grown past what it
+covered: durable pauses, fallback models, limits, planning and per-call logs. Eino was tried
+the same day against the loop's own tests and left out for the same reason, with 11.5 MB
+more binary and 26 more `go.mod` entries.
 
 ---
 

@@ -94,6 +94,7 @@ import Send from '@lucide/svelte/icons/send';
 import Server from '@lucide/svelte/icons/server';
 import Sheet from '@lucide/svelte/icons/sheet';
 import UserCheck from '@lucide/svelte/icons/user-check';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Sigma from '@lucide/svelte/icons/sigma';
 import Signpost from '@lucide/svelte/icons/signpost';
@@ -295,6 +296,7 @@ const GLYPHS: Record<string, Component> = {
 	'layout-template': LayoutTemplate,
 	'shield-check': ShieldCheck,
 	'user-check': UserCheck,
+	'users-round': UsersRound,
 	'triangle-alert': TriangleAlert,
 	'octagon-alert': OctagonAlert,
 	'calendar-clock': CalendarClock,

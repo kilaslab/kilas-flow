@@ -67,6 +67,13 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **An AI agent can give work to other agents.** The new **AI Agent Tool** node is
+  an agent that another agent calls: it has its own model, memory, tools and
+  instructions, gets one task, and hands back only its answer. Several can work
+  at the same time, one can have more behind it, and their calls are in the
+  run's logs under the call that started them. n8n's AI Agent Tool imports and
+  exports. A new event, `ai.tool.progress`, shows their calls while they work.
+  See the [guide](docs/src/content/docs/guides/ai-agents.md#let-one-agent-give-work-to-another).
 - **A person can approve what an AI agent does.** Put the new **Human Review** node
   between an agent and its tools, and the run stops before one of them is used
   until somebody says yes. They are asked on the run's page, in the chat, on
@@ -1976,6 +1983,10 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **An expression that reads every item no longer slows a node down with their
+  number.** `$input.all()` and `$('Name').all()` made their list again for each item
+  that read it: 1,000 items divided by `$input.all().length` took two thirds of a
+  second of CPU, and take a twentieth now.
 - **The PostgreSQL node costs your database less.** A Select, or an Execute Query
   that can only read, is sent as one READ ONLY transaction in one round trip, and
   its connection needs no clean-up afterwards. After any other statement the
@@ -2456,15 +2467,21 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   are shared by worker processes. Set `ai.memory_store: memory` for the old
   in-process behaviour. The chat panel's memory notice no longer says a
   restart forgets the conversation.
-- **The Indonesian editor speaks one language.** The names, descriptions and
-  settings of 28 common built-in nodes, the settings every node has and the
-  true/false branches are translated, where only the editor around them was. A
-  node is still found by its English name. A workflow is now called "otomasi",
-  and words that read stiffly in Indonesian (trigger, input, output, error) are
-  the ones people use. English is unchanged.
+- **The Indonesian editor speaks one language.** The descriptions and settings of
+  28 common built-in nodes, the settings every node has and the true/false
+  branches are translated, where only the editor around them was. Nodes keep
+  their English names (Set, If, Merge) and are also found by an Indonesian word.
+  A workflow is now called "otomasi", and terms that read stiffly in Indonesian
+  (trigger, run, expression, credential, error) stay the ones people use. English
+  is unchanged.
 - **A failed step says what went wrong first.** The run view and the editor show
   the sentence the service answered with; the method, path, status and error code
   are folded under "Technical detail".
+- **An embedded run reads for the host's customer.** The run's id is folded under
+  "Technical detail" and a node's panel shows the node's name instead of its type
+  id; the dashboard keeps both in view. A step that put out one item opens as its
+  fields rather than as a table with JSON in its cells. On a phone, a run's start time no longer
+  runs into its duration in the embedded list.
 - **An embedded editor has one Execute button**, the one on the canvas. The
   toolbar's second one is gone there, and a session minted with `testRuns` shows
   a "Test run" label in place of a switch that could not be switched. The
@@ -2476,6 +2493,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **Model calls behind an MCP Server Trigger count.** A tool that asks a model of
+  its own, such as the Vector Store Tool, left those calls out of the run's AI
+  log when an MCP client called it, so usage metering missed their tokens.
 - **An agent exported to n8n keeps its output parser connected.** The switch
   that gives n8n's agent and LLM chain a parser input was left out, so n8n
   dropped the parser when it opened the file.

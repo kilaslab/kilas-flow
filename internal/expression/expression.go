@@ -36,6 +36,9 @@ type Context struct {
 	JSON map[string]any
 	// Input is every item on each input port, exposed as `$input`.
 	Input map[string][]map[string]any
+	// Lists is shared by the contexts of one node's items, which read the same
+	// lists. Nil makes each anew.
+	Lists *Lists
 	// Nodes maps a node's display name to its last output item, `$node`.
 	Nodes map[string]map[string]any
 	// Env is the allowlisted environment, `$env`. The runtime decides what

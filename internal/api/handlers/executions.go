@@ -75,6 +75,7 @@ type (
 	AIToolCompletedEvent    ExecutionEvent
 	AIToolFailedEvent       ExecutionEvent
 	AIToolWaitingEvent      ExecutionEvent
+	AIToolProgressEvent     ExecutionEvent
 	AIAgentCompletedEvent   ExecutionEvent
 	AIAgentFailedEvent      ExecutionEvent
 	OtherEvent              ExecutionEvent
@@ -135,6 +136,8 @@ func typedEvent(event ExecutionEvent, eventType events.Type) any {
 		return AIToolFailedEvent(event)
 	case events.Type(ai.EventToolWaiting):
 		return AIToolWaitingEvent(event)
+	case events.Type(ai.EventToolProgress):
+		return AIToolProgressEvent(event)
 	case events.Type(ai.EventAgentCompleted):
 		return AIAgentCompletedEvent(event)
 	case events.Type(ai.EventAgentFailed):
@@ -171,6 +174,7 @@ func executionEventSchemas() map[string]any {
 		string(ai.EventToolCompleted):        AIToolCompletedEvent{},
 		string(ai.EventToolFailed):           AIToolFailedEvent{},
 		string(ai.EventToolWaiting):          AIToolWaitingEvent{},
+		string(ai.EventToolProgress):         AIToolProgressEvent{},
 		string(ai.EventAgentCompleted):       AIAgentCompletedEvent{},
 		string(ai.EventAgentFailed):          AIAgentFailedEvent{},
 		OtherEventName:                       OtherEvent{},

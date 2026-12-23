@@ -65,9 +65,12 @@ to be fast; neither runs one twice by itself.
 The clock scenarios build the server with `time.Now` moved
 (`go build -overlay`), because the machine's own clock is not ours to change.
 
+<<<<<<< HEAD
 An endpoint that goes on when a step fails, or catches the error in code, never
 answers as if all were well about a call that was not made.
 
+=======
+>>>>>>> origin/main
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
 

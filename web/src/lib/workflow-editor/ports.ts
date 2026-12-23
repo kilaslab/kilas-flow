@@ -31,6 +31,7 @@ const RESPOND_TO_CHAT_NODE_TYPE = 'kilasflow.respondToChat';
 const TEXT_CLASSIFIER_NODE_TYPE = 'kilasflow.textClassifier';
 const OPEN_AI_NODE_TYPE = 'kilasflow.openAi';
 const AGENT_NODE_TYPE = 'kilasflow.agent';
+const AGENT_TOOL_NODE_TYPE = 'kilasflow.agentTool';
 const CHAIN_LLM_NODE_TYPE = 'kilasflow.chainLlm';
 
 // Both numbers come from a document rather than from the user, so both are
@@ -356,6 +357,7 @@ export function resolvedPorts(node: Node, definition: Definition): { inputs: Por
 		case OPEN_AI_NODE_TYPE:
 			return { inputs: openAiInputs(node.parameters), outputs: withErrorPort(outputs, node.settings) };
 		case AGENT_NODE_TYPE:
+		case AGENT_TOOL_NODE_TYPE:
 		case CHAIN_LLM_NODE_TYPE:
 			return { inputs: modelRootInputs(node.parameters, inputs), outputs: withErrorPort(outputs, node.settings) };
 		default:
