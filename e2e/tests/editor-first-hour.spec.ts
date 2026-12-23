@@ -98,7 +98,7 @@ test('a small workflow is built, run and saved with the keyboard alone', async (
 	// Escape closes it from anywhere in the editor, not from its search only.
 	await page.keyboard.press('Enter');
 	await expect(search(page)).toBeFocused();
-	await plus.focus();
+	await page.getByRole('button', { name: 'Zoom In' }).focus();
 	await page.keyboard.press('Escape');
 	await expect(page.getByTestId('node-picker')).toHaveCount(0);
 	await plus.focus();
@@ -200,4 +200,18 @@ test('on a phone the switch and the name stay in sight, and a toast leaves the r
 	await expect.poll(async () => (await box(toast)).y + (await box(toast)).height <= (await box(chat)).y).toBe(true);
 	await chat.click();
 	await expect(chat).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('on a slow line a new workflow lands on the editor’s outline while its code still loads', async ({ page, server }) => {
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.getByRole('button', { name: 'New workflow' }).first().click();
+	await page.getByLabel('Workflow name').fill('On a slow line');
+	await page.route(/\.js(\?|$)/, async (route) => {
+		await new Promise((done) => setTimeout(done, 1_000));
+		await route.continue();
+	});
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('editor-skeleton')).toBeVisible();
+	await expect(canvas(page)).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('workflow-title')).toHaveText('On a slow line');
 });

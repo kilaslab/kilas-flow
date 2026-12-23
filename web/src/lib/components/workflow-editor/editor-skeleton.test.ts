@@ -67,7 +67,7 @@ describe('the editor skeleton', () => {
 
 	it('replaces the editor page’s loading text', () => {
 		const page = source('../../../routes/(dashboard)/app/workflows/[id]/+page.svelte');
-		const pending = page.slice(page.indexOf('{#if nodeTypes.isPending'), page.indexOf('{:else if (workflow.isError'));
+		const pending = page.slice(page.indexOf('{#if !(workflow.isError'), page.indexOf('{:else if !WorkflowEditor'));
 		expect(pending).toContain('<EditorSkeleton />');
 		expect(pending).not.toContain('m.workflows_editor_loading()');
 	});

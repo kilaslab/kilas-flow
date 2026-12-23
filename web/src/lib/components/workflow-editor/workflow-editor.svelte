@@ -628,6 +628,12 @@
 	// has something else to say, or the same refusal is asked for again.
 	const problems = $derived(issues.map((issue) => issue.message).join('\n'));
 	let hiddenProblems = $state('');
+	$effect(() => {
+		void saveIssues;
+		void hostIssues;
+		void historyIssues;
+		hiddenProblems = '';
+	});
 	const problemsShown = $derived(issues.length > 0 && !refusedInChat && problems !== hiddenProblems);
 	const problemsTitle = $derived(activationRefused ? m.editor_activation_blocked() : runRefused ? m.editor_chat_blocked() : m.editor_problems_title());
 	// Expressions that fail on every item (an unclosed {{, an unknown root, a
@@ -1006,7 +1012,8 @@
 		const own = nodeBox(id);
 		if (!flow || !canvasRegion || !own || selectedNodeID !== id) return;
 		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
-		const owner = revealedWith?.id === id ? nodeBox(revealedWith.owner) : null;
+		if (revealedWith?.id !== id) revealedWith = null;
+		const owner = revealedWith ? nodeBox(revealedWith.owner) : null;
 		const next = viewportRevealing(owner ? boxAround(own, owner, { zoom: flow.getViewport().zoom, area }) : own, flow.getViewport(), area);
 		// A large canvas jumps: an animated pan there mounts tiles and lays the
 		// canvas out on every frame, beside the inspector's own entrance.
@@ -1110,6 +1117,11 @@
 			}
 			canvasRegion?.focus();
 		});
+	}
+
+	/** Focus on the panel of the node just opened. The panel may only be coming in with it, so it is looked up once it has. */
+	function focusInspector() {
+		void tick().then(() => (inspectorRegion?.isConnected ? inspectorRegion : canvasRegion)?.focus());
 	}
 
 	/**
@@ -1238,7 +1250,7 @@
 			result.dropped > 0
 				? m.editor_replaced_dropped({ type: definition.displayName, count: result.dropped })
 				: m.editor_replaced({ type: definition.displayName, name });
-		restoreFocus(inspectorRegion);
+		focusInspector();
 		void revealNode(result.nodeID);
 	}
 
@@ -1368,7 +1380,7 @@
 		propertyPanelOpen = true;
 		// The inspector for the new node is the natural next stop, and on a wide
 		// screen nothing else moves focus there.
-		restoreFocus(inspectorRegion);
+		focusInspector();
 		// Selecting the node is what brings it into view: the reveal effect pans
 		// just far enough for it to sit inside the canvas beside the inspector,
 		// and leaves the view alone when it is already there. It is asked again
@@ -1952,7 +1964,7 @@
 		selectOnCanvas(issue.nodeID ? [issue.nodeID] : [], issue.connectionID ? [issue.connectionID] : []);
 		propertyPanelOpen = Boolean(issue.nodeID);
 		// The list may go with the fix, and its button with it.
-		if (issue.nodeID && !narrow.current) restoreFocus(inspectorRegion);
+		if (issue.nodeID && !narrow.current) focusInspector();
 	}
 
 	function closePropertyPanel() {
@@ -2572,7 +2584,6 @@
 		if (mergeRequiredIssues(hostIssues, requiredIssues, displayed, definitions, credentialTypeName).list.length === 0) return;
 		runRefused = true;
 		refusedInChat = chat;
-		hiddenProblems = '';
 	}
 
 	// The runs of the selected node in the last run, for the inspector.
@@ -3127,8 +3138,9 @@
 			<!-- Every reason the workflow can't be saved, run or switched on, each
 			     once and in one place, whoever found it: a save, a run, a publish.
 			     Each opens the node it is about. -->
+			<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex max-h-[calc(100%-1rem)] flex-col items-center gap-2 px-3">
 			{#if problemsShown}
-				<section class="absolute inset-x-0 top-2 z-10 mx-auto flex max-h-[min(12rem,calc(100%-1rem))] w-[calc(100%-1.5rem)] max-w-xl flex-col rounded-lg border border-destructive/40 bg-popover text-xs text-popover-foreground shadow-(--kf-shadow-2) animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)" aria-label={m.editor_validation_issues_aria()} data-testid="canvas-problems">
+				<section class="pointer-events-auto flex max-h-48 min-h-0 w-full max-w-xl flex-col rounded-lg border border-destructive/40 bg-popover text-xs text-popover-foreground shadow-(--kf-shadow-2) animate-in fade-in-0 duration-(--kf-dur-base) ease-(--kf-ease-out)" aria-label={m.editor_validation_issues_aria()} data-testid="canvas-problems">
 					<div class="flex shrink-0 items-center gap-2 py-1 pr-2 pl-3">
 						<CircleX aria-hidden="true" class="size-3.5 shrink-0 text-destructive" />
 						<p role="alert" class="min-w-0 flex-1 font-semibold leading-6">{problemsTitle}</p>
@@ -3152,8 +3164,9 @@
 						{/each}
 					</ul>
 				</section>
-			{:else if canvasMessage || (runNote && dismissedRunNote !== runNote)}
-				<div class="pointer-events-none absolute inset-x-0 top-2 z-10 flex flex-col items-center gap-2 px-3" data-testid="canvas-notes">
+			{/if}
+			{#if canvasMessage || (runNote && dismissedRunNote !== runNote)}
+				<div class="flex max-w-full flex-col items-center gap-2" data-testid="canvas-notes">
 					{#if canvasMessage}
 						<div role="status" class="{CANVAS_NOTE} items-center">
 							<p class="min-w-0 break-words">
@@ -3189,6 +3202,7 @@
 					{/if}
 				</div>
 			{/if}
+			</div>
 
 			{#if (displayed.nodes?.length ?? 0) === 0 && !locked}
 				<div class="pointer-events-none absolute inset-0 grid place-items-center p-4">
