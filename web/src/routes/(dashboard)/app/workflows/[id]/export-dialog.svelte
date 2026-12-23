@@ -30,7 +30,6 @@
 	let result = $state<ExportedWorkflowResource | null>(null);
 
 	const lossy = $derived(result?.lossy ?? []);
-	const mappings = $derived(result?.supportedMappings ?? []);
 
 	function onOpenChange(next: boolean) {
 		open = next;
@@ -104,11 +103,6 @@
 					issues={lossy}
 					emptyNote={m.workflows_export_empty_note()}
 				/>
-				<p class="text-xs leading-5 text-muted-foreground">
-					{m.workflows_export_mappings_prefix({ count: mappings.length })}
-					<code class="font-mono">{m.workflows_mappings_field()}</code>
-					{m.workflows_export_mappings_suffix()}
-				</p>
 			</div>
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (open = false)}>{m.workflows_cancel()}</Button>
