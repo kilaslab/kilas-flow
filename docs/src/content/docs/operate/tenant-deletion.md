@@ -28,7 +28,7 @@ can't learn from the answer whether the tenant exists.
 | --- | --- | --- |
 | `lock-out` | `api_keys`, `users` (an update, nothing is deleted) | The tenant cannot write while its own rows are going. A deletion that fails leaves it locked out, which is the safe direction. |
 | `stop-triggers` | — | The coordinator on this process asks every remote service to forget the tenant's registrations, and its hooks resolve the tenant's credentials, so those credentials have to still exist. |
-| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
+| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests`, `endpoint_request_gaps` | Intake is closed. A webhook arriving after this would queue an execution that the definitions step could then not delete, because `workflow_versions` refuses to lose its executions. Leased Gmail and Drive poll cursors go with the other intake rows so a replica cannot emit into a tenant that is being deleted. |
 | `binaries` | — | A filesystem has no transaction to join, so it is a step of its own, and the payload directory goes before the rows that name its payloads. |
 | `files` | — | The tenant's folder under `files.root`, where the Read/Write Files from Disk node keeps the files its workflows wrote, so a tenant created later with the same id starts with an empty folder. Skipped on a server without `files.root`. Its folder under `commands.root`, where [commands](/guides/execute-command/) work without `files.root`, goes the same way. The runs of the tenant's [coding agents](/guides/coding-agent/) are ended here, and their folders and conversations deleted, on the runner where there is one; a runner that does not answer stops the purge, and a retry takes it up. Like the payloads it has no transaction to join. |
 | `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` | Waits are deleted before executions: `execution_waits.execution_id` is `ON DELETE RESTRICT`, so the other order fails the whole transaction for any tenant with a suspended run — the ordinary case for a deletion request. |
@@ -116,6 +116,7 @@ operation refuses every caller, exactly like any other operator route.
     "endpoint_handles": 1,
     "endpoint_keys": 1,
     "endpoint_requests": 1,
+    "endpoint_request_gaps": 0,
     "execution_custom_data": 2,
     "execution_node_runs": 12,
     "execution_plans": 1,
