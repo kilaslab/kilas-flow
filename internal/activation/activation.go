@@ -27,9 +27,9 @@ type Triggers interface {
 }
 
 // TriggerError is a trigger that could not register while a workflow was
-// activated. RolledBack says whether the workflow was deactivated again, as it
-// must be: a workflow whose triggers half-registered looks like it is
-// listening and is not.
+// activated or a revision published. RolledBack says whether that was taken
+// back again, as it must be: a workflow whose triggers half-registered looks
+// like it is listening and is not.
 type TriggerError struct {
 	Err        error
 	RolledBack bool
@@ -83,13 +83,63 @@ func (manager *Manager) Activate(ctx context.Context, tenant repository.TenantSc
 	}
 	notices, err := manager.triggers.Activated(ctx, tenant.ID, stored.ID, manager.LifecycleIDs())
 	if err != nil {
-		if _, rollbackErr := manager.workflows.Deactivate(ctx, tenant, stored.ID); rollbackErr != nil {
-			return workflow.StoredWorkflow{}, nil, &TriggerError{Err: err, RollbackErr: rollbackErr}
-		}
-		return workflow.StoredWorkflow{}, nil, &TriggerError{Err: err, RolledBack: true}
+		_, rollbackErr := manager.workflows.Deactivate(ctx, tenant, stored.ID)
+		return workflow.StoredWorkflow{}, nil, &TriggerError{Err: err, RolledBack: rollbackErr == nil, RollbackErr: rollbackErr}
 	}
 	return stored, notices, nil
 }
+
+// Publish pins a named revision, usually an older one, and registers its
+// triggers. A revision can hold a trigger the running one does not, and a
+// remote service delivers nothing until it has been told where to.
+//
+// The hooks run after the commit, as Activate's do. When one fails, the
+// revision that was running is pinned again, so that a workflow in use is not
+// switched off by a publish that did not work out. A workflow that was not
+// running another revision is deactivated. Either way a *TriggerError says so.
+func (manager *Manager) Publish(ctx context.Context, tenant repository.TenantScope, workflowID, versionID, reason string) (workflow.StoredWorkflow, error) {
+	if manager == nil || manager.workflows == nil || manager.catalog == nil {
+		return workflow.StoredWorkflow{}, ErrUnavailable
+	}
+	if manager.triggers == nil {
+		return manager.workflows.PublishVersion(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID), reason)
+	}
+	before, err := manager.workflows.Get(ctx, tenant, workflowID)
+	if err != nil {
+		return workflow.StoredWorkflow{}, err
+	}
+	stored, err := manager.workflows.PublishVersion(ctx, tenant, workflowID, versionID, workflow.CatalogFor(manager.catalog, tenant.ID), reason)
+	if err != nil {
+		return workflow.StoredWorkflow{}, err
+	}
+	if _, err := manager.triggers.Activated(ctx, tenant.ID, stored.ID, manager.LifecycleIDs()); err != nil {
+		rollbackErr := manager.unpublish(ctx, tenant, before, versionID)
+		return workflow.StoredWorkflow{}, &TriggerError{Err: err, RolledBack: rollbackErr == nil, RollbackErr: rollbackErr}
+	}
+	return stored, nil
+}
+
+// unpublish takes back a revision whose triggers could not register: to the
+// revision that ran before it, or to inactive when there was none. A revision
+// that no longer compiles cannot be pinned again, and then inactive is what is
+// left.
+func (manager *Manager) unpublish(ctx context.Context, tenant repository.TenantScope, before workflow.StoredWorkflow, versionID string) error {
+	if before.Active && before.ActiveVersion != nil && before.ActiveVersion.ID != versionID {
+		if _, err := manager.workflows.PublishVersion(ctx, tenant, before.ID, before.ActiveVersion.ID, workflow.CatalogFor(manager.catalog, tenant.ID), republishedReason); err == nil {
+			// A trigger both revisions share may just have been registered the
+			// other one's way. The revision was running before this, so a
+			// service that is still refusing does not switch it off now.
+			_, _ = manager.triggers.Activated(ctx, tenant.ID, before.ID, manager.LifecycleIDs())
+			return nil
+		}
+	}
+	_, err := manager.workflows.Deactivate(ctx, tenant, before.ID)
+	return err
+}
+
+// republishedReason is what the publish history says beside the revision that
+// was pinned again.
+const republishedReason = "a trigger of the other version could not register"
 
 // Deactivate unregisters the workflow's triggers and unpins it. It is
 // idempotent and keeps the previously pinned revision.
