@@ -3561,8 +3561,12 @@ func Export(document workflow.Document, catalog workflow.Catalog) (ExportResult,
 		if entry.toN8N != nil {
 			parameters, issues := entry.toN8N(node)
 			// A marker is this server's; one a translator copied inside a
-			// nested value would reach n8n as an object with a mode.
-			exported.Parameters, _ = toN8NTree(parameters).(map[string]any)
+			// nested value would reach n8n as an object with a mode. The
+			// parameters themselves are never one, whatever they are called.
+			exported.Parameters = make(map[string]any, len(parameters))
+			for key, value := range parameters {
+				exported.Parameters[key] = toN8NTree(value)
+			}
 			for _, issue := range issues {
 				issue.NodeName = node.Name
 				result.Lossy = append(result.Lossy, issue)

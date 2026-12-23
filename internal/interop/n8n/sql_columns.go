@@ -310,8 +310,9 @@ func sqlVersionOneOptions(node Node, operation string, parameters map[string]any
 
 // sqlQueryIssue is about SQL built by an expression, which the node refuses to
 // activate with: said here, the report names it before anything is run.
-func sqlQueryIssue(query any) []Unsupported {
-	if !expression.IsExpression(query) {
+func sqlQueryIssue(node Node, query any) []Unsupported {
+	if !expression.IsExpression(query) || strings.HasSuffix(node.Type, "Tool") {
+		// A tool that builds its SQL is named by postgresToolToKilas.
 		return nil
 	}
 	return []Unsupported{{

@@ -72,8 +72,13 @@ func toN8NValue(value any) any {
 	return "=" + template
 }
 
+// stringParameter reads a parameter as n8n's text: a string, or an expression
+// under its `=`, so an export writes one back wherever it writes a string.
 func stringParameter(parameters map[string]any, key string) string {
 	text, _ := parameters[key].(string)
+	if expression.IsExpression(parameters[key]) {
+		text, _ = toN8NValue(parameters[key]).(string)
+	}
 	return text
 }
 
@@ -105,8 +110,7 @@ func numberParameter(parameters map[string]any, key string) (float64, bool) {
 		value, err := typed.Float64()
 		return value, err == nil
 	case string:
-		value, err := strconv.ParseFloat(typed, 64)
-		return value, err == nil
+		return numberInText(typed)
 	default:
 		return 0, false
 	}
@@ -1439,8 +1443,7 @@ func optionNumber(options map[string]any, path ...string) (float64, bool) {
 	case int64:
 		return float64(typed), true
 	case string:
-		parsed, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
-		return parsed, err == nil
+		return numberInText(strings.TrimSpace(typed))
 	default:
 		return 0, false
 	}
@@ -1891,11 +1894,22 @@ func httpToN8N(node workflow.Node) (map[string]any, []Lossy) {
 		switch stringParameter(node.Parameters, "bodyType") {
 		case "form":
 			parameters["contentType"] = "form-urlencoded"
-			if fields, ok := node.Parameters["bodyFields"].(map[string]any); ok && len(fields) > 0 {
-				parameters["bodyParameters"] = n8nNamedValues(fields)
+			fields, _ := node.Parameters["bodyFields"].(map[string]any)
+			body := toN8NValue(node.Parameters["body"])
+			if text, isText := body.(string); isText && len(fields) == 0 {
+				// The whole form as one JSON object, which n8n has no field for:
+				// a form there is rows, or text that is encoded already.
+				if json.Unmarshal([]byte(text), &fields) != nil && strings.TrimSpace(text) != "" {
+					parameters["specifyBody"], parameters["body"] = "string", body
+					lossy = append(lossy, Lossy{
+						Severity: SeverityBlocking, Field: "body",
+						Reason: "this form body is JSON built by an expression, and n8n sends the text of a form body as it is; " +
+							"in n8n, choose the fields below instead and add each one",
+					})
+				}
 			}
-			if body, present := node.Parameters["body"]; present {
-				parameters["body"] = toN8NValue(body)
+			if len(fields) > 0 {
+				parameters["bodyParameters"] = n8nNamedValues(fields)
 			}
 		case "multipart":
 			parameters["contentType"] = "multipart-form-data"
@@ -3013,8 +3027,8 @@ func respondToN8N(node workflow.Node) (map[string]any, []ExportIssue) {
 	}
 	parameters := map[string]any{"respondWith": respondWith, "options": map[string]any{}}
 	options := map[string]any{}
-	if code, ok := numberParameter(node.Parameters, "responseCode"); ok {
-		options["responseCode"] = code
+	if code, ok := numberOrExpression(toN8NValue(node.Parameters["responseCode"])); ok {
+		options["responseCode"] = toN8NValue(code)
 	}
 	if headers, ok := node.Parameters["responseHeaders"].(map[string]any); ok && len(headers) > 0 {
 		entries := make([]any, 0, len(headers))
@@ -4378,7 +4392,7 @@ func postgresToKilas(node Node) (map[string]any, []Unsupported) {
 		// Settled first: `=SELECT 1` is fixed text, and SQL under an
 		// expression marker is refused whatever it holds.
 		parameters["query"] = constantOrMarker(node.Parameters["query"])
-		issues = append(issues, sqlQueryIssue(parameters["query"])...)
+		issues = append(issues, sqlQueryIssue(node, parameters["query"])...)
 	case "deleteTable", "insert", "upsert", "select", "update":
 		parameters["schema"] = locatorFromN8N(node.Parameters["schema"], "public")
 		parameters["table"] = locatorFromN8N(node.Parameters["table"], "")
@@ -5548,11 +5562,14 @@ func aggregateToKilas(node Node) (map[string]any, []Unsupported) {
 			}
 			if renamed != "" {
 				outputs = append(outputs, strings.TrimSpace(name)+">"+renamed)
-				issues = append(issues, Unsupported{
-					Severity: SeverityLossy, Field: "fieldsToAggregate",
-					Reason: fmt.Sprintf("the list of %q was called %q in n8n, and this server's Aggregate names a list after its field; "+
-						"rename it in an Edit Fields node, or change what reads it", strings.TrimSpace(name), renamed),
-				})
+				// The list is called after the last part of the field's path.
+				if path := strings.Split(strings.TrimSpace(name), "."); renamed != path[len(path)-1] {
+					issues = append(issues, Unsupported{
+						Severity: SeverityLossy, Field: "fieldsToAggregate",
+						Reason: fmt.Sprintf("the list of %q was called %q in n8n, and this server's Aggregate names a list after its field; "+
+							"rename it in an Edit Fields node, or change what reads it", strings.TrimSpace(name), renamed),
+					})
+				}
 			}
 		}
 		if len(fields) == 0 && len(wrapper) > 0 {
