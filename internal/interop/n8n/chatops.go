@@ -1,8 +1,11 @@
 package n8n
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/workflow"
@@ -564,6 +567,101 @@ func discordToKilas(node Node) (map[string]any, []Unsupported) {
 	}
 	delete(parameters, "files")
 	return parameters, nil
+}
+
+func discordToN8N(node workflow.Node) (map[string]any, []Lossy) {
+	parameters, lossy := packToN8N(node)
+	rowsToN8N(parameters, node.Parameters, map[string]string{"embeds": "values"})
+	embeds, _ := parameters["embeds"].(map[string]any)
+	rows, _ := embeds["values"].([]any)
+	for index, row := range rows {
+		rows[index] = discordRowToN8N(row)
+	}
+	return parameters, lossy
+}
+
+// discordRowToN8N writes an embed kept as Discord documents it as n8n's Raw
+// JSON row: n8n's own fields hold an author or an image as text only.
+func discordRowToN8N(row any) any {
+	embed, _ := row.(map[string]any)
+	if method, chosen := embed["inputMethod"]; chosen && method != "fields" {
+		return row
+	}
+	written := make(map[string]any, len(embed))
+	asWritten := false
+	for key, value := range embed {
+		switch value.(type) {
+		case map[string]any, []any:
+			asWritten = true
+		}
+		if key != "inputMethod" {
+			written[key] = value
+		}
+	}
+	if !asWritten {
+		return row
+	}
+	// What this server reads as a row's text is an object in Discord's shape.
+	for key, holds := range map[string]string{"author": "name", "image": "url", "thumbnail": "url"} {
+		if text, isText := written[key].(string); isText {
+			written[key] = map[string]any{holds: text}
+		}
+	}
+	if color, isText := written["color"].(string); isText {
+		if number, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(color), "#"), 16, 64); err == nil {
+			written["color"] = number
+		}
+	}
+	text, err := json.Marshal(written)
+	if err != nil {
+		return row
+	}
+	return map[string]any{"inputMethod": "json", "json": string(text)}
+}
+
+// rowsToN8N writes the named collections as n8n reads them, each with its rows
+// under the group it is given with. An expression inside a row goes back to
+// text with its `=`. A collection or a group kept as its JSON text, from when
+// its field was a JSON box, goes back to what it says, and a list on its own
+// goes under the group.
+func rowsToN8N(parameters, stored map[string]any, groups map[string]string) {
+	for key, group := range groups {
+		value, present := stored[key]
+		if !present {
+			continue
+		}
+		value = parsedJSONText(value)
+		if list, bare := value.([]any); bare {
+			value = map[string]any{group: list}
+		}
+		if collection, isObject := value.(map[string]any); isObject {
+			if rows, kept := collection[group]; kept {
+				collection = maps.Clone(collection)
+				collection[group] = parsedJSONText(rows)
+				value = collection
+			}
+		}
+		parameters[key] = deepToN8NValue(value)
+	}
+}
+
+// parsedJSONText is a value kept as the JSON text of an object or a list as
+// what it says, and any other value as it is.
+func parsedJSONText(value any) any {
+	text, isText := value.(string)
+	if !isText {
+		return value
+	}
+	var parsed any
+	if json.Unmarshal([]byte(text), &parsed) != nil {
+		return value
+	}
+	switch parsed.(type) {
+	case map[string]any, []any:
+		return parsed
+	default:
+		return value
+	}
 }
 
 // --- WhatsApp Business Cloud ---------------------------------------------------
