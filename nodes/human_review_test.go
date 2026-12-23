@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -546,6 +547,33 @@ func TestReviewInTheChat(t *testing.T) {
 			}
 			if words := strings.TrimSpace(reply); strings.Contains(words, "20") && !strings.Contains(server.Requests()[1].Results()[0], words) {
 				t.Errorf("the model was not told what the person said: %v", server.Requests()[1].Results())
+			}
+		})
+	}
+	// The reply comes back on the item the agent was given, whose own fields
+	// must not be read as the answer, nor as a wait nobody answered.
+	for name, test := range map[string]struct {
+		field map[string]any
+		reply string
+		runs  bool
+	}{
+		"a no beside data that says yes": {map[string]any{"data": map[string]any{"approved": true}}, "no", false},
+		"a yes beside other data":        {map[string]any{"data": map[string]any{"id": 1}}, "yes", true},
+		"a yes beside an expired field":  {map[string]any{"expired": true}, "yes", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := openaitest.New(t, refund(40), openaitest.Text("Fine."))
+			service := newLedger(t)
+			item := map[string]any{"chatInput": "Refund me", "sessionId": "s", "action": "sendMessage"}
+			maps.Copy(item, test.field)
+			run := startReview(t, reviewGraph(server, service, map[string]any{"channel": "chat"}), func(request *engine.Request) {
+				inChat(request)
+				request.Input = workflow.Item{JSON: item}
+			}).mustAsk(t)
+			run.answer(t, webhook.ChatReplyOutput([]workflow.Item{{JSON: item}}, "s", test.reply)[0][0].JSON)
+			run.output(t)
+			if ran := len(service.made()) == 1; ran != test.runs {
+				t.Errorf("the tool ran = %v, want %v", ran, test.runs)
 			}
 		})
 	}

@@ -574,23 +574,23 @@ func (tool *formTool) Invoke(ctx context.Context, arguments json.RawMessage) (st
 // way n8n resolves a sub-node's `$json` against its root node's input: an
 // expression in the tool reads the item the agent is answering, and `$('Name')`
 // pairs through that item's lineage. Other tools are returned as they are.
-func bindToolsToItem(tools []ai.Tool, item workflow.Item) []ai.Tool {
+func bindToolsToItem(tools []ai.Tool, item workflow.Item, index int) []ai.Tool {
 	bound := make([]ai.Tool, len(tools))
-	for index, tool := range tools {
+	for position, tool := range tools {
 		if form, isForm := tool.(*formTool); isForm {
 			copied := *form
 			copied.item = item
-			bound[index] = &copied
+			bound[position] = &copied
 			continue
 		}
 		if review, isReview := tool.(*reviewedTool); isReview {
 			copied := *review
-			copied.item = item
-			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item)[0]
-			bound[index] = &copied
+			copied.item, copied.itemIndex = item, index
+			copied.tool = bindToolsToItem([]ai.Tool{review.tool}, item, index)[0]
+			bound[position] = &copied
 			continue
 		}
-		bound[index] = tool
+		bound[position] = tool
 	}
 	return bound
 }

@@ -313,8 +313,9 @@ type reviewedTool struct {
 	executor *AgentExecutor
 	node     workflow.IRNode
 	request  engine.Request
-	// item is the agent's input item (bindToolsToItem).
-	item workflow.Item
+	// item is the agent's input item and itemIndex its place (bindToolsToItem).
+	itemIndex int
+	item      workflow.Item
 }
 
 var _ ai.PausingTool = (*reviewedTool)(nil)
@@ -384,7 +385,7 @@ func (review *reviewedTool) Resume(ctx context.Context, arguments, raw, answer j
 		}
 		return review.passOn(tool.Resume(ctx, arguments, state.Tool, answer))
 	}
-	decision, err := readReviewAnswer(answer)
+	decision, err := readReviewAnswer(answer, review.channel())
 	if err != nil {
 		return "", err
 	}
@@ -415,9 +416,11 @@ type reviewDecision struct {
 	reason            string
 }
 
-// readReviewAnswer reads the page's {data: {approved, note}} and the chat's
-// {chatInput}. Anything that is not a clear yes is a no.
-func readReviewAnswer(raw json.RawMessage) (reviewDecision, error) {
+// readReviewAnswer reads the page's {data: {approved, note}} or, for a question
+// asked in the chat, the reply's {chatInput}. A reply arrives on the item the
+// agent was given, whose other fields are data and never the answer. Anything
+// that is not a clear yes is a no.
+func readReviewAnswer(raw json.RawMessage, channel string) (reviewDecision, error) {
 	var answer resumeAnswer
 	if err := json.Unmarshal(raw, &answer); err != nil {
 		return reviewDecision{}, fmt.Errorf("read the answer: %w", err)
@@ -425,7 +428,8 @@ func readReviewAnswer(raw json.RawMessage) (reviewDecision, error) {
 	if answer.Expired {
 		return reviewDecision{expired: true}, nil
 	}
-	if data, isPage := answer.Answer["data"].(map[string]any); isPage {
+	if channel != reviewByChat {
+		data, _ := answer.Answer["data"].(map[string]any)
 		approved, _ := data["approved"].(bool)
 		return reviewDecision{approved: approved, reason: strings.TrimSpace(textValue(data["note"], ""))}, nil
 	}
@@ -458,7 +462,7 @@ func (review *reviewedTool) ask(ctx context.Context, arguments json.RawMessage) 
 		return nil, err
 	}
 	name := review.Definition().Name
-	scope := expressionContext(review.item, nil, review.request, 0)
+	scope := expressionContext(review.item, nil, review.request, review.itemIndex)
 	// The parameters are this node's, not the agent's whose request this is.
 	scope.ParameterLabel = nil
 	scope.Tool = map[string]any{"name": name, "parameters": supplied}
