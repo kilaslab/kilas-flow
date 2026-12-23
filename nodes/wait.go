@@ -191,7 +191,10 @@ func waitNode() node.Definition {
 		ExecutorID:     WaitExecutorID,
 		FormPageWhen:   waitServesFormPage,
 		Pauses:         true,
-		Validate:       validateWaitConfiguration,
+		// One wait for the whole node, however many items reach it: see
+		// executeWait.
+		WholeBatch: true,
+		Validate:   validateWaitConfiguration,
 	}
 }
 

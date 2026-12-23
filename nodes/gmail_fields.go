@@ -2,9 +2,9 @@ package nodes
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/kilaslab/kilas-flow/internal/node"
-	"github.com/kilaslab/kilas-flow/internal/webhook"
 )
 
 // gmailOperations are the operations each resource runs, as executeItem
@@ -34,12 +34,7 @@ func gmailShown(resources []string, operations ...string) []node.VisibilityCondi
 func gmailParameters() []node.PropertyDefinition {
 	message, thread, draft, label := "message", "thread", "draft", "label"
 	written := []string{message, thread, draft}
-	form := func(extra ...node.VisibilityCondition) []node.VisibilityCondition {
-		return append([]node.VisibilityCondition{
-			{Key: "resource", Equals: message}, {Key: "operation", Equals: "sendAndWait"}, {Key: "responseType", Equals: "customForm"},
-		}, extra...)
-	}
-	return []node.PropertyDefinition{
+	return slices.Concat([]node.PropertyDefinition{
 		{
 			Key: "resource", Label: "Resource", Kind: node.PropertyOptions, Default: message,
 			Options: []node.PropertyOption{
@@ -109,39 +104,7 @@ func gmailParameters() []node.PropertyDefinition {
 			Options:     []node.PropertyOption{{Label: "Text", Value: "text"}, {Label: "HTML", Value: "html"}},
 			VisibleWhen: gmailShown(written, "send", "reply", "create"),
 		},
-		{
-			Key: "responseType", Label: "Response Type", Kind: node.PropertyOptions, Default: "approval",
-			Options: []node.PropertyOption{
-				{Label: "Approval", Value: "approval"},
-				{Label: "Free Text", Value: "freeText"},
-				{Label: "Custom Form", Value: "customForm"},
-			},
-			Description: "How the recipient answers: an approval link (approve, or approve and disapprove), " +
-				"a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with " +
-				"{data: {approved}}, {data: {text}} or {data: {<field>: value}}.",
-			VisibleWhen: gmailShown([]string{message}, "sendAndWait"),
-		},
-		{
-			Key: "defineForm", Label: "Define Form", Kind: node.PropertyOptions, Default: formDefineFields,
-			Options: []node.PropertyOption{
-				{Label: "Using Fields Below", Value: formDefineFields},
-				{Label: "Using JSON", Value: formDefineJSON},
-			},
-			VisibleWhen: form(),
-		},
-		{
-			Key: "jsonOutput", Label: "Form Fields (JSON)", Kind: node.PropertyJSON,
-			Description: "An array of fields in the same shape as the rows below, such as " +
-				"[{\"fieldLabel\": \"Name\", \"requiredField\": true}]. Supports expressions.",
-			VisibleWhen: form(node.VisibilityCondition{Key: "defineForm", Equals: formDefineJSON}),
-		},
-		formFieldsProperty(form(node.VisibilityCondition{Key: "defineForm", Equals: formDefineFields})),
-		{
-			Key: "approvalOptions", Label: "Approval Options", Kind: node.PropertyFixedCollection,
-			Description: "The buttons in the mail. Without this there is one, Approve.",
-			VisibleWhen: append(gmailShown([]string{message}, "sendAndWait"), node.VisibilityCondition{Key: "responseType", Equals: "approval"}),
-			Groups:      []node.PropertyGroup{{Key: "values", Label: "Buttons", Fields: webhook.SendAndWaitApprovalFields(gmailSendAndWaitChannel.approve, gmailSendAndWaitChannel.disapprove)}},
-		},
+	}, sendAndWaitAnswerProperties(node.VisibilityCondition{Key: "resource", Equals: message}), []node.PropertyDefinition{
 		{
 			Key: "simple", Label: "Simplify", Kind: node.PropertyBoolean, Default: true,
 			Description: "On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it.",
@@ -166,7 +129,7 @@ func gmailParameters() []node.PropertyDefinition {
 			VisibleWhen: gmailShown([]string{message, thread}, "getAll"),
 		},
 		{Key: "options", Label: "Options", Kind: node.PropertyCollection, Fields: gmailOptionFields()},
-	}
+	})
 }
 
 // gmailFilterFields narrow a list of messages, for the action node and the
