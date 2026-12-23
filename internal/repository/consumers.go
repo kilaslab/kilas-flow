@@ -37,10 +37,10 @@ type ConsumerRow struct {
 // one clock: PostgreSQL's own where several processes share the database, and
 // the machine's with SQLite, which only one process uses.
 type ConsumerStore interface {
-	// ClaimConsumers leases up to limit triggers of the given types that
-	// nobody holds and that have their place within perTenant. more says
-	// others were left.
-	ClaimConsumers(ctx context.Context, owner string, lease time.Duration, types []string, perTenant, limit int) (claimed []ConsumerRow, more bool, err error)
+	// ClaimConsumers leases up to limit triggers that nobody holds, that may
+	// be consumed for and that have their place within perTenant. more says
+	// others were left. It writes nothing when there are none.
+	ClaimConsumers(ctx context.Context, owner string, lease time.Duration, may func(tenantID, nodeType string) bool, perTenant, limit int) (claimed []ConsumerRow, more bool, err error)
 	// RenewConsumers renews every lease owner has and returns the rows. One
 	// that is missing is owner's no longer: its workflow is inactive or gone,
 	// the node consumes no more, or another process has it.
@@ -153,34 +153,59 @@ func leaseTime(tx *gorm.DB) (time.Time, error) {
 	return now.UTC(), nil
 }
 
+// candidateConsumers bounds how many free triggers one claim chooses from.
+const candidateConsumers = 5000
+
 // ClaimConsumers implements ConsumerStore.
-func (store *GORMPollCursorStore) ClaimConsumers(ctx context.Context, owner string, lease time.Duration, types []string, perTenant, limit int) ([]ConsumerRow, bool, error) {
+//
+// Which triggers may be consumed for is asked between reading and leasing: the
+// answer can need the database itself, and with SQLite an open transaction has
+// the only connection that writes.
+func (store *GORMPollCursorStore) ClaimConsumers(ctx context.Context, owner string, lease time.Duration, may func(tenantID, nodeType string) bool, perTenant, limit int) ([]ConsumerRow, bool, error) {
 	if strings.TrimSpace(owner) == "" || lease <= 0 {
 		return nil, false, errors.New("consumer leases need an owner and a length")
 	}
-	if len(types) == 0 {
-		return nil, false, nil
-	}
-	var claimed []ConsumerRow
-	more := false
-	err := store.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	db := store.db.WithContext(ctx)
+	free := func(tx *gorm.DB) (*gorm.DB, time.Time, error) {
 		now, err := leaseTime(tx)
 		if err != nil {
-			return err
+			return nil, now, err
 		}
 		within := tx.Session(&gorm.Session{NewDB: true}).Table("(?) AS placed", consumerRows(tx)).
 			Select("id").Where("place <= ?", perTenant)
-		var ids []string
-		if err := tx.Model(&pollCursorModel{}).
-			Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
-			Where("next_poll_at IS NULL AND node_type IN ? AND (lease_until IS NULL OR lease_until < ?)", types, now).
+		return tx.Model(&pollCursorModel{}).
+			Where("next_poll_at IS NULL AND (lease_until IS NULL OR lease_until < ?)", now).
 			Where("id IN (?)", within).
-			Order("created_at ASC, id ASC").Limit(limit+1).
-			Pluck("id", &ids).Error; err != nil {
-			return fmt.Errorf("find free consumers: %w", err)
+			Order("created_at ASC, id ASC"), now, nil
+	}
+	query, _, err := free(db)
+	if err != nil {
+		return nil, false, err
+	}
+	var candidates []pollCursorModel
+	if err := query.Select("id", "tenant_id", "node_type").Find(&candidates).Error; err != nil {
+		return nil, false, fmt.Errorf("find free consumers: %w", err)
+	}
+	var allowed []string
+	for _, candidate := range candidates {
+		if len(allowed) < candidateConsumers && may(candidate.TenantID, candidate.NodeType) {
+			allowed = append(allowed, candidate.ID)
 		}
-		if len(ids) > limit {
-			ids, more = ids[:limit], true
+	}
+	if len(allowed) == 0 || limit <= 0 {
+		return nil, len(allowed) > 0, nil
+	}
+
+	var claimed []ConsumerRow
+	err = db.Transaction(func(tx *gorm.DB) error {
+		query, now, err := free(tx)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		if err := query.Clauses(clause.Locking{Strength: "UPDATE", Options: clause.LockingOptionsSkipLocked}).
+			Where("id IN ?", allowed).Limit(limit).Pluck("id", &ids).Error; err != nil {
+			return fmt.Errorf("lock free consumers: %w", err)
 		}
 		if len(ids) == 0 {
 			return nil
@@ -200,7 +225,7 @@ func (store *GORMPollCursorStore) ClaimConsumers(ctx context.Context, owner stri
 	for index := range claimed {
 		claimed[index].Renewed = true
 	}
-	return claimed, more, nil
+	return claimed, len(allowed) > len(claimed), nil
 }
 
 func leaseConsumers(tx *gorm.DB, ids []string, owner string, now time.Time, lease time.Duration) error {

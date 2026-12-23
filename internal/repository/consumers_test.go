@@ -43,13 +43,15 @@ func consuming(t *testing.T, db *database.DB, tenant repository.TenantScope) wor
 	return active
 }
 
+func anyTrigger(string, string) bool { return true }
+
 func TestAConsumedMessageIsStoredOnlyUnderItsLease(t *testing.T) {
 	eachDriver(t, func(t *testing.T, db *database.DB) {
 		ctx := context.Background()
 		tenant := repository.TenantScope{ID: "drv-consumed"}
 		active := consuming(t, db, tenant)
 		consumers, executions := repository.NewPollCursorStore(db.DB), repository.NewExecutionStore(db.DB)
-		rows, _, err := consumers.ClaimConsumers(ctx, "first", time.Minute, []string{nodes.RabbitMQTriggerNodeType}, 10, 10)
+		rows, _, err := consumers.ClaimConsumers(ctx, "first", time.Minute, anyTrigger, 10, 10)
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("ClaimConsumers() = %v, %v", rows, err)
 		}
@@ -109,9 +111,8 @@ func TestAMessageBeingStoredKeepsItsTrigger(t *testing.T) {
 		ctx := context.Background()
 		tenant := repository.TenantScope{ID: "drv-holding"}
 		active := consuming(t, db, tenant)
-		types := []string{nodes.RabbitMQTriggerNodeType}
 		consumers, executions := repository.NewPollCursorStore(db.DB), repository.NewExecutionStore(db.DB)
-		rows, _, err := consumers.ClaimConsumers(ctx, "first", time.Nanosecond, types, 10, 10)
+		rows, _, err := consumers.ClaimConsumers(ctx, "first", time.Nanosecond, anyTrigger, 10, 10)
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("ClaimConsumers() = %v, %v", rows, err)
 		}
@@ -146,7 +147,7 @@ func TestAMessageBeingStoredKeepsItsTrigger(t *testing.T) {
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			if taken, _, err := consumers.ClaimConsumers(ctx, "second", time.Minute, types, 10, 10); err != nil || len(taken) != 0 {
+			if taken, _, err := consumers.ClaimConsumers(ctx, "second", time.Minute, anyTrigger, 10, 10); err != nil || len(taken) != 0 {
 				t.Errorf("another process took %v (%v) while a message was being stored", taken, err)
 			}
 			if renewed, err := consumers.RenewConsumers(ctx, "first", time.Minute); err != nil || len(renewed) != 1 || !renewed[0].Renewed {

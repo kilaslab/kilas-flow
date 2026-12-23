@@ -1179,10 +1179,12 @@ func run(args []string) error {
 			Store:    repository.NewPollCursorStore(db.DB),
 			Versions: workflows,
 			Handlers: nodes.ConsumerHandlers(outboundPolicy(cfg.Outbound)),
-			Queue:    runtime,
-			Request:  triggerRequest,
-			WorkerID: resolveWorkerID(*workerIDOverride),
-			Logger:   log,
+			// nodes.deny and the like, which can change under an active workflow.
+			Available: nodeRegistry.VisibleTo,
+			Queue:     runtime,
+			Request:   triggerRequest,
+			WorkerID:  resolveWorkerID(*workerIDOverride),
+			Logger:    log,
 
 			PerTenant:  cfg.Execution.MaxConsumersPerTenant,
 			PerProcess: cfg.Execution.MaxConsumers,
