@@ -474,7 +474,7 @@
 			{#if visual.shape !== 'hub'}
 				<!-- Two lines, and the whole name on hover: a name says what the step
 				     is for, and cut at one line most of an imported workflow's did not. -->
-				<p class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" title={node.name}>{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
+				<p data-node-name class="line-clamp-2 break-words text-xs font-semibold leading-tight {node.disabled ? 'line-through' : ''}" title={node.name}>{node.name}{#if node.disabled}<span class="sr-only"> ({m.canvas_node_disabled()})</span>{/if}</p>
 			{/if}
 			{#if capsuleType}
 				<p class="mx-auto mt-1 w-fit truncate rounded-full border border-destructive/30 bg-destructive/10 px-1 py-0 text-2xs font-medium leading-tight text-destructive" title={m.canvas_node_unsupported_note({ type: capsuleType })}>{m.canvas_node_unsupported()}</p>

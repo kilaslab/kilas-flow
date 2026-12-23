@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, boxAround, viewportRevealing } from './canvas-chrome';
+import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, PANEL_MARGIN, RUN_BUTTONS_BOTTOM, runButtonsPlacement, showsMinimap, boxAround, boxReaching, viewportRevealing } from './canvas-chrome';
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
@@ -149,5 +149,22 @@ describe('boxAround', () => {
 
 	it('is the new node alone where the two do not fit together', () => {
 		expect(boxAround(added, { ...owner, x: 2000 }, { zoom: 1, area })).toEqual(added);
+	});
+});
+
+describe('boxReaching', () => {
+	const node = { x: 900, y: 100, width: 72, height: 72 };
+	const area = { width: 1000, height: 600 };
+
+	it('brings the + beside the last step into view, not only the step', () => {
+		const at = { x: 0, y: 0, zoom: 1 };
+		// The tile alone is in sight, so nothing moved and its + stayed under the panel.
+		expect(viewportRevealing(node, at, area)).toBeNull();
+		const next = viewportRevealing(boxReaching(node, { right: 56, below: 44 }, { zoom: 1, area }), at, area)!;
+		expect(node.x + node.width + 56 + next.x).toBeLessThanOrEqual(area.width - 16);
+	});
+
+	it('is the node alone where both do not fit', () => {
+		expect(boxReaching(node, { right: 56, below: 44 }, { zoom: 1, area: { width: 120, height: 600 } })).toEqual(node);
 	});
 });

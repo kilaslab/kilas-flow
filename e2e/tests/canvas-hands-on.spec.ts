@@ -241,3 +241,22 @@ test('a double click on Execute starts one run and leaves it running, and a stop
 	await button.click();
 	await expect(button).toHaveText('Execute workflow');
 });
+
+test('the last step keeps its + in sight beside the panel it opens', async ({ page, server }) => {
+	const workflow = await createWorkflow(server.baseURL, {
+		...DOCUMENT,
+		name: 'Last step',
+		nodes: DOCUMENT.nodes.filter((item) => item.id !== 'third').concat(node('last', 'The last step', 840, 0)),
+		connections: [...DOCUMENT.connections, { id: 'c3', kind: 'main', source: { nodeId: 'second', port: 'main' }, target: { nodeId: 'last', port: 'main' } }]
+	});
+	for (const width of [1280, 1000]) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto(`${server.baseURL}/app/workflows/${workflow.id}`);
+		await node$(page, 'last').locator('.kf-node-tile').click();
+		await expect(page.getByRole('region', { name: 'The last step properties' })).toBeVisible();
+		// A click that something covers fails, so this is what a hand does.
+		await node$(page, 'last').locator('[data-add-step="last"]').click({ timeout: 5_000 });
+		await expect(page.getByTestId('node-picker')).toBeVisible();
+		await page.keyboard.press('Escape');
+	}
+});

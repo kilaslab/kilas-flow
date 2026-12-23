@@ -155,7 +155,7 @@
 	import { connectTargets, hasLabelledOutputs, portLabel } from '#lib/workflow-editor/ports.js';
 	import { isContextMenuKey, menuTargetIDs, nodeMenuItems, nodeMenuLabel, paneMenuItems, wireMenuItems, type NodeMenuAction, type PaneMenuAction, type WireMenuAction } from '#lib/workflow-editor/node-menu.js';
 	import { setNodeDisabled, setNodeNote, type NodeNote } from '#lib/workflow-editor/node-state.js';
-	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, runButtonsPlacement, showsMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
+	import { MINIMAP_BOTTOM, MINIMAP_HEIGHT, MINIMAP_WIDTH, boxAround, boxReaching, runButtonsPlacement, showsMinimap, viewportRevealing, type Box } from '#lib/workflow-editor/canvas-chrome.js';
 	import { tidyDocument } from '#lib/workflow-editor/layout.js';
 	import { suggestedReplacement } from '#lib/workflow-editor/placeholder.js';
 	import { replaceNode } from '#lib/workflow-editor/replace-node.js';
@@ -1056,6 +1056,20 @@
 		return { x: node.position.x, y: node.position.y, width: measured?.width ?? TILE_CENTRE * 2, height: measured?.height ?? TILE_CENTRE * 2 };
 	}
 
+	/** How far what hangs off a node goes past its tile, in the graph's units: its name, and the + of its free outputs. */
+	function reachOf(id: string, zoom: number): { right: number; below: number } {
+		const reach = { right: 0, below: 0 };
+		const tile = canvasRegion?.querySelector(`.svelte-flow__node[data-id="${CSS.escape(id)}"]`);
+		if (!tile) return reach;
+		const box = tile.getBoundingClientRect();
+		for (const part of tile.querySelectorAll('[data-add-step], [data-node-name]')) {
+			const { right, bottom } = part.getBoundingClientRect();
+			reach.right = Math.max(reach.right, (right - box.right) / zoom);
+			reach.below = Math.max(reach.below, (bottom - box.bottom) / zoom);
+		}
+		return reach;
+	}
+
 	/** Pans just enough of the view for the node to sit inside the visible canvas. */
 	async function revealNode(id: string) {
 		await tick();
@@ -1064,7 +1078,8 @@
 		const area = { width: canvasRegion.clientWidth, height: canvasRegion.clientHeight };
 		if (revealedWith?.id !== id) revealedWith = null;
 		const owner = revealedWith ? nodeBox(revealedWith.owner) : null;
-		const next = viewportRevealing(owner ? boxAround(own, owner, { zoom: flow.getViewport().zoom, area }) : own, flow.getViewport(), area);
+		const { zoom } = flow.getViewport();
+		const next = viewportRevealing(owner ? boxAround(own, owner, { zoom, area }) : boxReaching(own, reachOf(id, zoom), { zoom, area }), flow.getViewport(), area);
 		// A large canvas jumps: an animated pan there mounts tiles and lays the
 		// canvas out on every frame, beside the inspector's own entrance.
 		if (next) await flow.setViewport(next, { duration: revealDuration(displayed.nodes?.length ?? 0) });

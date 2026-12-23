@@ -109,6 +109,19 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Added
 
+- **The editor works without a mouse.** Tab goes through nodes and
+  connections, and "Connect to…" in a node's menu joins two steps without
+  dragging. Screen readers hear what a node is, whether it is off or pinned,
+  and how its last run ended; one-key shortcuts can be turned off; every
+  dashboard page starts with "Skip to content". A browser test in CI checks
+  accessibility in both themes. See the
+  [guide](docs/src/content/docs/guides/accessibility.md).
+- **Try a form from the editor by filling it in.** Testing a Form trigger asks
+  the form's own questions, prefilled, with JSON as an option.
+- Search in the credential type list, a language choice in Settings, and the
+  browser's language on the first visit.
+- A data table column name with spaces comes with one that works ("Full name"
+  becomes `full_name`).
 - **Stop a run from the canvas.** The run button becomes Stop while a run
   goes.
 - **Move a wire by its end.** Drag either end to another step, or drop a wire
@@ -2032,6 +2045,22 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Changed
 
+- **The app opens with less.** The first page loads fewer files, all asked for
+  at once, and the editor's files load while you name a workflow.
+- **What stops a workflow from running or being switched on is listed once**,
+  over the canvas, and each line opens its node.
+- The Form trigger starts with title, description and fields, a new form has a
+  first field, and its thank-you text is in view.
+- A Data table step's automatic mapping matches names that differ only in
+  case, spaces, underscores and hyphens, and its panel shows which columns get
+  nothing.
+- New Postgres Chat Memory nodes use the table `kilasflow_chat_histories`;
+  stored and imported ones keep theirs.
+- The step panel says when there are unsaved changes and saves them, and on
+  phones it uses the full height under a toolbar of two rows.
+- Tab from a newly added step goes into its panel, and N adds the next step.
+- The node picker finds nodes by everyday words in English and Indonesian, and
+  offers Simple Memory first.
 - **The dashboard keeps its place.** The executions list keeps its rows while
   it filters or refreshes, says when it is not being updated, and Back returns
   to the same rows. A run is titled by its workflow and its canvas fits the
@@ -2596,6 +2625,18 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- Sending a hosted form twice, or reloading its thank-you page, no longer
+  starts a second run; the button says "Sending…".
+- A data table made while a step was open shows in the step's list at once.
+- Typing the closing braces of an expression no longer doubles them.
+- A chat shows its address as soon as it is made public and saved.
+- Wires of Switch and Text Classifier stay on their own rule when rules are
+  added or removed.
+- An agent's Memory and Tools "+", and the "+" of the last step, are no longer
+  covered by a toolbar or the panel.
+- A refused data table cell keeps what was typed, and Ctrl+S saves a sticky
+  note while it is being written.
+- An API's error in a run names the field that was wrong.
 - While the server restarts, the app keeps its navigation and opens the page
   you asked for once it is back; an embedded editor can load again after an
   error and recovers when its host renews the session.

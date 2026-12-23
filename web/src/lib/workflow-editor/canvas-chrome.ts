@@ -107,3 +107,16 @@ export function boxAround(node: Box, owner: Box, view: { zoom: number; area: { w
 	const fits = box.width * view.zoom <= view.area.width - 2 * margin && box.height * view.zoom <= view.area.height - 2 * margin;
 	return fits ? box : node;
 }
+
+/**
+ * The box to bring into view for a node picked on the canvas: the node and
+ * what hangs off it (its name below, the + of its free outputs beside it), as
+ * far as `reach` goes past its right and bottom edges. A step whose + lies
+ * under the panel reads as the last step there can be. Where all of it does
+ * not fit, the node alone.
+ */
+export function boxReaching(node: Box, reach: { right: number; below: number }, view: { zoom: number; area: { width: number; height: number } }, margin = 16): Box {
+	const box = { ...node, width: node.width + Math.max(0, reach.right), height: node.height + Math.max(0, reach.below) };
+	const fits = box.width * view.zoom <= view.area.width - 2 * margin && box.height * view.zoom <= view.area.height - 2 * margin;
+	return fits ? box : node;
+}
