@@ -52,7 +52,7 @@
   "executions_error_heading": "Execution error",
   "executions_error": "Error",
   "executions_run_failed": "The run failed.",
-  "executions_full_error_json": "Full error JSON",
+  "executions_technical_detail": "Technical detail",
   "executions_copy_error": "Copy error",
   "executions_loading_graph": "Loading the graph this execution ran…",
   "executions_node_data": "Node data",
