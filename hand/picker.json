@@ -1,116 +1,165 @@
 {
  "errors": [],
  "open": {
-  "count": 36,
-  "worst": 17,
-  "over34": 0,
+  "count": 31,
+  "worst": 83,
+  "over34": 4,
   "over100": 0,
-  "ms": 600
+  "ms": 733
  },
  "openPerf": {
-  "long": [],
+  "long": [
+   {
+    "at": 1931,
+    "ms": 85
+   }
+  ],
   "shift": [],
   "event": [
    {
     "type": "pointerover",
-    "at": 1716,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "pointerenter",
-    "at": 1716,
-    "ms": 40
+    "at": 1930,
+    "ms": 136
    },
    {
     "type": "mouseover",
-    "at": 1716,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "pointerdown",
-    "at": 1716,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "mousedown",
-    "at": 1716,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "pointerup",
-    "at": 1717,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "mouseup",
-    "at": 1717,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
     "target": "BUTTON"
    },
    {
     "type": "click",
-    "at": 1717,
-    "ms": 40,
+    "at": 1930,
+    "ms": 136,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerout",
+    "at": 2018,
+    "ms": 48,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerleave",
+    "at": 2018,
+    "ms": 48
+   },
+   {
+    "type": "pointerleave",
+    "at": 2018,
+    "ms": 48
+   },
+   {
+    "type": "pointerover",
+    "at": 2018,
+    "ms": 48,
+    "target": "BUTTON"
+   },
+   {
+    "type": "pointerenter",
+    "at": 2018,
+    "ms": 48
+   },
+   {
+    "type": "pointerenter",
+    "at": 2018,
+    "ms": 48
+   },
+   {
+    "type": "mouseout",
+    "at": 2018,
+    "ms": 48,
+    "target": "BUTTON"
+   },
+   {
+    "type": "mouseover",
+    "at": 2018,
+    "ms": 48,
     "target": "BUTTON"
    }
   ]

@@ -1,6 +1,5 @@
 {
  "errors": [
-  "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
   "error: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
  ],
  "focusAfterAdd": "BUTTON",
@@ -36,7 +35,8 @@
  "assistValue": "Hi {{ $json.cus\n }}",
  "caret": "16/19",
  "expression assist": "ok",
- "drag from input": "FAILED TimeoutError: locator.dragTo: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('node-view').locator('[data-schema-field=\"label\"]').first()\u001b[22m\n",
+ "kvAfterDrag": "CREDENTIAL\n\nAuthentication\nNone\n\nPick how this step signs in, then which saved credential it uses.\n\nThe workflow records only the reference. Secrets stay in credential storage.\n\nMethod*\nFixed\nExpression\nGET\nURL*\nFixed\nExpression\nResult 1/3:\nhttp://127.0.0.1:1/ row 1\n‹\n›\n\nResolved per item on the server, for example {{ $json.id }}.\n\nAuthentication\nFixed\nExpression\nGeneric credential type\nGeneric auth type\nFixed\nExpression\nSend query parameters\nOn\nSpecify query parameters\nFixed\nExpression\nUsing fields below\nQuery parameters\nFixed\nExpression\nFixed\nExpression\nAdd field\nSend headers\nOff\nSend body\nOff\nResponse format\nFixed\nExpression\nAutodetect\nInclude response headers and status\nOff\nFollow redirects\nOff\nNever fail on HTTP error status\nOff\nRequest timeout (seconds)\nFixed\nExpression",
+ "drag from input": "ok",
  "jsonSaveEnabledWhileFocused": false,
  "jsonAfterCtrlS": {
   "save": false,

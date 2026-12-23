@@ -7,38 +7,38 @@ Running 7 tests using 3 workers, shard 1 of 3
 [4/7] sweep/hand.spec.ts:97:2 › kind switch
   1) sweep/hand.spec.ts:97:2 › kind set ────────────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-set/error-context.md
 
 
   2) sweep/hand.spec.ts:97:2 › kind if ─────────────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-if/error-context.md
 
@@ -47,26 +47,19 @@ Running 7 tests using 3 workers, shard 1 of 3
 [6/7] sweep/hand.spec.ts:97:2 › kind schedule
   3) sweep/hand.spec.ts:97:2 › kind switch ─────────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Route" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-switch/error-context.md
 
@@ -74,68 +67,57 @@ Running 7 tests using 3 workers, shard 1 of 3
 [7/7] sweep/hand.spec.ts:97:2 › kind form
   4) sweep/hand.spec.ts:97:2 › kind merge ──────────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Join" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-merge/error-context.md
 
 
   5) sweep/hand.spec.ts:97:2 › kind schedule ───────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
-        - locator resolved to <div tabindex="0" role="group" data-id="probe" aria-label="Every morning" aria-roledescription="node" aria-describedby="svelte-flow__node-desc-1" class="svelte-flow__node svelte-flow__node-workflow draggable connectable selectable nopan selected">…</div>
-      - attempting dblclick action
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-schedule/error-context.md
 
 
   6) sweep/hand.spec.ts:97:2 › kind form ───────────────────────────────────────────────────────────
 
-    TimeoutError: locator.dblclick: Timeout 10000ms exceeded.
+    TimeoutError: locator.focus: Timeout 10000ms exceeded.
     Call log:
       - waiting for locator('[data-testid="workflow-canvas"] .svelte-flow__node[data-id="probe"]')
 
 
-      102 | 		log.audit = await audit(page, `section[aria-label="${last.name} properties"]`);
       103 | 		await page.setViewportSize({ width: 1440, height: 900 });
-    > 104 | 		await node(page, 'probe').dblclick({ position: { x: 12, y: 12 } });
+      104 | 		await page.waitForTimeout(700);
+    > 105 | 		await node(page, 'probe').focus();
           | 		                          ^
-      105 | 		await page.waitForTimeout(500);
-      106 | 		await shot(page, `hand/${name}-view`);
-      107 | 		await page.keyboard.press('Escape');
-        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:104:29
+      106 | 		await page.keyboard.press('Enter');
+      107 | 		await page.waitForTimeout(600);
+      108 | 		await shot(page, `hand/${name}-view`);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/sweep/hand.spec.ts:105:29
 
     Error Context: sweep/test-results/hand-kind-form/error-context.md
 
@@ -147,4 +129,4 @@ Running 7 tests using 3 workers, shard 1 of 3
     sweep/hand.spec.ts:97:2 › kind merge ───────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind schedule ────────────────────────────────────────────────────────
     sweep/hand.spec.ts:97:2 › kind form ────────────────────────────────────────────────────────────
-  1 passed (39.8s)
+  1 passed (40.6s)
