@@ -51,8 +51,12 @@ test('a file that keeps failing on a healthy server is tried once more, not for 
 		page.on('request', (request) => {
 			if (request.isNavigationRequest()) loads += 1;
 		});
-		// Every file of the app that is not on this page yet.
-		await page.route('**/_app/immutable/nodes/**', (route) => route.abort());
+		// The page's own file, which is the first the app asks for now, and nothing else.
+		let broken = '';
+		await page.route('**/_app/immutable/nodes/*.js', (route) => {
+			broken ||= route.request().url();
+			return route.request().url() === broken ? route.abort() : route.continue();
+		});
 		await page.getByRole('navigation').first().getByRole('link', { name: 'Schedules' }).click();
 		await expect(page.getByRole('heading', { name: 'This page could not be opened' })).toBeVisible({ timeout: 20_000 });
 		await page.waitForTimeout(5_000);

@@ -1971,7 +1971,8 @@
 		const edited = updateNodeProperty(draft, selectedNode.id, scope, key, value);
 		// A Switch rule or a category taken out or added renames the outputs after it.
 		const { document: next, dropped } = scope === 'parameters' ? followRows(draft, edited, selectedNode.id, value) : { document: edited, dropped: [] };
-		replaceDraft(next, { key: historyKey });
+		// An edit that moved wires is a step of its own, not one of a run of keystrokes.
+		replaceDraft(next, next === edited ? { key: historyKey } : {});
 		if (dropped.length > 0) sayRemoved(selectedNode.id, dropped);
 		// A change can take a port away — a mode, a Switch rule, a Merge input, an
 		// error output — and a wire to it could no longer be drawn, selected or
