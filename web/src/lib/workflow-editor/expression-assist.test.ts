@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { setExpressionGrammar } from './expression-grammar';
-import { assistKey, completionInsertion, expressionCompletions, fieldPathsFromValue, previewStep } from './expression-assist';
+import { acceptCompletion, assistKey, assistPrefixAt, completionInsertion, expressionCompletions, fieldPathsFromValue, previewStep } from './expression-assist';
 
 describe('expression completions', () => {
 	it('offers served roots for an empty prefix without flooding', () => {
@@ -106,5 +106,34 @@ describe('completionInsertion', () => {
 	it('leaves a template with no matching prefix alone', () => {
 		expect(completionInsertion('{{ ', '', ' $json.name ')).toBe('{{ $json.name');
 		expect(completionInsertion('{{ 1 + ', '$json.', ' $json.name ')).toBe('{{ 1 + $json.name');
+	});
+});
+
+describe('completing at the caret', () => {
+	const at = (text: string) => ({ template: text.replace('|', ''), caret: text.indexOf('|') });
+
+	it.each([
+		['{{ | }}', ''],
+		['{{ $json.cus| }}', '$json.cus'],
+		['Hi {{ $json.name }}, {{ $| }}', '$'],
+		["{{ $('Daily or| }}", "$('Daily or"],
+		["{{ $('Daily orders').| }}", null],
+		['Hi | there', null],
+		['{{ $json.a + | }}', null]
+	])('reads %s', (text, prefix) => {
+		const { template, caret } = at(text);
+		expect(assistPrefixAt(template, caret)).toBe(prefix);
+	});
+
+	it.each([
+		['{{ $json.cus| }}', '$json.cus', ' $json.customer ', '{{ $json.customer| }}'],
+		['{{ | }}', '', ' $json.id ', '{{ $json.id| }}'],
+		['{{ $|}} and {{ $json.b }}', '$', ' $json.a ', '{{ $json.a| }} and {{ $json.b }}'],
+		['Hi {{ $js|', '$js', '$json', 'Hi {{ $json| }}'],
+		['{{ $js| and {{ $json.b }}', '$js', '$json', '{{ $json| }} and {{ $json.b }}']
+	])('takes a suggestion in %s', (text, prefix, insert, want) => {
+		const { template, caret } = at(text);
+		const next = acceptCompletion(template, caret, prefix, insert);
+		expect(next.value.slice(0, next.caret) + '|' + next.value.slice(next.caret)).toBe(want);
 	});
 });

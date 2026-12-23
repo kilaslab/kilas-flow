@@ -403,14 +403,14 @@ describe('making a credential from the picker', () => {
 	it('turns the empty hint into a button that makes one here', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [], onCreateCredential() {} });
 		expect(markup).toMatch(/data-testid="credential-create-here"/);
-		expect(markup).not.toContain('add one under Credentials');
+		expect(markup).not.toContain('credential under Credentials');
 	});
 
 	it('keeps pointing at the Credentials page when the host cannot make one', () => {
 		const markup = html({ client: probed({}), definition: HTTP_DEFINITION, node: httpNode(''), credentials: [] });
 		expect(markup).not.toMatch(/data-testid="credential-new-option"/);
 		expect(markup).not.toMatch(/data-testid="credential-create-here"/);
-		expect(markup).toContain('add one under Credentials');
+		expect(markup).toContain('credential under Credentials');
 	});
 });
 
@@ -503,5 +503,25 @@ describe('an API endpoint node', () => {
 		const markup = html({ client: seededClient(BOUND) });
 		expect(markup).toContain('Webhook URL');
 		expect(markup).not.toContain('Endpoint URL');
+	});
+});
+
+describe('what the node is', () => {
+	const DESCRIBED: Definition = { ...HTTP_DEFINITION, description: 'Calls an external HTTP API and returns its response as one item, or one per element of a list.' };
+
+	it('is said in full at the end of the panel, with the type id', () => {
+		const markup = html({ client: probed({}), definition: DESCRIBED, node: httpNode('') });
+		const about = markup.slice(markup.indexOf('data-testid="panel-about"'));
+
+		expect(about).toContain(DESCRIBED.description);
+		expect(about).not.toContain('truncate');
+		expect(about).toContain('kilasflow.http@1');
+		expect(markup.slice(0, markup.indexOf('role="tablist"'))).not.toContain('kilasflow.http');
+	});
+
+	it('is said under a name of its own, and its category under its default name', () => {
+		const kind = (name: string) => html({ client: probed({}), definition: DESCRIBED, node: { ...httpNode(''), name } }).match(/data-testid="panel-node-kind">([^<]*)</)?.[1];
+		expect(kind('Call API')).toBe('HTTP Request');
+		expect(kind('HTTP Request 2')).toBe('action');
 	});
 });
