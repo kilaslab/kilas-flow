@@ -20,7 +20,9 @@
 		nodeVisual,
 		placeholderDefinition,
 		portOffset,
-		slotOffset
+		portsInRows,
+		slotOffset,
+		tallTile
 	} from '#lib/workflow-editor/node-visual.js';
 	import NodeGlyph from './node-glyph.svelte';
 	import { portLabel, resolvedPorts } from '#lib/workflow-editor/ports.js';
@@ -78,6 +80,8 @@
 	const attachmentInputs = $derived(attachmentPorts(ports.inputs));
 	const attachmentOutputs = $derived(attachmentPorts(ports.outputs));
 	const showOutputLabels = $derived(mainOutputs.length > 1);
+	const rows = $derived(portsInRows(mainOutputs.length));
+	const tall = $derived(tallTile(visual.shape, mainInputs.length, mainOutputs.length));
 	const slotLabels = $derived(labelsAttachments(attachmentInputs.length));
 
 	const chrome = $derived({ selected: Boolean(selected) });
@@ -94,7 +98,7 @@
 	data-disabled={node.disabled ? 'true' : undefined}
 	data-pinned={data.pinned ? 'true' : undefined}
 >
-	<div class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}" style={`border-color: ${border}; box-shadow: ${shadow}`} style:min-width={visual.shape === 'hub' ? `${hubMinWidth(attachmentInputs.length)}px` : undefined}>
+	<div class="kf-node-tile flex items-center justify-center gap-3 border bg-card {TILE[visual.shape]}" style={`border-color: ${border}; box-shadow: ${shadow}`} style:height={tall ? `${tall.height}px` : undefined} style:min-width={visual.shape === 'hub' ? `${hubMinWidth(attachmentInputs.length)}px` : undefined}>
 		<span
 			class={nodeIconBadgeClass(visual.shape)}
 			style={nodeIconHasBadge(visual.shape) ? 'border-color: color-mix(in oklch, var(--node-accent) 32%, transparent); background: color-mix(in oklch, var(--node-accent) 16%, transparent)' : undefined}
@@ -131,7 +135,10 @@
 		<Handle type="source" id={port.name} position={Position.Right} isConnectable={false} style={`top: ${top}`} aria-label={m.executions_main_output_aria({ name: node.name, port: port.name })}>
 			<span class="kf-port"></span>
 		</Handle>
-		{#if showOutputLabels}
+		{#if rows}
+			<!-- On the wire and on the canvas's own ground, as in the editor. -->
+			<span data-output-label={port.name} class="pointer-events-none absolute left-full ml-6 max-w-24 -translate-y-1/2 truncate whitespace-nowrap rounded-sm bg-(--kf-canvas) pr-1 font-sans text-2xs text-muted-foreground" style={`top: ${top}`}>{portLabel(port)}</span>
+		{:else if showOutputLabels}
 			<!-- Above the wire, as in the editor: centred on the handle the outgoing
 			     edge struck the label through. -->
 			<span class="pointer-events-none absolute left-full ml-3 max-w-20 -translate-y-full truncate whitespace-nowrap font-sans text-2xs text-muted-foreground" style={`top: calc(${top} - 0.375rem)`}>{portLabel(port)}</span>

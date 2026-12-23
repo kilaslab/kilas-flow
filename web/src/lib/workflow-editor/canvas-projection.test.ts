@@ -145,3 +145,46 @@ describe('reconcileCanvas', () => {
 		expect(next.nodes.every((node, index) => node !== held.nodes[index])).toBe(true);
 	});
 });
+
+describe('a node with many outputs', () => {
+	const switchNode = { ...set, type: 'kilasflow.switch', displayName: 'Switch', outputs: [{ name: '0', kind: 'main' }] } as unknown as Definition;
+	const withRules = (count: number): Document =>
+		({
+			schemaVersion: 1,
+			name: 'w',
+			nodes: [{ id: 's', name: 'Switch', type: 'kilasflow.switch', typeVersion: 1, position: { x: 10, y: 20 }, parameters: { rules: Array.from({ length: count }, () => ({})) } }],
+			connections: [],
+			settings: {}
+		}) as unknown as Document;
+
+	it('is drawn around the place it is saved at, and is saved back at that place', () => {
+		const document = withRules(6);
+		const canvas = documentFromCanvas(document, [switchNode]);
+		const [node] = canvas.nodes;
+		const height = node!.initialHeight!;
+		// Its middle is where the middle of an ordinary tile would be.
+		expect(node!.position.y - height * node!.origin![1] + height / 2).toBeCloseTo(20 + 34);
+		expect(canvas.toDocument(document).nodes![0]!.position).toEqual({ x: 10, y: 20 });
+	});
+
+	it('is an ordinary tile with three', () => {
+		const [node] = documentFromCanvas(withRules(3), [switchNode]).nodes;
+		expect(node!.origin).toBeUndefined();
+		expect(node!.initialHeight).toBeUndefined();
+	});
+
+	it('redraws a placeholder when its wires change its tile, and only then', () => {
+		const ports = Array.from({ length: 6 }, (_, index) => ({ name: String(index), kind: 'main' }));
+		const unsupported = { ...set, type: 'kilasflow.unsupported', outputs: ports } as unknown as Definition;
+		const nodes = ['u', 'a', 'b', 'c', 'd'].map((id) => ({ id, name: id, type: id === 'u' ? 'kilasflow.unsupported' : 'kilasflow.set', typeVersion: 1, position: { x: 0, y: 0 }, parameters: {} }));
+		const wired = (count: number): Document =>
+			({ schemaVersion: 1, name: 'w', nodes, connections: ['a', 'b', 'c', 'd'].slice(0, count).map((id, index) => ({ id, kind: 'main', source: { nodeId: 'u', port: String(index) }, target: { nodeId: id, port: 'main' } })), settings: {} }) as unknown as Document;
+		const all = [unsupported, set];
+		const none = { nodeIDs: new Set<string>(), edgeIDs: new Set<string>() };
+		const two = reconcileCanvas({ nodes: [], edges: [] }, wired(2), all, [], none);
+		const three = reconcileCanvas(two, wired(3), all, [], none);
+		expect(three.nodes[0]).toBe(two.nodes[0]);
+		const four = reconcileCanvas(three, wired(4), all, [], none);
+		expect(four.nodes[0]!.initialHeight).toBeGreaterThan(68);
+	});
+});
