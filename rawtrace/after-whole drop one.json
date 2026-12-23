@@ -1,0 +1,494 @@
+[
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 1121,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2912,
+  "tdur": 1121,
+  "tid": 2912,
+  "ts": 123781102,
+  "tts": 77784
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 12267,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 12220,
+  "tid": 2970,
+  "ts": 123783181,
+  "tts": 1365133
+ },
+ {
+  "args": {
+   "data": {
+    "type": "pointerup"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 746,
+  "name": "EventDispatch",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 738,
+  "tid": 2970,
+  "ts": 123783271,
+  "tts": 1365219
+ },
+ {
+  "args": {
+   "data": {
+    "type": "mouseup"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 11316,
+  "name": "EventDispatch",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 11289,
+  "tid": 2970,
+  "ts": 123784026,
+  "tts": 1365966
+ },
+ {
+  "args": {
+   "data": {
+    "columnNumber": 17,
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "functionName": "",
+    "isolate": "13275110799094729077",
+    "lineNumber": 3630,
+    "sampleTraceId": 8243805855150682,
+    "scriptId": "43",
+    "url": "http://127.0.0.1:24217/_app/immutable/chunks/BVnMghsw.js"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 1689,
+  "name": "FunctionCall",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1687,
+  "tid": 2970,
+  "ts": 123784042,
+  "tts": 1365977
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 8207,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 8056,
+  "tid": 2970,
+  "ts": 123795452,
+  "tts": 1377357
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 51
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 1864,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1836,
+  "tid": 2970,
+  "ts": 123795502,
+  "tts": 1377406
+ },
+ {
+  "args": {
+   "beginData": {
+    "dirtyObjects": 38,
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "partialLayout": false,
+    "totalObjects": 6778
+   },
+   "endData": {
+    "layoutRoots": [
+     {
+      "depth": 1,
+      "nodeId": 2,
+      "nodeName": "#document",
+      "quads": [
+       [
+        0,
+        0,
+        1440,
+        0,
+        1440,
+        900,
+        0,
+        900
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 688,
+  "name": "Layout",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 687,
+  "tid": 2970,
+  "ts": 123797372,
+  "tts": 1379247
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 311,
+  "name": "PrePaint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 311,
+  "tid": 2970,
+  "ts": 123798146,
+  "tts": 1380019
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 968,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 966,
+  "tid": 2970,
+  "ts": 123798876,
+  "tts": 1380748
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 28,
+    "nodeName": "HTML class='h-full'"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 950,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 950,
+  "tid": 2970,
+  "ts": 123798891,
+  "tts": 1380762
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 3464,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 3465,
+  "tid": 2970,
+  "ts": 123799875,
+  "tts": 1381744
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 52,
+    "tileId": {
+     "id_ref": "0x3bcc03757e40"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2426,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2378,
+  "tid": 2977,
+  "ts": 123803822,
+  "tts": 304343
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 12,
+    "sourceFrameNumber": 52,
+    "tileId": {
+     "id_ref": "0x3bcc04561b00"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 408,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 197,
+  "tid": 2973,
+  "ts": 123803828,
+  "tts": 410096
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 1841,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 1841,
+  "tid": 2964,
+  "ts": 123806800,
+  "tts": 105262
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2470,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2454,
+  "tid": 2970,
+  "ts": 123811839,
+  "tts": 1385753
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 9
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 360,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 359,
+  "tid": 2970,
+  "ts": 123811867,
+  "tts": 1385781
+ },
+ {
+  "args": {
+   "endData": {
+    "move": true,
+    "nodeId": 9,
+    "nodeName": "DIV class='svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator'",
+    "rectilinear": true,
+    "x": 771,
+    "y": 476
+   }
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 1151,
+  "name": "HitTest",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1151,
+  "tid": 2970,
+  "ts": 123812290,
+  "tts": 1386200
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 305,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 303,
+  "tid": 2970,
+  "ts": 123813762,
+  "tts": 1387667
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 886,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 875,
+  "tid": 2970,
+  "ts": 123828521,
+  "tts": 1388577
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 848,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 837,
+  "tid": 2970,
+  "ts": 123845188,
+  "tts": 1389484
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 824,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 812,
+  "tid": 2970,
+  "ts": 123861862,
+  "tts": 1390361
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 804,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 791,
+  "tid": 2970,
+  "ts": 123878525,
+  "tts": 1391215
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 783,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 772,
+  "tid": 2970,
+  "ts": 123895185,
+  "tts": 1392045
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 801,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 791,
+  "tid": 2970,
+  "ts": 123911905,
+  "tts": 1392863
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2788,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2774,
+  "tid": 2970,
+  "ts": 123928572,
+  "tts": 1393705
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2021,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2020,
+  "tid": 2970,
+  "ts": 123929225,
+  "tts": 1394351
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 587,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 583,
+  "tid": 2970,
+  "ts": 124387673,
+  "tts": 1397421
+ }
+]

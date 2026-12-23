@@ -1,0 +1,3085 @@
+[
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 1049,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2912,
+  "tdur": 1049,
+  "tid": 2912,
+  "ts": 131707732,
+  "tts": 114900
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 594,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 570,
+  "tid": 2970,
+  "ts": 131709631,
+  "tts": 3037482
+ },
+ {
+  "args": {
+   "data": {
+    "type": "keydown"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 474,
+  "name": "EventDispatch",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 452,
+  "tid": 2970,
+  "ts": 131709669,
+  "tts": 3037520
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 19417,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 19408,
+  "tid": 2970,
+  "ts": 131710840,
+  "tts": 3038346
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 909
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 9881,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 9881,
+  "tid": 2970,
+  "ts": 131710903,
+  "tts": 3038408
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2020,
+  "name": "PrePaint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2020,
+  "tid": 2970,
+  "ts": 131720797,
+  "tts": 3048300
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 5745,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5741,
+  "tid": 2970,
+  "ts": 131723185,
+  "tts": 3050688
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1232,
+     0,
+     1232,
+     860,
+     0,
+     860
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 34,
+    "nodeName": "DIV class='svelte-flow__pane svelte-flow__container draggable selection'"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 5671,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5671,
+  "tid": 2970,
+  "ts": 131723245,
+  "tts": 3050746
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 1046,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1046,
+  "tid": 2970,
+  "ts": 131729041,
+  "tts": 3056540
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 74953,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 74921,
+  "tid": 2970,
+  "ts": 131730261,
+  "tts": 3057757
+ },
+ {
+  "args": {
+   "data": {
+    "type": "keydown"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 74836,
+  "name": "EventDispatch",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 74806,
+  "tid": 2970,
+  "ts": 131730307,
+  "tts": 3057802
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 21868,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 21742,
+  "tid": 2970,
+  "ts": 131805298,
+  "tts": 3132757
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 1220
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 7849,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 7849,
+  "tid": 2970,
+  "ts": 131805367,
+  "tts": 3132825
+ },
+ {
+  "args": {
+   "beginData": {
+    "dirtyObjects": 1828,
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "partialLayout": false,
+    "totalObjects": 7753
+   },
+   "endData": {
+    "layoutRoots": [
+     {
+      "depth": 1,
+      "nodeId": 2,
+      "nodeName": "#document",
+      "quads": [
+       [
+        0,
+        0,
+        1440,
+        0,
+        1440,
+        900,
+        0,
+        900
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2080,
+  "name": "Layout",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2080,
+  "tid": 2970,
+  "ts": 131813222,
+  "tts": 3140679
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2686,
+  "name": "PrePaint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2687,
+  "tid": 2970,
+  "ts": 131815398,
+  "tts": 3142853
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2227,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2225,
+  "tid": 2970,
+  "ts": 131818485,
+  "tts": 3145940
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 28,
+    "nodeName": "HTML class='h-full'"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2210,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2209,
+  "tid": 2970,
+  "ts": 131818500,
+  "tts": 3145954
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 3880,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 3880,
+  "tid": 2970,
+  "ts": 131820768,
+  "tts": 3148220
+ },
+ {
+  "args": {
+   "frameSeqId": 698,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2323,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2205,
+  "tid": 2970,
+  "ts": 131824818,
+  "tts": 3152269
+ },
+ {
+  "args": {
+   "endData": {
+    "nodeId": 34,
+    "nodeName": "DIV class='svelte-flow__pane svelte-flow__container draggable selection'",
+    "rectilinear": true,
+    "x": 720,
+    "y": 450
+   }
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 2110,
+  "name": "HitTest",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2110,
+  "tid": 2970,
+  "ts": 131825016,
+  "tts": 3152350
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 336,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 335,
+  "tid": 2978,
+  "ts": 131825080,
+  "tts": 175434
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044ebb40"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1557,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1549,
+  "tid": 2973,
+  "ts": 131825473,
+  "tts": 881067
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eb840"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2022,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2023,
+  "tid": 2977,
+  "ts": 131825733,
+  "tts": 670004
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc048b1500"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2044,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1966,
+  "tid": 2973,
+  "ts": 131827178,
+  "tts": 882761
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 17415,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 8460,
+  "tid": 2970,
+  "ts": 131827460,
+  "tts": 3154774
+ },
+ {
+  "args": {
+   "endData": {
+    "move": true,
+    "nodeId": 9,
+    "nodeName": "DIV class='svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator'",
+    "rectilinear": true,
+    "x": 771,
+    "y": 476
+   }
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 968,
+  "name": "HitTest",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 969,
+  "tid": 2970,
+  "ts": 131827488,
+  "tts": 3154800
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044e9800"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2017,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2017,
+  "tid": 2977,
+  "ts": 131827977,
+  "tts": 672193
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 6
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 762,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 691,
+  "tid": 2970,
+  "ts": 131828744,
+  "tts": 3156006
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eb9c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1316,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1316,
+  "tid": 2973,
+  "ts": 131829293,
+  "tts": 884797
+ },
+ {
+  "args": {
+   "beginData": {
+    "dirtyObjects": 20,
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "partialLayout": false,
+    "totalObjects": 7753
+   },
+   "endData": {
+    "layoutRoots": [
+     {
+      "depth": 1,
+      "nodeId": 2,
+      "nodeName": "#document",
+      "quads": [
+       [
+        0,
+        0,
+        1440,
+        0,
+        1440,
+        900,
+        0,
+        900
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 472,
+  "name": "Layout",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 471,
+  "tid": 2970,
+  "ts": 131829510,
+  "tts": 3156700
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044ebc00"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1805,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1805,
+  "tid": 2977,
+  "ts": 131830043,
+  "tts": 674218
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 419,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 415,
+  "tid": 2970,
+  "ts": 131830217,
+  "tts": 3157405
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eab80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2538,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2538,
+  "tid": 2973,
+  "ts": 131830674,
+  "tts": 886122
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 5001,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 4902,
+  "tid": 2970,
+  "ts": 131830884,
+  "tts": 3158068
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044e80c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2531,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2484,
+  "tid": 2977,
+  "ts": 131831854,
+  "tts": 676027
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eba80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2689,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2626,
+  "tid": 2973,
+  "ts": 131833218,
+  "tts": 888666
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eb780"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1895,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1891,
+  "tid": 2977,
+  "ts": 131834390,
+  "tts": 678515
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044e8180"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1939,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1939,
+  "tid": 2973,
+  "ts": 131835913,
+  "tts": 891296
+ },
+ {
+  "args": {
+   "frameSeqId": 703,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 8818,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 92,
+  "tid": 2970,
+  "ts": 131836037,
+  "tts": 3163122
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044e9740"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2590,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2590,
+  "tid": 2977,
+  "ts": 131836290,
+  "tts": 680410
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eb900"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2491,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2481,
+  "tid": 2973,
+  "ts": 131837857,
+  "tts": 893239
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc04503d80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2648,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2632,
+  "tid": 2977,
+  "ts": 131838887,
+  "tts": 683006
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044e8cc0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2024,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2023,
+  "tid": 2973,
+  "ts": 131840353,
+  "tts": 895725
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc044eb0c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 669,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 669,
+  "tid": 2977,
+  "ts": 131841541,
+  "tts": 685642
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc008ac180"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 669,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 659,
+  "tid": 2977,
+  "ts": 131842215,
+  "tts": 686315
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc048b0900"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 860,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 861,
+  "tid": 2973,
+  "ts": 131842381,
+  "tts": 897751
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc04560600"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 678,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 677,
+  "tid": 2977,
+  "ts": 131842888,
+  "tts": 686978
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 167,
+    "tileId": {
+     "id_ref": "0x3bcc04501680"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 684,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 684,
+  "tid": 2973,
+  "ts": 131843246,
+  "tts": 898616
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 1155,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1155,
+  "tid": 2978,
+  "ts": 131843955,
+  "tts": 176078
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 563,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 542,
+  "tid": 2970,
+  "ts": 131844880,
+  "tts": 3163238
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 20518,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 20267,
+  "tid": 2970,
+  "ts": 131845447,
+  "tts": 3163783
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 909
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 14470,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 14439,
+  "tid": 2970,
+  "ts": 131845464,
+  "tts": 3163800
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 441,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 21,
+  "tid": 2978,
+  "ts": 131845673,
+  "tts": 177790
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048b3c00"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1168,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1167,
+  "tid": 2977,
+  "ts": 131845732,
+  "tts": 688010
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 1054,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc018df3c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 446,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 446,
+  "tid": 2973,
+  "ts": 131845830,
+  "tts": 899734
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc002f1c80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1967,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1968,
+  "tid": 2977,
+  "ts": 131846905,
+  "tts": 689181
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2536,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 2519,
+  "tid": 2964,
+  "ts": 131847161,
+  "tts": 293273
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc05b912c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2149,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2150,
+  "tid": 2973,
+  "ts": 131847664,
+  "tts": 901554
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 336,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 335,
+  "tid": 2978,
+  "ts": 131849919,
+  "tts": 178004
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc045461c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1234,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1234,
+  "tid": 2977,
+  "ts": 131850524,
+  "tts": 691937
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc04546e80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1358,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1358,
+  "tid": 2973,
+  "ts": 131851404,
+  "tts": 904897
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048b58c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 962,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 962,
+  "tid": 2977,
+  "ts": 131852426,
+  "tts": 693770
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048ff840"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1347,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1347,
+  "tid": 2977,
+  "ts": 131853391,
+  "tts": 694734
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc044e8e40"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1899,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1900,
+  "tid": 2973,
+  "ts": 131855267,
+  "tts": 907270
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048b3b40"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1114,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1114,
+  "tid": 2977,
+  "ts": 131855749,
+  "tts": 696838
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048b3240"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 754,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 753,
+  "tid": 2977,
+  "ts": 131857244,
+  "tts": 698324
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc048fff00"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 399,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 399,
+  "tid": 2977,
+  "ts": 131858015,
+  "tts": 699094
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc04563c00"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 418,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 418,
+  "tid": 2977,
+  "ts": 131858909,
+  "tts": 699738
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc04545ec0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 396,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 396,
+  "tid": 2977,
+  "ts": 131859448,
+  "tts": 700274
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc018dd2c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 530,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 530,
+  "tid": 2973,
+  "ts": 131859939,
+  "tts": 911447
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 2679,
+  "name": "PrePaint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2679,
+  "tid": 2970,
+  "ts": 131859951,
+  "tts": 3178254
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 168,
+    "tileId": {
+     "id_ref": "0x3bcc04560b40"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 364,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 363,
+  "tid": 2977,
+  "ts": 131860343,
+  "tts": 701158
+ },
+ {
+  "args": {
+   "endData": {
+    "move": true,
+    "nodeId": 9,
+    "nodeName": "DIV class='svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator'",
+    "rectilinear": true,
+    "x": 771,
+    "y": 476
+   }
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 1577,
+  "name": "HitTest",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1577,
+  "tid": 2970,
+  "ts": 131862634,
+  "tts": 3180935
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 863,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 863,
+  "tid": 2978,
+  "ts": 131863879,
+  "tts": 179511
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 908,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 908,
+  "tid": 2978,
+  "ts": 131864766,
+  "tts": 180395
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 438,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 438,
+  "tid": 2970,
+  "ts": 131864785,
+  "tts": 3183083
+ },
+ {
+  "args": {
+   "frameSeqId": 705,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 490,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 279,
+  "tid": 2970,
+  "ts": 131865448,
+  "tts": 3183745
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 812,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 792,
+  "tid": 2970,
+  "ts": 131865975,
+  "tts": 3184058
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 9
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 427,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 426,
+  "tid": 2970,
+  "ts": 131865980,
+  "tts": 3184063
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 6667,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 6667,
+  "tid": 2964,
+  "ts": 131866039,
+  "tts": 296127
+ },
+ {
+  "args": {
+   "data": {
+    "type": "keyup"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 325,
+  "name": "EventDispatch",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 308,
+  "tid": 2970,
+  "ts": 131866433,
+  "tts": 3184514
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 627,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 625,
+  "tid": 2978,
+  "ts": 131878204,
+  "tts": 181857
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 13266,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 12928,
+  "tid": 2970,
+  "ts": 131878217,
+  "tts": 3184972
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 10
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 397,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 397,
+  "tid": 2970,
+  "ts": 131878319,
+  "tts": 3185072
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 1970,
+  "name": "PrePaint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1970,
+  "tid": 2970,
+  "ts": 131878727,
+  "tts": 3185479
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 416,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 415,
+  "tid": 2964,
+  "ts": 131879075,
+  "tts": 303076
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 5700,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5695,
+  "tid": 2970,
+  "ts": 131880757,
+  "tts": 3187508
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1232,
+     0,
+     1232,
+     860,
+     0,
+     860
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 34,
+    "nodeName": "DIV class='svelte-flow__pane svelte-flow__container draggable'"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 5524,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5523,
+  "tid": 2970,
+  "ts": 131880923,
+  "tts": 3187671
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 4418,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 4418,
+  "tid": 2970,
+  "ts": 131886523,
+  "tts": 3193269
+ },
+ {
+  "args": {
+   "frameSeqId": 707,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 392,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 64,
+  "tid": 2970,
+  "ts": 131891067,
+  "tts": 3197812
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 997,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 994,
+  "tid": 2970,
+  "ts": 131891771,
+  "tts": 3198171
+ },
+ {
+  "args": {
+   "endData": {
+    "nodeId": 9,
+    "nodeName": "DIV class='svelte-flow__handle svelte-flow__handle-right nodrag nopan right source connectablestart connectableend connectable connectionindicator'",
+    "rectilinear": true,
+    "x": 771,
+    "y": 476
+   }
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 968,
+  "name": "HitTest",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 968,
+  "tid": 2970,
+  "ts": 131891789,
+  "tts": 3198187
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2960,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2230,
+  "tid": 2970,
+  "ts": 131892802,
+  "tts": 3199196
+ },
+ {
+  "args": {
+   "type": "task",
+   "usedHeapSizeAfter": 81591600,
+   "usedHeapSizeBefore": 112652488
+  },
+  "cat": "devtools.timeline,v8",
+  "dur": 2923,
+  "name": "MinorGC",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2196,
+  "tid": 2970,
+  "ts": 131892822,
+  "tts": 3199215
+ },
+ {
+  "args": {
+   "epoch": 27
+  },
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2869,
+  "name": "V8.GC_SCAVENGER",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2147,
+  "tid": 2970,
+  "ts": 131892834,
+  "tts": 3199224
+ },
+ {
+  "args": {},
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2856,
+  "name": "V8.GC_SCAVENGER_SCAVENGE",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2138,
+  "tid": 2970,
+  "ts": 131892839,
+  "tts": 3199228
+ },
+ {
+  "args": {
+   "UseBackgroundThreads": true
+  },
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2421,
+  "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1714,
+  "tid": 2970,
+  "ts": 131892948,
+  "tts": 3199332
+ },
+ {
+  "args": {
+   "epoch": 27
+  },
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2281,
+  "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1679,
+  "tid": 2973,
+  "ts": 131892977,
+  "tts": 915286
+ },
+ {
+  "args": {
+   "epoch": 27
+  },
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2372,
+  "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1589,
+  "tid": 2977,
+  "ts": 131892982,
+  "tts": 704659
+ },
+ {
+  "args": {},
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2245,
+  "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1613,
+  "tid": 2970,
+  "ts": 131893030,
+  "tts": 3199412
+ },
+ {
+  "args": {
+   "epoch": 27
+  },
+  "cat": "devtools.timeline,disabled-by-default-v8.gc",
+  "dur": 2284,
+  "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1876,
+  "tid": 2990,
+  "ts": 131893030,
+  "tts": 203898
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 753,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 752,
+  "tid": 2978,
+  "ts": 131894883,
+  "tts": 183078
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 320,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 318,
+  "tid": 2964,
+  "ts": 131895648,
+  "tts": 303562
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2646,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2386,
+  "tid": 2970,
+  "ts": 131895767,
+  "tts": 3201430
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 10
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 608,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 609,
+  "tid": 2970,
+  "ts": 131895866,
+  "tts": 3201528
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 693,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 693,
+  "tid": 2964,
+  "ts": 131895970,
+  "tts": 303882
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 557,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 556,
+  "tid": 2970,
+  "ts": 131896711,
+  "tts": 3202370
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 723,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 722,
+  "tid": 2970,
+  "ts": 131897297,
+  "tts": 3202955
+ },
+ {
+  "args": {
+   "frameSeqId": 708,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 305,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 51,
+  "tid": 2970,
+  "ts": 131898103,
+  "tts": 3203760
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 521,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 520,
+  "tid": 2978,
+  "ts": 131911532,
+  "tts": 184308
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 5538,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5275,
+  "tid": 2970,
+  "ts": 131911543,
+  "tts": 3203918
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 10
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 327,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 327,
+  "tid": 2970,
+  "ts": 131911622,
+  "tts": 3203996
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 467,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 465,
+  "tid": 2970,
+  "ts": 131912128,
+  "tts": 3204500
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 388,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 388,
+  "tid": 2964,
+  "ts": 131912244,
+  "tts": 304823
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 4062,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 4063,
+  "tid": 2970,
+  "ts": 131912616,
+  "tts": 3204985
+ },
+ {
+  "args": {
+   "frameSeqId": 709,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 307,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 51,
+  "tid": 2970,
+  "ts": 131916768,
+  "tts": 3209137
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 484,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 484,
+  "tid": 2978,
+  "ts": 131928200,
+  "tts": 185273
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2350,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2082,
+  "tid": 2970,
+  "ts": 131928209,
+  "tts": 3209320
+ },
+ {
+  "args": {
+   "beginData": {
+    "frame": "A75BAA6886071E720689A13513CD4F50"
+   },
+   "elementCount": 10
+  },
+  "cat": "blink,devtools.timeline",
+  "dur": 313,
+  "name": "UpdateLayoutTree",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 313,
+  "tid": 2970,
+  "ts": 131928275,
+  "tts": 3209384
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 635,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 633,
+  "tid": 2970,
+  "ts": 131928764,
+  "tts": 3209871
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 558,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 558,
+  "tid": 2964,
+  "ts": 131928931,
+  "tts": 305509
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 667,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 666,
+  "tid": 2970,
+  "ts": 131929432,
+  "tts": 3210537
+ },
+ {
+  "args": {
+   "frameSeqId": 710,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 380,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 120,
+  "tid": 2970,
+  "ts": 131930173,
+  "tts": 3211277
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 744,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 743,
+  "tid": 2978,
+  "ts": 131944897,
+  "tts": 186152
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 3087,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2823,
+  "tid": 2970,
+  "ts": 131945016,
+  "tts": 3211450
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 671,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 670,
+  "tid": 2970,
+  "ts": 131945705,
+  "tts": 3212135
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 528,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 528,
+  "tid": 2964,
+  "ts": 131945933,
+  "tts": 306371
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 1036,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1036,
+  "tid": 2970,
+  "ts": 131946404,
+  "tts": 3212832
+ },
+ {
+  "args": {
+   "frameSeqId": 711,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 483,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 226,
+  "tid": 2970,
+  "ts": 131947564,
+  "tts": 3213991
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 625,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 625,
+  "tid": 2978,
+  "ts": 131961535,
+  "tts": 187545
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 1951,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1691,
+  "tid": 2970,
+  "ts": 131961543,
+  "tts": 3214426
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 503,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 501,
+  "tid": 2970,
+  "ts": 131961934,
+  "tts": 3214814
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 327,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 327,
+  "tid": 2964,
+  "ts": 131962295,
+  "tts": 307095
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 638,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 638,
+  "tid": 2970,
+  "ts": 131962461,
+  "tts": 3215338
+ },
+ {
+  "args": {
+   "frameSeqId": 712,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 313,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 61,
+  "tid": 2970,
+  "ts": 131963174,
+  "tts": 3216050
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 594,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 593,
+  "tid": 2978,
+  "ts": 131978199,
+  "tts": 188570
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 5459,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 5193,
+  "tid": 2970,
+  "ts": 131978205,
+  "tts": 3216191
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 550,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 548,
+  "tid": 2970,
+  "ts": 131978614,
+  "tts": 3216595
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 340,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 340,
+  "tid": 2964,
+  "ts": 131978926,
+  "tts": 307617
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 4086,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 4087,
+  "tid": 2970,
+  "ts": 131979179,
+  "tts": 3217157
+ },
+ {
+  "args": {
+   "frameSeqId": 713,
+   "layerTreeId": 2
+  },
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 303,
+  "name": "Commit",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 46,
+  "tid": 2970,
+  "ts": 131983353,
+  "tts": 3221330
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 615,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 614,
+  "tid": 2978,
+  "ts": 131994855,
+  "tts": 189597
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 4689,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 4680,
+  "tid": 2970,
+  "ts": 131994862,
+  "tts": 3221427
+ },
+ {
+  "args": {
+   "data": {
+    "clip": [
+     0,
+     0,
+     1440,
+     0,
+     1440,
+     900,
+     0,
+     900
+    ],
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "layerId": 0,
+    "nodeId": 2,
+    "nodeName": "#document"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 480,
+  "name": "Paint",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 479,
+  "tid": 2970,
+  "ts": 131995205,
+  "tts": 3221766
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 339,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 339,
+  "tid": 2964,
+  "ts": 131995602,
+  "tts": 308146
+ },
+ {
+  "args": {
+   "data": {
+    "frame": "A75BAA6886071E720689A13513CD4F50",
+    "isMainFrame": true,
+    "isOutermostMainFrame": true,
+    "page": "A75BAA6886071E720689A13513CD4F50"
+   }
+  },
+  "cat": "devtools.timeline",
+  "dur": 3720,
+  "name": "Layerize",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 3721,
+  "tid": 2970,
+  "ts": 131995702,
+  "tts": 3222261
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 394,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 393,
+  "tid": 2978,
+  "ts": 131999554,
+  "tts": 190282
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc045609c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1562,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1675,
+  "tid": 2977,
+  "ts": 131999983,
+  "tts": 707416
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044e8900"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2126,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2234,
+  "tid": 2973,
+  "ts": 131999983,
+  "tts": 918322
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc018dc6c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1847,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1847,
+  "tid": 2977,
+  "ts": 132001558,
+  "tts": 709095
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04562280"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1919,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1919,
+  "tid": 2973,
+  "ts": 132002121,
+  "tts": 920560
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc048b3180"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1267,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1267,
+  "tid": 2977,
+  "ts": 132003410,
+  "tts": 710946
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04561800"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1790,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1790,
+  "tid": 2973,
+  "ts": 132004044,
+  "tts": 922482
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc018df0c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2534,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2534,
+  "tid": 2977,
+  "ts": 132004681,
+  "tts": 712217
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04560180"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2446,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2447,
+  "tid": 2973,
+  "ts": 132005840,
+  "tts": 924276
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04561440"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2525,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2526,
+  "tid": 2977,
+  "ts": 132007221,
+  "tts": 714756
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04561f80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1727,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1727,
+  "tid": 2973,
+  "ts": 132008292,
+  "tts": 926727
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04562700"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 1912,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 1913,
+  "tid": 2977,
+  "ts": 132009752,
+  "tts": 717286
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04501680"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2566,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2566,
+  "tid": 2973,
+  "ts": 132010023,
+  "tts": 928457
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044e8cc0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2483,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2483,
+  "tid": 2977,
+  "ts": 132011670,
+  "tts": 719203
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044eb780"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2593,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2593,
+  "tid": 2973,
+  "ts": 132012595,
+  "tts": 931028
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044eb9c0"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 2013,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 2001,
+  "tid": 2977,
+  "ts": 132014158,
+  "tts": 721690
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04560600"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 666,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 666,
+  "tid": 2973,
+  "ts": 132015193,
+  "tts": 933625
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc04503d80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 510,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 509,
+  "tid": 2973,
+  "ts": 132015863,
+  "tts": 934295
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044eba80"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 612,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 612,
+  "tid": 2977,
+  "ts": 132016175,
+  "tts": 723694
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc044e9800"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 428,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 428,
+  "tid": 2973,
+  "ts": 132016377,
+  "tts": 934807
+ },
+ {
+  "args": {
+   "tileData": {
+    "layerId": 13,
+    "sourceFrameNumber": 177,
+    "tileId": {
+     "id_ref": "0x3bcc048b0900"
+    },
+    "tileResolution": "HIGH_RESOLUTION"
+   }
+  },
+  "cat": "cc,disabled-by-default-devtools.timeline",
+  "dur": 587,
+  "name": "RasterTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 587,
+  "tid": 2977,
+  "ts": 132016791,
+  "tts": 724309
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 762,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2970,
+  "tdur": 762,
+  "tid": 2978,
+  "ts": 132017418,
+  "tts": 190959
+ },
+ {
+  "args": {},
+  "cat": "disabled-by-default-devtools.timeline",
+  "dur": 2996,
+  "name": "RunTask",
+  "ph": "X",
+  "pid": 2943,
+  "tdur": 2996,
+  "tid": 2964,
+  "ts": 132018558,
+  "tts": 308758
+ }
+]
