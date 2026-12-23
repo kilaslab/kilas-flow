@@ -83,8 +83,9 @@ Two things break it:
 - **Clock skew.** Leases compare wall clocks across processes, so a worker whose
   clock runs ahead reclaims executions that are still running; persistence stays
   at-most-once, but a graph's side effects happen twice. Run NTP everywhere and
-  keep `execution.default_timeout` comfortably above both the skew and the
-  longest run, because the same timeout bounds one run and the lease it holds.
+  give every worker the same `execution.default_timeout`, because the lease is
+  twice that (30 seconds at least). A lease is renewed for as long as its run
+  goes on, so a long run needs no longer timeout for the lease's sake.
 
 ## Backup and restore: SQLite
 
@@ -103,7 +104,8 @@ Restore is the reverse: stop, put the files back, fix ownership, start.
 ## Backup and restore: PostgreSQL
 
 Use the database's own tools against the Compose service (its port is not
-published to the host):
+published to the host). A dump does not hold the data directory: copy that too
+(`binary.root`, `sql.sqlite_root`), and keep the keys somewhere else.
 
 ```sh
 docker compose -f compose.yaml -f compose.postgres.yaml exec postgres \
@@ -176,13 +178,13 @@ triggers and by the fact that a filesystem has no transaction to join:
 | --- | --- | --- |
 | `lock-out` | `api_keys`, `users` (an update) | the tenant cannot write while its rows go |
 | `stop-triggers` | — | remote registrations are unregistered while their credentials still exist |
-| `triggers` | `schedules`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings` | intake closes before the definitions go |
+| `triggers` | `poll_cursors`, `schedules`, `host_event_deliveries`, `host_event_subscriptions`, `tool_bindings`, `rate_limit_buckets`, `webhook_deliveries`, `webhook_routes`, `webhook_bindings`, `endpoint_handles`, `endpoint_keys`, `endpoint_requests` | intake closes before the definitions go |
 | `binaries` | — | the payload directory precedes the rows that name its payloads |
-| `files` | — | the tenant's folder under `files.root` (Read/Write Files from Disk), so a recreated tenant with the same id starts empty; skipped without `files.root` |
-| `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
-| `definitions` | `secret_bindings`, `credentials`, `workflow_versions`, `workflow_publish_events`, `workflows` | versions before workflows (`RESTRICT`) |
-| `sessions` | — | the process's in-memory agent sessions, best effort |
-| `datastores` | `datastore_columns`, `datastores` | catalogue rows and their physical tables together |
+| `files` | — | the tenant's folder under `files.root` (Read/Write Files from Disk), so a recreated tenant with the same id starts empty; skipped without `files.root`. The tenant's coding agents are ended and their folders deleted here too |
+| `runs` | `execution_node_runs`, `execution_waits`, `execution_plans`, `execution_custom_data`, `executions`, `idempotency_keys` | waits are deleted before executions (`RESTRICT`) |
+| `definitions` | `secret_bindings`, `variables`, `credentials`, `credential_events`, `workflow_versions`, `workflow_publish_events`, `workflow_static_data`, `dedupe_keys`, `dedupe_marks`, `workflow_tags`, `workflow_metadata`, `chat_memory_messages`, `workflows`, `outbound_events`, `usage_days`, `usage_day_shares`, `usage_model_days` | versions before workflows (`RESTRICT`). The usage ledger goes too: read `kilasflow tenant usage <tenantId>` first if the tenant still has to be billed |
+| `sessions` | — | the process's in-memory agent sessions, best effort; only with `ai.memory_store: memory` |
+| `datastores` | `datastore_import_jobs`, `datastore_columns`, `datastores` | catalogue rows and their physical tables together |
 | `vectors` | the four `vector_documents_*` tables, `vector_store_documents`, `vector_collections` | each is guarded: SQLite, or PostgreSQL without the `vector` extension, has no `vector_documents_*` table; `vector_store_documents` holds a SQLite install's vector documents |
 | `identity` | `api_keys`, `users`, `tenants` | forced by `RESTRICT`; the tenant row goes last |
 
@@ -205,6 +207,7 @@ archives and replicas; logs; embed sessions already issued (they keep their
 scopes until they expire — 15 minutes by default, 30 at most); secrets in an
 external secret manager (only the binding rows go); registrations
 `stop-triggers` could not remove; triggers owned by another replica; agent memory
-in other processes; payloads on another host's local disk when `binary.root` is
+in other processes (`ai.memory_store: memory` only) or in the tenant's own
+PostgreSQL or Redis; payloads on another host's local disk when `binary.root` is
 not shared; and a worker still executing a run, which can recreate a payload
 directory until its next database write fails.
