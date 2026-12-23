@@ -74,9 +74,15 @@ async function op(page: Page, browser: Browser, key: string, act: () => Promise<
 	if (QUICK) { log.push(`${key}: ${JSON.stringify(samples[key].at(-1))} ${await places(page)}`); if ((samples[key].length) === 1) await page.screenshot({ path: `sweep/output/quick/${key}.jpg`, quality: 60, type: 'jpeg' }); }
 }
 
-for (const view of ['whole', 'close'] as const) {
+const branched = () => {
+	const d: any = chain('Branched 300', 300);
+	d.connections = [];
+	for (let i = 1; i < 300; i += 1) d.connections.push({ id: `c${i}`, kind: 'main', source: { nodeId: i <= 13 ? 'n0' : `n${i - 13}`, port: 'main' }, target: { nodeId: `n${i}`, port: 'main' } });
+	return d;
+};
+for (const view of ['whole', 'close', 'branched'] as const) {
 	test(`speed ${view}`, async ({ page, server, browser }) => {
-		const w = await createWorkflow(server.baseURL, chain('Chain 300', 300));
+		const w = await createWorkflow(server.baseURL, view === 'branched' ? branched() : chain('Chain 300', 300));
 		const errors = await open(page, server, w.id);
 		await page.waitForTimeout(800);
 		if (view === 'close') {
@@ -112,7 +118,7 @@ for (const view of ['whole', 'close'] as const) {
 			await run('redo tidy', redo);
 			await undo(); await page.waitForTimeout(500);
 			notes[`${view} view`] = [before, await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform)];
-			if (view === 'whole') { await page.keyboard.press('1'); await page.waitForTimeout(500); }
+			if (view !== 'close') { await page.keyboard.press('1'); await page.waitForTimeout(500); }
 			else { await page.evaluate(() => undefined); await page.keyboard.press('1'); await page.waitForTimeout(400); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
 		}
 		notes[`${view} errors`] = [...new Set(errors)].map((e) => `${errors.filter((x) => x === e).length}x ${e}`);
