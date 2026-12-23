@@ -6,6 +6,9 @@ import { test as base, expect, type Page } from '@playwright/test';
 
 import { startServer, type E2EServer } from '../helpers/server';
 
+/** The origin the embedded surfaces are framed from; nothing listens there. */
+export const EMBED_HOST = 'http://127.0.0.1:4999';
+
 export type KfTheme = 'dark' | 'light';
 
 export interface VisualOptions {
@@ -77,7 +80,7 @@ export const test = base.extend<VisualFixtures & VisualOptions, VisualWorkerFixt
 	// The harness only reads, so one server per worker is enough.
 	server: [
 		async ({}, use) => {
-			const server = await startServer();
+			const server = await startServer({ allowedOrigin: EMBED_HOST });
 			await use(server);
 			await server.close();
 		},
