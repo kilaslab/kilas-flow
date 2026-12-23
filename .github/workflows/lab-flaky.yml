@@ -9,17 +9,42 @@ concurrency:
   group: lab-flaky
   cancel-in-progress: true
 jobs:
-  net:
+  repeat:
+    name: repeat ${{ matrix.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+        include:
+          - {n: 1, spec: accessibility, grep: 'owner setup and the sign-in', times: 24}
+          - {n: 2, spec: accessibility, grep: 'owner setup and the sign-in', times: 24}
+          - {n: 3, spec: editor-first-hour, grep: 'built, run and saved', times: 60}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - uses: ./.github/actions/js-toolchain
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
       - run: pnpm install --frozen-lockfile
         working-directory: e2e
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: e2e
-      - run: node lab-net.mjs
-        working-directory: e2e
+      - run: make build-all
+        env:
+          KILASFLOW_DESIGN_HARNESS: '1'
+      - working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: pnpm exec playwright test ${{ matrix.spec }}.spec.ts -g '${{ matrix.grep }}' --repeat-each=${{ matrix.times }} --retries=0 --timeout=45000 --reporter=line
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: traces-${{ matrix.n }}
+          path: e2e/test-results
+          retention-days: 1
