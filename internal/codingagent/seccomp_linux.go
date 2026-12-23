@@ -232,7 +232,8 @@ func callFilter(run reach) []unix.SockFilter {
 			unix.SYS_MQ_OPEN, unix.SYS_MQ_UNLINK)
 	}
 	if !run.memoryFiles {
-		answer(filterNone, unix.SYS_MEMFD_CREATE, unix.SYS_MEMFD_SECRET)
+		// memfd_secret, which has one number everywhere and no name on some.
+		answer(filterNone, unix.SYS_MEMFD_CREATE, 447)
 	}
 	return append(program, filterReturn(filterAllow))
 }

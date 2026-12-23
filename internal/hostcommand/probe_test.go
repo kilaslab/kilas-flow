@@ -198,14 +198,25 @@ func TestACommandLeavesNothingInItsTemporaryFolder(t *testing.T) {
 	}
 }
 
-// The kernel holds a customer's processes to a number, between the looks taken.
-func TestACustomersForkBombStaysSmall(t *testing.T) {
-	confines(t)
+// The kernel holds a command's processes to a number, between the looks taken: a
+// fork bomb doubles in a millisecond.
+func TestAForkBombStaysSmall(t *testing.T) {
 	s := newServer(t, func(options *hostcommand.Options) { options.MaxProcesses = 8 })
-	if result, err := s.line(t, "acme", `b() { b | b & }; b; sleep 5`); err == nil && result.ExitCode == 0 {
-		t.Logf("it ended by itself: %+v", result)
+	for _, tenant := range []string{"home", "acme"} {
+		t.Run(tenant, func(t *testing.T) {
+			if tenant == "acme" {
+				confines(t)
+			} else if os.Geteuid() == 0 {
+				t.Skip("the kernel limits root's processes nowhere")
+			}
+			began := time.Now()
+			_, err := s.line(t, tenant, `b() { b | b & }; b; sleep 20`)
+			if took := time.Since(began); took > 10*time.Second {
+				t.Errorf("it took %v and ended with %v", took, err)
+			}
+			s.must(t, tenant, "true")
+		})
 	}
-	s.must(t, "acme", "true")
 }
 
 // The walls leave a customer what the node is mostly for. The image for commands

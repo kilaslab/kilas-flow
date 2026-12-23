@@ -161,7 +161,7 @@ reads what that user can read, such as a `config.yaml` or the database file.
 | `commands.timeout` | 30 minutes | Ends a command and everything it started. |
 | `commands.max_output_bytes` | 1 MiB | More on the standard output ends it. Of the standard error the end is kept. |
 | `commands.max_memory_mb` | 2048 | For the command and all it started together. |
-| `commands.max_processes` | 256 | The same. |
+| `commands.max_processes` | 256 | The same. The kernel stops a command that starts very many at once, unless the server runs as root. |
 | `commands.max_concurrent` | 4 | Commands at once. The next one waits, on its workflow's time. |
 
 A run has a [time limit](/operate/limits/) of its own, two minutes unless the
@@ -215,8 +215,6 @@ What is left open, and yours to weigh:
   filled pipes and sockets for example. Give the container or the service a limit of
   its own, as `compose.commands.yaml` does: at that one the kernel ends the command
   and not the server.
-- **Processes.** Their number is a hard limit only where the kernel gives a command a user
-  namespace of its own, and is checked as often elsewhere.
 - **The kernel.** A command runs on the same kernel as the server. For customers
   you do not know, a machine or container of its own is the stronger wall.
 

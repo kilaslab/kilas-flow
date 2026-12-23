@@ -436,8 +436,10 @@ func launch() int {
 	if run.Program {
 		endFirst()
 	}
-	if run.Program && run.Domain != nil && run.Isolate && run.User != 0 {
-		if err := limitProcesses(run.Processes); err != nil {
+	if run.Program {
+		// The owner's own command goes on where it cannot be: that limit is there
+		// for its mistakes.
+		if err := limitProcesses(run.Processes, run.Isolate && run.User != 0); err != nil && run.Domain != nil {
 			return fail(err)
 		}
 	}

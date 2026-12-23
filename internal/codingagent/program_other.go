@@ -12,6 +12,6 @@ func programConfinement() error {
 // not limited.
 func treeUse(int) (int64, int, bool) { return 0, 0, false }
 
-func limitProcesses(int) error { return errNoConfinement }
+func limitProcesses(int, bool) error { return errNoConfinement }
 
 func endFirst() {}
