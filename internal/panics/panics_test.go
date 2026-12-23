@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestOnlyTheRuntimesOwnWordsAreLogged(t *testing.T) {
 		work func() error
 		want string
 	}{
-		"runtime":   {func() error { var none map[string]int; none["a"] = 1; return nil }, "assignment to entry in nil map"},
+		"runtime":   {func() error { _ = []int{}[len(os.Args)]; return nil }, "with length 0"},
 		"assertion": {func() error { var value any = "s3cret"; _ = value.(float64); return nil }, "interface {} is string, not float64"},
 		"text":      {func() error { panic("s3cret") }, "a value of type string"},
 		"error":     {func() error { panic(errors.New("s3cret")) }, "a value of type *errors.errorString"},

@@ -305,13 +305,13 @@ export async function readExecutionEvents(baseURL: string, executionId: string):
 
 export async function createEmbedSession(
 	baseURL: string,
-	session: { workflowId: string; origin: string; actor?: { id: string; displayName?: string }; testRuns?: boolean }
+	session: { workflowId: string; origin: string; actor?: { id: string; displayName?: string }; testRuns?: boolean; scopes?: string[] }
 ): Promise<{ token: string; embedUrl: string; scopes: string[]; origin: string; testRuns?: boolean }> {
 	return api(
 		baseURL,
 		'POST',
 		'/embed-sessions',
-		{ workflowId: session.workflowId, scopes: ['workflow:read', 'workflow:write', 'workflow:run'], origin: session.origin, actor: session.actor, testRuns: session.testRuns },
+		{ workflowId: session.workflowId, scopes: session.scopes ?? ['workflow:read', 'workflow:write', 'workflow:run'], origin: session.origin, actor: session.actor, testRuns: session.testRuns },
 		201
 	);
 }
