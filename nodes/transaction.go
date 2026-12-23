@@ -58,7 +58,7 @@ func transactionNode() node.Definition {
 		Description: "Saves everything the connected steps do in a database, or nothing if one of them fails.",
 		Category:    "Database",
 		Group:       []node.NodeGroup{node.GroupTransform},
-		Icon:        &node.NodeIcon{Light: "builtin:shield-check"},
+		Icon:        &node.NodeIcon{Light: "builtin:package-check"},
 		IconColor:   "#0284c7",
 		LoopEntry:   true,
 		Transaction: true,

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **161 distinct node types** across **170 type-and-version pairs**: 157 types (164 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **162 distinct node types** across **171 type-and-version pairs**: 158 types (165 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -110,6 +110,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | Node | What it does | Type |
 | --- | --- | --- |
 | [Airtable](#kilasflowairtable) | Creates, updates, upserts, deletes, gets and searches the records of an Airtable table, signing in with a personal access token. | `kilasflow.airtable` |
+| [Database Transaction](#kilasflowdatabasetransaction) | Saves everything the connected steps do in a database, or nothing if one of them fails. | `kilasflow.databaseTransaction` |
 | [MySQL](#kilasflowmysql) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.mysql` |
 | [PostgreSQL](#kilasflowpostgres) | Selects, inserts, updates and deletes rows, or runs SQL you write. | `kilasflow.postgres` |
 | [Redis](#kilasflowredis) | Reads and writes keys, lists and channels on a Redis server you configure with a credential. | `kilasflow.redis` |
@@ -1044,6 +1045,29 @@ Parameters:
 | `privateKey` | string | no | — | A PEM private key (PKCS#1, PKCS#8 or SEC1). |
 | `encodingType` | options | no | `uuid` | A random string in this alphabet, or a version 4 UUID. Options: `ascii`, `base64`, `hex`, `uuid`. |
 | `stringLength` | number | no | `32` | How many characters to generate. |
+
+## kilasflow.databaseTransaction
+
+Saves everything the connected steps do in a database, or nothing if one of them fails.
+
+| | |
+| --- | --- |
+| Display name | Database Transaction |
+| Category | Database (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `done` (main, Saved), `loop` (main, Steps) |
+| Credentials | `postgres` (required), `mysql` (required), `sqlite` (required) |
+| Source | builtin |
+| Imports from n8n | — |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `database` | options | yes | `postgres` | Connect the first step to Steps and the last one back to this node. The steps' own database nodes take part when they use the same credential. A request or a message another step sends is not taken back. Options: `postgres`, `mysql`, `sqlite`. |
+| `timeLimitSeconds` | number | no | `30` | How long the steps may take together, 300 at most. After that nothing is saved. Others wait for the rows the steps changed, so keep slow work outside. |
+| `isolation` | options | no | `default` | How much the steps see of what others save meanwhile. With the stricter levels the database may refuse a transaction that got in the way of another, which then has to be tried again. Options: `default`, `readCommitted`, `repeatableRead`, `serializable`. |
 
 ## kilasflow.datastore
 
