@@ -106,6 +106,41 @@ func TestRecordFinishedStoresMetersAndAnnouncesOnce(t *testing.T) {
 	})
 }
 
+func activate(t *testing.T, db *database.DB, of execution.Record) {
+	t.Helper()
+	if err := db.Exec(`UPDATE workflows SET active = ?, active_version_id = ? WHERE id = ?`, true, of.WorkflowVersionID, of.WorkflowID).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A run of a version that is not active any more is left out and named, and
+// those beside it are stored.
+func TestStoreRunningLeavesOutWhatIsNotActive(t *testing.T) {
+	eachDriver(t, func(t *testing.T, db *database.DB) {
+		ctx := context.Background()
+		tenant := repository.TenantScope{ID: "drv-outdated-runs"}
+		store := repository.NewExecutionStore(db.DB)
+		on, off := queueOneNodeExecution(t, db, tenant, "wf_on"), queueOneNodeExecution(t, db, tenant, "wf_off")
+		activate(t, db, on)
+		run := func(id string, of execution.Record) execution.Record {
+			record := finished(id, tenant, of, execution.StatusSucceeded).Record
+			record.Status, record.FinishedAt, record.LeaseOwner = execution.StatusRunning, nil, "api/1"
+			return record
+		}
+		older := run("exec_o3", on)
+		older.WorkflowVersionID = off.WorkflowVersionID
+		foreign := run("exec_o4", on)
+		foreign.TenantID = "drv-somebody-else"
+		outdated, err := store.StoreRunning(ctx, []execution.Record{run("exec_o1", off), run("exec_o2", on), older, foreign}, time.Now().Add(time.Minute))
+		if err != nil || len(outdated) != 3 || outdated["exec_o2"] {
+			t.Fatalf("StoreRunning() = %v, %v, want all but exec_o2 left out", outdated, err)
+		}
+		if held, err := store.HeldRunning(ctx, "api/1", []string{"exec_o1", "exec_o2", "exec_o3", "exec_o4"}); err != nil || len(held) != 1 {
+			t.Errorf("stored %v (%v), want exec_o2 alone", held, err)
+		}
+	})
+}
+
 // A run whose sender was told that it was not taken leaves nothing, unless
 // another worker has it by now or it was never there.
 func TestRecordFinishedTakesBackAWithdrawnRun(t *testing.T) {
@@ -114,6 +149,7 @@ func TestRecordFinishedTakesBackAWithdrawnRun(t *testing.T) {
 		tenant := repository.TenantScope{ID: "drv-withdrawn-runs"}
 		store := repository.NewExecutionStore(db.DB).WithOutbox(subscribeAll(tenant.ID, "https://host.example/hooks"))
 		source := queueOneNodeExecution(t, db, tenant, "wf_withdrawn")
+		activate(t, db, source)
 		var batch []repository.FinishedRun
 		for _, id := range []string{"exec_w1", "exec_w2", "exec_w3"} {
 			record := finished(id, tenant, source, execution.StatusSucceeded).Record

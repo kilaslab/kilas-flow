@@ -100,8 +100,13 @@ read the delivery, since the handler maps every error from that step to the same
 status. A workflow that does not finish inside the response timeout gets `504`;
 the execution keeps running, only the synchronous answer is abandoned.
 
-When the tenant already has as many runs waiting for a worker as
-`execution.max_queued_per_tenant` allows, a delivery is `429` with
+Where the server that receives a delivery also runs workers and has a place free,
+the delivery [does not wait for a worker](/concepts/execution-model/#running-is-asynchronous-always).
+If the database cannot store its run, the sender gets `503` with `Retry-After: 1`
+and nothing has run, so sending it again is safe.
+
+When a delivery has to wait and the tenant already has as many runs waiting for a
+worker as `execution.max_queued_per_tenant` allows, it is `429` with
 `Retry-After: 30` and nothing is queued. The check comes before the delivery
 identifier is claimed, so the sender's retry of the same delivery runs once
 the backlog drains instead of being answered as a duplicate. An MCP Server

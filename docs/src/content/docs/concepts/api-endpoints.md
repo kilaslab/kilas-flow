@@ -200,6 +200,12 @@ list, a Code or a PostgreSQL node comes after Respond to Webhook, the run is sav
 before the answer goes out. In a workflow with an error workflow, any node after
 the answer has that effect, because it may fail.
 
+When the database cannot take the run at that point, because it is away, full or
+too slow, the run ends there: nothing was sent or written, no run is left behind,
+and the caller gets a `503` with `Retry-After`. A node that is set to continue on
+an error does not change that. A run is not saved either once its workflow has
+been switched off or replaced by a newer version.
+
 **Durable** queues the run before anything happens, and saves it after every
 node. That is a few dozen database statements around a workflow that may send
 one, and most of the time a small endpoint takes. Choose it to have a record of

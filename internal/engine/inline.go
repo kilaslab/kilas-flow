@@ -456,15 +456,6 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 	// Before the caller hears of it, whose next request may count on it.
 	run.service.saveStaticData(context.WithoutCancel(ctx), outcome.record, result.StaticData)
 	close(run.done)
-	// It was to be seen as running, so whoever looks hears that it ended.
-	var data json.RawMessage
-	switch status {
-	case execution.StatusSucceeded:
-		data = outcome.record.Output
-	case execution.StatusFailed:
-		data = outcome.record.Error
-	}
-	run.service.publishTerminal(outcome.record, data)
 	run.follow(ctx, version, result, runErr, outcome)
 }
 
@@ -472,7 +463,13 @@ func (run *inlineRun) settleStored(ctx context.Context, version fastVersion, res
 // left no static data: that is asked for as an effect is.
 func (run *inlineRun) follow(ctx context.Context, version fastVersion, result Result, runErr error, outcome runOutcome) {
 	service, record := run.service, outcome.record
-	service.logTerminal(context.WithoutCancel(ctx), record, version.document.Name)
+	if run.stored {
+		// It was to be seen as running, so whoever looks hears that it ended.
+		data := map[execution.Status]json.RawMessage{execution.StatusSucceeded: record.Output, execution.StatusFailed: record.Error}[record.Status]
+		service.settled(context.WithoutCancel(ctx), record, version.document.Name, data)
+	} else {
+		service.logTerminal(context.WithoutCancel(ctx), record, version.document.Name)
+	}
 	if outcome.reports {
 		service.runErrorWorkflow(ctx, repository.TenantScope{ID: record.TenantID}, record, version.document, result, outcome.code, runErr)
 	}
