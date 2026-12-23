@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	_ "github.com/glebarez/go-sqlite"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -164,6 +165,9 @@ func compare(where string, before, after any) []Difference {
 				continue
 			}
 			value, there := current[key]
+			if key == "lastRunAt" && strings.HasPrefix(where, "schedules") && firedSince(old[key], value) {
+				continue
+			}
 			if !there {
 				if isZero(old[key]) {
 					continue // omitted instead of null or empty
@@ -189,6 +193,20 @@ func compare(where string, before, after any) []Difference {
 		}
 		return nil
 	}
+}
+
+// firedSince reports whether a schedule's last run moved forward, as it does
+// when the schedule fires between the two reads. One that went back or away is
+// a value the upgrade lost.
+func firedSince(before, after any) bool {
+	last, _ := after.(string)
+	now, err := time.Parse(time.RFC3339Nano, last)
+	if err != nil {
+		return false
+	}
+	first, _ := before.(string)
+	then, err := time.Parse(time.RFC3339Nano, first)
+	return isZero(before) || err == nil && now.After(then)
 }
 
 func isZero(value any) bool {
