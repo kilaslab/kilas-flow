@@ -76,6 +76,12 @@ past the limits. Their runs fail and the server goes on.
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
 
+A request with an `Idempotency-Key` to an endpoint gets one run and one answer,
+the same however often it is sent. On PostgreSQL an order takes a piece out of a
+customer's own database, writes the order and its line, all in one Database
+Transaction: whatever was killed in the middle, the three agree, and an order
+that was answered as saved is there.
+
 **Soak.** A mix of webhooks, API endpoints, chats, waits, files and data table
 writes at a steady rate, with execution pruning on. It samples memory, open
 files, connections, table sizes, WAL, queue age and latencies, and compares the
@@ -86,7 +92,7 @@ is what is left when the machine it ran on disappears.
 
 It also runs Execute Command. Each command has to run once, and none of the programs
 they start in the background may be left at the end. `KILASFLOW_RESILIENCE_CUSTOMER_COMMANDS=1` adds commands of customers, which
-the kernel confines: for Linux 6.12 or newer, and not as root.
+the kernel confines: for Linux 6.12 or newer, and not as root. Transactions in a customer's database are part of the soaks on PostgreSQL.
 
 ## When a new release is out
 
