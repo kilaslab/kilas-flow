@@ -1976,6 +1976,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   **Durable** to have every request saved before anything runs. A run shows up
   live, and can be cancelled, once it has taken a second. See
   [Durable or fast](docs/src/content/docs/concepts/api-endpoints.md#durable-or-fast).
+- **Expressions are read once.** The server remembers the ones it evaluated
+  lately instead of parsing them again for every item and every run, so a workflow
+  that computes over many items takes noticeably less CPU.
 - **An expression that reads every item no longer slows a node down with their
   number.** `$input.all()` and `$('Name').all()` made their list again for each item
   that read it: 1,000 items divided by `$input.all().length` took two thirds of a
