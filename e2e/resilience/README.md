@@ -68,6 +68,9 @@ The clock scenarios build the server with `time.Now` moved
 An endpoint that goes on when a step fails, or catches the error in code, never
 answers as if all were well about a call that was not made.
 
+The panic scenarios build the server with a No Operation node that panics, for
+a node with a bug. That run fails, once, and nothing else notices.
+
 An agent's tool behind a Human Review waits for its answer through all of this:
 it runs after a yes, and only then.
 
