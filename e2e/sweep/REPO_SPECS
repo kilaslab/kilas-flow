@@ -1,0 +1,1 @@
+tests/canvas-reads-whole.spec.ts tests/control-shortcuts.spec.ts tests/ai-logs.spec.ts tests/attachment-slot-picker.spec.ts tests/node-view.spec.ts tests/smoke.spec.ts tests/node-states.spec.ts tests/edge-curves.spec.ts tests/canvas-chat-dock.spec.ts tests/canvas-chrome.spec.ts
