@@ -14,17 +14,17 @@
  },
  "export": "FAILED TimeoutError: locator.click: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('header button').filter({ hasText: /export|ekspor/i }).first()\u001b[22m\n",
  "discard": "ok",
- "history": "button[bits-c47|Versions]",
+ "history": "button[bits-c49|Versions]",
  "history pick": {
   "rows": 3,
   "a": {}
  },
  "history publish ask": {
   "f": "input[|]",
-  "after": "BODY"
+  "after": "button[|Publish]"
  },
  "history restore": {
-  "focus": "BODY",
+  "focus": "div[workflow-canvas|Manual Trigger                ]",
   "nodes": 3
  },
  "timeline": "button[History|]",
@@ -33,7 +33,7 @@
   "a": "a[All workflows|]",
   "again": 1
  },
- "save and leave": "http://127.0.0.1:26940/app/workflows/wf_01a2a0a5-93a6-703a-bc5c-76ec8d3776f0/executions",
+ "save and leave": "http://127.0.0.1:31692/app/workflows/wf_01a2a0be-1bc9-7cf6-8a18-b12cd29ce4de/executions",
  "errors": [
   "warning: [svelte-put/shortcut] Trigger should have either `key` or `code`, a trigger missing both was detected! Check your configuration"
  ]

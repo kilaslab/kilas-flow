@@ -1,17 +1,164 @@
 
-Running 13 tests using 2 workers, shard 1 of 4
+Running 14 tests using 2 workers, shard 1 of 4
 
-[1/13] [chromium] › tests/ai-logs.spec.ts:18:1 › an agent’s model and tool calls are kept with its run and shown as a tree, live and on replay
-[2/13] [chromium] › tests/attachment-slot-picker.spec.ts:21:1 › the + under an Agent’s empty Chat Model slot lists chat models and wires the one picked to the slot
-[3/13] [chromium] › tests/canvas-chat-dock.spec.ts:50:1 › Open chat on the canvas and on the Chat Trigger opens the dock with the cursor in the input
-[4/13] [chromium] › tests/canvas-chat-dock.spec.ts:118:1 › a disabled Chat Trigger offers no chat, on the canvas or on the node
-[5/13] [chromium] › tests/canvas-chat-dock.spec.ts:128:1 › beside an executable trigger, Execute stays the filled button and Open chat sits next to it
-[6/13] [chromium] › tests/canvas-chat-dock.spec.ts:142:1 › the session chip copies the whole session id, and Reset session starts another
-[7/13] [chromium] › tests/canvas-chat-dock.spec.ts:177:1 › ↑ recalls what was sent, Send again and Copy to input reuse a message, Copy copies a reply
-[8/13] [chromium] › tests/canvas-chat-dock.spec.ts:239:1 › a refused message offers Try again, which sends it once more
-[9/13] [chromium] › tests/canvas-chat-dock.spec.ts:256:1 › the logs list the run’s steps in order, a step selects its node, and an earlier message’s run can be shown
-[10/13] [chromium] › tests/canvas-chat-dock.spec.ts:309:1 › the dock’s height, chat width and open state are remembered across a reload
-[11/13] [chromium] › tests/canvas-chat-dock.spec.ts:356:1 › on a narrow window the dock shows one column at a time, and the conversation survives the switch
-[12/13] [chromium] › tests/canvas-chat-dock.spec.ts:397:1 › an agent’s reply shows its tool step in the chat, and its steps and calls in the logs
-[13/13] [chromium] › tests/canvas-chat-dock.spec.ts:423:1 › a chat answered by Respond to Chat nodes shows each message as its own reply, in order, not the last node
-  13 passed (18.6s)
+[1/14] [chromium] › tests/editor-chat.spec.ts:4:1 › the toolbar’s Execute opens the chat on a chat-only workflow, and a message queues a run with chatInput
+[2/14] [chromium] › tests/activation-switch.spec.ts:20:1 › the active switch turns a workflow on in the list and off in the editor
+[3/14] [chromium] › tests/editor-chat.spec.ts:43:1 › a chat reply renders markdown as formatting and markup as plain text
+[4/14] [chromium] › tests/editor-chat.spec.ts:68:1 › a chat blocked by validation names the node and opens it
+[5/14] [chromium] › tests/editor-chat.spec.ts:87:1 › sending from a canvas with unsaved edits saves them first
+[6/14] [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started
+[7/14] [chromium] › tests/editor-keeps-still.spec.ts:61:1 › a refused activation lists each fault once, and the nodes stay where they are
+[8/14] [chromium] › tests/editor-keeps-still.spec.ts:79:1 › Escape closes the shortcut list, and focus goes back to where it was
+[9/14] [chromium] › tests/embed-test-runs.spec.ts:7:1 › an editor minted with testRuns starts test runs and cannot be switched to real ones
+[10/14] [chromium] › tests/first-workflow.spec.ts:43:1 › the first-workflow page works as written: its commands build, activate and call the workflow
+[11/14] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (dark)
+[12/14] [chromium] › tests/focus-tab-order.spec.ts:62:2 › one focus style over 30 Tab stops (light)
+[13/14] [chromium] › tests/import-attach-credential.spec.ts:44:1 › an existing credential is attached from the import report and saved on the nodes
+[14/14] [chromium] › tests/import-attach-credential.spec.ts:98:1 › a new credential made from the import report is attached with the editor's own form
+[15/14] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #1)
+[16/14] (retries) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started (retry #2)
+  1) [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value "inactive"
+
+
+      51 | 	await expect(notes).toContainText('Run stopped.');
+      52 | 	await expect(button).toHaveText('Execute workflow');
+    > 53 | 	await expect(button).toBeFocused();
+         | 	                     ^
+      54 | 	await expect(notes.getByRole('alert')).toHaveCount(0);
+      55 |
+      56 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-keeps-still.spec.ts:53:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/attachments/kilasflow-server-log-5ff4c950edba6f6bef5fc8b1cdee90a13bc37478.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value "inactive"
+
+
+      51 | 	await expect(notes).toContainText('Run stopped.');
+      52 | 	await expect(button).toHaveText('Execute workflow');
+    > 53 | 	await expect(button).toBeFocused();
+         | 	                     ^
+      54 | 	await expect(notes.getByRole('alert')).toHaveCount(0);
+      55 |
+      56 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-keeps-still.spec.ts:53:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/attachments/kilasflow-server-log-5dcf2de2338d02b23c5d8fd70a93dff58e4be90d.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry1/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('canvas-execute')
+    Expected: focused
+    Received: inactive
+    Timeout:  15000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('canvas-execute') with timeout 15000ms
+      - waiting for getByTestId('canvas-execute')
+        34 × locator resolved to <button type="button" data-testid="canvas-execute" class="pointer-events-auto inline-flex h-7 pointer-coarse:h-8 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 bg-primary text-primary-foreground shadow-lg shadow-black/40 hover:bg-(--kf-accent-hover) active:bg-(--kf-accent-press) disabled:hover:bg-primary">…</button>
+           - unexpected value "inactive"
+
+
+      51 | 	await expect(notes).toContainText('Run stopped.');
+      52 | 	await expect(button).toHaveText('Execute workflow');
+    > 53 | 	await expect(button).toBeFocused();
+         | 	                     ^
+      54 | 	await expect(notes.getByRole('alert')).toHaveCount(0);
+      55 |
+      56 | 	const [id] = await listExecutionIds(server.baseURL, workflow.id);
+        at /home/runner/work/kilas-flow/kilas-flow/e2e/tests/editor-keeps-still.spec.ts:53:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: kilasflow-server-log (text/plain) ───────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/attachments/kilasflow-server-log-a30f32f53fbd9171f06231d3fb67eb758123e938.log
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/editor-keeps-still-a-copy--6162f-topped-where-it-was-started-chromium-retry2/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/editor-keeps-still.spec.ts:31:1 › a copy and a run are reported over the canvas, and the run is stopped where it was started 
+  13 passed (57.6s)

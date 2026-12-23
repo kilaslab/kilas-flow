@@ -1,16 +1,23 @@
 
-Running 12 tests using 2 workers, shard 4 of 4
+Running 13 tests using 2 workers, shard 4 of 4
 
-[1/12] [chromium] › tests/node-view.spec.ts:30:1 › a double click opens the node view where the side panel comes in over the node
-[2/12] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
-[3/12] [chromium] › tests/node-view.spec.ts:53:1 › a double click opens the node view with Input, Parameters and Output from the last run
-[4/12] [chromium] › tests/node-view.spec.ts:99:1 › an empty pane runs the step from where it says nothing has come yet
-[5/12] [chromium] › tests/node-view.spec.ts:119:1 › a trigger has no input pane, so only its output offers the run
-[6/12] [chromium] › tests/node-view.spec.ts:159:1 › hovering an item marks the same item on the other side of the node
-[7/12] [chromium] › tests/smoke.spec.ts:22:1 › dashboard lists a workflow seeded over the API
-[8/12] [chromium] › tests/smoke.spec.ts:34:1 › a workflow reaches the local stub through the outbound policy
-[9/12] [chromium] › tests/smoke.spec.ts:54:1 › a different loopback stays refused by the outbound guard
-[10/12] [chromium] › tests/smoke.spec.ts:68:1 › a seeded schedule is listed back over the API
-[11/12] [chromium] › tests/smoke.spec.ts:80:1 › the embedded editor completes its postMessage handshake
-[12/12] [chromium] › tests/smoke.spec.ts:133:1 › the embedded editor saves and runs from a host page on another origin
-  12 passed (11.1s)
+[1/13] [chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[2/13] [chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[chromium] › tests/motion-frames.spec.ts:152:1 › opening the node picker on a 300-node canvas keeps frames under 33 ms
+[motion] the node picker opening on 300 nodes, frames over 33 ms: 0 of 36 (worst 33 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms); idle: 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms), 0 of 37 (worst 17 ms)
+
+[3/13] [chromium] › tests/node-states.spec.ts:567:1 › a running node spins and its wire marches, a timer wait says when it resumes, and both end as counts
+[chromium] › tests/motion-frames.spec.ts:123:1 › opening the inspector on a 300-node canvas keeps frames under 33 ms
+[motion] the inspector opening on 300 nodes, frames over 33 ms: 1 of 37 (worst 50 ms), 1 of 38 (worst 50 ms), 0 of 40 (worst 33 ms); idle: 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms), 0 of 40 (worst 17 ms)
+
+[4/13] [chromium] › tests/node-states.spec.ts:600:1 › a loop body counts its runs and its wires sum the iterations
+[5/13] [chromium] › tests/node-states.spec.ts:658:1 › a run refused by validation names each blocking node in the toast and the list, badges it, and opens it
+[6/13] [chromium] › tests/node-states.spec.ts:696:1 › a run on a 200-node canvas redraws only the nodes its events are about
+[7/13] [chromium] › tests/overlays.spec.ts:28:1 › a copy confirms in the one root toast region, which announces politely
+[8/13] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1440×900
+[9/13] [chromium] › tests/overlays.spec.ts:107:2 › dialogs take a width step and never scroll sideways at 1280×800
+[10/13] [chromium] › tests/required-fields.spec.ts:21:1 › an empty required field marks its node and itself until it is filled in
+[11/13] [chromium] › tests/required-fields.spec.ts:72:1 › a run refused for an empty required field lists it once, by its label, and drops it once filled
+[12/13] [chromium] › tests/toolbar-primary.spec.ts:28:1 › Save is the toolbar’s one filled button, only while there is something to save
+[13/13] [chromium] › tests/toolbar-primary.spec.ts:93:1 › on a narrow screen Save keeps its name with the label hidden
+  13 passed (27.9s)

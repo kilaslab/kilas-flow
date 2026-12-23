@@ -49,15 +49,15 @@
   "1 translate(284px, 121.5px) scale(1)"
  ],
  "shortcuts dialog": {
-  "f": "div[workflow-canvas|Manual Trigger              ! ]",
-  "escapeCloses": false,
-  "after": "BODY"
+  "f": "button[bits-c48|Close]",
+  "escapeCloses": true,
+  "after": "div[workflow-canvas|Manual Trigger              ! ]"
  },
  "shortcuts from the button": {
-  "f": "button[Keyboard shortcuts|]",
-  "t": "g[Manual Trigger main to First main|]",
-  "still": 1,
-  "after": "BODY"
+  "f": "button[bits-c50|Close]",
+  "t": "button[bits-c50|Close]",
+  "still": 0,
+  "after": "button[Keyboard shortcuts|]"
  },
  "errors": []
 }
