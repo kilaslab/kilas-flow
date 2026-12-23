@@ -494,6 +494,13 @@ type PropertyDefinition struct {
 	// Under TypeOptions.MultipleValues it describes **one element** of the
 	// list, not the list itself.
 	Default any `json:"default,omitempty"`
+	// Initial is what the editor stores in a newly added node in place of
+	// Default, when the two differ.
+	//
+	// Default also says what a node that stores nothing means, so it cannot
+	// change once workflows rely on it. Initial can: it is written down in
+	// every new node, and a stored or imported node never reads it.
+	Initial any `json:"initial,omitempty"`
 	// Options are the selectable values of an options or multiOptions control.
 	//
 	// Deliberately *only* that. n8n overloads the same field to carry nested

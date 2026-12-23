@@ -6,7 +6,7 @@
 	import type { Definition } from '#lib/api/generated/models/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	import { catalogEntries, entryLabel, fallbackEntry, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
+	import { catalogEntries, entryLabel, fallbackEntry, kindSearchHint, matchedAlias, searchCatalog, type CatalogEntry } from '#lib/workflow-editor/catalog.js';
 	import { buildPickerRows, firstPickerRows, movePickerCursor, pickerGroupKey, PICKER_ROWS_PER_STEP, rowsToFill, scrollTopToReveal } from '#lib/workflow-editor/picker-rows.js';
 	import { afterExit, afterNextPaint } from '#lib/workflow-editor/motion.js';
 	import { railWidth } from '#lib/workflow-editor/rail-width.svelte.js';
@@ -263,7 +263,7 @@
 					bind:this={searchInput}
 					bind:value={query}
 					class="focus-delegate h-6 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground"
-					placeholder={triggersOnly ? m.canvas_picker_search_triggers() : providesKind ? m.canvas_picker_search_kind({ kind: providesKind }) : m.canvas_picker_search_placeholder()}
+					placeholder={triggersOnly ? m.canvas_picker_search_triggers() : providesKind ? kindSearchHint(providesKind) : m.canvas_picker_search_placeholder()}
 					role="combobox"
 					aria-expanded="true"
 					aria-controls="node-picker-list"

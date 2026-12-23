@@ -38,7 +38,7 @@
 		type Assignment,
 		type AssignmentType
 	} from '#lib/workflow-editor/assignments.js';
-import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
+import { expressionSyntaxError, strayClosingBraces, unknownNodeReference, validateExpressionShape } from '#lib/workflow-editor/expression-grammar.js';
 	import { needsEvaluation, previewScheduler, type ExpressionPreviewSource, type PreviewAnswer } from '#lib/workflow-editor/expression-preview.js';
 	import {
 		VALUELESS_OPERATORS,
@@ -67,9 +67,11 @@ import { expressionSyntaxError, unknownNodeReference, validateExpressionShape } 
 		flipColumnSource,
 		isModelDefined,
 		isWholeExpression,
+		incomingColumns,
 		knownColumnType,
 		matchableColumns,
 		readMapping,
+		topLevelNames,
 		wholeExpressionTemplate,
 		writableColumns,
 		writeMapping
@@ -99,8 +101,9 @@ import { asExpression, asFixed, choiceAfterMove, expressionFromTyping, expressio
 	import ExpressionText from './expression-text.svelte';
 	import OptionSelect, { type OptionSelectOption } from '#lib/components/dashboard/option-select.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-import { loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
+import { listsOwnRecords, loadSoon, loaderSignature } from '#lib/workflow-editor/loader-cache.js';
 import { offeredOptions } from '#lib/workflow-editor/visibility.js';
+	import { isEmbedded } from '#lib/embed/embedded.js';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let {
@@ -274,6 +277,8 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		options: [],
 		reason: ''
 	});
+	/** Whether the list has answered, so that "none yet" is not said while it is on its way. */
+	let listSettled = $state(false);
 	/** A resource mapper's columns, and the mapping over them. */
 	let schemaState = $state<{ fields: MapperColumn[]; reason: string }>({ fields: [], reason: '' });
 	/** Whether the loader has answered yet (with columns, with none, or with a failure). */
@@ -282,6 +287,14 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	// The live columns when they have loaded, the stored copy until then, so
 	// the form is not empty on the first render of a saved node.
 	const schemaColumns = $derived(schemaState.fields.length > 0 ? schemaState.fields : (mapping.schema ?? []));
+
+	/** What automatic mapping will do with the fields known to come in; null while none are known. */
+	const incoming = $derived(
+		property.kind === 'resourceMapper' && upstreamFieldPaths.length > 0 && schemaColumns.length > 0
+			? incomingColumns(schemaColumns, topLevelNames(upstreamFieldPaths), property.mapper?.matchesLoosely === true)
+			: null
+	);
+	const named = (columns: MapperColumn[]) => columns.map((column) => column.displayName).join(', ');
 
 	/** A resource mapper's columns depend on the parameters it declared, as above. */
 	const schemaKey = $derived(property.kind === 'resourceMapper' ? loaderSignature(property.mapper?.schema, siblings, contextKey) : '');
@@ -438,6 +451,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			load: () => untrack(() => loadOptions(property, mode)),
 			apply: (result) => {
 				loadState = result;
+				listSettled = true;
 				const moved = listed !== null && listed.owner === owner && listed.key !== key;
 				listed = { owner, key };
 				if (!moved || property.kind !== 'options' || !loader.dependsOn?.length || loader.credentialType) return;
@@ -445,9 +459,36 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				if (next !== undefined) untrack(() => onChange(next));
 			},
 			fail: (reason) => ({ options: [], reason }),
-			cache: optionsCache
+			cache: listsOwnRecords(loader) ? undefined : optionsCache,
+			keep: (result) => result.options.length > 0
 		});
 	});
+
+	/**
+	 * Asks again as the list is opened, and as the reader comes back to a window
+	 * whose list was empty: they went to make what was missing from it.
+	 */
+	async function refreshList() {
+		if (!activeLoader || !loadOptions || (loadState.options.length > 0 && !listsOwnRecords(activeLoader))) return;
+		const key = loaderKey;
+		try {
+			const result = await loadOptions(property, property.kind === 'resourceLocator' ? locator.mode : undefined);
+			if (key === loaderKey) loadState = result;
+		} catch {
+			// The list keeps what it showed: a failure on the way in is the effect's to say.
+		}
+	}
+
+	/** The data table picker, which can send the reader off to make one. */
+	const picksDataTable = $derived(activeLoader?.source === 'internal' && activeLoader.name === 'datastores' && !isEmbedded());
+	/** An entry no table's id can be. */
+	const NEW_DATA_TABLE = ':new-data-table';
+
+	function pickListed(next: string) {
+		// In a tab of its own: this workflow may have changes nobody saved.
+		if (next === NEW_DATA_TABLE) window.open('/datastores', '_blank', 'noopener');
+		else onChange(writeLocator({ ...locator, value: next, cachedResultName: selectedLabel(next) }));
+	}
 
 	const selected = $derived(Array.isArray(value) ? (value as unknown[]).map(String) : []);
 
@@ -666,12 +707,25 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	 * row for both.
 	 */
 	function assignmentProblem(row: Assignment): string | null {
-		if (!assignmentIsExpression(row)) return null;
-		const text = assignmentText(row);
+		return assignmentIsExpression(row) ? rowExpressionProblem(assignmentText(row)) : null;
+	}
+
+	function rowExpressionProblem(text: string): string | null {
 		const syntax = expressionSyntaxError(text);
 		if (syntax) return syntax;
+		if (strayClosingBraces(text)) return m.canvas_expression_stray_braces();
 		const missingNode = unknownNodeReference(text, workflowNodeNames);
 		return missingNode === null ? null : m.canvas_expression_unknown_node({ name: missingNode });
+	}
+
+	/** The same for the two sides of a condition, which said nothing and ran to the wrong branch. */
+	function conditionProblem(row: Condition): string | null {
+		const sides = VALUELESS_OPERATORS.includes(row.operator.operation) ? [row.leftValue] : [row.leftValue, row.rightValue];
+		for (const side of sides) {
+			const problem = isExpression(side) ? rowExpressionProblem(expressionTemplate(side)) : null;
+			if (problem) return problem;
+		}
+		return null;
 	}
 
 	function toggleAssignmentExpression(index: number) {
@@ -823,7 +877,8 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 	]);
 	const locatorValueChoices = $derived<OptionSelectOption[]>([
 		{ value: '', label: (locatorMode?.kind === 'options' ? locatorMode.placeholder : '') || m.properties_choose() },
-		...selectableOptions.map((option) => ({ value: option.value, label: option.label }))
+		...selectableOptions.map((option) => ({ value: option.value, label: option.label })),
+		...(picksDataTable ? [{ value: NEW_DATA_TABLE, label: m.datastores_new(), testid: 'new-data-table-option' }] : [])
 	]);
 	const mappingModeChoices = $derived<OptionSelectOption[]>([
 		{ value: 'defineBelow', label: m.properties_map_manually() },
@@ -973,6 +1028,10 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		return typeof input === 'string' ? input : JSON.stringify(input);
 	}
 </script>
+
+<svelte:window onfocus={() => {
+	if (picksDataTable && listSettled && loadState.options.length === 0) void refreshList();
+}} />
 
 <!-- The control for one fixed mapper column, whatever kind of row holds it. A
      column that holds an expression is edited as its template and stays an
@@ -1167,7 +1226,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 		     even when it is not in the list — a saved node, a loader still
 		     pending, or a loader that failed must not render as the first
 		     option and read back as a silent change. -->
-		<OptionSelect id={`property-${fieldID}`} value={stringValue} options={optionChoices} class="w-full" onchange={(next) => onChange(next)} />
+		<OptionSelect id={`property-${fieldID}`} value={stringValue} options={optionChoices} class="w-full" onopen={() => void refreshList()} onchange={(next) => onChange(next)} />
 		{#if loadState.reason}
 			<p class="text-2xs leading-4 text-muted-foreground">{asSentence(loadState.reason)}</p>
 		{/if}
@@ -1413,7 +1472,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 						{locatorDisplay ? m.properties_unknown_mode({ mode: locator.mode, value: locatorDisplay }) : m.properties_unknown_mode_empty({ mode: locator.mode })}
 					</p>
 				{:else if locatorMode.kind === 'options'}
-					<OptionSelect id={`property-${fieldID}`} value={displayValue(locator.value)} options={locatorValueChoices} class="flex-1" onchange={(next) => onChange(writeLocator({ ...locator, value: next, cachedResultName: selectedLabel(next) }))} />
+					<OptionSelect id={`property-${fieldID}`} value={displayValue(locator.value)} options={locatorValueChoices} class="flex-1" controlled={picksDataTable} onopen={() => void refreshList()} onchange={pickListed} />
 				{:else}
 					<input id={`property-${fieldID}`} value={displayValue(locator.value)} placeholder={locatorMode.placeholder ?? ''} class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs" oninput={(event) => onChange(writeLocator({ ...locator, value: event.currentTarget.value }))} />
 				{/if}
@@ -1423,6 +1482,11 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 			{/if}
 			{#if loadState.reason && locatorMode?.kind === 'options'}
 				<p class="text-2xs leading-4 text-muted-foreground">{asSentence(loadState.reason)}</p>
+			{:else if picksDataTable && listSettled && loadState.options.length === 0}
+				<p class="text-2xs leading-4 text-muted-foreground" data-testid="no-data-tables">
+					{m.properties_no_data_tables()}
+					<a href="/datastores" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-foreground">{m.datastores_new()}</a>
+				</p>
 			{/if}
 		</div>
 	{:else if property.kind === 'resourceMapper'}
@@ -1461,6 +1525,13 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				<p class="rounded border border-dashed border-input px-2 py-1 text-2xs leading-4 text-muted-foreground">
 					{#if schemaColumns.length === 0}
 						{asSentence(schemaState.reason) || m.properties_columns_not_loaded()}
+					{:else if incoming && incoming.filled.length + incoming.empty.length > 0}
+						{#if incoming.filled.length > 0}<span class="block" data-testid="automap-filled">{m.properties_automap_filled({ columns: named(incoming.filled) })}</span>{/if}
+						{#if incoming.filled.length === 0}
+							<span class="block text-destructive" data-testid="automap-nothing">{m.properties_automap_nothing({ columns: named(incoming.empty) })}</span>
+						{:else if incoming.empty.length > 0}
+							<span class="block" data-testid="automap-empty">{m.properties_automap_empty({ columns: named(incoming.empty) })}</span>
+						{/if}
 					{:else}
 						{@const matched = writableColumns(schemaColumns, mapping).map((column) => column.displayName).join(', ')}
 						{matched ? m.properties_automap_summary({ columns: matched }) : m.properties_automap_summary_none()}
@@ -1530,6 +1601,7 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 				<OptionSelect aria-label={m.properties_combinator_aria({ label: property.label })} value={conditionFilter.combinator} options={combinatorChoices} class="text-2xs" onchange={(next) => writeFilter({ combinator: next === 'or' ? 'or' : 'and' })} />
 			</div>
 			{#each conditionFilter.conditions as row, index (index)}
+				{@const rowProblem = conditionProblem(row)}
 				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 rounded border border-border/70 p-1" data-row>
 					<div class="flex items-center">
 						<span class="min-w-0 flex-1 truncate text-2xs font-medium text-muted-foreground">{m.properties_condition_heading({ index: index + 1 })}</span>
@@ -1557,6 +1629,9 @@ import { offeredOptions } from '#lib/workflow-editor/visibility.js';
 						<div class="flex items-start gap-1">
 							{@render conditionOperand(index, 'rightValue', row.rightValue, m.properties_condition_right_aria({ label: property.label, index: index + 1 }), m.properties_condition_right_mode_aria({ label: property.label, index: index + 1 }))}
 						</div>
+					{/if}
+					{#if rowProblem}
+						<p class="text-2xs leading-4 text-destructive" data-condition-problem>{rowProblem}</p>
 					{/if}
 				</div>
 			{/each}

@@ -2548,6 +2548,16 @@ func calculatorToolNode() node.Definition {
 	// toolDescription) stayed unactivatable while the validator said the
 	// parameter was optional.
 	definition.Parameters = optionalProperty(definition.Parameters, "expression")
+	// What the tool does never varies, so a new one says it already and runs as
+	// it is placed.
+	for index := range definition.Parameters {
+		switch definition.Parameters[index].Key {
+		case "toolName":
+			definition.Parameters[index].Initial = "calculator"
+		case "toolDescription":
+			definition.Parameters[index].Initial = "Works out an arithmetic expression, for example (19 - 32) * 5 / 9. Use it for every calculation."
+		}
+	}
 	definition.Validate = validateCalculatorToolConfiguration
 	return definition
 }

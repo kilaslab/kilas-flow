@@ -181,6 +181,20 @@ export function roleLabel(name: string, kind: string, optionLabel: string): stri
 	}
 }
 
+/** The search box's hint for a slot, in the words the canvas has for it and never the port's own name. */
+export function kindSearchHint(kind: string): string {
+	switch (kind) {
+		case 'ai_languageModel':
+			return m.canvas_picker_search_models();
+		case 'ai_memory':
+			return m.canvas_picker_search_memory();
+		case 'ai_tool':
+			return m.canvas_picker_search_tools();
+		default:
+			return m.canvas_picker_search_placeholder();
+	}
+}
+
 /** What the picker prints for an entry: the role a variant plays, or the type's own name. */
 export function entryLabel(entry: CatalogEntry): string {
 	return entry.variant?.label ?? entry.displayName;
@@ -208,7 +222,8 @@ export const MANUAL_TRIGGER_TYPE = 'kilasflow.manual';
 export const HTTP_REQUEST_TYPE = 'kilasflow.httpRequest';
 
 /** The steps most workflows are made of, most used first: they lead their category. */
-const LEADING_TYPES = [HTTP_REQUEST_TYPE, 'kilasflow.if', 'kilasflow.set', 'kilasflow.jsCode', 'kilasflow.merge', 'kilasflow.agent'];
+// Simple Memory leads the memories: it is the one that needs no account.
+const LEADING_TYPES = [HTTP_REQUEST_TYPE, 'kilasflow.if', 'kilasflow.set', 'kilasflow.jsCode', 'kilasflow.merge', 'kilasflow.agent', 'kilasflow.memoryBuffer'];
 
 function leads(definition: Definition): number {
 	if (definition.type === MANUAL_TRIGGER_TYPE) return LEADING_TYPES.length + 1;

@@ -759,7 +759,10 @@ export function cloneWorkflowDocument(document: Document): Document {
 function valuesFromDefinitions(definitions: NonNullable<Definition['parameters']>): Record<string, unknown> {
 	const values: Record<string, unknown> = {};
 	for (const definition of definitions) {
-		if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
+		// A new node starts with `initial` where the definition has one; `default`
+		// is also what a stored node without the value means, and may differ.
+		if (Object.hasOwn(definition, 'initial')) values[definition.key] = clone(definition.initial);
+		else if (Object.hasOwn(definition, 'default')) values[definition.key] = clone(definition.default);
 	}
 	return values;
 }

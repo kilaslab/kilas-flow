@@ -133,7 +133,8 @@ func DatastoreColumns(describe func(ctx context.Context, tenantID, ref string) (
 		}
 		ref := strings.TrimSpace(scope.Dependencies[DatastoreDependency])
 		if ref == "" {
-			return property.MapperSchema{}, fmt.Errorf("choose a data table first")
+			// Nothing is wrong yet: the person has not got to the table.
+			return property.MapperSchema{Fields: []property.MapperField{}, Reason: "choose a data table first"}, nil
 		}
 		columns, err := describe(ctx, scope.TenantID, ref)
 		if err != nil {

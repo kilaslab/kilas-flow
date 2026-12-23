@@ -20,6 +20,7 @@ import (
 
 	"github.com/kilaslab/kilas-flow/internal/ai"
 	"github.com/kilaslab/kilas-flow/internal/engine"
+	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/redisclient/redistest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 	"github.com/kilaslab/kilas-flow/internal/sqlnode"
@@ -665,4 +666,31 @@ func TestRedisChatMemoryKeysAreTheSessionKeyAsResolved(t *testing.T) {
 	if !selected {
 		t.Fatalf("the credential's database was never selected; commands = %v", server.Commands())
 	}
+}
+
+// A new node names a table of ours; a node stored or imported without the value
+// has its conversations in the old one, and has to go on finding them there.
+func TestANewPostgresChatMemoryNamesItsOwnTableAndAStoredOneKeepsItsOld(t *testing.T) {
+	t.Parallel()
+	registry := node.NewRegistry()
+	if err := nodes.RegisterAll(registry); err != nil {
+		t.Fatal(err)
+	}
+	definition, found := registry.Lookup(nodes.MemoryPostgresChatNodeType, workflow.V(1))
+	if !found {
+		t.Fatal("Postgres Chat Memory is not registered")
+	}
+	for _, parameter := range definition.Parameters {
+		if parameter.Key != "tableName" {
+			continue
+		}
+		if parameter.Default != "n8n_chat_histories" {
+			t.Errorf("a node that stores no table reads %v, want n8n_chat_histories: its conversations are there", parameter.Default)
+		}
+		if parameter.Initial != "kilasflow_chat_histories" {
+			t.Errorf("a new node starts with %v, want kilasflow_chat_histories", parameter.Initial)
+		}
+		return
+	}
+	t.Fatal("Postgres Chat Memory has no tableName")
 }

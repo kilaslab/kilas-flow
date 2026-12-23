@@ -224,6 +224,12 @@ export function parseConsole(value: unknown): ConsoleDetail | null {
 	return lines.length > 0 || truncated ? { lines, truncated } : null;
 }
 
+/** The first few warnings of a run that finished: what a step that succeeded still has to say. */
+export function runWarnings(run: { console?: unknown }): string[] {
+	const lines = parseConsole(run.console)?.lines ?? [];
+	return lines.filter((line) => line.level === 'warn').slice(0, 3).map((line) => line.text);
+}
+
 /** warn and error stand out from ordinary output; debug recedes. */
 export function consoleTone(level: string): string {
 	switch (level) {
