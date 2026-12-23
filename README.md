@@ -1,6 +1,6 @@
 # KilasFlow showcase
 
-Captured by the Showcase workflow from main at b8b1525d5fcb515f5724fc7201a6fe6c4d3a89c8.
+Captured by the Showcase workflow from main at 7d8211be4d4fef2c85cd34d40fb151292874b416.
 Regenerate locally with `make screenshots`.
 
 The capture's own output is in [capture.log](./capture.log).
@@ -312,6 +312,30 @@ The capture's own output is in [capture.log](./capture.log).
 ## 79-agent-node-dark
 
 ![79-agent-node-dark](./79-agent-node-dark.png)
+
+## 80-model-selector-canvas-light
+
+![80-model-selector-canvas-light](./80-model-selector-canvas-light.png)
+
+## 81-model-selector-node-light
+
+![81-model-selector-node-light](./81-model-selector-node-light.png)
+
+## 82-model-selector-run-light
+
+![82-model-selector-run-light](./82-model-selector-run-light.png)
+
+## 83-model-selector-canvas-dark
+
+![83-model-selector-canvas-dark](./83-model-selector-canvas-dark.png)
+
+## 84-model-selector-node-dark
+
+![84-model-selector-node-dark](./84-model-selector-node-dark.png)
+
+## 85-model-selector-run-dark
+
+![85-model-selector-run-dark](./85-model-selector-run-dark.png)
 
 ## example-nextjs-01-automations
 
