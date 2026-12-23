@@ -429,6 +429,9 @@ func run(args []string) error {
 	if err := loadoptions.RegisterAirtable(optionLoader); err != nil {
 		return fmt.Errorf("register the Airtable option loaders: %w", err)
 	}
+	if err := loadoptions.RegisterSupabase(optionLoader); err != nil {
+		return fmt.Errorf("register the Supabase option loader: %w", err)
+	}
 	// Generated node packs. The definitions, their routing and their option
 	// loaders are registered together: a pack whose runtime is missing fails
 	// here rather than on its first execution.

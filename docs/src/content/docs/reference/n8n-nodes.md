@@ -472,8 +472,8 @@ Not in the report:
 
 ### Supabase
 
-- It signs in with the project's URL and secret key. A node that used OAuth2 is
-  `blocking` until you attach that credential.
+- A node that used OAuth2 keeps its project. Attach a *Supabase OAuth2 API* credential and
+  press **Connect**. Without a project reference it is `blocking`.
 - An Update or Delete with an empty filter is refused, because it would change the whole
   table.
 

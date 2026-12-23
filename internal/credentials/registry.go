@@ -57,6 +57,10 @@ const (
 	// that service knows. A generic request is refused, as it is for a Google
 	// service account.
 	PlacementAWSSigV4 Placement = "awsSigV4"
+	// PlacementSupabaseManagement is a Supabase account's token. It reads the
+	// keys of the account's projects, so only SupabaseManagement sends it, and
+	// a generic request is refused.
+	PlacementSupabaseManagement Placement = "supabaseManagement"
 )
 
 // credentialPathMarker is what a node writes where a credential field goes.
@@ -292,8 +296,9 @@ func cloneType(credentialType Type) Type {
 // SignsAnyRequest reports whether the type can authenticate an arbitrary HTTP
 // request it is handed. A type with no authentication cannot, and neither can
 // a Google service account, whose token is minted for the scopes of the one
-// node that uses it, nor an AWS key, whose signature names one service;
-// ApplyAuthentication refuses all three, so a caller that checks a type up
+// node that uses it, nor an AWS key, whose signature names one service, nor a
+// Supabase account's token, which reads its projects' keys;
+// ApplyAuthentication refuses them all, so a caller that checks a type up
 // front (a pack being loaded, say) asks this instead of looking at
 // Authenticate alone.
 func (credentialType Type) SignsAnyRequest() bool {
@@ -301,7 +306,7 @@ func (credentialType Type) SignsAnyRequest() bool {
 		return false
 	}
 	switch credentialType.Authenticate.Placement {
-	case PlacementGoogleServiceAccount, PlacementAWSSigV4:
+	case PlacementGoogleServiceAccount, PlacementAWSSigV4, PlacementSupabaseManagement:
 		return false
 	}
 	return true
@@ -328,6 +333,9 @@ func ApplyAuthentication(request *http.Request, credentialType Type, fields map[
 	case PlacementAWSSigV4:
 		return fmt.Errorf("credential type %q signs a request for one AWS service, "+
 			"so only a node that calls that service can use it", credentialType.ID)
+	case PlacementSupabaseManagement:
+		return fmt.Errorf("credential type %q signs in to a Supabase account, which only the Supabase node uses; "+
+			"sign another request to a project with a supabaseApi credential", credentialType.ID)
 	case PlacementPath:
 		substituted := credentialPathMarker.ReplaceAllStringFunc(request.URL.Path, func(match string) string {
 			return fields[credentialPathMarker.FindStringSubmatch(match)[1]]
@@ -674,6 +682,9 @@ func RunTest(ctx context.Context, credentialType Type, record Record, fields map
 	}
 	if credentialType.Authenticate != nil && credentialType.Authenticate.Placement == PlacementAWSSigV4 {
 		return runAWSTest(ctx, credentialType, record, fields, policy)
+	}
+	if credentialType.Authenticate != nil && credentialType.Authenticate.Placement == PlacementSupabaseManagement {
+		return runSupabaseTest(ctx, NewSupabaseManagement(policy, nil), record, fields)
 	}
 	// An optional field left empty probes the address its type declares, the
 	// one a node using the credential falls back to.

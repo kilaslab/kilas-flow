@@ -572,6 +572,10 @@ func FetchOAuthAccount(ctx context.Context, client *http.Client, typeID, endpoin
 		// token it refused.
 		return fetchSlackAccount(ctx, client, endpoint, accessToken)
 	}
+	if IsSupabaseOAuth(typeID) {
+		// A list of projects, which names the organization that was connected.
+		return fetchSupabaseAccount(ctx, client, endpoint, accessToken)
+	}
 	if strings.TrimSpace(endpoint) == "" {
 		endpoint = googleIdentityURL(typeID)
 	}
