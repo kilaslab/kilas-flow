@@ -5,7 +5,7 @@
 	import X from '@lucide/svelte/icons/x';
 
 	import * as m from '#lib/paraglide/messages.js';
-	import { describe, fieldProblem, schemaFields, typeName, writeFields, type Schema, type SchemaField } from '#lib/workflow-editor/schema-fields.js';
+	import { describe, fieldProblem, schemaFields, typeName, unshownKeywords, writeFields, type Schema, type SchemaField } from '#lib/workflow-editor/schema-fields.js';
 
 	import SchemaNested from './schema-nested.svelte';
 	import SchemaTypeSelect from './schema-type-select.svelte';
@@ -78,9 +78,11 @@
 			{#if problem}
 				<p class="text-2xs leading-4 {problem === 'repeated' ? 'text-destructive' : 'text-muted-foreground'}" data-schema-problem={problem}>{problem === 'repeated' ? m.properties_schema_name_repeated() : m.properties_schema_name_missing()}</p>
 			{/if}
-			<div class="grid grid-cols-[minmax(0,1fr)] gap-1 empty:hidden {type === 'object' || type === 'array' ? 'border-l-2 border-border pl-2' : ''}">
-				<SchemaNested schema={row.schema} label={row.name || spoken} onChange={(next) => update(index, { schema: next })} />
-			</div>
+			{#if type === 'object' || type === 'array' || unshownKeywords(row.schema).length > 0}
+				<div class="grid grid-cols-[minmax(0,1fr)] gap-1 {type === 'object' || type === 'array' ? 'border-l-2 border-border pl-2' : ''}">
+					<SchemaNested schema={row.schema} label={row.name || spoken} onChange={(next) => update(index, { schema: next })} />
+				</div>
+			{/if}
 		</div>
 	{/each}
 	<button type="button" class="inline-flex h-6 items-center gap-1 justify-self-start rounded border border-border px-1 text-2xs transition-colors hover:bg-muted" onclick={add}>
