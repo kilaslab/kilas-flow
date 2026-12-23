@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PropertyDefinition } from '#lib/api/generated/models/index.js';
 
+import { flipMode } from '#lib/workflow-editor/parameter.js';
+
 import PropertyField from './property-field.svelte';
 
 // The styled select mounts its list only when opened, so these server
@@ -913,5 +915,95 @@ describe('a fixed collection with one set of fields', () => {
 
 	it('keeps the JSON box for fields that are one expression', () => {
 		expect(html(OPTIONS, { limitWaitTime: { values: { mode: 'expression', value: '{{ $json.limit }}' } } })).toContain('$json.limit');
+	});
+});
+
+describe('a list of rows that was a JSON box', () => {
+	const EMBEDS: PropertyDefinition = {
+		key: 'embeds',
+		label: 'Embeds',
+		kind: 'fixedCollection',
+		required: false,
+		typeOptions: { multipleValues: true, jsonValue: true },
+		groups: [
+			{
+				key: 'values',
+				label: 'Embed',
+				fields: [
+					{ key: 'title', label: 'Title', kind: 'string', required: false },
+					{ key: 'color', label: 'Color', kind: 'string', required: false, typeOptions: { editor: 'color' } }
+				]
+			}
+		]
+	};
+
+	it('opens the text of its value as rows', () => {
+		const markup = html(EMBEDS, '{"values":[{"title":"Release"}]}');
+		expect(markup).toContain('value="Release"');
+		expect(markup).not.toContain('<textarea');
+	});
+
+	it('shows what rows cannot as JSON, and says so', () => {
+		const markup = html(EMBEDS, { values: ['text'] });
+		expect(markup).toContain('data-outside-form');
+		expect(markup).toMatch(/<textarea[^>]*aria-label="Embeds value"/);
+		expect(markup).not.toContain('Add Embed');
+		expect(html(EMBEDS, '{ not json')).toContain('This is not valid JSON yet.');
+	});
+
+	it('an expression in its place stays one, with the way back to the form', () => {
+		const markup = html(EMBEDS, { mode: 'expression', value: '{{ $json.embeds }}' });
+		expect(markup).toContain('{{ $json.embeds }}');
+		expect(markup).toContain('data-mode-toggle');
+		// The rows offer the switch too, and so does the text of an expression
+		// that was switched to Fixed.
+		expect(html(EMBEDS, undefined)).toContain('data-mode-toggle');
+		const fixed = html(EMBEDS, flipMode('fixedCollection', { mode: 'expression', value: '{{ $json.embeds }}' }));
+		expect(fixed).toMatch(/<textarea[^>]*>\{\{ \$json\.embeds \}\}/);
+		expect(fixed).toContain('data-mode-toggle');
+		// A list no node reads as an expression has none to offer.
+		expect(html({ ...EMBEDS, typeOptions: { multipleValues: true } }, undefined)).not.toContain('data-mode-toggle');
+	});
+
+	it('shows an expression an import kept in a row as one, without its mark', () => {
+		const markup = html(EMBEDS, { values: [{ title: '={{ $json.title }}' }] });
+		expect(markup).toContain('{{ $json.title }}');
+		expect(markup).not.toContain('={{');
+	});
+
+	it('shows a colour as the text a colour is written in, whatever it is stored as', () => {
+		const colour = (value: unknown) => [...html(EMBEDS, { values: [{ color: value }] }).matchAll(/<input[^>]*>/g)].map(([tag]) => [tag.match(/type="(\w+)"/)?.[1], tag.match(/value="([^"]*)"/)?.[1]]).slice(-2);
+		expect(colour('#00FF00')).toEqual([['color', '#00ff00'], [undefined, '#00FF00']]);
+		expect(colour(65280)).toEqual([['color', '#00ff00'], [undefined, '#00ff00']]);
+		expect(colour('red')).toEqual([['color', ''], [undefined, 'red']]);
+	});
+});
+
+describe('a schema', () => {
+	it('says of which field a Required box is', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["mood"],"properties":{"mood":{"type":"string"},"topic":{"type":"string"}}}');
+		for (const text of ['aria-label="Required: mood"', 'aria-label="Required: topic"']) expect(markup).toContain(text);
+	});
+
+	const SHAPE: PropertyDefinition = { key: 'jsonSchema', label: 'Answer', kind: 'string', required: false, typeOptions: { editor: 'jsonSchema' } };
+
+	it('is a list of fields, nested ones too', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["mood"],"properties":{"mood":{"type":"string","enum":["good","bad"],"description":"How it reads"},"order":{"type":"object","properties":{"total":{"type":"number"}}}}}');
+		for (const text of ['value="mood"', 'value="How it reads"', 'value="order"', 'value="total"', 'aria-label="Name of order field 1"']) expect(markup).toContain(text);
+		expect(markup).toMatch(/data-schema-unshown[^>]*>[^<]*enum/);
+		expect(markup).not.toContain('<textarea');
+	});
+
+	it('that no list of fields can show is its JSON', () => {
+		const markup = html(SHAPE, '{"type":"object","required":["gone"],"properties":{}}');
+		expect(markup).toContain('<textarea');
+		expect(markup).toContain('This schema says more than a list of fields can show');
+		expect(html(SHAPE, '{ "type": ')).toContain('This is not valid JSON yet.');
+	});
+
+	it('of a list item says what each item is', () => {
+		const markup = render(PropertyField, { props: { property: SHAPE, value: '{"type":"string"}', shownWith: { schemaType: 'itemList' }, onChange() {} } }).body;
+		expect(markup).toContain('Each item is');
+		expect(markup).toContain('<option value="string" selected');
 	});
 });

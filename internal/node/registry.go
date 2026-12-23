@@ -1371,9 +1371,11 @@ const (
 	PropertyResourceMapper  = propertypkg.KindResourceMapper
 )
 
-// The code editor a string field may ask for through its TypeOptions.
+// The editors a string field may ask for through its TypeOptions.
 const (
 	EditorCode               = propertypkg.EditorCode
+	EditorColor              = propertypkg.EditorColor
+	EditorJSONSchema         = propertypkg.EditorJSONSchema
 	EditorLanguageJavaScript = propertypkg.EditorLanguageJavaScript
 	EditorLanguageGo         = propertypkg.EditorLanguageGo
 	EditorLanguagePython     = propertypkg.EditorLanguagePython
