@@ -31,7 +31,7 @@ for (const { key, look } of LOOKS) {
 			node('store', 'Vector store', 'vectorStore', 1060, 60),
 			node('agent', 'AI Agent', 'agent', 640, 300),
 			node('bad', 'Old n8n node', 'unsupported', 900, 300, { originalType: '@n8n/n8n-nodes-langchain.toolSerpApi', originalTypeVersion: 1 }),
-			node('note', 'With a note', 'set', 280, 320, {}, { notes: 'Remember to change the shop name before go live', notesInFlow: true })
+			node('note', 'With a note', 'set', 280, 320)
 		], [main('m1', 'hook', 'switch'), main('m3', 'merge', 'wait')]));
 		await open(page, server, mix.id, look);
 		await n.shot('mixed', true);
