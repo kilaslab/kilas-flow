@@ -124,6 +124,6 @@ describe('activationFailure', () => {
 	});
 
 	it('reports a failure that never reached the server', () => {
-		expect(activationFailure(new TypeError('Failed to fetch'))).toBe('Failed to fetch');
+		expect(activationFailure(new TypeError('Failed to fetch'))).toBe('KilasFlow could not be reached. Check your connection and try again.');
 	});
 });

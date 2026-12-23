@@ -338,7 +338,8 @@ func (model *Anthropic) requestBody(request ModelRequest, stream bool) (anthropi
 	if payload.MaxTokens <= 0 {
 		payload.MaxTokens = DefaultAnthropicMaxTokens
 	}
-	if model.options.Thinking {
+	if model.options.Thinking && request.ToolChoice != ToolChoiceRequired &&
+		!(model.options.ThinkingBudget > 0 && unsignedToolTurn(request.Messages)) {
 		// Thinking refuses the sampling knobs, so they are not sent at all
 		// rather than sent and refused.
 		if budget := model.options.ThinkingBudget; budget > 0 {
@@ -417,7 +418,37 @@ func (model *Anthropic) requestBody(request ModelRequest, stream bool) (anthropi
 			Name: tool.Name, Description: tool.Description, InputSchema: schema,
 		})
 	}
+	if len(payload.Tools) > 0 {
+		switch request.ToolChoice {
+		case ToolChoiceRequired:
+			payload.ToolChoice = map[string]any{"type": "any"}
+		case ToolChoiceNone:
+			payload.ToolChoice = map[string]any{"type": "none"}
+		}
+	}
 	return payload, nil
+}
+
+// unsignedToolTurn reports whether the conversation is waiting on the results
+// of tools that were asked for without thinking.
+//
+// The API refuses a thinking budget on such a request: the turn that asked must
+// open with its own signed thinking. (Adaptive thinking has no such rule.) It is what another provider's model leaves
+// behind when this one takes over as the fallback, and what a turn made to
+// call a tool leaves, since that turn cannot think either. The request goes
+// out without thinking instead of being refused.
+func unsignedToolTurn(messages []Message) bool {
+	for index := len(messages) - 1; index >= 0; index-- {
+		switch message := messages[index]; {
+		case message.Role == RoleTool:
+			continue
+		case message.Role == RoleAssistant && len(message.ToolCalls) > 0:
+			return len(message.ReasoningBlocks) == 0
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // appendBlocks adds content to the conversation, merging into the previous
@@ -519,6 +550,7 @@ type anthropicRequest struct {
 	System      string             `json:"system,omitempty"`
 	Messages    []anthropicMessage `json:"messages"`
 	Tools       []anthropicTool    `json:"tools,omitempty"`
+	ToolChoice  map[string]any     `json:"tool_choice,omitempty"`
 	Temperature *float64           `json:"temperature,omitempty"`
 	TopP        *float64           `json:"top_p,omitempty"`
 	TopK        *int               `json:"top_k,omitempty"`

@@ -55,6 +55,31 @@ describe('reduceChatStream', () => {
 		expect(state.tools.map((tool) => tool.status)).toEqual(['done', 'running']);
 	});
 
+	it('gives each of two calls to one tool that ran together its own result', () => {
+		const state = reduceChatStream([
+			ai('ai.tool.started', { tool: 'lookup', detail: { id: 1 }, call: { id: 'c1' } }),
+			ai('ai.tool.started', { tool: 'lookup', detail: { id: 2 }, call: { id: 'c2' } }),
+			ai('ai.tool.completed', { tool: 'lookup', detail: 'first', call: { id: 'c1' } }),
+			ai('ai.tool.failed', { tool: 'lookup', error: 'no second', call: { id: 'c2' } })
+		]);
+		expect(state.tools).toEqual([
+			{ key: 'lookup#1', name: 'lookup', status: 'done', input: { id: 1 }, output: 'first' },
+			{ key: 'lookup#2', name: 'lookup', status: 'failed', input: { id: 2 }, error: 'no second' }
+		]);
+	});
+
+	it('drops what a failed model had written when the fallback answers', () => {
+		const state = reduceChatStream([
+			ai('ai.model.started', { model: 'main' }),
+			ai('ai.model.delta', { delta: 'Half an ans' }),
+			ai('ai.model.failed', { model: 'main', error: 'cut off' }),
+			ai('ai.model.delta', { delta: '\n\n' }),
+			ai('ai.model.started', { model: 'spare' }),
+			ai('ai.model.delta', { delta: 'The whole answer' })
+		]);
+		expect(state.text.trim()).toBe('The whole answer');
+	});
+
 	it('ignores events that are not about an AI step', () => {
 		const state = reduceChatStream([
 			{ id: 99, type: 'node.started', executionId: 'ex_1', nodeId: 'chat', at: '', status: 'running' },

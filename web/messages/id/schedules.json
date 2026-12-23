@@ -10,6 +10,8 @@
 	"schedules_trigger_managed": "Dikelola oleh node Schedule Trigger —",
 	"schedules_open_in_editor": "buka di editor",
 	"schedules_active": "Aktif",
+	"schedules_saved_toast": "Jadwal disimpan",
+	"schedules_deleted_toast": "Jadwal dihapus",
 	"schedules_paused": "Dijeda",
 	"schedules_delete": "Hapus",
 	"schedules_form_description": "Otomasi harus diaktifkan sebelum jadwal dapat menjalankannya.",

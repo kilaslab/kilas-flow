@@ -17,7 +17,7 @@ describe('runFailure', () => {
 		['a refusal of a reply to a question with no limit', new ApiError(409, 'The question was already answered.'), {}],
 		['a reply refused for its sender', new ApiError(403, 'names no actor'), limited],
 		['a reply the server failed on', new ApiError(500, 'chat reply failed'), limited],
-		['a reply that never arrived', new TypeError('Failed to fetch'), limited],
+		['a reply that never arrived', new TypeError('the reply was lost'), limited],
 		['a conflict of a run that answers nothing, or of a reply already taken', new ApiError(409, 'conflict'), undefined]
 	])('tells the host of %s', (_, error, reply) => {
 		expect(runFailure(error, reply)).toEqual({ code: 'run-failed', message: expect.stringContaining(error.message) });
