@@ -10,15 +10,12 @@
 	let {
 		ref = $bindable(null),
 		class: className,
-		viewportClass,
 		sideOffset = 4,
 		portalProps,
 		children,
 		preventScroll = true,
 		...restProps
 	}: WithoutChild<SelectPrimitive.ContentProps> & {
-		/** For a list whose focus stays in a text box: `overflow-visible!` lets the listbox itself scroll. */
-		viewportClass?: string;
 		portalProps?: WithoutChildrenOrChild<ComponentProps<typeof SelectPortal>>;
 	} = $props();
 </script>
@@ -38,8 +35,7 @@
 		<SelectScrollUpButton />
 		<SelectPrimitive.Viewport
 			class={cn(
-				"h-(--bits-select-anchor-height) w-full min-w-(--bits-select-anchor-width) scroll-my-1",
-				viewportClass
+				"h-(--bits-select-anchor-height) w-full min-w-(--bits-select-anchor-width) scroll-my-1"
 			)}
 		>
 			{@render children?.()}

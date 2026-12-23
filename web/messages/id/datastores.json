@@ -117,7 +117,7 @@
 	"datastores_no_match_clear": "Hapus pencarian dan filter",
 	"datastores_empty_columns_body": "Tambahkan kolom dulu, lalu baris untuk mengisinya.",
 	"datastores_edit_cell_aria": "Ubah {column} di baris {row}",
-	"datastores_cell_not_saved": "{column} di baris {row} tidak tersimpan: {error} Buka selnya untuk melanjutkan yang tadi diketik.",
+	"datastores_cell_not_saved": "{column} di baris {row} tidak tersimpan ({error}). Buka selnya untuk melanjutkan yang tadi diketik.",
 	"datastores_cell_empty_aria": "{column} kosong",
 	"datastores_cell_readonly_title": "Kolom sistem — hanya baca",
 	"datastores_cell_empty_title": "Kosong — klik untuk mengubah",
