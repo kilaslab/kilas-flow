@@ -200,18 +200,16 @@ type RecordError struct {
 	Topic     string
 	Partition int32
 	// Offset is the record's, or that of the first record of its batch. -1 when
-	// the broker did not say.
-	Offset int64
+	// the broker did not say. Next is where the group goes on when it leaves
+	// that out, 0 when only the broker knows.
+	Offset, Next int64
 	// Record says that it is about one record, not about the batch it is in.
 	Record bool
-	// Reason completes "the batch at offset 5 ...", and ends with what to do.
+	// Raise says that a higher webhook.max_body_bytes helps.
+	Raise bool
+	// Reason completes "the batch at offset 5 ...".
 	Reason string
 }
-
-const (
-	moveOn      = ": move the consumer group behind it"
-	raiseOrMove = ": raise webhook.max_body_bytes, or move the consumer group behind it"
-)
 
 func (err *RecordError) Error() string {
 	what, place := "a batch", ""
@@ -224,7 +222,14 @@ func (err *RecordError) Error() string {
 	case err.Offset >= 0:
 		what = fmt.Sprintf("the batch at offset %d", err.Offset)
 	}
-	return fmt.Sprintf("kafka topic %q%s: %s %s", err.Topic, place, what, err.Reason)
+	todo := "move the consumer group behind it"
+	if err.Next > 0 {
+		todo = fmt.Sprintf("move the consumer group to offset %d", err.Next)
+	}
+	if err.Raise {
+		todo = "raise webhook.max_body_bytes, or " + todo
+	}
+	return fmt.Sprintf("kafka topic %q%s: %s %s: %s", err.Topic, place, what, err.Reason, todo)
 }
 
 // question is a request that waits for its answer.
@@ -319,7 +324,7 @@ func (conn *gatedConn) next() ([]byte, error) {
 		most = answerToLogin
 	}
 	if size > most {
-		err := fmt.Errorf("the kafka cluster answers a question of %d bytes at most with %d (request %s)", most, size, kmsg.NameForKey(asked.key))
+		err := misconfigured{fmt.Errorf("the kafka cluster answers a question (%s) with %d bytes, and %d are the most this server takes", kmsg.NameForKey(asked.key), size, most)}
 		conn.gate.refuse(err)
 		return nil, err
 	}
@@ -348,14 +353,14 @@ func checkMetadata(answer []byte, version int16) error {
 		return nil
 	}
 	if count := len(response.Brokers); count > maxClusterBrokers {
-		return fmt.Errorf("the kafka cluster names %d brokers, and %d are the most this server takes", count, maxClusterBrokers)
+		return misconfigured{fmt.Errorf("the kafka cluster names %d brokers, and %d are the most this server takes", count, maxClusterBrokers)}
 	}
 	partitions := 0
 	for _, topic := range response.Topics {
 		partitions += len(topic.Partitions)
 	}
 	if partitions > maxPartitions {
-		return fmt.Errorf("the kafka topic has %d partitions, and %d are the most this server takes", partitions, maxPartitions)
+		return misconfigured{fmt.Errorf("the kafka topic has %d partitions, and %d are the most this server takes", partitions, maxPartitions)}
 	}
 	return nil
 }
@@ -492,7 +497,7 @@ func (l limits) batchCost(raw []byte) (int64, *RecordError) {
 	magic, attributes := raw[16], raw[17]
 	if magic < 2 {
 		if attributes&7 != 0 {
-			return 0, &RecordError{Offset: offset, Reason: "is compressed in the format Kafka used before version 0.11, which this server does not read" + moveOn}
+			return 0, &RecordError{Offset: offset, Next: offset + 1, Reason: "is compressed in the format Kafka used before version 0.11, which this server does not read"}
 		}
 		return recordOverhead + oldMessageOverhead, nil
 	}
@@ -500,6 +505,7 @@ func (l limits) batchCost(raw []byte) (int64, *RecordError) {
 	if batch.ReadFrom(raw) != nil || batch.NumRecords < 0 {
 		return 0, nil
 	}
+	next := offset + int64(batch.LastOffsetDelta) + 1
 	expanded := len(batch.Records)
 	compressed := batch.Attributes&7 != 0
 	if compressed {
@@ -512,12 +518,12 @@ func (l limits) batchCost(raw []byte) (int64, *RecordError) {
 	if !compressed {
 		headers, most := countHeaders(batch.Records)
 		if most > maxHeaders {
-			return 0, &RecordError{Offset: offset, Reason: fmt.Sprintf("holds a record with %d headers, and %d are the most this server takes", most, maxHeaders) + moveOn}
+			return 0, &RecordError{Offset: offset, Next: next, Reason: fmt.Sprintf("holds a record with %d headers, and %d are the most this server takes", most, maxHeaders)}
 		}
 		cost += headers
 	}
 	if cost > l.records {
-		return 0, &RecordError{Offset: offset, Reason: fmt.Sprintf("holds %d records, whose bookkeeping alone takes %d bytes of memory, and a batch may take %d", batch.NumRecords, cost, l.records) + moveOn}
+		return 0, &RecordError{Offset: offset, Next: next, Reason: fmt.Sprintf("holds %d records, whose bookkeeping alone takes %d bytes of memory, and a batch may take %d", batch.NumRecords, cost, l.records)}
 	}
 	return cost, nil
 }

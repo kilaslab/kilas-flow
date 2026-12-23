@@ -459,14 +459,14 @@ differs:
 - **Google Sheets Trigger** keeps no earlier copy of a row. A trigger that asked
   for the old version of an updated row, or for both, emits the new one only.
 - **Kafka Trigger** commits an offset once the message's run is stored, and
-  never waits for the run to end, which newer versions of n8n's do. The import
-  says so. Read Messages From Beginning is written out, since it is on by
-  default in n8n and off here. A trigger that commits only for certain
-  outcomes of a run, uses a schema registry, or sets another option than
-  Read Messages From Beginning, JSON Parse Message, Only Message and Return
-  Headers imports as a placeholder that names it. The consumer group goes on
-  where it was: switch the workflow off in n8n first, or both share the
-  messages. See [Message queues](/guides/message-queues/#kafka-trigger).
+  never waits for the run to end, which most versions of n8n's do. The import
+  says so. Read Messages From Beginning stays off unless the export names it,
+  though n8n's form shows it as on: n8n leaves it off then too. A trigger that
+  commits only for certain outcomes of a run, uses a schema registry, or sets
+  another option than Read Messages From Beginning, JSON Parse Message, Only
+  Message and Return Headers imports as a placeholder that names it. The consumer
+  group goes on where it was: switch the workflow off in n8n first, or both share
+  the messages. See [Message queues](/guides/message-queues/#kafka-trigger).
 
 ### Core and flow control
 

@@ -317,7 +317,7 @@ func TestABatchThatIsMostlyClaimsIsRefusedAndNamed(t *testing.T) {
 			if !errors.As(err, &stuck) || stuck.Partition != 0 || stuck.Topic != topic {
 				t.Fatalf("Consume = %v, want it to name the place", err)
 			}
-			for _, part := range []string{"offset 0", test.says, "move the consumer group behind it"} {
+			for _, part := range []string{"offset 0", test.says, "move the consumer group to offset "} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("the error does not say %q: %v", part, err)
 				}
@@ -344,7 +344,7 @@ func TestABatchThatIsRefusedDoesNotTakeTheOnesBeforeItAlong(t *testing.T) {
 	on, topic := answeringWith(t, batches)
 	taker := newTaker()
 	err := begin(t, on.settings(), Subscription{Topic: topic, Group: "g", FromBeginning: true}, taker.store).failed()
-	if err == nil || !strings.Contains(err.Error(), "offset 2") {
+	if err == nil || !strings.Contains(err.Error(), "at offset 2") || !strings.Contains(err.Error(), "to offset 3") {
 		t.Errorf("Consume = %v, want it to name offset 2", err)
 	}
 	if got := taker.offsets[0]; !slices.Equal(got, []int64{0, 1}) {
@@ -390,7 +390,7 @@ func TestAClusterOfAbsurdSizeIsRefused(t *testing.T) {
 		says                string
 	}{
 		"a few brokers too many":                    {maxClusterBrokers + 1, 1, "names 1001 brokers"},
-		"more than an answer about it may have":     {60_000, 1, "answers a question of 1048576 bytes at most"},
+		"more than an answer about it may have":     {60_000, 1, "bytes, and 1048576 are the most"},
 		"more than any answer may have":             {500_000, 1, "limit 3145728"},
 		"a few partitions too many":                 {1, maxPartitions + 1, "has 5001 partitions"},
 		"as many brokers and partitions as allowed": {maxClusterBrokers, maxPartitions, ""},

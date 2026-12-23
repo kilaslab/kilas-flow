@@ -336,9 +336,9 @@ func (m *member) judge(ctx context.Context, partition int32, err error) error {
 		}
 	case errors.As(err, &large):
 		return &RecordError{
-			Topic: m.subscription.Topic, Partition: large.Partition, Offset: large.Offset,
+			Topic: m.subscription.Topic, Partition: large.Partition, Offset: large.Offset, Next: large.NextOffset, Raise: true,
 			Reason: fmt.Sprintf("is compressed and more than this server takes: it may expand to %d bytes, counting %d more for each header of its records, and a record may have %d headers",
-				m.limits.batch, headerOverhead, maxHeaders) + raiseOrMove,
+				m.limits.batch, headerOverhead, maxHeaders),
 		}
 	case tooLargeToRead(err):
 		return m.tooLarge(ctx)
@@ -383,8 +383,8 @@ func (m *member) tooLarge(ctx context.Context) error {
 		positions[partition] = max(offset, positions[partition])
 	}
 	m.mu.Unlock()
-	stuck := &RecordError{Topic: m.subscription.Topic, Partition: -1, Offset: -1, Reason: fmt.Sprintf(
-		"has more than %d bytes, and a message may have %d", m.limits.answer, m.limits.record) + raiseOrMove}
+	stuck := &RecordError{Topic: m.subscription.Topic, Partition: -1, Offset: -1, Raise: true, Reason: fmt.Sprintf(
+		"has more than %d bytes, and a message may have %d", m.limits.answer, m.limits.record)}
 	if partition, offset, found := largeBatch(ctx, m.client.Client, m.start.topicID, m.subscription.Topic, positions); found {
 		stuck.Partition, stuck.Offset = partition, offset
 	}
@@ -460,8 +460,8 @@ func (m *member) storeOne(ctx context.Context, record *kgo.Record) error {
 	}
 	if size > m.limits.record {
 		return &RecordError{
-			Topic: record.Topic, Partition: record.Partition, Offset: record.Offset, Record: true,
-			Reason: fmt.Sprintf("has %d bytes, and a message may have %d", size, m.limits.record) + raiseOrMove,
+			Topic: record.Topic, Partition: record.Partition, Offset: record.Offset, Next: record.Offset + 1, Record: true, Raise: true,
+			Reason: fmt.Sprintf("has %d bytes, and a message may have %d", size, m.limits.record),
 		}
 	}
 	return m.store(ctx, record)

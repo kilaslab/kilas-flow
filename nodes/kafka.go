@@ -23,8 +23,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -162,21 +164,31 @@ type KafkaConsumer struct {
 	policy safehttp.Policy
 
 	mu sync.Mutex
-	// stood holds, for each trigger whose subscription failed after it stood,
-	// the topic and group it was for.
-	stood map[string]string
+	// memories holds what each trigger keeps from one subscription to the next.
+	memories map[string]*kafkaMemory
 }
+
+type kafkaMemory struct {
+	topic kafkaclient.Memory
+	// used is when a subscription last began or ended.
+	used time.Time
+}
+
+// kafkaRemembered is how long a trigger that does not come back is remembered,
+// which is longer than any pause between two attempts. One that is stopped
+// during such a pause does not say goodbye.
+const kafkaRemembered = 2 * time.Hour
 
 // NewKafkaConsumer builds the trigger's consumer.
 func NewKafkaConsumer(policy safehttp.Policy) *KafkaConsumer {
-	return &KafkaConsumer{policy: policy, stood: map[string]string{}}
+	return &KafkaConsumer{policy: policy, memories: map[string]*kafkaMemory{}}
 }
 
 // Consume implements consumer.Handler.
 func (handler *KafkaConsumer) Consume(ctx context.Context, claim consumer.Claim, deliver consumer.Deliver) error {
 	trigger, err := readKafkaTrigger(claim.Node)
 	if err != nil {
-		return err
+		return consumer.Lasting(err)
 	}
 	credential, err := kafkaCredential(ctx, claim)
 	if err != nil {
@@ -184,39 +196,43 @@ func (handler *KafkaConsumer) Consume(ctx context.Context, claim consumer.Claim,
 	}
 	settings := kafkaclient.SettingsFrom(credential.Fields)
 	settings.Policy, settings.AllowedHost, settings.Logger = handler.policy, credential.AllowsHost, claim.Logger
-	place := trigger.topic + "\n" + trigger.group
+	settings.MaxRecord = claim.MaxMessageBytes
+	settings.Budget = func(ctx context.Context, bytes int64) (func(), error) {
+		return claim.Budget.Acquire(ctx, claim.TenantID, bytes)
+	}
 	err = kafkaclient.Consume(ctx, settings, kafkaclient.Subscription{
-		Topic: trigger.topic, Group: trigger.group,
-		// A topic that is deleted takes the group's offsets with it. If it is
-		// there again by the next attempt, all that is in it came while this
-		// trigger was active, so none of it is passed over.
-		FromBeginning: trigger.fromBeginning || handler.stoodBefore(claim.TriggerID, place),
-		Connected: func() {
-			handler.remember(claim.TriggerID, place)
-			claim.Connected()
-		},
+		Topic: trigger.topic, Group: trigger.group, FromBeginning: trigger.fromBeginning,
+		Memory: handler.memory(claim.TriggerID, time.Now()), Connected: claim.Connected,
 	}, func(ctx context.Context, record *kgo.Record) error { return deliver(ctx, trigger.message(record)) })
 	if ctx.Err() != nil {
-		handler.remember(claim.TriggerID, "")
+		handler.forget(claim.TriggerID)
+		return err
+	}
+	handler.memory(claim.TriggerID, time.Now())
+	if kafkaclient.IsLasting(err) {
+		return consumer.Lasting(err)
 	}
 	return err
 }
 
-func (handler *KafkaConsumer) stoodBefore(triggerID, place string) bool {
+// memory is the trigger's own, and drops the ones nobody came back for.
+func (handler *KafkaConsumer) memory(triggerID string, now time.Time) *kafkaclient.Memory {
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
-	return handler.stood[triggerID] == place
+	maps.DeleteFunc(handler.memories, func(_ string, memory *kafkaMemory) bool { return now.Sub(memory.used) > kafkaRemembered })
+	kept := handler.memories[triggerID]
+	if kept == nil {
+		kept = &kafkaMemory{}
+		handler.memories[triggerID] = kept
+	}
+	kept.used = now
+	return &kept.topic
 }
 
-// remember notes what a trigger's subscription is for, or forgets it.
-func (handler *KafkaConsumer) remember(triggerID, place string) {
+func (handler *KafkaConsumer) forget(triggerID string) {
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
-	if place == "" {
-		delete(handler.stood, triggerID)
-		return
-	}
-	handler.stood[triggerID] = place
+	delete(handler.memories, triggerID)
 }
 
 func kafkaCredential(ctx context.Context, claim consumer.Claim) (engine.Credential, error) {
@@ -228,10 +244,10 @@ func kafkaCredential(ctx context.Context, claim consumer.Claim) (engine.Credenti
 		return engine.Credential{}, err
 	}
 	if !found {
-		return engine.Credential{}, errors.New("a Kafka credential holding the brokers is required")
+		return engine.Credential{}, consumer.Lasting(errors.New("a Kafka credential holding the brokers is required"))
 	}
 	if credential.Type != KafkaCredentialType {
-		return engine.Credential{}, fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type)
+		return engine.Credential{}, consumer.Lasting(fmt.Errorf("credential %q is a %s credential, which this node cannot log in with", credential.Name, credential.Type))
 	}
 	return credential, nil
 }

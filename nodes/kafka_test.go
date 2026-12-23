@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/kmsg"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
 
 	"github.com/kilaslab/kilas-flow/internal/consumer"
 	"github.com/kilaslab/kilas-flow/internal/credentials"
@@ -237,8 +239,86 @@ func TestAKafkaTopicCreatedAgainIsReadFromItsBeginning(t *testing.T) {
 	}
 	// Stopped in order, it is forgotten: a trigger that is switched on again
 	// later begins like a new one.
-	if len(handler.stood) != 0 {
-		t.Errorf("the handler still remembers %v", handler.stood)
+	if len(handler.memories) != 0 {
+		t.Errorf("the handler still remembers %v", handler.memories)
+	}
+}
+
+// A trigger stopped during the pause after a failure tells the handler nothing.
+func TestTheKafkaHandlerForgetsATriggerThatDoesNotComeBack(t *testing.T) {
+	t.Parallel()
+	handler := NewKafkaConsumer(safehttp.DefaultPolicy())
+	now := time.Now()
+	first := handler.memory("gone", now)
+	if handler.memory("gone", now.Add(time.Hour)) != first {
+		t.Error("a trigger that came back after an hour has lost its memory")
+	}
+	handler.memory("other", now.Add(4*time.Hour))
+	if len(handler.memories) != 1 || handler.memories["other"] == nil {
+		t.Errorf("the handler remembers %d triggers, want only the one that is there", len(handler.memories))
+	}
+}
+
+// What the consumer service is told decides whether the trigger is tried every
+// minute, and a message handed out again each time.
+func TestAKafkaFailureThatNeedsAPersonIsMarked(t *testing.T) {
+	t.Parallel()
+	cluster, err := kfake.NewCluster(kfake.NumBrokers(1), kfake.SeedTopics(1, "orders"), kfake.EnableSASL(), kfake.Superuser("PLAIN", "app", "right"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cluster.Close)
+	writer, err := kgo.NewClient(kgo.SeedBrokers(cluster.ListenAddrs()...), kgo.SASL(plain.Auth{User: "app", Pass: "right"}.AsMechanism()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(writer.Close)
+	if err := writer.ProduceSync(context.Background(), &kgo.Record{Topic: "orders", Value: make([]byte, 2000)}).FirstErr(); err != nil {
+		t.Fatal(err)
+	}
+	policy := safehttp.DefaultPolicy()
+	policy.AllowedPrivateEndpoints = append(cluster.ListenAddrs(), "127.0.0.1:1")
+	refuse := errors.New("the database is away")
+	for name, test := range map[string]struct {
+		topic   string
+		change  map[string]string
+		limit   int64
+		policy  safehttp.Policy
+		lasting bool
+		says    string
+	}{
+		"a refused login":                {"orders", map[string]string{"password": "wrong"}, 0, policy, true, "login failed"},
+		"no such topic":                  {"refunds", nil, 0, policy, true, "does not exist"},
+		"a message too large":            {"orders", nil, 1000, policy, true, "webhook.max_body_bytes"},
+		"a broker it may not ask":        {"orders", nil, 0, safehttp.DefaultPolicy(), true, "resolved to 127.0.0.1"},
+		"a list of brokers that is none": {"orders", map[string]string{"brokers": "kafka://x"}, 0, policy, true, "not a port number"},
+		"no such name of a topic":        {"orders,refunds", nil, 0, policy, true, "not a name Kafka accepts"},
+		"a broker that is away":          {"orders", map[string]string{"brokers": "127.0.0.1:1"}, 0, policy, false, "cannot be reached"},
+		"a store that fails":             {"orders", nil, 0, policy, false, refuse.Error()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fields := map[string]string{"brokers": cluster.ListenAddrs()[0], "ssl": "false", "authentication": "true", "saslMechanism": "plain", "username": "app", "password": "right"}
+			maps.Copy(fields, test.change)
+			budget := consumer.NewBudget(4 << 20)
+			err := NewKafkaConsumer(test.policy).Consume(context.Background(), consumer.Claim{
+				Budget: budget, TriggerID: name, TenantID: "acme", MaxMessageBytes: test.limit, Connected: func() {},
+				Node: kafkaTestNode(map[string]any{"topic": test.topic, "groupId": name, "options": map[string]any{"fromBeginning": true}}),
+				Request: engine.Request{
+					Execution:   engine.ExecutionContext{TenantID: "acme"},
+					Credentials: kafkaCredentials{engine.Credential{ID: "cred", Type: KafkaCredentialType, Fields: fields}},
+				},
+			}, func(context.Context, consumer.Message) error { return refuse })
+			if err == nil || consumer.IsLasting(err) != test.lasting || !strings.Contains(err.Error(), test.says) {
+				t.Errorf("Consume = %v, lasting %v, want %v and %q", err, consumer.IsLasting(err), test.lasting, test.says)
+			}
+			// All a workspace may have is free again.
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if _, err := budget.Acquire(ctx, "acme", 1<<20); err != nil {
+				t.Errorf("the consumer kept a part of the budget: %v", err)
+			}
+		})
 	}
 }
 

@@ -137,6 +137,36 @@ func (err *cleanError) Error() string        { return err.text }
 func (err *cleanError) Is(target error) bool { return errors.Is(err.cause, target) }
 func (err *cleanError) As(target any) bool   { return errors.As(err.cause, target) }
 
+// misconfigured marks a credential or a cluster that no other try makes better.
+type misconfigured struct{ error }
+
+func (err misconfigured) Unwrap() error { return err.error }
+
+// IsLasting reports whether a failure comes again at every try until somebody
+// changes the cluster, the credential, the workflow or the configuration.
+func IsLasting(err error) bool {
+	if errors.Is(err, kerr.UnknownTopicID) {
+		// The topic was created again. It is there.
+		return false
+	}
+	var record *RecordError
+	var topic *TopicError
+	var settings misconfigured
+	if errors.As(err, &record) || errors.As(err, &topic) || errors.As(err, &settings) {
+		return true
+	}
+	for _, lasting := range []error{
+		safehttp.ErrBlocked, kerr.SaslAuthenticationFailed, kerr.UnsupportedSaslMechanism, kerr.IllegalSaslState,
+		kerr.GroupAuthorizationFailed, kerr.TopicAuthorizationFailed, kerr.ClusterAuthorizationFailed,
+		kerr.InvalidGroupID, kerr.InconsistentGroupProtocol,
+	} {
+		if errors.Is(err, lasting) {
+			return true
+		}
+	}
+	return false
+}
+
 // SettingsFrom reads the fields of a kafka credential. One saved without an ssl
 // field connects with TLS, as the credential's form does.
 func SettingsFrom(fields map[string]string) Settings {
@@ -234,7 +264,7 @@ func (c *client) close() {
 func open(ending context.Context, settings Settings, topic string, options ...kgo.Opt) (*client, error) {
 	guard, err := newGuard(settings)
 	if err != nil {
-		return nil, err
+		return nil, misconfigured{err}
 	}
 	limits := limitsFor(settings.MaxRecord)
 	guard.gate = newGate(ending, limits, settings.Budget, topic, guard.refuse)
@@ -270,10 +300,10 @@ func open(ending context.Context, settings Settings, topic string, options ...kg
 		}
 		base = append(base, kgo.SASL(mechanism))
 	default:
-		return nil, fmt.Errorf("kafka SASL mechanism %q is not supported; plain, scram-sha-256 and scram-sha-512 are", settings.Mechanism)
+		return nil, misconfigured{fmt.Errorf("kafka SASL mechanism %q is not supported; plain, scram-sha-256 and scram-sha-512 are", settings.Mechanism)}
 	}
 	if settings.Mechanism != "" && settings.User == "" {
-		return nil, errors.New("the kafka credential logs in but names no user")
+		return nil, misconfigured{errors.New("the kafka credential logs in but names no user")}
 	}
 	library, err := kgo.NewClient(append(base, options...)...)
 	if err != nil {

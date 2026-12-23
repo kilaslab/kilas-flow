@@ -109,7 +109,7 @@ Each message starts one run, with this item:
 
 | Option | What it does |
 | --- | --- |
-| Read From Beginning | Where a group that has no offsets yet starts: at the oldest message the topic still has. Off, which is the default, at the next message after the trigger first connected. |
+| Read From Beginning | Where a partition starts that the group has no offset for: at the oldest message the topic still has. Off, which is the default, at the next message after the trigger first connected. |
 | JSON Parse Message | `message` is the parsed JSON. A message that is not JSON stays text. |
 | Only Message | The item is the message alone. What is not a JSON object is put under `message`. |
 | Return Headers | Adds `headers`. A header that comes more than once is a list. |
@@ -149,8 +149,13 @@ side by side, so a later one can finish first.
   Group ID.
 - **Restarting and publishing** go on from the group's offsets. The place where a
   new group starts is committed before the first message, so nothing is skipped
-  between two starts. A partition added to the topic later is read from its
-  beginning.
+  between two starts.
+- **A group another program used**, such as n8n, goes on where it was. It may have
+  offsets for some partitions only: KafkaJS commits none for a partition it got no
+  message from. The others start like those of a new group, so their old messages
+  do not run.
+- **A partition is added to the topic** once the trigger was connected: it is read
+  from its beginning, whether the trigger ran at that moment or not.
 - **You deactivate the workflow**: messages wait in the topic. Activate it again
   and it goes on where it was, as long as the cluster still has the messages and
   the offsets. Kafka forgets the offsets of a group that nobody is in, after seven
@@ -159,6 +164,33 @@ side by side, so a later one can finish first.
 - **The topic is deleted and created again**: Kafka forgets the group's offsets
   with it. A server that was consuming the old topic reads the new one from its
   beginning; one that was restarted in between starts like a new group.
+
+### Messages the trigger does not read
+
+The trigger stops at such a message rather than pass over it, and the topic's
+other partitions wait too. The server's log names the partition, the offset, and
+mostly the one to go on from:
+
+- **A message larger than**
+  [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes),
+  1 MiB unless you change it, with its key and headers. Raise the limit, or move
+  the group behind it.
+- **A batch that takes too much memory to read**: a compressed one may expand to
+  four times that limit and 12 MiB more, a message may have 4,096 headers, and a
+  batch about 170,000 messages. Move the group behind it.
+- **Compressed messages in the format from before Kafka 0.11**, which a topic can
+  still hold when it is older than its brokers. Move the group behind them.
+
+To move a group, deactivate the workflow, set the offset, and activate the
+workflow again:
+
+```sh
+kafka-consumer-groups.sh --bootstrap-server kafka.example:9092 --group my-workflow \
+  --topic orders:2 --reset-offsets --to-offset 1842 --execute
+```
+
+A topic with more than 5,000 partitions, or a cluster with more than 1,000
+brokers, is not read at all.
 
 ## When something is wrong
 
@@ -180,10 +212,8 @@ that [the outbound policy](/concepts/safety-boundaries/) forbids.
 - **A message is larger than**
   [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes):
   it stays with the broker, and nothing behind it runs, until you take it out or
-  raise the limit. The log gives its size. In Kafka, other partitions wait too. The
-  log names the partition and the offset: raise the limit, or deactivate the
-  workflow and move the group behind it with `kafka-consumer-groups.sh
-  --reset-offsets`. A compressed batch may expand to four times the limit.
+  raise the limit. The log gives its size. For Kafka, see [what it does not
+  read](#messages-the-trigger-does-not-read).
 
 :::caution[Quorum queues drop a message after 20 returns]
 A connection that ends returns the messages it held, and RabbitMQ 4 counts that

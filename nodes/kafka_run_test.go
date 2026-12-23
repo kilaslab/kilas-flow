@@ -180,7 +180,9 @@ func TestTheKafkaTriggerFollowsWhatIsPublished(t *testing.T) {
 		first, missing, group := setup.cluster.Topic(1), kafkatest.Unique("topic"), kafkatest.Unique("group")
 		credential := setup.credential(t)
 		setup.Publish(setup.Tenant, "wf_kafka", kafkaNode(first, group, credential, nil))
-		setup.start()
+		setup.start(func(options *consumer.Options) {
+			options.LastingRetry = consumer.Backoff{First: 100 * time.Millisecond, Most: time.Second}
+		})
 		setup.standing(group, first)
 		setup.cluster.Send(first, 0, 0, 1)
 		setup.WaitFor("the first run", func() bool { return setup.Count(setup.Tenant) == 1 })
@@ -247,16 +249,16 @@ func TestTwoTriggersInOneKafkaGroupShareTheTopic(t *testing.T) {
 
 func TestAKafkaRecordThatIsTooLargeStaysInTheTopic(t *testing.T) {
 	kafkaSetups(t, func(t *testing.T, setup kafkaSetup) {
-		setup.policy.MaxResponseBytes = 100_000
+		limited := func(options *consumer.Options) { options.MaxMessageBytes = 100_000 }
 		topic, group := setup.cluster.Topic(1), kafkatest.Unique("group")
 		setup.cluster.Send(topic, 0, 0, 2)
 		setup.cluster.Produce(&kgo.Record{Topic: topic, Value: make([]byte, 100_001)})
 		setup.cluster.Send(topic, 0, 3, 1)
 		setup.Publish(setup.Tenant, "", kafkaNode(topic, group, setup.credential(t), map[string]any{"fromBeginning": true}))
-		service := setup.start()
+		service := setup.start(limited)
 		setup.WaitFor("the record in the log", func() bool {
 			log := setup.Log.String()
-			return strings.Contains(log, "partition 0: the record at offset 2 has 100001 bytes") && strings.Contains(log, topic)
+			return strings.Contains(log, "partition 0: the record at offset 2 has 100001 bytes") && strings.Contains(log, topic) && strings.Contains(log, "webhook.max_body_bytes")
 		})
 		service.Close()
 		if got := setup.cluster.Committed(group, topic, 0); got != 2 {
@@ -264,7 +266,7 @@ func TestAKafkaRecordThatIsTooLargeStaysInTheTopic(t *testing.T) {
 		}
 		// Moved behind it, the group goes on.
 		setup.cluster.Commit(group, topic, 0, 3)
-		setup.start()
+		setup.start(limited)
 		setup.WaitFor("the message behind it", func() bool { return setup.Count(setup.Tenant) == 3 })
 		setup.wantTexts(t, map[int32][]string{0: {"p0-0", "p0-1", "p0-3"}})
 	})
