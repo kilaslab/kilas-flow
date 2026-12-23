@@ -1296,7 +1296,7 @@ service's own credential*.
   `cloudflareApi`, `googleOAuth2Api`, `googleAdsOAuth2Api`, `wooCommerceApi`,
   a pack's type) and signs with a credential of exactly that
   type, placed the way the type places it and held to its allowed hosts. A type KilasFlow does not register, or one that cannot sign
-  a request (a database, mail or trigger-only type, or `supabaseOAuth2Api`), blocks the node and says
+  a request (a database, mail or trigger-only type), blocks the node and says
   so: switch it to a generic credential that carries the same secret.
 - **None** sends no credential, whatever is attached.
 
@@ -2105,20 +2105,16 @@ of 50 when Return All is off) are written down. It talks to your project's
 REST API (PostgREST, under `/rest/v1`) with the `supabaseApi` credential the
 Supabase Vector Store uses: the project URL and a secret or service role key,
 sent as `apikey` (and, for a legacy JWT key, also as a bearer token) and held
-to the project's host. A node signed in with OAuth2 takes a `supabaseOAuth2Api`
-credential instead and reads that key from the connected account.
+to the project's host.
 
 | Runs | Imports as a placeholder |
 | --- | --- |
 | Row: Create, Get, Get Many, Update, Delete. Filters built from conditions (Equals, Not Equals, Greater/Less Than (or Equal), LIKE, ILIKE, Is, Full-Text with any of the four search functions), matching any or all of them, or written as a string with `$1`, `$2` parameters; Get Many with no filter too. Rows sent by auto-mapping the item (less the inputs to ignore) or column by column. A custom schema. | A resource, an operation, a filter mode, a match type, a condition, a search function or a way to send a row not in that list, or a key in a condition or column row the node does not read. A sign-in other than a secret key or OAuth2. |
 
-- **OAuth2 keeps its project.** The node imports with its project reference and
-  asks for a `supabaseOAuth2Api` credential: create one, press **Connect**
-  ([Supabase Connect](/concepts/credentials/#supabase-connect)) and attach it. A
-  node that names no project, or something that is not a project reference,
-  imports with a blocking diagnostic on `projectRef`. n8n adds a secret
-  key of its own to a project that lacks it; KilasFlow only reads keys, so a
-  project with no secret key needs one from you.
+- **OAuth2 imports set to Secret Key, blocking.** The REST API answers a key
+  as it answers OAuth2, so the node imports runnable once a `supabaseApi`
+  credential is attached; the blocking diagnostic on `authentication` names
+  the project's URL from its project reference. The export writes Secret Key.
 - **What an operation needs blocks until it is set.** A table, Get's select
   conditions, the filter of an Update or a Delete, a condition's column and
   comparison, a full-text condition's search function and a column's name:
@@ -2860,7 +2856,7 @@ A channel the model names may not be a member (an ID starting `U` or `W`, or
 an `@name`), nor a member a channel (an ID starting `C`, `G` or `D`, or a
 `#name`), and a search the author confined to channels refuses a query with
 `in:` or `-in:`.
-The Supabase tool keeps the table, the schema, the sign-in, the project, the filter mode and
+The Supabase tool keeps the table, the schema, the sign-in, the filter mode and
 match type, each condition's column, comparison and search function, a string
 filter's text, a read's order and each column a write sends the author's; the
 model fills a condition's value, a column's value, a string filter's `$1`, `$2`

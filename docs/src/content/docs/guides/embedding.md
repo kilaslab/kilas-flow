@@ -140,11 +140,6 @@ may edit the URL could otherwise aim the secret at a host of their own. OpenAI,
 OpenRouter, Google, Telegram and WAHA credentials are scoped by default. See
 [credentials in a confined caller's document](/concepts/tenancy-and-embedding/#credentials-in-a-confined-callers-document).
 
-A Supabase account (`supabaseOAuth2Api`) gives whoever edits the workflow every
-project the account can see, not only the one a node names. For an embedded
-workspace use a `supabaseApi` credential, which is one project's key, or an
-account with a single project.
-
 ### 3. Mint an embed session for the end user
 
 The page holds no key. It asks its own backend, and the backend decides.
