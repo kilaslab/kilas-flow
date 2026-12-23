@@ -14,9 +14,9 @@ Guide: [Sub-workflows](/concepts/execution-model/#sub-workflows).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Workflow | `workflowId` | resourceLocator, required |  | The workflow to run. It must belong to this tenant and be active: a run is pinned to an immutable revision, and the active one is the only revision this server treats as the one that runs. Modes: `list` and `id`. |
-| Mode | `mode` | options | `each` | Waiting gives you its items and its failure. In the background it is a run of its own: the incoming items pass through at once, and a failure shows on that run only. One of `each`, `fireAndForget` or `background`. |
-| Send | `itemsPerCall` | options | `allItems` | One of `allItems` or `eachItem`. |
-| Input fields | `inputFields` | keyValue |  | What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged. |
+| Field | What it takes |
+| --- | --- |
+| Workflow<br />`workflowId` | resourceLocator, required<br />The workflow to run. It must belong to this tenant and be active: a run is pinned to an immutable revision, and the active one is the only revision this server treats as the one that runs. Modes: `list` and `id`. |
+| Mode<br />`mode` | options, default `each`<br />Waiting gives you its items and its failure. In the background it is a run of its own: the incoming items pass through at once, and a failure shows on that run only. One of `each`, `fireAndForget` or `background`. |
+| Send<br />`itemsPerCall` | options, default `allItems`<br />One of `allItems` or `eachItem`. |
+| Input fields<br />`inputFields` | keyValue<br />What to send the sub-workflow, evaluated in this workflow once per item — field name to value, expressions allowed. Empty sends the incoming items unchanged. |

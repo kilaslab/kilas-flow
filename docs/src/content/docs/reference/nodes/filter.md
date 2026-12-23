@@ -12,6 +12,6 @@ description: "Passes on only the items whose conditions match."
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Conditions | `conditions` | conditions, required | Only items matching these conditions are passed on. |
+| Field | What it takes |
+| --- | --- |
+| Conditions<br />`conditions` | conditions, required<br />Only items matching these conditions are passed on. |

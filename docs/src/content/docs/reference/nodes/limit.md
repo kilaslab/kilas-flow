@@ -12,7 +12,7 @@ description: "Passes on at most a fixed number of items."
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Max Items | `maxItems` | number | `1` | How many items to keep. |
-| Keep | `keep` | options | `firstItems` | One of `firstItems` or `lastItems`. |
+| Field | What it takes |
+| --- | --- |
+| Max Items<br />`maxItems` | number, default `1`<br />How many items to keep. |
+| Keep<br />`keep` | options, default `firstItems`<br />One of `firstItems` or `lastItems`. |

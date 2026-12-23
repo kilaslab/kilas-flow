@@ -17,17 +17,17 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `insert` | One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
-| Pinecone index | `pineconeIndex` | string, required |  | The index's name. Its host is looked up on Pinecone's control plane on every run. |
-| Namespace | `pineconeNamespace` | string |  | The namespace to write to or search. Empty is the index's default namespace. |
-| Clear namespace | `clearNamespace` | boolean | `false` | Insert only: delete every record in the namespace before inserting. Needs a namespace; the default namespace is never cleared. |
-| Metadata filter | `metadataFilter` | json |  | A Pinecone metadata filter every match must satisfy, for example `{"genre": {"$eq": "drama"}}`. |
-| Query | `query` | string |  | Get Many: the text to search for. Empty reads each input item's text. |
-| Top K | `topK` | number | `4` | How many matches a search returns, from 1 to 100. |
-| Rerank Results | `useReranker` | boolean | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| Include metadata | `includeDocumentMetadata` | boolean | `true` | Get Many: whether each document carries its metadata. |
-| Embedding batch size | `embeddingBatchSize` | number | `200` | Insert: how many documents one embeddings request carries, from 1 to 2048. |
-| Tool name | `toolName` | string |  |  |
-| Tool description | `toolDescription` | string |  |  |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `insert`<br />One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
+| Pinecone index<br />`pineconeIndex` | string, required<br />The index's name. Its host is looked up on Pinecone's control plane on every run. |
+| Namespace<br />`pineconeNamespace` | string<br />The namespace to write to or search. Empty is the index's default namespace. |
+| Clear namespace<br />`clearNamespace` | boolean, default `false`<br />Insert only: delete every record in the namespace before inserting. Needs a namespace; the default namespace is never cleared. |
+| Metadata filter<br />`metadataFilter` | json<br />A Pinecone metadata filter every match must satisfy, for example `{"genre": {"$eq": "drama"}}`. |
+| Query<br />`query` | string<br />Get Many: the text to search for. Empty reads each input item's text. |
+| Top K<br />`topK` | number, default `4`<br />How many matches a search returns, from 1 to 100. |
+| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Include metadata<br />`includeDocumentMetadata` | boolean, default `true`<br />Get Many: whether each document carries its metadata. |
+| Embedding batch size<br />`embeddingBatchSize` | number, default `200`<br />Insert: how many documents one embeddings request carries, from 1 to 2048. |
+| Tool name<br />`toolName` | string |
+| Tool description<br />`toolDescription` | string |

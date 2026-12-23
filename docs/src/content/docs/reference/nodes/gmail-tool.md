@@ -18,57 +18,57 @@ Guide: [AI agents](/guides/ai-agents/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Resource | `resource` | options | `message` | One of `message`, `thread`, `draft` or `label`. |
-| Operation | `operation` | options | `get` | One of `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash` or `delete`. |
-| Message ID | `messageId` | string |  | The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
-| Thread ID | `threadId` | string |  | The conversation to act on. Empty takes the threadId of the incoming item. |
-| Label ID | `labelId` | string |  | The label's ID, which Label: Get Many lists. |
-| Label IDs | `labelIds` | string |  | Label IDs to add or remove, as a list or separated by commas. |
-| Name | `name` | string |  | The new label's name. |
-| To | `to` | string |  | Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
-| Subject | `subject` | string |  |  |
-| Message | `message` | string |  |  |
-| Email Type | `emailType` | options | `text` | One of `text` or `html`. |
-| Response Type | `responseType` | options | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {\<field>: value}}. One of `approval`, `freeText` or `customForm`. |
-| Define Form | `defineForm` | options | `fields` | One of `fields` or `json`. |
-| Form Fields (JSON) | `jsonOutput` | json |  | An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
-| Form Fields | `formFields` | fixedCollection |  | One row per field. Each field's label is the key the submitted value arrives under. |
-| Approval Options | `approvalOptions` | fixedCollection |  | The buttons in the mail. Without this there is one, Approve. |
-| Simplify | `simple` | boolean | `true` | On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
-| Return All | `returnAll` | boolean | `false` | Follow every page, up to 500 results. |
-| Limit | `limit` | number | `50` |  |
-| Search | `q` | string |  | A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
-| Filters | `filters` | collection |  |  |
-| Search | `filters.q` | string |  | More search terms, as in Gmail's own search box. |
-| Sender | `filters.sender` | string |  | Only mail from this address or name. |
-| Label | `filters.labelIds` | string |  | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
-| Read Status | `filters.readStatus` | options | `unread` | One of `unread`, `read` or `both`. |
-| Received After | `filters.receivedAfter` | dateTime |  | A time without an offset is read in the workflow's time zone. |
-| Received Before | `filters.receivedBefore` | dateTime |  | A time without an offset is read in the workflow's time zone. |
-| Include Spam and Trash | `filters.includeSpamTrash` | boolean | `false` |  |
-| Options | `options` | collection |  |  |
-| Attachments | `options.attachmentsUi` | fixedCollection |  |  |
-| CC | `options.ccList` | string |  | Copies go to these addresses, separated by commas. |
-| BCC | `options.bccList` | string |  | Hidden copies go to these addresses, separated by commas. |
-| Sender Name | `options.senderName` | string |  | The name shown beside your address. |
-| From Alias | `options.fromAlias` | string |  | Send as this address, one of the account's own aliases. |
-| Reply To | `options.replyTo` | string |  | Where answers go, when not to the sender. |
-| Reply to Sender Only | `options.replyToSenderOnly` | boolean | `true` | Answer the sender alone. Off: everyone the mail went to. |
-| Send To | `options.sendTo` | string |  | The draft's recipient, used when To above is empty. |
-| Thread ID | `options.threadId` | string |  | Files the draft in this conversation. |
-| Download Attachments | `options.downloadAttachments` | boolean | `true` | Each attachment becomes a file on the item. |
-| Attachment Name Prefix | `options.dataPropertyAttachmentsPrefixName` | string | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
-| Return Only Messages | `options.returnOnlyMessages` | boolean | `true` | One item for each message, instead of one for the thread. |
-| Include Spam and Trash | `options.includeSpamTrash` | boolean | `true` |  |
-| Label List Visibility | `options.labelListVisibility` | options | `labelShow` | Whether the label shows in Gmail's list of labels. One of `labelShow`, `labelShowIfUnread` or `labelHide`. |
-| Message List Visibility | `options.messageListVisibility` | options | `show` | Whether the label shows on messages in the list. One of `show` or `hide`. |
-| Limit Wait Time | `options.limitWaitTime` | fixedCollection |  | How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
-| Add Attribution | `options.appendAttribution` | boolean | `false` | Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
-| Message Button Label | `options.messageButtonLabel` | string | `Respond` | The button in the mail that opens the page. |
-| Page Title | `options.responseFormTitle` | string |  | The title of the page the button opens. The mail's subject unless set. |
-| Page Description | `options.responseFormDescription` | string |  | The text on the page. The mail's message unless set. |
-| Page Button Label | `options.responseFormButtonLabel` | string | `Submit` |  |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Resource<br />`resource` | options, default `message`<br />One of `message`, `thread`, `draft` or `label`. |
+| Operation<br />`operation` | options, default `get`<br />One of `get`, `getAll`, `send`, `sendAndWait`, `reply`, `create`, `addLabels`, `removeLabels`, `markAsRead`, `markAsUnread`, `trash`, `untrash` or `delete`. |
+| Message ID<br />`messageId` | string<br />The message to act on; for a draft, the draft's ID. Empty takes the id of the incoming item. |
+| Thread ID<br />`threadId` | string<br />The conversation to act on. Empty takes the threadId of the incoming item. |
+| Label ID<br />`labelId` | string<br />The label's ID, which Label: Get Many lists. |
+| Label IDs<br />`labelIds` | string<br />Label IDs to add or remove, as a list or separated by commas. |
+| Name<br />`name` | string<br />The new label's name. |
+| To<br />`to` | string<br />Who the mail goes to. Separate several addresses with commas; Send and Wait takes one. |
+| Subject<br />`subject` | string |
+| Message<br />`message` | string |
+| Email Type<br />`emailType` | options, default `text`<br />One of `text` or `html`. |
+| Response Type<br />`responseType` | options, default `approval`<br />How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {\<field>: value}}. One of `approval`, `freeText` or `customForm`. |
+| Define Form<br />`defineForm` | options, default `fields`<br />One of `fields` or `json`. |
+| Form Fields (JSON)<br />`jsonOutput` | json<br />An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
+| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| Approval Options<br />`approvalOptions` | fixedCollection<br />The buttons in the mail. Without this there is one, Approve. |
+| Simplify<br />`simple` | boolean, default `true`<br />On: the id, labels, addresses, subject, text and html. Off: the whole answer as Gmail gives it. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Follow every page, up to 500 results. |
+| Limit<br />`limit` | number, default `50` |
+| Search<br />`q` | string<br />A search as in Gmail's own search box, such as from:billing@example.com has:attachment. |
+| Filters<br />`filters` | collection |
+| Search<br />`filters.q` | string<br />More search terms, as in Gmail's own search box. |
+| Sender<br />`filters.sender` | string<br />Only mail from this address or name. |
+| Label<br />`filters.labelIds` | string<br />Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| Read Status<br />`filters.readStatus` | options, default `unread`<br />One of `unread`, `read` or `both`. |
+| Received After<br />`filters.receivedAfter` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Received Before<br />`filters.receivedBefore` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Include Spam and Trash<br />`filters.includeSpamTrash` | boolean, default `false` |
+| Options<br />`options` | collection |
+| Attachments<br />`options.attachmentsUi` | fixedCollection |
+| CC<br />`options.ccList` | string<br />Copies go to these addresses, separated by commas. |
+| BCC<br />`options.bccList` | string<br />Hidden copies go to these addresses, separated by commas. |
+| Sender Name<br />`options.senderName` | string<br />The name shown beside your address. |
+| From Alias<br />`options.fromAlias` | string<br />Send as this address, one of the account's own aliases. |
+| Reply To<br />`options.replyTo` | string<br />Where answers go, when not to the sender. |
+| Reply to Sender Only<br />`options.replyToSenderOnly` | boolean, default `true`<br />Answer the sender alone. Off: everyone the mail went to. |
+| Send To<br />`options.sendTo` | string<br />The draft's recipient, used when To above is empty. |
+| Thread ID<br />`options.threadId` | string<br />Files the draft in this conversation. |
+| Download Attachments<br />`options.downloadAttachments` | boolean, default `true`<br />Each attachment becomes a file on the item. |
+| Attachment Name Prefix<br />`options.dataPropertyAttachmentsPrefixName` | string, default `attachment_`<br />The files are named with this and a number: attachment_0, attachment_1. |
+| Return Only Messages<br />`options.returnOnlyMessages` | boolean, default `true`<br />One item for each message, instead of one for the thread. |
+| Include Spam and Trash<br />`options.includeSpamTrash` | boolean, default `true` |
+| Label List Visibility<br />`options.labelListVisibility` | options, default `labelShow`<br />Whether the label shows in Gmail's list of labels. One of `labelShow`, `labelShowIfUnread` or `labelHide`. |
+| Message List Visibility<br />`options.messageListVisibility` | options, default `show`<br />Whether the label shows on messages in the list. One of `show` or `hide`. |
+| Limit Wait Time<br />`options.limitWaitTime` | fixedCollection<br />How long to wait for the answer. When the limit passes, the workflow goes on with this node's items. |
+| Add Attribution<br />`options.appendAttribution` | boolean, default `false`<br />Whether the mail ends by saying it was sent automatically with KilasFlow. It does unless this is off. |
+| Message Button Label<br />`options.messageButtonLabel` | string, default `Respond`<br />The button in the mail that opens the page. |
+| Page Title<br />`options.responseFormTitle` | string<br />The title of the page the button opens. The mail's subject unless set. |
+| Page Description<br />`options.responseFormDescription` | string<br />The text on the page. The mail's message unless set. |
+| Page Button Label<br />`options.responseFormButtonLabel` | string, default `Submit` |

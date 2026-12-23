@@ -17,7 +17,7 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Chunk size | `chunkSize` | number | `1000` | Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
-| Chunk overlap | `chunkOverlap` | number | `0` | Estimated tokens repeated from the end of the previous chunk. |
+| Field | What it takes |
+| --- | --- |
+| Chunk size<br />`chunkSize` | number, default `1000`<br />Maximum estimated tokens in one chunk. A word, a run of up to three digits, a run of punctuation or a run of whitespace is one token; a piece longer than 8 characters is one token per 4 characters. |
+| Chunk overlap<br />`chunkOverlap` | number, default `0`<br />Estimated tokens repeated from the end of the previous chunk. |

@@ -19,17 +19,17 @@ Guide: [Vector search](/guides/vector-search/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `insert` | One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
-| Collection | `qdrantCollection` | resourceLocator, required |  | The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list` and `id`. |
-| Prompt | `prompt` | string |  | The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
-| Limit | `topK` | number | `4` | How many documents a search returns, from 1 to 100. |
-| Rerank Results | `useReranker` | boolean | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
-| Tool name | `toolName` | string |  |  |
-| Tool description | `toolDescription` | string |  |  |
-| Options | `options` | collection |  |  |
-| Content Payload Key | `options.contentPayloadKey` | string | `content` | The payload key a document's text is stored under. |
-| Metadata Payload Key | `options.metadataPayloadKey` | string | `metadata` | The payload key a document's metadata is stored under. |
-| Collection Config | `options.collectionConfig` | json |  | The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
-| Search Filter | `options.searchFilterJson` | json |  | A Qdrant filter object every search applies, for example `{"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}`. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `insert`<br />One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
+| Collection<br />`qdrantCollection` | resourceLocator, required<br />The Qdrant collection, by name. Insert creates it when it does not exist. Modes: `list` and `id`. |
+| Prompt<br />`prompt` | string<br />The search text Get Many embeds with the Embeddings sub-node. Empty reads the first input item's text. |
+| Limit<br />`topK` | number, default `4`<br />How many documents a search returns, from 1 to 100. |
+| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
+| Tool name<br />`toolName` | string |
+| Tool description<br />`toolDescription` | string |
+| Options<br />`options` | collection |
+| Content Payload Key<br />`options.contentPayloadKey` | string, default `content`<br />The payload key a document's text is stored under. |
+| Metadata Payload Key<br />`options.metadataPayloadKey` | string, default `metadata`<br />The payload key a document's metadata is stored under. |
+| Collection Config<br />`options.collectionConfig` | json<br />The body Insert creates an absent collection with, in Qdrant's own shape. Without a `vectors` entry the collection is sized to the embeddings and ranked by cosine. |
+| Search Filter<br />`options.searchFilterJson` | json<br />A Qdrant filter object every search applies, for example `{"must": [{"key": "metadata.source", "match": {"value": "handbook"}}]}`. |

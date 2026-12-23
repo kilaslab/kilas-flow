@@ -84,9 +84,9 @@ An Airtable personal access token, sent as a bearer token to Airtable's REST API
 
 Sent only to `api.airtable.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret | Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes (and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />Create one at airtable.com/create/tokens with the data.records:read and data.records:write scopes (and schema.bases:read for the base, table and column pickers), and grant it the bases the workflow uses. |
 
 <a id="anthropicapi"></a>
 
@@ -96,10 +96,10 @@ An Anthropic API key, for the Anthropic Chat Model and its native Messages API.
 
 Sent only to the host in **Base URL**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret |  | A key from the Claude Console (platform.claude.com), in the form sk-ant-…. |
-| Base URL | `url` | string | `https://api.anthropic.com` | Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from the Claude Console (platform.claude.com), in the form sk-ant-…. |
+| Base URL<br />`url` | string, default `https://api.anthropic.com`<br />Leave it empty for Anthropic. Set it to reach the Messages API through a gateway or a proxy. |
 
 <a id="apitemplateioapi"></a>
 
@@ -109,9 +109,9 @@ An APITemplate.io API key, for the APITemplate.io node's image and PDF generatio
 
 Sent only to `rest.apitemplate.io`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | The key shown under API Integration in your APITemplate.io account. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />The key shown under API Integration in your APITemplate.io account. |
 
 ## AWS
 
@@ -119,12 +119,12 @@ An AWS IAM access key and the region it is used in, for the Embeddings AWS Bedro
 
 Sent only to `bedrock-runtime.{region}.amazonaws.com` and `sts.{region}.amazonaws.com`, with the credential's own **Region**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Region | `region` | string | `us-east-1` | The region's code, such as us-east-1 or eu-central-1. Each region serves its own set of Bedrock models. China's regions are not supported. |
-| Access key ID | `accessKeyId` | string, required |  | The key's public half, in the form AKIA… or, for a temporary key, ASIA…. |
-| Secret access key | `secretAccessKey` | string, required, secret |  | Signs each request on this server and is never sent. |
-| Session token | `sessionToken` | string, secret |  | Only for a temporary key issued by AWS STS, which stops working when the token expires. Leave it empty otherwise. |
+| Field | What it takes |
+| --- | --- |
+| Region<br />`region` | string, default `us-east-1`<br />The region's code, such as us-east-1 or eu-central-1. Each region serves its own set of Bedrock models. China's regions are not supported. |
+| Access key ID<br />`accessKeyId` | string, required<br />The key's public half, in the form AKIA… or, for a temporary key, ASIA…. |
+| Secret access key<br />`secretAccessKey` | string, required, secret<br />Signs each request on this server and is never sent. |
+| Session token<br />`sessionToken` | string, secret<br />Only for a temporary key issued by AWS STS, which stops working when the token expires. Leave it empty otherwise. |
 
 <a id="azureopenaiapi"></a>
 
@@ -134,12 +134,12 @@ An Azure OpenAI resource's key, name and API version, for the Azure OpenAI Chat 
 
 Sent only to `*.openai.azure.com` and `*.cognitiveservices.azure.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret |  | One of the resource's two keys, from Keys and Endpoint in the Azure portal. |
-| Resource name | `resourceName` | string, required |  | The resource's name, the first label of https://\<name>.openai.azure.com. |
-| API version | `apiVersion` | string, required | `2025-03-01-preview` | The api-version every call sends. |
-| Endpoint | `endpoint` | string |  | Leave it empty to use https://\<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />One of the resource's two keys, from Keys and Endpoint in the Azure portal. |
+| Resource name<br />`resourceName` | string, required<br />The resource's name, the first label of https://\<name>.openai.azure.com. |
+| API version<br />`apiVersion` | string, required, default `2025-03-01-preview`<br />The api-version every call sends. |
+| Endpoint<br />`endpoint` | string<br />Leave it empty to use https://\<resource name>.openai.azure.com. A custom endpoint outside the default domains needs Allowed domains set to its host. |
 
 <a id="cloudflareapi"></a>
 
@@ -149,9 +149,9 @@ A Cloudflare API token, sent as a bearer token to Cloudflare's v4 API.
 
 Sent only to `api.cloudflare.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API token | `apiToken` | string, required, secret | A user API token (My Profile, API Tokens) or an account-owned token (Manage Account, API Tokens), with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here. |
+| Field | What it takes |
+| --- | --- |
+| API token<br />`apiToken` | string, required, secret<br />A user API token (My Profile, API Tokens) or an account-owned token (Manage Account, API Tokens), with the permissions the workflow's calls need. The legacy Global API Key is not a token and does not work here. |
 
 <a id="cohereapi"></a>
 
@@ -161,10 +161,10 @@ A Cohere API key, for the Embeddings Cohere and Reranker Cohere nodes.
 
 Sent only to the host in **Base URL**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret |  | A key from dashboard.cohere.com, under API keys. |
-| Base URL | `url` | string | `https://api.cohere.com` | Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from dashboard.cohere.com, under API keys. |
+| Base URL<br />`url` | string, default `https://api.cohere.com`<br />Leave it as it is for Cohere. Set it only to reach Cohere's API through a gateway or a proxy. |
 
 <a id="discordbotapi"></a>
 
@@ -174,9 +174,9 @@ A Discord application's bot token.
 
 Sent only to `discord.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Bot token | `botToken` | string, required, secret | The token from your application's Bot page in the Discord developer portal. |
+| Field | What it takes |
+| --- | --- |
+| Bot token<br />`botToken` | string, required, secret<br />The token from your application's Bot page in the Discord developer portal. |
 
 <a id="discordwebhookapi"></a>
 
@@ -186,9 +186,9 @@ A Discord channel webhook. The URL is the whole secret: anyone holding it can po
 
 Sent only to `discord.com` and `discordapp.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Webhook URL | `webhookUri` | string, required, secret | The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN. |
+| Field | What it takes |
+| --- | --- |
+| Webhook URL<br />`webhookUri` | string, required, secret<br />The URL Discord shows under Channel settings, Integrations, Webhooks, in the form https://discord.com/api/webhooks/ID/TOKEN. |
 
 <a id="facebookgraphapi"></a>
 
@@ -198,9 +198,9 @@ A Meta access token, sent to the Graph API as its access_token query parameter.
 
 Sent only to `graph.facebook.com` and `graph-video.facebook.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret | A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />A user, page or system-user access token from the Meta app, with the permissions the workflow's calls need. |
 
 <a id="githubapi"></a>
 
@@ -210,11 +210,11 @@ A GitHub personal access token, for the GitHub node and for an HTTP Request that
 
 Sent only to the host in **GitHub server**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| GitHub server | `server` | string | `https://api.github.com` | The REST API's base URL. Change it only for GitHub Enterprise Server, for example https://github.example.com/api/v3. |
-| User | `user` | string |  | Your GitHub username. Optional: the token alone signs requests. |
-| Access token | `accessToken` | string, required, secret |  | A personal access token (classic or fine-grained) with the scopes your requests need. |
+| Field | What it takes |
+| --- | --- |
+| GitHub server<br />`server` | string, default `https://api.github.com`<br />The REST API's base URL. Change it only for GitHub Enterprise Server, for example https://github.example.com/api/v3. |
+| User<br />`user` | string<br />Your GitHub username. Optional: the token alone signs requests. |
+| Access token<br />`accessToken` | string, required, secret<br />A personal access token (classic or fine-grained) with the scopes your requests need. |
 
 <a id="gmailoauth2"></a>
 
@@ -224,15 +224,15 @@ Connects to Gmail. Client ID and secret can be from your Google Cloud project or
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/gmail.modify` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/gmail.modify` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googleadsoauth2api"></a>
 
@@ -242,16 +242,16 @@ Connects to the Google Ads API. Client ID and secret can be from your Google Clo
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/adwords` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
-| Developer token | `developerToken` | string, required, secret |  | From the API Center of your Google Ads manager account. Sent as the developer-token header unless a request sets its own. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/adwords` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Developer token<br />`developerToken` | string, required, secret<br />From the API Center of your Google Ads manager account. Sent as the developer-token header unless a request sets its own. |
 
 <a id="googleanalyticsoauth2api"></a>
 
@@ -261,15 +261,15 @@ Connects to Google Analytics, read only. Client ID and secret can be from your G
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/analytics.readonly` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/analytics.readonly` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googlecalendaroauth2api"></a>
 
@@ -279,15 +279,15 @@ Connects to Google Calendar. Client ID and secret can be from your Google Cloud 
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/calendar` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/calendar` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googledocsoauth2api"></a>
 
@@ -297,15 +297,15 @@ Connects to Google Docs. Client ID and secret can be from your Google Cloud proj
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googledriveoauth2api"></a>
 
@@ -315,15 +315,15 @@ Connects to Google Drive. Client ID and secret can be from your Google Cloud pro
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/drive` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/drive` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googlegeminiapi"></a>
 
@@ -333,9 +333,9 @@ A Google AI Studio API key for the Gemini models.
 
 Sent only to `generativelanguage.googleapis.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
 
 <a id="googlepalmapi"></a>
 
@@ -345,10 +345,10 @@ A Google AI Studio API key for Gemini's native REST API (generateContent, embedC
 
 Sent only to `generativelanguage.googleapis.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Host | `host` | string, required | `https://generativelanguage.googleapis.com` | The API's base URL. Leave it as it is; another host needs Allowed domains set to it. |
-| API key | `apiKey` | string, required, secret |  | A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
+| Field | What it takes |
+| --- | --- |
+| Host<br />`host` | string, required, default `https://generativelanguage.googleapis.com`<br />The API's base URL. Leave it as it is; another host needs Allowed domains set to it. |
+| API key<br />`apiKey` | string, required, secret<br />A key from Google AI Studio (aistudio.google.com), in the form AIza…. |
 
 <a id="googleoauth2api"></a>
 
@@ -358,15 +358,15 @@ Connects to any Google API under the scopes you list. Client ID and secret can b
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Client ID | `clientId` | string | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |
-| Token expiry | `expiry` | string | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string, required | The Google OAuth scopes to ask for, separated by spaces, such as https://www.googleapis.com/auth/webmasters.readonly. Connect asks Google for exactly these; change them and press Connect again to sign in under the new ones. |
-| Connected account | `account` | string | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, required<br />The Google OAuth scopes to ask for, separated by spaces, such as https://www.googleapis.com/auth/webmasters.readonly. Connect asks Google for exactly these; change them and press Connect again to sign in under the new ones. |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="googleapi"></a>
 
@@ -376,12 +376,12 @@ Signs in to Google as a service account, with its email address and private key.
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Service account email | `email` | string, required | The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
-| Private key | `privateKey` | multiline, required, secret | The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \\n, as the file holds it, or as the whole JSON key file. |
-| Impersonate a user | `delegatedEmail` | string | Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. |
-| Region | `region` | string | Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. |
+| Field | What it takes |
+| --- | --- |
+| Service account email<br />`email` | string, required<br />The account's address, in the form name@project.iam.gserviceaccount.com: client_email in its JSON key file. |
+| Private key<br />`privateKey` | multiline, required, secret<br />The PEM key that starts -----BEGIN PRIVATE KEY-----: private_key in the JSON key file. It may be pasted with its line breaks written as \\n, as the file holds it, or as the whole JSON key file. |
+| Impersonate a user<br />`delegatedEmail` | string<br />Optional. A Workspace user's address for the account to act as, through domain-wide delegation. Leave it empty to act as the service account itself. Vertex AI always sees the service account. |
+| Region<br />`region` | string<br />Only for Vertex AI: where a node that names no region of its own runs its model, such as us-central1, europe-west4, global, eu or us. Left empty, it is us-central1. |
 
 <a id="googlesheetsoauth2api"></a>
 
@@ -391,15 +391,15 @@ Connects to Google Sheets. Client ID and secret can be from your Google Cloud pr
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | below |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default below |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 The default of `scope`:
 
@@ -415,15 +415,15 @@ Connects the Google Sheets Trigger. Client ID and secret can be from your Google
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | below |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default below |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 The default of `scope`:
 
@@ -439,15 +439,15 @@ Connects to Google Tasks. Client ID and secret can be from your Google Cloud pro
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/tasks` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/tasks` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="hmacauth"></a>
 
@@ -455,14 +455,14 @@ Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.g
 
 Holds the shared secret that verifies HMAC-signed requests arriving at an API endpoint.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Secret | `secret` | string, required, secret |  | The shared secret the caller signs each request with. |
-| Signature Header | `signatureHeader` | string, required | `X-Signature` | The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
-| Algorithm | `algorithm` | options, required | `sha256` | One of `sha256` or `sha512`. |
-| Timestamp Header | `timestampHeader` | string | `X-Signature-Timestamp` | The header carrying the time of signing in unix seconds. The signature then covers "\<timestamp>.\<body>" (with Signed Content set to the request, a first "\<timestamp>\\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
-| Tolerance (seconds) | `tolerance` | number | `300` | How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
-| Signed Content | `signedContent` | options | `body` | What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "\<timestamp>\\n\<METHOD>\\n\<path?query>\\n\<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. One of `body` or `request`. |
+| Field | What it takes |
+| --- | --- |
+| Secret<br />`secret` | string, required, secret<br />The shared secret the caller signs each request with. |
+| Signature Header<br />`signatureHeader` | string, required, default `X-Signature`<br />The header carrying the hex digest, bare or prefixed as sha256=… or sha512=…. |
+| Algorithm<br />`algorithm` | options, required, default `sha256`<br />One of `sha256` or `sha512`. |
+| Timestamp Header<br />`timestampHeader` | string, default `X-Signature-Timestamp`<br />The header carrying the time of signing in unix seconds. The signature then covers "\<timestamp>.\<body>" (with Signed Content set to the request, a first "\<timestamp>\\n" line), and a request signed outside the tolerance is refused, so a captured request cannot be replayed later. Leave empty for senders that sign the body alone. |
+| Tolerance (seconds)<br />`tolerance` | number, default `300`<br />How far the timestamp may be from this server's clock, 1 to 3600. Defaults to 300. |
+| Signed Content<br />`signedContent` | options, default `body`<br />What the signature covers. Body is what webhook senders sign. Method, path, query and body signs "\<timestamp>\\n\<METHOD>\\n\<path?query>\\n\<body>" (no timestamp line without a timestamp header), so a signature only opens the one address it was made for. One of `body` or `request`. |
 
 <a id="httpbasicauth"></a>
 
@@ -472,10 +472,10 @@ Sends an RFC 7617 Authorization header.
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind |
-| --- | --- | --- |
-| User | `user` | string, required |
-| Password | `password` | string, required, secret |
+| Field | What it takes |
+| --- | --- |
+| User<br />`user` | string, required |
+| Password<br />`password` | string, required, secret |
 
 <a id="httpbearerauth"></a>
 
@@ -485,9 +485,9 @@ Sends an Authorization: Bearer header.
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind |
-| --- | --- | --- |
-| Token | `token` | string, required, secret |
+| Field | What it takes |
+| --- | --- |
+| Token<br />`token` | string, required, secret |
 
 <a id="httpcustomauth"></a>
 
@@ -497,9 +497,9 @@ Sends several headers and query parameters described by a JSON template, for exa
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| JSON | `json` | json, required, secret | An object with optional headers and qs objects. Every value is sent as written; the body is not modifiable from here. |
+| Field | What it takes |
+| --- | --- |
+| JSON<br />`json` | json, required, secret<br />An object with optional headers and qs objects. Every value is sent as written; the body is not modifiable from here. |
 
 <a id="httpheaderauth"></a>
 
@@ -509,10 +509,10 @@ Sends a fixed header, for example an API key.
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind |
-| --- | --- | --- |
-| Header name | `name` | string, required |
-| Header value | `value` | string, required, secret |
+| Field | What it takes |
+| --- | --- |
+| Header name<br />`name` | string, required |
+| Header value<br />`value` | string, required, secret |
 
 <a id="httpqueryauth"></a>
 
@@ -522,10 +522,10 @@ Sends a fixed query parameter, for example ?api_key=…
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind |
-| --- | --- | --- |
-| Query parameter name | `name` | string, required |
-| Query parameter value | `value` | string, required, secret |
+| Field | What it takes |
+| --- | --- |
+| Query parameter name<br />`name` | string, required |
+| Query parameter value<br />`value` | string, required, secret |
 
 <a id="huggingfaceapi"></a>
 
@@ -535,9 +535,9 @@ A Hugging Face access token, for the Embeddings Hugging Face Inference and Huggi
 
 Sent only to `huggingface.co` and `router.huggingface.co`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `apiKey` | string, required, secret | A token from huggingface.co/settings/tokens, in the form hf\_…, allowed to make calls to Inference Providers. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`apiKey` | string, required, secret<br />A token from huggingface.co/settings/tokens, in the form hf\_…, allowed to make calls to Inference Providers. |
 
 ## IMAP
 
@@ -545,14 +545,14 @@ Reads a mailbox over IMAP.
 
 Sent only to the server in **Host**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| User | `user` | string, required |  |  |
-| Password | `password` | string, required, secret |  |  |
-| Host | `host` | string, required |  |  |
-| Port | `port` | number | `993` |  |
-| SSL/TLS | `secure` | boolean | `true` | On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it. |
-| Allow Self-Signed Certificates | `allowUnauthorizedCerts` | boolean | `false` | Connect even when the server's certificate cannot be verified. |
+| Field | What it takes |
+| --- | --- |
+| User<br />`user` | string, required |
+| Password<br />`password` | string, required, secret |
+| Host<br />`host` | string, required |
+| Port<br />`port` | number, default `993` |
+| SSL/TLS<br />`secure` | boolean, default `true`<br />On (the default) connects with TLS from the start. Off connects in clear and upgrades with STARTTLS when the server offers it. |
+| Allow Self-Signed Certificates<br />`allowUnauthorizedCerts` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. |
 
 <a id="jwtauth"></a>
 
@@ -560,13 +560,13 @@ Sent only to the server in **Host**.
 
 Holds the key that verifies incoming JSON Web Tokens, and signs them in the JWT node.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Key Type | `keyType` | options, required | `passphrase` | One of `passphrase` or `pemKey`. |
-| Secret | `secret` | string, secret |  | The shared secret tokens are signed and verified with. Use at least 32 random characters. |
-| Public Key | `publicKey` | multiline |  | PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
-| Private Key | `privateKey` | string, secret |  | PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
-| Algorithm | `algorithm` | options, required | `HS256` | One of `HS256`, `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384` or `PS512`. |
+| Field | What it takes |
+| --- | --- |
+| Key Type<br />`keyType` | options, required, default `passphrase`<br />One of `passphrase` or `pemKey`. |
+| Secret<br />`secret` | string, secret<br />The shared secret tokens are signed and verified with. Use at least 32 random characters. |
+| Public Key<br />`publicKey` | multiline<br />PEM-encoded public key (RSA or ECDSA) the token signature is checked against. |
+| Private Key<br />`privateKey` | string, secret<br />PEM-encoded private key the JWT node signs with. Verifying needs only the public key. |
+| Algorithm<br />`algorithm` | options, required, default `HS256`<br />One of `HS256`, `HS384`, `HS512`, `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS256`, `PS384` or `PS512`. |
 
 <a id="linkedinoauth2api"></a>
 
@@ -576,9 +576,9 @@ A LinkedIn OAuth 2.0 access token, sent as a bearer token to LinkedIn's API. It 
 
 Sent only to `*.linkedin.com` and `*.licdn.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret | A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, granted openid, profile and w_member_social (and w_organization_social to post as an organization). LinkedIn's member tokens last 60 days; paste a new one when it expires. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />A member access token for your LinkedIn app, for example from the OAuth token tool in LinkedIn's developer portal, granted openid, profile and w_member_social (and w_organization_social to post as an organization). LinkedIn's member tokens last 60 days; paste a new one when it expires. |
 
 <a id="microsoftexceloauth2api"></a>
 
@@ -588,16 +588,16 @@ Connects to the Excel workbooks in a OneDrive or Microsoft 365 account through M
 
 Sent only to `graph.microsoft.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string, required |  | The Application (client) ID of your Microsoft Entra app registration. |
-| Client secret | `clientSecret` | string, required, secret |  | A client secret's value from the app registration's Certificates & secrets page. |
-| Tenant | `tenantId` | string | `common` | common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `openid offline_access User.Read Files.ReadWrite` |  |
-| Connected account | `account` | string |  | Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string, required<br />The Application (client) ID of your Microsoft Entra app registration. |
+| Client secret<br />`clientSecret` | string, required, secret<br />A client secret's value from the app registration's Certificates & secrets page. |
+| Tenant<br />`tenantId` | string, default `common`<br />common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `openid offline_access User.Read Files.ReadWrite` |
+| Connected account<br />`account` | string<br />Written by Connect; a value sent by a client is ignored. |
 
 <a id="microsoftoutlookoauth2api"></a>
 
@@ -607,18 +607,18 @@ Connects to an Outlook or Microsoft 365 mailbox through Microsoft Graph. Registe
 
 Sent only to `graph.microsoft.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string, required |  | The Application (client) ID of your Microsoft Entra app registration. |
-| Client secret | `clientSecret` | string, required, secret |  | A client secret's value from the app registration's Certificates & secrets page. |
-| Tenant | `tenantId` | string | `common` | common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `openid offline_access User.Read Mail.ReadWrite Mail.Send` |  |
-| Use shared mailbox | `useShared` | boolean |  | Read and send the mail of a mailbox shared with the signed-in account instead of its own. Needs the Mail.ReadWrite.Shared and Mail.Send.Shared scopes. |
-| Shared mailbox | `userPrincipalName` | string |  | The shared mailbox's address or object ID, when Use shared mailbox is on. |
-| Connected account | `account` | string |  | Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string, required<br />The Application (client) ID of your Microsoft Entra app registration. |
+| Client secret<br />`clientSecret` | string, required, secret<br />A client secret's value from the app registration's Certificates & secrets page. |
+| Tenant<br />`tenantId` | string, default `common`<br />common for work and personal accounts, organizations, consumers, or your directory's ID or domain. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `openid offline_access User.Read Mail.ReadWrite Mail.Send` |
+| Use shared mailbox<br />`useShared` | boolean<br />Read and send the mail of a mailbox shared with the signed-in account instead of its own. Needs the Mail.ReadWrite.Shared and Mail.Send.Shared scopes. |
+| Shared mailbox<br />`userPrincipalName` | string<br />The shared mailbox's address or object ID, when Use shared mailbox is on. |
+| Connected account<br />`account` | string<br />Written by Connect; a value sent by a client is ignored. |
 
 <a id="mistralcloudapi"></a>
 
@@ -628,9 +628,9 @@ A Mistral AI API key, for the Embeddings Mistral Cloud node.
 
 Sent only to `api.mistral.ai`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | A key from console.mistral.ai, under API Keys. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from console.mistral.ai, under API Keys. |
 
 ## MySQL
 
@@ -638,14 +638,14 @@ Connects to a MySQL or MariaDB database you own.
 
 Sent only to the server in **Host**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Host | `host` | string, required |  |  |
-| Port | `port` | number |  | Defaults to 3306. |
-| Database | `database` | string, required |  |  |
-| User | `user` | string, required |  |  |
-| Password | `password` | string, required, secret |  |  |
-| TLS | `tls` | options | `true` | true (the default) checks the server's certificate and host name; skip-verify encrypts without checking; preferred encrypts only when the server offers it, without checking; false sends everything in the clear. One of `true`, `skip-verify`, `preferred` or `false`. |
+| Field | What it takes |
+| --- | --- |
+| Host<br />`host` | string, required |
+| Port<br />`port` | number<br />Defaults to 3306. |
+| Database<br />`database` | string, required |
+| User<br />`user` | string, required |
+| Password<br />`password` | string, required, secret |
+| TLS<br />`tls` | options, default `true`<br />true (the default) checks the server's certificate and host name; skip-verify encrypts without checking; preferred encrypts only when the server offers it, without checking; false sends everything in the clear. One of `true`, `skip-verify`, `preferred` or `false`. |
 
 <a id="notionapi"></a>
 
@@ -655,9 +655,9 @@ A Notion integration's secret, sent as a bearer token with a Notion-Version head
 
 Sent only to `api.notion.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Internal integration secret | `apiKey` | string, required, secret | The secret of an internal integration (notion.so/my-integrations). Share each page or database the workflow uses with the integration. |
+| Field | What it takes |
+| --- | --- |
+| Internal integration secret<br />`apiKey` | string, required, secret<br />The secret of an internal integration (notion.so/my-integrations). Share each page or database the workflow uses with the integration. |
 
 <a id="oauth2api"></a>
 
@@ -667,19 +667,19 @@ A generic OAuth2 client for any service: authorization code (with Connect), PKCE
 
 **Can go to any host** until you fill in **Allowed hosts**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Grant type | `grantType` | options | `authorizationCode` | Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. One of `authorizationCode`, `pkce` or `clientCredentials`. |
-| Authorization URL | `authUrl` | string |  | Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
-| Access token URL | `accessTokenUrl` | string, required |  | The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
-| Client ID | `clientId` | string, required |  |  |
-| Client secret | `clientSecret` | string, secret |  | Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
-| Scope | `scope` | string |  | Space-separated scopes to ask for. Leave empty for the provider's default. |
-| Auth URI query parameters | `authQueryParameters` | string |  | Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
-| Authentication | `authentication` | options | `header` | How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. One of `header` or `body`. |
-| Access token | `access_token` | string, secret |  | Filled by Connect or fetched by the server. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written with the token. |
+| Field | What it takes |
+| --- | --- |
+| Grant type<br />`grantType` | options, default `authorizationCode`<br />Authorization Code and PKCE sign a person in with Connect; Client Credentials fetches a token with the client alone. One of `authorizationCode`, `pkce` or `clientCredentials`. |
+| Authorization URL<br />`authUrl` | string<br />Where Connect sends the browser to sign in, for example https://example.com/oauth/authorize. |
+| Access token URL<br />`accessTokenUrl` | string, required<br />The token endpoint, for example https://example.com/oauth/token. The client secret and the refresh token are sent here and nowhere else. |
+| Client ID<br />`clientId` | string, required |
+| Client secret<br />`clientSecret` | string, secret<br />Required by Authorization Code and Client Credentials; optional for a PKCE public client. |
+| Scope<br />`scope` | string<br />Space-separated scopes to ask for. Leave empty for the provider's default. |
+| Auth URI query parameters<br />`authQueryParameters` | string<br />Extra parameters added to the authorization URL, written as a query string, for example access_type=offline&prompt=consent. They cannot replace client_id, redirect_uri, response_type, scope, state or the PKCE challenge. |
+| Authentication<br />`authentication` | options, default `header`<br />How the client ID and secret reach the token endpoint: as a Basic Authorization header, or as form fields in the body. One of `header` or `body`. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect or fetched by the server. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written with the token. |
 
 <a id="openaiapi"></a>
 
@@ -689,10 +689,10 @@ An OpenAI API key, or the key and address of an OpenAI-compatible endpoint.
 
 Sent only to the host in **Base URL**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret |  | A key from platform.openai.com, in the form sk-…, or the key an OpenAI-compatible endpoint expects. |
-| Base URL | `url` | string | `https://api.openai.com/v1` | Leave it empty for OpenAI. Set it to reach an OpenAI-compatible endpoint, such as a gateway or a local Ollama at http://localhost:11434/v1. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from platform.openai.com, in the form sk-…, or the key an OpenAI-compatible endpoint expects. |
+| Base URL<br />`url` | string, default `https://api.openai.com/v1`<br />Leave it empty for OpenAI. Set it to reach an OpenAI-compatible endpoint, such as a gateway or a local Ollama at http://localhost:11434/v1. |
 
 <a id="openrouterapi"></a>
 
@@ -702,9 +702,9 @@ An OpenRouter API key.
 
 Sent only to `openrouter.ai`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | A key from openrouter.ai, in the form sk-or-… |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from openrouter.ai, in the form sk-or-… |
 
 <a id="openweathermapapi"></a>
 
@@ -714,9 +714,9 @@ An OpenWeatherMap API key, for the OpenWeatherMap node's current weather and for
 
 Sent only to `api.openweathermap.org`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `accessToken` | string, required, secret | The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`accessToken` | string, required, secret<br />The key listed under API keys in your openweathermap.org account. A new key can take a while to start working. |
 
 <a id="pineconeapi"></a>
 
@@ -726,9 +726,9 @@ A Pinecone API key, for the Pinecone Vector Store. It reaches the control plane 
 
 Sent only to `api.pinecone.io` and `*.pinecone.io`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | A key from the Pinecone console (app.pinecone.io), under API Keys. It reaches every index in its project. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />A key from the Pinecone console (app.pinecone.io), under API Keys. It reaches every index in its project. |
 
 <a id="postgres"></a>
 
@@ -738,14 +738,14 @@ Connects to a PostgreSQL database you own.
 
 Sent only to the server in **Host**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Host | `host` | string, required |  |  |
-| Port | `port` | number |  | Defaults to 5432. |
-| Database | `database` | string, required |  |  |
-| User | `user` | string, required |  |  |
-| Password | `password` | string, required, secret |  |  |
-| SSL mode | `sslMode` | options | `verify-full` | verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
+| Field | What it takes |
+| --- | --- |
+| Host<br />`host` | string, required |
+| Port<br />`port` | number<br />Defaults to 5432. |
+| Database<br />`database` | string, required |
+| User<br />`user` | string, required |
+| Password<br />`password` | string, required, secret |
+| SSL mode<br />`sslMode` | options, default `verify-full`<br />verify-full (the default) checks the server's certificate and host name; verify-ca checks the certificate only; require encrypts without checking either; disable sends everything in the clear. One of `verify-full`, `verify-ca`, `require` or `disable`. |
 
 <a id="qdrantapi"></a>
 
@@ -755,10 +755,10 @@ A Qdrant instance, for the Qdrant vector store: its URL and, when the instance h
 
 Sent only to the host in **Qdrant URL**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, secret | The instance's API key. Leave it empty for a Qdrant that runs without one. |
-| Qdrant URL | `qdrantUrl` | string, required | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, secret<br />The instance's API key. Leave it empty for a Qdrant that runs without one. |
+| Qdrant URL<br />`qdrantUrl` | string, required<br />Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
 
 <a id="redditoauth2api"></a>
 
@@ -768,15 +768,15 @@ Connects to a Reddit account. Create a "web app" at reddit.com/prefs/apps with t
 
 Sent only to `oauth.reddit.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string, required |  | The ID shown under your Reddit app's name. |
-| Client secret | `clientSecret` | string, required, secret |  | Your Reddit app's secret. Only a "web app" has one; an installed or script app cannot connect here. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `identity edit history mysubreddits read submit` | Reddit scopes to ask for, separated by spaces. Change them and press Connect again to sign in under the new ones. |
-| Connected account | `account` | string |  | The signed-in Reddit user. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string, required<br />The ID shown under your Reddit app's name. |
+| Client secret<br />`clientSecret` | string, required, secret<br />Your Reddit app's secret. Only a "web app" has one; an installed or script app cannot connect here. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `identity edit history mysubreddits read submit`<br />Reddit scopes to ask for, separated by spaces. Change them and press Connect again to sign in under the new ones. |
+| Connected account<br />`account` | string<br />The signed-in Reddit user. Written by Connect; a value sent by a client is ignored. |
 
 ## Redis
 
@@ -784,15 +784,15 @@ Connects to a Redis server you own.
 
 Sent only to the server in **Host**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Password | `password` | string, secret |  | Leave user and password empty for a server that does not authenticate. |
-| User | `user` | string |  | The ACL user. Leave it empty to log in with the password alone. |
-| Host | `host` | string, required |  |  |
-| Port | `port` | number | `6379` |  |
-| Database Number | `database` | number | `0` |  |
-| SSL | `ssl` | boolean | `false` | Connect with TLS and check the server's certificate and host name. |
-| Disable TLS Verification (insecure) | `disableTlsVerification` | boolean | `false` | Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
+| Field | What it takes |
+| --- | --- |
+| Password<br />`password` | string, secret<br />Leave user and password empty for a server that does not authenticate. |
+| User<br />`user` | string<br />The ACL user. Leave it empty to log in with the password alone. |
+| Host<br />`host` | string, required |
+| Port<br />`port` | number, default `6379` |
+| Database Number<br />`database` | number, default `0` |
+| SSL<br />`ssl` | boolean, default `false`<br />Connect with TLS and check the server's certificate and host name. |
+| Disable TLS Verification (insecure)<br />`disableTlsVerification` | boolean, default `false`<br />Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
 
 ## SerpAPI
 
@@ -800,9 +800,9 @@ A SerpAPI key, for the SerpAPI tool's Google searches.
 
 Sent only to `serpapi.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `apiKey` | string, required, secret | The private key from serpapi.com/manage-api-key. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`apiKey` | string, required, secret<br />The private key from serpapi.com/manage-api-key. |
 
 <a id="slackapi"></a>
 
@@ -812,10 +812,10 @@ A Slack app's bot token, and the signing secret the Slack Trigger verifies reque
 
 Sent only to `slack.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret | The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…, or its User OAuth Token (xoxp-…). Message search takes only a user token. |
-| Signing secret | `signatureSecret` | string, secret | The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />The Bot User OAuth Token from your Slack app's OAuth & Permissions page, in the form xoxb-…, or its User OAuth Token (xoxp-…). Message search takes only a user token. |
+| Signing secret<br />`signatureSecret` | string, secret<br />The Signing Secret from your Slack app's Basic Information page. The Slack Trigger refuses every request without it; the Slack node does not use it. |
 
 <a id="slackoauth2api"></a>
 
@@ -825,20 +825,20 @@ Connects a Slack app to a workspace. Create an app at api.slack.com/apps, add th
 
 Sent only to `slack.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string, required |  | From your Slack app's Basic Information page. |
-| Client secret | `clientSecret` | string, required, secret |  | From your Slack app's Basic Information page. |
-| Bot scopes | `scope` | string | below | Bot token scopes to ask for, separated by spaces or commas. The Slack node acts as the app's bot with them. |
-| User scopes | `userScope` | string | `search:read` | User token scopes to ask for besides, separated by spaces or commas. Message search needs search:read, which Slack grants only to a user token. Leave it empty to connect the bot alone. |
-| Signing secret | `signatureSecret` | string, secret |  | From your Slack app's Basic Information page. The Slack node does not use it. |
-| Bot token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Bot refresh token | `refresh_token` | string, secret |  | Filled by Connect when the app has token rotation on. |
-| Bot token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect when the app has token rotation on. |
-| User token | `user_access_token` | string, secret |  | Filled by Connect when user scopes were granted. |
-| User refresh token | `user_refresh_token` | string, secret |  |  |
-| User token expiry | `user_expiry` | string |  |  |
-| Connected account | `account` | string |  | The workspace and bot Connect signed in as. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string, required<br />From your Slack app's Basic Information page. |
+| Client secret<br />`clientSecret` | string, required, secret<br />From your Slack app's Basic Information page. |
+| Bot scopes<br />`scope` | string, default below<br />Bot token scopes to ask for, separated by spaces or commas. The Slack node acts as the app's bot with them. |
+| User scopes<br />`userScope` | string, default `search:read`<br />User token scopes to ask for besides, separated by spaces or commas. Message search needs search:read, which Slack grants only to a user token. Leave it empty to connect the bot alone. |
+| Signing secret<br />`signatureSecret` | string, secret<br />From your Slack app's Basic Information page. The Slack node does not use it. |
+| Bot token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Bot refresh token<br />`refresh_token` | string, secret<br />Filled by Connect when the app has token rotation on. |
+| Bot token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect when the app has token rotation on. |
+| User token<br />`user_access_token` | string, secret<br />Filled by Connect when user scopes were granted. |
+| User refresh token<br />`user_refresh_token` | string, secret |
+| User token expiry<br />`user_expiry` | string |
+| Connected account<br />`account` | string<br />The workspace and bot Connect signed in as. Written by Connect; a value sent by a client is ignored. |
 
 The default of `scope`:
 
@@ -852,14 +852,14 @@ Sends email through an SMTP server.
 
 Sent only to the server in **Host**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| User | `user` | string |  |  |
-| Password | `password` | string, secret |  | Leave user and password empty for an internal relay that does not authenticate. |
-| Host | `host` | string, required |  |  |
-| Port | `port` | number | `465` | Defaults to 465, the implicit-TLS port. |
-| SSL/TLS | `secure` | boolean | `true` | On (the default) connects with TLS from the start, usually port 465. Off connects in clear and upgrades with STARTTLS when the server offers it, usually port 587. |
-| Disable STARTTLS | `disableStartTls` | boolean | `false` | Leave the connection unencrypted when the credential's SSL/TLS is off. Only for a relay you know is reachable in the clear. |
+| Field | What it takes |
+| --- | --- |
+| User<br />`user` | string |
+| Password<br />`password` | string, secret<br />Leave user and password empty for an internal relay that does not authenticate. |
+| Host<br />`host` | string, required |
+| Port<br />`port` | number, default `465`<br />Defaults to 465, the implicit-TLS port. |
+| SSL/TLS<br />`secure` | boolean, default `true`<br />On (the default) connects with TLS from the start, usually port 465. Off connects in clear and upgrades with STARTTLS when the server offers it, usually port 587. |
+| Disable STARTTLS<br />`disableStartTls` | boolean, default `false`<br />Leave the connection unencrypted when the credential's SSL/TLS is off. Only for a relay you know is reachable in the clear. |
 
 <a id="sqlite"></a>
 
@@ -867,9 +867,9 @@ Sent only to the server in **Host**.
 
 Opens a SQLite file in this workspace's own directory on the server. The file is created on first use if it does not exist.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| File path | `path` | string, required | Path inside this workspace's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
+| Field | What it takes |
+| --- | --- |
+| File path<br />`path` | string, required<br />Path inside this workspace's SQLite directory, for example orders.db or reports/q1.db. Absolute paths and .. are refused. |
 
 <a id="supabaseapi"></a>
 
@@ -879,10 +879,10 @@ A Supabase project's address and its service role or secret key, for the Supabas
 
 Sent only to the host in **Host**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Host | `host` | string, required | The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address). |
-| Service role secret | `serviceRole` | string, required, secret | The legacy service_role key or a secret key (sb_secret\_…). It bypasses row-level security, so it is only ever sent to the host above. |
+| Field | What it takes |
+| --- | --- |
+| Host<br />`host` | string, required<br />The project URL from the API settings, for example https://abcdefghijklm.supabase.co, or your self-hosted Supabase's address. Use https://: the key is never sent over http://, except to a Supabase on this machine (localhost or a loopback address). |
+| Service role secret<br />`serviceRole` | string, required, secret<br />The legacy service_role key or a secret key (sb_secret\_…). It bypasses row-level security, so it is only ever sent to the host above. |
 
 <a id="telegramapi"></a>
 
@@ -892,10 +892,10 @@ A Telegram bot token from BotFather.
 
 Sent only to the host in **Base URL**.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret |  | The token BotFather gave you, in the form 123456:ABC-DEF… |
-| Base URL | `baseUrl` | string | `https://api.telegram.org` | Where the Bot API lives. Leave it empty unless you run Telegram's own local Bot API server. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />The token BotFather gave you, in the form 123456:ABC-DEF… |
+| Base URL<br />`baseUrl` | string, default `https://api.telegram.org`<br />Where the Bot API lives. Leave it empty unless you run Telegram's own local Bot API server. |
 
 <a id="todoistapi"></a>
 
@@ -905,9 +905,9 @@ A Todoist API token, sent as a bearer token to Todoist's API.
 
 Sent only to `api.todoist.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API token | `apiKey` | string, required, secret | The token under Settings, Integrations, Developer in Todoist. |
+| Field | What it takes |
+| --- | --- |
+| API token<br />`apiKey` | string, required, secret<br />The token under Settings, Integrations, Developer in Todoist. |
 
 <a id="virustotalapi"></a>
 
@@ -917,9 +917,9 @@ A VirusTotal API key, sent in the x-apikey header to the v3 API.
 
 Sent only to `www.virustotal.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| API key | `accessToken` | string, required, secret | The key on your VirusTotal profile, under API key. |
+| Field | What it takes |
+| --- | --- |
+| API key<br />`accessToken` | string, required, secret<br />The key on your VirusTotal profile, under API key. |
 
 <a id="wahaapi"></a>
 
@@ -929,10 +929,10 @@ A self-hosted WAHA instance: its base URL and its API key.
 
 Sent only to the host in **Base URL**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Base URL | `baseUrl` | string, required | Where the WAHA instance is, for example https://waha.example.com. |
-| API key | `apiKey` | string, required, secret |  |
+| Field | What it takes |
+| --- | --- |
+| Base URL<br />`baseUrl` | string, required<br />Where the WAHA instance is, for example https://waha.example.com. |
+| API key<br />`apiKey` | string, required, secret |
 
 <a id="whatsappapi"></a>
 
@@ -942,10 +942,10 @@ A Meta access token for the WhatsApp Business Cloud API, and the business accoun
 
 Sent only to `graph.facebook.com` and `lookaside.fbsbx.com`.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Access token | `accessToken` | string, required, secret | A system-user or app access token with the whatsapp_business_messaging permission. |
-| Business account ID | `businessAccountId` | string, required | The WhatsApp Business Account ID from the app's WhatsApp, API Setup page. |
+| Field | What it takes |
+| --- | --- |
+| Access token<br />`accessToken` | string, required, secret<br />A system-user or app access token with the whatsapp_business_messaging permission. |
+| Business account ID<br />`businessAccountId` | string, required<br />The WhatsApp Business Account ID from the app's WhatsApp, API Setup page. |
 
 <a id="whatsapptriggerapi"></a>
 
@@ -953,11 +953,11 @@ Sent only to `graph.facebook.com` and `lookaside.fbsbx.com`.
 
 What the WhatsApp Trigger checks Meta's requests with: the app secret that signs every delivery, and the verify token of the callback handshake.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| App ID | `clientId` | string | The Meta app's ID. Kept for reference; nothing is sent with it. |
-| App secret | `clientSecret` | string, required, secret | The App Secret from the Meta app's Basic settings. Meta signs every delivery with it. |
-| Verify token | `verifyToken` | string, required, secret | A value you choose and type into the Verify token box when you set the callback URL in the Meta app's WhatsApp configuration. |
+| Field | What it takes |
+| --- | --- |
+| App ID<br />`clientId` | string<br />The Meta app's ID. Kept for reference; nothing is sent with it. |
+| App secret<br />`clientSecret` | string, required, secret<br />The App Secret from the Meta app's Basic settings. Meta signs every delivery with it. |
+| Verify token<br />`verifyToken` | string, required, secret<br />A value you choose and type into the Verify token box when you set the callback URL in the Meta app's WhatsApp configuration. |
 
 <a id="woocommerceapi"></a>
 
@@ -967,11 +967,11 @@ A WooCommerce store's address and REST API key, sent as basic auth over https to
 
 Sent only to the host in **Store URL**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Store URL | `url` | string, required | The address WordPress and WooCommerce are installed at, such as https://shop.example.com. The key is sent only to this host, and only over https:// (http:// only to a store on this machine). |
-| Consumer key | `consumerKey` | string, required, secret | From WooCommerce, Settings, Advanced, REST API, in the form ck\_…. |
-| Consumer secret | `consumerSecret` | string, required, secret | The secret shown once beside the consumer key, in the form cs\_…. |
+| Field | What it takes |
+| --- | --- |
+| Store URL<br />`url` | string, required<br />The address WordPress and WooCommerce are installed at, such as https://shop.example.com. The key is sent only to this host, and only over https:// (http:// only to a store on this machine). |
+| Consumer key<br />`consumerKey` | string, required, secret<br />From WooCommerce, Settings, Advanced, REST API, in the form ck\_…. |
+| Consumer secret<br />`consumerSecret` | string, required, secret<br />The secret shown once beside the consumer key, in the form cs\_…. |
 
 <a id="wordpressapi"></a>
 
@@ -981,11 +981,11 @@ A WordPress site's address and an application password, sent as HTTP basic auth 
 
 Sent only to the host in **Site URL**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Site URL | `url` | string, required | The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
-| Username | `username` | string, required | The WordPress user the application password belongs to. |
-| Application password | `password` | string, required, secret | An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
+| Field | What it takes |
+| --- | --- |
+| Site URL<br />`url` | string, required<br />The address WordPress is installed at, such as https://example.com or https://example.com/blog. The REST API is read under it, at /wp-json/wp/v2. Use https://: the WordPress node refuses http://, which would send the application password unencrypted, except for a site on this machine (localhost). |
+| Username<br />`username` | string, required<br />The WordPress user the application password belongs to. |
+| Application password<br />`password` | string, required, secret<br />An application password from that user's profile page (Users, Profile, Application Passwords), not the password used to log in. |
 
 <a id="youtubeoauth2api"></a>
 
@@ -995,15 +995,15 @@ Connects to YouTube. Client ID and secret can be from your Google Cloud project 
 
 Sent only to `googleapis.com`, `*.googleapis.com`, `accounts.google.com`, `www.google.com`, `googleusercontent.com` and `*.googleusercontent.com`.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Client ID | `clientId` | string |  | From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
-| Client secret | `clientSecret` | string, secret |  | From your Google Cloud OAuth client. Leave empty to use the platform client. |
-| Access token | `access_token` | string, secret |  | Filled by Connect. Do not paste tokens. |
-| Refresh token | `refresh_token` | string, secret |  |  |
-| Token expiry | `expiry` | string |  | RFC3339 timestamp written by Connect. |
-| Scope | `scope` | string | `https://www.googleapis.com/auth/youtube` |  |
-| Connected account | `account` | string |  | Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
+| Field | What it takes |
+| --- | --- |
+| Client ID<br />`clientId` | string<br />From your Google Cloud OAuth client. Leave empty to use the platform client (KILASFLOW_GOOGLE_CLIENT_ID). |
+| Client secret<br />`clientSecret` | string, secret<br />From your Google Cloud OAuth client. Leave empty to use the platform client. |
+| Access token<br />`access_token` | string, secret<br />Filled by Connect. Do not paste tokens. |
+| Refresh token<br />`refresh_token` | string, secret |
+| Token expiry<br />`expiry` | string<br />RFC3339 timestamp written by Connect. |
+| Scope<br />`scope` | string, default `https://www.googleapis.com/auth/youtube` |
+| Connected account<br />`account` | string<br />Email address of the signed-in Google account. Written by Connect; a value sent by a client is ignored. |
 
 <a id="zendeskapi"></a>
 
@@ -1013,8 +1013,8 @@ A Zendesk agent's email and an API token, sent as basic auth to the account's ow
 
 Sent only to `{subdomain}.zendesk.com`, with the credential's own **Subdomain**.
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Subdomain | `subdomain` | string, required | The first part of your Zendesk address: acme for https://acme.zendesk.com. Letters, digits and hyphens only; anything else leaves the credential with no host it may be sent to. |
-| Email | `email` | string, required | The email of the Zendesk user the token acts as. |
-| API token | `apiToken` | string, required, secret | A token from Admin Center, Apps and integrations, Zendesk API. |
+| Field | What it takes |
+| --- | --- |
+| Subdomain<br />`subdomain` | string, required<br />The first part of your Zendesk address: acme for https://acme.zendesk.com. Letters, digits and hyphens only; anything else leaves the credential with no host it may be sent to. |
+| Email<br />`email` | string, required<br />The email of the Zendesk user the token acts as. |
+| API token<br />`apiToken` | string, required, secret<br />A token from Admin Center, Apps and integrations, Zendesk API. |

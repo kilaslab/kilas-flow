@@ -21,21 +21,21 @@ Guide: [Chat Trigger](/concepts/chat-trigger/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Make chat public | `public` | boolean | `false` | Give this chat an address of its own while the workflow is active, for people outside the editor to chat with. |
-| Mode | `mode` | options | `hostedChat` | A hosted chat is a page this server serves at the chat's address. An embedded chat is a widget on your own site, or any client, posting messages to that address. One of `hostedChat` or `webhook`. |
-| Authentication | `authentication` | options | `none` | Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. One of `none`, `basicAuth` or `kilasflowUserAuth`. |
-| Opening messages | `initialMessages` | string | `Hello! How can I help?` | Messages the chat shows before anyone writes, one per line. |
-| Options | `options` | collection |  |  |
-| Response mode | `options.responseMode` | options | `lastNode` | When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Respond to Chat nodes each send a message, and one that waits holds the workflow until the person's reply. One of `lastNode`, `streaming`, `responseNode` or `responseNodes`. |
-| Show earlier messages | `options.loadPreviousSession` | options | `notSupported` | Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. One of `notSupported`, `memory` or `manually`. |
-| Allowed origins (CORS) | `options.allowedOrigins` | string | `*` | Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
-| Allow file uploads | `options.allowFileUploads` | boolean | `false` | Let a message carry files. They reach the workflow as binary data, data0 for the first. |
-| Allowed file types | `options.allowedFilesMimeTypes` | string | `*` | Comma-separated MIME types a file may have, such as image/\*, application/pdf. `*` allows any. |
-| Title | `options.title` | string | `Chat` | The heading of the hosted chat page. |
-| Subtitle | `options.subtitle` | string | `Ask anything and the answer appears here.` | The line under the heading. |
-| Input placeholder | `options.inputPlaceholder` | string | `Write a message…` | The hint in the empty message box. |
-| Start with a welcome screen | `options.showWelcomeScreen` | boolean | `false` | Show a screen with a button that opens the conversation, rather than opening it straight away. |
-| Welcome button text | `options.getStarted` | string | `Start chatting` | The button on the welcome screen. |
-| Custom CSS | `options.customCss` | string |  | Styles added to the hosted chat page. They change how it looks and nothing else: the page runs no script but the chat's own. |
+| Field | What it takes |
+| --- | --- |
+| Make chat public<br />`public` | boolean, default `false`<br />Give this chat an address of its own while the workflow is active, for people outside the editor to chat with. |
+| Mode<br />`mode` | options, default `hostedChat`<br />A hosted chat is a page this server serves at the chat's address. An embedded chat is a widget on your own site, or any client, posting messages to that address. One of `hostedChat` or `webhook`. |
+| Authentication<br />`authentication` | options, default `none`<br />Who may chat. Basic auth asks for the user name and password of an attached credential. KilasFlow user auth admits people signed in to this workspace, and embed sessions that may run this workflow. One of `none`, `basicAuth` or `kilasflowUserAuth`. |
+| Opening messages<br />`initialMessages` | string, default `Hello! How can I help?`<br />Messages the chat shows before anyone writes, one per line. |
+| Options<br />`options` | collection |
+| Response mode<br />`options.responseMode` | options, default `lastNode`<br />When the workflow finishes, the chat answers with the first item of the last node that ran, so a step after the agent has the final word. Streaming shows an AI Agent's text as it is written. A Respond to Webhook node answers with what it is set to send. Respond to Chat nodes each send a message, and one that waits holds the workflow until the person's reply. One of `lastNode`, `streaming`, `responseNode` or `responseNodes`. |
+| Show earlier messages<br />`options.loadPreviousSession` | options, default `notSupported`<br />Whether a returning visitor sees their conversation so far. From memory reads it from the memory connected to this trigger, which should be the one the agent keeps the conversation in. From a workflow run runs this workflow with the action loadPreviousSession and shows what it answers. One of `notSupported`, `memory` or `manually`. |
+| Allowed origins (CORS)<br />`options.allowedOrigins` | string, default `*`<br />Comma-separated origins whose pages may call this chat from a browser, and frame its hosted page. `*` allows any. |
+| Allow file uploads<br />`options.allowFileUploads` | boolean, default `false`<br />Let a message carry files. They reach the workflow as binary data, data0 for the first. |
+| Allowed file types<br />`options.allowedFilesMimeTypes` | string, default `*`<br />Comma-separated MIME types a file may have, such as image/\*, application/pdf. `*` allows any. |
+| Title<br />`options.title` | string, default `Chat`<br />The heading of the hosted chat page. |
+| Subtitle<br />`options.subtitle` | string, default `Ask anything and the answer appears here.`<br />The line under the heading. |
+| Input placeholder<br />`options.inputPlaceholder` | string, default `Write a message…`<br />The hint in the empty message box. |
+| Start with a welcome screen<br />`options.showWelcomeScreen` | boolean, default `false`<br />Show a screen with a button that opens the conversation, rather than opening it straight away. |
+| Welcome button text<br />`options.getStarted` | string, default `Start chatting`<br />The button on the welcome screen. |
+| Custom CSS<br />`options.customCss` | string<br />Styles added to the hosted chat page. They change how it looks and nothing else: the page runs no script but the chat's own. |

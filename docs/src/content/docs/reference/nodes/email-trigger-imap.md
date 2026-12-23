@@ -17,9 +17,9 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mailbox Name | `mailbox` | string | `INBOX` |  |
-| Action | `postProcessAction` | options | `read` | What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll. One of `read` or `nothing`. |
-| Format | `format` | options | `simple` | Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded. One of `simple` or `raw`. |
-| Poll Times | `pollTimes` | fixedCollection |  | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Field | What it takes |
+| --- | --- |
+| Mailbox Name<br />`mailbox` | string, default `INBOX` |
+| Action<br />`postProcessAction` | options, default `read`<br />What to do after a message is emitted. Nothing means an unread message is emitted again on the next poll. One of `read` or `nothing`. |
+| Format<br />`format` | options, default `simple`<br />Simple emits headers, text and HTML; RAW emits the whole message base64url-encoded. One of `simple` or `raw`. |
+| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

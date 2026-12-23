@@ -19,19 +19,19 @@ Guide: [Triggers that look for something new](/concepts/webhooks/#triggers-that-
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Simplify | `simple` | boolean | `true` | On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
-| Search | `q` | string |  | Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too. |
-| Filters | `filters` | collection |  |  |
-| Search | `filters.q` | string |  | More search terms, as in Gmail's own search box. |
-| Sender | `filters.sender` | string |  | Only mail from this address or name. |
-| Label | `filters.labelIds` | string |  | Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
-| Read Status | `filters.readStatus` | options | `unread` | One of `unread`, `read` or `both`. |
-| Received After | `filters.receivedAfter` | dateTime |  | A time without an offset is read in the workflow's time zone. |
-| Received Before | `filters.receivedBefore` | dateTime |  | A time without an offset is read in the workflow's time zone. |
-| Include Spam and Trash | `filters.includeSpamTrash` | boolean | `false` |  |
-| Options | `options` | collection |  |  |
-| Download Attachments | `options.downloadAttachments` | boolean | `true` | Each attachment becomes a file on the item. |
-| Attachment Name Prefix | `options.dataPropertyAttachmentsPrefixName` | string | `attachment_` | The files are named with this and a number: attachment_0, attachment_1. |
-| Poll Times | `pollTimes` | fixedCollection |  | When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |
+| Field | What it takes |
+| --- | --- |
+| Simplify<br />`simple` | boolean, default `true`<br />On: the message's id, threadId, labels, headers, subject, text and html. Off: the whole message as Gmail returns it, with its payload and every part. |
+| Search<br />`q` | string<br />Only mail this search finds, as in Gmail's own search box. With in:sent or in:drafts, the mail you send or draft starts the workflow too. |
+| Filters<br />`filters` | collection |
+| Search<br />`filters.q` | string<br />More search terms, as in Gmail's own search box. |
+| Sender<br />`filters.sender` | string<br />Only mail from this address or name. |
+| Label<br />`filters.labelIds` | string<br />Only mail with this label, such as Invoices. Separate several with commas: mail must have them all. |
+| Read Status<br />`filters.readStatus` | options, default `unread`<br />One of `unread`, `read` or `both`. |
+| Received After<br />`filters.receivedAfter` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Received Before<br />`filters.receivedBefore` | dateTime<br />A time without an offset is read in the workflow's time zone. |
+| Include Spam and Trash<br />`filters.includeSpamTrash` | boolean, default `false` |
+| Options<br />`options` | collection |
+| Download Attachments<br />`options.downloadAttachments` | boolean, default `true`<br />Each attachment becomes a file on the item. |
+| Attachment Name Prefix<br />`options.dataPropertyAttachmentsPrefixName` | string, default `attachment_`<br />The files are named with this and a number: attachment_0, attachment_1. |
+| Poll Times<br />`pollTimes` | fixedCollection<br />When to look for new items: every minute when empty, otherwise at each time in the list. Every day at 09:00 is `{"item": [{"mode": "everyDay", "hour": 9, "minute": 0}]}`. Times are in the workflow's timezone, or the server's default when it has none. The first look comes right after activation and only notes what is already there. |

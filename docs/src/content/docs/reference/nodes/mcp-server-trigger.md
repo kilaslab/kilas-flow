@@ -17,7 +17,7 @@ Guide: [MCP Server Trigger](/concepts/webhooks/#mcp-server-trigger).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Path | `path` | string, required |  | A label for this endpoint. The public URL uses an opaque route minted on activation. |
-| Authentication | `authentication` | options, required | `none` | How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. One of `none`, `bearerAuth` or `headerAuth`. |
+| Field | What it takes |
+| --- | --- |
+| Path<br />`path` | string, required<br />A label for this endpoint. The public URL uses an opaque route minted on activation. |
+| Authentication<br />`authentication` | options, required, default `none`<br />How MCP clients prove who they are. An authenticated endpoint needs a credential of the matching type attached before the workflow can be activated. One of `none`, `bearerAuth` or `headerAuth`. |

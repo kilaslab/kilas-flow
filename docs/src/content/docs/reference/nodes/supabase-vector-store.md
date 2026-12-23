@@ -17,15 +17,15 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `insert` | One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
-| Table name | `tableName` | resourceLocator, required | `documents` | An existing table with content (text), metadata (jsonb) and embedding (vector) columns. Mode: `id`. |
-| Query name | `queryName` | string | `match_documents` | The SQL function that ranks rows: it takes query_embedding, match_count and filter, and returns rows with a similarity. |
-| Metadata filter | `metadataFilter` | json |  | A JSON object every match's metadata must contain, for example `{"source": "handbook"}`. Passed to the query function as its filter. |
-| Tool name | `toolName` | string |  | Name the agent calls when mode is retrieve-as-tool. |
-| Tool description | `toolDescription` | string |  | What the tool retrieves, written for the model. |
-| Limit | `topK` | number | `4` | How many matches Get Many or a tool call returns, from 1 to 100. |
-| Rerank Results | `useReranker` | boolean | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
-| Prompt | `query` | string |  | The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
-| Include metadata | `includeDocumentMetadata` | boolean | `true` | Return each match's metadata beside its text. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `insert`<br />One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
+| Table name<br />`tableName` | resourceLocator, required, default `documents`<br />An existing table with content (text), metadata (jsonb) and embedding (vector) columns. Mode: `id`. |
+| Query name<br />`queryName` | string, default `match_documents`<br />The SQL function that ranks rows: it takes query_embedding, match_count and filter, and returns rows with a similarity. |
+| Metadata filter<br />`metadataFilter` | json<br />A JSON object every match's metadata must contain, for example `{"source": "handbook"}`. Passed to the query function as its filter. |
+| Tool name<br />`toolName` | string<br />Name the agent calls when mode is retrieve-as-tool. |
+| Tool description<br />`toolDescription` | string<br />What the tool retrieves, written for the model. |
+| Limit<br />`topK` | number, default `4`<br />How many matches Get Many or a tool call returns, from 1 to 100. |
+| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Limit is how many candidates are reranked. |
+| Prompt<br />`query` | string<br />The text Get Many searches for, embedded by the connected Embeddings sub-node. Left empty, the first input item's text is used. |
+| Include metadata<br />`includeDocumentMetadata` | boolean, default `true`<br />Return each match's metadata beside its text. |

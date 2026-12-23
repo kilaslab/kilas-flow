@@ -15,13 +15,13 @@ description: "Reads, adds or deletes the messages of a conversation in the memor
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `mode` | options | `load` | One of `load`, `insert` or `delete`. |
-| Insert mode | `insertMode` | options | `insert` | One of `insert` or `override`. |
-| Chat Messages | `messages` | fixedCollection |  | The messages to add, oldest first. |
-| Delete mode | `deleteMode` | options | `lastN` | One of `lastN` or `all`. |
-| Messages count | `lastMessagesCount` | number | `2` | How many of the newest messages to delete. |
-| Simplify output | `simplifyOutput` | boolean | `true` | One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |
-| Options | `options` | collection |  |  |
-| Group messages | `options.groupMessages` | boolean | `true` | Return the conversation as one item's messages list rather than one item per entry. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`mode` | options, default `load`<br />One of `load`, `insert` or `delete`. |
+| Insert mode<br />`insertMode` | options, default `insert`<br />One of `insert` or `override`. |
+| Chat Messages<br />`messages` | fixedCollection<br />The messages to add, oldest first. |
+| Delete mode<br />`deleteMode` | options, default `lastN`<br />One of `lastN` or `all`. |
+| Messages count<br />`lastMessagesCount` | number, default `2`<br />How many of the newest messages to delete. |
+| Simplify output<br />`simplifyOutput` | boolean, default `true`<br />One {human, ai} object per exchange rather than each stored message in LangChain's serialised form. |
+| Options<br />`options` | collection |
+| Group messages<br />`options.groupMessages` | boolean, default `true`<br />Return the conversation as one item's messages list rather than one item per entry. |

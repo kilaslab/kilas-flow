@@ -18,15 +18,15 @@ Guide: [Execute Command](/guides/execute-command/).
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Run | `run` | options | `shell` | A program gets its arguments as they are, so an argument may hold any text. A shell reads the whole command, and quotes, $, ; and \| mean something in it. One of `shell` or `program`. |
-| Command | `command` | string, required |  | Given to /bin/sh, such as: ffmpeg -y -i in.mp4 out.mp3. It starts in this workspace's files folder, the one Read/Write Files from Disk uses. |
-| Program | `program` | string, required |  | A program's name, such as ffmpeg, or its path. It cannot be an expression. |
-| Arguments | `arguments` | fixedCollection |  | One argument to a row, without quotes around it. Many programs read an argument that starts with - as an option of theirs. |
-| Variables | `variables` | fixedCollection |  | Environment variables for the command. A value may be any text: the shell does not read it, as long as the command has the name in quotes, as in "$TITLE". |
-| Execute Once | `executeOnce` | boolean | `true` | Runs the command for the first item only. Off, it runs for each item, one after another. |
-| Options | `options` | collection |  |  |
-| Standard Input | `options.input` | string |  | Text the command reads as if it was typed in. |
-| Time Limit (seconds) | `options.timeoutSeconds` | number |  | Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too. |
-| Never Error | `options.neverError` | boolean | `false` | Go on when the command ends with an exit code other than 0, and return the code. |
+| Field | What it takes |
+| --- | --- |
+| Run<br />`run` | options, default `shell`<br />A program gets its arguments as they are, so an argument may hold any text. A shell reads the whole command, and quotes, $, ; and \| mean something in it. One of `shell` or `program`. |
+| Command<br />`command` | string, required<br />Given to /bin/sh, such as: ffmpeg -y -i in.mp4 out.mp3. It starts in this workspace's files folder, the one Read/Write Files from Disk uses. |
+| Program<br />`program` | string, required<br />A program's name, such as ffmpeg, or its path. It cannot be an expression. |
+| Arguments<br />`arguments` | fixedCollection<br />One argument to a row, without quotes around it. Many programs read an argument that starts with - as an option of theirs. |
+| Variables<br />`variables` | fixedCollection<br />Environment variables for the command. A value may be any text: the shell does not read it, as long as the command has the name in quotes, as in "$TITLE". |
+| Execute Once<br />`executeOnce` | boolean, default `true`<br />Runs the command for the first item only. Off, it runs for each item, one after another. |
+| Options<br />`options` | collection |
+| Standard Input<br />`options.input` | string<br />Text the command reads as if it was typed in. |
+| Time Limit (seconds)<br />`options.timeoutSeconds` | number<br />Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too. |
+| Never Error<br />`options.neverError` | boolean, default `false`<br />Go on when the command ends with an exit code other than 0, and return the code. |

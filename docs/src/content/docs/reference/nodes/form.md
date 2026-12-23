@@ -17,17 +17,17 @@ Guide: [Forms](/concepts/webhooks/#form).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Form Title | `formTitle` | string, required | `Form` |  |
-| Form Description | `formDescription` | string |  | Shown under the title on the page. |
-| Form Fields | `formFields` | fixedCollection |  | One row per field. Each field's label is the key the submitted value arrives under. |
-| Respond | `responseMode` | options, required | `immediate` | One of `immediate`, `lastNode` or `responseNode`. |
-| Append Attribution | `appendAttribution` | boolean | `true` | Add a line naming KilasFlow under the form. |
-| Options | `options` | collection |  |  |
-| Thank-You Text | `options.responseData` | string |  | What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
-| Allowed Origins (CORS) | `options.allowedOrigins` | string | `*` |  |
-| IP Allow-list | `options.ipWhitelist` | string |  | Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
-| Authentication | `authentication` | options, required | `none` | One of `none`, `basicAuth` or `headerAuth`. |
-| Path | `path` | string, required |  | A label of your own. It is not part of the form's address, which is at the top of this panel. |
-| Methods | `formMethods` | multiOptions | `["GET","POST"]` | A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Any of `GET` or `POST`. |
+| Field | What it takes |
+| --- | --- |
+| Form Title<br />`formTitle` | string, required, default `Form` |
+| Form Description<br />`formDescription` | string<br />Shown under the title on the page. |
+| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| Respond<br />`responseMode` | options, required, default `immediate`<br />One of `immediate`, `lastNode` or `responseNode`. |
+| Append Attribution<br />`appendAttribution` | boolean, default `true`<br />Add a line naming KilasFlow under the form. |
+| Options<br />`options` | collection |
+| Thank-You Text<br />`options.responseData` | string<br />What the visitor reads after submitting. Left empty, the page says that the response was recorded. For another page, or to send the visitor to a website, add a Form Page node. |
+| Allowed Origins (CORS)<br />`options.allowedOrigins` | string, default `*` |
+| IP Allow-list<br />`options.ipWhitelist` | string<br />Comma-separated addresses or CIDR ranges allowed to open and submit this form. |
+| Authentication<br />`authentication` | options, required, default `none`<br />One of `none`, `basicAuth` or `headerAuth`. |
+| Path<br />`path` | string, required<br />A label of your own. It is not part of the form's address, which is at the top of this panel. |
+| Methods<br />`formMethods` | multiOptions, default `["GET","POST"]`<br />A form is a GET that renders the page and a POST that submits it. Both are required; changing them breaks the form. Any of `GET` or `POST`. |

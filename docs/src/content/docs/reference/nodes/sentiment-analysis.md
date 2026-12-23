@@ -16,14 +16,14 @@ description: "Places each item's text in one of the sentiment categories you nam
 
 These are the parameters of version 2. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Text to Analyze | `inputText` | string |  | The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
-| Options | `options` | collection |  |  |
-| Sentiment Categories | `options.categories` | string | `Positive, Neutral, Negative` | The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
-| System Prompt Template | `options.systemPromptTemplate` | string | below | The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
-| Include Detailed Results | `options.includeDetailedResults` | boolean | `false` | Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
-| Enable Auto-Fixing | `options.enableAutoFixing` | boolean | `true` | Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
+| Field | What it takes |
+| --- | --- |
+| Text to Analyze<br />`inputText` | string<br />The text to analyse. Supports expressions. Left empty, the item's chatInput field is read. |
+| Options<br />`options` | collection |
+| Sentiment Categories<br />`options.categories` | string, default `Positive, Neutral, Negative`<br />The categories, separated by commas. Each is one output of this node, in order. Fixed text only, at most 16. |
+| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the text. {categories} is replaced with the category list. Left blank, the default is sent. Supports expressions. |
+| Include Detailed Results<br />`options.includeDetailedResults` | boolean, default `false`<br />Add a strength and a confidence, each from 0 to 1, to the result. Both are the model's estimates, not measurements. |
+| Enable Auto-Fixing<br />`options.enableAutoFixing` | boolean, default `true`<br />Ask the model again when its answer does not fit the categories. Off, such an answer fails the item. |
 
 The default of `options.systemPromptTemplate`:
 

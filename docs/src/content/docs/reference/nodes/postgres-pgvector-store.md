@@ -17,18 +17,18 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options | `insert` | One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
-| Table name | `tableName` | string, required | `documents` | Existing table. Columns default to n8n/LangChain names: id, text, metadata, embedding. |
-| Collection | `collection` | string |  | Optional metadata.collection value that isolates rows that share the table. |
-| ID column | `idColumn` | string | `id` |  |
-| Content column | `contentColumn` | string | `text` |  |
-| Metadata column | `metadataColumn` | string | `metadata` |  |
-| Embedding column | `embeddingColumn` | string | `embedding` |  |
-| Distance strategy | `distanceStrategy` | options | `cosine` | How a search ranks rows: pgvector's \<=> (cosine), \<#> (negative inner product) or \<-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index. One of `cosine`, `innerProduct` or `euclidean`. |
-| Tool name | `toolName` | string |  |  |
-| Tool description | `toolDescription` | string |  |  |
-| Top K | `topK` | number | `4` |  |
-| Rerank Results | `useReranker` | boolean | `false` | Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
-| Query | `query` | string |  | Search text used with an embeddings sub-node in Get Many mode. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, default `insert`<br />One of `insert`, `getMany`, `retrieve-as-tool` or `retrieve`. |
+| Table name<br />`tableName` | string, required, default `documents`<br />Existing table. Columns default to n8n/LangChain names: id, text, metadata, embedding. |
+| Collection<br />`collection` | string<br />Optional metadata.collection value that isolates rows that share the table. |
+| ID column<br />`idColumn` | string, default `id` |
+| Content column<br />`contentColumn` | string, default `text` |
+| Metadata column<br />`metadataColumn` | string, default `metadata` |
+| Embedding column<br />`embeddingColumn` | string, default `embedding` |
+| Distance strategy<br />`distanceStrategy` | options, default `cosine`<br />How a search ranks rows: pgvector's \<=> (cosine), \<#> (negative inner product) or \<-> (Euclidean). The distance reported is that operator's value, lower is closer. Match the operator class of the table's index. One of `cosine`, `innerProduct` or `euclidean`. |
+| Tool name<br />`toolName` | string |
+| Tool description<br />`toolDescription` | string |
+| Top K<br />`topK` | number, default `4` |
+| Rerank Results<br />`useReranker` | boolean, default `false`<br />Send the matches a search finds to a connected reranker and keep its top N, most relevant first, each with its relevanceScore. Applies in Get Many, Retrieve as Tool and Retrieve modes; Top K is how many candidates are reranked. |
+| Query<br />`query` | string<br />Search text used with an embeddings sub-node in Get Many mode. |

@@ -17,72 +17,72 @@ GitHub Enterprise Server works through the credential's server address.
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Authentication | `authentication` | options | `accessToken` | A personal access token in a GitHub credential. OAuth2 sign-in is not supported. One of `accessToken`. |
-| Resource | `resource` | options | `issue` | One of `file`, `issue`, `organization`, `release`, `repository`, `review` or `user`. |
-| Operation | `operation` | options | `create` | One of `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, `list`, `listPopularPaths`, `listReferrers`, `lock` or `update`. |
-| Repository Owner | `owner` | resourceLocator, required |  | The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name` and `url`. |
-| Repository Name | `repository` | resourceLocator, required |  | The repository's name, without its owner. Modes: `name` and `url`. |
-| File Path | `filePath` | string |  | The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
-| Binary File | `binaryData` | boolean | `false` | Commit the file held in one of the item's binary fields instead of text typed here. |
-| File Content | `fileContent` | string |  | The file's whole new content, as text. It is sent as UTF-8. |
-| As Binary Property | `asBinaryProperty` | boolean | `true` | Put the file in a binary field of the item, keeping the item's own JSON, instead of returning GitHub's answer with the content in base64. |
-| Binary Property | `binaryPropertyName` | string | `data` | The binary field that holds the file to commit, or that receives the file read. |
-| Commit Message | `commitMessage` | string |  |  |
-| Additional Parameters | `additionalParameters` | collection |  |  |
-| Author | `additionalParameters.author` | collection |  | Who wrote the change. GitHub uses the committer, or the token's user, when it is not set. |
-| Name | `additionalParameters.author.name` | string |  |  |
-| Email | `additionalParameters.author.email` | string |  |  |
-| Branch | `additionalParameters.branch` | collection |  | The branch to commit to. The repository's default branch when it is not set. |
-| Branch | `additionalParameters.branch.branch` | string |  |  |
-| Committer | `additionalParameters.committer` | collection |  | Who committed the change. The token's user when it is not set. |
-| Name | `additionalParameters.committer.name` | string |  |  |
-| Email | `additionalParameters.committer.email` | string |  |  |
-| Reference | `additionalParameters.reference` | string |  | The branch, tag or commit SHA to read the file at. The repository's default branch when it is not set. |
-| Title | `title` | string, required |  |  |
-| Body | `body` | string |  | Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces. |
-| Assignees | `assignees` | list of string |  | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
-| Labels | `labels` | list of string |  | Label names, one per entry. An entry may be an expression that gives a list. |
-| Issue Number | `issueNumber` | number, required |  | The issue's number in the repository, as shown after the # on GitHub. |
-| Edit Fields | `editFields` | collection |  |  |
-| Assignees | `editFields.assignees` | list of string |  | GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
-| Labels | `editFields.labels` | list of string |  | Label names, one per entry. An entry may be an expression that gives a list. |
-| Title | `editFields.title` | string |  |  |
-| Body | `editFields.body` | string |  |  |
-| State | `editFields.state` | options | `open` | One of `closed` or `open`. |
-| State Reason | `editFields.state_reason` | options | `completed` | Why the state changed. GitHub reads it only beside a state. One of `completed`, `not_planned` or `reopened`. |
-| Milestone Number | `editFields.milestone` | number |  | The number of the milestone to put the issue in. |
-| Lock Reason | `lockReason` | options | `resolved` | One of `off-topic`, `too heated`, `resolved` or `spam`. |
-| Tag | `releaseTag` | string, required |  | The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist. |
-| Release ID | `release_id` | string, required |  | The release's numeric ID, as GitHub's answer for a release gives it in id. |
-| Pull Request Number | `pullRequestNumber` | number, required |  |  |
-| Event | `event` | options | `approve` | What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub. One of `approve`, `requestChanges`, `comment` or `pending`. |
-| Review ID | `reviewId` | string, required |  |  |
-| Additional Fields | `additionalFields` | collection |  |  |
-| Name | `additionalFields.name` | string |  |  |
-| Body | `additionalFields.body` | string |  |  |
-| Draft | `additionalFields.draft` | boolean | `false` |  |
-| Prerelease | `additionalFields.prerelease` | boolean | `false` |  |
-| Tag | `additionalFields.tag_name` | string |  | A new tag for the release. |
-| Target Commitish | `additionalFields.target_commitish` | string |  | The branch or commit SHA a new tag is made at. The default branch when it is not set. |
-| Commit ID | `additionalFields.commit_id` | string |  | The SHA of the commit the review is on. The pull request's latest commit when it is not set. |
-| Organization | `organization` | string, required |  | The organization to invite the person to, by its login. |
-| Email | `email` | string, required |  | The address the invitation is sent to. |
-| Filters | `getRepositoryIssuesFilters` | collection |  | The repository's issues include its pull requests, as GitHub lists them. |
-| Assignee | `getRepositoryIssuesFilters.assignee` | string |  | A login, none for unassigned issues, or \* for any. |
-| Creator | `getRepositoryIssuesFilters.creator` | string |  | The login of the person who opened them. |
-| Mentioned | `getRepositoryIssuesFilters.mentioned` | string |  | A login mentioned in them. |
-| Labels | `getRepositoryIssuesFilters.labels` | string |  | Label names separated by commas; an issue must have all of them. |
-| Updated Since | `getRepositoryIssuesFilters.since` | dateTime |  | Only issues updated at or after this time. |
-| State | `getRepositoryIssuesFilters.state` | options | `open` | One of `all`, `closed` or `open`. |
-| Sort | `getRepositoryIssuesFilters.sort` | options | `created` | One of `created`, `updated` or `comments`. |
-| Direction | `getRepositoryIssuesFilters.direction` | options | `desc` | One of `asc` or `desc`. |
-| Filters | `getRepositoryPullRequestsFilters` | collection |  |  |
-| State | `getRepositoryPullRequestsFilters.state` | options | `open` | One of `all`, `closed` or `open`. |
-| Head | `getRepositoryPullRequestsFilters.head` | string |  | Only pull requests from this branch, written user:branch. |
-| Base | `getRepositoryPullRequestsFilters.base` | string |  | Only pull requests into this branch. |
-| Sort | `getRepositoryPullRequestsFilters.sort` | options | `created` | One of `created`, `updated`, `popularity` or `long-running`. |
-| Direction | `getRepositoryPullRequestsFilters.direction` | options | `desc` | One of `asc` or `desc`. |
-| Return All | `returnAll` | boolean | `false` | Read every page, a hundred to a request, instead of stopping at the limit. A listing stops with an error past 10,000 results. |
-| Limit | `limit` | number | `50` | The most to return. |
+| Field | What it takes |
+| --- | --- |
+| Authentication<br />`authentication` | options, default `accessToken`<br />A personal access token in a GitHub credential. OAuth2 sign-in is not supported. One of `accessToken`. |
+| Resource<br />`resource` | options, default `issue`<br />One of `file`, `issue`, `organization`, `release`, `repository`, `review` or `user`. |
+| Operation<br />`operation` | options, default `create`<br />One of `create`, `createComment`, `delete`, `edit`, `get`, `getAll`, `getIssues`, `getLicense`, `getProfile`, `getPullRequests`, `getRepositories`, `invite`, `list`, `listPopularPaths`, `listReferrers`, `lock` or `update`. |
+| Repository Owner<br />`owner` | resourceLocator, required<br />The user or organization that owns the repository; for Get Repositories, the user or organization whose repositories to list. Modes: `name` and `url`. |
+| Repository Name<br />`repository` | resourceLocator, required<br />The repository's name, without its owner. Modes: `name` and `url`. |
+| File Path<br />`filePath` | string<br />The file's path in the repository, such as docs/README.md, with no leading slash. For List, the folder to list; empty lists the top of the repository. |
+| Binary File<br />`binaryData` | boolean, default `false`<br />Commit the file held in one of the item's binary fields instead of text typed here. |
+| File Content<br />`fileContent` | string<br />The file's whole new content, as text. It is sent as UTF-8. |
+| As Binary Property<br />`asBinaryProperty` | boolean, default `true`<br />Put the file in a binary field of the item, keeping the item's own JSON, instead of returning GitHub's answer with the content in base64. |
+| Binary Property<br />`binaryPropertyName` | string, default `data`<br />The binary field that holds the file to commit, or that receives the file read. |
+| Commit Message<br />`commitMessage` | string |
+| Additional Parameters<br />`additionalParameters` | collection |
+| Author<br />`additionalParameters.author` | collection<br />Who wrote the change. GitHub uses the committer, or the token's user, when it is not set. |
+| Name<br />`additionalParameters.author.name` | string |
+| Email<br />`additionalParameters.author.email` | string |
+| Branch<br />`additionalParameters.branch` | collection<br />The branch to commit to. The repository's default branch when it is not set. |
+| Branch<br />`additionalParameters.branch.branch` | string |
+| Committer<br />`additionalParameters.committer` | collection<br />Who committed the change. The token's user when it is not set. |
+| Name<br />`additionalParameters.committer.name` | string |
+| Email<br />`additionalParameters.committer.email` | string |
+| Reference<br />`additionalParameters.reference` | string<br />The branch, tag or commit SHA to read the file at. The repository's default branch when it is not set. |
+| Title<br />`title` | string, required |
+| Body<br />`body` | string<br />Markdown. For a review, the review's comment, which Request Changes and Comment need and Update replaces. |
+| Assignees<br />`assignees` | list of string<br />GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| Labels<br />`labels` | list of string<br />Label names, one per entry. An entry may be an expression that gives a list. |
+| Issue Number<br />`issueNumber` | number, required<br />The issue's number in the repository, as shown after the # on GitHub. |
+| Edit Fields<br />`editFields` | collection |
+| Assignees<br />`editFields.assignees` | list of string<br />GitHub logins to assign, one per entry. An entry may be an expression that gives a list. |
+| Labels<br />`editFields.labels` | list of string<br />Label names, one per entry. An entry may be an expression that gives a list. |
+| Title<br />`editFields.title` | string |
+| Body<br />`editFields.body` | string |
+| State<br />`editFields.state` | options, default `open`<br />One of `closed` or `open`. |
+| State Reason<br />`editFields.state_reason` | options, default `completed`<br />Why the state changed. GitHub reads it only beside a state. One of `completed`, `not_planned` or `reopened`. |
+| Milestone Number<br />`editFields.milestone` | number<br />The number of the milestone to put the issue in. |
+| Lock Reason<br />`lockReason` | options, default `resolved`<br />One of `off-topic`, `too heated`, `resolved` or `spam`. |
+| Tag<br />`releaseTag` | string, required<br />The tag to release, such as v1.2.0. GitHub creates it at Target Commitish when it does not exist. |
+| Release ID<br />`release_id` | string, required<br />The release's numeric ID, as GitHub's answer for a release gives it in id. |
+| Pull Request Number<br />`pullRequestNumber` | number, required |
+| Event<br />`event` | options, default `approve`<br />What the review does. Pending leaves it unsubmitted, for its author to submit on GitHub. One of `approve`, `requestChanges`, `comment` or `pending`. |
+| Review ID<br />`reviewId` | string, required |
+| Additional Fields<br />`additionalFields` | collection |
+| Name<br />`additionalFields.name` | string |
+| Body<br />`additionalFields.body` | string |
+| Draft<br />`additionalFields.draft` | boolean, default `false` |
+| Prerelease<br />`additionalFields.prerelease` | boolean, default `false` |
+| Tag<br />`additionalFields.tag_name` | string<br />A new tag for the release. |
+| Target Commitish<br />`additionalFields.target_commitish` | string<br />The branch or commit SHA a new tag is made at. The default branch when it is not set. |
+| Commit ID<br />`additionalFields.commit_id` | string<br />The SHA of the commit the review is on. The pull request's latest commit when it is not set. |
+| Organization<br />`organization` | string, required<br />The organization to invite the person to, by its login. |
+| Email<br />`email` | string, required<br />The address the invitation is sent to. |
+| Filters<br />`getRepositoryIssuesFilters` | collection<br />The repository's issues include its pull requests, as GitHub lists them. |
+| Assignee<br />`getRepositoryIssuesFilters.assignee` | string<br />A login, none for unassigned issues, or \* for any. |
+| Creator<br />`getRepositoryIssuesFilters.creator` | string<br />The login of the person who opened them. |
+| Mentioned<br />`getRepositoryIssuesFilters.mentioned` | string<br />A login mentioned in them. |
+| Labels<br />`getRepositoryIssuesFilters.labels` | string<br />Label names separated by commas; an issue must have all of them. |
+| Updated Since<br />`getRepositoryIssuesFilters.since` | dateTime<br />Only issues updated at or after this time. |
+| State<br />`getRepositoryIssuesFilters.state` | options, default `open`<br />One of `all`, `closed` or `open`. |
+| Sort<br />`getRepositoryIssuesFilters.sort` | options, default `created`<br />One of `created`, `updated` or `comments`. |
+| Direction<br />`getRepositoryIssuesFilters.direction` | options, default `desc`<br />One of `asc` or `desc`. |
+| Filters<br />`getRepositoryPullRequestsFilters` | collection |
+| State<br />`getRepositoryPullRequestsFilters.state` | options, default `open`<br />One of `all`, `closed` or `open`. |
+| Head<br />`getRepositoryPullRequestsFilters.head` | string<br />Only pull requests from this branch, written user:branch. |
+| Base<br />`getRepositoryPullRequestsFilters.base` | string<br />Only pull requests into this branch. |
+| Sort<br />`getRepositoryPullRequestsFilters.sort` | options, default `created`<br />One of `created`, `updated`, `popularity` or `long-running`. |
+| Direction<br />`getRepositoryPullRequestsFilters.direction` | options, default `desc`<br />One of `asc` or `desc`. |
+| Return All<br />`returnAll` | boolean, default `false`<br />Read every page, a hundred to a request, instead of stopping at the limit. A listing stops with an error past 10,000 results. |
+| Limit<br />`limit` | number, default `50`<br />The most to return. |

@@ -14,6 +14,6 @@ Dot notation reaches into nested objects.
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Keys | `keys` | fixedCollection, required | The renames, applied in order. A field an item does not have is left alone; a new name that already exists is overwritten. |
+| Field | What it takes |
+| --- | --- |
+| Keys<br />`keys` | fixedCollection, required<br />The renames, applied in order. A field an item does not have is left alone; a new name that already exists is overwritten. |

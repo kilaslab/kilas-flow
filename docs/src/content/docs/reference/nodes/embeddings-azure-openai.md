@@ -22,11 +22,11 @@ Guide: [Vector search](/guides/vector-search/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model (Deployment) Name | `model` | string, required |  | The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
-| Options | `options` | collection |  | An option you do not add keeps the provider's usual setting. |
-| Batch Size | `options.batchSize` | number | `512` | How many texts one request carries, at most 2048. 1 to 2048. |
-| Strip New Lines | `options.stripNewLines` | boolean | `true` | Replace every line break with a space before the text is embedded. |
-| Timeout | `options.timeout` | number | `-1` | How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
-| Dimensions | `options.dimensions` | number | `1536` | How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. At least 1. |
+| Field | What it takes |
+| --- | --- |
+| Model (Deployment) Name<br />`model` | string, required<br />The name of the embeddings deployment in your Azure OpenAI resource, such as text-embedding-3-small. |
+| Options<br />`options` | collection<br />An option you do not add keeps the provider's usual setting. |
+| Batch Size<br />`options.batchSize` | number, default `512`<br />How many texts one request carries, at most 2048. 1 to 2048. |
+| Strip New Lines<br />`options.stripNewLines` | boolean, default `true`<br />Replace every line break with a space before the text is embedded. |
+| Timeout<br />`options.timeout` | number, default `-1`<br />How long one request may take, in seconds. -1 leaves it at 60 seconds; more than this deployment's model ceiling is refused. |
+| Dimensions<br />`options.dimensions` | number, default `1536`<br />How long each vector is: 256, 512, 1024, 1536 or 3072. Only text-embedding-3 and later models take it; leave it out for older ones. At least 1. |

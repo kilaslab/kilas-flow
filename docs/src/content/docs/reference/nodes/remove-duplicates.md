@@ -14,15 +14,15 @@ description: "Drops items that repeat within this run, or that earlier runs of t
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options | `removeDuplicateInputItems` | One of `removeDuplicateInputItems`, `removeItemsSeenInPreviousExecutions` or `clearDeduplicationHistory`. |
-| Compare | `compare` | options | `allFields` | One of `allFields`, `allFieldsExcept` or `selectedFields`. |
-| Fields to Exclude | `fieldsToExclude` | string |  |  |
-| Fields to Compare | `fieldsToCompare` | string |  |  |
-| Keep Items Where | `logic` | options | `removeItemsWithAlreadySeenKeys` | One of `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey` or `removeItemsUpToStoredDate`. |
-| Value to Dedupe On | `dedupeValue` | string, required |  | An expression giving each item's value, such as `{{ $json.id }}`. An item whose value an earlier run let through is dropped. |
-| Value to Dedupe On | `incrementalDedupeValue` | number, required |  | An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept. |
-| Value to Dedupe On | `dateDedupeValue` | dateTime, required |  | An expression giving each item's date. Only items dated later than any an earlier run let through are kept. |
-| Scope | `scope` | options | `node` | Node keeps this node's own history. Workflow shares one history with every Remove Duplicates node of the workflow that also uses Workflow. One of `node` or `workflow`. |
-| History Size | `historySize` | number | `10000` | How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, default `removeDuplicateInputItems`<br />One of `removeDuplicateInputItems`, `removeItemsSeenInPreviousExecutions` or `clearDeduplicationHistory`. |
+| Compare<br />`compare` | options, default `allFields`<br />One of `allFields`, `allFieldsExcept` or `selectedFields`. |
+| Fields to Exclude<br />`fieldsToExclude` | string |
+| Fields to Compare<br />`fieldsToCompare` | string |
+| Keep Items Where<br />`logic` | options, default `removeItemsWithAlreadySeenKeys`<br />One of `removeItemsWithAlreadySeenKeys`, `removeItemsUpToStoredIncrementalKey` or `removeItemsUpToStoredDate`. |
+| Value to Dedupe On<br />`dedupeValue` | string, required<br />An expression giving each item's value, such as `{{ $json.id }}`. An item whose value an earlier run let through is dropped. |
+| Value to Dedupe On<br />`incrementalDedupeValue` | number, required<br />An expression giving each item's number. Only items with a number higher than any an earlier run let through are kept. |
+| Value to Dedupe On<br />`dateDedupeValue` | dateTime, required<br />An expression giving each item's date. Only items dated later than any an earlier run let through are kept. |
+| Scope<br />`scope` | options, default `node`<br />Node keeps this node's own history. Workflow shares one history with every Remove Duplicates node of the workflow that also uses Workflow. One of `node` or `workflow`. |
+| History Size<br />`historySize` | number, default `10000`<br />How many values to remember. The oldest are forgotten first, and an item whose value was forgotten is let through again. |

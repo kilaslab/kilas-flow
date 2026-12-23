@@ -15,14 +15,14 @@ description: "Classifies each item's text into one of the categories you name, a
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Input Text | `inputText` | string |  | The text to classify. Supports expressions. Left empty, the item's chatInput field is read. |
-| Categories | `categories` | fixedCollection, required |  | The categories to classify into. Each is one output of this node. |
-| Options | `options` | collection |  |  |
-| System Prompt Template | `options.systemPromptTemplate` | string | below | The system turn sent before the text. Supports expressions. |
-| When No Clear Match | `options.fallback` | options | `discard` | Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories. One of `discard` or `other`. |
-| Fallback Category | `options.fallbackCategory` | string |  | One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
+| Field | What it takes |
+| --- | --- |
+| Input Text<br />`inputText` | string<br />The text to classify. Supports expressions. Left empty, the item's chatInput field is read. |
+| Categories<br />`categories` | fixedCollection, required<br />The categories to classify into. Each is one output of this node. |
+| Options<br />`options` | collection |
+| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the text. Supports expressions. |
+| When No Clear Match<br />`options.fallback` | options, default `discard`<br />Hold the model to the categories, or let it answer other, which routes the item to an extra Other output after the categories. One of `discard` or `other`. |
+| Fallback Category<br />`options.fallbackCategory` | string<br />One of the categories, by name. An item the model cannot classify goes there instead of failing the run. |
 
 The default of `options.systemPromptTemplate`:
 

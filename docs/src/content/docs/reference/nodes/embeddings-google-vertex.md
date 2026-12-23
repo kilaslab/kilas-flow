@@ -20,8 +20,8 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Project ID | `projectId` | string, required |  | The Google Cloud project that has the Vertex AI API enabled and is billed for the calls. |
-| Model Name | `modelName` | string | `text-embedding-005` | The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's. |
-| Region | `location` | string |  | Where the model runs, such as us-central1, europe-west4, global, eu or us. Left empty, it is the credential's region, or us-central1 when that is empty too. |
+| Field | What it takes |
+| --- | --- |
+| Project ID<br />`projectId` | string, required<br />The Google Cloud project that has the Vertex AI API enabled and is billed for the calls. |
+| Model Name<br />`modelName` | string, default `text-embedding-005`<br />The embedding model, such as text-embedding-005 (768 dimensions) or gemini-embedding-001 (3072). Vectors from one model do not match another's. |
+| Region<br />`location` | string<br />Where the model runs, such as us-central1, europe-west4, global, eu or us. Left empty, it is the credential's region, or us-central1 when that is empty too. |

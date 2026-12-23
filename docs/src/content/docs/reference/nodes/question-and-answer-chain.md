@@ -15,12 +15,12 @@ description: "Answers a question with a chat model, from documents a retriever f
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Question | `prompt` | string |  | The question to answer. Supports expressions. Left empty, the item's chatInput field is read. |
-| Options | `options` | collection |  |  |
-| System Prompt Template | `options.systemPromptTemplate` | string | below | The system turn sent before the question. Supports expressions. Write {context} where the retrieved documents (or the context field) go, and the question is then sent alone as the user turn; {input} is the question. Without {context}, the reference text travels beside the question in the user turn. Only {context} and {input} written in the template's own text are filled, never ones an expression returns. |
-| Context Field | `options.contextField` | string | `context` | The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then. |
+| Field | What it takes |
+| --- | --- |
+| Question<br />`prompt` | string<br />The question to answer. Supports expressions. Left empty, the item's chatInput field is read. |
+| Options<br />`options` | collection |
+| System Prompt Template<br />`options.systemPromptTemplate` | string, default below<br />The system turn sent before the question. Supports expressions. Write {context} where the retrieved documents (or the context field) go, and the question is then sent alone as the user turn; {input} is the question. Without {context}, the reference text travels beside the question in the user turn. Only {context} and {input} written in the template's own text are filled, never ones an expression returns. |
+| Context Field<br />`options.contextField` | string, default `context`<br />The item field holding the reference text: a string, or a list of strings. An item without it is answered from the question alone. Not read when a retriever is attached: the retrieved documents are the reference text then. |
 
 The default of `options.systemPromptTemplate`:
 

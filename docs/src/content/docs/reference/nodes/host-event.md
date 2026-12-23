@@ -13,7 +13,7 @@ Guide: [Events from your app](/guides/app-events/).
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Events | `events` | multiOptions | The host event types this workflow starts for. The list is offered by the node packs this server carries that declare a host event catalogue — the host's own product pack is the usual author — and every active workflow listening for a published type runs when it is published. Left empty, the workflow starts for no event. |
-| Only run when | `triggerFilter` | conditions | Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |
+| Field | What it takes |
+| --- | --- |
+| Events<br />`events` | multiOptions<br />The host event types this workflow starts for. The list is offered by the node packs this server carries that declare a host event catalogue — the host's own product pack is the usual author — and every active workflow listening for a published type runs when it is published. Left empty, the workflow starts for no event. |
+| Only run when<br />`triggerFilter` | conditions<br />Conditions checked against the trigger item before a run is queued. An event that does not match is acknowledged and dropped without creating an execution. Leave empty to run for every event. |

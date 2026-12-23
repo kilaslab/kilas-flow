@@ -13,6 +13,6 @@ description: "Routes items to the true or false branch."
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Conditions | `conditions` | conditions, required | Conditions evaluated for each incoming item. |
+| Field | What it takes |
+| --- | --- |
+| Conditions<br />`conditions` | conditions, required<br />Conditions evaluated for each incoming item. |

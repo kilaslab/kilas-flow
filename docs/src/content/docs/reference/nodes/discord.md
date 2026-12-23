@@ -17,20 +17,20 @@ Other Discord resources are not in this slice.
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Connection Type | `authentication` | options | `botToken` | A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in. One of `botToken` or `webhook`. |
-| Resource | `resource` | options | `message` | One of `message`. |
-| Operation | `operation` | options | `send` | Send is the bot's operation; a webhook connection always sends through the webhook. One of `send` or `sendLegacy`. |
-| Server | `guildId` | resourceLocator |  | The server the channel is in. Kept for imported workflows; a channel ID is enough to send. Mode: `id`. |
-| Send To | `sendTo` | options | `channel` | One of `channel` or `user`. |
-| Channel | `channelId` | resourceLocator |  | Modes: `id` and `url`. |
-| User | `userId` | resourceLocator |  | The member to message directly, when Send To is User. Mode: `id`. |
-| Message | `content` | string |  | Up to 2000 characters. |
-| Options | `options` | collection |  |  |
-| Text-to-Speech | `options.tts` | boolean | `false` |  |
-| Flags | `options.flags` | multiOptions |  | Any of `SUPPRESS_EMBEDS` or `SUPPRESS_NOTIFICATIONS`. |
-| Message to Reply to | `options.message_reference` | string |  | The ID of the message this one answers. Bot connection only. |
-| Username | `options.username` | string |  | Post under this name. Webhook connection only. |
-| Avatar URL | `options.avatar_url` | string |  | Post with this avatar. Webhook connection only. |
-| Embeds | `embeds` | json |  | `{"values": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{"inputMethod": "json", "json": {…}}` with a whole embed object. |
+| Field | What it takes |
+| --- | --- |
+| Connection Type<br />`authentication` | options, default `botToken`<br />A bot can post to any channel it has been added to; a webhook posts to the one channel it was created in. One of `botToken` or `webhook`. |
+| Resource<br />`resource` | options, default `message`<br />One of `message`. |
+| Operation<br />`operation` | options, default `send`<br />Send is the bot's operation; a webhook connection always sends through the webhook. One of `send` or `sendLegacy`. |
+| Server<br />`guildId` | resourceLocator<br />The server the channel is in. Kept for imported workflows; a channel ID is enough to send. Mode: `id`. |
+| Send To<br />`sendTo` | options, default `channel`<br />One of `channel` or `user`. |
+| Channel<br />`channelId` | resourceLocator<br />Modes: `id` and `url`. |
+| User<br />`userId` | resourceLocator<br />The member to message directly, when Send To is User. Mode: `id`. |
+| Message<br />`content` | string<br />Up to 2000 characters. |
+| Options<br />`options` | collection |
+| Text-to-Speech<br />`options.tts` | boolean, default `false` |
+| Flags<br />`options.flags` | multiOptions<br />Any of `SUPPRESS_EMBEDS` or `SUPPRESS_NOTIFICATIONS`. |
+| Message to Reply to<br />`options.message_reference` | string<br />The ID of the message this one answers. Bot connection only. |
+| Username<br />`options.username` | string<br />Post under this name. Webhook connection only. |
+| Avatar URL<br />`options.avatar_url` | string<br />Post with this avatar. Webhook connection only. |
+| Embeds<br />`embeds` | json<br />`{"values": [...]}`, each entry either an embed's fields (title, description, url, color, timestamp, author, image, thumbnail) or `{"inputMethod": "json", "json": {…}}` with a whole embed object. |

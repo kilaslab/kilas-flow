@@ -20,16 +20,16 @@ Guide: [AI agents](/guides/ai-agents/).
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `model` | string, required | `meta-llama/Llama-3.1-8B-Instruct` | A chat (instruct) model on the Hub that an inference provider serves, such as meta-llama/Llama-3.1-8B-Instruct. Add :provider to pin one, such as :together. A base model with no chat template is not served. |
-| Stream output | `stream` | boolean | `true` |  |
-| Options | `options` | collection |  | An option you do not add is not sent, so the provider applies its own default. |
-| Custom Inference Endpoint | `options.endpointUrl` | string |  | The URL of a dedicated Inference Endpoint or another OpenAI-compatible server to call instead of the router; /v1 is added when it does not end in it. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own hosts until the owner adds it. |
-| Frequency Penalty | `options.frequencyPenalty` | number | `0` | Positive values discourage the model from repeating a line it has already produced. -2 to 2. |
-| Maximum Number of Tokens | `options.maxTokens` | number | `128` | How many tokens the answer may run to. At most 32768. |
-| Max Retries | `options.maxRetries` | number | `2` | How many times a rate-limited or failed request is sent again. At least 0. |
-| Presence Penalty | `options.presencePenalty` | number | `0` | Positive values push the model towards topics it has not raised yet. -2 to 2. |
-| Sampling Temperature | `options.temperature` | number | `1` | Lower is less random; zero is sent as zero. 0 to 2. |
-| Timeout | `options.timeout` | number | `60000` | How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
-| Top P | `options.topP` | number | `1` | Nucleus sampling. Alter this or the temperature, not both. 0 to 1. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`model` | string, required, default `meta-llama/Llama-3.1-8B-Instruct`<br />A chat (instruct) model on the Hub that an inference provider serves, such as meta-llama/Llama-3.1-8B-Instruct. Add :provider to pin one, such as :together. A base model with no chat template is not served. |
+| Stream output<br />`stream` | boolean, default `true` |
+| Options<br />`options` | collection<br />An option you do not add is not sent, so the provider applies its own default. |
+| Custom Inference Endpoint<br />`options.endpointUrl` | string<br />The URL of a dedicated Inference Endpoint or another OpenAI-compatible server to call instead of the router; /v1 is added when it does not end in it. Its host must be in the credential's Allowed domains, which hold only Hugging Face's own hosts until the owner adds it. |
+| Frequency Penalty<br />`options.frequencyPenalty` | number, default `0`<br />Positive values discourage the model from repeating a line it has already produced. -2 to 2. |
+| Maximum Number of Tokens<br />`options.maxTokens` | number, default `128`<br />How many tokens the answer may run to. At most 32768. |
+| Max Retries<br />`options.maxRetries` | number, default `2`<br />How many times a rate-limited or failed request is sent again. At least 0. |
+| Presence Penalty<br />`options.presencePenalty` | number, default `0`<br />Positive values push the model towards topics it has not raised yet. -2 to 2. |
+| Sampling Temperature<br />`options.temperature` | number, default `1`<br />Lower is less random; zero is sent as zero. 0 to 2. |
+| Timeout<br />`options.timeout` | number, default `60000`<br />How long one model request may wait, in milliseconds. Above this deployment's ceiling the node is refused rather than quietly given less. At least 0. |
+| Top P<br />`options.topP` | number, default `1`<br />Nucleus sampling. Alter this or the temperature, not both. 0 to 1. |

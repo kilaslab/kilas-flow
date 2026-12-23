@@ -20,6 +20,6 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `modelName` | options | `embed-english-v3.0` | The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. One of `embed-english-light-v3.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0` or `embed-multilingual-v3.0`. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`modelName` | options, default `embed-english-v3.0`<br />The Cohere embed model. Vectors from one model do not match another's, so keep the model a collection was filled with. One of `embed-english-light-v3.0`, `embed-english-v3.0`, `embed-multilingual-light-v3.0` or `embed-multilingual-v3.0`. |

@@ -15,10 +15,10 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Session ID | `sessionIdType` | options | `fromInput` | Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
-| Session Key | `sessionKey` | string | `{{ $json.sessionId }}` | Identifies the conversation. Supports expressions, for example `{{ $json.sessionId }}`. |
-| Session ID (legacy) | `sessionId` | string |  | Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
-| Maximum messages | `maxMessages` | number | `40` | How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
-| Maximum age (minutes) | `maxAgeMinutes` | number | `1440` |  |
+| Field | What it takes |
+| --- | --- |
+| Session ID<br />`sessionIdType` | options, default `fromInput`<br />Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
+| Session Key<br />`sessionKey` | string, default `{{ $json.sessionId }}`<br />Identifies the conversation. Supports expressions, for example `{{ $json.sessionId }}`. |
+| Session ID (legacy)<br />`sessionId` | string<br />Kept for nodes saved before the session key modes existed. It is used only when no session key mode is stored; prefer Session Key instead. |
+| Maximum messages<br />`maxMessages` | number, default `40`<br />How many messages of the conversation are kept. A question and its answer are two messages; the window is trimmed to whole exchanges, so it never begins in the middle of one. The deployment also bounds how many messages a tenant keeps across all its conversations, and past that bound forgets the least recently active conversations first. |
+| Maximum age (minutes)<br />`maxAgeMinutes` | number, default `1440` |

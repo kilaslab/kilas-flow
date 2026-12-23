@@ -12,8 +12,8 @@ description: "Routes each item to the first rule it matches, or to a fallback."
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Routing Rules | `rules` | fixedCollection, required |  | Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on. |
-| Fallback Output | `fallbackOutput` | options | `none` | Where an item that matched no rule goes. Without one it is dropped. One of `none` or `extra`. |
-| Send to All Matching Outputs | `allMatchingOutputs` | boolean | `false` | Send an item to every rule it matches rather than only the first. |
+| Field | What it takes |
+| --- | --- |
+| Routing Rules<br />`rules` | fixedCollection, required<br />Each rule has an output of its own. An item leaves by the first rule it matches, or by every one with Send to All Matching Outputs on. |
+| Fallback Output<br />`fallbackOutput` | options, default `none`<br />Where an item that matched no rule goes. Without one it is dropped. One of `none` or `extra`. |
+| Send to All Matching Outputs<br />`allMatchingOutputs` | boolean, default `false`<br />Send an item to every rule it matches rather than only the first. |

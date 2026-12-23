@@ -21,19 +21,19 @@ Guide: [Ask a person and wait](/guides/ask-a-person/).
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Ask | `channel` | options | `page` | Who decides. The review page, linked from the run, the Telegram message and the mail each offer Approve and Reject; whoever has the link can answer, once. Another workflow is handed the links and can send them any way it likes, WhatsApp for one. One of `page`, `chat`, `telegram`, `gmail` or `workflow`. |
-| Chat ID | `chatId` | string, required |  | The Telegram chat or group to ask. |
-| To | `to` | string, required |  | The one address to ask. |
-| Subject | `subject` | string | `An AI agent needs your approval` |  |
-| Workflow | `workflowId` | resourceLocator, required |  | Runs once for each question. Its input item holds message, tool, parameters, approveUrl, rejectUrl and reviewUrl. Modes: `list` and `id`. |
-| Message | `message` | string, required | below | What the person reads. $tool.name is the tool the agent wants to use and $tool.parameters what it wants to give it; $json is the agent's input item. |
-| Only these tools | `onlyTools` | string |  | Tool names separated by commas, like send_refund, delete_row. The other connected tools run without asking. Empty asks for every tool, which is safest: a name that matches no tool is an error. |
-| Wait for (hours) | `waitHours` | number | `24` | How long the person has to answer, 168 hours (7 days) at most. With no answer the tool does not run and the agent is told so. 0.01 to 168. |
-| Approve button | `approveLabel` | string | `Approve` |  |
-| Reject button | `rejectLabel` | string | `Reject` |  |
-| Offer a reason when rejecting | `askReason` | boolean | `true` | Adds a text box to the review page. The agent reads the reason and can correct itself. |
+| Field | What it takes |
+| --- | --- |
+| Ask<br />`channel` | options, default `page`<br />Who decides. The review page, linked from the run, the Telegram message and the mail each offer Approve and Reject; whoever has the link can answer, once. Another workflow is handed the links and can send them any way it likes, WhatsApp for one. One of `page`, `chat`, `telegram`, `gmail` or `workflow`. |
+| Chat ID<br />`chatId` | string, required<br />The Telegram chat or group to ask. |
+| To<br />`to` | string, required<br />The one address to ask. |
+| Subject<br />`subject` | string, default `An AI agent needs your approval` |
+| Workflow<br />`workflowId` | resourceLocator, required<br />Runs once for each question. Its input item holds message, tool, parameters, approveUrl, rejectUrl and reviewUrl. Modes: `list` and `id`. |
+| Message<br />`message` | string, required, default below<br />What the person reads. $tool.name is the tool the agent wants to use and $tool.parameters what it wants to give it; $json is the agent's input item. |
+| Only these tools<br />`onlyTools` | string<br />Tool names separated by commas, like send_refund, delete_row. The other connected tools run without asking. Empty asks for every tool, which is safest: a name that matches no tool is an error. |
+| Wait for (hours)<br />`waitHours` | number, default `24`<br />How long the person has to answer, 168 hours (7 days) at most. With no answer the tool does not run and the agent is told so. 0.01 to 168. |
+| Approve button<br />`approveLabel` | string, default `Approve` |
+| Reject button<br />`rejectLabel` | string, default `Reject` |
+| Offer a reason when rejecting<br />`askReason` | boolean, default `true`<br />Adds a text box to the review page. The agent reads the reason and can correct itself. |
 
 The default of `message`:
 

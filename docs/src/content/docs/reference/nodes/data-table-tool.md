@@ -21,20 +21,20 @@ Guide: [Data tables](/guides/data-tables/).
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Tool name | `toolName` | string |  | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required |  | What the tool does, written for the model. |
-| Resource | `resource` | options, required | `row` | One of `row`. |
-| Operation | `operation` | options, required | `get` | What the tool does with its table. Get reads rows; the writes take their values from $fromAI. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. One of `insert`, `get`, `update`, `upsert` or `delete`. |
-| Data table | `dataTableId` | resourceLocator, required |  | Which data table this acts on. Modes: `list`, `name` and `id`. |
-| Name | `name` | string |  | The table's name. |
-| Columns | `columns` | resourceMapper |  | What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
-| Column | `counterColumn` | string, required |  | The number column to add to. A column name, never an expression. |
-| Amount | `amount` | number | `1` | Added in one statement; negative subtracts; an empty cell counts as zero. |
-| Must Match | `match` | options | `any` | Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |
-| Conditions | `filters` | fixedCollection |  | Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
-| Condition Groups | `filterGroups` | fixedCollection |  | Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
-| Order By | `orderBy` | fixedCollection |  | The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
-| Return All | `returnAll` | boolean | `false` |  |
-| Limit Per Input Row | `limitPerInputRow` | number | `50` | How many rows one input item reads at most. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| Resource<br />`resource` | options, required, default `row`<br />One of `row`. |
+| Operation<br />`operation` | options, required, default `get`<br />What the tool does with its table. Get reads rows; the writes take their values from $fromAI. An Insert with no column values reads rows instead; set Operation to Get to make that explicit, or map columns to write. One of `insert`, `get`, `update`, `upsert` or `delete`. |
+| Data table<br />`dataTableId` | resourceLocator, required<br />Which data table this acts on. Modes: `list`, `name` and `id`. |
+| Name<br />`name` | string<br />The table's name. |
+| Columns<br />`columns` | resourceMapper<br />What goes into each column. Automatic maps incoming fields by name, ignoring case, spaces, underscores and hyphens when only one column fits; manual sets each column. |
+| Column<br />`counterColumn` | string, required<br />The number column to add to. A column name, never an expression. |
+| Amount<br />`amount` | number, default `1`<br />Added in one statement; negative subtracts; an empty cell counts as zero. |
+| Must Match<br />`match` | options, default `any`<br />Whether any or all of the conditions must hold for a row to match. One of `any` or `all`. |
+| Conditions<br />`filters` | fixedCollection<br />Which rows this acts on. Column is the column, condition defaults to equals, value supports expressions. |
+| Condition Groups<br />`filterGroups` | fixedCollection<br />Groups of conditions, each joined to the conditions beside it by that level's Must Match, for filters that mix any and all, such as status is open and (tier is pro or seats over 10). Groups nest up to 4 levels, counting the top, and hold at most 100 conditions in all. |
+| Order By<br />`orderBy` | fixedCollection<br />The order rows come back in, first key first, at most five. Rows that tie on every key, or with no key, come in id order. An empty cell sorts first ascending and last descending. |
+| Return All<br />`returnAll` | boolean, default `false` |
+| Limit Per Input Row<br />`limitPerInputRow` | number, default `50`<br />How many rows one input item reads at most. |

@@ -14,9 +14,9 @@ It never runs and never affects a workflow's result.
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Content | `content` | string | `## Note` | Markdown shown on the canvas. |
-| Width | `width` | number | `240` |  |
-| Height | `height` | number | `160` |  |
-| Colour | `color` | number | `1` | Palette index, carried through from n8n so an imported note keeps its colour. |
+| Field | What it takes |
+| --- | --- |
+| Content<br />`content` | string, default `## Note`<br />Markdown shown on the canvas. |
+| Width<br />`width` | number, default `240` |
+| Height<br />`height` | number, default `160` |
+| Colour<br />`color` | number, default `1`<br />Palette index, carried through from n8n so an imported note keeps its colour. |

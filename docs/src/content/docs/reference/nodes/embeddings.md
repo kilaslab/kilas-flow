@@ -18,8 +18,8 @@ Guide: [Vector search](/guides/vector-search/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Model | `model` | string, required | `text-embedding-3-small` | The embeddings model to call, for example text-embedding-3-small. |
-| Base URL | `baseUrl` | string | `https://api.openai.com/v1` | Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
-| Timeout (ms) | `timeout` | number | `60000` | How long one embeddings call may take before it fails. |
+| Field | What it takes |
+| --- | --- |
+| Model<br />`model` | string, required, default `text-embedding-3-small`<br />The embeddings model to call, for example text-embedding-3-small. |
+| Base URL<br />`baseUrl` | string, default `https://api.openai.com/v1`<br />Any OpenAI-compatible /embeddings endpoint: http://localhost:11434/v1 for a local Ollama (no credential needed), https://generativelanguage.googleapis.com/v1beta/openai for Gemini. |
+| Timeout (ms)<br />`timeout` | number, default `60000`<br />How long one embeddings call may take before it fails. |

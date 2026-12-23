@@ -12,9 +12,9 @@ description: "Turns a list field into one item per element."
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Fields to Split Out | `fieldToSplitOut` | string, required |  | The list field to split. Dot notation reaches into nested objects. |
-| Include | `include` | options | `noOtherFields` | Which of the source item's other fields each split item carries. One of `noOtherFields`, `allOtherFields` or `selectedOtherFields`. |
-| Fields to Include | `fieldsToInclude` | string |  |  |
-| Destination Field Name | `destinationFieldName` | string |  | Where a non-object element lands on the output item. Empty uses the source field's own name. |
+| Field | What it takes |
+| --- | --- |
+| Fields to Split Out<br />`fieldToSplitOut` | string, required<br />The list field to split. Dot notation reaches into nested objects. |
+| Include<br />`include` | options, default `noOtherFields`<br />Which of the source item's other fields each split item carries. One of `noOtherFields`, `allOtherFields` or `selectedOtherFields`. |
+| Fields to Include<br />`fieldsToInclude` | string |
+| Destination Field Name<br />`destinationFieldName` | string<br />Where a non-object element lands on the output item. Empty uses the source field's own name. |

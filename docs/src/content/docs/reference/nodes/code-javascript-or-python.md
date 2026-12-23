@@ -18,10 +18,10 @@ Guide: [JavaScript code](/guides/code-javascript/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Language | `language` | string | `javaScript` | The language the imported node was written in. |
-| Mode | `mode` | string |  | n8n's runOnceForAllItems or runOnceForEachItem, kept as it was written. |
-| JavaScript | `jsCode` | string |  | The original JavaScript, kept exactly as it arrived. It runs. |
-| Python | `pythonCode` | string |  | The original Python, kept exactly as it arrived. It is not run. |
-| n8n Function | `functionCode` | string |  | The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |
+| Field | What it takes |
+| --- | --- |
+| Language<br />`language` | string, default `javaScript`<br />The language the imported node was written in. |
+| Mode<br />`mode` | string<br />n8n's runOnceForAllItems or runOnceForEachItem, kept as it was written. |
+| JavaScript<br />`jsCode` | string<br />The original JavaScript, kept exactly as it arrived. It runs. |
+| Python<br />`pythonCode` | string<br />The original Python, kept exactly as it arrived. It is not run. |
+| n8n Function<br />`functionCode` | string<br />The original n8n Function or Function Item node body, kept exactly as it arrived. It is not run. |

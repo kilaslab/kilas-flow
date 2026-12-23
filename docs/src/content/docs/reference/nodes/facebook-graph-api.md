@@ -17,16 +17,16 @@ Answers with the API's JSON.
 
 A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Host URL | `hostUrl` | options, required | `graph.facebook.com` | Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com. One of `graph.facebook.com` or `graph-video.facebook.com`. |
-| HTTP Request Method | `httpRequestMethod` | options, required | `GET` | One of `GET`, `POST` or `DELETE`. |
-| Graph API Version | `graphApiVersion` | string |  | A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard. |
-| Node | `node` | string |  | What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment, a % included. Empty calls the API's root, as a batch request does. |
-| Edge | `edge` | string |  | One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node. |
-| Send Binary File | `sendBinaryData` | boolean | `false` | Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead. |
-| Input Binary Field | `binaryPropertyName` | string | `data` | The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source. |
-| Options | `options` | collection |  |  |
-| Fields | `options.fields` | fixedCollection |  | The fields to return, sent as the comma-separated fields query parameter. GET only; a POST or DELETE sends none. |
-| Query Parameters | `options.queryParameters` | fixedCollection |  | Sent in the query string, after the fields; a parameter of the same name replaces one set before it. |
-| Query Parameters JSON | `options.queryParametersJson` | json | `{}` | More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text. |
+| Field | What it takes |
+| --- | --- |
+| Host URL<br />`hostUrl` | options, required, default `graph.facebook.com`<br />Every request goes to graph.facebook.com except a video upload, which goes to graph-video.facebook.com. One of `graph.facebook.com` or `graph-video.facebook.com`. |
+| HTTP Request Method<br />`httpRequestMethod` | options, required, default `GET`<br />One of `GET`, `POST` or `DELETE`. |
+| Graph API Version<br />`graphApiVersion` | string<br />A version such as v22.0. Empty sends no version, and Meta answers with the app's default API version, the one set in its App Dashboard. |
+| Node<br />`node` | string<br />What to call, by ID or by path: me, a page or post ID, or 1234/comments. Each part between slashes is sent as one escaped path segment, a % included. Empty calls the API's root, as a batch request does. |
+| Edge<br />`edge` | string<br />One collection of the node, such as photos, comments or feed. Sent as a single path segment after the node. |
+| Send Binary File<br />`sendBinaryData` | boolean, default `false`<br />Upload a file from the item's binary data as multipart form data. A page's photos and videos edges take uploads; Instagram's media edge takes image_url or video_url as a query parameter instead. |
+| Input Binary Field<br />`binaryPropertyName` | string, default `data`<br />The item's binary field holding the file. It is sent as the form field file; write source:data to send the data field under the form field source. |
+| Options<br />`options` | collection |
+| Fields<br />`options.fields` | fixedCollection<br />The fields to return, sent as the comma-separated fields query parameter. GET only; a POST or DELETE sends none. |
+| Query Parameters<br />`options.queryParameters` | fixedCollection<br />Sent in the query string, after the fields; a parameter of the same name replaces one set before it. |
+| Query Parameters JSON<br />`options.queryParametersJson` | json, default `{}`<br />More query parameters as one JSON object, applied last. A value that is an object or a list is sent as its JSON text. |

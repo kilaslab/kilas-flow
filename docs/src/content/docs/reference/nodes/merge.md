@@ -13,10 +13,10 @@ description: "Combines several item streams."
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Mode | `mode` | options, required | `append` | One of `append`, `combineByFields`, `combineByPosition`, `combineAll` or `chooseBranch`. |
-| Number of Inputs | `numberInputs` | number | `2` | How many streams this node takes. Changing it changes the node's input ports. |
-| Fields to Match | `fieldsToMatch` | string |  | Comma-separated field names that must be equal for two items to combine. |
-| Output Type | `joinMode` | options | `keepMatches` | One of `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2` or `keepNonMatches`. |
-| Branch to Keep | `chooseBranch` | number | `1` | Which input's items to pass on, counting from 1. |
+| Field | What it takes |
+| --- | --- |
+| Mode<br />`mode` | options, required, default `append`<br />One of `append`, `combineByFields`, `combineByPosition`, `combineAll` or `chooseBranch`. |
+| Number of Inputs<br />`numberInputs` | number, default `2`<br />How many streams this node takes. Changing it changes the node's input ports. |
+| Fields to Match<br />`fieldsToMatch` | string<br />Comma-separated field names that must be equal for two items to combine. |
+| Output Type<br />`joinMode` | options, default `keepMatches`<br />One of `keepMatches`, `keepEverything`, `enrichInput1`, `enrichInput2` or `keepNonMatches`. |
+| Branch to Keep<br />`chooseBranch` | number, default `1`<br />Which input's items to pass on, counting from 1. |

@@ -17,10 +17,10 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Description |
-| --- | --- | --- | --- |
-| Tool name | `toolName` | string | Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
-| Tool description | `toolDescription` | string, required | What the tool does, written for the model. |
-| URL | `url` | string, required | The feed's address. Supports expressions, so one node can read a feed per item. |
-| Options | `options` | collection |  |
-| Custom Fields | `options.customFields` | string | Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |
+| Field | What it takes |
+| --- | --- |
+| Tool name<br />`toolName` | string<br />Optional override for the name the model calls. Defaults to the node name, normalised to letters, digits, and underscores. |
+| Tool description<br />`toolDescription` | string, required<br />What the tool does, written for the model. |
+| URL<br />`url` | string, required<br />The feed's address. Supports expressions, so one node can read a feed per item. |
+| Options<br />`options` | collection |
+| Custom Fields<br />`options.customFields` | string<br />Extra entry elements to include in the output, comma-separated: author, dc:date, whatever the feed carries. |

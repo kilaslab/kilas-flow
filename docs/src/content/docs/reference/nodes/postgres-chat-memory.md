@@ -16,9 +16,9 @@ Guide: [AI agents](/guides/ai-agents/).
 
 ## Parameters
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Session ID | `sessionIdType` | options | `fromInput` | Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
-| Session Key | `sessionKey` | string | `{{ $json.sessionId }}` | Identifies the conversation. Supports expressions, for example `{{ $json.sessionId }}`. |
-| Table name | `tableName` | string | `n8n_chat_histories` | Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name. |
-| Context window length | `contextWindowLength` | number | `5` | How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |
+| Field | What it takes |
+| --- | --- |
+| Session ID<br />`sessionIdType` | options, default `fromInput`<br />Take the session key from the incoming item, or define it with an expression. One of `fromInput` or `customKey`. |
+| Session Key<br />`sessionKey` | string, default `{{ $json.sessionId }}`<br />Identifies the conversation. Supports expressions, for example `{{ $json.sessionId }}`. |
+| Table name<br />`tableName` | string, default `n8n_chat_histories`<br />Created if it does not exist, with the columns n8n uses (id serial, session_id, message jsonb). To go on with conversations n8n kept, name its table here: n8n_chat_histories unless you changed it. Read in lower case, as PostgreSQL reads an unquoted name. |
+| Context window length<br />`contextWindowLength` | number, default `5`<br />How many past interactions the agent is given. One interaction is a question and its answer, so 5 sends the last ten messages. At most 5000. Older messages stay stored. |

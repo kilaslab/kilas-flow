@@ -15,14 +15,14 @@ description: "Reads the current weather or the five-day forecast for a place fro
 
 The editor shows a field when it applies, and a field is required only then.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options | `currentWeather` | Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. One of `currentWeather` or `5DayForecast`. |
-| Format | `format` | options | `metric` | The units temperatures and wind speeds come back in. One of `imperial`, `metric` or `standard`. |
-| Location Selection | `locationSelection` | options | `cityName` | How the place is named. One of `cityName`, `cityId`, `coordinates` or `zipCode`. |
-| City | `cityName` | string, required |  | A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
-| City ID | `cityId` | number, required | `160001123` | OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
-| Latitude | `latitude` | string, required |  | Decimal degrees, from -90 to 90, such as 52.52. |
-| Longitude | `longitude` | string, required |  | Decimal degrees, from -180 to 180, such as 13.39. |
-| Zip Code | `zipCode` | string, required |  | A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
-| Language | `language` | string |  | A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, default `currentWeather`<br />Current Weather is one reading now; 5 Day Forecast is a list of readings three hours apart. One of `currentWeather` or `5DayForecast`. |
+| Format<br />`format` | options, default `metric`<br />The units temperatures and wind speeds come back in. One of `imperial`, `metric` or `standard`. |
+| Location Selection<br />`locationSelection` | options, default `cityName`<br />How the place is named. One of `cityName`, `cityId`, `coordinates` or `zipCode`. |
+| City<br />`cityName` | string, required<br />A city name, optionally followed by a comma and a two-letter country code, such as berlin,de. |
+| City ID<br />`cityId` | number, required, default `160001123`<br />OpenWeatherMap's numeric ID for the city, from the city list it publishes. |
+| Latitude<br />`latitude` | string, required<br />Decimal degrees, from -90 to 90, such as 52.52. |
+| Longitude<br />`longitude` | string, required<br />Decimal degrees, from -180 to 180, such as 13.39. |
+| Zip Code<br />`zipCode` | string, required<br />A postal code, followed by a comma and a two-letter country code, such as 10115,de; without one the API assumes the United States. |
+| Language<br />`language` | string<br />A language code for the weather descriptions, such as en, de or id. Empty leaves the API's own, English. |

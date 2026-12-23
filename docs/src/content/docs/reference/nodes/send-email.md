@@ -17,31 +17,31 @@ Can also ask a question by email and wait for the answer.
 
 The editor shows a field when it applies, and a field is required only then. A key with a dot is an option you add. Its default is the value it has when you add it.
 
-| Name | Key | Kind | Default | Description |
-| --- | --- | --- | --- | --- |
-| Operation | `operation` | options | `send` | Send and Wait mails one question with links to answer it, for the whole input. The workflow continues when somebody answers. One of `send` or `sendAndWait`. |
-| From Email | `fromEmail` | string, required |  | The sender's address, optionally with a name: Ops \<ops@example.test>. |
-| To Email | `toEmail` | string, required |  | The recipient's address. Several can be comma-separated. |
-| Subject | `subject` | string |  |  |
-| Message | `message` | string, required |  | The question, as plain text. The links to answer it follow. Supports expressions. |
-| Email Format | `emailFormat` | options | `html` | Send the message as plain text, as HTML, or as both — the recipient's client picks. One of `text`, `html` or `both`. |
-| Text | `text` | string |  | The plain-text body. Supports expressions. |
-| HTML | `html` | string |  | The HTML body. Supports expressions. |
-| Options | `options` | collection |  |  |
-| CC Email | `options.ccEmail` | string |  | Carbon-copy recipients, comma-separated. |
-| BCC Email | `options.bccEmail` | string |  | Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them. |
-| Reply To | `options.replyTo` | string |  | The address replies go to. |
-| Attachments (Inline) | `options.attachments` | string |  | Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName. |
-| Attachments (File) | `options.fileAttachments` | string |  | Binary properties to attach as files, comma-separated. |
-| Ignore SSL Issues (Insecure) | `options.allowUnauthorizedCerts` | boolean | `false` | Connect even if the server's certificate cannot be verified. |
-| Limit wait time | `options.limitWaitTime` | fixedCollection |  | How long to wait for the answer, 7 days at most. When the limit passes the workflow goes on with this node's items. Without a limit, a question nobody answers fails the run after 7 days. |
-| Append attribution | `options.appendAttribution` | boolean | `true` | End the mail and the answer page with a line that says KilasFlow sent it. |
-| Message button label | `options.messageButtonLabel` | string |  | The link in the mail when the answer is a text or a form. Respond when empty. |
-| Response form title | `options.responseFormTitle` | string |  | The subject when empty. |
-| Response form description | `options.responseFormDescription` | string |  | The message when empty. |
-| Response form button label | `options.responseFormButtonLabel` | string |  | Submit when empty. |
-| Response Type | `responseType` | options | `approval` | How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {\<field>: value}}. One of `approval`, `freeText` or `customForm`. |
-| Define Form | `defineForm` | options | `fields` | One of `fields` or `json`. |
-| Form Fields (JSON) | `jsonOutput` | json |  | An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
-| Form Fields | `formFields` | fixedCollection |  | One row per field. Each field's label is the key the submitted value arrives under. |
-| Approval Options | `approvalOptions` | fixedCollection |  | The buttons in the mail. Without this there is one, Approve. |
+| Field | What it takes |
+| --- | --- |
+| Operation<br />`operation` | options, default `send`<br />Send and Wait mails one question with links to answer it, for the whole input. The workflow continues when somebody answers. One of `send` or `sendAndWait`. |
+| From Email<br />`fromEmail` | string, required<br />The sender's address, optionally with a name: Ops \<ops@example.test>. |
+| To Email<br />`toEmail` | string, required<br />The recipient's address. Several can be comma-separated. |
+| Subject<br />`subject` | string |
+| Message<br />`message` | string, required<br />The question, as plain text. The links to answer it follow. Supports expressions. |
+| Email Format<br />`emailFormat` | options, default `html`<br />Send the message as plain text, as HTML, or as both — the recipient's client picks. One of `text`, `html` or `both`. |
+| Text<br />`text` | string<br />The plain-text body. Supports expressions. |
+| HTML<br />`html` | string<br />The HTML body. Supports expressions. |
+| Options<br />`options` | collection |
+| CC Email<br />`options.ccEmail` | string<br />Carbon-copy recipients, comma-separated. |
+| BCC Email<br />`options.bccEmail` | string<br />Blind carbon-copy recipients, comma-separated. They receive the mail but no header names them. |
+| Reply To<br />`options.replyTo` | string<br />The address replies go to. |
+| Attachments (Inline)<br />`options.attachments` | string<br />Binary properties to embed in the body, comma-separated. Reference them in the HTML via cid:propertyName. |
+| Attachments (File)<br />`options.fileAttachments` | string<br />Binary properties to attach as files, comma-separated. |
+| Ignore SSL Issues (Insecure)<br />`options.allowUnauthorizedCerts` | boolean, default `false`<br />Connect even if the server's certificate cannot be verified. |
+| Limit wait time<br />`options.limitWaitTime` | fixedCollection<br />How long to wait for the answer, 7 days at most. When the limit passes the workflow goes on with this node's items. Without a limit, a question nobody answers fails the run after 7 days. |
+| Append attribution<br />`options.appendAttribution` | boolean, default `true`<br />End the mail and the answer page with a line that says KilasFlow sent it. |
+| Message button label<br />`options.messageButtonLabel` | string<br />The link in the mail when the answer is a text or a form. Respond when empty. |
+| Response form title<br />`options.responseFormTitle` | string<br />The subject when empty. |
+| Response form description<br />`options.responseFormDescription` | string<br />The message when empty. |
+| Response form button label<br />`options.responseFormButtonLabel` | string<br />Submit when empty. |
+| Response Type<br />`responseType` | options, default `approval`<br />How the recipient answers: an approval link (approve, or approve and disapprove), a page with a text box, or a page with the fields you define. The run waits until they answer, then continues with {data: {approved}}, {data: {text}} or {data: {\<field>: value}}. One of `approval`, `freeText` or `customForm`. |
+| Define Form<br />`defineForm` | options, default `fields`<br />One of `fields` or `json`. |
+| Form Fields (JSON)<br />`jsonOutput` | json<br />An array of fields in the same shape as the rows below, such as `[{"fieldLabel": "Name", "requiredField": true}]`. Supports expressions. |
+| Form Fields<br />`formFields` | fixedCollection<br />One row per field. Each field's label is the key the submitted value arrives under. |
+| Approval Options<br />`approvalOptions` | fixedCollection<br />The buttons in the mail. Without this there is one, Approve. |
