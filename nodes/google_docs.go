@@ -27,6 +27,9 @@ const (
 	googleDocsAPIBase       = "https://docs.googleapis.com/v1"
 	googleDocumentMIMEType  = "application/vnd.google-apps.document"
 	googleDocsDefaultFolder = "default"
+
+	googleDocsRequiredRevision = "requiredRevisionId"
+	googleDocsTargetRevision   = "targetRevisionId"
 )
 
 // docsAPIRoot is a variable only so a test can aim it at a stub.
@@ -108,24 +111,119 @@ func googleDocsNode() node.Definition {
 				VisibleWhen: shownFor("get", "update"),
 			},
 			{
-				Key: "actionsUi", Label: "Actions", Kind: node.PropertyJSON,
-				Description: "`{\"actionFields\": [{\"action\": \"insert\", \"object\": \"text\", \"text\": \"Hello\"}]}`. " +
-					"Actions: insert text or pageBreak (at the end of the body, or at locationChoice location with index), " +
-					"replaceAll text (text, replaceText, matchCase), delete contentRange (startIndex, endIndex).",
+				Key: "actionsUi", Label: "Actions", Kind: node.PropertyFixedCollection,
+				Description: "What to change in the document. They run from top to bottom.",
+				TypeOptions: &node.TypeOptions{MultipleValues: true, JSONValue: true},
+				Groups:      []node.PropertyGroup{{Key: "actionFields", Label: "Action", Fields: googleDocsActionFields()}},
 				VisibleWhen: shownFor("update"),
 			},
 			{
-				Key: "updateFields", Label: "Update Fields", Kind: node.PropertyCollection,
+				Key: "updateFields", Label: "Write Control", Kind: node.PropertyFixedCollection,
+				Description: "Makes sure nobody changed the document since you read it. Empty updates it whatever its revision is.",
+				TypeOptions: &node.TypeOptions{JSONValue: true},
+				Groups: []node.PropertyGroup{{Key: "writeControlObject", Label: "Write Control", Fields: []node.PropertyDefinition{
+					{
+						Key: "control", Label: "Revision Mode", Kind: node.PropertyOptions, Default: googleDocsRequiredRevision,
+						Options: []node.PropertyOption{
+							{Label: "Stop if the document has changed", Value: googleDocsRequiredRevision},
+							{Label: "Merge with newer changes", Value: googleDocsTargetRevision},
+						},
+					},
+					{
+						Key: "value", Label: "Revision ID", Kind: node.PropertyString,
+						Description: "The revisionId that Get answers with Simplify off.",
+					},
+				}}},
 				VisibleWhen: shownFor("update"),
-				Fields: []node.PropertyDefinition{
-					{Key: "writeControlObject", Label: "Write Control", Kind: node.PropertyJSON,
-						Description: "`{\"control\": \"requiredRevisionId\", \"value\": \"…\"}`: refuse the edit unless the document is at this revision."},
-				},
 			},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleDocsExecutorID,
 		Validate:       validateGoogleDocs,
+	}
+}
+
+// googleDocsActionFields are one update action's fields, under n8n's names.
+func googleDocsActionFields() []node.PropertyDefinition {
+	when := func(key string, values ...any) []node.VisibilityCondition {
+		conditions := make([]node.VisibilityCondition, 0, len(values))
+		for _, value := range values {
+			conditions = append(conditions, node.VisibilityCondition{Key: key, Equals: value})
+		}
+		return conditions
+	}
+	both := func(first, second []node.VisibilityCondition) []node.VisibilityCondition {
+		return append(append([]node.VisibilityCondition{}, first...), second...)
+	}
+	inserts := when("action", "insert")
+	deletes := when("action", "delete")
+	replaces := when("action", "replaceAll")
+	placed := when("action", "insert", "delete")
+	return []node.PropertyDefinition{
+		{
+			Key: "action", Label: "Action", Kind: node.PropertyOptions, Default: "insert",
+			Options: []node.PropertyOption{
+				{Label: "Insert", Value: "insert"},
+				{Label: "Find and Replace Text", Value: "replaceAll"},
+				{Label: "Delete", Value: "delete"},
+			},
+		},
+		{
+			Key: "object", Label: "Object", Kind: node.PropertyOptions, Default: "text",
+			Options: []node.PropertyOption{
+				{Label: "Text", Value: "text", VisibleWhen: when("action", "insert", "replaceAll")},
+				{Label: "Page Break", Value: "pageBreak", VisibleWhen: inserts},
+				{Label: "Content Range", Value: "contentRange", VisibleWhen: deletes},
+			},
+		},
+		{
+			Key: "text", Label: "Text", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+			Description: "The text to insert, or the text to look for when it is replaced. To look for a placeholder such as {{name}}, switch the field to Fixed after typing it.",
+			VisibleWhen: when("object", "text"),
+		},
+		{
+			Key: "replaceText", Label: "Replace With", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 3},
+			Description: "Empty removes the text that was found.",
+			VisibleWhen: replaces,
+		},
+		{Key: "matchCase", Label: "Match Case", Kind: node.PropertyBoolean, Default: false, VisibleWhen: replaces},
+		{
+			Key: "insertSegment", Label: "Part of the Document", Kind: node.PropertyOptions, Default: "body",
+			Options: []node.PropertyOption{
+				{Label: "Body", Value: "body"},
+				{Label: "Header", Value: "header"},
+				{Label: "Footer", Value: "footer"},
+			},
+			VisibleWhen: placed,
+		},
+		{
+			Key: "segmentId", Label: "Header or Footer ID", Kind: node.PropertyString,
+			Description: "Get lists it under headers or footers, with Simplify off.",
+			VisibleWhen: both(placed, when("insertSegment", "header", "footer")),
+		},
+		{
+			Key: "locationChoice", Label: "Position", Kind: node.PropertyOptions, Default: "endOfSegmentLocation",
+			Options: []node.PropertyOption{
+				{Label: "At the End", Value: "endOfSegmentLocation"},
+				{Label: "At an Index", Value: "location"},
+			},
+			VisibleWhen: inserts,
+		},
+		{
+			Key: "index", Label: "Index", Kind: node.PropertyNumber, Default: float64(1),
+			Description: "Where it goes, counted in characters. 1 is the start of the body.",
+			VisibleWhen: both(inserts, when("locationChoice", "location")),
+		},
+		{
+			Key: "startIndex", Label: "Start Index", Kind: node.PropertyNumber, Required: true,
+			Description: "The first character to delete. 1 is the start of the body.",
+			VisibleWhen: deletes,
+		},
+		{
+			Key: "endIndex", Label: "End Index", Kind: node.PropertyNumber, Required: true,
+			Description: "The first character to keep after the range.",
+			VisibleWhen: deletes,
+		},
 	}
 }
 
@@ -324,9 +422,14 @@ func (executor *GoogleDocsExecutor) update(ctx context.Context, ir workflow.IRNo
 		return nil, fmt.Errorf("node %q: add at least one action to update the document with", ir.Name)
 	}
 	body := map[string]any{"requests": requests}
-	control := mapValue(jsonCollection(mapValue(ir.Parameters["updateFields"])["writeControlObject"]))
-	if kind := strings.TrimSpace(textValue(control["control"], "")); kind != "" {
-		if kind != "requiredRevisionId" && kind != "targetRevisionId" {
+	control := mapValue(jsonCollection(mapValue(jsonCollection(ir.Parameters["updateFields"]))["writeControlObject"]))
+	kind := strings.TrimSpace(textValue(control["control"], ""))
+	if kind == "" && strings.TrimSpace(textValue(control["value"], "")) != "" {
+		// n8n's export leaves the mode out at its default.
+		kind = googleDocsRequiredRevision
+	}
+	if kind != "" {
+		if kind != googleDocsRequiredRevision && kind != googleDocsTargetRevision {
 			return nil, fmt.Errorf("node %q: write control %q is not requiredRevisionId or targetRevisionId", ir.Name, kind)
 		}
 		body["writeControl"] = map[string]any{kind: textValue(control["value"], "")}
@@ -361,8 +464,13 @@ func (executor *GoogleDocsExecutor) update(ctx context.Context, ir workflow.IRNo
 // googleDocsRequests turns n8n's actions into batchUpdate requests, in order.
 func googleDocsRequests(raw any) ([]any, error) {
 	requests := make([]any, 0)
-	for index, action := range collectionEntries(jsonCollection(raw), "actionFields") {
-		verb := strings.TrimSpace(textValue(action["action"], ""))
+	parsed := jsonCollection(raw)
+	if list, bare := parsed.([]any); bare {
+		// A list on its own is read as the form shows it: as the actions.
+		parsed = map[string]any{"actionFields": list}
+	}
+	for index, action := range collectionEntries(parsed, "actionFields") {
+		verb := strings.TrimSpace(textValue(action["action"], "insert"))
 		// n8n's export leaves an entry's fields out at their defaults, and
 		// Object's default is text.
 		object := strings.TrimSpace(textValue(action["object"], "text"))
