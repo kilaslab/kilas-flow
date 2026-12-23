@@ -61,6 +61,12 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 - A Data table write with automatic mapping fails when no field matches a column.
 - The Google Drive Trigger's File events no longer fire for folders.
 - The Gmail Trigger with Simplify off emits Gmail's message, not n8n's shape.
+- The Gmail Trigger's filters hold for every poll, no longer only for the first.
+- Polling triggers follow their Poll Times; daily, weekly, monthly and cron ones polled every minute.
+- Dates compare in expressions: `{{ $now > $today }}` and its like were always false.
+- An HTTP Request fails on a response over `outbound.max_response_bytes`, no longer passing on its start.
+- A Wait that continues on an error pauses once for all its items, not for each.
+- A Send Email node with an operation it does not have is refused at activation.
 - `--skills-used` is accepted only by verbs that write to the server.
 - `kilasflow api` and the MCP `api` tool ask for `--yes` (`confirm: true`) on more operations.
 - MCP tools `workflow_get-version`, `workflow_publish-events` take underscores.

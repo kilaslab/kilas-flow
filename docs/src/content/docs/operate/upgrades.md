@@ -433,8 +433,10 @@ changelog section that has the full entry.
   or set `0` to close them after each run. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
 - [ ] **Expressions have limits.** 10 million evaluation steps, 16 MiB from
   `repeat`, `padStart` and `padEnd`, 32 levels of nested template literals,
-  and a `JSON.stringify` indent clamped to ten. A workflow past the step or
-  size limits now fails its node with a message saying so; nothing to
+  and a `JSON.stringify` indent clamped to ten. One expression is at most
+  128 KiB of text and 1,000 levels deep; the text around it is not limited. A
+  workflow past the step or size limits fails its node with a message saying so,
+  and one with a longer expression is refused where it is checked; nothing to
   configure.
   ([Security](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#security))
 
@@ -515,6 +517,34 @@ changelog section that has the full entry.
   Gmail's own message resource, not n8n's parsed mail (`text`, `html`,
   `from.value`): rewrite expressions written for the latter.
   ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **Polling triggers follow their Poll Times.** Set to Every Day, Every Week,
+  Every Month or Custom, the Gmail, Email (IMAP), Google Drive, Google Sheets and
+  RSS triggers polled every minute in 0.1.0. They now [poll at the times they
+  say](/concepts/webhooks/#triggers-that-look-for-something-new), in the workflow's
+  time zone. To keep the old pace, choose *Every Minute*. *Every X* without a unit
+  is hours, as in n8n, where it was minutes. A time that cannot run is refused at
+  the next activation; a workflow that is already active with one keeps polling,
+  and the log names it.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **The Gmail Trigger's filters hold for every poll.** After its first poll it
+  used to let every new message through, whatever its search, sender, label or read
+  status said. Such a workflow starts fewer runs now.
+  ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **Dates compare in expressions.** `{{ $now > $today }}` and every other `<`,
+  `>`, `<=` or `>=` between two dates was false, so an IF built on one always took
+  the same branch. It now takes the one it describes. Reread such conditions, above
+  all where you worked around it. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
+- [ ] **An HTTP Request fails on a response past the size limit.** A response over
+  [`outbound.max_response_bytes`](/operate/configuration-reference/#outboundmax_response_bytes)
+  (8 MiB) was cut there and passed on with `truncated: true`. Raise the setting
+  where larger answers are expected. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Wait set to continue on an error pauses once for all its items.** It
+  paused for each item in turn. To wait for each one, put it in a Loop Over Items
+  with a batch size of 1. ([Changed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#changed))
+- [ ] **A Send Email node with an operation it does not have is refused at
+  activation.** That is one imported from n8n's *Send and Wait for Response*, which
+  0.1.0 took for a plain send. Import it again, and it asks and waits; that needs
+  `server.public_url`. ([Fixed](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#fixed))
 - [ ] **A whole number read from a database is a number.** An integer column of
   PostgreSQL, MySQL or SQLite and a data table's `id` used to act as text or as
   nothing in an expression: `{{ $json.id > 0 }}` was false and
