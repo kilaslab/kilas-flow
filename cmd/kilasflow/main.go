@@ -68,7 +68,6 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/tools"
 	"github.com/kilaslab/kilas-flow/internal/wasmpack"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
-	"github.com/kilaslab/kilas-flow/internal/workflow"
 	"github.com/kilaslab/kilas-flow/nodes"
 	"github.com/kilaslab/kilas-flow/packs/telegram"
 	"github.com/kilaslab/kilas-flow/packs/waha"
@@ -1015,13 +1014,7 @@ func run(args []string) error {
 	// Somebody filling a form in stays with it while its workflow pauses. The
 	// key is made from the one that signs sessions, which every server on the
 	// database has.
-	formFollow, err := webhook.NewFormFollow(sessionKey, nodeRegistry, func(ctx context.Context, tenant repository.TenantScope, executionID string) (workflow.Document, error) {
-		record, err := executions.Get(ctx, tenant, executionID)
-		if err != nil {
-			return workflow.Document{}, err
-		}
-		return executions.RanDocument(ctx, tenant, record)
-	})
+	formFollow, err := webhook.NewFormFollow(sessionKey, nodeRegistry, webhookTriggers, executions)
 	if err != nil {
 		return fmt.Errorf("configure hosted forms: %w", err)
 	}

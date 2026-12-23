@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,27 +22,60 @@ import (
 
 const followSecret = "a secret every server of one installation has"
 
+// countedRuns counts the reads a followed form makes of its runs.
+type countedRuns struct {
+	webhook.FollowedRuns
+	loaded, documents atomic.Int64
+}
+
+func (runs *countedRuns) Get(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Record, error) {
+	runs.loaded.Add(1)
+	return runs.FollowedRuns.Get(ctx, tenant, executionID)
+}
+
+func (runs *countedRuns) RanDocument(ctx context.Context, tenant repository.TenantScope, record execution.Record) (workflow.Document, error) {
+	runs.documents.Add(1)
+	return runs.FollowedRuns.RanDocument(ctx, tenant, record)
+}
+
+// countedWaits counts how often a form page looks where its run is.
+type countedWaits struct {
+	webhook.FormWaits
+	looks atomic.Int64
+}
+
+func (waits *countedWaits) ExecutionState(ctx context.Context, tenant repository.TenantScope, executionID string) (execution.Status, bool, error) {
+	waits.looks.Add(1)
+	return waits.FormWaits.ExecutionState(ctx, tenant, executionID)
+}
+
 // followingSite is a formSite that keeps somebody through a pause, with a
 // worker whose timers fire. Every server of an installation has the secret.
 func followingSite(t *testing.T, h harness, secret string) formSite {
 	t.Helper()
-	executions := repository.NewExecutionStore(h.db.DB)
-	follow, err := webhook.NewFormFollow([]byte(secret), h.registry, func(ctx context.Context, tenant repository.TenantScope, executionID string) (workflow.Document, error) {
-		record, err := executions.Get(ctx, tenant, executionID)
-		if err != nil {
-			return workflow.Document{}, err
-		}
-		return executions.RanDocument(ctx, tenant, record)
-	})
+	site, _, _ := countedSite(t, h, secret)
+	return site
+}
+
+func countedSite(t *testing.T, h harness, secret string) (formSite, *countedRuns, *countedWaits) {
+	t.Helper()
+	triggers := webhook.NewRegistry()
+	if err := nodes.RegisterTriggerKinds(triggers); err != nil {
+		t.Fatalf("RegisterTriggerKinds() error = %v", err)
+	}
+	runs := &countedRuns{FollowedRuns: repository.NewExecutionStore(h.db.DB)}
+	follow, err := webhook.NewFormFollow([]byte(secret), h.registry, triggers, runs)
 	if err != nil {
 		t.Fatalf("NewFormFollow() error = %v", err)
 	}
 	h.handler.(*webhook.Handler).WithFormFollow(follow)
-	return formSite{h: h, pages: webhook.NewFormWaiting(h.runtime, webhook.Limits{ResponseTimeout: 5 * time.Second}).WithFormFollow(follow)}
+	waits := &countedWaits{FormWaits: h.runtime}
+	return formSite{h: h, pages: webhook.NewFormWaiting(waits, webhook.Limits{ResponseTimeout: 5 * time.Second}).WithFormFollow(follow)}, runs, waits
 }
 
-// timers runs h's due waits and its queue until the test ends.
-func timers(t *testing.T, h harness) {
+// timers runs h's due waits and its queue until the test ends, or until what
+// it returns is called.
+func timers(t *testing.T, h harness) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -54,7 +88,9 @@ func timers(t *testing.T, h harness) {
 			}
 		}
 	}()
-	t.Cleanup(func() { cancel(); <-done })
+	stop = func() { cancel(); <-done }
+	t.Cleanup(stop)
+	return stop
 }
 
 func formPageNode(id, title string) workflow.Node {
@@ -243,6 +279,7 @@ func TestAPauseNotWorthWaitingForIsAnsweredAtOnce(t *testing.T) {
 		"long":               {formPageNode("page", "How old"), pauseNode(600), thanksNode()},
 		"nothing after it":   {formPageNode("page", "How old"), pauseNode(30), mail},
 		"a page that is off": {formPageNode("page", "How old"), pauseNode(30), off},
+		"a manager's form":   {formPageNode("page", "How old"), pauseNode(30), waitForm(nil), thanksNode()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
@@ -364,4 +401,244 @@ func TestAPauseSpeaksTheVisitorsLanguage(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	site.pages.ServeHTTP(recorder, request)
 	assertShows(t, recorder.Body.String(), `<html lang="id">`, "<title>Tunggu sebentar</title>", "Halaman ini lanjut sendiri.", ">Cek sekarang</a>")
+}
+
+// waitForm is a Wait that serves a form of its own: a manager's say.
+func waitForm(parameters map[string]any) workflow.Node {
+	all := map[string]any{"resume": "form", "formTitle": "For the manager", "formFields": map[string]any{"values": []any{map[string]any{"fieldLabel": "Decision"}}}}
+	for key, value := range parameters {
+		all[key] = value
+	}
+	return workflow.Node{ID: "manager", Name: "Manager", Type: nodes.WaitNodeType, TypeVersion: workflow.V(1), Parameters: all}
+}
+
+// limited has a Wait's form go on by itself after an hour, which makes it a
+// timer like a pause is.
+var limited = map[string]any{"limitWaitTime": true, "limitType": "afterTimeInterval", "limitAmount": 1.0, "limitUnit": "hours"}
+
+func refreshAfter(t *testing.T, answer *httptest.ResponseRecorder) time.Duration {
+	t.Helper()
+	_, again := asksAgain(t, answer)
+	return again
+}
+
+func (site formSite) at(age time.Duration) formSite {
+	site.pages.WithClockForTest(func() time.Time { return time.Now().Add(age) })
+	return site
+}
+
+func wantThanks(t *testing.T, what string, answer *httptest.ResponseRecorder, words string) {
+	t.Helper()
+	if answer.Code != http.StatusOK || answer.Header().Get("Refresh") != "" || !strings.Contains(answer.Body.String(), "Form submitted") || !strings.Contains(answer.Body.String(), words) {
+		t.Fatalf("%s = %d to %q, refresh %q, want thanks with %q:\n%s", what, answer.Code, answer.Header().Get("Location"), answer.Header().Get("Refresh"), words, answer.Body)
+	}
+}
+
+// A run that works for long costs the database little: each question looks a
+// few times, the questions come further apart, and after ten minutes the
+// person is thanked, at the page's own address too.
+func TestARunThatWorksForLongIsAskedAboutLessAndLess(t *testing.T) {
+	h := newHarness(t)
+	site, _, waits := countedSite(t, h, followSecret)
+	stop := timers(t, h)
+	trigger := h.url(t, h.activate(t, pausingForm("slow", formPageNode("page", "How old"), laterNode())))
+	page := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+	stop() // From here on no worker takes the run: it stays queued.
+	asksAgain(t, site.do(t, http.MethodPost, page, url.Values{"Age": {"36"}}))
+	sealed := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Grace"}}))
+
+	for name, address := range map[string]string{"the page": page, "the run": sealed} {
+		waits.looks.Store(0)
+		if again := refreshAfter(t, site.at(0).do(t, http.MethodGet, address, nil)); again != 2*time.Second {
+			t.Errorf("%s: a new run is asked about in %s, want 2s", name, again)
+		}
+		// 2 s at 25 ms were 81 looks.
+		if looks := waits.looks.Load(); looks > 25 {
+			t.Errorf("%s: %d looks at the run in one question, want at most 25", name, looks)
+		}
+		if again := refreshAfter(t, site.at(time.Minute).do(t, http.MethodGet, address, nil)); again < 6*time.Second || again > 9*time.Second {
+			t.Errorf("%s: after a minute it is asked about in %s, want about 6s", name, again)
+		}
+		if again := refreshAfter(t, site.at(5*time.Minute).do(t, http.MethodGet, address, nil)); again != 10*time.Second {
+			t.Errorf("%s: after five minutes it is asked about in %s, want 10s", name, again)
+		}
+		waits.looks.Store(0)
+		wantThanks(t, name+" after eleven minutes", site.at(11*time.Minute).do(t, http.MethodGet, address, nil), "Your response has been recorded.")
+		if looks := waits.looks.Load(); looks > 1 {
+			t.Errorf("%s: %d looks at a run nobody waits for any more, want at most 1", name, looks)
+		}
+	}
+}
+
+// Many tabs that ask about one run are told to ask later, and stay on the
+// page that does.
+func TestARunIsAskedAboutOnlySoOften(t *testing.T) {
+	h := newHarness(t)
+	site := followingSite(t, h, followSecret)
+	timers(t, h)
+	address := func(path string) string {
+		trigger := h.url(t, h.activate(t, pausingForm(path, pauseNode(60), thanksNode())))
+		return next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+	}
+	busy, other := address("busy"), address("other")
+	for range 30 {
+		asksAgain(t, site.do(t, http.MethodGet, busy, nil))
+	}
+	refused := site.do(t, http.MethodGet, busy, nil)
+	if refused.Code != http.StatusTooManyRequests || refused.Header().Get("Retry-After") == "" || refused.Header().Get("Refresh") != "10; url="+busy || !strings.Contains(refused.Body.String(), "One moment") {
+		t.Fatalf("the 31st question = %d %v %s, want the same page, asked for in ten seconds", refused.Code, refused.Header(), refused.Body)
+	}
+	asksAgain(t, site.do(t, http.MethodGet, other, nil))
+}
+
+// A run its workflow does not keep is deleted minutes after it ended. Whoever
+// comes back to its address then reads the author's thanks, however long, and
+// not that something is still going on.
+func TestARunThatIsNoLongerThereIsOver(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		site, runs, _ := countedSite(t, h, followSecret)
+		words := strings.Repeat("Bring this page and your ID to the desk. ", 40) + "See you on Friday."
+		never := workflow.Node{ID: "never", Name: "Never", Type: "kilasflow.if", TypeVersion: workflow.V(1), Parameters: map[string]any{
+			"conditions": []any{map[string]any{"field": "Name", "operator": "equals", "value": "nobody"}},
+		}}
+		document := pausingForm("unsaved", never, formPageNode("page", "Not on this path"))
+		document.Connections[1].Source.Port = "true"
+		document.Nodes[0].Parameters["options"] = map[string]any{"responseData": words}
+		trigger := h.url(t, h.activate(t, document))
+		address := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}})) // No worker yet.
+		if len(address) > 1000 {
+			t.Errorf("the address has %d characters, want one every proxy passes on", len(address))
+		}
+		timers(t, h)
+		executionID := h.lastExecution(t)
+		waitForStatus(t, h, executionID, execution.StatusSucceeded)
+		wantThanks(t, "a run that ended", site.do(t, http.MethodGet, address, nil), words)
+
+		store := repository.NewExecutionStore(h.db.DB)
+		if marked, err := store.MarkUnsaved(context.Background(), h.tenant, executionID, time.Now().Add(-time.Minute)); err != nil || !marked {
+			t.Fatalf("MarkUnsaved() = %v, %v", marked, err)
+		}
+		if gone, err := store.DiscardUnsaved(context.Background(), time.Now(), 0, func(string, string) error { return nil }); err != nil || gone != 1 {
+			t.Fatalf("DiscardUnsaved() = %d, %v", gone, err)
+		}
+		wantThanks(t, "a run that was discarded", site.do(t, http.MethodGet, address, nil), words)
+		wantThanks(t, "the same after eleven minutes", site.at(11*time.Minute).do(t, http.MethodGet, address, nil), words)
+		if loaded := runs.loaded.Load(); loaded != 0 {
+			t.Errorf("the whole run was loaded %d times, want never", loaded)
+		}
+	})
+}
+
+// An ending says what came of the run. One whose run was stopped before
+// anybody opened it is not shown; one that was shown stays.
+func TestAnEndingOfARunThatWasStopped(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		site := followingSite(t, h, followSecret)
+		stop := timers(t, h)
+		trigger := h.url(t, h.activate(t, pausingForm("stopped", thanksNode())))
+		stopRun := func() {
+			if _, err := h.runtime.Cancel(context.Background(), h.tenant, h.lastExecution(t)); err != nil {
+				t.Fatalf("Cancel() error = %v", err)
+			}
+		}
+		unseen := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+		stopRun()
+		for visit := range 2 {
+			answer := site.do(t, http.MethodGet, unseen, nil)
+			if answer.Code != http.StatusInternalServerError || strings.Contains(answer.Body.String(), "Your table is ready") || !strings.Contains(answer.Body.String(), "Your answers were received, but") {
+				t.Fatalf("visit %d of an ending whose run was stopped = %d %s", visit+1, answer.Code, answer.Body)
+			}
+		}
+
+		seen := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Grace"}}))
+		stop() // The run is still going on when it is stopped.
+		site.do(t, http.MethodGet, seen, nil)
+		stopRun()
+		if answer := site.do(t, http.MethodGet, seen, nil); answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), "Your table is ready") {
+			t.Fatalf("a reload of an ending that was shown = %d %s", answer.Code, answer.Body)
+		}
+	})
+}
+
+// A browser asks several times in one pause. That reads the workflow once per
+// server, and loads the run, with all that its nodes put out, only where nobody
+// said which version it is.
+func TestAPauseIsLookedUpOnce(t *testing.T) {
+	h := newHarness(t)
+	site, runs, _ := countedSite(t, h, followSecret)
+	timers(t, h)
+	trigger := h.url(t, h.activate(t, pausingForm("reads", pauseNode(60), formPageNode("page", "How old"), thanksNode())))
+	sealed := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+	for range 5 {
+		asksAgain(t, site.do(t, http.MethodGet, sealed, nil))
+	}
+	if loaded, documents := runs.loaded.Load(), runs.documents.Load(); loaded != 0 || documents != 1 {
+		t.Errorf("after the first page: %d loads of the run and %d of its workflow, want 0 and 1", loaded, documents)
+	}
+
+	trigger = h.url(t, h.activate(t, pausingForm("reads-2", formPageNode("page", "How old"), pauseNode(60), thanksNode())))
+	page := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+	runs.loaded.Store(0)
+	runs.documents.Store(0)
+	asksAgain(t, site.do(t, http.MethodPost, page, url.Values{"Age": {"36"}}))
+	for range 5 {
+		asksAgain(t, site.do(t, http.MethodGet, page, nil))
+	}
+	if loaded, documents := runs.loaded.Load(), runs.documents.Load(); loaded != 0 || documents != 1 {
+		t.Errorf("after a later page: %d loads of the run and %d of its workflow, want 0 and 1", loaded, documents)
+	}
+	other, runs, _ := countedSite(t, newHarnessOn(t, h.db, h.tenant), followSecret)
+	for range 5 {
+		asksAgain(t, other.do(t, http.MethodGet, page, nil))
+	}
+	if loaded, documents := runs.loaded.Load(), runs.documents.Load(); loaded != 1 || documents != 1 {
+		t.Errorf("on another server: %d loads of the run and %d of its workflow, want 1 and 1", loaded, documents)
+	}
+}
+
+// Behind a pause, the form of a Wait is a manager's to answer and not the
+// submitter's, who is thanked: at once if nothing else could follow.
+func TestAWaitsOwnFormIsNotFollowedAfterAPause(t *testing.T) {
+	unlimited := map[string]any{}
+	for name, limit := range map[string]map[string]any{"without a limit": unlimited, "with a limit": limited} {
+		t.Run(name, func(t *testing.T) {
+			onEachDatabase(t, func(t *testing.T, h harness) {
+				site := followingSite(t, h, followSecret)
+				timers(t, h)
+				// After the trigger's page, in the request that sends it.
+				trigger := h.url(t, h.activate(t, pausingForm("manager-1", pauseNode(1), waitForm(limit), thanksNode())))
+				wantThanks(t, "the trigger's page", site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}), "recorded")
+
+				// A page may come on another branch, so the person is kept, and
+				// the run reaches the manager's form while they are.
+				document := pausingForm("manager-2", formPageNode("page", "How old"), pauseNode(4), waitForm(limit))
+				document.Nodes = append(document.Nodes, thanksNode())
+				trigger = h.url(t, h.activate(t, also(document, "pause", "ending")))
+				page := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+				asksAgain(t, site.do(t, http.MethodPost, page, url.Values{"Age": {"36"}}))
+				wantThanks(t, "a later page", site.browse(t, page), "recorded")
+				wantThanks(t, "a reload of it", site.do(t, http.MethodGet, page, nil), "recorded")
+			})
+		})
+	}
+}
+
+// Without a pause since the page that was submitted, a Wait's own form is the
+// form's next page, as it has always been.
+func TestAWaitsOwnFormIsFollowedWhenTheRunComesStraightToIt(t *testing.T) {
+	onEachDatabase(t, func(t *testing.T, h harness) {
+		site := followingSite(t, h, followSecret)
+		timers(t, h)
+		for name, limit := range map[string]map[string]any{"without-a-limit": {}, "with-a-limit": limited} {
+			trigger := h.url(t, h.activate(t, pausingForm("straight-"+name, waitForm(limit))))
+			manager := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+			assertShows(t, site.do(t, http.MethodGet, manager, nil).Body.String(), "For the manager")
+
+			// A pause before the page they submitted is over and done with.
+			trigger = h.url(t, h.activate(t, pausingForm("earlier-"+name, pauseNode(1), formPageNode("page", "How old"), waitForm(limit))))
+			page := next(t, site.do(t, http.MethodPost, trigger, url.Values{"Name": {"Ada"}}))
+			manager = next(t, site.do(t, http.MethodPost, page, url.Values{"Age": {"36"}}))
+			assertShows(t, site.do(t, http.MethodGet, manager, nil).Body.String(), "For the manager")
+		}
+	})
 }

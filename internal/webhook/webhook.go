@@ -615,7 +615,7 @@ func (handler *Handler) serveBinding(w http.ResponseWriter, r *http.Request, bin
 			var step formStep
 			if continuesIntoFormPages(binding) {
 				since := handler.formFollow.submittedAt(record)
-				step = awaitFormStep(r.Context(), follower, handler.formFollow, repository.TenantScope{ID: binding.TenantID}, record.ID, since, handler.limits.ResponseTimeout)
+				step = awaitFormStep(r.Context(), follower, handler.formFollow, formVisit{run: record, since: since}, handler.limits.ResponseTimeout)
 				if handler.followFormRun(w, r, step, record, since, message, attribution) {
 					return
 				}

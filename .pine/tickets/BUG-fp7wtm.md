@@ -20,7 +20,10 @@ A hosted form with a Wait of a few seconds between a page and the next one, or b
 - [x] It works after the trigger's own page, on any server of an installation, without script
 - [x] The address made for that says nothing about the run, opens nothing else and ends after ten minutes
 - [x] A run that fails or is stopped in the pause is told
-- [x] A reload of the ending shows the ending
+- [x] A reload of the ending shows the ending, unless the run was stopped before it was first opened
+- [x] After a pause nobody is taken to the form of a Wait node, which is somebody else's to answer
+- [x] A run that works for long is asked about less and less, and not after ten minutes
+- [x] A run that is no longer stored counts as over, and the author's thanks are never cut or replaced
 - [x] A form without a pause answers as fast as before
 
 # Implementation Plan
