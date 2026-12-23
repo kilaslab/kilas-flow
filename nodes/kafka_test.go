@@ -115,6 +115,26 @@ func TestAKafkaMessageBecomesAnItem(t *testing.T) {
 	}
 }
 
+// JSON that can be read once and not be stored or read again would have its
+// message come back for ever.
+func TestAKafkaMessageNestedTooDeepStaysText(t *testing.T) {
+	t.Parallel()
+	for depth, parsed := range map[int]bool{1000: true, 1001: false, 10_000: false} {
+		text := strings.Repeat("[", depth) + strings.Repeat("]", depth)
+		for _, only := range []bool{false, true} {
+			message := kafkaTrigger{parseMessage: true, onlyMessage: only}.message(&kgo.Record{Topic: "orders", Value: []byte(text)})
+			if _, isRaw := message.JSON["message"].(json.RawMessage); isRaw != parsed {
+				t.Errorf("%d levels: message is %T", depth, message.JSON["message"])
+			}
+			stored, err := json.Marshal(message.JSON)
+			var read map[string]any
+			if err != nil || json.Unmarshal(stored, &read) != nil {
+				t.Errorf("%d levels: it cannot be stored and read again (%v)", depth, err)
+			}
+		}
+	}
+}
+
 func TestAKafkaRecordKeepsItsKeyAndSharesItWithNoOther(t *testing.T) {
 	t.Parallel()
 	base := kgo.Record{Topic: "orders", Partition: 1, Offset: 5, Timestamp: time.UnixMilli(1000), Key: []byte("k"), Value: []byte("v")}
@@ -249,13 +269,15 @@ func TestTheKafkaHandlerForgetsATriggerThatDoesNotComeBack(t *testing.T) {
 	t.Parallel()
 	handler := NewKafkaConsumer(safehttp.DefaultPolicy())
 	now := time.Now()
-	first := handler.memory("gone", now)
-	if handler.memory("gone", now.Add(time.Hour)) != first {
-		t.Error("a trigger that came back after an hour has lost its memory")
+	for _, trigger := range []string{"gone", "back", "standing"} {
+		handler.remember(trigger)
 	}
-	handler.memory("other", now.Add(4*time.Hour))
-	if len(handler.memories) != 1 || handler.memories["other"] == nil {
-		t.Errorf("the handler remembers %d triggers, want only the one that is there", len(handler.memories))
+	kept := handler.remember("standing")
+	handler.pause("gone", now)
+	handler.pause("back", now.Add(kafkaRemembered/2))
+	handler.pause("other", now.Add(kafkaRemembered+time.Minute))
+	if len(handler.memories) != 2 || handler.memories["back"] == nil || handler.remember("standing") != kept {
+		t.Errorf("the handler remembers %v, want the one that may come back and the one that never left", handler.memories)
 	}
 }
 

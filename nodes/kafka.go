@@ -37,6 +37,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/kafkaclient"
 	"github.com/kilaslab/kilas-flow/internal/node"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
+	"github.com/kilaslab/kilas-flow/internal/webhook"
 	"github.com/kilaslab/kilas-flow/internal/workflow"
 )
 
@@ -86,7 +87,7 @@ func kafkaTriggerNode() node.Definition {
 					},
 					{
 						Key: "jsonParseMessage", Label: "JSON Parse Message", Kind: node.PropertyBoolean, Default: false,
-						Description: "Read the message as JSON. One that is not JSON stays text.",
+						Description: "Read the message as JSON. One that is not JSON, or is nested more than 1,000 deep, stays text.",
 					},
 					{
 						Key: "onlyMessage", Label: "Only Message", Kind: node.PropertyBoolean, Default: false,
@@ -170,8 +171,8 @@ type KafkaConsumer struct {
 
 type kafkaMemory struct {
 	topic kafkaclient.Memory
-	// used is when a subscription last began or ended.
-	used time.Time
+	// failed is when the last subscription ended, zero while there is one.
+	failed time.Time
 }
 
 // kafkaRemembered is how long a trigger that does not come back is remembered,
@@ -202,31 +203,43 @@ func (handler *KafkaConsumer) Consume(ctx context.Context, claim consumer.Claim,
 	}
 	err = kafkaclient.Consume(ctx, settings, kafkaclient.Subscription{
 		Topic: trigger.topic, Group: trigger.group, FromBeginning: trigger.fromBeginning,
-		Memory: handler.memory(claim.TriggerID, time.Now()), Connected: claim.Connected,
+		Memory: handler.remember(claim.TriggerID), Connected: claim.Connected,
 	}, func(ctx context.Context, record *kgo.Record) error { return deliver(ctx, trigger.message(record)) })
 	if ctx.Err() != nil {
 		handler.forget(claim.TriggerID)
 		return err
 	}
-	handler.memory(claim.TriggerID, time.Now())
+	handler.pause(claim.TriggerID, time.Now())
 	if kafkaclient.IsLasting(err) {
 		return consumer.Lasting(err)
 	}
 	return err
 }
 
-// memory is the trigger's own, and drops the ones nobody came back for.
-func (handler *KafkaConsumer) memory(triggerID string, now time.Time) *kafkaclient.Memory {
+// remember is the trigger's memory, for a subscription that begins.
+func (handler *KafkaConsumer) remember(triggerID string) *kafkaclient.Memory {
 	handler.mu.Lock()
 	defer handler.mu.Unlock()
-	maps.DeleteFunc(handler.memories, func(_ string, memory *kafkaMemory) bool { return now.Sub(memory.used) > kafkaRemembered })
 	kept := handler.memories[triggerID]
 	if kept == nil {
 		kept = &kafkaMemory{}
 		handler.memories[triggerID] = kept
 	}
-	kept.used = now
+	kept.failed = time.Time{}
 	return &kept.topic
+}
+
+// pause notes that a trigger's subscription failed, and drops the memories
+// nobody came back for.
+func (handler *KafkaConsumer) pause(triggerID string, now time.Time) {
+	handler.mu.Lock()
+	defer handler.mu.Unlock()
+	if kept := handler.memories[triggerID]; kept != nil {
+		kept.failed = now
+	}
+	maps.DeleteFunc(handler.memories, func(_ string, memory *kafkaMemory) bool {
+		return !memory.failed.IsZero() && now.Sub(memory.failed) > kafkaRemembered
+	})
 }
 
 func (handler *KafkaConsumer) forget(triggerID string) {
@@ -259,8 +272,9 @@ func (trigger kafkaTrigger) message(record *kgo.Record) consumer.Message {
 	content, encoded := kafkaText(record.Value)
 	if text, isText := content.(string); isText && trigger.parseMessage && !encoded {
 		// Kept as it was written, so that a number too long for a float is
-		// not rounded on its way into the run.
-		if trimmed := bytes.TrimSpace([]byte(text)); json.Valid(trimmed) {
+		// not rounded on its way into the run. JSON that is nested too deep to
+		// be written or read again stays text: it would come back for ever.
+		if trimmed := bytes.TrimSpace([]byte(text)); webhook.ReadableJSON(trimmed) {
 			content = json.RawMessage(trimmed)
 		}
 	}
