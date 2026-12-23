@@ -27,13 +27,21 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 		return ProgramEnd{}, errors.New("the arguments, variables and standard input are larger than 2 MiB together; put the data in a file")
 	}
 	run := command{Path: program.Path, Args: program.Args, Env: program.Env, Dir: program.Dir, Stdin: program.Stdin,
-		Program: true, Processes: program.MaxProcesses}
+		Program: true}
+	most := max(threadsEach*program.MaxProcesses, fewestThreads)
 	if program.Folders != nil {
 		if err := ProgramConfinement(); err != nil {
 			return ProgramEnd{}, err
 		}
+		var err error
+		if most, err = programShare(program.MaxProcesses, program.Beside); err != nil {
+			return ProgramEnd{}, err
+		}
 		run.Domain = &domain{Read: program.ReadPaths, Write: program.Folders, CountedMemory: true}
 		run.Isolate = isolates()
+	}
+	if program.MaxProcesses > 0 {
+		run.Threads, run.Together = most, 2*max(program.Beside, 1)*max(threadsEach*program.MaxProcesses, fewestThreads)
 	}
 	if err := ctx.Err(); err != nil {
 		return ProgramEnd{}, err
@@ -77,13 +85,13 @@ func RunProgram(ctx context.Context, program Program) (ProgramEnd, error) {
 				return
 			case <-ticker.C:
 			}
-			memory, processes, known := treeUse(child.cmd.Process.Pid)
+			memory, processes, threads, known := treeUse(child.cmd.Process.Pid)
 			switch {
 			case !known:
 				return
 			case program.MaxMemory > 0 && memory > program.MaxMemory:
 				exceed(LimitMemory)
-			case program.MaxProcesses > 0 && processes > program.MaxProcesses:
+			case program.MaxProcesses > 0 && (processes > program.MaxProcesses || program.Folders != nil && threads > most):
 				exceed(LimitProcesses)
 			}
 		}

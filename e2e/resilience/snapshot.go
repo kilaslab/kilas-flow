@@ -147,7 +147,7 @@ func (difference Difference) String() string {
 // notData are fields that say nothing about what the tenant stored: the schema
 // link and the list of node types an n8n export can carry belong to the build,
 // and the rest is a clock (a schedule's updatedAt moves when it fires).
-var notData = []string{"$schema", "supportedMappings", "lastUsedAt", "nextRunAt"}
+var notData = []string{"$schema", "supportedMappings", "lastUsedAt", "nextRunAt", "lastRunAt"}
 
 // compare reports every value of before that after changed or lost. What after
 // adds is not a difference: a release may answer with more, never with less.

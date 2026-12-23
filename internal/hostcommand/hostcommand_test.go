@@ -288,13 +288,18 @@ func TestLimitsEndACommandAndSaySo(t *testing.T) {
 	}
 	for name, test := range map[string]struct{ line, want string }{
 		"output":    {"yes", "more than 1000 bytes"},
-		"memory":    {`exec tail /dev/zero`, "more than 64 MB of memory"},
+		"memory":    {`x=$(head -c 200000000 /dev/zero | tr "\0" a); sleep 20`, "more than 64 MB of memory"},
 		"together":  {`for i in 1 2 3 4; do sh -c 'x=$(head -c 25000000 /dev/zero | tr "\0" a); sleep 20' & done; wait`, "more than 64 MB of memory"},
 		"processes": {`i=0; while [ $i -lt 60 ]; do sleep 20 & i=$((i+1)); done; wait`, "more than 20 processes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			s := newServer(t, small)
+			s := newServer(t, func(options *hostcommand.Options) {
+				small(options)
+				if name == "processes" {
+					options.MaxMemory = 1 << 30
+				}
+			})
 			if _, err := s.line(t, "home", test.line); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Errorf("error = %v, want %q", err, test.want)
 			}

@@ -89,7 +89,7 @@ fi
 # What a command may and may not do, tried in the container itself.
 CGO_ENABLED=0 go test -c -o "$work_dir/hostcommand.test" ./internal/hostcommand
 chmod 755 "$work_dir" "$work_dir/hostcommand.test"
-docker run --rm --network none --read-only --tmpfs /tmp:exec --cap-drop ALL --security-opt no-new-privileges \
+docker run --rm --network none --pids-limit 1024 --read-only --tmpfs /tmp:exec --cap-drop ALL --security-opt no-new-privileges \
 	-v "$work_dir/hostcommand.test:/test/hostcommand.test:ro" -w /tmp --entrypoint /test/hostcommand.test \
 	kilasflow-commands:local -test.v 2>&1 | grep -v 'level=\| INFO ' >"$work_dir/walls.log" || true
 grep -E '^ *--- (FAIL|SKIP)|^(PASS|FAIL|panic)' "$work_dir/walls.log" || true

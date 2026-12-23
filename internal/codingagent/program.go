@@ -29,6 +29,9 @@ type Program struct {
 	// together. Zero is no limit.
 	MaxMemory    int64
 	MaxProcesses int
+	// Beside is how many confined programs may run at once, this one included, and
+	// as many again that are not.
+	Beside int
 }
 
 // ProgramLimit is a limit that ended a program.
@@ -54,6 +57,10 @@ type ProgramEnd struct {
 // maxProgramInput bounds what is handed over: arguments, environment and stdin
 // travel in one message, whose text encoding can double it.
 const maxProgramInput = 2 << 20
+
+// threadsEach is how many threads a program may have for each process it may have,
+// and fewestThreads how many at least: FFmpeg takes a few for every processor.
+const threadsEach, fewestThreads = 4, 256
 
 // watchEvery is how often a program's memory and processes are looked at.
 const watchEvery = 200 * time.Millisecond

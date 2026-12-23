@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -217,6 +218,52 @@ func TestAForkBombStaysSmall(t *testing.T) {
 			s.must(t, tenant, "true")
 		})
 	}
+}
+
+// Fork bombs that follow and overlap each other never take the places the server
+// needs for threads of its own, whatever limit its container has.
+func TestForkBombsTogetherLeaveTheServerRoom(t *testing.T) {
+	confines(t)
+	s := newServer(t, func(options *hostcommand.Options) { options.MaxConcurrent = 4 })
+	owner := make(chan error, 1)
+	go func() {
+		result, err := s.line(t, "home", `i=0; while [ $i -lt 60 ]; do /bin/true || exit 9; sleep 0.05; i=$((i+1)); done`)
+		if err == nil && result.ExitCode != 0 {
+			err = fmt.Errorf("exit code %d: %s", result.ExitCode, result.Stderr)
+		}
+		owner <- err
+	}()
+	var bombs sync.WaitGroup
+	for index := range 12 {
+		bombs.Go(func() {
+			time.Sleep(time.Duration(index) * 70 * time.Millisecond)
+			_, _ = s.line(t, fmt.Sprintf("customer%d", index%5), `b() { b | b & }; b; sleep 20`)
+		})
+	}
+	// The server's own threads: a run of this program ends where one has no place.
+	done := make(chan struct{})
+	go func() { bombs.Wait(); close(done) }()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		var threads sync.WaitGroup
+		for range 40 {
+			threads.Go(func() {
+				runtime.LockOSThread() // Never unlocked, so the thread ends with it.
+				unix.Nanosleep(&unix.Timespec{Nsec: 5e6}, nil)
+			})
+		}
+		threads.Wait()
+	}
+	if err := <-owner; err != nil {
+		// Without a namespace and without a limit on the container it can be refused a
+		// process for the moment a bomb lives; the guide says so.
+		t.Logf("the owner's command beside them: %v", err)
+	}
+	s.must(t, "acme", "true")
 }
 
 // The walls leave a customer what the node is mostly for. The image for commands

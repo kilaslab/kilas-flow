@@ -39,8 +39,8 @@ const (
 	NoSignIn = "commands run here once everybody has to sign in, because whoever reaches a server without that could run programs on it. " +
 		"Create the server's owner account, or set KILASFLOW_AUTH_ENABLED=true; or, where nobody else can reach the server, set KILASFLOW_COMMANDS_MODE=on"
 
-	WasOpen = "this server has run without a sign-in, or came from a version that cannot tell, so a workflow, a waiting run or an API key from then may be somebody else's. " +
-		"Look them over, remove what you do not know, and set KILASFLOW_COMMANDS_MODE=on"
+	WasOpen = "this server ran without a sign-in at some time, or was upgraded from 0.1.0, which did not record it. A workflow or an API key from then may be somebody else's. " +
+		"Check them and remove what you do not know, then set KILASFLOW_COMMANDS_MODE=on and restart the server"
 
 	SignInUnknown = "whether this server asks people to sign in could not be read, and commands run only where it does; try again"
 
@@ -193,6 +193,7 @@ func (runner *Runner) Run(ctx context.Context, command Command) (Result, error) 
 	program := codingagent.Program{
 		Dir: folder, Stdin: command.Stdin,
 		MaxOutput: runner.options.MaxOutput, MaxMemory: runner.options.MaxMemory, MaxProcesses: runner.options.MaxProcesses,
+		Beside: runner.options.MaxConcurrent,
 	}
 	if home {
 		program.Env = ownEnvironment(runner.options.Variables)
@@ -259,7 +260,7 @@ func (runner *Runner) Run(ctx context.Context, command Command) (Result, error) 
 	case ended.Limit == codingagent.LimitMemory:
 		return Result{}, fmt.Errorf("the command was ended because it used more than %d MB of memory (commands.max_memory_mb)", runner.options.MaxMemory>>20)
 	case ended.Limit == codingagent.LimitProcesses:
-		return Result{}, fmt.Errorf("the command was ended because it had more than %d processes (commands.max_processes)", runner.options.MaxProcesses)
+		return Result{}, fmt.Errorf("the command was ended because it had more than %d processes, or more threads than its part (commands.max_processes)", runner.options.MaxProcesses)
 	case ended.Signal != "":
 		return Result{}, fmt.Errorf("the command was ended by the system (%s); %s", ended.Signal, withLast("it last printed", ended))
 	}

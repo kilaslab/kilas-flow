@@ -80,25 +80,58 @@ func TestTheKernelsCountOfAUsersProcessesIsFound(t *testing.T) {
 	}
 }
 
-func TestARunLeavesItsContainerRoomForTheServer(t *testing.T) {
+func TestTheLimitAroundTheServerIsFound(t *testing.T) {
 	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	for name, c := range map[string]struct {
 		machine fstest.MapFS
-		room    uint64
-		bounded bool
+		want    places
 	}{
-		"no control groups": {fstest.MapFS{}, 0, false},
-		"no limit":          {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n")}, 0, false},
+		"no control groups": {fstest.MapFS{}, places{}},
+		"no limit":          {fstest.MapFS{"proc/self/cgroup": file("0::/\n"), "sys/fs/cgroup/pids.max": file("max\n")}, places{}},
 		"a container": {fstest.MapFS{"proc/self/cgroup": file("0::/\n"),
-			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, 1000, true},
+			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{true, 1024, 1000}},
 		"a service, in a slice with less": {fstest.MapFS{"proc/self/cgroup": file("0::/system.slice/kilasflow.service\n"),
 			"sys/fs/cgroup/system.slice/kilasflow.service/pids.max": file("4915\n"), "sys/fs/cgroup/system.slice/kilasflow.service/pids.current": file("15\n"),
-			"sys/fs/cgroup/system.slice/pids.max": file("400\n"), "sys/fs/cgroup/system.slice/pids.current": file("100\n")}, 300, true},
+			"sys/fs/cgroup/system.slice/pids.max": file("400\n"), "sys/fs/cgroup/system.slice/pids.current": file("100\n")}, places{true, 400, 300}},
 		"an older machine, told the path outside": {fstest.MapFS{"proc/self/cgroup": file("9:name=systemd:/docker/1\n8:pids:/docker/1\n"),
-			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, 0, true},
+			"sys/fs/cgroup/pids/pids.max": file("100\n"), "sys/fs/cgroup/pids/pids.current": file("120\n")}, places{true, 100, 0}},
+		"a path that leads out of what a container sees": {fstest.MapFS{"proc/self/cgroup": file("0::/../../kilasflow.service\n"),
+			"sys/fs/cgroup/pids.max": file("1024\n"), "sys/fs/cgroup/pids.current": file("24\n")}, places{true, 1024, 1000}},
+		"two controllers mounted as one": {fstest.MapFS{"proc/self/cgroup": file("3:misc,pids:/kf\n"),
+			"sys/fs/cgroup/misc,pids/kf/pids.max": file("1024\n"), "sys/fs/cgroup/misc,pids/kf/pids.current": file("24\n")}, places{true, 1024, 1000}},
 	} {
-		if room, bounded := freeProcesses(c.machine); room != c.room || bounded != c.bounded {
-			t.Errorf("%s: %d, %v, want %d, %v", name, room, bounded, c.room, c.bounded)
+		if got := placesAround(c.machine); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
+// Whatever runs, the customers' programs together leave the owner half and the
+// server its reserve.
+func TestTheCustomersPartsLeaveRoom(t *testing.T) {
+	for _, c := range []struct {
+		processes, places int
+		most              uint64
+		want              int
+	}{
+		{256, 4, 0, 1024},
+		{8, 4, 0, 256},
+		{256, 4, 1 << 20, 1024},
+		{256, 4, 4096, 448},
+		{256, 4, 1024, 112},
+		{256, 4, 200, 0},
+		{256, 1, 200, 68},
+	} {
+		around := places{}
+		if c.most > 0 {
+			around.limit(c.most, 0)
+		}
+		got, err := share(c.processes, c.places, around)
+		if got != c.want || (err == nil) != (c.want > 0) {
+			t.Errorf("%+v: %d, %v", c, got, err)
+		}
+		if c.most > 0 && uint64(got*c.places)*2+around.reserve() > c.most {
+			t.Errorf("%+v: %d of them leave no room", c, got)
 		}
 	}
 }

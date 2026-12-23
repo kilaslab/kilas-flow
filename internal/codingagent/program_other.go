@@ -10,8 +10,12 @@ func programConfinement() error {
 
 // treeUse is unknown outside Linux: there a command's memory and processes are
 // not limited.
-func treeUse(int) (int64, int, bool) { return 0, 0, false }
+func treeUse(int) (int64, int, int, bool) { return 0, 0, 0, false }
 
-func limitProcesses(int, bool) error { return errNoConfinement }
+func programShare(int, int) (int, error) { return 0, errNoConfinement }
+
+func limitProcesses(int, int, bool, bool) error { return errNoConfinement }
+
+var errNoPlaces error
 
 func endFirst() {}
