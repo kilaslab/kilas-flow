@@ -2660,6 +2660,8 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- Cmd/Ctrl+Enter, a chat message or a host's `run` right after Save is no longer
+  lost: it waits for the save that is on its way.
 - A run that runs out of time while it waits for another process to refresh an
   OAuth2 token is told of its deadline, not that the refresh could not be
   claimed.
