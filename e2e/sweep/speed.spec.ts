@@ -1,0 +1,119 @@
+import type { Browser, Page } from '@playwright/test';
+import { createWorkflow } from '../helpers/seed';
+import { canvas, chain, expect, open, test, tile, write } from './canvas-lib';
+
+const LABEL = process.env.SWEEP_LABEL ?? 'after';
+const PROFILE = process.env.SWEEP_MODE === 'profile';
+const ROUNDS = PROFILE ? 1 : 7;
+type Sample = { frame: number; task: number };
+const samples: Record<string, Sample[]> = {};
+const notes: Record<string, unknown> = {};
+
+/** Worst frame and longest task from just before `act` until the page has been quiet for a while. */
+async function measure(page: Page, act: () => Promise<unknown>): Promise<Sample> {
+	await page.evaluate(() => {
+		const w = window as any;
+		w.__perf = { long: [], shift: [], event: [] };
+		w.__f = []; w.__on = true;
+		let last = performance.now();
+		const tick = (now: number) => { w.__f.push(now - last); last = now; if (w.__on) requestAnimationFrame(tick); };
+		requestAnimationFrame(tick);
+	});
+	await page.waitForTimeout(80);
+	await act();
+	await page.waitForTimeout(900);
+	return page.evaluate(() => {
+		const w = window as any; w.__on = false;
+		return { frame: Math.round(Math.max(...w.__f.slice(1))), task: Math.max(0, ...w.__perf.long.map((l: any) => l.ms)) };
+	});
+}
+
+function summarise(profile: any) {
+	const byId = new Map<number, any>(profile.nodes.map((n: any) => [n.id, n]));
+	const parent = new Map<number, number>();
+	for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+	const self = new Map<number, number>();
+	profile.samples.forEach((id: number, i: number) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i + 1] ?? profile.timeDeltas[i] ?? 0) / 1000));
+	const name = (n: any) => `${n.callFrame.functionName || '(anon)'}@${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+	const own: Record<string, number> = {}, total: Record<string, number> = {};
+	for (const [id, ms] of self) {
+		const n = byId.get(id); own[name(n)] = (own[name(n)] ?? 0) + ms;
+		const seen = new Set<string>();
+		for (let c: number | undefined = id; c !== undefined; c = parent.get(c)) { const k = name(byId.get(c)); if (!seen.has(k)) { seen.add(k); total[k] = (total[k] ?? 0) + ms; } }
+	}
+	const top = (o: Record<string, number>, k: number) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, k).map(([n, ms]) => `${ms.toFixed(1)} ${n}`);
+	return { own: top(own, 45), total: top(total, 90) };
+}
+function timeline(trace: any) {
+	const out: Record<string, { n: number; ms: number; max: number }> = {};
+	for (const e of trace.traceEvents) { if (e.ph !== 'X' || !e.dur) continue; const o = (out[e.name] ??= { n: 0, ms: 0, max: 0 }); o.n += 1; o.ms += e.dur / 1000; o.max = Math.max(o.max, e.dur / 1000); }
+	return Object.entries(out).sort((a, b) => b[1].ms - a[1].ms).slice(0, 25).map(([n, o]) => `${o.ms.toFixed(1)} n=${o.n} max=${o.max.toFixed(1)} ${n}`);
+}
+
+async function op(page: Page, browser: Browser, key: string, act: () => Promise<unknown>, last = false) {
+	if (PROFILE && last) {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+		await cdp.send('Profiler.start');
+		await act(); await page.waitForTimeout(900);
+		const { profile } = await cdp.send('Profiler.stop');
+		write(`profile/${LABEL}-${key}`, summarise(profile));
+		await cdp.detach();
+		return;
+	}
+	if (PROFILE) {
+		await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] });
+		await act(); await page.waitForTimeout(900);
+		write(`trace/${LABEL}-${key}`, timeline(JSON.parse((await browser.stopTracing()).toString())));
+		return;
+	}
+	(samples[key] ??= []).push(await measure(page, act));
+}
+
+for (const view of ['whole', 'close'] as const) {
+	test(`speed ${view}`, async ({ page, server, browser }) => {
+		const w = await createWorkflow(server.baseURL, chain('Chain 300', 300));
+		const errors = await open(page, server, w.id);
+		await page.waitForTimeout(800);
+		if (view === 'close') {
+			for (let i = 0; i < 5; i += 1) { await page.getByTestId('workflow-canvas').locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); }
+		} else { await page.keyboard.press('1'); await page.waitForTimeout(600); }
+		notes[`${view} tiles`] = await page.locator('.svelte-flow__node').count();
+		const undo = () => page.keyboard.press('Control+z');
+		const redo = () => page.keyboard.press('Control+Shift+z');
+		const id = await page.evaluate(() => { const c = document.querySelector('[data-testid="workflow-canvas"]')!.getBoundingClientRect(); const cx = c.x + c.width / 2 - 80, cy = c.y + c.height / 2; return Array.from(document.querySelectorAll<HTMLElement>('.svelte-flow__node')).map((n) => { const b = n.getBoundingClientRect(); return { id: n.dataset.id!, d: Math.hypot(b.x - cx, b.y - cy) }; }).sort((a, b) => a.d - b.d)[0].id; });
+		const grab = async (dx: number, steps: number) => { const b = (await tile(page, id).locator('.kf-node-tile').boundingBox())!; const x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= steps; i += 1) { await page.mouse.move(x + (dx * i) / steps, y + i); await page.waitForTimeout(12); } await page.waitForTimeout(120); };
+		const clear = async () => { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await canvas(page).click({ position: { x: 5, y: 5 } }); await page.waitForTimeout(250); };
+		const count = PROFILE ? 2 : ROUNDS;
+		for (let r = 0; r < count; r += 1) {
+			const last = r === count - 1;
+			const run = (key: string, act: () => Promise<unknown>) => op(page, browser, `${view} ${key}`, act, last);
+			await grab(30, 6);
+			await run('drop one', () => page.mouse.up());
+			await run('undo one', undo);
+			await run('redo one', redo);
+			await undo(); await page.waitForTimeout(300);
+			await clear();
+			await run('select all', () => page.keyboard.press('Control+a'));
+			await grab(30, 6);
+			await run('drop all', () => page.mouse.up());
+			await run('undo all', undo);
+			await run('redo all', redo);
+			await undo(); await page.waitForTimeout(300);
+			await clear();
+			const before = await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform);
+			await run('tidy', () => page.getByTestId('tidy-up').click());
+			await run('undo tidy', undo);
+			await run('redo tidy', redo);
+			await undo(); await page.waitForTimeout(500);
+			notes[`${view} view`] = [before, await page.evaluate(() => (document.querySelector('.svelte-flow__viewport') as HTMLElement).style.transform)];
+			if (view === 'whole') { await page.keyboard.press('1'); await page.waitForTimeout(500); }
+			else { await page.evaluate(() => undefined); await page.keyboard.press('1'); await page.waitForTimeout(400); for (let i = 0; i < 5; i += 1) { await page.locator('.svelte-flow__controls-zoomin, [aria-label="Zoom in"]').first().click(); await page.waitForTimeout(250); } }
+		}
+		notes[`${view} errors`] = errors;
+		const median = (l: number[]) => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
+		const table = Object.fromEntries(Object.entries(samples).filter(([k]) => k.startsWith(view)).map(([k, l]) => [k, { frame: median(l.map((s) => s.frame)), worst: Math.max(...l.map((s) => s.frame)), task: median(l.map((s) => s.task)), all: l.map((s) => s.frame).join(' ') }]));
+		write(`${LABEL}-${view}`, { table, notes });
+		expect(1).toBe(1);
+	});
+}
