@@ -22,11 +22,7 @@ func TestADeliveryIsToldToTryAgainWhileTheDatabaseIsAway(t *testing.T) {
 		"path": "orders", "httpMethod": http.MethodPost, "responseMode": "immediate",
 	}))
 	address := h.url(t, active)
-	connection, err := h.db.DB.DB()
-	if err != nil {
-		t.Fatalf("DB() error = %v", err)
-	}
-	if err := connection.Close(); err != nil {
+	if err := h.db.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
 

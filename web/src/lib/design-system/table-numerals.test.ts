@@ -13,7 +13,7 @@ import { sourceFiles } from './class-scan';
 const SRC = fileURLToPath(new URL('../../', import.meta.url));
 
 /** A table cell whose whole content opens with a timestamp or duration formatter. */
-const TIME_CELL = /<(Table\.Cell|td)\b([^>]*)>\s*\{format(?:Timestamp|Duration)\(/g;
+const TIME_CELL = /<(Table\.Cell|td)\b([^>]*)>\s*\{(?:format(?:Timestamp|Duration)|when)\(/g;
 /** A header element, or a `[&_th]:` variant, carrying `uppercase`. */
 const SHOUTING_HEADER = /<(?:Table\.Head|th)\b[^>]*\bclass="[^"]*\buppercase\b|\[&_th\]:uppercase\b/g;
 

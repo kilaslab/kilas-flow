@@ -113,14 +113,24 @@ example is the internal Vector Store on a PostgreSQL install without pgvector.
 ## Running is asynchronous, always
 
 `POST /api/v1/workflows/{id}/run` writes a queued execution record and returns
-`202 Accepted` with the execution ID. It does not run anything. Neither does an
-inbound webhook, and neither does the scheduler. All three write the same kind
-of row through the same durable queue, so a trigger cannot bypass lifecycle,
-validation or execution-record rules by having its own path into the engine.
+`202 Accepted` with the execution ID. It does not run anything, and neither does
+the scheduler. A trigger cannot bypass lifecycle, validation or execution-record
+rules by having its own path into the engine.
+
+A webhook or an API endpoint takes a shorter way to the same place. Where the
+process that receives the request also runs workers and has a place free, it
+starts the run itself and spares it the queue. The run is stored as one it has
+claimed, `running` and under a lease, so everything below holds for it: if the
+process dies, another worker takes it over. A webhook that answers *Immediately*
+is stored before it is acknowledged. One that answers from its run is stored
+before the first node that may change something, as described under
+[Durable or fast](/concepts/api-endpoints/#durable-or-fast). With no place free,
+a limit on the tenant's concurrent runs, a delivery that names or signs itself,
+or a workflow that may wait, it is queued like the others.
 
 ```
    POST /workflows/{id}/run  ─┐
-   POST /webhook/{route}     ─┼─▶  executions row: status=queued, pinned version
+   POST /webhook/{route} (*) ─┼─▶  executions row: status=queued, pinned version
    cron scheduler            ─┘         │
                                         │  worker pool (execution.max_concurrent, default 10)
                                         ▼
@@ -144,6 +154,8 @@ validation or execution-record rules by having its own path into the engine.
                               status=succeeded | failed | cancelled
                                  └─ terminal event, stream closes
 ```
+
+(*) when the receiving process does not start it itself.
 
 Nothing here is a message broker. The queue is a table in the same database as
 everything else. For most deployments that is one fewer thing to run. It is also
@@ -658,9 +670,9 @@ exceptions: `node.started`, which only says that a node is running, and nested
 progress from inside a long-running node, which is published as it happens
 and therefore carries no state a consumer may treat as authoritative. The AI
 agent node uses this to report its model turns and tool calls, which arrive on
-the same stream under eight further names: `ai.model.started`, `ai.model.delta`,
-`ai.model.completed`, `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`,
-`ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
+the same stream under eleven further names: `ai.model.started`, `ai.model.delta`,
+`ai.model.completed`, `ai.model.failed`, `ai.tool.started`, `ai.tool.completed`, `ai.tool.failed`,
+`ai.tool.waiting`, `ai.tool.progress`, `ai.agent.completed` and `ai.agent.failed`. A JavaScript Code node reports what
 its code printed as `code.console`, which is also kept on the node's run record.
 Together with `execution.waiting` from the suspension section above and
 `webhook.response`, each of them reaches the stream as a named frame, so an
@@ -719,8 +731,10 @@ Every node that calls a model keeps one: the AI Agent, the Basic LLM Chain,
 the five specialised chains (Information Extractor, Text Classifier,
 Summarization, Question and Answer, Sentiment Analysis) and the provider app
 nodes (OpenAI, Google Gemini). Usage metering counts model calls and tokens
-from these logs. An audio transcription is not a chat call, so it is not
-logged and its provider reports no tokens to meter.
+from these logs. What an AI Agent Tool does is in the log of the node that
+called it, under the tool call that started it, and an MCP Server Trigger keeps
+the same log for the tools it runs. An audio transcription is not a chat call,
+so it is not logged and its provider reports no tokens to meter.
 
 ## Test runs
 

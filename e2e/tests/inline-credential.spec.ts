@@ -102,5 +102,5 @@ test('the embedded editor offers no new credential', async ({ page, server, stub
 	await page.keyboard.press('Escape');
 	await expect(frame.locator('[data-slot="select-content"]')).toBeHidden();
 	await expect(panel.getByTestId('credential-create-here')).toHaveCount(0);
-	await expect(panel).toContainText('add one under Credentials');
+	await expect(panel).toContainText('Add a credential for HTTP Header Auth under Credentials');
 });

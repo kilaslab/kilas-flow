@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { appearanceProperties, brandDocument, resolveTheme, themeDocument, type BrandTarget } from './brand-root';
+import {
+	appearanceProperties,
+	brandDocument,
+	EMBED_THEME_STORAGE_KEY,
+	rememberedEmbedTheme,
+	rememberEmbedTheme,
+	resolveTheme,
+	themeDocument,
+	type BrandTarget
+} from './brand-root';
 
 function fakeRoot(): BrandTarget & { attrs: Map<string, string>; props: Map<string, string> } {
 	const attrs = new Map<string, string>();
@@ -80,5 +89,38 @@ describe('appearanceProperties', () => {
 	it('keeps the product font for default and allows square corners', () => {
 		expect(appearanceProperties({ fontFamily: 'default' })).toEqual({});
 		expect(appearanceProperties({ radius: 0 })).toMatchObject({ '--kf-radius-md': '0px', '--kf-radius-xs': '0px' });
+	});
+});
+
+describe('the theme a frame opens in', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is the one the host named last, until a session names none', () => {
+		const store = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => store.get(key) ?? null,
+			setItem: (key: string, value: string) => void store.set(key, value),
+			removeItem: (key: string) => void store.delete(key)
+		});
+		expect(rememberedEmbedTheme()).toBeUndefined();
+		rememberEmbedTheme('light');
+		expect(rememberedEmbedTheme()).toBe('light');
+		rememberEmbedTheme(undefined);
+		expect(rememberedEmbedTheme()).toBeUndefined();
+		store.set(EMBED_THEME_STORAGE_KEY, 'purple');
+		expect(rememberedEmbedTheme()).toBeUndefined();
+	});
+
+	it('is the default in a frame without storage', () => {
+		vi.stubGlobal('localStorage', {
+			getItem: () => {
+				throw new Error('denied');
+			},
+			setItem: () => {
+				throw new Error('denied');
+			}
+		});
+		rememberEmbedTheme('light');
+		expect(rememberedEmbedTheme()).toBeUndefined();
 	});
 });

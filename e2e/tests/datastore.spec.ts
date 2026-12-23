@@ -92,11 +92,9 @@ test('columns are added with the verbatim n8n types', async ({ page, server }) =
 		// The type is a styled select (FEAT-f3hx3a): open it, pick the option.
 		await pickColumnType(page, column.label);
 		await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
-		// With no rows the grid shows its empty state instead of headers,
-		// so the user-column count beside the title is the observable
-		// state that the column landed.
-		const countText = index === 0 ? '1 user column' : `${index + 1} user columns`;
-		await expect(page.getByText(countText).first()).toBeVisible();
+		// The header shows without a row, and the count beside the title moves.
+		await expect(page.getByRole('columnheader', { name: columnName })).toBeVisible();
+		await expect(page.getByText(index === 0 ? '1 column' : `${index + 1} columns`, { exact: true })).toBeVisible();
 	}
 
 	const detail = await getDatastore(server.baseURL, store.id);
@@ -107,7 +105,7 @@ test('columns are added with the verbatim n8n types', async ({ page, server }) =
 });
 
 // FEAT-z90r5a: a column is made unique in Add column, shows its badge, and the
-// key button in its header turns uniqueness off and on. Turning it on over
+// menu in its header turns uniqueness off and on. Turning it on over
 // rows that repeat a value is refused on screen and changes nothing.
 test('a column is made unique in the editor and toggled from its header', async ({ page, server }) => {
 	const store = await createDatastore(server.baseURL, uniqueName('E2E Unique'));
@@ -120,7 +118,7 @@ test('a column is made unique in the editor and toggled from its header', async 
 	await pickColumnType(page, 'string');
 	await dialog.getByLabel(/Unique values/).check();
 	await dialog.getByRole('button', { name: 'Add column', exact: true }).click();
-	await expect(page.getByText('1 user column').first()).toBeVisible();
+	await expect(page.getByText('1 column', { exact: true })).toBeVisible();
 	expect((await getDatastore(server.baseURL, store.id)).columns[0]).toMatchObject({ name: 'email', unique: true });
 
 	await insertRow(server.baseURL, store.id, { email: 'ada@example.com' });
@@ -129,12 +127,15 @@ test('a column is made unique in the editor and toggled from its header', async 
 
 	await page.reload();
 	await expect(page.getByRole('columnheader', { name: /email/ })).toContainText('unique');
-	await page.getByRole('button', { name: 'Allow repeated values in email' }).click();
-	await expect(page.getByRole('button', { name: 'Make email unique' })).toBeVisible();
+	const menu = page.getByRole('button', { name: 'Actions for column email' });
+	await menu.click();
+	await page.getByRole('menuitem', { name: 'Allow repeated values' }).click();
+	await expect(page.getByRole('columnheader', { name: /email/ })).not.toContainText('unique');
 	expect((await getDatastore(server.baseURL, store.id)).columns[0].unique).toBeFalsy();
 
 	await insertRow(server.baseURL, store.id, { email: 'ada@example.com' });
-	await page.getByRole('button', { name: 'Make email unique' }).click();
+	await menu.click();
+	await page.getByRole('menuitem', { name: 'Make unique' }).click();
 	await expect(page.getByRole('alert').filter({ hasText: 'cannot be made unique' })).toBeVisible();
 	expect((await getDatastore(server.baseURL, store.id)).columns[0].unique).toBeFalsy();
 });
@@ -174,7 +175,7 @@ test('the Add column dialog shows the name rule and refuses a bad name under the
 	await expect(name).not.toHaveAttribute('aria-invalid', 'true');
 	await expect(dialog.locator('[data-field-error]')).toHaveCount(0);
 	await submit.click();
-	await expect(page.getByText('2 user columns').first()).toBeVisible();
+	await expect(page.getByText('2 columns', { exact: true })).toBeVisible();
 });
 
 test('a workflow node writes rows and reads them with a filter', async ({ server }) => {
@@ -246,10 +247,10 @@ test('a column header sorts the whole table on the server, not only the loaded p
 	const name = uniqueName('E2E Sort');
 	const store = await createDatastore(server.baseURL, name);
 	await addColumn(server.baseURL, store.id, 'score', 'number');
-	// More rows than one page (20): in id order the highest scores sit on a
+	// More rows than one page (50): in id order the highest scores sit on a
 	// page the grid has not loaded, so a sort of the loaded rows alone would
 	// never show them first.
-	for (let score = 1; score <= 25; score++) {
+	for (let score = 1; score <= 60; score++) {
 		await insertRow(server.baseURL, store.id, { score });
 	}
 	await page.goto(`${server.baseURL}/datastores/${store.id}`);
@@ -266,7 +267,7 @@ test('a column header sorts the whole table on the server, not only the loaded p
 	const descending = page.waitForRequest((request) => new URL(request.url()).searchParams.get('sort') === 'score:desc');
 	await header.click();
 	await descending;
-	await expect(firstScore).toHaveAccessibleName(/: 25$/);
+	await expect(firstScore).toHaveAccessibleName(/: 60$/);
 });
 
 test('rows import from an n8n-style CSV export and re-export byte-identical', async ({

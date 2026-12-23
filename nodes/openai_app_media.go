@@ -464,7 +464,7 @@ func appMediaParameters() []node.PropertyDefinition {
 	}
 	return []node.PropertyDefinition{
 		{
-			Key: "input", Label: "Text Input", Kind: node.PropertyString, Required: true,
+			Key: "input", Label: "Text Input", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 4}, Required: true,
 			Description: "The text to speak. Supports expressions.",
 			VisibleWhen: generating(appResourceAudio),
 		},

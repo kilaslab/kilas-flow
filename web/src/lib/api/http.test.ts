@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, message, setEmbedToken, setEmbedUnauthorizedListener } from './http';
+import { ApiError, apiDownload, apiFetch, errorStatus, fieldErrors, message, ServerUnreachableError, setEmbedToken, setEmbedUnauthorizedListener } from './http';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -167,6 +167,32 @@ describe('wording a failed request for a user', () => {
 			expect(message(thrown)).toBe('The request could not be completed.');
 		}
 	);
+});
+
+describe('a request nobody answered', () => {
+	it.each([
+		['apiFetch', () => apiFetch('/api/v1/workflows')],
+		['apiDownload', () => apiDownload('/api/v1/datastores/ds_1/export')]
+	])('%s says so in words, whatever the browser called it', async (_name, request) => {
+		fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+		const error = await request().catch((reason: unknown) => reason);
+		expect(error).toBeInstanceOf(ServerUnreachableError);
+		expect(message(error)).toBe('The server could not be reached. Check your connection and try again.');
+		expect(errorStatus(error)).toBeNull();
+	});
+
+	it('leaves an abort what it is, because callers ignore it', async () => {
+		const aborted = new DOMException('The operation was aborted.', 'AbortError');
+		fetchMock.mockRejectedValue(aborted);
+		await expect(apiFetch('/api/v1/workflows')).rejects.toBe(aborted);
+	});
+
+	it("keeps a mistake in the app's own code for the console", () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(message(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe('The request could not be completed.');
+		expect(logged).toHaveBeenCalled();
+		logged.mockRestore();
+	});
 });
 
 describe('the status of a failed request', () => {

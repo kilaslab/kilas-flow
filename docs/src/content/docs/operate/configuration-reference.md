@@ -810,7 +810,7 @@ Execution bounds workflow runs.
 
 MaxConcurrent bounds how many workflow runs execute at once. The
 PostgreSQL pool derives from it (workers plus headroom), so raising it
-raises the pool with it; SQLite always runs on one connection.
+raises the pool with it; SQLite always writes on one connection.
 
 ### execution.default_timeout
 
@@ -894,7 +894,7 @@ concurrent deliveries can pass it by a few. Zero turns the bound off.
 - Required: no
 
 FastConcurrency is how many requests to fast API endpoints (Execution
-set to Fast on the node) this process runs at once, beside the
+set to Fast in the node's Options) this process runs at once, beside the
 MaxConcurrent runs of its workers. A request past it waits up to a
 second for a place, tenants taking turns and none holding more than three
 quarters of them, and is then refused with 503 and a Retry-After. Zero

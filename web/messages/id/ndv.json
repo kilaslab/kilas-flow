@@ -1,7 +1,7 @@
 {
   "ndv_item_count_one": "1 item",
   "ndv_item_count": "{count} item",
-  "ndv_output_branch": "Keluaran {index}",
+  "ndv_output_branch": "Output {index}",
   "ndv_drag_field_hint": "Seret ke parameter untuk menyisipkan {expression}",
   "ndv_schema_empty": "tanpa isian",
   "ndv_search_matches": "{shown} dari {total}",
@@ -17,7 +17,7 @@
   "ndv_no_items_out": "Node berjalan tetapi tidak mengembalikan item.",
   "ndv_no_match": "Tidak ada item yang cocok dengan \"{query}\".",
   "ndv_value_column": "Nilai",
-  "ndv_binary_column": "Berkas",
+  "ndv_binary_column": "File",
   "ndv_cell_empty": "tidak diisi",
   "ndv_more_columns": "{count} kolom lain ada di tampilan JSON.",
   "ndv_show_lineage": "Tampilkan asal item (pairedItem)",
@@ -32,9 +32,9 @@
   "ndv_no_input_body": "Jalankan langkah sebelumnya, atau langkah ini, untuk melihat data yang masuk ke sini.",
   "ndv_no_output_title": "Belum ada data keluar",
   "ndv_no_output_body": "Jalankan langkah ini untuk melihat hasilnya.",
-  "ndv_drag_hint": "Seret field dari Masukan ke parameter untuk memakai nilainya.",
-  "views_aria": "Tampilan workflow",
+  "ndv_drag_hint": "Seret field dari Input ke parameter untuk memakai nilainya.",
+  "views_aria": "Tampilan otomasi",
   "views_editor": "Editor",
-  "views_executions": "Eksekusi",
+  "views_executions": "Run",
   "ndv_only_empty": "{count}, masing-masing tanpa isian."
 }

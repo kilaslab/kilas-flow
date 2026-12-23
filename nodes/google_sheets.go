@@ -106,6 +106,17 @@ func sheetsShownFor(operations ...string) []node.VisibilityCondition {
 	return conditions
 }
 
+// googleSheetsOperations are the operations of each resource, as the executor
+// dispatches them: a spreadsheet is made and deleted, and everything else acts
+// on a tab of one.
+var googleSheetsOperations = map[string][]string{
+	SheetsResourceSpreadsheet: {SheetsOperationCreate, SheetsOperationDeleteSpreadsheet},
+	SheetsResourceSheet: {
+		SheetsOperationRead, SheetsOperationAppend, SheetsOperationAppendOrUpdate, SheetsOperationUpdate, SheetsOperationDelete,
+		SheetsOperationClear, SheetsOperationCreate, SheetsOperationRemove,
+	},
+}
+
 // sheetsDocumentLocator is the "which spreadsheet" picker.
 func sheetsDocumentLocator(credentialType string) node.PropertyDefinition {
 	return node.PropertyDefinition{
@@ -216,7 +227,7 @@ func googleSheetsNode() node.Definition {
 			},
 			{
 				Key: "operation", Label: "Operation", Kind: node.PropertyOptions, Default: SheetsOperationRead,
-				Options: []node.PropertyOption{
+				Options: offeredBy(googleSheetsOperations, []node.PropertyOption{
 					{Label: "Append Row", Value: SheetsOperationAppend},
 					{Label: "Append or Update Row", Value: SheetsOperationAppendOrUpdate},
 					{Label: "Clear", Value: SheetsOperationClear},
@@ -226,9 +237,7 @@ func googleSheetsNode() node.Definition {
 					{Label: "Delete Sheet", Value: SheetsOperationRemove},
 					{Label: "Get Row(s)", Value: SheetsOperationRead},
 					{Label: "Update Row", Value: SheetsOperationUpdate},
-				},
-				Description: "Sheet Within Document: read, append, appendOrUpdate, update, delete (rows or columns), clear, " +
-					"create (add a tab) and remove (delete a tab). Document: create (a new spreadsheet) and deleteSpreadsheet.",
+				}),
 			},
 			sheetsActionDocumentLocator(),
 			sheetsActionSheetLocator(),
@@ -586,7 +595,7 @@ func googleSheetsTrigger() node.Definition {
 					},
 				},
 			},
-			{Key: "pollTimes", Label: "Poll Times", Kind: node.PropertyCollection},
+			pollTimesProperty(),
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     GoogleSheetsTriggerExecutorID,

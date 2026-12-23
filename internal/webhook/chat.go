@@ -408,7 +408,7 @@ func (handler *Handler) refuseChatWithoutPage(w http.ResponseWriter, r *http.Req
 		return false
 	}
 	handler.count(binding.TenantID, metrics.WebhookRefused)
-	problem(w, http.StatusNotFound, "No active workflow is bound to this webhook.")
+	nothingHere(w, r)
 	return true
 }
 
@@ -1005,7 +1005,7 @@ func answerChatReply(w http.ResponseWriter, binding repository.WebhookBinding, r
 // workflow and the agent's text is what they want to see; the public
 // boundary does not walk past the workflow's own last word.
 func chatReply(record execution.Record, triggerNodeID string) (reply map[string]any, nodeID string, found bool) {
-	nodeID, items, ran := lastExecutedOutput(record.NodeRuns)
+	nodeID, items, ran := lastExecutedOutput(record)
 	if !ran {
 		return map[string]any{}, triggerNodeID, false
 	}
@@ -1020,7 +1020,8 @@ func chatReply(record execution.Record, triggerNodeID string) (reply map[string]
 // runs (an untaken branch, or a node after one that put out nothing) never
 // ran, so they are passed over. ran is false when no node succeeded, or when
 // the last one's output cannot be read.
-func lastExecutedOutput(runs []execution.NodeRun) (nodeID string, items []workflow.Item, ran bool) {
+func lastExecutedOutput(record execution.Record) (nodeID string, items []workflow.Item, ran bool) {
+	runs := record.NodeRuns
 	last := -1
 	for index, run := range runs {
 		if run.Status != execution.StatusSucceeded {
@@ -1034,15 +1035,9 @@ func lastExecutedOutput(runs []execution.NodeRun) (nodeID string, items []workfl
 		return "", nil, false
 	}
 	run := runs[last]
-	if len(run.Output) == 0 {
-		return run.NodeID, nil, true
-	}
-	var ports [][]workflow.Item
-	if err := json.Unmarshal(run.Output, &ports); err != nil {
+	items, stored := nodeRunItems(record, run)
+	if !stored {
 		return "", nil, false
-	}
-	for _, port := range ports {
-		items = append(items, port...)
 	}
 	return run.NodeID, items, true
 }
@@ -1555,14 +1550,12 @@ func chatNonce() (string, error) {
 // to this chat once they are in.
 func (handler *Handler) writeChatSignIn(w http.ResponseWriter, r *http.Request) {
 	login := handler.instanceURL("/login?next=" + url.QueryEscape(r.URL.Path))
+	language := pageLanguage(r)
 	var page strings.Builder
-	page.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
-	page.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	page.WriteString("<title>Sign in to chat</title>\n")
-	page.WriteString("<style>\n" + formStyles + "</style>\n</head>\n<body>\n<main>\n")
-	page.WriteString("<h1>Sign in to chat</h1>\n")
-	page.WriteString("<p class=\"description\">This chat is open to people signed in to KilasFlow. Sign in and you are brought back to it.</p>\n")
-	page.WriteString("<p><a href=\"" + html.EscapeString(login) + "\">Sign in to KilasFlow</a></p>\n")
-	page.WriteString("</main>\n</body>\n</html>\n")
+	openPage(&page, language, pageWord(language, "Sign in to chat"), "")
+	page.WriteString("<p class=\"description\">" + html.EscapeString(pageWord(language,
+		"This chat is open to people signed in to KilasFlow. Sign in and you are brought back to it.")) + "</p>\n")
+	page.WriteString("<p><a href=\"" + html.EscapeString(login) + "\">" + html.EscapeString(pageWord(language, "Sign in to KilasFlow")) + "</a></p>\n")
+	closePage(&page, "")
 	writePage(w, http.StatusUnauthorized, []byte(page.String()))
 }

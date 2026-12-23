@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Definition, Node, Port } from '#lib/api/generated/models/index.js';
 
-import { BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentLabelRows, attachmentPorts, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
+import { ATTACHMENT_SLOT, BUILTIN_GLYPHS, FALLBACK_GLYPH, TILE, attachmentPorts, hubMinWidth, labelsAttachments, slotOffset, friendlyOriginalType, mainPorts, nodeChromeBorder, nodeChromeShadow, nodeCategory, nodeIconBadgeClass, nodeIconHasBadge, nodeGlyphKind, readsAsDanger, hexToOklch, nodeShape, nodeSubtitle, nodeVisual, placeholderDefinition, portOffset } from './node-visual';
 
 const MAIN: Port = { name: 'main', kind: 'main' };
 
@@ -449,27 +449,27 @@ describe('shipped glyphs', () => {
 	});
 });
 
-describe('attachmentLabelRows', () => {
-	it('keeps the common one- and two-attachment hubs on a single label row', () => {
-		expect(attachmentLabelRows(1)).toBe(1);
-		expect(attachmentLabelRows(2)).toBe(1);
-	});
-
-	it('adds rows as attachments multiply, so same-row labels cannot collide', () => {
-		// Four attachments — model, memory, two tools — used to print
-		// "Chat Mode|Tools" with the pair overlapping on one row.
-		expect(attachmentLabelRows(4)).toBeGreaterThanOrEqual(2);
-		expect(attachmentLabelRows(6)).toBeGreaterThan(attachmentLabelRows(4) ?? 0);
-		// Same-row spacing is rows * slot; every labelled case must fit a label.
-		for (let count = 2; count <= 24; count++) {
-			const rows = attachmentLabelRows(count);
-			if (rows === null) continue;
-			expect(rows * (144 / (count + 1)), `count ${count}`).toBeGreaterThanOrEqual(48);
+describe('attachment slots', () => {
+	it('gives every labelled slot its own width, so no label is cut or printed over the next', () => {
+		for (let count = 1; count <= 24; count++) {
+			if (!labelsAttachments(count)) continue;
+			expect(hubMinWidth(count) / count, `count ${count}`).toBeGreaterThanOrEqual(ATTACHMENT_SLOT);
 		}
 	});
 
-	it('gives up on labelling rather than stack more rows than the tile is tall', () => {
-		expect(attachmentLabelRows(20)).toBeNull();
+	it('leaves a hub with up to three slots as wide as it always was', () => {
+		expect(hubMinWidth(1)).toBe(144);
+		expect(hubMinWidth(3)).toBe(144);
+		expect(hubMinWidth(4)).toBe(192);
+	});
+
+	it('gives up on labelling rather than grow a tile without end', () => {
+		expect(labelsAttachments(20)).toBe(false);
+		expect(hubMinWidth(20)).toBe(144);
+	});
+
+	it('puts each port in the middle of its slot', () => {
+		expect([0, 1, 2, 3].map((index) => slotOffset(index, 4))).toEqual(['12.5%', '37.5%', '62.5%', '87.5%']);
 	});
 });
 

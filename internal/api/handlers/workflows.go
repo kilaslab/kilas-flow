@@ -425,8 +425,8 @@ type AICall struct {
 	Source           string          `json:"source,omitempty" doc:"The name of the node that provides the tool."`
 	Item             int             `json:"item" doc:"The index of the input item the call was made for."`
 	Iteration        int             `json:"iteration,omitempty" doc:"The turn of the agent's loop the call belongs to, or the attempt of a chain's answer, counting from one."`
-	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema. Absent on a tool call and on a model call a tool made."`
-	Status           string          `json:"status" enum:"running,completed,failed"`
+	Purpose          string          `json:"purpose,omitempty" enum:"step,answer,repair,summary" doc:"Why a model call was made: step is a turn of an agent's loop, answer asks for an item's answer, repair asks again because the answer did not match the output schema, summary shortens an agent's long conversation. Absent on a tool call and on a model call a tool made."`
+	Status           string          `json:"status" enum:"running,waiting,completed,failed"`
 	StartedAt        time.Time       `json:"startedAt"`
 	DurationMs       *int64          `json:"durationMs,omitempty" doc:"How long the call took. Absent while it runs."`
 	Messages         []AICallMessage `json:"messages,omitempty" doc:"The messages a model call added to the conversation. previousMessages earlier ones were sent too and are listed on the calls before this one."`
@@ -519,6 +519,7 @@ type ExecutionResource struct {
 	// answers it from the editor). A pointer, so an empty question is still
 	// a chat wait.
 	WaitingChatMessage *string                    `json:"waitingChatMessage,omitempty" doc:"The question a Respond to Chat node asked, for a run waiting on the chat's reply only"`
+	WaitingQuestion    string                     `json:"waitingQuestion,omitempty" doc:"What a person is asked, for a run waiting on somebody's decision or reply: an agent's tool call that needs a yes, or a node that sent a message and waits for its answer. They answer on the page resumeUrl opens"`
 	NodeRuns           []ExecutionNodeRunResource `json:"nodeRuns"`
 	CustomData         map[string]string          `json:"customData,omitempty" doc:"Key/value pairs an Execution Data node saved on this run, such as a customer or order ID: at most 10, keys of up to 50 characters, values of up to 255. Absent when none was saved."`
 }

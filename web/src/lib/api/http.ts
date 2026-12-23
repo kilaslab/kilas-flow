@@ -30,6 +30,26 @@ export class ApiError extends Error {
 }
 
 /**
+ * No answer at all: the server is away, or the connection is. The browser's
+ * own words for it ("Failed to fetch") say nothing to the person reading them.
+ */
+export class ServerUnreachableError extends Error {
+	constructor(cause: unknown) {
+		super(m.common_server_unreachable(), { cause });
+		this.name = 'ServerUnreachableError';
+	}
+}
+
+/** fetch rejects with a TypeError when no answer came; an abort is a DOMException and passes through. */
+async function answered(request: Promise<Response>): Promise<Response> {
+	try {
+		return await request;
+	} catch (error) {
+		throw error instanceof TypeError ? new ServerUnreachableError(error) : error;
+	}
+}
+
+/**
  * Orval detects this named mutator export and applies it as the generated
  * TanStack Query error type. HTTP failures always throw ApiError rather than
  * a success/error response body from the OpenAPI schema.
@@ -124,11 +144,13 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 		requestHeaders.set('Content-Type', 'application/json');
 	}
 
-	const response = await fetch(url, {
-		...init,
-		headers: requestHeaders,
-		...(body === undefined ? {} : { body: jsonBody ? JSON.stringify(body) : body })
-	});
+	const response = await answered(
+		fetch(url, {
+			...init,
+			headers: requestHeaders,
+			...(body === undefined ? {} : { body: jsonBody ? JSON.stringify(body) : body })
+		})
+	);
 
 	// Auth-enabled deployments answer 401 to every unauthenticated call.
 	// The SPA owns a sign-in route, so a 401 redirects there with the
@@ -184,7 +206,7 @@ export async function apiDownload(url: string, headers?: HeadersInit, signal?: A
 	requestHeaders.set('Accept', requestHeaders.get('Accept') ?? 'text/csv');
 	attachEmbedHeaders(requestHeaders);
 
-	const response = await fetch(url, { headers: requestHeaders, signal });
+	const response = await answered(fetch(url, { headers: requestHeaders, signal }));
 
 	if (response.status === 401 && currentEmbedToken()) embedUnauthorizedListener?.();
 	if (!response.ok) {
@@ -241,9 +263,15 @@ async function readProblem(response: Response): Promise<ProblemDetail | undefine
  * thrown string, a rejected promise carrying a response object. Rendering
  * String(error) there is how "[object Object]" reaches a user. It also covers
  * an API failure whose body was not a problem document and whose status line
- * was empty, which HTTP/2 always is.
+ * was empty, which HTTP/2 always is. And it covers a mistake in the app
+ * itself: "Cannot read properties of undefined" is for the console, not for
+ * the person whose list did not load.
  */
 export function message(error: unknown): string {
+	if (error instanceof TypeError || error instanceof ReferenceError || error instanceof RangeError || error instanceof SyntaxError) {
+		console.error(error);
+		return m.common_request_failed();
+	}
 	if (error instanceof Error && error.message.trim()) return error.message;
 	return m.common_request_failed();
 }

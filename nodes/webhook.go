@@ -15,6 +15,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
+	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/scheduler"
 	"github.com/kilaslab/kilas-flow/internal/triggerfilter"
 	"github.com/kilaslab/kilas-flow/internal/webhook"
@@ -180,7 +181,7 @@ func webhookTrigger() node.Definition {
 			},
 			{
 				Key: "multipleMethods", Label: "Allow Multiple HTTP Methods", Kind: node.PropertyBoolean, Default: false,
-				Description: "Answer several methods on one endpoint, which is how n8n's v2.1 webhook works.",
+				Description: "Answer several methods on one endpoint.",
 			},
 			{
 				Key: "httpMethods", Label: "HTTP methods", Kind: node.PropertyMultiOptions, Default: []any{http.MethodGet},
@@ -309,7 +310,7 @@ func respondToWebhookNode() node.Definition {
 			},
 			{Key: "responseCode", Label: "Status code", Kind: node.PropertyNumber, Required: true, Default: 200},
 			{
-				Key: "responseBody", Label: "Body", Kind: node.PropertyString,
+				Key: "responseBody", Label: "Body", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "JSON or text returned to the caller. Supports expressions.",
 				VisibleWhen: []node.VisibilityCondition{
 					{Key: "respondWith", Equals: RespondWithText},
@@ -408,7 +409,7 @@ func formTrigger() node.Definition {
 				Key: "formTitle", Label: "Form Title", Kind: node.PropertyString, Required: true, Default: "Form",
 			},
 			{
-				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString,
+				Key: "formDescription", Label: "Form Description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2},
 				Description: "Shown under the title on the page.",
 			},
 			formFieldsProperty(nil),
@@ -559,6 +560,8 @@ func scheduleTrigger() node.Definition {
 				Key: "cron", Label: "Cron expression (legacy)", Kind: node.PropertyString,
 				Description: "Kept for workflows saved before Trigger Rules existed. It is used only when no " +
 					"rule is set; add a Custom (Cron) interval instead.",
+				// Shown only where a workflow has one: nothing new is written here.
+				DisplayOptions: node.Visibility{Show: []node.Condition{{Key: "cron", Operator: property.OperatorExists}}},
 			},
 		},
 		SharedSettings: sharedSettings(),

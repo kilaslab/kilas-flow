@@ -13,4 +13,4 @@
 export { createChat } from './widget.js';
 export { CHAT_ELEMENT_ATTRIBUTES, defineChatElement } from './custom-element.js';
 export { ChatRequestError, loadPreviousSession, readNdjsonStream, sendMessage } from './protocol.js';
-export { defaultI18n } from './i18n.js';
+export { defaultI18n, indonesianI18n } from './i18n.js';

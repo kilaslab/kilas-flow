@@ -63,12 +63,12 @@ func databaseNode(nodeType, executorID, displayName, credentialType, icon string
 				},
 			},
 			{
-				Key: "statement", Label: "SQL", Kind: node.PropertyString, Required: true,
+				Key: "statement", Label: "SQL", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5}, Required: true,
 				Description: "One statement. Use placeholders and the Parameters field; never build SQL from an expression.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: sqlOperationQuery}},
 			},
 			{
-				Key: "executeStatement", Label: "SQL", Kind: node.PropertyString,
+				Key: "executeStatement", Label: "SQL", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 5},
 				Description: "One statement. Use placeholders and the Parameters field.",
 				VisibleWhen: []node.VisibilityCondition{{Key: "operation", Equals: sqlOperationExecute}},
 			},

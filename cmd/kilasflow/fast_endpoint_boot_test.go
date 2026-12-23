@@ -3,15 +3,21 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kilaslab/kilas-flow/internal/config"
+	"github.com/kilaslab/kilas-flow/internal/database"
 )
 
 // A fast endpoint in the real binary, through the two ways a server ends. A
@@ -19,6 +25,16 @@ import (
 // else: every run that was answered a moment before is stored, none is left
 // half written, and the restarted server serves on. A stop loses nothing.
 func TestAFastEndpointAcrossAKillAndAStop(t *testing.T) {
+	acrossAKillAndAStop(t, "fast")
+}
+
+// An endpoint whose author chose nothing loses nothing in a kill either: its
+// request had an effect, so its run was stored before, and is run again.
+func TestAnAutomaticEndpointAcrossAKillAndAStop(t *testing.T) {
+	acrossAKillAndAStop(t, "automatic")
+}
+
+func acrossAKillAndAStop(t *testing.T, execution string) {
 	if testing.Short() {
 		t.Skip("boots the server twice")
 	}
@@ -49,7 +65,7 @@ func TestAFastEndpointAcrossAKillAndAStop(t *testing.T) {
 
 	deploy := func(name string, middle ...any) string {
 		nodes := []any{map[string]any{"id": "in", "name": "In", "type": "kilasflow.apiEndpoint", "typeVersion": 1, "position": map[string]any{"x": 0, "y": 0},
-			"parameters": map[string]any{"method": "GET", "version": "v1", "path": "/" + name, "execution": "fast"}}}
+			"parameters": map[string]any{"method": "GET", "version": "v1", "path": "/" + name, "options": map[string]any{"execution": execution}}}}
 		nodes = append(nodes, middle...)
 		nodes = append(nodes, map[string]any{"id": "out", "name": "Out", "type": "kilasflow.respondToWebhook", "typeVersion": 1, "position": map[string]any{"x": 400, "y": 0},
 			"parameters": map[string]any{"respondWith": "json", "responseBody": `{"ok":true}`}})
@@ -128,19 +144,41 @@ func TestAFastEndpointAcrossAKillAndAStop(t *testing.T) {
 		}
 	}
 
+	if execution != "fast" {
+		// The leases of a dead process run out by themselves; this is that
+		// moment, without the wait.
+		db, err := database.Open(context.Background(), config.Database{Driver: "sqlite", DSN: filepath.Join(d.dir, "server", "kilasflow.db")}, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := db.Exec("UPDATE executions SET lease_expires_at = ? WHERE status = 'running' AND lease_owner <> ''", time.Now().Add(-time.Second).UTC())
+		if held.Error != nil || held.RowsAffected != 3 {
+			t.Errorf("the kill left %d runs held (%v), want the three in flight", held.RowsAffected, held.Error)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	server = boot()
 	if got := stored(quick); got["succeeded"] != 20 || len(got) != 1 {
 		t.Errorf("after the kill %v runs are stored, want the 20 that were answered", got)
 	}
-	if got := stored(slow); len(got) != 0 {
-		t.Errorf("the lost requests left %v behind, want nothing", got)
+	finished := 1
+	if execution == "fast" {
+		if got := stored(slow); len(got) != 0 {
+			t.Errorf("the lost requests left %v behind, want nothing", got)
+		}
+	} else {
+		finished += 3
+		d.eventually("the three runs are executed again", server, func() bool { return reached.Load() == 6 })
 	}
 	if status := get("quick"); status != http.StatusOK {
 		t.Errorf("after the restart quick answered %d", status)
 	}
 
+	before := reached.Load()
 	go func() { inFlight <- get("slow") }()
-	d.eventually("the slow request is under way", server, func() bool { return reached.Load() == 4 })
+	d.eventually("the slow request is under way", server, func() bool { return reached.Load() == before+1 })
 	stopping := make(chan struct{})
 	go func() {
 		defer close(stopping)
@@ -153,8 +191,8 @@ func TestAFastEndpointAcrossAKillAndAStop(t *testing.T) {
 	}
 	<-stopping
 	boot()
-	if got := stored(slow); got["succeeded"] != 1 || len(got) != 1 {
-		t.Errorf("after the stop %v runs are stored, want the one it waited for", got)
+	if got := stored(slow); got["succeeded"] != finished || len(got) != 1 {
+		t.Errorf("after the stop %v runs are stored, want the %d it waited for", got, finished)
 	}
 	if got := stored(quick); got["succeeded"] != 21 {
 		t.Errorf("after the stop %v quick runs are stored, want 21", got)

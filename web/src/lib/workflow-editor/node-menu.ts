@@ -25,8 +25,13 @@ export type NodeMenuTarget = {
 	pinned: boolean;
 };
 
-export type NodeMenuItem = {
-	action: NodeMenuAction;
+/** What the menu of the empty canvas offers. */
+export type PaneMenuAction = 'add-step' | 'paste' | 'add-sticky' | 'select-all' | 'tidy' | 'fit-view';
+/** What the menu of a wire offers. */
+export type WireMenuAction = 'insert-step' | 'delete-wire';
+
+export type MenuItem<Action extends string> = {
+	action: Action;
 	label: string;
 	/** The shortcut that does the same, in the neutral spelling `formatKeys` prints per platform. */
 	keys?: string;
@@ -35,6 +40,7 @@ export type NodeMenuItem = {
 	/** A rule above this item, separating the group it starts. */
 	separatorBefore?: boolean;
 };
+export type NodeMenuItem = MenuItem<NodeMenuAction>;
 
 /**
  * Whether a key press asks for the context menu of the focused element: the
@@ -103,6 +109,34 @@ export function nodeMenuItems(targets: readonly NodeMenuTarget[], locked: boolea
 	items.push({ action: 'copy', label: m.canvas_menu_copy(), keys: 'Mod+C' });
 	if (!locked) items.push({ action: 'delete', label: m.canvas_menu_delete(), keys: 'Del', danger: true, separatorBefore: true });
 	return items;
+}
+
+/**
+ * The menu of the empty canvas: what starts from nowhere in particular. A
+ * locked canvas keeps what changes nothing, and an empty one offers no
+ * selecting, tidying or fitting of nothing.
+ */
+export function paneMenuItems(locked: boolean, empty: boolean): MenuItem<PaneMenuAction>[] {
+	const items: MenuItem<PaneMenuAction>[] = [];
+	if (!locked) {
+		items.push({ action: 'add-step', label: m.editor_shortcut_add_step(), keys: 'Tab' });
+		items.push({ action: 'add-sticky', label: m.editor_shortcut_add_sticky(), keys: 'Shift+S' });
+		items.push({ action: 'paste', label: m.editor_shortcut_paste(), keys: 'Mod+V' });
+	}
+	if (empty) return items;
+	items.push({ action: 'select-all', label: m.editor_shortcut_select_all(), keys: 'Mod+A', separatorBefore: !locked });
+	if (!locked) items.push({ action: 'tidy', label: m.editor_shortcut_tidy(), keys: 'Shift+Alt+T' });
+	items.push({ action: 'fit-view', label: m.editor_shortcut_fit_view(), keys: '1' });
+	return items;
+}
+
+/** The menu of a wire: the two actions its hover buttons carry. Nothing on a locked canvas. */
+export function wireMenuItems(locked: boolean): MenuItem<WireMenuAction>[] {
+	if (locked) return [];
+	return [
+		{ action: 'insert-step', label: m.canvas_edge_insert_aria() },
+		{ action: 'delete-wire', label: m.canvas_edge_delete_aria(), keys: 'Del', danger: true, separatorBefore: true }
+	];
 }
 
 /**

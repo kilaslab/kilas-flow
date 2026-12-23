@@ -83,9 +83,13 @@ func gmailLimit(ir workflow.IRNode) int {
 
 // gmailListParams builds a messages or threads list request from the
 // node's search, filters and options.
-func gmailListParams(ir workflow.IRNode) url.Values {
+func gmailListParams(ir workflow.IRNode, request engine.Request) url.Values {
 	params := url.Values{}
-	if q := gmailQuery(ir); q != "" {
+	location, _, err := workflowLocation("", request.Workflow.Timezone)
+	if err != nil {
+		location = time.UTC
+	}
+	if q := gmailQuery(ir, location); q != "" {
 		params.Set("q", q)
 	}
 	filters, _ := ir.Parameters["filters"].(map[string]any)
@@ -112,7 +116,7 @@ func gmailLabelFilter(params url.Values, filters map[string]any) {
 
 // gmailFilterTime reads n8n's receivedAfter/receivedBefore (a date or a
 // date-time) as the epoch seconds Gmail's after:/before: terms take.
-func gmailFilterTime(raw any) (int64, bool) {
+func gmailFilterTime(raw any, location *time.Location) (int64, bool) {
 	text := strings.TrimSpace(textValue(raw, ""))
 	if text == "" {
 		return 0, false
@@ -123,10 +127,8 @@ func gmailFilterTime(raw any) (int64, bool) {
 		}
 		return seconds, true
 	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"} {
-		if parsed, err := time.Parse(layout, text); err == nil {
-			return parsed.Unix(), true
-		}
+	if parsed, set, err := parseGoogleTime(text, location); err == nil && set {
+		return parsed.Unix(), true
 	}
 	return 0, false
 }
@@ -782,7 +784,7 @@ func (executor *GmailExecutor) getThread(ctx context.Context, ir workflow.IRNode
 }
 
 func (executor *GmailExecutor) listThreads(ctx context.Context, ir workflow.IRNode, item workflow.Item, request engine.Request) ([]workflow.Item, error) {
-	listed, err := executor.collect(ctx, ir, request, "/users/me/threads", gmailListParams(ir), "threads")
+	listed, err := executor.collect(ctx, ir, request, "/users/me/threads", gmailListParams(ir, request), "threads")
 	if err != nil {
 		return nil, err
 	}

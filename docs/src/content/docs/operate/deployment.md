@@ -52,8 +52,9 @@ where Code nodes hold a lot of data: what their workers may take is set by
 [`code.javascript_max_concurrent`](/operate/configuration-reference/#codejavascript_max_concurrent)
 and [`code.javascript_heap_ceiling_mb`](/operate/configuration-reference/#codejavascript_heap_ceiling_mb).
 
-What it gives up: SQLite tolerates a single writer, so the pool is pinned to
-one connection and every execution worker serialises on it. One process, one
+What it gives up: SQLite tolerates a single writer, so everything that writes
+shares one connection and every execution worker serialises on it. Reading has
+connections of its own and does not wait for that. One process, one
 file, no replication. Backups are file copies; see
 [Backups and upgrades](/operate/upgrades/).
 
@@ -82,7 +83,7 @@ Two facts that surprise operators coming from the SQLite default:
   derives from `execution.max_concurrent` plus headroom for the scheduler, the
   sweepers, the webhook receiver and the API (clamped to 4–50, idle matching
   open). Raising the worker count raises the pool with it; setting either key
-  takes it over. SQLite always reports one, because the single-writer pin and
+  takes it over. SQLite always reports one, the connection that writes, because the single-writer pin and
   the WAL pragma set are a pair and a configuration claiming otherwise would
   send an operator hunting the wrong thing.
 
@@ -108,6 +109,11 @@ One binary, three shapes via `--role` (default `both`, today's behaviour):
 - `both` runs the API, the workers and the scheduler in one process.
 - `api` serves the API and the scheduler with no workers.
 - `worker` (or `workers`) runs workers with no API and no scheduler.
+
+A process that is `both` starts the run of a webhook or an API endpoint itself when
+it has a place free. Behind an `api` process every run passes the queue, which
+takes longer for each request and keeps the runs away from the process that
+answers.
 
 A split deployment is one `api` process beside N `worker` processes. The
 scheduler stays single by role, since workers never run it. Several `api`/`both`

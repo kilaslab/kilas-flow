@@ -113,30 +113,6 @@ func apiEndpointTrigger() node.Definition {
 				},
 			},
 			{
-				Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionDurable,
-				Options: []node.PropertyOption{
-					{Label: "Durable: saved at every step", Value: workflow.EndpointExecutionDurable},
-					{Label: "Fast: saved after it answers", Value: workflow.EndpointExecutionFast},
-				},
-				Description: "Fast runs the workflow in memory and answers many times quicker. In exchange, a server that crashes loses the requests " +
-					"in flight and the records of the last moment; Durable runs them again. Keep Durable where a lost request costs something, " +
-					"such as a payment. A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply.",
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "responseMode", Equals: ResponseModeNode},
-					{Key: "responseMode", Equals: ResponseModeLastNode},
-				},
-			},
-			{
-				Key: "executionNotice", Label: "What Fast gives up", Kind: node.PropertyNotice,
-				Description: "If this server crashes, the requests it is running and the records of the last moment are lost. " +
-					"Keep Durable for an endpoint where that costs something, such as one that takes a payment.",
-				VisibleWhen: []node.VisibilityCondition{
-					{Key: "execution", Equals: workflow.EndpointExecutionFast},
-					{Key: "responseMode", Equals: ResponseModeNode},
-					{Key: "responseMode", Equals: ResponseModeLastNode},
-				},
-			},
-			{
 				Key: "options", Label: "Options", Kind: node.PropertyCollection,
 				Fields: []node.PropertyDefinition{
 					{
@@ -177,6 +153,24 @@ func apiEndpointTrigger() node.Definition {
 						Key: "rateLimit", Label: "Rate Limit (per caller, per minute)", Kind: node.PropertyNumber,
 						Description: "How many requests a minute one caller may make to this endpoint; a caller is its API key, or its address when the endpoint takes no key. " +
 							"Further requests get 429 with Retry-After. Empty or 0 is no limit of its own.",
+					},
+					{
+						Key: "execution", Label: "Execution", Kind: node.PropertyOptions, Default: workflow.EndpointExecutionAutomatic,
+						Options: []node.PropertyOption{
+							{Label: "Automatic", Value: workflow.EndpointExecutionAutomatic},
+							{Label: "Durable: a crash runs the request again", Value: workflow.EndpointExecutionDurable},
+							{Label: "Fast: a crash loses the requests in flight", Value: workflow.EndpointExecutionFast},
+						},
+						Description: "Most endpoints need no choice here. Automatic, which is also what an endpoint without this option gets, is quick and safe: " +
+							"the run starts at once, and is saved before the first step that writes, sends or pays, so a server that crashes runs it again. " +
+							"Durable saves every run before it starts and after every step. " +
+							"Fast runs the workflow in memory and answers many times quicker, but a crash loses the requests in flight and the records of the last moment, " +
+							"so do not choose it where that costs something, such as a payment. " +
+							"A fast run cannot be watched live, and cannot contain a Wait, a form page or a node that waits for a reply.",
+						VisibleWhen: []node.VisibilityCondition{
+							{Key: "responseMode", Equals: ResponseModeNode},
+							{Key: "responseMode", Equals: ResponseModeLastNode},
+						},
 					},
 				},
 			},
@@ -247,12 +241,12 @@ func validateAPIEndpointConfiguration(n workflow.Node) error {
 	default:
 		return fmt.Errorf("responseMode is not supported")
 	}
-	switch execution := n.Parameters["execution"]; execution {
-	case nil, "", workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
-	default:
-		return fmt.Errorf("execution must be %s or %s", workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
-	}
 	if options, ok := n.Parameters["options"].(map[string]any); ok {
+		switch options["execution"] {
+		case nil, "", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast:
+		default:
+			return fmt.Errorf("execution must be %s, %s or %s", workflow.EndpointExecutionAutomatic, workflow.EndpointExecutionDurable, workflow.EndpointExecutionFast)
+		}
 		if value, present := options["streamNodes"]; present && value != nil {
 			if _, ok := value.(string); !ok {
 				return fmt.Errorf("streamNodes must be text: node names separated by commas")

@@ -2,8 +2,8 @@ import { test, expect } from '../fixtures';
 import { createEmbedSession, createWorkflow } from '../helpers/seed';
 
 // A host that mints with testRuns shows its user an editor whose every run is
-// a trial. The button says so and does not turn it off, and the run that
-// Execute queues is recorded as a test run.
+// a trial. The toolbar says so with a label and no switch, the canvas holds the
+// one Execute an embedded editor has, and the run it queues is recorded as a test run.
 test('an editor minted with testRuns starts test runs and cannot be switched to real ones', async ({ page, server, stub }) => {
 	const workflow = await createWorkflow(server.baseURL, {
 		schemaVersion: 1,
@@ -23,11 +23,9 @@ test('an editor minted with testRuns starts test runs and cannot be switched to 
 			`&testRuns=${session.testRuns}`
 	);
 	const frame = page.frameLocator('#e2e-frame');
-	const flask = frame.getByTestId('toolbar-test-runs');
-	await expect(flask).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
-	await expect(flask).toHaveAttribute('aria-disabled', 'true');
-	await flask.click({ force: true });
-	await expect(flask).toHaveAttribute('aria-pressed', 'true');
+	await expect(frame.getByTestId('toolbar-test-runs')).toHaveText('Test run', { timeout: 30_000 });
+	await expect(frame.getByRole('button', { name: 'Test run' })).toHaveCount(0);
+	await expect(frame.getByRole('button', { name: /^Execute/ })).toHaveText(['Execute workflow']);
 
 	const queued = page.waitForResponse((response) => /\/workflows\/[^/]+\/run(-draft)?$/.test(new URL(response.url()).pathname));
 	await frame.getByTestId('canvas-execute').click();

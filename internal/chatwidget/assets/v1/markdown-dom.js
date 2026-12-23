@@ -50,6 +50,36 @@ function renderBlock(doc, block) {
                 list.append(withInline(doc.createElement('li'), item));
             return list;
         }
+        case 'rule':
+            return doc.createElement('hr');
+        case 'table': {
+            // In a box of its own, which scrolls: a wide table must not widen
+            // the bubble, and squeezing its columns makes it unreadable.
+            const box = doc.createElement('div');
+            box.className = 'kf-table';
+            const table = doc.createElement('table');
+            const row = (cells, tag) => {
+                const line = doc.createElement('tr');
+                cells.forEach((inline, column) => {
+                    const cell = withInline(doc.createElement(tag), inline);
+                    if (tag === 'th')
+                        cell.setAttribute('scope', 'col');
+                    const align = block.align[column];
+                    if (align && align !== 'start')
+                        cell.style.textAlign = align;
+                    line.append(cell);
+                });
+                return line;
+            };
+            const head = doc.createElement('thead');
+            head.append(row(block.head, 'th'));
+            const body = doc.createElement('tbody');
+            for (const cells of block.rows)
+                body.append(row(cells, 'td'));
+            table.append(head, body);
+            box.append(table);
+            return box;
+        }
     }
 }
 function withInline(element, inline) {
@@ -72,6 +102,8 @@ function renderInline(doc, node) {
             return withInline(doc.createElement('strong'), node.children);
         case 'em':
             return withInline(doc.createElement('em'), node.children);
+        case 'strike':
+            return withInline(doc.createElement('s'), node.children);
         case 'link': {
             // The parser only produces safe targets; checking again here keeps
             // that property local to the one place an attribute is written.

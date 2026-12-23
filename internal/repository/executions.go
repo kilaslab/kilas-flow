@@ -1386,11 +1386,39 @@ func (store *GORMExecutionStore) cancelWaiting(ctx context.Context, tenant Tenan
 			Error:     append([]byte(nil), waitCancelledError...),
 			StartedAt: wait.CreatedAt, FinishedAt: &now,
 		}
+		if row.AILog, err = suspendedCallLog(wait.Checkpoint); err != nil {
+			return err
+		}
 		if err := tx.Create(&row).Error; err != nil {
 			return fmt.Errorf("record cancelled wait node: %w", err)
 		}
 		return recordUsage(tx, tenant.ID, executionID)
 	})
+}
+
+// suspendedCallLog is what a suspended node had logged of its model and tool
+// calls. A node that waits has no row yet, so without it a run cancelled there
+// would show none of the calls it made and meter none of them.
+func suspendedCallLog(checkpoint []byte) ([]byte, error) {
+	var kept struct {
+		Captured struct {
+			AILog json.RawMessage `json:"aiLog"`
+		} `json:"captured"`
+		Partial struct {
+			AILog json.RawMessage `json:"aiLog"`
+		} `json:"partial"`
+	}
+	if json.Unmarshal(checkpoint, &kept) != nil {
+		return nil, nil
+	}
+	log := kept.Captured.AILog
+	if len(log) == 0 {
+		log = kept.Partial.AILog
+	}
+	if len(log) == 0 {
+		return nil, nil
+	}
+	return payload(log)
 }
 
 // CreateNodeRun appends a node attempt only to an execution visible to the
@@ -1638,7 +1666,7 @@ func nodeRunColumns(models []executionNodeRunModel) []nodeRunColumn {
 	}
 }
 
-func column[Value any](models []executionNodeRunModel, read func(*executionNodeRunModel) Value) []Value {
+func column[Model, Value any](models []Model, read func(*Model) Value) []Value {
 	values := make([]Value, len(models))
 	for index := range models {
 		values[index] = read(&models[index])

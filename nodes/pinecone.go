@@ -111,7 +111,7 @@ func vectorStorePineconeNode() node.Definition {
 				Description: fmt.Sprintf("Insert: how many documents one embeddings request carries, from 1 to %d.", MaxPineconeEmbeddingBatch),
 			},
 			{Key: "toolName", Label: "Tool name", Kind: node.PropertyString},
-			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString},
+			{Key: "toolDescription", Label: "Tool description", Kind: node.PropertyString, TypeOptions: &node.TypeOptions{Rows: 2}},
 		},
 		SharedSettings: sharedSettings(),
 		ExecutorID:     VectorStorePineconeExecutorID,
