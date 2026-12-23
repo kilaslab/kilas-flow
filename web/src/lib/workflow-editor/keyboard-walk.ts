@@ -272,6 +272,11 @@ export function createCanvasWalk(host: WalkHost, nextFrame: (run: () => void) =>
 			const selected = direction < 0 ? host.selected() : null;
 			const back = selected ? stops.findIndex((stop) => stop.kind === 'node' && stop.id === selected) : -1;
 			tabbed = 0;
+			// The browser lands on whatever is first or last on the page. For one that
+			// is drawn out of sight it scrolls the canvas's boxes, which are not for scrolling.
+			for (let box: Element | null = event.target as Element; box; box = box === host.region() ? null : box.parentElement) {
+				if (box.scrollTop !== 0 || box.scrollLeft !== 0) box.scrollTo(0, 0);
+			}
 			void go(stops, direction > 0 ? 0 : back >= 0 ? back : stops.length - 1, back >= 0 ? 1 : direction);
 		}
 	};
