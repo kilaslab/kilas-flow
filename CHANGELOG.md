@@ -51,6 +51,34 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   view you had.
 - Undo, redo, **Tidy up** and moving many steps take less than half the time on most large
   workflows.
+- **A library of workflow templates** in the documentation: 37 workflows to copy
+  into the editor, from social media posts and customer support to APIs with a
+  log-in. Each has a page with its steps, a drawing, what to fill in and its
+  JSON. Programs find them in `templates.json`, and the files are in
+  `examples/templates/`.
+
+### Changed
+
+- **A date an expression makes is in the workflow's time zone**, as in n8n and in the
+  Code node. `DateTime.fromMillis()`, `fromSeconds()`, `fromJSDate()` and
+  `.toDateTime()` on a number were in UTC, and `DateTime.fromISO()` and `fromFormat()`
+  in the offset of their text, so an hour or a day taken from one was off in every
+  workflow outside UTC. For a workflow in Asia/Jakarta:
+
+  | Expression | Before | Now |
+  | --- | --- | --- |
+  | `DateTime.fromMillis(1766457000000).toFormat('HH:mm')` | `02:30` | `09:30` |
+  | `DateTime.fromSeconds(1766530800).toISODate()` | `2025-12-23` | `2025-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISODate()` | `2026-12-23` | `2026-12-24` |
+  | `DateTime.fromISO('2026-12-23T18:00:00Z').toISO()` | `2026-12-23T18:00:00.000+00:00` | `2026-12-24T01:00:00.000+07:00` |
+
+  The moment is the same, so comparisons, `diff()` and `toMillis()` answer as before.
+  Take out an offset you added by hand, such as `.plus({hours: 7})`. In a workflow in
+  UTC, the default, only a text with another offset differs. `{setZone: true}` as the
+  last argument keeps the offset of the text, and `{zone: 'utc'}` gives UTC. A column
+  that stores no offset, such as `timestamp` in PostgreSQL, now gets the workflow's
+  time. `.toDateTime()` without a format on a text with an offset, `$now`, `$today`,
+  the Date & Time node and the Code node are as they were.
 
 ### Fixed
 
@@ -68,6 +96,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 - Expressions inside the rows of Google Docs and Discord export to n8n correctly.
 - On a narrow screen, Escape in an open list closes the list, not the whole node panel.
 - A step's toolbar stays whole on a phone.
+- **A step of a cancelled run no longer goes missing from its history on SQLite.** When a
+  run was cancelled at the very moment one of its steps was being stored, SQLite's
+  driver skipped the write and reported success.
 - **Dates in expressions are written and read as Luxon does it**, which is what
   the patterns in imported workflows expect. Some gave a wrong value without an
   error. These answer differently now, here for a workflow in Asia/Jakarta:

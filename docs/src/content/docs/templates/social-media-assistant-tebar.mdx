@@ -1,0 +1,33 @@
+---
+title: A social media assistant you chat with
+description: "Ask an AI agent to write, schedule and report on posts. Tebar does the work, and you approve each post first."
+workflowTemplate:
+  category: Social media
+  uses: ["OpenAI", "Tebar"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+The agent uses Tebar's own MCP server. Before it creates a post, the run stops and waits for you.
+
+<Template slug="social-media-assistant-tebar" />
+
+## How it works
+
+1. Ask in the chat, for example "schedule this offer on Threads tomorrow at 9".
+2. The agent looks up your accounts, posts and statistics in Tebar.
+3. Before it creates a post, the run shows you the text.
+4. Once you approve, Tebar publishes or schedules it.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| OpenAI | An API key | AI model |
+| Bearer Auth for Tebar | Your Tebar API key | Tebar tools |
+
+- Save your Tebar API key as a Bearer Auth credential and choose it on the Tebar tools node.
+
+## Limits
+
+- Tebar is a separate paid service. Your plan there has to include API access.

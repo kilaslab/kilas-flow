@@ -209,8 +209,8 @@ text is read in the workflow's time zone. `DateTime.fromFormat(text, pattern)` r
 call with `{zone: 'Asia/Tokyo'}` for another zone, or with `{setZone: true}` to keep the offset of the text.
 `toDateTime()` without a format keeps the offset of its text.
 
-`toDateTime(format)` also gives a date in the workflow's time zone. It takes the format of what it reads: `'ms'`, `'s'`, `'us'` or `'excel'` for a number,
-and the tokens below for text. `{{ $json.created.toDateTime('s') }}` reads Unix seconds.
+`toDateTime(format)` also gives a date in the workflow's time zone. It takes the format of what it
+reads: `'ms'`, `'s'`, `'us'` or `'excel'` for a number, and the tokens below for text. `{{ $json.created.toDateTime('s') }}` reads Unix seconds.
 
 The clock follows the workflow's `settings.timezone`, or else
 [`execution.default_timezone`](/operate/configuration-reference/#executiondefault_timezone). A zone the

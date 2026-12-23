@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 1,
+  "name": "Time off requests to Google Calendar",
+  "nodes": [
+    {
+      "id": "time-off-form",
+      "name": "Time off form",
+      "type": "kilasflow.formTrigger",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 100
+      },
+      "parameters": {
+        "formTitle": "Time off request",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "From",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "To",
+              "fieldType": "date",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Reason",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "immediate",
+        "path": "time-off"
+      }
+    },
+    {
+      "id": "ask-the-manager",
+      "name": "Ask the manager",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 100
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "message": {
+          "mode": "expression",
+          "value": "{{ $json.Name + ' asks for time off from ' + $json.From + ' to ' + $json.To + ($json.Reason ? '\\n' + $json.Reason : '') }}"
+        },
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve",
+            "disapproveLabel": "Decline"
+          }
+        }
+      }
+    },
+    {
+      "id": "approved",
+      "name": "Approved?",
+      "type": "kilasflow.if",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 100
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.data?.approved }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "add-to-calendar",
+      "name": "Add to calendar",
+      "type": "kilasflow.googleCalendar",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "primary"
+        },
+        "start": {
+          "mode": "expression",
+          "value": "{{ $('Time off form').item.json.From }}"
+        },
+        "end": {
+          "mode": "expression",
+          "value": "{{ DateTime.fromFormat($('Time off form').item.json.To, 'yyyy-MM-dd').plus({days: 1}).toFormat('yyyy-MM-dd') }}"
+        },
+        "additionalFields": {
+          "summary": {
+            "mode": "expression",
+            "value": "{{ $('Time off form').item.json.Name + ' off' }}"
+          },
+          "allday": "yes"
+        }
+      }
+    },
+    {
+      "id": "email-approval",
+      "name": "Email approval",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $('Time off form').item.json.Email }}"
+        },
+        "subject": "Your time off is approved",
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Your time off from ' + $('Time off form').item.json.From + ' to ' + $('Time off form').item.json.To + ' is approved and in the team calendar.' }}"
+        }
+      }
+    },
+    {
+      "id": "email-refusal",
+      "name": "Email refusal",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 220
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $('Time off form').item.json.Email }}"
+        },
+        "subject": "Your time off was not approved",
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Your time off from ' + $('Time off form').item.json.From + ' to ' + $('Time off form').item.json.To + ' was not approved. Please talk to your manager.' }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -308
+      },
+      "parameters": {
+        "content": "## Time off requests to Google Calendar\nStaff ask for time off in a form, the manager answers in Telegram, and approved days go into the team calendar.\n\n**Choose credentials:**\n- Telegram: Ask the manager\n- Google Calendar: Add to calendar\n- SMTP: Email approval, Email refusal\n\n**Fill in:**\n- Ask the manager: the manager's Telegram chat ID\n- Email approval: the address the email comes from\n- Email refusal: the same address",
+        "width": 460,
+        "height": 252,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "time-off-form",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "ask-the-manager",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "ask-the-manager",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "approved",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "approved",
+        "port": "true"
+      },
+      "target": {
+        "nodeId": "add-to-calendar",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "add-to-calendar",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "email-approval",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "approved",
+        "port": "false"
+      },
+      "target": {
+        "nodeId": "email-refusal",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

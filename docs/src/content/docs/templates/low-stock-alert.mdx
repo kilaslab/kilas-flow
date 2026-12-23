@@ -1,0 +1,44 @@
+---
+title: Low stock alert
+description: "Every morning, the items at or below their minimum are sent to Telegram in one message."
+workflowTemplate:
+  category: Operations
+  uses: ["Telegram"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+You set the minimum for each item. When nothing is low, there is no message.
+
+<Template slug="low-stock-alert" />
+
+## How it works
+
+1. Every day at 7 am, read the stock table.
+2. Take the items at or below their minimum.
+3. Put them in one list.
+4. Send it to Telegram.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Telegram | The token from BotFather | Send list |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Send list | Chat ID | Your Telegram chat ID |
+
+- The schedule follows the workflow's time zone. Set it in the workflow's settings.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### stock
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `quantity` | Number |
+| `minimum` | Number |

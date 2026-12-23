@@ -1,0 +1,121 @@
+---
+// The drawing of a workflow. It is one SVG without a script, in the colours of
+// the page's theme. `small` is the picture on a card, without words.
+import { drawFlow } from '../../lib/flow-drawing.mjs';
+import Icon from './Icon.astro';
+
+const { workflow, small = false, label } = Astro.props;
+const flow = drawFlow(workflow, { small });
+// A card shows the start of a long workflow: all of it would be too small.
+const shown = small ? Math.min(flow.width, 900) : flow.width;
+const outline = ({ kind, x, y, width, height }) => {
+	if (kind === 'trigger') return `M${x + 34} ${y}H${x + width - 8}q8 0 8 8V${y + height - 8}q0 8 -8 8H${x + 34}a34 34 0 0 1 0 -68z`;
+	const r = kind === 'attachment' ? width / 2 : kind === 'hub' ? 12 : 8;
+	return `M${x + r} ${y}H${x + width - r}a${r} ${r} 0 0 1 ${r} ${r}V${y + height - r}a${r} ${r} 0 0 1 ${-r} ${r}H${x + r}a${r} ${r} 0 0 1 ${-r} ${-r}V${y + r}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+};
+---
+
+<svg
+	class:list={['template-flow', small && 'small', shown < flow.width && 'more']}
+	viewBox={`${flow.x} ${flow.y} ${shown} ${flow.height}`}
+	width={shown}
+	height={flow.height}
+	style={`--natural:${flow.width}`}
+	role={small ? undefined : 'img'}
+	aria-label={small ? undefined : label}
+	aria-hidden={small ? 'true' : undefined}
+>
+	{flow.wires.map((one) => <path class:list={['wire', one.attached && 'attached']} d={one.d} />)}
+	{
+		flow.boxes.map((box) => {
+			const size = small ? (box.kind === 'attachment' ? 28 : 36) : box.kind === 'attachment' ? 20 : box.kind === 'hub' ? 22 : 28;
+			const left = box.kind === 'hub' && !small ? box.x + 16 : box.x + (box.width - size) / 2;
+			const top = box.y + (box.height - size) / 2;
+			return (
+				<g style={`color:${box.look.accent}`}>
+					<path class="box" d={outline(box)} />
+					{small ? (
+						<use href={`#look-${box.node.type}`} x={left} y={top} width={size} height={size} />
+					) : (
+						<svg x={left} y={top} width={size} height={size} viewBox="0 0 24 24"><Icon look={box.look} /></svg>
+					)}
+					{!small && box.dots.map(([cx, cy]) => <circle class="port" cx={cx} cy={cy} r="4" />)}
+					{!small && box.sockets.map(([cx, cy]) => <path class="port" d={`M${cx} ${cy - 5}l5 5l-5 5l-5 -5z`} />)}
+					{!small && box.kind === 'hub' && <text class="name" x={box.x + 48} y={box.y + 32}>{box.node.name}</text>}
+					{!small && box.kind !== 'hub' && box.lines.map((line, index) => <text class="name" text-anchor="middle" x={box.x + box.width / 2} y={box.y + box.height + 19 + index * 15}>{line}</text>)}
+				</g>
+			);
+		})
+	}
+	{flow.labels.map((label) => <text class="label" text-anchor={label.anchor} x={label.x} y={label.y}>{label.text}</text>)}
+</svg>
+
+<style>
+	svg {
+		--kf-fg: var(--site-ink);
+		--kf-glyph-l: 0.78;
+		--kf-cat-trigger: oklch(0.8 0.1 172);
+		--kf-cat-ai: oklch(0.8 0.09 222);
+		--kf-cat-flow: oklch(0.8 0.11 128);
+		--kf-cat-data: oklch(0.76 0.06 255);
+		--kf-cat-app: oklch(0.78 0.012 235);
+		--kf-cat-utility: oklch(0.7 0.012 235);
+		display: block;
+	}
+	:global([data-theme='light']) svg {
+		--kf-glyph-l: 0.52;
+		--kf-cat-trigger: oklch(0.52 0.09 172);
+		--kf-cat-ai: oklch(0.52 0.1 228);
+		--kf-cat-flow: oklch(0.52 0.11 130);
+		--kf-cat-data: oklch(0.5 0.07 255);
+		--kf-cat-app: oklch(0.45 0.012 235);
+		--kf-cat-utility: oklch(0.52 0.012 235);
+	}
+	.box {
+		fill: var(--site-page);
+		stroke: var(--site-line-strong);
+		stroke-width: 1.25;
+	}
+	.wire {
+		fill: none;
+		stroke: var(--site-other);
+		stroke-width: 1.75;
+	}
+	.attached {
+		stroke-width: 1.5;
+		stroke-dasharray: 5 4;
+	}
+	.port {
+		fill: var(--site-page);
+		stroke: var(--site-other);
+		stroke-width: 1.5;
+	}
+	text {
+		font-family: var(--__sl-font);
+		font-size: 12.5px;
+	}
+	.name {
+		fill: var(--site-ink);
+		font-weight: 600;
+	}
+	.label {
+		fill: var(--site-muted);
+		stroke: var(--site-code);
+		stroke-width: 4;
+		paint-order: stroke;
+		font-size: 11.5px;
+	}
+	.small {
+		width: 100%;
+		height: 100%;
+	}
+	.small .wire {
+		stroke-width: 3;
+	}
+	.small .box {
+		stroke-width: 2;
+	}
+	.more {
+		mask-image: linear-gradient(to right, #000 78%, transparent);
+	}
+</style>

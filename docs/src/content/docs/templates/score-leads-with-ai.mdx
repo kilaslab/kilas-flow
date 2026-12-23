@@ -1,0 +1,49 @@
+---
+title: Score new leads with AI
+description: "AI scores each lead from your website from 0 to 100, and the strong ones go to the sales channel in Slack."
+workflowTemplate:
+  category: Sales
+  uses: ["OpenAI", "Slack"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+Your website sends one request. Every lead is saved with its score and the reason for it.
+
+<Template slug="score-leads-with-ai" />
+
+## How it works
+
+1. Your website sends the lead to the workflow.
+2. AI gives it a score and a reason.
+3. The lead is saved, one row for each email address.
+4. A score of 70 or more is sent to Slack.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Header Auth | The name and value of a header | New lead |
+| OpenAI | An API key | AI model |
+| Slack | A bot token | Tell sales |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Tell sales | Channel | A Slack channel, such as #sales |
+
+- Choose a Header Auth credential on the New lead node. Your website has to send the same header.
+- Send JSON with `name`, `email` and `request`.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### leads
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `email` | Text, unique |
+| `request` | Text |
+| `score` | Number |
+| `reason` | Text |

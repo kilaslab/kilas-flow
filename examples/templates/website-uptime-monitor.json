@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "name": "Watch your websites and hear when one goes down",
+  "nodes": [
+    {
+      "id": "every-5-minutes",
+      "name": "Every 5 minutes",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "list-websites",
+      "name": "List websites",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "websites"
+        },
+        "match": "all",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "open-address",
+      "name": "Open address",
+      "type": "kilasflow.httpRequest",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "method": "GET",
+        "url": {
+          "mode": "expression",
+          "value": "{{ $json.url }}"
+        },
+        "authentication": "none",
+        "fullResponse": true,
+        "neverError": true,
+        "followRedirects": true,
+        "responseFormat": "text",
+        "requestTimeoutSeconds": 15
+      },
+      "settings": {
+        "onError": "continueRegularOutput"
+      }
+    },
+    {
+      "id": "work-out-status",
+      "name": "Work out status",
+      "type": "kilasflow.set",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "mode": "manual",
+        "include": "none",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "id",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('List websites').item.json.id }}"
+              }
+            },
+            {
+              "id": "f2",
+              "name": "url",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('List websites').item.json.url }}"
+              }
+            },
+            {
+              "id": "f3",
+              "name": "before",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $('List websites').item.json.status ?? '' }}"
+              }
+            },
+            {
+              "id": "f4",
+              "name": "now",
+              "type": "string",
+              "value": {
+                "mode": "expression",
+                "value": "{{ $json.statusCode && $json.statusCode < 400 ? 'up' : 'down' }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "changed",
+      "name": "Changed?",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.before }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": {
+                "mode": "expression",
+                "value": "{{ $json.now }}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "save-status",
+      "name": "Save status",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 1100,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "websites"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $json.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": {
+              "mode": "expression",
+              "value": "{{ $json.now }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "send-message",
+      "name": "Send message",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 1320,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ $('Changed?').item.json.url + ' is ' + $('Changed?').item.json.now }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Watch your websites and hear when one goes down\nEvery five minutes the workflow opens your websites. Telegram tells you when one goes down and when it is back.\n\n**Choose credentials:**\n- Telegram: Send message\n\n**Fill in:**\n- Send message: your Telegram chat ID\n\n**Create these data tables first:**\n- websites: url, status",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-5-minutes",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "list-websites",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "list-websites",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "open-address",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "open-address",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "work-out-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "work-out-status",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "changed",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c5",
+      "kind": "main",
+      "source": {
+        "nodeId": "changed",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-status",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c6",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-status",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-message",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

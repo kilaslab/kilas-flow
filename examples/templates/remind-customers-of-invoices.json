@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "name": "Remind customers of unpaid invoices",
+  "nodes": [
+    {
+      "id": "every-day-at-8-am",
+      "name": "Every day at 8 am",
+      "type": "kilasflow.schedule",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "get-invoices",
+      "name": "Get invoices",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "invoices"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "paid",
+              "condition": "eq",
+              "keyValue": false
+            },
+            {
+              "keyName": "due",
+              "condition": "lte",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $now.plus({days: 3}).toFormat('yyyy-MM-dd') }}"
+              }
+            }
+          ]
+        },
+        "limitPerInputRow": 200
+      }
+    },
+    {
+      "id": "not-reminded-this-week",
+      "name": "Not reminded this week",
+      "type": "kilasflow.filter",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ $json.last_reminder ?? '' }}"
+              },
+              "operator": {
+                "type": "string",
+                "operation": "empty"
+              },
+              "rightValue": ""
+            },
+            {
+              "leftValue": {
+                "mode": "expression",
+                "value": "{{ ($json.last_reminder ?? '9999') <= $now.minus({days: 7}).toFormat('yyyy-MM-dd') }}"
+              },
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "rightValue": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "send-reminder",
+      "name": "Send reminder",
+      "type": "kilasflow.emailSend",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "YOUR_SENDER_EMAIL",
+        "toEmail": {
+          "mode": "expression",
+          "value": "{{ $json.email }}"
+        },
+        "subject": {
+          "mode": "expression",
+          "value": "{{ 'Invoice ' + $json.number + ' is due on ' + $json.due }}"
+        },
+        "emailFormat": "text",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'Hi ' + $json.name + ',\\n\\nInvoice ' + $json.number + ' for ' + $json.amount + ' is due on ' + $json.due + '. If you have paid it already, please ignore this email.' }}"
+        }
+      }
+    },
+    {
+      "id": "note-the-reminder",
+      "name": "Note the reminder",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 880,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "invoices"
+        },
+        "match": "all",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": {
+                "mode": "expression",
+                "value": "{{ $('Not reminded this week').item.json.id }}"
+              }
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_reminder": {
+              "mode": "expression",
+              "value": "{{ $now.toFormat('yyyy-MM-dd') }}"
+            }
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Remind customers of unpaid invoices\nEvery morning, customers whose invoice is due within three days, or overdue, get an email.\n\n**Choose credentials:**\n- SMTP: Send reminder\n\n**Fill in:**\n- Send reminder: the address the email comes from\n\n**Create these data tables first:**\n- invoices: number, name, email, amount, due, paid, last_reminder",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "every-day-at-8-am",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "get-invoices",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "get-invoices",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "not-reminded-this-week",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "not-reminded-this-week",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "send-reminder",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c4",
+      "kind": "main",
+      "source": {
+        "nodeId": "send-reminder",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "note-the-reminder",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

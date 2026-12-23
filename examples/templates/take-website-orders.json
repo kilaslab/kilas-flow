@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "name": "Take orders from your website",
+  "nodes": [
+    {
+      "id": "new-order",
+      "name": "New order",
+      "type": "kilasflow.apiEndpoint",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "parameters": {
+        "method": "POST",
+        "version": "v1",
+        "path": "/orders",
+        "summary": "Create an order",
+        "authentication": "apiKey",
+        "responseMode": "responseNode",
+        "options": {
+          "bodySchema": "{\"type\":\"object\",\"required\":[\"name\",\"phone\",\"product\",\"quantity\"],\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":100},\"phone\":{\"type\":\"string\",\"minLength\":8,\"maxLength\":20},\"product\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":100},\"quantity\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":1000}}}"
+        }
+      }
+    },
+    {
+      "id": "save-order",
+      "name": "Save order",
+      "type": "kilasflow.datastore",
+      "typeVersion": 1,
+      "position": {
+        "x": 220,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "website_orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": {
+              "mode": "expression",
+              "value": "{{ $json.body.name }}"
+            },
+            "phone": {
+              "mode": "expression",
+              "value": "{{ $json.body.phone }}"
+            },
+            "product": {
+              "mode": "expression",
+              "value": "{{ $json.body.product }}"
+            },
+            "quantity": {
+              "mode": "expression",
+              "value": "{{ $json.body.quantity }}"
+            },
+            "status": "new"
+          },
+          "matchingColumns": []
+        }
+      }
+    },
+    {
+      "id": "answer-website",
+      "name": "Answer website",
+      "type": "kilasflow.respondToWebhook",
+      "typeVersion": 1,
+      "position": {
+        "x": 440,
+        "y": 0
+      },
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 201,
+        "responseBodyJSON": {
+          "mode": "expression",
+          "value": "{{ JSON.stringify({number: $json.id, status: $json.status}) }}"
+        }
+      }
+    },
+    {
+      "id": "tell-the-shop",
+      "name": "Tell the shop",
+      "type": "pack.telegram",
+      "typeVersion": 1,
+      "position": {
+        "x": 660,
+        "y": 0
+      },
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": {
+          "mode": "expression",
+          "value": "{{ 'New order\\n' + $('Save order').item.json.product + ' x ' + $('Save order').item.json.quantity + '\\n' + $('Save order').item.json.name + ', ' + $('Save order').item.json.phone }}"
+        }
+      }
+    },
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "kilasflow.stickyNote",
+      "typeVersion": 1,
+      "position": {
+        "x": 0,
+        "y": -292
+      },
+      "parameters": {
+        "content": "## Take orders from your website\nYour website sends orders to one API address. They are checked and saved, and you hear about each one in Telegram.\n\n**Choose credentials:**\n- Telegram: Tell the shop\n\n**Fill in:**\n- Tell the shop: your Telegram chat ID\n\n**Create these data tables first:**\n- website_orders: name, phone, product, quantity, status",
+        "width": 460,
+        "height": 236,
+        "color": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c1",
+      "kind": "main",
+      "source": {
+        "nodeId": "new-order",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "save-order",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c2",
+      "kind": "main",
+      "source": {
+        "nodeId": "save-order",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "answer-website",
+        "port": "main"
+      }
+    },
+    {
+      "id": "c3",
+      "kind": "main",
+      "source": {
+        "nodeId": "answer-website",
+        "port": "main"
+      },
+      "target": {
+        "nodeId": "tell-the-shop",
+        "port": "main"
+      }
+    }
+  ],
+  "settings": {}
+}

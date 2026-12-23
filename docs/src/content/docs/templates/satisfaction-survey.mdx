@@ -1,0 +1,44 @@
+---
+title: A survey that warns you about low scores
+description: "Customers fill in a short form. Answers go into a table, and a score of 3 or less goes straight to Slack."
+workflowTemplate:
+  category: Customer support
+  uses: ["Slack"]
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+You can call an unhappy customer the same day, before they write a review.
+
+<Template slug="satisfaction-survey" />
+
+## How it works
+
+1. Share the form's address with customers.
+2. The answer is saved in the survey table.
+3. If the score is 3 or less, the team is told in Slack.
+
+## Set it up
+
+| Credential | What it holds | Choose it on |
+| --- | --- | --- |
+| Slack | A bot token | Tell Slack |
+
+| Node | Field | What to enter |
+| --- | --- | --- |
+| Tell Slack | Channel | A Slack channel, such as #complaints |
+
+- Invite your Slack bot to the channel first.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### survey
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `phone` | Text |
+| `score` | Number |
+| `comment` | Text |

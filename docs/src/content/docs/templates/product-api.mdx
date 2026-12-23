@@ -1,0 +1,41 @@
+---
+title: A product API without a backend
+description: "Five endpoints to list, read, add, change and delete products, with the data in a KilasFlow table."
+workflowTemplate:
+  category: Developers
+  uses: []
+---
+
+import Template from '../../../components/templates/Template.astro';
+
+For a prototype or a small app. Each request is checked before it reaches the table, and each endpoint asks for an API key.
+
+<Template slug="product-api" />
+
+## How it works
+
+1. `GET /v1/products` lists products.
+2. `GET /v1/products/:id` reads one.
+3. `POST /v1/products` adds one.
+4. `PATCH /v1/products/:id` changes its price and stock.
+5. `DELETE /v1/products/:id` deletes it.
+
+## Set it up
+
+- Make an endpoint API key in your workspace and send it as the `X-API-Key` header.
+
+## Data tables
+
+Create this table under **Data tables** before the first run, with the same names and columns.
+
+### api_products
+
+| Column | Type |
+| --- | --- |
+| `name` | Text |
+| `price` | Number |
+| `stock` | Number |
+
+## Limits
+
+- The list returns 100 products at most.

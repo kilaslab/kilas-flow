@@ -282,7 +282,9 @@ WHERE status IN ('queued', 'running', 'cancelling') GROUP BY status;
   compare dates.
 - [ ] **Date formats follow Luxon.** Look for `Z`, `ZZ`, `S` and `DD` in `toFormat()` and `format()`:
   `ZZ` is now `+07:00`, and `ZZZ` is `+0700`. `DateTime.fromISO()` and `.toDateTime()` read a day
-  without a time in the workflow's zone, no longer in UTC. The changelog has [every expression that
+  without a time in the workflow's zone, no longer in UTC. Outside UTC, an hour or a day taken from
+  `DateTime.fromMillis()`, `fromSeconds()` or `fromISO()` is now the workflow's, so take out an offset
+  you added by hand (`.plus({hours: 7})`). The changelog has [every expression that
   answers differently](https://github.com/kilaslab/kilas-flow/blob/main/CHANGELOG.md#unreleased).
 - [ ] **Dates from `DateTime.fromMillis()`, `fromSeconds()`, `fromISO()` and `fromFormat()` are in the
   workflow's time zone**, and so are those from `.toDateTime()` on a number or with a format. They were in UTC or in the offset of their text. If the workflow is not in UTC,

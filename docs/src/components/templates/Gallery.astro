@@ -1,0 +1,92 @@
+---
+// The cards of one category, in the order of their titles.
+import { getCollection } from 'astro:content';
+import { to } from '../../lib/links.mjs';
+import { workflows } from '../../lib/templates.mjs';
+import Flow from './Flow.astro';
+
+const { category } = Astro.props;
+const pages = (await getCollection('docs', ({ data }) => data.workflowTemplate?.category === category)).sort((a, b) => a.data.title.localeCompare(b.data.title, 'en'));
+---
+
+<ul class="gallery not-content">
+	{
+		pages.map(({ id, data }) => (
+			<li>
+				<div class="picture"><Flow workflow={workflows[id.replace('templates/', '')]} small /></div>
+				<div class="words">
+					<a href={to(`/${id}/`)}>{data.title}</a>
+					<p>{data.description.split('`').map((piece, index) => (index % 2 ? <code>{piece}</code> : piece))}</p>
+					{data.workflowTemplate.uses.length > 0 && <p class="uses">{data.workflowTemplate.uses.join(', ')}</p>}
+				</div>
+			</li>
+		))
+	}
+</ul>
+
+<style>
+	.gallery {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+		gap: 1rem;
+		margin-top: 1.25rem;
+		padding: 0;
+		list-style: none;
+	}
+	li {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		overflow: hidden;
+		border: 1px solid var(--site-line);
+		border-radius: 0.625rem;
+	}
+	li:hover {
+		border-color: var(--site-line-strong);
+	}
+	li:focus-within {
+		outline: 2px solid var(--site-focus);
+		outline-offset: 2px;
+	}
+	.picture {
+		height: 7.5rem;
+		border-bottom: 1px solid var(--site-line);
+		background: var(--site-code);
+	}
+	.words {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		padding: 0.875rem 1rem 1rem;
+		font-size: 0.9375rem;
+		line-height: 1.5;
+	}
+	a {
+		color: var(--site-ink);
+		font-size: 1rem;
+		font-weight: 600;
+		text-decoration: none;
+		outline: 0;
+	}
+	a::after {
+		position: absolute;
+		inset: 0;
+		content: '';
+	}
+	li:hover a {
+		text-decoration: underline;
+		text-decoration-color: var(--site-accent-text);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.2em;
+	}
+	p {
+		margin: 0.25rem 0 0;
+		color: var(--site-muted);
+	}
+	.uses {
+		margin-top: auto;
+		padding-top: 0.75rem;
+		font-size: 0.8125rem;
+	}
+</style>

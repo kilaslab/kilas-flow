@@ -44,6 +44,7 @@ kilasflow_not_shipped: []
 ## Strong defaults
 
 - Start from the validated example: `kilasflow skills show using-kilasflow-skills --reference EXAMPLE.md` is a connected two-node document and the five commands that save, run and read it back; every other skill's example is a larger version of it.
+- Look for a template before you draw a whole workflow. <https://kilaslab.github.io/kilas-flow/templates.json> lists ready-made ones with what each does, the services it needs and the address of its JSON. Fetch that JSON, change what the task needs, and create it like a document of your own.
 - Open every session with `kilasflow context`. It is one read-only call carrying the server, the identity, the workflows, the datastores and the node-type count, and it is local, so it works before you know anything else.
 - Reach the whole API through `kilasflow api <operation-id>` (`api`) whenever a verb does not exist: `--path name=value` fills a placeholder, `--body @file.json` sends a body, `--header name=value` sends a header, and `--list` prints the ids the running server actually serves. It refuses what a scoped token refuses — a naming bypass, not an authority bypass.
 - Expression before Code node. A value read or transformed with `{{ }}` is visible in the document and in every trace; a Code node hides it. Invoke the kilasflow-expressions skill before writing one.
