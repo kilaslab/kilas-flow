@@ -26,7 +26,7 @@ before or after saving. Over the API it is one request, and the answer holds the
 
 ```bash
 curl -X POST "$KILASFLOW_HOST/api/v1/credentials" \
-  -H "Authorization: Bearer $KILASFLOW_TOKEN" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $KILASFLOW_API_KEY" -H 'Content-Type: application/json' \
   -d '{"name": "OpenAI", "type": "openAiApi", "fields": {"apiKey": "sk-…"}}'
 ```
 
