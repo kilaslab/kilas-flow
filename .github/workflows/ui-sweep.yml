@@ -68,6 +68,15 @@ jobs:
           set -o pipefail
           mkdir -p sweep/output
           pnpm exec playwright test -c playwright.sweep.config.ts --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) 2>&1 | tee sweep/output/log-${{ matrix.shard }}.txt
+      - name: Repo specs
+        if: always() && hashFiles('e2e/sweep/REPO_SPECS') != ''
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          KILASFLOW_E2E_PREBUILT: '1'
+        run: |
+          set -o pipefail
+          pnpm exec playwright test --reporter=line --shard=${{ matrix.shard }}/$(cat sweep/SHARDS) $(cat sweep/REPO_SPECS) 2>&1 | tail -c 60000 | tee sweep/output/repo-${{ matrix.shard }}.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
