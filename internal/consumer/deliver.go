@@ -42,8 +42,10 @@ func (held *consumer) deliver(ctx context.Context, message Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
-		return err
+	if !held.admitted.Swap(false) {
+		if err := held.service.queue.wait(ctx, held.row.TenantID, held.service.options.QueuePatience); err != nil {
+			return err
+		}
 	}
 	release, err := held.service.storing.Acquire(ctx, held.row.TenantID, storingCopies*encodedSize(message.JSON))
 	if err != nil {

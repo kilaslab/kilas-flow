@@ -128,6 +128,9 @@ func TestAProcessThatStoodStillStoresNothingOfAnothersTrigger(t *testing.T) {
 					options.Queue, options.Store, options.AskQueueEvery = queue, store, time.Nanosecond
 				})
 				fixture.WaitFor("the first process to consume", func() bool { return left.consumers("orders") == 1 })
+				// The first message of a connection does not wait for room.
+				left.publish("orders", consumer.Message{Key: "0", JSON: map[string]any{"content": "zero"}})
+				fixture.WaitFor("a first run", func() bool { return len(left.acknowledged()) == 1 })
 				queue.armed.Store(true)
 				left.publish("orders", consumer.Message{Key: key, JSON: map[string]any{"content": "one"}})
 				<-queue.stalled
@@ -140,8 +143,8 @@ func TestAProcessThatStoodStillStoresNothingOfAnothersTrigger(t *testing.T) {
 
 				close(queue.resume)
 				first.Close()
-				if got := fixture.Contents(fixture.Tenant); !reflect.DeepEqual(got, []string{"one"}) || len(left.acknowledged()) != 0 {
-					t.Errorf("runs = %v, and the process that stood still acknowledged %v; want one run and nothing", got, left.acknowledged())
+				if got := fixture.Contents(fixture.Tenant); !reflect.DeepEqual(got, []string{"zero", "one"}) || len(left.acknowledged()) != 1 {
+					t.Errorf("runs = %v, and the process that stood still acknowledged %v; want each once, and only the first", got, left.acknowledged())
 				}
 			})
 		})

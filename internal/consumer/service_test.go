@@ -549,6 +549,42 @@ func TestAFullQueueKeepsMessagesWithTheBroker(t *testing.T) {
 	}
 }
 
+// narrowQueue has room whenever nobody consumes, and none as soon as somebody
+// does: other runs of the workspace are quicker to take it.
+type narrowQueue struct {
+	consumer.Queue
+	broker *memoryBroker
+}
+
+func (queue narrowQueue) AdmitWebhook(context.Context, string) error {
+	if queue.broker.allConsumers() > 0 {
+		return execution.ErrTenantQueueFull
+	}
+	return nil
+}
+
+// A message that is handed out and given back again and again is dropped by
+// some brokers, so each connection has to get one stored.
+func TestEveryConnectionStoresAMessageHoweverFullTheQueueIs(t *testing.T) {
+	fixture := consumertest.New(t, "sqlite")
+	broker := newMemoryBroker()
+	fixture.Publish(fixture.Tenant, "", trigger("in", "orders", fixture.Credential(fixture.Tenant, rabbitCredential("a")).ID))
+	messages, contents := numbered(0, 5)
+	broker.publish("orders", messages...)
+	fixture.Start(broker.handlers(), func(options *consumer.Options) {
+		options.Queue = narrowQueue{fixture.Engine, broker}
+		options.AskQueueEvery, options.QueuePatience = time.Millisecond, 5*time.Millisecond
+		options.Retry = consumer.Backoff{First: time.Millisecond, Most: time.Millisecond}
+	})
+	fixture.WaitFor("the messages to be stored", func() bool { return len(broker.acknowledged()) == len(messages) })
+	if got := fixture.Contents(fixture.Tenant); !reflect.DeepEqual(got, contents) {
+		t.Errorf("runs = %v, want %v", got, contents)
+	}
+	if got := len(broker.subscriptions()); got > len(messages)+1 {
+		t.Errorf("%d connections for %d messages", got, len(messages))
+	}
+}
+
 type countingQueue struct {
 	consumer.Queue
 	asked atomic.Int64
