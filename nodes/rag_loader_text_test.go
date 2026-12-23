@@ -126,10 +126,21 @@ const loaderInsertTemplate = `{"name":"Ingest","nodes":[
   "Default Data Loader":{"ai_document":[[{"node":"store","type":"ai_document","index":0}]]}
 }}`
 
+// Started by hand, and from the trigger a request or a schedule names, which
+// has to reach the store through its loader.
 func TestAnImportedInsertStoresTheLoadersTextAndMetadata(t *testing.T) {
 	t.Parallel()
+	const manual = `"n8n-nodes-base.manualTrigger","typeVersion":1,"position":[0,0],"parameters":{}`
+	const webhook = `"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"parameters":{"path":"ingest","httpMethod":"POST","options":{}}`
+	t.Run("by hand", func(t *testing.T) { storesImportedInsert(t, loaderInsertTemplate, "") })
+	t.Run("from its webhook", func(t *testing.T) {
+		storesImportedInsert(t, strings.Replace(loaderInsertTemplate, manual, webhook, 1), nodes.WebhookNodeType)
+	})
+}
 
-	imported, err := n8n.Import([]byte(loaderInsertTemplate), answerToolRegistry(t))
+func storesImportedInsert(t *testing.T, template, trigger string) {
+	t.Helper()
+	imported, err := n8n.Import([]byte(template), answerToolRegistry(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,21 +152,33 @@ func TestAnImportedInsertStoresTheLoadersTextAndMetadata(t *testing.T) {
 	provider := newRAGProvider(t)
 	document := imported.Document
 	document.ID = "wf_import_insert"
+	named := ""
 	for index, candidate := range document.Nodes {
+		if candidate.Type == trigger {
+			named = candidate.ID
+		}
 		if candidate.Type == nodes.EmbeddingsNodeType {
 			document.Nodes[index].Parameters["baseUrl"] = provider.server.URL
 			document.Nodes[index].Credentials = map[string]string{"httpBearerAuth": "cred-key"}
 		}
 	}
 	store, _, _ := openVectorSQLite(t, t.TempDir()+"/kilasflow.db", "")
-	if _, err := runRAG(t, store, provider, engine.ExecutionContext{ID: "exec-insert", TenantID: "tenant-rag"}, document, map[string]any{
+	if (trigger == "") != (named == "") {
+		t.Fatalf("the import has no %s", trigger)
+	}
+	input := map[string]any{
 		"batch": "december",
 		"pages": []any{
 			map[string]any{"url": "https://example.com/leave", "body": map[string]any{"text": "Paid leave is 20 days."}},
 			map[string]any{"url": "https://example.com/parking", "body": map[string]any{"text": "Parking is free."}},
 		},
-	}); err != nil {
-		t.Fatalf("Run() error = %v", err)
+	}
+	if named == "" {
+		if _, err := runRAG(t, store, provider, engine.ExecutionContext{ID: "exec-insert", TenantID: "tenant-rag"}, document, input); err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+	} else {
+		startedBy(t, store, provider, named, input, document)
 	}
 	for query, want := range map[string]struct{ content, source string }{
 		"leave":   {"Paid leave is 20 days.", "https://example.com/leave"},
