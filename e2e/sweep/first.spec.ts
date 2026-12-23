@@ -56,7 +56,9 @@ test('a form sent twice', async ({ browser, server }) => {
 	const active = await fetch(`${server.baseURL}/api/v1/workflows/${(flow as any).id}/activate`, { method: 'POST' });
 	const body = await active.text();
 	console.log('activate', active.status, body.slice(0, 600));
-	const route = body.match(/\/webhook\/[A-Za-z0-9_\-/]+/)?.[0];
+	const hooks = await (await fetch(`${server.baseURL}/api/v1/workflows/${(flow as any).id}/webhooks`)).text();
+	console.log(hooks.slice(0, 500));
+	const route = (body + hooks).match(/\/webhook\/[A-Za-z0-9_\-/]+/)?.[0];
 	expect(route).toBeTruthy();
 	const page = await (await browser.newContext({ viewport: { width: 900, height: 640 }, baseURL: server.baseURL, colorScheme: 'light' })).newPage();
 	let hold = true;
@@ -87,4 +89,33 @@ test('a form sent twice', async ({ browser, server }) => {
 	await page.getByText('Form submitted').waitFor();
 	const again = await (await fetch(`${server.baseURL}/api/v1/executions?workflowId=${(flow as any).id}`)).json();
 	console.log('runs after sending again on purpose', Array.isArray(again) ? again.length : JSON.stringify(again).slice(0, 300));
+});
+
+test('words and pages', async ({ page, server }) => {
+	await prepare(page, {});
+	await page.goto(`${server.baseURL}/credentials`);
+	await page.getByRole('button', { name: 'New credential' }).first().click();
+	const field = page.getByRole('dialog').getByRole('combobox', { name: 'Type', exact: true });
+	await field.fill('postg');
+	await page.waitForTimeout(400);
+	await shot(page, 'credential-type', { png: true });
+	await page.getByRole('option', { name: 'PostgreSQL', exact: true }).click();
+	await page.goto(`${server.baseURL}/settings`);
+	await page.waitForTimeout(800);
+	await shot(page, 'settings', { png: true });
+	const table = await (await fetch(`${server.baseURL}/api/v1/datastores`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Customers' }) })).json();
+	await page.goto(`${server.baseURL}/datastores/${table.id}`);
+	await page.getByRole('button', { name: /Add column/ }).first().click();
+	await page.locator('#column-name').fill('Nama lengkap');
+	await shot(page, 'column-name', { png: true });
+	await page.getByRole('button', { name: 'Use nama_lengkap' }).click();
+	expect(await page.locator('#column-name').inputValue()).toBe('nama_lengkap');
+});
+
+test('first visit in Indonesian', async ({ browser, server }) => {
+	const page = await (await browser.newContext({ locale: 'id-ID', viewport: { width: 1280, height: 800 } })).newPage();
+	await page.goto(`${server.baseURL}/app/workflows`);
+	await page.waitForTimeout(1200);
+	await shot(page, 'first-visit-id', { png: true });
+	expect(await page.locator('html').getAttribute('lang')).toBe('id');
 });
