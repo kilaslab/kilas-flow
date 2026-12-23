@@ -1,69 +1,146 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { Person, phone, slow, test, type Fake } from './person';
 import type { E2EServer } from '../helpers/server';
 
-const search = (page: Page) => page.getByRole('combobox', { name: /Search nodes|Cari node/ });
+const search = (page: Page) => page.locator('#node-picker-search');
+const option = (page: Page, name: RegExp | string) => page.getByRole('option', { name }).first();
+const plus = (page: Page) => page.getByRole('button', { name: /^(Add a step after|Tambah langkah setelah)/ }).last();
+const region = (page: Page) => page.locator('[data-testid="node-inspector"], aside').last();
+
+async function pick(p: Person, page: Page, trigger: Locator, name: RegExp | string) {
+	await p.click(trigger);
+	await p.click(page.locator('[data-slot="select-content"]').getByRole('option', { name }).first());
+}
+async function add(p: Person, page: Page, name: string, query: string, re: RegExp) {
+	await p.step(`${name}-plus`, () => p.click(plus(page)));
+	await p.step(`${name}-search`, () => p.type(query));
+	await p.step(`${name}-pick`, () => p.click(option(page, re)), 1000);
+}
 
 test('j1 non-developer, Indonesian', async ({ browser, server }) => {
 	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'id-ID', timezoneId: 'Asia/Jakarta', permissions: ['clipboard-read', 'clipboard-write'] });
 	const page = await context.newPage();
 	const p = new Person(page, 'j1');
 	await p.step('open', () => page.goto(server.baseURL + '/'));
-	await p.step('settings', () => p.click(page.getByRole('link', { name: /Settings|Pengaturan/ }).first()));
-	await p.step('language', () => p.click(page.getByRole('button', { name: /Bahasa Indonesia/ }).or(page.getByRole('radio', { name: /Bahasa Indonesia/ })).or(page.getByText('Bahasa Indonesia')).first()));
-	await p.step('overview', () => p.click(page.getByRole('link', { name: /Overview|Ringkasan/ }).first()));
-	await p.step('workflows', () => p.click(page.getByRole('link', { name: /Workflows|Alur kerja|Otomasi/ }).first()));
-	await p.step('new', () => p.click(page.getByRole('button', { name: /New workflow|Alur kerja baru|Otomasi baru/ }).first()));
+	await p.step('language', () => pick(p, page, page.getByRole('combobox', { name: /Language|Bahasa/ }), /Indonesia/));
+	await p.step('new', () => p.click(page.getByRole('button', { name: /Alur kerja baru|Otomasi baru/ }).first()));
 	await p.step('name', () => p.type('Simpan calon pelanggan'));
 	await p.step('create', () => p.key('Enter'), 1500);
-	await p.step('add-first', () => p.click(page.getByRole('button', { name: /Add first|langkah .* pertama/ }).first()));
+	await p.step('add-first', () => p.click(page.getByRole('button', { name: /langkah .* pertama|Mulai/ }).first()));
 	await p.step('search-formulir', () => p.type('formulir'));
-	await p.step('search-form', async () => { await search(page).fill('form'); });
+	await p.step('search-form', async () => search(page).fill('form'));
 	await p.step('pick-form', () => p.key('Enter'), 1200);
-	await p.step('scroll-panel', async () => { await page.mouse.move(700, 600); await page.mouse.wheel(0, 700); });
-	await p.step('escape', () => p.key('Escape'));
-	await p.step('data-tables', () => p.click(page.getByRole('link', { name: /Data tables|Tabel data|Datastore/ }).first()));
-	await p.step('data-tables-2', () => page.goto(server.baseURL + '/datastores'));
-	await p.step('data-new', () => p.click(page.getByRole('button', { name: /New|Baru|Buat/ }).first()));
+	for (const [index, label] of ['Nama lengkap', 'Email', 'Nomor WhatsApp'].entries()) {
+		await p.step(`field-${index + 1}`, () => p.click(region(page).getByRole('button', { name: /^(Add|Tambah).*(Field|kolom|isian)/i }).first()));
+		await p.step(`label-${index + 1}`, async () => { await p.click(region(page).getByRole('textbox', { name: /Label/ }).last()); await p.type(label); });
+	}
+	await p.step('form-options', () => p.click(region(page).getByRole('combobox', { name: /Options|Opsi/ }).last()));
+	await p.step('form-options-close', () => p.key('Escape'));
+	await p.step('table-plus', () => p.click(plus(page)));
+	await p.step('table-search-id', () => p.type('simpan ke tabel'));
+	await p.step('table-search-id2', async () => search(page).fill('tabel'));
+	await p.step('table-search-en', async () => search(page).fill('table'));
+	await p.step('table-pick', () => p.click(option(page, /^Data table|^Tabel data/)), 1200);
+	await p.step('table-list', () => p.click(region(page).getByRole('combobox', { name: /Data table|Tabel data/ }).last()));
+	await p.step('table-list-close', () => p.key('Escape'));
+	await p.step('save', () => p.click(page.getByTestId('toolbar-save')), 1200);
+	await p.step('go-tables', () => p.click(page.getByRole('link', { name: /Data tables|Tabel data/ }).first()));
+	await p.step('table-new', () => p.click(page.getByRole('button', { name: /Tabel data baru/ }).first()));
+	await p.step('table-name', () => p.type('Calon pelanggan'));
+	await p.step('table-created', () => p.key('Enter'), 1000);
+	await p.step('table-open', async () => { if (!/datastores\/./.test(page.url())) await p.click(page.getByRole('link', { name: 'Calon pelanggan' })); });
+	for (const [index, column] of ['Nama lengkap', 'email', 'whatsapp'].entries()) {
+		await p.step(`column-${index + 1}`, () => p.click(page.locator('#dashboard-content').getByRole('button', { name: /Tambah kolom/ }).first()));
+		await p.step(`column-${index + 1}-name`, () => p.type(column));
+		await p.step(`column-${index + 1}-ok`, () => p.key('Enter'), 700);
+		if (index === 0) {
+			await p.step('column-1-fix', async () => { await page.locator('#column-name').fill('nama'); await p.key('Enter'); }, 700);
+		}
+	}
+	await p.step('back-to-workflows', () => p.click(page.getByRole('link', { name: /^(Alur kerja|Otomasi)$/ }).first()));
+	await p.step('back-to-editor', () => p.click(page.getByRole('link', { name: /Simpan calon pelanggan/ }).first()), 1200);
+	await p.step('open-table-node', () => p.click(page.locator('.svelte-flow__node').last()), 800);
+	await p.step('choose-table', () => pick(p, page, region(page).getByRole('combobox', { name: /Data table|Tabel data/ }).last(), /Calon pelanggan/), 1500);
+	await p.step('panel-down', async () => { await region(page).hover(); await page.mouse.wheel(0, 900); });
+	await p.step('execute', () => p.click(page.getByTestId('canvas-execute').first()), 1500);
 });
 
-async function j2start(p: Person, page: Page, server: E2EServer, fake: Fake) {
-	await p.step('open', () => page.goto(server.baseURL + '/'));
-	await p.step('get-started', () => p.click(page.getByRole('link', { name: 'Go to workflows' }).or(page.getByRole('button', { name: 'Go to workflows' })).first()));
+async function j2(p: Person, page: Page, server: E2EServer, fake: Fake, isPhone = false) {
+	await p.step('open', () => page.goto(server.baseURL + '/app/workflows'));
 	await p.step('new', () => p.click(page.getByRole('button', { name: 'New workflow' }).first()));
 	await p.step('name', () => p.type('Order triage'));
-	await p.step('create', () => p.click(page.getByRole('button', { name: 'Create workflow' })), 1500);
+	await p.step('create', async () => { await p.key('Enter'); await page.getByRole('button', { name: 'Add first workflow step' }).waitFor({ timeout: 25_000 }); });
 	await p.step('add-first', () => p.click(page.getByRole('button', { name: 'Add first workflow step' }).first()));
-	await p.step('search-webhook', async () => { await search(page).fill('webhook'); });
-	await p.step('pick-webhook', () => p.click(page.getByRole('option', { name: /^Webhook/ }).first()), 1200);
-	await p.step('close-panel', () => p.key('Escape'));
-	await p.step('plus', () => p.click(page.locator('.svelte-flow__node').first().getByRole('button', { name: /Add/ }).first()));
-	await p.step('search-http', async () => { await search(page).fill('http'); });
-	await p.step('pick-http', () => p.click(page.getByRole('option', { name: /^HTTP Request/ }).first()), 1200);
-	await p.step('url', async () => { await p.click(page.getByRole('textbox', { name: /^URL/ }).first()); await p.type(`${fake.origin}/customers/42`); });
-	await p.step('execute-step', () => p.click(page.getByRole('button', { name: /Execute step|Test step|Execute node/ }).first()), 2500);
-	await p.step('escape2', () => p.key('Escape'));
-	await p.step('execute', () => p.click(page.getByTestId('canvas-execute').first()), 2500);
+	await p.step('search-webhook', () => p.type('webhook'));
+	await p.step('pick-webhook', () => p.click(option(page, /^Webhook/)), 1200);
+	await p.step('method', () => pick(p, page, page.getByRole('combobox', { name: 'HTTP method' }), 'POST'));
+	await p.step('respond', () => pick(p, page, page.getByRole('combobox', { name: 'Respond', exact: true }), /Respond to Webhook|Using/));
+	if (isPhone) await p.step('close1', () => p.click(page.getByRole('button', { name: /Close node/ }).first()));
+	await add(p, page, 'http', 'http', /^HTTP Request/);
+	await p.step('url', async () => { await p.click(page.getByRole('textbox', { name: 'URL', exact: true })); await p.type(`${fake.origin}/customers/{{ $json.body.customerId }}`); });
+	if (isPhone) await p.step('close2', () => p.click(page.getByRole('button', { name: /Close node/ }).first()));
+	await add(p, page, 'if', 'if', /^If/i);
+	await p.step('if-add', () => p.click(page.getByRole('button', { name: 'Add condition' }).last()));
+	await p.step('if-left', async () => { await p.click(page.getByLabel('Conditions left value 1', { exact: true })); await p.type('{{ $json.tier }}'); });
+	await p.step('if-right', async () => { await p.click(page.getByLabel('Conditions right value 1', { exact: true })); await p.type('gold'); });
+	if (isPhone) await p.step('close3', () => p.click(page.getByRole('button', { name: /Close node/ }).first()));
+	await add(p, page, 'set', 'set', /^(Edit Fields|Set)/);
+	await p.step('set-add', () => p.click(page.getByRole('button', { name: /^Add (field|Field)/ }).last()));
+	await p.step('set-fill', async () => {
+		await p.click(page.getByRole('textbox', { name: /field name/i }).last());
+		await p.type('message');
+		await p.click(page.getByRole('textbox', { name: /field value/i }).last());
+		await p.type('{{ $json.name }} gets priority');
+	});
+	if (isPhone) await p.step('close4', () => p.click(page.getByRole('button', { name: /Close node/ }).first()));
+	await add(p, page, 'respond', 'respond', /^Respond to Webhook/);
+	if (isPhone) await p.step('close5', () => p.click(page.getByRole('button', { name: /Close node/ }).first()));
+	await p.step('fit', () => p.click(page.getByTestId('fit-view').or(page.getByRole('button', { name: 'Fit View' })).first()));
+	await p.step('execute', () => p.click(page.getByTestId('canvas-execute').first()), 1000);
+	await p.step('sample', async () => {
+		await page.locator('.cm-content, [aria-label="Request (JSON)"]').last().click();
+		await page.keyboard.press('Control+A');
+		await page.keyboard.insertText('{ "headers": {}, "query": {}, "body": { "customerId": 42 } }');
+		p.keys += 60;
+	});
+	await p.step('run-sample', () => p.click(page.getByTestId('sample-input-run')), 2500);
+	fake.fail = true;
+	await p.step('execute-500', () => p.click(page.getByTestId('canvas-execute').first()), 1000);
+	await p.step('run-500', () => p.click(page.getByTestId('sample-input-run')), 2500);
+	await p.step('click-failed', () => p.click(page.locator('.svelte-flow__node').filter({ hasText: 'HTTP Request' }).first()), 800);
+	await p.step('view-execution', () => p.click(page.getByRole('link', { name: 'View execution' }).first()), 1500);
+	fake.fail = false;
+	await p.step('retry', () => p.click(page.getByRole('button', { name: /Retry/ }).first()), 1500);
+	await p.step('retry-2', async () => { const item = page.getByRole('menuitem').first(); if (await item.isVisible()) await p.click(item); }, 2000);
+	await p.step('executions', () => p.click(page.getByRole('link', { name: 'Executions' }).first()), 800);
 }
 
 test('j2 developer', async ({ browser, server, fake }) => {
 	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
 	const page = await context.newPage();
-	await j2start(new Person(page, 'j2'), page, server, fake);
+	await j2(new Person(page, 'j2'), page, server, fake);
 });
 test('j2 phone', async ({ browser, server, fake }) => {
-	const context = await phone(browser);
-	const page = await context.newPage();
-	await j2start(new Person(page, 'j2phone'), page, server, fake);
+	const page = await (await phone(browser)).newPage();
+	await j2(new Person(page, 'j2phone'), page, server, fake, true);
 });
 test('j2 slow', async ({ browser, server, fake }) => {
-	const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-	const page = await context.newPage();
+	const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 	await slow(page);
-	await j2start(new Person(page, 'j2slow'), page, server, fake);
+	const p = new Person(page, 'j2slow');
+	const t0 = Date.now();
+	const opening = page.goto(server.baseURL + '/');
+	for (const second of [1, 2, 3, 4, 5, 6, 8]) {
+		await page.waitForTimeout(Math.max(0, second * 1000 - (Date.now() - t0)));
+		p.log(`first load ${second}s: text=${JSON.stringify((await page.evaluate(() => document.body?.innerText?.slice(0, 80)).catch(() => 'n/a')) ?? '')}`);
+	}
+	await opening.catch(() => undefined);
+	const sizes = await page.evaluate(() => performance.getEntriesByType('resource').map((r: any) => ({ n: r.name.split('/').pop(), kb: Math.round(r.transferSize / 1024), end: Math.round(r.responseEnd) })).sort((a, b) => b.kb - a.kb).slice(0, 12));
+	p.log('first load files ' + JSON.stringify(sizes));
+	await j2(p, page, server, fake);
 });
 
-test('j3 AI builder', async ({ browser, server }) => {
+test('j3 AI builder', async ({ browser, server, fake }) => {
 	const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
 	const page = await context.newPage();
 	const p = new Person(page, 'j3');
@@ -72,15 +149,44 @@ test('j3 AI builder', async ({ browser, server }) => {
 	await p.step('name', () => p.type('Shop assistant'));
 	await p.step('create', () => p.key('Enter'), 1500);
 	await p.step('add-first', () => p.click(page.getByRole('button', { name: 'Add first workflow step' }).first()));
-	await p.step('search-chat', async () => { await search(page).fill('chat'); });
-	await p.step('pick-chat', () => p.click(page.getByRole('option', { name: /Chat Trigger|chat message/i }).first()), 1200);
-	await p.step('escape', () => p.key('Escape'));
-	await p.step('plus', () => p.click(page.locator('.svelte-flow__node').first().getByRole('button', { name: /Add/ }).first()));
-	await p.step('search-agent', async () => { await search(page).fill('agent'); });
-	await p.step('pick-agent', () => p.click(page.getByRole('option', { name: /AI Agent/ }).first()), 1200);
-	await p.step('scroll', async () => { await page.mouse.move(720, 600); await page.mouse.wheel(0, 700); });
-	await p.step('escape2', () => p.key('Escape'));
+	await p.step('search-chat', () => p.type('chat'));
+	await p.step('pick-chat', () => p.click(option(page, /When chat message/)), 1200);
+	await add(p, page, 'agent', 'agent', /^AI Agent/);
+	await p.step('model-plus', () => p.click(page.getByRole('button', { name: 'Add a Chat Model to AI Agent' })), 700);
+	await p.step('model-pick', () => p.click(option(page, /OpenAI|Chat Model/)), 1200);
+	await p.step('model-credential', () => p.click(page.getByTestId('credential-create-here').first()), 800);
+	await p.step('model-credential-fill', async () => {
+		const dialog = page.getByRole('dialog');
+		await p.click(dialog.locator('input[type=password]').first());
+		await p.type('sk-test');
+		const base = dialog.getByRole('textbox', { name: /Base URL/i });
+		if (await base.count()) await base.first().fill(`${fake.origin}/v1`);
+	});
+	await p.step('model-credential-save', () => p.click(page.getByRole('dialog').getByRole('button', { name: /Save credential/ })), 1000);
+	await p.step('model-fill', async () => {
+		const model = page.getByRole('textbox', { name: /^Model/ }).or(page.getByRole('combobox', { name: /^Model/ })).first();
+		await p.click(model);
+		await p.type('gpt-4o-mini');
+	});
+	await p.step('model-base', async () => { await p.click(page.getByRole('textbox', { name: /Base URL/i }).first()); await page.keyboard.press('Control+A'); await p.type(`${fake.origin}/v1`); });
+	await p.step('memory-plus', () => p.click(page.getByRole('button', { name: 'Add a Memory to AI Agent' })), 700);
+	await p.step('memory-pick', () => p.key('Enter'), 1000);
+	await p.step('tool-plus', () => p.click(page.getByRole('button', { name: 'Add a Tools to AI Agent' })), 700);
+	await p.step('tool-search', () => p.type('calc'));
+	await p.step('tool-pick', () => p.key('Enter'), 1000);
+	await p.step('fit', () => p.click(page.getByRole('button', { name: 'Fit View' }).first()));
 	await p.step('open-chat', () => p.click(page.getByTestId('workflow-chat-button').first()));
-	await p.step('send', async () => { await p.type('hello'); await p.key('Enter'); }, 2500);
-	await p.step('sample', () => page.goto(server.baseURL + '/app/workflows'));
+	await p.step('send', async () => { await p.type('What is 17 times 23?'); await p.key('Enter'); }, 3000);
+	await p.step('send-2', async () => { await p.type('Thanks, and hello again'); await p.key('Enter'); }, 3000);
+	await p.step('trigger', () => p.click(page.locator('.svelte-flow__node').filter({ hasText: 'When chat message' }).first()), 800);
+	await p.step('public', () => p.click(page.getByRole('switch', { name: 'Make chat public' })), 800);
+	await p.step('save', () => p.click(page.getByTestId('toolbar-save')), 1200);
+	await p.step('activate', () => p.click(page.getByTestId('editor-active-switch').or(page.getByRole('switch', { name: 'Workflow active' })).first()), 1500);
+	const url = await page.getByTestId('webhook-url').first().textContent({ timeout: 3000 }).catch(() => null);
+	p.log(`chat url ${url}`);
+	if (url) {
+		await p.step('hosted', () => page.goto(new URL(url.trim(), server.baseURL).toString()), 1500);
+		await p.step('hosted-send', async () => { await p.click(page.locator('textarea.kf-input')); await p.type('What is 17 times 23?'); await p.key('Enter'); }, 3000);
+	}
+	p.log(`model calls:\n${fake.seen.join('\n').slice(0, 6000)}`);
 });
