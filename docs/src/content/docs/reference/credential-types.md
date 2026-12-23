@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the credential-type catalogue a real binary serves at `GET /api/v1/credential-types`, not hand-written.
 
-**64 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
+**65 credential types ship**; a directory node pack can declare more of its own ([credential types in a pack](/reference/node-packs/#credential-types)), and the server that loads it lists those too. The concepts page covers [how a credential is stored, scoped and tested](/concepts/credentials/); this page is the per-type field reference an integrator or editor renders a form from.
 
 | ID | Name | Fields | Testable |
 | --- | --- | --- | --- |
@@ -59,6 +59,7 @@ sidebar:
 | [`pineconeApi`](#pineconeapi) | Pinecone | `apiKey` | yes |
 | [`postgres`](#postgres) | PostgreSQL | `host`, `port`, `database`, `user`, `password`, `sslMode` | yes |
 | [`qdrantApi`](#qdrantapi) | Qdrant | `apiKey`, `qdrantUrl` | yes |
+| [`rabbitmq`](#rabbitmq) | RabbitMQ | `hostname`, `port`, `username`, `password`, `vhost`, `ssl`, `ca`, `disableTlsVerification` | yes |
 | [`redditOAuth2Api`](#redditoauth2api) | Reddit OAuth2 API | `clientId`, `clientSecret`, `access_token`, `refresh_token`, `expiry`, `scope`, `account` | yes |
 | [`redis`](#redis) | Redis | `password`, `user`, `host`, `port`, `database`, `ssl`, `disableTlsVerification` | yes |
 | [`serpApi`](#serpapi) | SerpAPI | `apiKey` | yes |
@@ -757,6 +758,25 @@ A Qdrant instance, for the Qdrant vector store: its URL and, when the instance h
 | `qdrantUrl` | yes | no | — | Where the instance's REST API is, for example https://xyz.eu-central-1-0.aws.cloud.qdrant.io:6333 or http://localhost:6333. |
 
 An empty allowed-domains list means **the host of `qdrantUrl`** for this type — the address its owner set.
+
+The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
+
+## rabbitmq
+
+Connects to a RabbitMQ server over AMQP 0-9-1.
+
+| Field | Required | Secret | Default | Description |
+| --- | --- | --- | --- | --- |
+| `hostname` | yes | no | — | The host name alone, such as rabbit.example.com. |
+| `port` | no | no | — | Leave it empty for the usual one: 5672, or 5671 with SSL. |
+| `username` | yes | no | — |  |
+| `password` | yes | yes | — |  |
+| `vhost` | no | no | `/` | The virtual host. A hosted RabbitMQ often names it after the user. |
+| `ssl` | no | no | `false` | Connect with TLS and check the server's certificate and host name. |
+| `ca` | no | no | — | PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on. |
+| `disableTlsVerification` | no | no | `false` | Connect even when the server's certificate cannot be verified. Only read when SSL is on. |
+
+An empty allowed-domains list means **any host** for this type: scope it before giving it to a caller who can choose where a request goes.
 
 The test endpoints can probe this type: `POST /api/v1/credential-types/{type}/test` before it is saved, `POST /api/v1/credentials/{id}/test` after.
 

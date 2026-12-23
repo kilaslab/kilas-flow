@@ -23,10 +23,10 @@ import (
 // fixedTargetFields are field names that say where a secret goes whatever type
 // declares them: a database or mail server's host and port, and the base URL
 // of an HTTP service.
-var fixedTargetFields = []string{"host", "port", "baseUrl", "url"}
+var fixedTargetFields = []string{"host", "hostname", "port", "baseUrl", "url"}
 
 // TargetFields are the fields of a credential type that decide where its
-// stored secrets are sent: the fixed names (host, port, baseUrl, url), the
+// stored secrets are sent: the fixed names (host, hostname, port, baseUrl, url), the
 // field its default scope is read from (DefaultDomainsFrom), and every
 // readable field its test URL is built from. A node pack names its own fields,
 // so the fixed list alone would let an edit to `apiHost` aim a stored key at a
@@ -88,7 +88,8 @@ func testTargetFields(credentialType Type) []string {
 //
 //   - a URL-valued target field — the DefaultDomainsFrom field, `url`,
 //     `baseUrl` — points at another origin;
-//   - `host` or `port`, for a type that declares a host, names another server;
+//   - `host`, `hostname` or `port`, for a type that declares a host, names
+//     another server;
 //   - the type's test URL, built from the fields before and after, points at
 //     another origin, which catches a field that is only a part of the host,
 //     such as Azure's resource name, and ignores one that is only in the path;
@@ -180,9 +181,12 @@ func targetMove(credentialType Type, before, after Record) string {
 		}
 	}
 
-	if declared["host"] {
-		if normalHost(old["host"]) != normalHost(updated["host"]) {
-			return "this change moves the " + labels["host"] + " to another server"
+	for _, host := range []string{"host", "hostname"} {
+		if !declared[host] {
+			continue
+		}
+		if normalHost(old[host]) != normalHost(updated[host]) {
+			return "this change moves the " + labels[host] + " to another server"
 		}
 		if declared["port"] && strings.TrimSpace(old["port"]) != strings.TrimSpace(updated["port"]) {
 			return "this change moves the " + labels["port"] + " to another server"

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/mail"
+	"github.com/kilaslab/kilas-flow/internal/rabbitmq"
 	"github.com/kilaslab/kilas-flow/internal/redisclient"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -21,8 +22,8 @@ import (
 // equivalent through internal/sqlnode's driver table; the mail types have no
 // driver, so their probe is declared here and executed by RunDialTest.
 type DialTest struct {
-	// Protocol is the wire protocol the handshake speaks: "smtp", "imap" or
-	// "redis".
+	// Protocol is the wire protocol the handshake speaks: "smtp", "imap",
+	// "redis" or "rabbitmq".
 	Protocol string `json:"protocol"`
 }
 
@@ -36,6 +37,7 @@ type DialTest struct {
 // credential is the whole of the job, the same line internal/sqlnode.Test
 // draws at "opens a connection and closes it again". Redis logs in, selects
 // the credential's database and sends PING — no key is read or written.
+// RabbitMQ logs in and opens the virtual host; no queue is touched.
 func RunDialTest(ctx context.Context, credentialType Type, record Record, fields map[string]string, policy safehttp.Policy) (string, error) {
 	if credentialType.Dial == nil {
 		return "", fmt.Errorf("this credential type has no dial test defined")
@@ -69,6 +71,17 @@ func RunDialTest(ctx context.Context, credentialType Type, record Record, fields
 			return "", err
 		}
 		client.Close()
+	case "rabbitmq":
+		connection, err := rabbitmq.Dial(ctx, rabbitmq.Settings{
+			Host: fields["hostname"], Port: fields["port"], User: fields["username"], Password: fields["password"], VHost: fields["vhost"],
+			TLS: boolField(fields["ssl"]), CA: fields["ca"], InsecureCerts: boolField(fields["disableTlsVerification"]),
+			Policy: policy, AllowedHost: allowed,
+		})
+		if err != nil {
+			return "", err
+		}
+		connection.Close()
+		return "the RabbitMQ server accepted the login and the virtual host", nil
 	case "redis":
 		client, err := redisclient.Dial(ctx, redisclient.Settings{
 			Host: fields["host"], Port: fields["port"], Database: fields["database"],

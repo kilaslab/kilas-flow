@@ -950,6 +950,42 @@ func RegisterAll(registry *Registry) error {
 			NeverSentOverHTTP: true,
 			Dial:              &DialTest{Protocol: "redis"},
 		},
+		{
+			// n8n's ID and field keys. Its client certificate fields are not
+			// offered: logging in with one is not implemented.
+			ID: "rabbitmq", DisplayName: "RabbitMQ",
+			Description: "Connects to a RabbitMQ server over AMQP 0-9-1.",
+			Properties: []property.PropertyDefinition{
+				{Key: "hostname", Label: "Hostname", Kind: property.KindString, Required: true,
+					Description: "The host name alone, such as rabbit.example.com."},
+				{Key: "port", Label: "Port", Kind: property.KindNumber,
+					Description: "Leave it empty for the usual one: 5672, or 5671 with SSL."},
+				{Key: "username", Label: "User", Kind: property.KindString, Required: true},
+				{
+					Key: "password", Label: "Password", Kind: property.KindString, Required: true,
+					TypeOptions: &property.TypeOptions{Password: true},
+				},
+				{Key: "vhost", Label: "Vhost", Kind: property.KindString, Default: "/",
+					Description: "The virtual host. A hosted RabbitMQ often names it after the user."},
+				{
+					Key: "ssl", Label: "SSL", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect with TLS and check the server's certificate and host name.",
+				},
+				{
+					Key: "ca", Label: "CA Certificates", Kind: property.KindString,
+					TypeOptions: &property.TypeOptions{Rows: 4},
+					Description: "PEM certificates to trust instead of the public authorities, for a server with a certificate of your own. Only read when SSL is on.",
+				},
+				{
+					Key: "disableTlsVerification", Label: "Disable TLS Verification (insecure)", Kind: property.KindBoolean, Default: "false",
+					Description: "Connect even when the server's certificate cannot be verified. Only read when SSL is on.",
+				},
+			},
+			Secrets: []string{"password"},
+			// Dialled, never sent over HTTP, like Redis above.
+			NeverSentOverHTTP: true,
+			Dial:              &DialTest{Protocol: "rabbitmq"},
+		},
 		googleOAuthType("googleDriveOAuth2Api", "Google Drive OAuth2",
 			"Connects to Google Drive. Client ID and secret can be from your Google Cloud project or the platform app.",
 			"https://www.googleapis.com/auth/drive"),

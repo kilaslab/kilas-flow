@@ -9,11 +9,13 @@ package credentials_test
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"testing"
 
 	"github.com/kilaslab/kilas-flow/internal/credentials"
+	"github.com/kilaslab/kilas-flow/internal/rabbitmq/rabbittest"
 	"github.com/kilaslab/kilas-flow/internal/redisclient/redistest"
 	"github.com/kilaslab/kilas-flow/internal/safehttp"
 )
@@ -91,6 +93,9 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 		"imap": {"user", "password", "host", "port", "secure", "allowUnauthorizedCerts"},
 		// FEAT-t38djq: Redis is the third dial type, under n8n's field keys.
 		"redis": {"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"},
+		// n8n's keys, with its client certificate left out and a switch for a
+		// certificate nobody vouches for.
+		"rabbitmq": {"hostname", "port", "username", "password", "vhost", "ssl", "ca", "disableTlsVerification"},
 	} {
 		definition, found := credentials.Lookup(id)
 		if !found {
@@ -105,7 +110,7 @@ func TestTheMailCredentialTypesDeclareTheirFieldsAndTheirDialTests(t *testing.T)
 			t.Errorf("%s fields = %v, want %v", id, keys, want)
 		}
 	}
-	for _, id := range []string{"smtp", "imap", "redis"} {
+	for _, id := range []string{"smtp", "imap", "redis", "rabbitmq"} {
 		credentialType, _ := credentials.Default().Get(id)
 		if credentialType.Dial == nil {
 			t.Errorf("%s declares no dial test; its connection test is the login", id)
@@ -200,6 +205,40 @@ func TestRunDialTestLogsIntoTheRedisServerThroughTheGuard(t *testing.T) {
 	fields["password"] = "wrong"
 	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "login failed") {
 		t.Fatalf("RunDialTest() with the wrong password error = %v, want the login refused", err)
+	}
+}
+
+func TestRunDialTestLogsIntoRabbitMQThroughTheGuard(t *testing.T) {
+	t.Parallel()
+
+	broker := rabbittest.Start(t)
+	proxy := broker.Proxy()
+	credentialType, _ := credentials.Default().Get("rabbitmq")
+	fields := map[string]string{"hostname": proxy.Host, "port": proxy.Port, "username": broker.User, "password": broker.Pass}
+	allowed := safehttp.DefaultPolicy()
+	allowed.AllowedPrivateEndpoints = []string{proxy.Endpoint()}
+	scoped := credentials.Record{AllowedDomains: []string{"rabbit.example.test"}}
+	for name, refused := range map[string]struct {
+		record credentials.Record
+		policy safehttp.Policy
+	}{"the deployment's policy": {policy: safehttp.DefaultPolicy()}, "the credential's scope": {record: scoped, policy: allowed}} {
+		if _, err := credentials.RunDialTest(context.Background(), credentialType, refused.record, fields, refused.policy); !errors.Is(err, safehttp.ErrBlocked) {
+			t.Errorf("%s: error = %v, want ErrBlocked", name, err)
+		}
+	}
+	if proxy.Accepted() != 0 {
+		t.Fatal("a probe that should have been refused was dialled")
+	}
+	if detail, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err != nil || !strings.Contains(detail, "virtual host") {
+		t.Errorf("RunDialTest() = %q, %v", detail, err)
+	}
+	fields["vhost"] = "missing"
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), `"missing"`) {
+		t.Errorf("a virtual host that is missing: error = %v", err)
+	}
+	fields["vhost"], fields["password"] = "", "wrong"
+	if _, err := credentials.RunDialTest(context.Background(), credentialType, credentials.Record{}, fields, allowed); err == nil || !strings.Contains(err.Error(), "refused the user or the password") {
+		t.Errorf("a wrong password: error = %v", err)
 	}
 }
 

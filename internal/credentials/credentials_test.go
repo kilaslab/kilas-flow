@@ -544,6 +544,7 @@ func TestEveryStoredCredentialTypeStillResolves(t *testing.T) {
 		want[id] = []string{"clientId", "clientSecret", "access_token", "refresh_token", "expiry", "scope", "account"}
 	}
 	want["redis"] = []string{"password", "user", "host", "port", "database", "ssl", "disableTlsVerification"}
+	want["rabbitmq"] = []string{"hostname", "port", "username", "password", "vhost", "ssl", "ca", "disableTlsVerification"}
 	// The chat-ops types (FEAT-wzfz3d), under n8n's IDs and field keys.
 	want["slackApi"] = []string{"accessToken", "signatureSecret"}
 	want["discordBotApi"] = []string{"botToken"}
