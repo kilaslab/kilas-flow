@@ -82,11 +82,13 @@ as *Input binary field* of Extract From File. `body` describes the file:
 }
 ```
 
-- **A field sent more than once** gives `photo0`, `photo1` and so on, and `body.photo` is a list.
+- **A field sent more than once** gives `photo0`, `photo1` and so on, and `body.photo` is a list. The `[]`
+  of a name such as `photos[]` is left out of the binary field.
 - **A request that is a file itself**, such as a picture, a PDF or a ZIP, gives one file in `data`. JSON,
   XML and text stay in `body`, and so does a CSV. With the *Body Schema*
   `{"type": "string", "format": "binary"}`, every body is a file.
 - **The name and type are what the caller claims.** The type is not checked against the contents.
+  To take only pictures, check `{{ $json.body.photo.mimeType }}` with an IF node.
 - **The server needs** [`binary.root`](/operate/configuration-reference/#binaryroot). Without it, a request
   with a file is a `415`. Separate API and worker processes have to share that directory.
 - **The editor's sample request has no files.** Activate the workflow and send a real one. The run
@@ -119,8 +121,8 @@ To say which files you take, declare them in the *Body Schema*. `maxLength` is t
 | Requests with files that arrive at once | 128 for a server process, 32 for a workspace, 8 from one address | `503` with `Retry-After` |
 | Signed ones over 1 MiB that arrive at once | 4 for a workspace, 2 from one address | `503` with `Retry-After` |
 
-Behind a reverse proxy, all callers count as one address. The proxy has a size limit of its own, such as
-`client_max_body_size` in nginx.
+Behind a reverse proxy, all callers count as one address. The proxy has a size limit of its own. nginx
+takes 1 MiB until you raise `client_max_body_size`.
 
 ## Request validation
 
