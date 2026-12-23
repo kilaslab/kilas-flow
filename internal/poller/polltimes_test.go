@@ -182,6 +182,15 @@ func (fixture *pollFixture) wantPolls(zone *time.Location, want ...string) {
 	}
 }
 
+// makeDue plans the trigger's next poll for now.
+func (fixture *pollFixture) makeDue() {
+	fixture.t.Helper()
+	if err := fixture.db.DB.Table(fixture.db.DB.NamingStrategy.TableName("poll_cursors")).
+		Where("tenant_id = ?", fixture.tenant.ID).Update("next_poll_at", fixture.clock()).Error; err != nil {
+		fixture.t.Fatalf("make the poll due: %v", err)
+	}
+}
+
 func everyDay(hour, minute float64) map[string]any {
 	return map[string]any{"mode": "everyDay", "hour": hour, "minute": minute}
 }
@@ -315,7 +324,7 @@ func TestAFailedDailyPollIsRetriedSoon(t *testing.T) {
 		return nil, nil
 	}
 	fixture.runUntil(time.Date(2030, 1, 12, 10, 0, 0, 0, time.UTC), fixture.service("a"))
-	fixture.wantPolls(time.UTC, "01-10 10:00", "01-10 10:01", "01-11 09:00", "01-11 09:05", "01-11 09:10", "01-12 09:00")
+	fixture.wantPolls(time.UTC, "01-10 10:00", "01-10 10:01", "01-11 09:00", "01-11 09:05", "01-11 09:15", "01-12 09:00")
 }
 
 // A poll that stopped at its batch limit is followed by the rest a minute
@@ -409,12 +418,178 @@ func TestPublishingNewPollTimesReplansTheNextPoll(t *testing.T) {
 		t.Fatalf("polled at %v, want the every-minute rule to poll two minutes after it was published", polls)
 	}
 
+	// The poll the every-minute rule had planned still comes, and no other.
 	fixture.publish(map[string]any{}, monthly)
-	fixture.set(start.Add(time.Hour))
-	if _, err := service.Tick(context.Background()); err != nil {
-		t.Fatalf("Tick() error = %v", err)
+	for _, later := range []time.Duration{time.Hour, 2 * time.Hour} {
+		fixture.set(start.Add(later))
+		if _, err := service.Tick(context.Background()); err != nil {
+			t.Fatalf("Tick() error = %v", err)
+		}
 	}
-	if polls := fixture.polledAt(time.UTC); len(polls) != 2 {
-		t.Fatalf("polled at %v, want no poll once the monthly rule is back", polls)
+	if polls := fixture.polledAt(time.UTC); len(polls) != 3 {
+		t.Fatalf("polled at %v, want one more poll and then the monthly rule", polls)
+	}
+}
+
+// Publishing other poll times while a poll runs takes effect as it does at any
+// other moment. The poll that was running used to write the old version's next
+// time over the new one: a trigger moved from every month to every minute was
+// not heard of again for a month.
+func TestPublishingWhileAPollRunsReplansTheNextPoll(t *testing.T) {
+	for _, driver := range []string{"sqlite", "postgres"} {
+		for name, failure := range map[string]error{"the poll succeeds": nil, "the poll fails": errors.New("503")} {
+			t.Run(driver+", "+name, func(t *testing.T) {
+				fixture := newPollFixture(t, driver, time.Now().UTC())
+				fixture.publish(map[string]any{}, map[string]any{"mode": "everyMonth",
+					"dayOfMonth": float64(time.Now().UTC().AddDate(0, 0, 14).Day())})
+				start := time.Now().UTC()
+				fixture.set(start)
+				service := fixture.service("a")
+				// The baseline first, so that what is published over is a cursor.
+				if _, err := service.Tick(context.Background()); err != nil {
+					t.Fatalf("Tick() error = %v", err)
+				}
+				fixture.makeDue()
+				polls := 0
+				fixture.handler.answer = func(poller.Claim) ([]workflow.Item, error) {
+					if polls++; polls == 1 {
+						fixture.publish(map[string]any{}, map[string]any{"mode": "everyMinute"})
+						return nil, failure
+					}
+					return nil, nil
+				}
+				if _, err := service.Tick(context.Background()); err != nil {
+					t.Fatalf("Tick() error = %v", err)
+				}
+				for minute := 1; minute <= 10; minute++ {
+					fixture.set(start.Add(time.Duration(minute) * time.Minute))
+					if _, err := service.Tick(context.Background()); err != nil {
+						t.Fatalf("Tick() error = %v", err)
+					}
+				}
+				if polls < 10 {
+					t.Fatalf("polled %d times in the ten minutes after every minute was published, want every minute", polls)
+				}
+			})
+		}
+	}
+}
+
+// Switching a workflow off while its poll runs leaves nothing to poll, and
+// switching it back on takes a new baseline the old poll cannot write over.
+func TestDeactivatingWhileAPollRuns(t *testing.T) {
+	ctx := context.Background()
+	for _, driver := range []string{"sqlite", "postgres"} {
+		t.Run(driver, func(t *testing.T) {
+			fixture := newPollFixture(t, driver, time.Now().UTC())
+			fixture.publish(map[string]any{}, map[string]any{"mode": "everyMinute"})
+			fixture.set(time.Now().UTC())
+			service := fixture.service("a")
+			var cursors []string
+			fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+				cursors = append(cursors, claim.Cursor.Cursor)
+				if len(cursors) == 2 {
+					if _, err := fixture.workflows.Deactivate(ctx, fixture.tenant, "wf_poll_times"); err != nil {
+						t.Errorf("Deactivate() error = %v", err)
+					}
+				}
+				return nil, nil
+			}
+			tick := func() {
+				t.Helper()
+				if _, err := service.Tick(ctx); err != nil {
+					t.Fatalf("Tick() error = %v", err)
+				}
+			}
+			tick()
+			fixture.makeDue()
+			tick()
+			fixture.set(fixture.clock().Add(time.Hour))
+			tick()
+			if len(cursors) != 2 {
+				t.Fatalf("polled %d times, want none once the workflow is off", len(cursors))
+			}
+			fixture.publish(map[string]any{}, map[string]any{"mode": "everyMinute"})
+			fixture.set(time.Now().UTC().Add(time.Minute))
+			tick()
+			if want := []string{"", "read", ""}; !reflect.DeepEqual(cursors, want) {
+				t.Errorf("polled from cursors %q, want %q: a new baseline", cursors, want)
+			}
+		})
+	}
+}
+
+// An account that stays dead is tried less and less: a mailbox can lock one
+// that keeps failing. Once it works again, the next failure is retried soon.
+func TestAPollThatKeepsFailingIsRetriedLessAndLess(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+	fixture.publish(map[string]any{}, everyDay(9, 0))
+	recovered := time.Date(2030, 1, 12, 9, 0, 0, 0, time.UTC)
+	fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+		if claim.Cursor.Cursor == "" || claim.Now.Equal(recovered) || claim.Now.After(recovered.Add(24*time.Hour)) {
+			return nil, nil
+		}
+		return nil, errors.New("invalid credentials")
+	}
+	fixture.runUntil(time.Date(2030, 1, 13, 10, 0, 0, 0, time.UTC), fixture.service("a"))
+	fixture.wantPolls(time.UTC, "01-10 10:00",
+		"01-11 09:00", "01-11 09:05", "01-11 09:15", "01-11 09:35", "01-11 10:15", "01-11 11:35", "01-11 14:15",
+		"01-11 18:15", "01-11 22:15", "01-12 02:15", "01-12 06:15",
+		"01-12 09:00", "01-13 09:00", "01-13 09:05")
+}
+
+// Under an hourly rule the retries settle at the rule's own times, and a first
+// look that keeps failing slows down too.
+func TestRepeatedFailuresSettleAtTheRulesOwnTimes(t *testing.T) {
+	for name, baseline := range map[string]bool{"after a baseline": true, "without one": false} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newPollFixture(t, "sqlite", time.Date(2030, 1, 10, 10, 0, 0, 0, time.UTC))
+			fixture.publish(map[string]any{}, map[string]any{"mode": "everyHour"})
+			fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+				if baseline && claim.Cursor.Cursor == "" {
+					return nil, nil
+				}
+				return nil, errors.New("invalid credentials")
+			}
+			fixture.runUntil(time.Date(2030, 1, 11, 10, 0, 0, 0, time.UTC), fixture.service("a"))
+			if polls := len(fixture.polledAt(time.UTC)); polls > 32 {
+				t.Errorf("a dead account was tried %d times in a day, want about the 24 of an hourly rule", polls)
+			}
+		})
+	}
+}
+
+// Publishing again without other poll times does not push back a retry or the
+// rest of a backlog.
+func TestPublishingAgainKeepsAPendingRetry(t *testing.T) {
+	fixture := newPollFixture(t, "sqlite", time.Time{})
+	// Hours away, whatever the time of day.
+	daily := everyDay(float64((time.Now().UTC().Hour()+12)%24), 0)
+	fixture.publish(map[string]any{}, daily)
+	start := time.Now().UTC()
+	fixture.set(start)
+	service := fixture.service("a")
+	fail := true
+	fixture.handler.answer = func(claim poller.Claim) ([]workflow.Item, error) {
+		if fail && claim.Cursor.Cursor != "" {
+			return nil, errors.New("503")
+		}
+		return nil, nil
+	}
+	tick := func() {
+		t.Helper()
+		if _, err := service.Tick(context.Background()); err != nil {
+			t.Fatalf("Tick() error = %v", err)
+		}
+	}
+	tick()
+	fixture.makeDue()
+	tick()
+	fail = false
+	fixture.publish(map[string]any{}, daily)
+	fixture.set(start.Add(6 * time.Minute))
+	tick()
+	if polls := fixture.polledAt(time.UTC); len(polls) != 3 {
+		t.Fatalf("polled at %v, want the retry five minutes after the failure", polls)
 	}
 }

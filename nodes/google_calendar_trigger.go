@@ -36,9 +36,16 @@ const (
 	// pruneCalendarSeen); the cap is only a backstop for a burst of changes
 	// inside one overlap window.
 	calendarTriggerSeenCap = 500
-	// calendarTriggerMaxPages bounds the events one tick reads.
+	// calendarTriggerPageSize is the most events.list gives at once, and
+	// calendarTriggerMaxPages bounds the pages one tick reads.
+	calendarTriggerPageSize = 2500
 	calendarTriggerMaxPages = 20
 )
+
+// calendarRecentReads are how far back a tick asks for changes once Google has
+// refused the moment it wanted, furthest first. How long Google keeps them is
+// not documented: users report weeks, and hours for some calendars.
+var calendarRecentReads = []time.Duration{14 * 24 * time.Hour, 24 * time.Hour, 6 * time.Hour, time.Hour}
 
 // GoogleCalendarTriggerExecutor emits the polled event on a run, the way the
 // other poll triggers do.
@@ -157,17 +164,11 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 			query.Set("showDeleted", "true")
 		}
 	}
-	events, calendarZone, err := handler.listEvents(ctx, claim.Request, ir, calendarID, query)
+	events, calendarZone, err := handler.listEvents(ctx, claim.Request, ir, calendarID, query, nil)
+	if query.Has("updatedMin") && calendarChangesGone(err) {
+		events, err = handler.readWholeCalendar(ctx, claim.Request, ir, calendarID, query, event, from, now)
+	}
 	if err != nil {
-		var refusal *GoogleAPIError
-		if errors.As(err, &refusal) && refusal.Status == http.StatusGone && query.Has("updatedMin") {
-			// Google answers 410 when updatedMin lies further back than it
-			// keeps changes for (after a long pause of the trigger). Reading
-			// from that moment can never succeed again, so the trigger starts
-			// a new baseline from now rather than failing on every tick.
-			encoded, encodeErr := json.Marshal(current)
-			return nil, string(encoded), encodeErr
-		}
 		return nil, "", err
 	}
 
@@ -197,6 +198,47 @@ func (handler *GoogleCalendarPoller) poll(ctx context.Context, claim poller.Clai
 	current.Seen = pruneCalendarSeen(append(append([]string{}, previous.Seen...), emitted...), now.Add(-calendarTriggerOverlap))
 	encoded, err := json.Marshal(current)
 	return items, string(encoded), err
+}
+
+// calendarChangesGone is true for Google's 410: updatedMin lies further back
+// than it keeps changes for, which is where a trigger that polls once a month
+// always asks from.
+func calendarChangesGone(err error) bool {
+	var refusal *GoogleAPIError
+	return errors.As(err, &refusal) && refusal.Status == http.StatusGone
+}
+
+// readWholeCalendar finds the changes since from without asking Google to look
+// back that far: it reads every event and keeps those whose own created or
+// updated time says so.
+//
+// One cancelled occurrence of a series carries no such time. Those come from a
+// second read, of the changes Google does still keep, so one cancelled before
+// that is not reported.
+func (handler *GoogleCalendarPoller) readWholeCalendar(ctx context.Context, request engine.Request, ir workflow.IRNode, calendarID string, query url.Values, event string, from, now time.Time) ([]map[string]any, error) {
+	query.Del("updatedMin")
+	events, _, err := handler.listEvents(ctx, request, ir, calendarID, query, func(candidate map[string]any) bool {
+		_, fires := calendarTriggerFires(event, candidate, from, now, time.UTC)
+		return fires && textValue(candidate["updated"], "") != ""
+	})
+	if err != nil || event != CalendarEventCancelled {
+		return events, err
+	}
+	for _, back := range calendarRecentReads {
+		since := now.Add(-back)
+		if !since.After(from) {
+			continue
+		}
+		query.Set("updatedMin", since.Format(time.RFC3339))
+		recent, _, err := handler.listEvents(ctx, request, ir, calendarID, query, func(candidate map[string]any) bool {
+			return textValue(candidate["updated"], "") == ""
+		})
+		if calendarChangesGone(err) {
+			continue
+		}
+		return append(events, recent...), err
+	}
+	return events, nil
 }
 
 // pruneCalendarSeen keeps the seen entries the next tick can still meet: that
@@ -286,9 +328,11 @@ func calendarEventMoment(raw any, location *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// listEvents reads every page of events.list (up to calendarTriggerMaxPages)
-// and answers the calendar's time zone with them.
-func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request engine.Request, ir workflow.IRNode, calendarID string, query url.Values) ([]map[string]any, string, error) {
+// listEvents reads every page of events.list and answers the events that keep
+// wants, or all of them without one, and the calendar's time zone. More pages
+// than calendarTriggerMaxPages is an error: the tick then keeps its cursor and
+// the log says why, where a list cut short would lose events without a word.
+func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request engine.Request, ir workflow.IRNode, calendarID string, query url.Values, keep func(map[string]any) bool) ([]map[string]any, string, error) {
 	events := make([]map[string]any, 0)
 	zone := ""
 	pageToken := ""
@@ -297,7 +341,7 @@ func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request eng
 		for key, values := range query {
 			pageQuery[key] = values
 		}
-		pageQuery.Set("maxResults", strconv.Itoa(calendarPageSize))
+		pageQuery.Set("maxResults", strconv.Itoa(calendarTriggerPageSize))
 		if pageToken != "" {
 			pageQuery.Set("pageToken", pageToken)
 		}
@@ -309,14 +353,19 @@ func (handler *GoogleCalendarPoller) listEvents(ctx context.Context, request eng
 		if err := googleCalendarAPI.call(ctx, handler.google, request, ir, "events.list", http.MethodGet, eventsURL(calendarID), pageQuery, nil, &answer); err != nil {
 			return nil, "", err
 		}
-		events = append(events, answer.Items...)
+		for _, candidate := range answer.Items {
+			if keep == nil || keep(candidate) {
+				events = append(events, candidate)
+			}
+		}
 		if zone == "" {
 			zone = answer.TimeZone
 		}
 		if answer.NextPageToken == "" {
-			break
+			return events, zone, nil
 		}
 		pageToken = answer.NextPageToken
 	}
-	return events, zone, nil
+	return nil, "", fmt.Errorf("node %q: the calendar has more events than one poll reads (%d); poll more often, or activate the workflow anew to start from now",
+		ir.Name, calendarTriggerMaxPages*calendarTriggerPageSize)
 }

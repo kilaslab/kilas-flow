@@ -27,8 +27,8 @@ func (store *memoryCursors) ClaimDue(context.Context, time.Time, string, time.Du
 	return []repository.DuePoll{next}, nil
 }
 
-func (store *memoryCursors) Complete(_ context.Context, id, cursor string, _ time.Time, _ string) error {
-	store.complete = append(store.complete, id+":"+cursor)
+func (store *memoryCursors) Complete(_ context.Context, due repository.DuePoll, cursor string, _ time.Time, _ string) error {
+	store.complete = append(store.complete, due.Cursor.ID+":"+cursor)
 	return nil
 }
 

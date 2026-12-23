@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -667,6 +668,8 @@ type gmailPollCursor struct {
 const (
 	// gmailPollBatch caps how many pending messages one tick fetches.
 	gmailPollBatch = 100
+	// gmailPollHistoryPages caps how many empty pages of history one tick reads.
+	gmailPollHistoryPages = 10
 	// gmailPollListPages caps a search at 10 pages of 500 messages.
 	gmailPollListPages = 10
 	// gmailPollSeen caps the memory of messages already emitted.
@@ -707,7 +710,7 @@ func (pollerHandler *GmailPoller) Poll(ctx context.Context, claim poller.Claim) 
 		if err == nil {
 			return items, next, nil
 		}
-		if !googleAPIStatus(err, 404) {
+		if !googleAPIStatus(err, 404) && !errors.Is(err, errGmailHistoryQuiet) {
 			return nil, claim.Cursor.Cursor, err
 		}
 	}
@@ -729,18 +732,9 @@ func (pollerHandler *GmailPoller) bootstrap(ctx context.Context, claim poller.Cl
 }
 
 func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
-	params := url.Values{}
-	params.Set("startHistoryId", cursor.HistoryID)
-	params.Add("historyTypes", "messageAdded")
-	contents, _, err := pollerHandler.google.do(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/history", params, nil)
+	payload, err := pollerHandler.historyPage(ctx, claim, ir, cursor.HistoryID)
 	if err != nil {
 		return nil, "", err
-	}
-	var payload map[string]any
-	if len(bytes.TrimSpace(contents)) > 0 {
-		if err := json.Unmarshal(contents, &payload); err != nil {
-			return nil, "", fmt.Errorf("node %q: decode google json: %w", ir.Name, err)
-		}
 	}
 	seen := map[string]struct{}{}
 	for _, id := range cursor.Seen {
@@ -748,11 +742,9 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 	}
 	items := make([]workflow.Item, 0)
 	nextSeen := append([]string{}, cursor.Seen...)
-	lastRecord := ""
 	history, _ := payload["history"].([]any)
 	for _, entry := range history {
 		row, _ := entry.(map[string]any)
-		lastRecord = strings.TrimSpace(textValue(row["id"], lastRecord))
 		added, _ := row["messagesAdded"].([]any)
 		for _, addedEntry := range added {
 			addedRow, _ := addedEntry.(map[string]any)
@@ -781,15 +773,57 @@ func (pollerHandler *GmailPoller) pollHistory(ctx context.Context, claim poller.
 	}
 	// The answer's historyId is the mailbox's newest, past the pages not read
 	// yet. Going on from the last record that was read is what keeps them.
-	if textValue(payload["nextPageToken"], "") != "" && lastRecord != "" {
-		next.HistoryID, next.At = lastRecord, cursor.At
+	if textValue(payload["nextPageToken"], "") != "" {
+		next.HistoryID, next.At = gmailLastRecord(history), cursor.At
 		claim.LeaveBacklog()
 	}
 	return items, next.encode(), nil
 }
 
+// errGmailHistoryQuiet says that many pages of history held no records, so
+// there is no record to go on from.
+var errGmailHistoryQuiet = errors.New("gmail history: only empty pages")
+
+// historyPage reads the first page of history after an ID that has records, or
+// the last page. Only a missing page token says that a page is the last: one
+// without records can have others behind it.
+func (pollerHandler *GmailPoller) historyPage(ctx context.Context, claim poller.Claim, ir workflow.IRNode, after string) (map[string]any, error) {
+	params := url.Values{}
+	params.Set("startHistoryId", after)
+	params.Add("historyTypes", "messageAdded")
+	for range gmailPollHistoryPages {
+		contents, _, err := pollerHandler.google.do(ctx, claim.Request, ir, GmailCredentialType, http.MethodGet, gmailAPIRoot+"/users/me/history", params, nil)
+		if err != nil {
+			return nil, err
+		}
+		var payload map[string]any
+		if len(bytes.TrimSpace(contents)) > 0 {
+			if err := json.Unmarshal(contents, &payload); err != nil {
+				return nil, fmt.Errorf("node %q: decode google json: %w", ir.Name, err)
+			}
+		}
+		token := textValue(payload["nextPageToken"], "")
+		if records, _ := payload["history"].([]any); token == "" || gmailLastRecord(records) != "" {
+			return payload, nil
+		}
+		params.Set("pageToken", token)
+	}
+	return nil, errGmailHistoryQuiet
+}
+
+// gmailLastRecord is the ID of the last of a page's history records.
+func gmailLastRecord(records []any) string {
+	last := ""
+	for _, record := range records {
+		row, _ := record.(map[string]any)
+		last = strings.TrimSpace(textValue(row["id"], last))
+	}
+	return last
+}
+
 // pollListed finds new mail by searching for it, when there is no history to
-// read: Gmail no longer knows the stored ID, or never gave one. It starts a
+// read: Gmail no longer knows the stored ID, or never gave one, or answers with
+// one empty page after another. It starts a
 // fresh history ID first, so what arrives during the search is not lost.
 func (pollerHandler *GmailPoller) pollListed(ctx context.Context, claim poller.Claim, ir workflow.IRNode, cursor gmailPollCursor) ([]workflow.Item, string, error) {
 	if historyID := pollerHandler.profileHistoryID(ctx, claim, ir); historyID != "" {

@@ -37,14 +37,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 - **Poll times that cannot run are refused.** A workflow whose polling trigger
   has an unknown mode, an hour of 25 or a cron expression that never fires no
-  longer activates, and the message names the rule. A workflow that is already
-  active with such a rule goes on polling, every minute if it has no valid rule,
-  and the server log names it.
+  longer activates or runs by hand, and the message names the rule. A workflow
+  that is already active with such a rule goes on polling, as often as before if
+  it has no valid rule, and the server log names it.
 - *Every Hour* polls at the minute it is set to (0 when none is), instead of an
   hour after the last poll. *Every X* without a unit or a value is every 2 hours,
   as in n8n; it was every minute, or that many minutes.
-- A poll that fails is tried again within 5 minutes, or at its next poll time if
-  that is sooner.
+- A poll that fails is tried again after 5 minutes, then after 10, 20 and so on
+  up to 4 hours, or at its next poll time if that is sooner.
+- *Every X* takes a fraction: 0.5 hours is every 30 minutes. It was every hour.
 
 ### Fixed
 
@@ -54,12 +55,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
   of several poll times. They now follow all of them, in the workflow's timezone
   or the server's default. The first look still comes right after activation, so
   what arrives before the first poll time is not missed. The editor shows Poll
-  Times as a form instead of JSON.
+  Times as a form; it showed an empty group.
+- **New poll times take effect when you publish them**, also when a poll is
+  running at that moment. Before, a trigger that polled once in two hours kept to
+  the poll it had planned.
+- **The Google Calendar trigger works when it polls rarely.** Google keeps changes
+  for some weeks, and less for some calendars. A trigger that asked further back
+  started over and reported nothing. It now reads the calendar itself and reports
+  every event created, updated or cancelled since its last poll. Only a single
+  cancelled date of a repeating event can still be missed, when Google no longer
+  has the change.
 - **A poll that finds many items emits all of them.** The RSS trigger lost every
   new entry past the 20th in one poll, the Gmail trigger every message past the
   first 100 changes, or past the newest 25 after a long pause. The rest now
   follow a minute later. An RSS feed with more than 200 entries no longer emits
   its old ones over and over.
+- **The RSS trigger starts over when its feed URL changes**, instead of starting
+  runs for what the other feed already holds. The first entry of a feed that was
+  empty at activation now starts one.
 - A weekly or monthly time in an imported n8n Cron node that leaves out its hour
   runs at 14:00, n8n's default, instead of midnight.
 

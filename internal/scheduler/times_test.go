@@ -25,6 +25,8 @@ func TestPollTimesNextForEveryMode(t *testing.T) {
 		"no poll times":            {map[string]any{}, "2026-12-23 10:21:30"},
 		"an empty collection":      {map[string]any{"pollTimes": map[string]any{}}, "2026-12-23 10:21:30"},
 		"an empty list":            {pollTimes(), "2026-12-23 10:21:30"},
+		"a list, empty":            {map[string]any{"pollTimes": []any{}}, "2026-12-23 10:21:30"},
+		"no list at all":           {map[string]any{"pollTimes": map[string]any{"item": nil}}, "2026-12-23 10:21:30"},
 		"every minute":             {pollTimes(fields{"mode": "everyMinute"}), "2026-12-23 10:21:30"},
 		"every hour":               {pollTimes(fields{"mode": "everyHour"}), "2026-12-23 11:00:00"},
 		"every hour at a minute":   {pollTimes(fields{"mode": "everyHour", "minute": 45.0}), "2026-12-23 10:45:00"},
@@ -42,6 +44,10 @@ func TestPollTimesNextForEveryMode(t *testing.T) {
 		"every X hours":            {pollTimes(fields{"mode": "everyX", "unit": "hours", "value": 48.0}), "2026-12-25 10:20:30"},
 		"every X, n8n's defaults":  {pollTimes(fields{"mode": "everyX"}), "2026-12-23 12:20:30"},
 		"every X seconds, floored": {pollTimes(fields{"mode": "everyX", "unit": "seconds", "value": 1.0}), "2026-12-23 10:20:45"},
+		"everyXMinutes":            {pollTimes(fields{"mode": "everyXMinutes", "value": 30.0}), "2026-12-23 10:50:30"},
+		"half an hour":             {pollTimes(fields{"mode": "everyX", "unit": "hours", "value": 0.5}), "2026-12-23 10:50:30"},
+		"an hour and a half":       {pollTimes(fields{"mode": "everyX", "unit": "hours", "value": "1.5"}), "2026-12-23 11:50:30"},
+		"never under a minute":     {pollTimes(fields{"mode": "everyX", "unit": "minutes", "value": 0.2}), "2026-12-23 10:21:30"},
 		"custom":                   {pollTimes(fields{"mode": "custom", "cronExpression": "30 7 * * 1-5"}), "2026-12-24 07:30:00"},
 		"custom with seconds":      {pollTimes(fields{"mode": "custom", "cronExpression": "30 8 4 * * *"}), "2026-12-24 04:08:30"},
 		"custom with its own zone": {pollTimes(fields{"mode": "custom", "cronExpression": "TZ=Asia/Jakarta 0 18 * * *"}), "2026-12-23 11:00:00"},
@@ -62,7 +68,7 @@ func TestPollTimesNextForEveryMode(t *testing.T) {
 }
 
 // A rule that cannot run is refused by number and reason. The times beside the
-// error still poll: the valid rules, or every minute without one.
+// error still poll: the valid rules, or as often as before without one.
 func TestReadPollTimesRefusesWhatCannotRun(t *testing.T) {
 	t.Parallel()
 
@@ -78,7 +84,8 @@ func TestReadPollTimesRefusesWhatCannotRun(t *testing.T) {
 		"day zero":                   {pollTimes(fields{"mode": "everyMonth", "dayOfMonth": 0.0}), "day of the month must be in range 1-31"},
 		"an expression":              {pollTimes(fields{"mode": "everyDay", "hour": "={{ $json.hour }}"}), "hour must be a whole number"},
 		"half an hour":               {pollTimes(fields{"mode": "everyDay", "hour": 9.5}), "hour must be a whole number, not 9.5"},
-		"every zero minutes":         {pollTimes(fields{"mode": "everyX", "unit": "minutes", "value": 0.0}), "value must be at least 1"},
+		"an every that is no number": {pollTimes(fields{"mode": "everyX", "unit": "minutes", "value": "={{ 5 }}"}), "value must be a number"},
+		"every zero minutes":         {pollTimes(fields{"mode": "everyX", "unit": "minutes", "value": 0.0}), "value must be more than 0"},
 		"more than a duration has":   {pollTimes(fields{"mode": "everyX", "unit": "hours", "value": 1e12}), "at most a year"},
 		"an unknown unit":            {pollTimes(fields{"mode": "everyX", "unit": "days", "value": 1.0}), `unit "days" is not known`},
 		"custom without a cron":      {pollTimes(fields{"mode": "custom"}), "needs a cron expression"},
@@ -93,8 +100,8 @@ func TestReadPollTimesRefusesWhatCannotRun(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Errorf("ReadPollTimes() error = %v, want it to say %q", err, test.want)
 			}
-			if got := times.Next(now, now); !got.Equal(now.Add(time.Minute)) {
-				t.Errorf("Next() = %s, want a minute later", got)
+			if got := times.Next(now, now); !got.After(now) || got.After(now.Add(time.Hour)) {
+				t.Errorf("Next() = %s, want it to keep polling", got)
 			}
 		})
 	}
@@ -118,10 +125,11 @@ func TestReschedulingAPolledTrigger(t *testing.T) {
 		parameters    map[string]any
 		planned, want time.Time
 	}{
-		"a poll that is due stays due":        {daily, now.Add(-time.Second), now.Add(-time.Second)},
-		"an earlier plan gives way to a time": {daily, now.Add(time.Minute), time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)},
-		"a later plan gives way to an every":  {twoHours, now.AddDate(0, 1, 0), now.Add(2 * time.Hour)},
-		"publishing does not delay an every":  {twoHours, now.Add(time.Minute), now.Add(time.Minute)},
+		"a poll that is due stays due":       {daily, now.Add(-time.Second), now.Add(-time.Second)},
+		"a pending retry stays":              {daily, now.Add(5 * time.Minute), now.Add(5 * time.Minute)},
+		"a later plan gives way to a time":   {daily, now.AddDate(0, 1, 0), time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)},
+		"a later plan gives way to an every": {twoHours, now.AddDate(0, 1, 0), now.Add(2 * time.Hour)},
+		"publishing does not delay an every": {twoHours, now.Add(time.Minute), now.Add(time.Minute)},
 	} {
 		times, err := scheduler.ReadPollTimes(test.parameters, "")
 		if err != nil {
@@ -129,6 +137,34 @@ func TestReschedulingAPolledTrigger(t *testing.T) {
 		}
 		if got := times.Reschedule(test.planned, now); !got.Equal(test.want) {
 			t.Errorf("%s: Reschedule() = %s, want %s", name, got, test.want)
+		}
+	}
+}
+
+// A version activated while anything passed goes on as often as it did when its
+// only rule cannot run, not every minute.
+func TestARefusedRuleKeepsItsFormerInterval(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 23, 10, 20, 0, 0, time.UTC)
+	for name, test := range map[string]struct {
+		rule fields
+		want time.Duration
+	}{
+		"every hour at minute 75":  {fields{"mode": "everyHour", "minute": 75.0}, time.Hour},
+		"every zero hours":         {fields{"mode": "everyX", "unit": "hours", "value": 0.0}, time.Hour},
+		"every zero, no unit":      {fields{"mode": "everyX", "value": 0.0}, time.Minute},
+		"every expression hours":   {fields{"mode": "everyX", "unit": "hours", "value": "={{ 6 }}"}, time.Hour},
+		"every 5 of an odd unit":   {fields{"mode": "everyX", "unit": "days", "value": 5.0}, 5 * time.Minute},
+		"more than a duration has": {fields{"mode": "everyX", "unit": "hours", "value": 1e300}, time.Minute},
+		"an unknown mode":          {fields{"mode": "cron", "value": 30.0}, time.Minute},
+	} {
+		times, err := scheduler.ReadPollTimes(pollTimes(test.rule), "")
+		if err == nil {
+			t.Errorf("%s: ReadPollTimes() accepted it", name)
+		}
+		if got := times.Next(now, now); !got.Equal(now.Add(test.want)) || times.Interval() != test.want {
+			t.Errorf("%s: Next() = %s, Interval() = %s, want %s from now", name, got, times.Interval(), test.want)
 		}
 	}
 }

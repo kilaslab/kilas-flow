@@ -28,10 +28,13 @@ const DefaultBudget = 2 * time.Minute
 // say. A trigger that polls once a day must not lose a day to one failed
 // request, nor take a batch a day out of a full mailbox.
 const (
-	// retryDelay follows a poll that failed.
-	retryDelay = 5 * time.Minute
-	// baselineRetryDelay follows a first poll that failed: until it succeeds,
-	// what arrives is not recorded as new.
+	// retryDelay follows a poll that failed. It doubles with every further
+	// failure in a row, up to maximumRetryDelay: an account that keeps refusing
+	// a password may be locked for being asked too often.
+	retryDelay        = 5 * time.Minute
+	maximumRetryDelay = 4 * time.Hour
+	// baselineRetryDelay takes retryDelay's place until the first poll has
+	// succeeded, because what arrives before that is not recorded as new.
 	baselineRetryDelay = time.Minute
 	// backlogDelay follows a poll that stopped at its handler's batch limit.
 	backlogDelay = time.Minute
@@ -88,6 +91,17 @@ type Service struct {
 	// warned holds the version each poll's unusable poll times were last
 	// reported for, so a trigger polling every minute says it once.
 	warned sync.Map
+	// failed holds each poll's failures in a row, as a failedPolls. It is this
+	// process's own count: a restart starts again from retryDelay, and replicas
+	// that share a failing poll each count what they saw.
+	failed sync.Map
+}
+
+// failedPolls counts per version, so that publishing a repaired workflow starts
+// over.
+type failedPolls struct {
+	versionID string
+	count     int
 }
 
 // Options configures the poller.
@@ -197,10 +211,6 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	// so the next time always belongs to what is published. Only that time is
 	// stored: a restart finds it as it was.
 	next = service.pollTimes(due, version.Document, node).Next(dueAt(due, now), now)
-	retry := sooner(next, now.Add(retryDelay))
-	if due.Cursor.Cursor == "" {
-		retry = sooner(next, now.Add(baselineRetryDelay))
-	}
 	budget, cancel := context.WithTimeout(ctx, service.budget)
 	defer cancel()
 	backlog := false
@@ -211,7 +221,7 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 		backlog: &backlog,
 	})
 	if err != nil {
-		_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
+		_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
 		return 0, err
 	}
 	if cursor == "" {
@@ -221,17 +231,18 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 	for _, payloadItem := range items {
 		body, marshalErr := json.Marshal(payloadItem.JSON)
 		if marshalErr != nil {
-			_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
+			_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
 			return queued, fmt.Errorf("encode poll item: %w", marshalErr)
 		}
 		if err := service.queue(ctx, due.Cursor.TenantID, due.Cursor.WorkflowID, due.WorkflowVersionID, due.Cursor.NodeID, body); err != nil {
 			// Keep the old cursor so these items are fetched again. Advancing
 			// after a queue failure would drop mail that never ran.
-			_ = service.complete(ctx, due, due.Cursor.Cursor, retry)
+			_ = service.complete(ctx, due, due.Cursor.Cursor, service.retryAt(due, now, next))
 			return queued, fmt.Errorf("queue polled execution: %w", err)
 		}
 		queued++
 	}
+	service.failed.Delete(due.Cursor.ID)
 	if backlog {
 		next = sooner(next, now.Add(backlogDelay))
 	}
@@ -243,18 +254,40 @@ func (service *Service) runOne(ctx context.Context, now time.Time, due repositor
 
 // pollTimes reads when a claimed trigger polls. Rules that cannot run are
 // refused at activation now, but a workflow activated before that may still
-// hold some. It goes on polling with the rules that are valid, or every minute
-// as it did, and the log names it.
+// hold some. It goes on polling with the rules that are valid, or as often as it
+// did when none is, and the log names it.
 func (service *Service) pollTimes(due repository.DuePoll, document workflow.Document, node workflow.Node) scheduler.PollTimes {
 	times, err := scheduler.ReadPollTimes(node.Parameters, scheduler.WorkflowZone(document, service.zone))
 	if err != nil {
 		if previous, _ := service.warned.Swap(due.Cursor.ID, due.WorkflowVersionID); previous != due.WorkflowVersionID {
-			service.logger.Warn("an active workflow has poll times that cannot run; it keeps polling with its valid ones, or every minute without any, "+
+			service.logger.Warn("an active workflow has poll times that cannot run; it keeps polling with its valid ones, or without any as often as before, "+
 				"and its next activation is refused until they are fixed",
 				"tenant", due.Cursor.TenantID, "workflow", due.Cursor.WorkflowID, "node", due.Cursor.NodeID, "error", err)
 		}
 	}
 	return times
+}
+
+// retryAt counts one more failure of a poll and answers when it is tried
+// again: never later than its poll times ask for.
+func (service *Service) retryAt(due repository.DuePoll, now, next time.Time) time.Time {
+	failed := failedPolls{versionID: due.WorkflowVersionID}
+	if previous, found := service.failed.Load(due.Cursor.ID); found && previous.(failedPolls).versionID == failed.versionID {
+		failed = previous.(failedPolls)
+	}
+	delay := retryDelay
+	if due.Cursor.Cursor == "" {
+		delay = baselineRetryDelay
+	}
+	for range failed.count {
+		if delay *= 2; delay >= maximumRetryDelay {
+			delay = maximumRetryDelay
+			break
+		}
+	}
+	failed.count++
+	service.failed.Store(due.Cursor.ID, failed)
+	return sooner(next, now.Add(delay))
 }
 
 func dueAt(due repository.DuePoll, now time.Time) time.Time {
@@ -272,7 +305,7 @@ func sooner(left, right time.Time) time.Time {
 }
 
 func (service *Service) complete(ctx context.Context, due repository.DuePoll, cursor string, next time.Time) error {
-	return service.cursors.Complete(ctx, due.Cursor.ID, cursor, next, service.workerID)
+	return service.cursors.Complete(ctx, due, cursor, next, service.workerID)
 }
 
 // Start runs Tick on an interval until the context is cancelled.

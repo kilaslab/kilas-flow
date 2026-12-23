@@ -175,27 +175,37 @@ func NewRSSFeedPoller(policy safehttp.Policy) *RSSFeedPoller {
 // which re-emits an older-but-newly-published entry and misses same-second
 // ones; a feed entry's GUID or link is the identity the feed itself declares.
 type rssPollCursor struct {
+	// URL is the feed Seen belongs to: another one starts a new baseline
+	// instead of reporting all its entries as new. A cursor from before it was
+	// kept has none, and belongs to the feed it is polled for.
+	URL  string   `json:"url,omitempty"`
 	Seen []string `json:"seen"`
+	// Size is the most entries the feed has held.
+	Size int `json:"size,omitempty"`
+	// Backlog counts the polls in a row that left entries for the next.
+	Backlog int `json:"backlog,omitempty"`
 }
 
 func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim) ([]workflow.Item, string, error) {
-	feed, err := fetchFeed(ctx, pollerHandler.policy, pollerHandler.client, textValue(claim.Node.Parameters["feedUrl"], ""))
+	feedURL := strings.TrimSpace(textValue(claim.Node.Parameters["feedUrl"], ""))
+	feed, err := fetchFeed(ctx, pollerHandler.policy, pollerHandler.client, feedURL)
 	if err != nil {
 		return nil, claim.Cursor.Cursor, err
 	}
 	entries := feedEntries(feed, customFieldList(mapValue(claim.Node.Parameters["options"])["customFields"]))
 	var cursor rssPollCursor
-	if strings.TrimSpace(claim.Cursor.Cursor) != "" {
-		_ = json.Unmarshal([]byte(claim.Cursor.Cursor), &cursor)
-	}
+	hasBaseline := strings.TrimSpace(claim.Cursor.Cursor) != "" &&
+		json.Unmarshal([]byte(claim.Cursor.Cursor), &cursor) == nil &&
+		(cursor.URL == "" || cursor.URL == feedURL)
 	seen := map[string]bool{}
 	for _, guid := range cursor.Seen {
 		seen[guid] = true
 	}
 	// No baseline yet: everything the feed holds becomes the baseline, so
-	// activation emits only what is published afterwards.
-	if len(cursor.Seen) == 0 {
-		next := rssPollCursor{}
+	// activation emits only what is published afterwards. That can be nothing:
+	// the first entry of an empty feed is new.
+	if !hasBaseline {
+		next := rssPollCursor{URL: feedURL}
 		for _, entry := range entries {
 			next.Seen = append(next.Seen, entryGUID(entry))
 		}
@@ -205,15 +215,21 @@ func (pollerHandler *RSSFeedPoller) Poll(ctx context.Context, claim poller.Claim
 	}
 
 	items := []workflow.Item{}
-	next := rssPollCursor{Seen: append([]string{}, cursor.Seen...)}
+	next := rssPollCursor{URL: feedURL, Seen: append([]string{}, cursor.Seen...), Size: cursor.Size}
 	for _, entry := range entries {
 		guid := entryGUID(entry)
 		if guid == "" || seen[guid] {
 			continue
 		}
 		if len(items) == rssPollBatch {
-			// The rest are not marked as seen, so the next poll emits them.
-			claim.LeaveBacklog()
+			// The rest are not marked as seen, so the next poll emits them. It
+			// follows at once for as many polls as the feed's entries fill: one
+			// that names its entries anew on every request has no last batch,
+			// and would be polled every minute for good.
+			if (cursor.Backlog+1)*rssPollBatch < len(entries) {
+				next.Backlog = cursor.Backlog + 1
+				claim.LeaveBacklog()
+			}
 			break
 		}
 		items = append(items, workflow.Item{JSON: entry})
@@ -239,8 +255,12 @@ func entryGUID(entry map[string]any) string {
 // cap forgets the oldest identities, but never one of an entry the feed may
 // still hold: forgotten, it would be emitted as new. By the time a feed has
 // published as many entries again as it holds, the first ones have left it.
+//
+// The feed is as large as it has ever been, not as its last answer: a server
+// that leaves entries out once, or all of them, gives them again later.
 func (cursor *rssPollCursor) cap(feedSize int) {
-	limit := max(rssPollSeen, 2*feedSize)
+	cursor.Size = max(cursor.Size, feedSize)
+	limit := max(rssPollSeen, 2*cursor.Size)
 	if len(cursor.Seen) > limit {
 		cursor.Seen = cursor.Seen[len(cursor.Seen)-limit:]
 	}

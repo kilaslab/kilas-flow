@@ -34,7 +34,7 @@ func (store *oneTrigger) ClaimDue(_ context.Context, now time.Time, _ string, _ 
 	return []repository.DuePoll{{Cursor: store.row, WorkflowVersionID: "v1"}}, nil
 }
 
-func (store *oneTrigger) Complete(_ context.Context, _, cursor string, next time.Time, _ string) error {
+func (store *oneTrigger) Complete(_ context.Context, _ repository.DuePoll, cursor string, next time.Time, _ string) error {
 	store.row.Cursor, store.row.NextPollAt = cursor, &next
 	return nil
 }
@@ -146,6 +146,105 @@ func TestAFeedLongerThanTheWatermarkEmitsOnlyWhatIsNew(t *testing.T) {
 	wantEach(t, items, "guid", "g", 301, 305)
 }
 
+// feedTrigger polls feeds one time after another, carrying the cursor along.
+type feedTrigger struct {
+	t      *testing.T
+	server *httptest.Server
+	// answers holds each path's current feed.
+	answers map[string]string
+	cursor  string
+}
+
+func newFeedTrigger(t *testing.T) *feedTrigger {
+	feed := &feedTrigger{t: t, answers: map[string]string{}}
+	feed.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, feed.answers[r.URL.Path])
+	}))
+	t.Cleanup(feed.server.Close)
+	return feed
+}
+
+// drain polls until nothing new comes, as a backlog does, and answers what did.
+func (feed *feedTrigger) drain(path string) []map[string]any {
+	feed.t.Helper()
+	var emitted []map[string]any
+	for {
+		items, next, err := nodes.NewRSSFeedPoller(localPolicy()).Poll(context.Background(), poller.Claim{
+			Cursor: repository.PollCursor{Cursor: feed.cursor},
+			Node:   workflow.Node{Type: nodes.RssFeedReadTriggerNodeType, Parameters: map[string]any{"feedUrl": feed.server.URL + path}},
+		})
+		if err != nil {
+			feed.t.Fatalf("Poll() error = %v", err)
+		}
+		feed.cursor = next
+		if len(items) == 0 {
+			return emitted
+		}
+		for _, item := range items {
+			emitted = append(emitted, item.JSON)
+		}
+	}
+}
+
+// Another feed's entries are not news of the one before it.
+func TestAnotherFeedURLStartsANewBaseline(t *testing.T) {
+	feed := newFeedTrigger(t)
+	feed.answers["/a"], feed.answers["/b"] = feedOf(1, 5), feedOf(1000, 1499)
+	feed.drain("/a")
+	if emitted := feed.drain("/b"); len(emitted) != 0 {
+		t.Fatalf("another feed URL emitted %d entries, want a baseline", len(emitted))
+	}
+	feed.answers["/b"] = feedOf(1000, 1501)
+	wantEach(t, feed.drain("/b"), "guid", "g", 1500, 1501)
+
+	// A cursor from before the URL was kept belongs to the feed it is polled for.
+	feed.cursor = `{"seen":["g1","g2","g3","g4"]}`
+	wantEach(t, feed.drain("/a"), "guid", "g", 5, 5)
+}
+
+// One short answer does not make the trigger forget the entries it left out.
+func TestAShortFeedAnswerForgetsNothing(t *testing.T) {
+	feed := newFeedTrigger(t)
+	feed.answers["/"] = feedOf(1, 300)
+	feed.drain("/")
+	for _, short := range []string{feedOf(1, 0), feedOf(299, 305)} {
+		feed.answers["/"] = short
+		feed.drain("/")
+	}
+	feed.answers["/"] = feedOf(1, 307)
+	wantEach(t, feed.drain("/"), "guid", "g", 306, 307)
+}
+
+// A feed with nothing in it yet has its baseline: its first entry is new.
+func TestTheFirstEntryOfAnEmptyFeedIsEmitted(t *testing.T) {
+	feed := newFeedTrigger(t)
+	feed.answers["/"] = feedOf(1, 0)
+	feed.drain("/")
+	feed.answers["/"] = feedOf(1, 1)
+	wantEach(t, feed.drain("/"), "guid", "g", 1, 1)
+}
+
+// A feed that gives its entries another link on every request, and no guid,
+// never runs out of new ones. It is not polled every minute for that.
+func TestAFeedThatNeverRunsOutKeepsItsPollTimes(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		var body strings.Builder
+		for index := range 50 {
+			fmt.Fprintf(&body, `<item><title>t</title><link>https://example.com/%d?session=%d</link></item>`, index, requests)
+		}
+		_, _ = io.WriteString(w, `<rss version="2.0"><channel><title>f</title>`+body.String()+`</channel></rss>`)
+	}))
+	t.Cleanup(server.Close)
+	_, polls := pollDaily(t, nodes.NewRSSFeedPoller(localPolicy()),
+		workflow.Node{Type: nodes.RssFeedReadTriggerNodeType, Parameters: map[string]any{"feedUrl": server.URL}},
+		engine.Request{}, func() {})
+	if polls != 3 {
+		t.Errorf("took %d polls from 09:00 to noon, want the 3 that hold 50 entries", polls)
+	}
+}
+
 func TestADailyMailboxPollFetchesEveryBatch(t *testing.T) {
 	server := startFakeNodesIMAP(t, map[uint32]string{1: multipartMail("old")})
 	resolver := &stubCredentials{credential: engine.Credential{ID: "cred-mail", Name: "Mail", Type: nodes.IMAPCredentialType}}
@@ -197,8 +296,11 @@ type pagedGmail struct {
 	// messages is how many the mailbox holds; message N is history record N.
 	messages  int
 	forgotten int
-	listSize  int
-	searches  []string
+	// quiet is how many pages of history hold no records before the first that
+	// does: changes of kinds the trigger does not ask for.
+	quiet    int
+	listSize int
+	searches []string
 }
 
 func (mailbox *pagedGmail) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +315,10 @@ func (mailbox *pagedGmail) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		start, _ := strconv.Atoi(query.Get("startHistoryId"))
 		if start < mailbox.forgotten {
 			http.Error(w, "expired", http.StatusNotFound)
+			return
+		}
+		if page, _ := strconv.Atoi(query.Get("pageToken")); page < mailbox.quiet {
+			fmt.Fprintf(w, `{"historyId":"%d","nextPageToken":"%d"}`, mailbox.messages, page+1)
 			return
 		}
 		records := []map[string]any{}
@@ -262,6 +368,16 @@ func TestADailyGmailPollReadsEveryHistoryPage(t *testing.T) {
 	wantEach(t, items, "id", "m", 6, 255)
 	if polls != 3 {
 		t.Errorf("took %d polls, want 3 pages of up to 100", polls)
+	}
+}
+
+// A page of history can hold no records and still not be the last.
+func TestGmailReadsPastAnEmptyHistoryPage(t *testing.T) {
+	for _, quiet := range []int{1, 3, 40} {
+		mailbox := &pagedGmail{t: t, messages: 5, listSize: 500}
+		items, _ := mailbox.poll(func() { mailbox.messages, mailbox.quiet = 8, quiet })
+		t.Logf("after %d empty pages", quiet)
+		wantEach(t, items, "id", "m", 6, 8)
 	}
 }
 

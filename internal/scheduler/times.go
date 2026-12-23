@@ -77,7 +77,7 @@ func ReadTriggerTime(fields map[string]any) (Interval, error) {
 		interval.TriggerAtMinute = number("minute", 0)
 	case "everyx":
 		value := number("value", DefaultTimeValue)
-		switch unit := timeUnit(fields); unit {
+		switch unit := timeUnit(fields, DefaultTimeUnit); unit {
 		case "minutes":
 			interval.Field, interval.MinutesInterval = FieldMinutes, value
 		case "hours":
@@ -99,11 +99,11 @@ func ReadTriggerTime(fields map[string]any) (Interval, error) {
 	return interval, nil
 }
 
-func timeUnit(fields map[string]any) string {
+func timeUnit(fields map[string]any, fallback string) string {
 	unit := strings.ToLower(strings.TrimSpace(text(fields["unit"])))
 	switch unit {
 	case "":
-		return DefaultTimeUnit
+		return fallback
 	case "second", "minute", "hour":
 		return unit + "s"
 	}
@@ -160,7 +160,7 @@ type PollTimes struct {
 //
 // The error names every rule that cannot run, and is what refuses an
 // activation. The times beside it are still usable: the rules that are valid,
-// or every minute when none is. That is what a workflow activated before
+// or formerInterval when none is. That is what a workflow activated before
 // invalid rules were refused goes on polling with, because the alternative is a
 // trigger that stops with nobody watching.
 func ReadPollTimes(parameters map[string]any, zone string) (PollTimes, error) {
@@ -177,6 +177,9 @@ func ReadPollTimes(parameters map[string]any, zone string) (PollTimes, error) {
 	}
 	if len(times.every) == 0 && len(times.crons) == 0 {
 		times.every = []time.Duration{time.Minute}
+		if len(entries) > 0 {
+			times.every[0] = formerInterval(entries[0])
+		}
 	}
 	if len(problems) > 0 {
 		return times, fmt.Errorf("%s", strings.Join(problems, "; "))
@@ -184,16 +187,45 @@ func ReadPollTimes(parameters map[string]any, zone string) (PollTimes, error) {
 	return times, nil
 }
 
+// formerInterval is how often a trigger whose first rule is this one polled
+// before rules that cannot run were refused.
+func formerInterval(entry any) time.Duration {
+	fields, _ := entry.(map[string]any)
+	switch strings.ToLower(strings.TrimSpace(text(fields["mode"]))) {
+	case "everyhour":
+		return time.Hour
+	case "everyx", "everyxminutes":
+		unit := time.Minute
+		switch timeUnit(fields, "minutes") {
+		case "hours":
+			unit = time.Hour
+		case "seconds":
+			return MinimumPollSeconds * time.Second
+		}
+		value, err := duration(fields, "value", DefaultTimeValue)
+		if err != nil || value < 1 {
+			return unit
+		}
+		if value <= float64(maximumPollInterval/unit) {
+			return time.Duration(value) * unit
+		}
+	}
+	return time.Minute
+}
+
 func pollTimeEntries(value any) ([]any, bool) {
 	if value == nil || value == "" {
+		return nil, true
+	}
+	if list, ok := value.([]any); ok && len(list) == 0 {
 		return nil, true
 	}
 	collection, ok := value.(map[string]any)
 	if !ok {
 		return nil, false
 	}
-	if collection["item"] == nil {
-		return nil, len(collection) == 0
+	if entries, named := collection["item"]; entries == nil {
+		return nil, named || len(collection) == 0
 	}
 	entries, ok := collection["item"].([]any)
 	return entries, ok
@@ -209,7 +241,10 @@ func (times *PollTimes) add(entry any) error {
 		times.every = append(times.every, time.Minute)
 		return nil
 	case "everyx":
-		return times.addEveryX(fields)
+		return times.addEveryX(fields, timeUnit(fields, DefaultTimeUnit))
+	case "everyxminutes":
+		// Not one of n8n's modes, but one this server has always read.
+		return times.addEveryX(fields, timeUnit(fields, "minutes"))
 	}
 	interval, err := ReadTriggerTime(fields)
 	if err != nil {
@@ -226,28 +261,49 @@ func (times *PollTimes) add(entry any) error {
 	return nil
 }
 
-func (times *PollTimes) addEveryX(fields map[string]any) error {
-	value, err := fixedNumber(fields, "value", DefaultTimeValue)
+func (times *PollTimes) addEveryX(fields map[string]any, unitName string) error {
+	value, err := duration(fields, "value", DefaultTimeValue)
 	if err != nil {
 		return err
 	}
-	var unit time.Duration
-	switch name := timeUnit(fields); name {
+	unit, shortest := time.Duration(0), time.Minute
+	switch unitName {
 	case "seconds":
 		// Not one of n8n's units, but one this server has always read.
-		unit = time.Second
+		unit, shortest = time.Second, MinimumPollSeconds*time.Second
 	case "minutes":
 		unit = time.Minute
 	case "hours":
 		unit = time.Hour
 	default:
-		return fmt.Errorf("unit %q is not known: use minutes or hours", name)
+		return fmt.Errorf("unit %q is not known: use minutes or hours", unitName)
 	}
-	if value < 1 || value > int(maximumPollInterval/unit) {
-		return fmt.Errorf("value must be at least 1 and at most a year, not %d", value)
+	if value <= 0 || value > float64(maximumPollInterval/unit) {
+		return fmt.Errorf("value must be more than 0 and at most a year, not %v", value)
 	}
-	times.every = append(times.every, max(time.Duration(value)*unit, MinimumPollSeconds*time.Second))
+	times.every = append(times.every, max(time.Duration(value*float64(unit)), shortest))
 	return nil
+}
+
+// duration reads how many units an "every X" waits. Unlike a time of day it may
+// be a fraction: half an hour is a wait like any other.
+func duration(fields map[string]any, key string, fallback float64) (float64, error) {
+	switch value := fields[key].(type) {
+	case nil:
+		return fallback, nil
+	case int:
+		return float64(value), nil
+	case float64:
+		return value, nil
+	case string:
+		if strings.TrimSpace(value) == "" {
+			return fallback, nil
+		}
+		if number, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && !math.IsNaN(number) {
+			return number, nil
+		}
+	}
+	return 0, fmt.Errorf("%s must be a number, not %v", key, fields[key])
 }
 
 // Interval is the shortest "every N" among the rules, or a minute when they
@@ -329,18 +385,19 @@ const maximumSkippedRuns = 512
 // Reschedule is when a trigger that already has a cursor polls next once its
 // workflow is published again, possibly with other poll times.
 //
-// A poll that is due and has not run yet stays due. Otherwise the new rules
-// decide, except that publishing never pushes an "every N" poll further away:
-// a workflow republished every hour would never reach a two-hour poll.
+// The plan it had stands when it comes first. It may be a poll that is due and
+// has not run yet, a retry, the rest of a backlog, or an "every N" that a
+// workflow republished every hour would otherwise never reach; and a poll too
+// many finds nothing, where one put off for a month is missed.
 func (times PollTimes) Reschedule(planned, now time.Time) time.Time {
-	if !planned.After(now) {
-		return planned
+	return earlier(planned, times.Next(now, now))
+}
+
+func earlier(left, right time.Time) time.Time {
+	if right.Before(left) {
+		return right
 	}
-	next := times.Next(now, now)
-	if len(times.every) > 0 && planned.Before(next) {
-		return planned
-	}
-	return next
+	return left
 }
 
 // WorkflowZone is the zone a document's times are read in: its own timezone
