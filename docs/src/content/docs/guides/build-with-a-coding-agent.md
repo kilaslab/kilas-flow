@@ -29,11 +29,11 @@ sudo mv kilasflow /usr/local/bin/
 
 ### 2. Give it a key
 
-Skip this while sign-in is off: the server then takes every call, and scopes don't
-apply. The commands look for it at `http://127.0.0.1:8080`, or where `KILASFLOW_URL`
-says.
+Skip this on a server that asks nobody to sign in: it takes every call, and scopes
+don't apply. The commands look for the server at `http://127.0.0.1:8080`, or where
+`KILASFLOW_URL` says.
 
-With sign-in on, make a key under **Settings**, **API keys**. It can do everything in
+Make a key under **Settings**, **API keys**. It can do everything in
 your workspace, so use it once, to make a smaller one for the agent:
 
 ```sh

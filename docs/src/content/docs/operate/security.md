@@ -25,8 +25,8 @@ an administrator, because it is.
 
 ## Before anyone else can reach it
 
-1. **Turn sign-in on** ([how](/start/install/#turning-authentication-on)) and
-   serve the port over HTTPS.
+1. **Create the owner account** ([how](/start/install/)), so that everybody has to
+   sign in, and serve the port over HTTPS.
 2. **Set `KILASFLOW_ENCRYPTION_KEY`** and keep a copy away from the server and
    its backups: with the key beside it, a backup gives away every credential.
 3. **Set `server.public_url`** to the address people use.

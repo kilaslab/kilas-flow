@@ -6,10 +6,10 @@ sidebar:
 ---
 
 A **tenant** is one customer in KilasFlow, with workflows, credentials, runs and
-accounts of its own. If your install serves one customer and sign-in is off, you
-have nothing to set up: everything belongs to a tenant named `default`.
+accounts of its own. If your install serves one customer, you have nothing to set
+up: everything, the owner account included, belongs to a tenant named `default`.
 
-For more than one customer, turn sign-in on. Then:
+For more than one customer:
 
 1. You set the **operator key**, the one credential that can create tenants.
 2. With it you create each tenant, its first account and its first API key.
