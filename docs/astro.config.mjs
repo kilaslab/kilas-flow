@@ -347,7 +347,7 @@ export default defineConfig({
 							label: 'Agent skills bundle',
 							url: 'https://github.com/kilaslab/kilas-flow/tree/main/skills',
 							description:
-								'The skills embedded in the binary; `kilasflow skills install --target claude` (or codex, agents) installs them for a coding agent. `kilasflow mcp serve` exposes the same verbs over stdio.',
+								'The skills embedded in the binary; `kilasflow skills install --target claude` (or codex, agents) installs them for a coding agent. `kilasflow mcp serve` exposes the same verbs over stdio, or over HTTP with `--http`.',
 						},
 					],
 				}),

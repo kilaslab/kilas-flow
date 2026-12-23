@@ -486,7 +486,7 @@ func sharedSettings() []node.PropertyDefinition {
 				{Label: "Continue (regular output)", Value: "continueRegularOutput"},
 				{Label: "Continue (using error output)", Value: "continueErrorOutput"},
 			},
-			Description: "What happens when this node fails: stop the workflow, carry on with an empty item, or route the failed items to this node's Error output.",
+			Description: "What happens when this node fails: stop the workflow, carry on with an error item in its place, or route the failed items to this node's Error output.",
 		},
 		{Key: "retryOnFail", Label: "Retry on Fail", Kind: node.PropertyBoolean, Default: false},
 		{Key: "timeoutSeconds", Label: "Timeout (seconds)", Kind: node.PropertyNumber, Default: 0},

@@ -520,7 +520,7 @@ Parameters:
 | `responseData` | options | no | `firstEntryJson` |  Options: `firstEntryJson`, `allEntries`, `noData`. |
 | `options` | collection | no | — |  |
 | `options.responseCode` | number | no | — | The status the caller is answered with when the workflow does not choose one. |
-| `options.responseHeaders` | keyValue | no | — | Headers added to every response from this endpoint. |
+| `options.responseHeaders` | keyValue | no | — | Headers for an answer sent immediately or as a stream. A Respond to Webhook node sets its own. |
 | `options.allowedOrigins` | string | no | `*` | Comma-separated origins a browser page may call this endpoint from. `*` accepts any. |
 | `options.ipWhitelist` | string | no | — | Comma-separated addresses or CIDR ranges allowed to call this endpoint. Empty accepts every caller. |
 | `options.bodySchema` | json | no | — | A JSON Schema the request body must match, for POST, PUT, PATCH and DELETE. A request that does not match is answered 400, listing each failing field, before any run starts. |
@@ -1046,7 +1046,7 @@ Parameters:
 
 ## kilasflow.datastore
 
-Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column is one statement (created at exactly that id, never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.
+Stores rows in a KilasFlow data table: insert, read, update, upsert, increment and delete without holding a database credential. A filtered update, delete or clear writes in one statement, atomic per row on both drivers: concurrent writers never interleave inside a row, the last writer wins, and nothing takes a row lock. Upsert matched on the id column or on a unique column is one statement (never inserted twice); upsert matched on any other column is read-then-write in no single transaction, so two concurrent upserts against the same filter may both insert. A counter or flag that must not lose writes uses Increment, which adds to a number column in one statement and returns the new value, never Get followed by Update.
 
 | | |
 | --- | --- |
@@ -4237,7 +4237,7 @@ Parameters:
 
 | Parameter | Kind | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone setting, which defaults to UTC. |
+| `rule` | fixedCollection | no | — | When this workflow runs. Several intervals may be added: "every weekday at 09:00" and "the 1st of the month at 06:00" are two rules on one trigger, not two triggers. Times are read in the workflow's timezone, or the server's default when it has none. |
 | `cron` | string | no | — | Kept for workflows saved before Trigger Rules existed. It is used only when no rule is set; add a Custom (Cron) interval instead. |
 
 ## kilasflow.sentimentAnalysis

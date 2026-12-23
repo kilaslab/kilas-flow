@@ -99,7 +99,8 @@ type Server struct {
 	// PublicURL is how this instance is reachable from the internet, without a
 	// trailing slash. A webhook lifecycle hook has to tell a remote service
 	// where to deliver, and the listen address is not that: an instance behind
-	// a proxy or a tunnel binds one address and is reached at another.
+	// a proxy or a tunnel binds one address and is reached at another. A value
+	// that is no absolute http or https URL stops the server from starting.
 	//
 	// Empty disables self-registration rather than guessing, because a bot
 	// registered against a wrong address receives nothing and reports success.
@@ -579,8 +580,8 @@ type RateLimit struct {
 	// balancer, because separate in-memory buckets each grant the full rate.
 	// Env: KILASFLOW_RATELIMIT_STORE. Default: "memory".
 	Store string `koanf:"store"`
-	// RunPerMinute is how many manual runs one tenant may queue per minute,
-	// through POST /workflows/{id}/run. The number is also the burst: the
+	// RunPerMinute is how many runs one tenant may start through the API per
+	// minute: a run by hand, a draft run, a retry and a tool call. The number is also the burst: the
 	// bucket holds a full minute's allowance and refills at a sixtieth of it
 	// per second.
 	// Env: KILASFLOW_RATELIMIT_RUN_PER_MINUTE. Default: 120.
@@ -805,7 +806,7 @@ const (
 // of its runs fails or completes, or a workflow is activated or deactivated.
 //
 // A tenant chooses its endpoint and events in the notifications section of
-// its settings (PATCH /api/v1/tenants/{id}/settings). The event is written to
+// its settings (PATCH /api/v1/tenants/{id}). The event is written to
 // a durable outbox in the same transaction as the change it reports, and a
 // dispatcher in every worker process delivers it at least once, retrying with
 // a capped exponential backoff and dead-lettering it after max_attempts. Each

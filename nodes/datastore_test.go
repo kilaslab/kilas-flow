@@ -986,7 +986,7 @@ func TestDatastoreNodeDescriptionStatesItsConcurrency(t *testing.T) {
 		"insert, read, update, upsert, increment and delete",
 		"A filtered update, delete or clear writes in one statement, atomic per row on both drivers",
 		"nothing takes a row lock",
-		"Upsert matched on the id column is one statement",
+		"Upsert matched on the id column or on a unique column is one statement",
 		"upsert matched on any other column is read-then-write in no single transaction",
 		"uses Increment, which adds to a number column in one statement and returns the new value",
 		"never Get followed by Update",
