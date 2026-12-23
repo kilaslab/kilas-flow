@@ -2476,6 +2476,9 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
 
 ### Fixed
 
+- **A Coding Agent's prompt can be an expression.** `{{ $json.chatInput }}` was
+  refused as an empty prompt, so a chat could not talk to the agent.
+  `examples/workflows/coding-agent-chat.json` is a chat with one.
 - **An agent exported to n8n keeps its output parser connected.** The switch
   that gives n8n's agent and LLM chain a parser input was left out, so n8n
   dropped the parser when it opened the file.
