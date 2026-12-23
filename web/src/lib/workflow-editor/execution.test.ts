@@ -25,7 +25,10 @@ import {
 	statusToken,
 	statusTone,
 	triggerLabel,
-	waitingNotice
+	waitingNotice,
+	describeError,
+	formatDay,
+	runFailureLine
 } from './execution';
 
 function nodeRun(overrides: Partial<ExecutionNodeRunResource> & { nodeId: string }): ExecutionNodeRunResource {
@@ -315,6 +318,47 @@ describe('formatTimestamp', () => {
 		const iso = '2026-08-05T01:02:03Z';
 		expect(formatTimestamp(iso, 'id')).toBe(new Date(iso).toLocaleString('id', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
 		expect(formatTimestamp(iso, 'id')).not.toBe(formatTimestamp(iso, 'en'));
+	});
+});
+
+describe('formatDay', () => {
+	it('writes the day itself, whatever the reader\'s time zone', () => {
+		expect(formatDay('2001-05-12', 'en-US')).toBe('May 12, 2001');
+		expect(formatDay('2001-05-12', 'id')).toBe('12 Mei 2001');
+	});
+});
+
+describe('describeError', () => {
+	// The texts internal/routing/refusal_test.go holds the server to.
+	it.each([
+		['node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.', 'Send', 'This is a trial: nothing is sent.'],
+		['node "Say \\"hi\\"": POST /v1/messages returned 409 (resource conversation, operation sendMessage): Closed', 'Say "hi"', 'Closed']
+	])('leads with what the service said: %s', (message, node, sentence) => {
+		expect(describeError({ code: 'node.failed', message })).toEqual({ node, sentence });
+	});
+
+	it('reads the run\'s record as it reads the node\'s', () => {
+		const refused = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage): This is a trial: nothing is sent.';
+		expect(describeError({ code: 'execution.failed', message: `execute ${refused}` })).toEqual(describeError({ code: 'node.failed', message: refused }));
+		expect(describeError({ message: 'execute node "Stop": No stock left' })).toEqual({ node: 'Stop', sentence: 'No stock left' });
+		expect(describeError({ message: 'execute node "agent": node "AI Agent": timed out' })).toEqual({ node: 'AI Agent', sentence: 'timed out' });
+	});
+
+	it('gives the editor one line, and the status when nothing was recorded', () => {
+		expect(runFailureLine({ status: 'failed', error: { message: 'execute node "Stop": No stock left' } })).toBe('Stop: No stock left');
+		expect(runFailureLine({ status: 'cancelled', error: null })).toBe('Execution cancelled.');
+	});
+
+	it('keeps the status of a refusal the service did not explain', () => {
+		const error = 'node "Send": POST /v1/messages returned 409 (resource conversation, operation sendMessage)';
+		expect(describeError(error).sentence).toBe('POST /v1/messages returned 409 (resource conversation, operation sendMessage)');
+	});
+
+	it('leaves any other failure as it was written', () => {
+		expect(describeError({ message: 'dial tcp: connection refused' })).toEqual({ sentence: 'dial tcp: connection refused' });
+		expect(describeError({ message: 'node "Get": response is not JSON: EOF' })).toEqual({ node: 'Get', sentence: 'response is not JSON: EOF' });
+		expect(describeError({ code: 'execution.timeout' })).toEqual({ sentence: 'execution.timeout' });
+		expect(describeError(null).sentence).not.toBe('');
 	});
 });
 
