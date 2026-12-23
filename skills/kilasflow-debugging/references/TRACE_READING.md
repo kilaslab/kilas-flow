@@ -90,9 +90,10 @@ streams it.
 
 Three consequences for a debugger:
 
-- A node event is published only after that node's run is durable, so a
-  subscriber can never observe a state the record does not already carry. The
-  exceptions are the nested AI events, which carry no authoritative state.
+- `node.completed` and `node.failed` are published only after that node's run
+  is durable, so a subscriber can never observe a result the record does not
+  already carry. `node.started` and the nested AI events come before that and
+  carry no authoritative state.
 - Events carry a monotonic per-execution id, so `--from <lastEventId>` (the
   `Last-Event-ID` header) resumes rather than restarting. Delivery is best
   effort: a subscriber that cannot keep up has events dropped rather than
