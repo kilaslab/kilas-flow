@@ -754,6 +754,10 @@ smoke-docker-published: ## Prove the published image by pulling it (VERSION must
 smoke-agent-runner: ## Prove the coding agents' container, with their real programs and no model (needs `make docker`)
 	sh scripts/smoke-agent-runner.sh
 
+.PHONY: smoke-commands
+smoke-commands: ## Prove the image that runs commands, with a shell, FFmpeg and fonts (needs `make docker`)
+	sh scripts/smoke-commands.sh
+
 .PHONY: smoke-postgres
 smoke-postgres: ## Prove the Docker image against the temporary Compose PostgreSQL service
 	sh scripts/smoke-postgres.sh

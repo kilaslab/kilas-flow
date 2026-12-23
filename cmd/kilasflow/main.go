@@ -374,6 +374,10 @@ func run(args []string) error {
 		return err
 	}
 	defer agents.close()
+	// Made further down, after the settings had their chance to create the owner.
+	var signIn *signin.Gate
+	installations := repository.NewAuthStore(db.DB)
+	commands := setupCommands(cfg, func(ctx context.Context) (string, error) { return unowned(ctx, signIn, installations) }, log)
 	agentMemory, err := buildAgentMemory(ctx, cfg.AI, role, db, log)
 	if err != nil {
 		return err
@@ -386,6 +390,7 @@ func run(args []string) error {
 		nodes.WithNodeCatalog(nodeRegistry),
 		nodes.WithFilesRoot(cfg.Files.Root, cfg.Binary.MaxBytes),
 		nodes.WithCodingAgents(agents.Runner),
+		nodes.WithCommands(commands),
 		nodes.WithRedisPool(redisPool),
 		javaScript); err != nil {
 		return fmt.Errorf("register built-in executors: %w", err)
@@ -538,16 +543,23 @@ func run(args []string) error {
 		return err
 	}
 	if err := nodeRegistry.ApplyAvailability(nodeRules); err != nil {
-		return fmt.Errorf("apply nodes.allow and nodes.deny: %w", err)
+		return fmt.Errorf("apply nodes.allow, nodes.deny and nodes.grant: %w", err)
+	}
+	// Whose the built-ins that reach this machine are.
+	if err := nodeRegistry.SetHome(homeTenant(cfg.Auth)); err != nil {
+		return fmt.Errorf("auth.bootstrap_tenant: %w", err)
 	}
 	// The entries as written, so a mistyped tenant ID, the one mistake the
 	// registry cannot catch, is visible to the operator here.
-	allowedEntries, deniedEntries := nodeRegistry.AvailabilityRulesApplied()
+	allowedEntries, deniedEntries, grantedEntries := nodeRegistry.AvailabilityRulesApplied()
 	if len(allowedEntries) > 0 {
 		log.Info("built-in node types are limited by an allow list", "entries", allowedEntries)
 	}
 	if len(deniedEntries) > 0 {
 		log.Info("built-in node types are denied", "entries", deniedEntries)
+	}
+	if len(grantedEntries) > 0 {
+		log.Warn("tenants are granted node types that are otherwise only in the server's own workspace", "entries", grantedEntries)
 	}
 
 	// The JavaScript sidecar is opt-in and off by default. It is loaded here,
@@ -574,7 +586,7 @@ func run(args []string) error {
 	// What this deployment cannot run, for the node catalogue to stamp on the
 	// way out. The sidecar report is appended only when it was booted, so a
 	// declined sidecar leaves the Code-node answer exactly as it was.
-	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), agents.report)
+	availability := mergeAvailability(nodeAvailability(codeCompiler), javaScriptAvailability(cfg.Code), agents.report, commandAvailability(commands))
 	if sidecarRuntime != nil {
 		availability = mergeAvailability(availability, sidecarRuntime.Availability)
 	}
@@ -645,12 +657,13 @@ func run(args []string) error {
 	if err := bootstrapIdentity(ctx, cfg.Auth, authStore, log); err != nil {
 		return err
 	}
-	signIn := signin.New(cfg.Auth.Enabled, authStore)
+	signIn = signin.New(cfg.Auth.Enabled, authStore)
 	if role.runsAPI() {
 		if err := announceSignIn(ctx, cfg, signIn, authStore, os.Stdout, log); err != nil {
 			return err
 		}
 	}
+	announceCommands(ctx, cfg, signIn, commands, log)
 
 	executions := repository.NewExecutionStore(db.DB)
 	// Request idempotency over the same database. The keys are durable rather
@@ -1204,6 +1217,7 @@ func run(args []string) error {
 		// The Read/Write Files from Disk node's folders: without files.root
 		// there is nothing to remove and the step finds nothing.
 		Files:    nodes.NewReadWriteFileExecutor(cfg.Files.Root, cfg.Binary.MaxBytes),
+		Commands: commandFolders(cfg),
 		Agents:   agents.Runner,
 		Sessions: agentMemory.tenantForgetter(),
 		Triggers: triggerCoordinator,

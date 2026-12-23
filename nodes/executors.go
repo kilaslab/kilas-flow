@@ -13,6 +13,7 @@ import (
 	"github.com/kilaslab/kilas-flow/internal/datastore"
 	"github.com/kilaslab/kilas-flow/internal/engine"
 	"github.com/kilaslab/kilas-flow/internal/expression"
+	"github.com/kilaslab/kilas-flow/internal/hostcommand"
 	"github.com/kilaslab/kilas-flow/internal/jsrun"
 	"github.com/kilaslab/kilas-flow/internal/property"
 	"github.com/kilaslab/kilas-flow/internal/redisclient"
@@ -181,6 +182,7 @@ func RegisterExecutors(registry *engine.Registry, httpPolicy safehttp.Policy, da
 		ExecuteWorkflowTriggerExecutorID: engine.ExecutorFunc(executeExecuteWorkflowTrigger),
 		JSCodeExecutorID:                 javaScript,
 		CodingAgentExecutorID:            NewCodingAgentExecutor(settings.codingAgents, httpPolicy, agent),
+		ExecuteCommandExecutorID:         NewExecuteCommandExecutor(settings.commands),
 		AgentSkillExecutorID:             engine.ExecutorFunc(executeAgentSkill),
 		ForeignCodeExecutorID:            foreignCodeExecutor{javaScript: javaScript},
 		UnsupportedExecutorID:            engine.ExecutorFunc(executeUnsupported),
@@ -239,6 +241,9 @@ type executorSettings struct {
 	// codingAgents runs the Coding Agent node's work. Nil leaves the node
 	// refusing every run.
 	codingAgents codingagent.Runner
+	// commands runs the Execute Command node's programs. Nil leaves the node
+	// refusing every run.
+	commands *hostcommand.Runner
 	// redisPool keeps the Redis node's connections open between runs. Nil
 	// opens one for each run.
 	redisPool *redisclient.Pool

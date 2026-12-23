@@ -92,7 +92,7 @@ var n8nWithoutOperation = []string{
 	"@devlikeapro/n8n-nodes-waha.wahaTrigger", "@n8n/n8n-nodes-base.formTrigger",
 	"n8n-nodes-base.aggregate", "n8n-nodes-base.code", "n8n-nodes-base.compareDatasets", "n8n-nodes-base.cron",
 	"n8n-nodes-base.crypto", "n8n-nodes-base.emailReadImap", "n8n-nodes-base.errorTrigger",
-	"n8n-nodes-base.executeWorkflow", "n8n-nodes-base.executeWorkflowTrigger", "n8n-nodes-base.facebookGraphApi",
+	"n8n-nodes-base.executeCommand", "n8n-nodes-base.executeWorkflow", "n8n-nodes-base.executeWorkflowTrigger", "n8n-nodes-base.facebookGraphApi",
 	"n8n-nodes-base.filter", "n8n-nodes-base.formTrigger", "n8n-nodes-base.function", "n8n-nodes-base.functionItem",
 	"n8n-nodes-base.gmailTrigger", "n8n-nodes-base.googleCalendarTrigger", "n8n-nodes-base.googleDriveTrigger",
 	"n8n-nodes-base.googleSheetsTrigger", "n8n-nodes-base.httpRequest", "n8n-nodes-base.httpRequestTool",

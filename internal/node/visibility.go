@@ -202,7 +202,8 @@ func (registry *Registry) setScope(nodeType string, tenants []string) {
 //
 // A type with no scope, and a registry with no scopes at all, is visible to
 // everyone — including an empty tenant ID — unless a built-in allow or deny rule
-// hides it from this tenant (availability.go). A scoped type is visible only to the
+// hides it from this tenant (availability.go) or it is the server's own
+// workspace's alone (home.go). A scoped type is visible only to the
 // tenants in its set, and an empty or unknown ID is never in it: an unidentified
 // caller sees only what is unscoped. It answers true for a type that is not
 // registered at all, because hiding is a property of scoped types; whether a
@@ -220,7 +221,8 @@ func (registry *Registry) VisibleTo(nodeType, tenantID string) bool {
 	if !registry.scopeAllows(nodeType, tenantID) {
 		return false
 	}
-	return !registry.availability.resolve(tenantID).hides(nodeType)
+	rules := registry.availability.resolve(tenantID)
+	return !registry.reserves(nodeType, tenantID, rules) && !rules.hides(nodeType)
 }
 
 // scopeAllows is the pack-scope half of VisibleTo.
@@ -245,6 +247,9 @@ func (registry *Registry) Scoped(nodeType string) bool {
 		return false
 	}
 	if _, scoped := registry.scopes[nodeType]; scoped {
+		return true
+	}
+	if _, reserved := registry.homeOnly[nodeType]; reserved {
 		return true
 	}
 	if registry.availability != nil {
@@ -276,13 +281,13 @@ func (registry *Registry) Scopes() map[string][]string {
 // List. It is never nil, so it serialises as an empty array rather than null.
 func (registry *Registry) ListFor(tenantID string) []Definition {
 	definitions := registry.List()
-	if registry == nil || (len(registry.scopes) == 0 && registry.availability == nil) {
+	if registry == nil || (len(registry.scopes) == 0 && len(registry.homeOnly) == 0 && registry.availability == nil) {
 		return definitions
 	}
 	rules := registry.availability.resolve(tenantID)
 	visible := definitions[:0]
 	for _, definition := range definitions {
-		if registry.scopeAllows(definition.Type, tenantID) && !rules.hides(definition.Type) {
+		if registry.scopeAllows(definition.Type, tenantID) && !registry.reserves(definition.Type, tenantID, rules) && !rules.hides(definition.Type) {
 			visible = append(visible, definition)
 		}
 	}
@@ -336,7 +341,7 @@ func (view TenantView) visible(nodeType string) bool {
 	if view.registry == nil {
 		return true
 	}
-	return view.registry.scopeAllows(nodeType, view.tenantID) && !view.rules.hides(nodeType)
+	return view.registry.scopeAllows(nodeType, view.tenantID) && !view.registry.reserves(nodeType, view.tenantID, view.rules) && !view.rules.hides(nodeType)
 }
 
 // Lookup implements workflow.Catalog. A type the tenant may not see is refused

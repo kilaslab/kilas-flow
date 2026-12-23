@@ -262,6 +262,8 @@ const EXCLUDED: Record<string, string> = {
 	// Read/Write Files from Disk is off unless the operator sets files.root,
 	// which the harness server leaves at its empty default; unit-covered
 	// against a temporary root, escapes and tenant isolation included.
+	'kilasflow.executeCommand@1':
+		'does not run on a server that asks nobody to sign in, as this one; covered in tests/execute-command.spec.ts, nodes/execute_command_test.go and cmd/kilasflow/commands_boot_test.go',
 	'kilasflow.readWriteFile@1': 'needs files.root, which the e2e server leaves empty; unit-covered in nodes/read_write_file_test.go',
 	// YouTube calls www.googleapis.com only, which the loopback stub cannot
 	// stand in for; unit-covered against a fake YouTube Data API, uploads

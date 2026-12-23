@@ -97,6 +97,9 @@ type Deps struct {
 	Binaries BinaryPurger
 	// Files is nil when this server gives workflows no folder on its disk.
 	Files FilesPurger
+	// Commands removes the folder a tenant's commands worked in; nil when there
+	// are none.
+	Commands FilesPurger
 	// Agents is nil when this server runs no coding agents.
 	Agents AgentPurger
 	// Sessions is nil in a process that holds no sessions (a worker).
@@ -151,7 +154,7 @@ type Service struct {
 	rows       RowPurger
 	datastores DatastorePurger
 	binaries   BinaryPurger
-	files      FilesPurger
+	files      []FilesPurger
 	agents     AgentPurger
 	sessions   SessionForgetter
 	triggers   TriggerStopper
@@ -188,7 +191,7 @@ func New(deps Deps) (*Service, error) {
 		rows:       deps.Rows,
 		datastores: deps.Datastores,
 		binaries:   deps.Binaries,
-		files:      deps.Files,
+		files:      filesPurgers(deps),
 		agents:     deps.Agents,
 		sessions:   deps.Sessions,
 		triggers:   deps.Triggers,
@@ -392,15 +395,25 @@ func (s *Service) purgeBinaries(_ context.Context, tenant repository.TenantScope
 	return nil, nil
 }
 
+func filesPurgers(deps Deps) []FilesPurger {
+	var purgers []FilesPurger
+	for _, purger := range []FilesPurger{deps.Files, deps.Commands} {
+		if purger != nil {
+			purgers = append(purgers, purger)
+		}
+	}
+	return purgers
+}
+
 // purgeFiles removes the tenant's folder under files.root, so a tenant later
 // created with the same id does not find the deleted one's files. Like the
 // payloads it has no transaction to join, and it goes before the definitions
 // whose workflows wrote it, so a failure leaves them to say what it was for.
 //
-// The folders its coding agents worked in go with it.
+// The folders its commands and coding agents worked in go with it.
 func (s *Service) purgeFiles(ctx context.Context, tenant repository.TenantScope, _ *Result) (map[string]int64, error) {
-	if s.files != nil {
-		if err := s.files.DeleteTenantFolder(tenant.ID); err != nil {
+	for _, files := range s.files {
+		if err := files.DeleteTenantFolder(tenant.ID); err != nil {
 			return nil, err
 		}
 	}

@@ -348,17 +348,18 @@ func TestNoRulesChangeNothing(t *testing.T) {
 	mustApply(t, registry, node.AvailabilityRules{})
 	registry.SetTenantAvailabilitySource(nil)
 
-	// pack.acme.crm is scoped to acme only and is the one thing that differs.
-	if got, want := len(registry.ListFor("acme")), len(registry.List()); got != want {
+	// pack.acme.crm is scoped to acme only and is the one thing that differs,
+	// beside what is the server's own workspace's alone.
+	if got, want := len(registry.ListFor("acme")), len(registry.List())-len(registry.HomeOnlyTypes()); got != want {
 		t.Errorf("ListFor(acme) = %d definitions, want all %d", got, want)
 	}
-	if got, want := len(registry.ListFor("")), len(registry.List())-1; got != want {
+	if got, want := len(registry.ListFor("")), len(registry.List())-1-len(registry.HomeOnlyTypes()); got != want {
 		t.Errorf("ListFor(\"\") = %d definitions, want %d", got, want)
 	}
 	if registry.Scoped(denied) {
 		t.Error("Scoped() = true with no availability state")
 	}
-	allow, deny := registry.AvailabilityRulesApplied()
+	allow, deny, _ := registry.AvailabilityRulesApplied()
 	if len(allow) != 0 || len(deny) != 0 {
 		t.Errorf("AvailabilityRulesApplied() = %v, %v, want none", allow, deny)
 	}
@@ -370,7 +371,7 @@ func TestAvailabilityRulesAppliedListsEntriesForTheBootLog(t *testing.T) {
 		Deny:  []node.AvailabilityRule{rule(denied, ""), rule("kilasflow.code", "acme")},
 		Allow: []node.AvailabilityRule{rule(allowed, "globex")},
 	})
-	allow, deny := registry.AvailabilityRulesApplied()
+	allow, deny, _ := registry.AvailabilityRulesApplied()
 	if want := []string{"kilasflow.code=acme", "kilasflow.sqlite"}; !reflect.DeepEqual(deny, want) {
 		t.Errorf("deny = %v, want %v", deny, want)
 	}

@@ -9,7 +9,7 @@ sidebar:
 
 > **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the node catalogue a real binary serves at `GET /api/v1/node-types`, not hand-written. The per-type counts and every table below are the committed output, and `make generate-node-catalogue-check` fails when the catalogue changes without a regeneration.
 
-A default install serves **160 distinct node types** across **169 type-and-version pairs**: 156 types (163 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
+A default install serves **161 distinct node types** across **170 type-and-version pairs**: 157 types (164 pairs) compiled into the binary and 4 types (6 pairs) from the declarative packs it ships with. This page lists every one: the index first, by category, then a section per type with its parameters, ports, credential requirements and the n8n nodes that import onto it. What a version *resolves to* is in [the node registry](/concepts/node-registry/); what a parameter *does* at run time is in each node's own documentation, where it carries one.
 
 The catalogue a particular install serves can be smaller: a type scoped to other tenants is absent from `GET /node-types` by design (see [Tenant-scoped nodes](/guides/tenant-scoped-nodes/)), and an install with `KILASFLOW_PACKS_DIR` set serves its packs beside these. Ask your own instance for the truth: `curl -s -H "Authorization: Bearer $KILASFLOW_TOKEN" $KILASFLOW_HOST/api/v1/node-types | jq -r '.[].type'`, with an API key from **Settings**.
 
@@ -50,6 +50,7 @@ The catalogue a particular install serves can be smaller: a type scoped to other
 | [Code](#kilasflowcode) | Runs Go code you write on the incoming items, in a sandbox. | `kilasflow.code` |
 | [Code (JavaScript or Python)](#kilasflowforeigncode) | An imported n8n Code or Function node. | `kilasflow.foreignCode` |
 | [Code (JavaScript)](#kilasflowjscode) | Runs JavaScript you write on the incoming items. | `kilasflow.jsCode` |
+| [Execute Command](#kilasflowexecutecommand) | Runs a command on the server, or in the container, that KilasFlow itself runs in, and returns what it printed. | `kilasflow.executeCommand` |
 | [Execution Data](#kilasflowexecutiondata) | Saves key/value pairs on this execution, such as a customer or order ID, so you can find the run in execution history and filter by them. | `kilasflow.executionData` |
 | [Extract From File](#kilasflowextractfromfile) | Extracts text from a PDF with a text layer, a UTF-8 text file, or JSON. | `kilasflow.extractFromFile` |
 | [Hacker News](#kilasflowhackernews) | Searches Hacker News, or reads one item with its comments or one user's profile, through the public search API. | `kilasflow.hackerNews` |
@@ -1542,6 +1543,37 @@ Starts an error workflow when another workflow fails.
 | Credentials | — |
 | Source | builtin |
 | Imports from n8n | `n8n-nodes-base.errorTrigger` |
+
+## kilasflow.executeCommand
+
+Runs a command on the server, or in the container, that KilasFlow itself runs in, and returns what it printed.
+
+| | |
+| --- | --- |
+| Display name | Execute Command |
+| Category | Core (transform) |
+| Versions | `1` |
+| Inputs | `main` (main) |
+| Outputs | `main` (main) |
+| Credentials | — |
+| Source | builtin |
+| Imports from n8n | `n8n-nodes-base.executeCommand` |
+
+Parameters:
+
+| Parameter | Kind | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `notice` | notice | no | — | Whoever can edit this workflow can run commands there. Never put text from a webhook, a form or a chat into the command with an expression: it can hold a command of its own. Add it under Variables and write "$NAME", quotes included, in the command. |
+| `run` | options | no | `shell` | A program gets its arguments as they are, so an argument may hold any text. A shell reads the whole command, and quotes, $, ; and \| mean something in it. Options: `shell`, `program`. |
+| `command` | string | yes | — | Given to /bin/sh, such as: ffmpeg -y -i in.mp4 out.mp3. It starts in this workspace's files folder, the one Read/Write Files from Disk uses. |
+| `program` | string | yes | — | A program's name, such as ffmpeg, or its path. It cannot be an expression. |
+| `arguments` | fixedCollection | no | — | One argument to a row, without quotes around it. Many programs read an argument that starts with - as an option of theirs. |
+| `variables` | fixedCollection | no | — | Environment variables for the command. A value may be any text: the shell does not read it, as long as the command has the name in quotes, as in "$TITLE". |
+| `executeOnce` | boolean | no | `true` | Runs the command for the first item only. Off, it runs for each item, one after another. |
+| `options` | collection | no | `{}` |  |
+| `options.input` | string | no | — | Text the command reads as if it was typed in. |
+| `options.timeoutSeconds` | number | no | — | Ends the command, and everything it started, after this long. It can lower the server's limit, never raise it. The workflow's own time limit, two minutes unless its settings say otherwise, ends it too. |
+| `options.neverError` | boolean | no | `false` | Go on when the command ends with an exit code other than 0, and return the code. |
 
 ## kilasflow.executeWorkflow
 

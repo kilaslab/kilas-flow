@@ -803,6 +803,7 @@ func TestSupportedMappingsAreAdvertisedExplicitly(t *testing.T) {
 		"n8n-nodes-base.emailSend ↔ kilasflow.emailSend",
 		"n8n-nodes-base.emailSendHitlTool ↔ kilasflow.humanReview",
 		"n8n-nodes-base.errorTrigger ↔ kilasflow.errorTrigger",
+		"n8n-nodes-base.executeCommand ↔ kilasflow.executeCommand",
 		"n8n-nodes-base.executeWorkflow ↔ kilasflow.executeWorkflow",
 		"n8n-nodes-base.executeWorkflowTrigger ↔ kilasflow.executeWorkflowTrigger",
 		"n8n-nodes-base.executionData ↔ kilasflow.executionData",

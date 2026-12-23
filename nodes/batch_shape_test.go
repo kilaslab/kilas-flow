@@ -34,6 +34,7 @@ var batchShapedNodes = map[string]string{
 	nodes.ConvertToFileNodeType:      "csv, xlsx and json write one file from every item",
 	nodes.FormNodeType:               "shows one page for the whole batch, filled in once",
 	nodes.MemoryManagerNodeType:      "reads or edits one conversation once per batch",
+	nodes.ExecuteCommandNodeType:     "runs one command for the batch by default",
 	nodes.RespondToChatNodeType:      "sends one chat message per batch, from the first item",
 	nodes.WaitNodeType:               "waits once for the whole batch",
 }

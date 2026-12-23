@@ -30,6 +30,8 @@ export interface E2EServerOptions {
 	// Switches the Coding Agent node on, on this machine, with this program in
 	// Claude Code's place. Linux only: the kernel confines what it runs.
 	codingAgent?: string;
+	// Lets Execute Command run though nobody signs in, with a folder for files.
+	commands?: boolean;
 	// Chooses each attempt's port. Tests of the harness itself override it;
 	// everything else takes freePort.
 	pickPort?: () => Promise<number>;
@@ -123,6 +125,13 @@ async function bootOnce(options: E2EServerOptions, port: number): Promise<E2ESer
 						KILASFLOW_CODINGAGENT_MAX_PERMISSION: 'commands',
 						KILASFLOW_CODINGAGENT_WORKSPACE_ROOT: join(dataDir, 'agents', 'workspaces'),
 						KILASFLOW_CODINGAGENT_STATE_ROOT: join(dataDir, 'agents', 'state')
+					}
+				: {}),
+			...(options.commands
+				? {
+						KILASFLOW_COMMANDS_MODE: 'on',
+						KILASFLOW_COMMANDS_ROOT: join(dataDir, 'commands'),
+						KILASFLOW_FILES_ROOT: join(dataDir, 'files')
 					}
 				: {}),
 			...(options.operatorKey

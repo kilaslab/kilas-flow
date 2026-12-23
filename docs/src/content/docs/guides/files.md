@@ -66,6 +66,9 @@ PDF has no text to extract.
 - **Compression** packs several fields, named with commas, into one ZIP, and
   unpacks a ZIP into `file_0`, `file_1` and so on.
 - **Edit Image** resizes, crops, writes text on a picture, or makes a blank one.
+- **Execute Command** runs a program on your own server, such as FFmpeg for a
+  video, on files of the server's disk. Its [guide](/guides/execute-command/) says
+  who has it.
 
 ## Send it on
 
@@ -136,8 +139,7 @@ in the [CLI](/reference/cli/) `kilasflow exec binary`.
 | One request to a webhook or a form | 1 MiB | [`webhook.max_body_bytes`](/operate/configuration-reference/#webhookmax_body_bytes) |
 | One attachment of Send Email | 10 MiB | fixed |
 
-A larger file fails the node, or gets `413` at a webhook. Only a response read as
-*Text* is cut instead, and its item says `"truncated": true`.
+A larger file fails the node, or gets `413` at a webhook.
 
 Runs and their files are kept until you delete them or set
 [`execution.retention`](/operate/configuration-reference/#executionretention).
