@@ -44,7 +44,7 @@
 	"endpoints_load_more": "Muat request lebih lama",
 	"endpoints_loading_more": "Memuat…",
 	"endpoints_empty_title": "Belum ada endpoint API",
-	"endpoints_empty_body": "Tambahkan pemicu Endpoint ke otomasi, atau buat REST API dari data table, lalu aktifkan. Request-nya akan tampil di sini.",
+	"endpoints_empty_body": "Tambahkan trigger Endpoint ke otomasi, atau buat REST API dari data table, lalu aktifkan. Request-nya akan tampil di sini.",
 	"endpoints_empty_action": "Ke otomasi",
 	"endpoints_error": "Tidak bisa membaca request API.",
 	"endpoint_keys_heading": "Endpoint key",
