@@ -2451,7 +2451,7 @@ in [Upgrading from 0.1.0 to 0.2.0](docs/src/content/docs/operate/upgrades.md#upg
   settings of 28 common built-in nodes, the settings every node has and the
   true/false branches are translated, where only the editor around them was. A
   node is still found by its English name. A workflow is now called "otomasi",
-  and words that read stiffly in Indonesian (input, output, error, browser) are
+  and words that read stiffly in Indonesian (trigger, input, output, error) are
   the ones people use. English is unchanged.
 - **A failed step says what went wrong first.** The run view and the editor show
   the sentence the service answered with; the method, path, status and error code
