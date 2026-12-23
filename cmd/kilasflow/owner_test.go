@@ -63,6 +63,7 @@ func TestBootSettlesWhoSignsIn(t *testing.T) {
 		{name: "a used server stays open", mode: config.AuthAuto, was: repository.SignInOpen, want: repository.SignInOpen},
 		{name: "a used server whose keys sign requests in has asked for a sign-in", mode: config.AuthAuto, was: repository.SignInOpen, usedKey: true, want: repository.SignInRequired},
 		{name: "a new server keeps its setup page although a key was used", mode: config.AuthAuto, was: repository.SignInSetup, usedKey: true, want: repository.SignInSetup},
+		{name: "switched on keeps its setup page although a key was used", mode: config.AuthOn, was: repository.SignInOpen, usedKey: true, want: repository.SignInOpen},
 		{name: "switched off stays open although a key was used", mode: config.AuthOff, was: repository.SignInOpen, usedKey: true, want: repository.SignInOpen},
 		{name: "a used server stays open with an account", mode: config.AuthAuto, was: repository.SignInOpen, account: true, want: repository.SignInOpen, accounts: 1},
 		{name: "a used server stays open with bootstrap settings", mode: config.AuthAuto, was: repository.SignInOpen, bootstrap: true, want: repository.SignInOpen, accounts: 1},

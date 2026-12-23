@@ -40,14 +40,16 @@ const browserConnection = "keep-alive"
 //   - no proxy says that it passed the request on, and none is configured;
 //   - the connection header is a browser's own. It speaks about one connection,
 //     so what passes a request on over a second one replaces it or leaves it
-//     out: nginx, Caddy, HAProxy and Apache all do, also where their settings add
-//     no forwarding header and put localhost in place of the public name;
+//     out: nginx, Caddy, HAProxy and Apache do unless they are told otherwise,
+//     also where their settings add no forwarding header and put localhost in
+//     place of the public name;
 //   - a browser that names the page it was on names this one, so another site
 //     open in the same browser cannot send it.
 //
 // What is left is something on this computer that passes whole connections on, such
-// as a TCP tunnel, or a proxy that was told to write a browser's connection
-// header itself. Behind one, a stranger only has to call the server localhost. Two
+// as a TCP tunnel, and a proxy that adds no header and writes the same connection
+// header a browser does. A small one in Node or Python can: their HTTP clients say
+// keep-alive too. Behind one, a stranger only has to call the server localhost. Two
 // things keep that small. The caller asks this only in the first hour of a server that nobody has
 // used (see the setup operations), and the guides say to set server.public_url,
 // which ends the exemption, before anything is published.

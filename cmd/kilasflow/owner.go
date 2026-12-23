@@ -185,7 +185,9 @@ func settleSignIn(ctx context.Context, cfg config.Auth, operatorKey bool, store 
 	}
 	settled := cfg.Enabled == config.AuthOn && (accounts > 0 || operatorKey) ||
 		state.SignIn == repository.SignInSetup && accounts > 0
-	if !settled && state.SignIn == repository.SignInOpen {
+	// Only where no setting closes the server: with one, the page that creates
+	// its owner stays.
+	if !settled && cfg.Enabled == config.AuthAuto && state.SignIn == repository.SignInOpen {
 		if settled, err = store.HasUsedKey(ctx); err != nil {
 			return err
 		}

@@ -242,7 +242,7 @@ func (handler *Auth) claimProblem(ctx context.Context, err error) error {
 }
 
 func ownerExists() error {
-	return huma.Error409Conflict("there is nothing to set up: this server already has an owner, or runs with sign-in switched off")
+	return huma.Error409Conflict("there is nothing to set up here: this server already has an owner or keys in use, or runs with sign-in switched off")
 }
 
 // refuseCode answers a missing or wrong code, and slows down whoever keeps
