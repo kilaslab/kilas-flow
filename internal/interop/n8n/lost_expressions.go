@@ -1,11 +1,11 @@
 package n8n
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
 	"github.com/kilaslab/kilas-flow/internal/node"
@@ -82,50 +82,75 @@ func keptAsWritten(converted workflow.Node, key string) bool {
 	return false
 }
 
+// sitePath names a place in a parameter tree. It is worked out on the way
+// down and holds only what is asked of it, so a file nested thousands of
+// levels deep costs no more than its size.
+type sitePath struct {
+	// top is the parameter the place is in, leaf the key it sits under.
+	top, leaf string
+	// field is the place as the report's other entries name one:
+	// `columns.value.id`, `valuesToSend.values[0].value`.
+	field string
+	depth int
+}
+
+// deepestNamed is how far down a place is still spelled out. No n8n parameter
+// comes near it, and past it the field names the place it is under.
+const deepestNamed = 64
+
+func (path sitePath) in(step string) sitePath {
+	under := sitePath{top: path.top, leaf: step, field: path.field, depth: path.depth + 1}
+	switch {
+	case path.depth == 0:
+		under.top, under.field = step, step
+	case path.depth >= deepestNamed:
+	case strings.HasPrefix(step, "["):
+		under.field += step
+	default:
+		under.field += "." + step
+	}
+	return under
+}
+
 // textSite is one string in a parameter tree and where it sits.
 type textSite struct {
-	path []string
+	sitePath
 	text string
 	// marked is a string under this server's expression marker.
 	marked bool
 }
 
-func (site textSite) field() string { return fieldPath(site.path) }
-
-// fieldPath names a place in a parameter tree the way the report's other
-// entries do: `columns.value.id`, `valuesToSend.values[0].value`.
-func fieldPath(path []string) string {
-	var built strings.Builder
-	for index, step := range path {
-		if index > 0 && !strings.HasPrefix(step, "[") {
-			built.WriteByte('.')
-		}
-		built.WriteString(step)
-	}
-	return built.String()
+// textSites lists every string in a node's parameters, in a stable order.
+//
+// The parameters themselves are never read as an expression marker: a node may
+// have two called mode and value.
+func textSites(parameters map[string]any) []textSite {
+	return appendMapSites(nil, parameters, sitePath{})
 }
 
-// textSites lists every string in a parameter tree, in a stable order.
-func textSites(value any, path []string) []textSite {
+func appendMapSites(sites []textSite, parameters map[string]any, at sitePath) []textSite {
+	for _, key := range sortedKeys(parameters) {
+		// What a picker showed for the value beside it, which nothing runs.
+		if !strings.HasPrefix(key, "cachedResult") {
+			sites = appendTextSites(sites, parameters[key], at.in(key))
+		}
+	}
+	return sites
+}
+
+func appendTextSites(sites []textSite, value any, at sitePath) []textSite {
 	if expression.IsExpression(value) {
 		template, _ := value.(map[string]any)["value"].(string)
-		return []textSite{{path: path, text: template, marked: true}}
+		return append(sites, textSite{sitePath: at, text: template, marked: true})
 	}
-	var sites []textSite
 	switch typed := value.(type) {
 	case string:
-		sites = append(sites, textSite{path: path, text: typed})
+		sites = append(sites, textSite{sitePath: at, text: typed})
 	case map[string]any:
-		for _, key := range sortedKeys(typed) {
-			// What a picker showed for the value beside it, which nothing runs.
-			if strings.HasPrefix(key, "cachedResult") {
-				continue
-			}
-			sites = append(sites, textSites(typed[key], append(slices.Clone(path), key))...)
-		}
+		sites = appendMapSites(sites, typed, at)
 	case []any:
 		for index, nested := range typed {
-			sites = append(sites, textSites(nested, append(slices.Clone(path), "["+strconv.Itoa(index)+"]"))...)
+			sites = appendTextSites(sites, nested, at.in("["+strconv.Itoa(index)+"]"))
 		}
 	}
 	return sites
@@ -168,13 +193,15 @@ func settleExpressions(source Node, converted *workflow.Node) {
 	parameters, _ := copyTree(converted.Parameters).(map[string]any)
 	if !readsMarkedText[converted.Type] {
 		written := map[string]bool{}
-		for _, site := range textSites(source.Parameters, nil) {
+		for _, site := range textSites(source.Parameters) {
 			if isMarkedExpression(site.text) {
 				written[site.text] = true
 			}
 		}
 		if len(written) > 0 {
-			parameters, _ = withNestedMarkers(parameters, written).(map[string]any)
+			for key, value := range parameters {
+				parameters[key] = withNestedMarkers(value, written)
+			}
 		}
 	}
 	for key, value := range parameters {
@@ -211,7 +238,9 @@ func definitionFor(catalog workflow.Catalog, entry mapping, converted workflow.N
 // something else than its author asked: blocking. Its options say how, and a
 // trigger's fields how it answers: lossy.
 func lostExpressionIssues(definition *node.Definition, source Node, converted workflow.Node, reported []ImportIssue) []ImportIssue {
-	carried := append(textSites(converted.Parameters, nil), textSites(converted.Settings, []string{"settings"})...)
+	carried := newCarriedTexts(appendMapSites(textSites(converted.Parameters), converted.Settings, sitePath{}.in("settings")))
+	constants := heldConstants(converted.Parameters)
+	said := newSaidFields(reported)
 	declared := map[string]bool{}
 	name := converted.Type
 	if definition != nil {
@@ -224,87 +253,106 @@ func lostExpressionIssues(definition *node.Definition, source Node, converted wo
 	// works is a place the node evaluates an expression in when it runs.
 	works := func(there textSite) bool {
 		return (there.marked || readsMarkedText[converted.Type] && isMarkedExpression(there.text)) &&
-			!keptAsWritten(converted, there.path[0]) &&
-			(definition == nil || there.path[0] == "settings" || declared[there.path[0]])
+			!keptAsWritten(converted, there.top) &&
+			(definition == nil || there.top == "settings" || declared[there.top])
 	}
 	var issues []ImportIssue
 	report := func(field, kilasType, reason string) {
 		issues = append(issues, ImportIssue{Severity: lostExpressionSeverity(kilasType, field), Field: field, Reason: reason})
 	}
-	// used counts the places a carried expression has already answered for, so
+	// find counts the places a carried expression has already answered for, so
 	// that of two fields holding the same expression the one that was dropped
 	// is still missed; a place under the field's own name goes to that field.
-	used := map[int]bool{}
-	sites := expressionSites(source)
-	slices.SortStableFunc(sites, func(left, right textSite) int {
-		return cmp.Compare(boolRank(keepsItsName(left, carried)), boolRank(keepsItsName(right, carried)))
-	})
-	for _, site := range sites {
-		if saidAlready(site.field(), reported) {
+	var sites, renamed []textSite
+	for _, site := range expressionSites(source) {
+		if carried.named[namedText{site.leaf, wholeExpression(site.text)}] {
+			sites = append(sites, site)
+		} else {
+			renamed = append(renamed, site)
+		}
+	}
+	unchecked := 0
+	for _, site := range append(sites, renamed...) {
+		if said.cover(site.field) {
 			continue
 		}
-		if constant, fixed := constantValue(fromN8NValue(site.text)); fixed && holdsConstant(converted.Parameters, textOf(constant)) {
+		if constant, fixed := constantValue(fromN8NValue(site.text)); fixed && constants[textOf(constant)] {
 			// It says one thing whatever item arrives, and the node was given it.
 			continue
 		}
-		found, evaluated := findExpression(site, carried, used, works)
+		found, evaluated := carried.find(site, works)
 		if !found {
-			report(site.field(), converted.Type, fmt.Sprintf(
+			if carried.budget <= 0 {
+				unchecked++
+				continue
+			}
+			report(site.field, converted.Type, fmt.Sprintf(
 				"the expression %s was not carried: %s has no field it was imported into, so the node runs without it. "+
 					"Set it on the node, or work around it, before activating", shownText(site.text), name))
 			continue
 		}
-		into := evaluated.path[0]
+		into := evaluated.top
 		switch {
 		case !evaluated.marked && !readsMarkedText[converted.Type]:
-			report(site.field(), converted.Type, fmt.Sprintf(
+			report(site.field, converted.Type, fmt.Sprintf(
 				"the expression %s arrived as plain text in %q, and would be used as that text. Write the expression again on the node "+
-					"before activating", shownText(site.text), evaluated.field()))
+					"before activating", shownText(site.text), evaluated.field))
 		case keptAsWritten(converted, into):
-			report(site.field(), converted.Type, fmt.Sprintf(
+			report(site.field, converted.Type, fmt.Sprintf(
 				"this is the expression %s, and %s reads %q as it is written, without evaluating an expression in it. Set a fixed value "+
 					"before activating", shownText(site.text), name, into))
 		case definition != nil && into != "settings" && !declared[into]:
-			report(site.field(), converted.Type, fmt.Sprintf(
+			report(site.field, converted.Type, fmt.Sprintf(
 				"the expression %s has no field on %s: the import keeps it so an export returns it, and the node runs without it",
 				shownText(site.text), name))
 		}
 	}
+	if unchecked > 0 {
+		issues = append(issues, ImportIssue{Severity: SeverityLossy, Field: "parameters", Reason: fmt.Sprintf(
+			"this node holds more expressions than an import looks up one by one: %d of them were not looked for, so compare the node "+
+				"with the original before activating", unchecked)})
+	}
 	return issues
 }
 
-// holdsConstant reports whether a parameter tree has a value that reads as the
-// given text, or a list of names (`id,age:desc`) with it in.
-func holdsConstant(value any, text string) bool {
-	if expression.IsExpression(value) {
-		return false
-	}
-	switch typed := value.(type) {
-	case map[string]any:
-		for _, nested := range typed {
-			if holdsConstant(nested, text) {
-				return true
+// heldConstants are the texts that the values in a parameter tree read as, and
+// the names in a list of them (`id,age:desc`).
+func heldConstants(parameters map[string]any) map[string]bool {
+	held := map[string]bool{}
+	var walk func(value any)
+	walk = func(value any) {
+		if value == nil || expression.IsExpression(value) {
+			return
+		}
+		switch typed := value.(type) {
+		case map[string]any:
+			for _, nested := range typed {
+				walk(nested)
+			}
+		case []any:
+			for _, nested := range typed {
+				walk(nested)
+			}
+		default:
+			text := textOf(value)
+			held[text] = true
+			for _, name := range splitList(text) {
+				held[strings.TrimSuffix(name, ":desc")] = true
 			}
 		}
-		return false
-	case []any:
-		return slices.ContainsFunc(typed, func(nested any) bool { return holdsConstant(nested, text) })
 	}
-	if value == nil {
-		return false
+	for _, value := range parameters {
+		walk(value)
 	}
-	held := textOf(value)
-	return held == text || slices.ContainsFunc(splitList(held), func(name string) bool {
-		return strings.TrimSuffix(name, ":desc") == text
-	})
+	return held
 }
 
 // expressionSites are the n8n node's expressions that n8n would evaluate.
 func expressionSites(source Node) []textSite {
 	hidden := hiddenParameters(source)
 	var sites []textSite
-	for _, site := range textSites(source.Parameters, nil) {
-		if !isMarkedExpression(site.text) || hidden[site.path[0]] {
+	for _, site := range textSites(source.Parameters) {
+		if !isMarkedExpression(site.text) || hidden[site.top] {
 			continue
 		}
 		// n8n fills some rows with an expression of its own that reads the row
@@ -461,31 +509,59 @@ func hiddenParameters(source Node) map[string]bool {
 	return hidden
 }
 
-// keepsItsName reports an expression that is carried under the name of the
-// field it was in.
-func keepsItsName(site textSite, carried []textSite) bool {
-	whole := withoutSpaces(strings.TrimPrefix(site.text, "="))
-	return slices.ContainsFunc(carried, func(candidate textSite) bool {
-		return candidate.path[len(candidate.path)-1] == site.path[len(site.path)-1] &&
-			strings.TrimPrefix(withoutSpaces(candidate.text), "=") == whole
-	})
+// namedText is an expression and the name of the field that holds it.
+type namedText struct{ leaf, whole string }
+
+// wholeExpression is an expression as two copies of it are compared.
+func wholeExpression(text string) string { return strings.TrimPrefix(withoutSpaces(text), "=") }
+
+// carriedTexts are the imported node's strings, to look the source's
+// expressions up in.
+type carriedTexts struct {
+	sites []textSite
+	// said is each site's text without its spaces.
+	said []string
+	// whole lists the sites with exactly this expression, in their order,
+	// and named holds the ones under a field of a given name.
+	whole map[string][]int
+	named map[namedText]bool
+	// used are the places that have already answered for an expression.
+	used map[int]bool
+	// budget is how much text may still be read for expressions that no field
+	// holds as they stand. Each such one is looked for in every text, which on
+	// a file made for it would take minutes.
+	budget int
 }
 
-func boolRank(first bool) int {
-	if first {
-		return 0
+// lookupBudget is far above what a node a person wrote needs.
+const lookupBudget = 64 << 20
+
+func newCarriedTexts(sites []textSite) *carriedTexts {
+	carried := &carriedTexts{
+		sites: sites, said: make([]string, len(sites)), whole: map[string][]int{}, named: map[namedText]bool{},
+		used: map[int]bool{}, budget: lookupBudget,
 	}
-	return 1
+	for index, site := range sites {
+		carried.said[index] = withoutSpaces(site.text)
+		whole := strings.TrimPrefix(carried.said[index], "=")
+		carried.whole[whole] = append(carried.whole[whole], index)
+		carried.named[namedText{site.leaf, whole}] = true
+	}
+	return carried
 }
 
-// findExpression looks a source expression up among the imported node's
-// strings. An expression counts as carried when every {{ }} of it is in one of
-// them: a translator may put text around it, join it to others, or write it
-// inside a longer one. A place that works is preferred to one that does not,
-// since a translator may keep the n8n form beside its own for an export, and
-// a field of the same name to another, because one expression is often used in
-// several fields.
-func findExpression(site textSite, carried []textSite, used map[int]bool, works func(textSite) bool) (bool, textSite) {
+// find looks a source expression up. An expression counts as carried when
+// every {{ }} of it is in one of the texts: a translator may put text around
+// it, join it to others, or write it inside a longer one. A place that works is
+// preferred to one that does not, since a translator may keep the n8n form
+// beside its own for an export, and a field of the same name to another,
+// because one expression is often used in several fields.
+func (carried *carriedTexts) find(site textSite, works func(textSite) bool) (bool, textSite) {
+	whole := wholeExpression(site.text)
+	if index, found := carried.copyOf(site, whole, works); found {
+		carried.used[index] = true
+		return true, carried.sites[index]
+	}
 	template := strings.TrimPrefix(site.text, "=")
 	bodies, err := expression.Bodies(template)
 	if err != nil || len(bodies) == 0 {
@@ -493,17 +569,16 @@ func findExpression(site textSite, carried []textSite, used map[int]bool, works 
 		// what matters is that it is still there.
 		bodies = []string{template}
 	}
-	whole := withoutSpaces(template)
-	leaf := site.path[len(site.path)-1]
+	for index, body := range bodies {
+		bodies[index] = withoutSpaces(body)
+	}
 	best, bestScore := -1, 0
-	for index, candidate := range carried {
-		text := withoutSpaces(candidate.text)
-		holds := !slices.ContainsFunc(bodies, func(body string) bool { return !strings.Contains(text, withoutSpaces(body)) })
-		if !holds {
+	for index, candidate := range carried.sites {
+		if slices.ContainsFunc(bodies, func(body string) bool { return !carried.holds(index, body) }) {
 			continue
 		}
-		exact := strings.TrimPrefix(text, "=") == whole
-		if used[index] && exact {
+		exact := strings.TrimPrefix(carried.said[index], "=") == whole
+		if carried.used[index] && exact {
 			continue
 		}
 		score := 1
@@ -516,7 +591,7 @@ func findExpression(site textSite, carried []textSite, used map[int]bool, works 
 		if exact {
 			score += 2
 		}
-		if candidate.path[len(candidate.path)-1] == leaf {
+		if candidate.leaf == site.leaf {
 			score++
 		}
 		if score > bestScore {
@@ -524,8 +599,8 @@ func findExpression(site textSite, carried []textSite, used map[int]bool, works 
 		}
 	}
 	if best >= 0 {
-		used[best] = true
-		return true, carried[best]
+		carried.used[best] = true
+		return true, carried.sites[best]
 	}
 	// Several markers may hold it between them: a query's replacements are
 	// bound one {{ }} at a time.
@@ -534,14 +609,79 @@ func findExpression(site textSite, carried []textSite, used map[int]bool, works 
 	}
 	last := -1
 	for _, body := range bodies {
-		last = slices.IndexFunc(carried, func(candidate textSite) bool {
-			return candidate.marked && strings.Contains(withoutSpaces(candidate.text), withoutSpaces(body))
-		})
+		last = -1
+		for index, candidate := range carried.sites {
+			if candidate.marked && carried.holds(index, body) {
+				last = index
+				break
+			}
+		}
 		if last < 0 {
 			return false, textSite{}
 		}
 	}
-	return true, carried[last]
+	return true, carried.sites[last]
+}
+
+// copyOf is a place that evaluates exactly this expression and has not
+// answered for one yet, the one under the same name if there is one.
+func (carried *carriedTexts) copyOf(site textSite, whole string, works func(textSite) bool) (int, bool) {
+	copies := carried.whole[whole]
+	for len(copies) > 0 && carried.used[copies[0]] {
+		copies = copies[1:]
+	}
+	carried.whole[whole] = copies
+	found := -1
+	for _, index := range copies {
+		if carried.budget <= 0 {
+			break
+		}
+		carried.budget -= perLookup
+		if carried.used[index] || !works(carried.sites[index]) {
+			continue
+		}
+		if carried.sites[index].leaf == site.leaf {
+			return index, true
+		}
+		if found < 0 {
+			found = index
+		}
+	}
+	return found, found >= 0
+}
+
+// perLookup is what looking at one text costs beside reading it.
+const perLookup = 32
+
+// holds reports whether a text has this {{ }} body in it, and not only the
+// start of a longer name: $json.id is not in $json.idCard.
+func (carried *carriedTexts) holds(index int, body string) bool {
+	if carried.budget <= 0 {
+		return false
+	}
+	text := carried.said[index]
+	carried.budget -= perLookup + len(text)
+	for body != "" {
+		at := strings.Index(text, body)
+		if at < 0 {
+			return false
+		}
+		rest := text[at+len(body):]
+		if rest == "" || !inName(rest[0]) || !inName(body[len(body)-1]) {
+			return true
+		}
+		text = text[at+1:]
+		carried.budget -= len(text)
+		if carried.budget <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func inName(letter byte) bool {
+	return letter == '_' || letter == '$' || letter >= 0x80 ||
+		'0' <= letter && letter <= '9' || 'a' <= letter && letter <= 'z' || 'A' <= letter && letter <= 'Z'
 }
 
 // withoutSpaces compares two templates by what they say: a translator may
@@ -550,23 +690,56 @@ func withoutSpaces(text string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(text, n8nFromAIMarker, "")), "")
 }
 
-// saidAlready reports whether one of the node's entries is about this field:
-// the field itself, something inside it, or the parameter it is part of. An
-// entry about a whole options collection covers only the options it names.
-func saidAlready(field string, reported []ImportIssue) bool {
+// saidFields are the fields a node's entries are about.
+type saidFields struct {
+	// reasons are what was said about each field.
+	reasons map[string][]string
+	// around are the places those fields are in.
+	around map[string]bool
+}
+
+func newSaidFields(reported []ImportIssue) saidFields {
+	said := saidFields{reasons: map[string][]string{}, around: map[string]bool{}}
 	for _, issue := range reported {
 		if issue.Field == "" {
 			continue
 		}
-		if issue.Field == field || strings.HasPrefix(issue.Field, field+".") || strings.HasPrefix(issue.Field, field+"[") {
-			return true
+		said.reasons[issue.Field] = append(said.reasons[issue.Field], issue.Reason)
+		for _, place := range placesAround(issue.Field) {
+			said.around[place] = true
 		}
-		rest, inside := strings.CutPrefix(field, issue.Field)
-		if !inside || !strings.HasPrefix(rest, ".") && !strings.HasPrefix(rest, "[") {
+	}
+	return said
+}
+
+// placesAround are the fields a field is part of, outermost first.
+func placesAround(field string) []string {
+	var places []string
+	for index := 1; index < len(field) && len(places) <= 2*deepestNamed; index++ {
+		if field[index] == '.' || field[index] == '[' {
+			places = append(places, field[:index])
+		}
+	}
+	return places
+}
+
+// cover reports whether one of the node's entries is about this field: the
+// field itself, something inside it, or the parameter it is part of. An entry
+// about a whole options collection covers only the options it names.
+func (said saidFields) cover(field string) bool {
+	if len(said.reasons[field]) > 0 || said.around[field] {
+		return true
+	}
+	for _, place := range placesAround(field) {
+		reasons := said.reasons[place]
+		if place != "options" {
+			if len(reasons) > 0 {
+				return true
+			}
 			continue
 		}
-		option, _, _ := strings.Cut(strings.TrimPrefix(rest, "."), ".")
-		if issue.Field != "options" || strings.Contains(issue.Reason, option) {
+		option, _, _ := strings.Cut(strings.TrimPrefix(field, "options."), ".")
+		if slices.ContainsFunc(reasons, func(reason string) bool { return strings.Contains(reason, option) }) {
 			return true
 		}
 	}
@@ -584,13 +757,99 @@ func lostExpressionSeverity(kilasType, field string) IssueSeverity {
 	return SeverityBlocking
 }
 
-// shownText quotes an expression for the report, cut where it stops helping
-// anyone find the field it is in.
+// shownText quotes an n8n value for the report, cut where it stops helping
+// anyone find the field it is in. A report is copied into tickets and chats, so
+// of an expression it shows what is computed and not the fixed text beside it,
+// which in a header or a body can be a key.
 func shownText(text string) string {
 	const longest = 160
+	if isMarkedExpression(text) {
+		text = withoutFixedText(text)
+	}
 	runes := []rune(strings.TrimSpace(text))
 	if len(runes) > longest {
 		return strconv.Quote(string(runes[:longest]) + "…")
 	}
 	return strconv.Quote(string(runes))
+}
+
+// withoutFixedText puts an ellipsis for the words outside an expression's
+// {{ }} and for each quoted text inside that could be a secret.
+func withoutFixedText(text string) string {
+	var shown strings.Builder
+	outside := func(fixed string) {
+		if strings.ContainsFunc(fixed, func(letter rune) bool { return unicode.IsLetter(letter) || unicode.IsDigit(letter) }) {
+			fixed = "…"
+		}
+		shown.WriteString(fixed)
+	}
+	rest, _ := strings.CutPrefix(text, "=")
+	shown.WriteByte('=')
+	for {
+		before, after, opened := strings.Cut(rest, "{{")
+		outside(before)
+		if !opened {
+			return shown.String()
+		}
+		body, following, closed := strings.Cut(after, "}}")
+		shown.WriteString("{{")
+		shown.WriteString(withoutSecretTexts(body))
+		if !closed {
+			return shown.String()
+		}
+		shown.WriteString("}}")
+		rest = following
+	}
+}
+
+// withoutSecretTexts replaces the quoted texts of an expression that could be a
+// secret. A name in $json["..."] or $('...') is looked up, not sent.
+func withoutSecretTexts(body string) string {
+	var shown strings.Builder
+	for index := 0; index < len(body); index++ {
+		quote := body[index]
+		shown.WriteByte(quote)
+		if quote != '"' && quote != '\'' && quote != '`' {
+			continue
+		}
+		end := index + 1
+		for end < len(body) && body[end] != quote {
+			if body[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		end = min(end, len(body))
+		quoted := body[index+1 : end]
+		lookedUp := strings.HasSuffix(body[:index], "[") || strings.HasSuffix(body[:index], "$(")
+		if !lookedUp && couldBeSecret(quoted) {
+			quoted = "…"
+		}
+		shown.WriteString(quoted)
+		if end < len(body) {
+			shown.WriteByte(quote)
+		}
+		index = end
+	}
+	return shown.String()
+}
+
+// couldBeSecret is a text with a long run of letters and digits without a
+// space in it, or one after the name of a way to sign in.
+func couldBeSecret(text string) bool {
+	lower := strings.ToLower(text)
+	for _, scheme := range []string{"bearer ", "basic ", "token ", "apikey ", "sk-", "pk-"} {
+		if rest, found := strings.CutPrefix(strings.TrimSpace(lower), scheme); found && rest != "" {
+			return true
+		}
+	}
+	const shortest = 16
+	for _, word := range strings.FieldsFunc(text, func(letter rune) bool {
+		return !unicode.IsLetter(letter) && !unicode.IsDigit(letter) && !strings.ContainsRune("-_.~+/=", letter)
+	}) {
+		if len(word) >= shortest && strings.ContainsFunc(word, unicode.IsLetter) && strings.ContainsFunc(word, unicode.IsDigit) {
+			return true
+		}
+	}
+	return false
 }

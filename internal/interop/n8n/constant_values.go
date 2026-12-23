@@ -2,6 +2,7 @@ package n8n
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"strings"
 
@@ -75,10 +76,17 @@ func numberOrExpression(value any) (any, bool) {
 		return converted, true
 	}
 	if text, isText := converted.(string); isText {
-		number, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-		return number, err == nil
+		return numberInText(strings.TrimSpace(text))
 	}
 	return numberParameter(map[string]any{"value": converted}, "value")
+}
+
+// numberInText reads a number written as text. "NaN" and "Infinity" are not
+// numbers here: JSON cannot hold them, and one in a node would keep the whole
+// workflow from being saved.
+func numberInText(text string) (float64, bool) {
+	number, err := strconv.ParseFloat(text, 64)
+	return number, err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
 }
 
 // withConstantsSettled replaces every expression marker in a parameter tree

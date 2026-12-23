@@ -3,6 +3,7 @@ package n8n
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kilaslab/kilas-flow/internal/expression"
@@ -29,16 +30,15 @@ func httpBeforeVersion3(node Node) bool {
 	if !httpRequestBase(node) || node.TypeVersion >= 3 {
 		return false
 	}
-	if node.TypeVersion > 0 {
+	holds := func(keys ...string) bool {
+		return slices.ContainsFunc(keys, func(key string) bool { return node.Parameters[key] != nil })
+	}
+	// A file somebody or something wrote by hand may name no version, or an
+	// old one over the current parameters; the parameters say which it is.
+	if holds("requestMethod", "jsonParameters", "queryParametersUi", "headerParametersUi", "bodyParametersUi") {
 		return true
 	}
-	// A hand-written file may name no version; its parameters say which it is.
-	for _, key := range []string{"requestMethod", "jsonParameters", "queryParametersUi", "headerParametersUi", "bodyParametersUi"} {
-		if _, present := node.Parameters[key]; present {
-			return true
-		}
-	}
-	return false
+	return node.TypeVersion > 0 && !holds("method", "sendQuery", "sendHeaders", "sendBody")
 }
 
 // httpLegacyNode rewrites a version 1 or 2 HTTP Request in the parameters of
@@ -56,7 +56,7 @@ func httpLegacyNode(node Node) (Node, []Unsupported) {
 			written[key] = value
 		}
 	}
-	// A file written with a current name under an old version keeps it.
+	// A file that mixes the two versions' names keeps its method.
 	method := defaultValue(source["requestMethod"], defaultValue(source["method"], "GET"))
 	written["method"] = method
 
@@ -201,10 +201,15 @@ func httpLegacyBody(source, options, written map[string]any, usesJSON bool, text
 	default:
 		var fields map[string]any
 		if err := json.Unmarshal([]byte(text), &fields); err != nil {
+			shown := ""
+			if isMarkedExpression(text) {
+				// Plain text is not shown: a body may have a key in it.
+				shown = ", " + shownText(text) + ","
+			}
 			return []Unsupported{{
 				Severity: SeverityBlocking, Field: "bodyParametersJson",
-				Reason: fmt.Sprintf("this node builds the parts of a multipart body from JSON, %s, that is not one fixed object; "+
-					"a multipart body here lists its parts, so add each one under Form parts", shownText(text)),
+				Reason: fmt.Sprintf("this node builds the parts of a multipart body from JSON%s that is not one fixed object; "+
+					"a multipart body here lists its parts, so add each one under Form parts", shown),
 			}}
 		}
 		for _, name := range sortedKeys(fields) {
