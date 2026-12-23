@@ -89,6 +89,10 @@ func Open(ctx context.Context, cfg config.Database, log *slog.Logger) (*DB, erro
 	}
 
 	if cfg.Driver == "sqlite" {
+		if err := db.Use(cancelledWrites{}); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 		if err := db.openReaders(cfg.DSN); err != nil {
 			_ = db.Close()
 			return nil, err

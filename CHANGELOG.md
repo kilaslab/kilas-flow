@@ -33,6 +33,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 
 ## [Unreleased]
 
+### Fixed
+
+- **A step of a cancelled run no longer goes missing from its history on
+  SQLite.** When a run was cancelled at the very moment one of its steps was
+  being stored, SQLite's driver skipped the write and reported success. A write
+  that has started is now finished, for up to a second after its run or request
+  has ended, and one that was not says so.
+
 ## [0.2.0] - 2026-12-23
 
 ### Upgrading from 0.1.0
