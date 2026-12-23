@@ -1,0 +1,22 @@
+[
+ "whole drop one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole undo one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole select all: {\"frame\":83,\"task\":52} 300 tiles, n0..n2 n0:0,0* n1:200,0* n2:400,0*, selected 300, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole drop all: {\"frame\":50,\"task\":0} 300 tiles, n0..n2 n0:90,18* n1:290,18* n2:490,18*, selected 300, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole undo all: {\"frame\":83,\"task\":74} 300 tiles, n0..n2 n0:0,0* n1:200,0* n2:400,0*, selected 300, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo all: {\"frame\":83,\"task\":78} 300 tiles, n0..n2 n0:90,18* n1:290,18* n2:490,18*, selected 300, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole tidy: {\"frame\":67,\"task\":66} 86 tiles, n0..n2 , selected 0, undo true redo false translate(-1603.8px, 421.8px) scale(0.1)",
+ "whole undo tidy: {\"frame\":150,\"task\":84} 300 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 0, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo tidy: {\"frame\":50,\"task\":0} 86 tiles, n0..n2 , selected 0, undo true redo false translate(-1603.8px, 421.8px) scale(0.1)",
+ "whole drop one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole undo one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo one: {\"frame\":17,\"task\":0} 254 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 1, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole select all: {\"frame\":67,\"task\":0} 300 tiles, n0..n2 n0:0,0* n1:200,0* n2:400,0*, selected 300, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole drop all: {\"frame\":50,\"task\":0} 300 tiles, n0..n2 n0:90,18* n1:290,18* n2:490,18*, selected 300, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole undo all: {\"frame\":100,\"task\":85} 300 tiles, n0..n2 n0:0,0* n1:200,0* n2:400,0*, selected 300, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo all: {\"frame\":83,\"task\":86} 300 tiles, n0..n2 n0:90,18* n1:290,18* n2:490,18*, selected 300, undo true redo false translate(80px, 71.3733px) scale(0.277146)",
+ "whole tidy: {\"frame\":50,\"task\":59} 86 tiles, n0..n2 , selected 0, undo true redo false translate(-1603.8px, 421.8px) scale(0.1)",
+ "whole undo tidy: {\"frame\":150,\"task\":89} 300 tiles, n0..n2 n0:0,0 n1:200,0 n2:400,0, selected 0, undo false redo true translate(80px, 71.3733px) scale(0.277146)",
+ "whole redo tidy: {\"frame\":50,\"task\":0} 86 tiles, n0..n2 , selected 0, undo true redo false translate(-1603.8px, 421.8px) scale(0.1)"
+]

@@ -1,0 +1,90 @@
+{
+ "table": {
+  "branchedclose drop one": {
+   "frame": 33,
+   "worst": 33,
+   "task": 0,
+   "all": "17 33"
+  },
+  "branchedclose undo one": {
+   "frame": 17,
+   "worst": 17,
+   "task": 0,
+   "all": "17 17"
+  },
+  "branchedclose redo one": {
+   "frame": 17,
+   "worst": 17,
+   "task": 0,
+   "all": "17 17"
+  },
+  "branchedclose select all": {
+   "frame": 67,
+   "worst": 67,
+   "task": 50,
+   "all": "50 67"
+  },
+  "branchedclose drop all": {
+   "frame": 17,
+   "worst": 17,
+   "task": 0,
+   "all": "17 17"
+  },
+  "branchedclose undo all": {
+   "frame": 17,
+   "worst": 17,
+   "task": 0,
+   "all": "17 17"
+  },
+  "branchedclose redo all": {
+   "frame": 17,
+   "worst": 17,
+   "task": 0,
+   "all": "17 17"
+  },
+  "branchedclose tidy": {
+   "frame": 167,
+   "worst": 167,
+   "task": 173,
+   "all": "167 67"
+  },
+  "branchedclose undo tidy": {
+   "frame": 50,
+   "worst": 50,
+   "task": 0,
+   "all": "50 50"
+  },
+  "branchedclose redo tidy": {
+   "frame": 117,
+   "worst": 117,
+   "task": 75,
+   "all": "117 50"
+  }
+ },
+ "notes": {
+  "whole tiles": 300,
+  "whole view": [
+   "translate(80px, 71.3733px) scale(0.277146)",
+   "translate(80px, 71.3733px) scale(0.277146)"
+  ],
+  "whole errors": [],
+  "close tiles": 100,
+  "close view": [
+   "translate(56px, 175.75px) scale(0.196484)",
+   "translate(56px, 175.75px) scale(0.196484)"
+  ],
+  "close errors": [],
+  "branched tiles": 300,
+  "branched view": [
+   "translate(110px, 77.3733px) scale(0.277146)",
+   "translate(110px, 77.3733px) scale(0.277146)"
+  ],
+  "branched errors": [],
+  "branchedclose tiles": 166,
+  "branchedclose view": [
+   "translate(86px, 181.75px) scale(0.196484)",
+   "translate(86px, 181.75px) scale(0.196484)"
+  ],
+  "branchedclose errors": []
+ }
+}
