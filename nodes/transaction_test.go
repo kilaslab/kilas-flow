@@ -277,8 +277,8 @@ func TestATransactionInALoopIsOneForEachBatch(t *testing.T) {
 		take := bench.execute("take", "UPDATE tx_accounts SET balance = balance - 1 WHERE id = 1")
 		order := bench.execute("order", "INSERT INTO tx_accounts VALUES ("+bench.bind(1)+", 1)", map[string]any{"mode": "expression", "value": "{{ $('loop').item.json.orders }}"})
 		_, err := bench.run(context.Background(), wired([]workflow.Node{trigger, list, loop,
-			bench.transaction(map[string]any{"onError": "continueRegularOutput"}), take, order},
-			"start>list", "list>loop", "loop.loop>tx", "tx.loop>take", "take>order", "order>tx", "tx.done>loop"),
+			bench.transaction(map[string]any{"onError": "continueErrorOutput"}), take, order},
+			"start>list", "list>loop", "loop.loop>tx", "tx.loop>take", "take>order", "order>tx", "tx.done>loop", "tx.error>loop"),
 			map[string]any{"orders": []any{float64(10), float64(2), float64(11)}})
 		if err != nil {
 			t.Fatalf("Run() error = %v", err)

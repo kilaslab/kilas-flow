@@ -1,6 +1,7 @@
 package sqlnode
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -230,6 +231,7 @@ func (connection *Connection) once(ctx context.Context, run func(statements) err
 		return err
 	}
 	if err := run(step); err != nil {
+		step.cause = err
 		return errors.Join(err, step.Rollback())
 	}
 	return step.Commit()
@@ -240,6 +242,17 @@ type step struct {
 	*sql.Conn
 	shared *Shared
 	ctx    context.Context
+	// cause is what failed in the step. When the connection went with it, as
+	// it does when a statement's time is up, that is the reason to give.
+	cause error
+}
+
+func (step *step) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	result, err := step.Conn.ExecContext(ctx, query, args...)
+	if err != nil && step.cause == nil {
+		step.cause = err
+	}
+	return result, err
 }
 
 func (shared *Shared) step(ctx context.Context) (*step, error) {
@@ -272,8 +285,8 @@ func (step *step) Rollback() error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(step.ctx), finishTimeout)
 	defer cancel()
 	for _, statement := range []string{"ROLLBACK TO SAVEPOINT " + statementMark, "RELEASE SAVEPOINT " + statementMark} {
-		if _, err := step.ExecContext(ctx, statement); err != nil {
-			return step.shared.lost(err)
+		if _, err := step.Conn.ExecContext(ctx, statement); err != nil {
+			return step.shared.lost(cmp.Or(step.cause, err))
 		}
 	}
 	return nil

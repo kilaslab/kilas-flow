@@ -97,11 +97,16 @@ func transactionNode() node.Definition {
 }
 
 // transactionSettings are the shared settings that mean something here. A time
-// limit has a field of its own, and trying again would repeat the steps, the
-// ones outside the database included.
+// limit has a field of its own, trying again would repeat the steps, the ones
+// outside the database included, and one that returns nothing is a failure.
 func transactionSettings() []node.PropertyDefinition {
-	settings := sharedSettings()
-	return slices.DeleteFunc(settings, func(setting node.PropertyDefinition) bool { return setting.Key != "onError" })
+	settings := slices.DeleteFunc(sharedSettings(), func(setting node.PropertyDefinition) bool { return setting.Key != "onError" })
+	// What leaves on Saved is saved, so an error has no place there.
+	settings[0].Options = slices.DeleteFunc(slices.Clone(settings[0].Options), func(option node.PropertyOption) bool {
+		return option.Value == "continueRegularOutput"
+	})
+	settings[0].Description = "What happens when nothing was saved: stop the workflow, or route the items to this node's Error output."
+	return settings
 }
 
 func validateTransactionConfiguration(n workflow.Node) error {
@@ -112,6 +117,9 @@ func validateTransactionConfiguration(n workflow.Node) error {
 	}
 	if seconds, ok := numericParameter(n.Parameters, "timeLimitSeconds"); ok && (seconds < 1 || seconds > maxTransactionSeconds) {
 		return fmt.Errorf("the time limit must be between 1 and %d seconds", maxTransactionSeconds)
+	}
+	if textParameter(n.Settings, "onError") == "continueRegularOutput" {
+		return errors.New("On Error cannot continue on the regular output, which carries only what was saved. Use the error output")
 	}
 	if isolation := textParameter(n.Parameters, "isolation"); !sqlnode.ValidIsolation(sqlnode.Isolation(isolation)) {
 		return fmt.Errorf("isolation level %q is not supported", isolation)

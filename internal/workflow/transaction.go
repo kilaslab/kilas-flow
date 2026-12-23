@@ -1,18 +1,21 @@
 package workflow
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // StepsPort is the output a loop entry hands its work out on. A transaction
 // hands its steps their items on the same one, so the canvas draws both alike.
 const StepsPort = "loop"
 
 // TransactionSteps maps each transaction of a compiled workflow to its steps:
-// the nodes its loop output leads to until the items come back to it, and the
-// models, tools and other attachments those nodes use.
+// the nodes its loop output leads to until the items come back to it. One that
+// is switched off has none: it passes its items on, past them.
 func TransactionSteps(ir IR) map[string]map[string]bool {
 	var transactions map[string]map[string]bool
 	for _, node := range ir.Nodes {
-		if !node.Definition.Transaction {
+		if !node.Definition.Transaction || node.Disabled {
 			continue
 		}
 		steps := map[string]bool{}
@@ -31,20 +34,27 @@ func TransactionSteps(ir IR) map[string]map[string]bool {
 				queue = append(queue, edge.Target.NodeID)
 			}
 		}
-		for grew := true; grew; {
-			grew = false
-			for _, edge := range ir.Edges {
-				if edge.Kind != ConnectionMain && steps[edge.Target.NodeID] && !steps[edge.Source.NodeID] {
-					steps[edge.Source.NodeID], grew = true, true
-				}
-			}
-		}
 		if transactions == nil {
 			transactions = map[string]map[string]bool{}
 		}
 		transactions[node.ID] = steps
 	}
 	return transactions
+}
+
+// WithAttachments is steps and the models, tools and other attachments they
+// use, which a node outside of the transaction may use as well.
+func WithAttachments(ir IR, steps map[string]bool) map[string]bool {
+	all := maps.Clone(steps)
+	for grew := true; grew; {
+		grew = false
+		for _, edge := range ir.Edges {
+			if edge.Kind != ConnectionMain && all[edge.Target.NodeID] && !all[edge.Source.NodeID] {
+				all[edge.Source.NodeID], grew = true, true
+			}
+		}
+	}
+	return all
 }
 
 // validateTransactions refuses a transaction that could not keep its word: all
@@ -67,7 +77,7 @@ func validateTransactions(ir IR, definitions map[string]NodeDefinition, issues *
 	}
 	for _, transaction := range ir.Nodes {
 		steps, found := transactions[transaction.ID]
-		if !found || transaction.Disabled {
+		if !found {
 			continue
 		}
 		returns := false
@@ -91,8 +101,9 @@ func validateTransactions(ir IR, definitions map[string]NodeDefinition, issues *
 		if !returns {
 			refuse(transaction.ID, "the transaction %q never ends: connect its last step back to its input", transaction.Name)
 		}
+		attached := WithAttachments(ir, steps)
 		for _, node := range ir.Nodes {
-			if !steps[node.ID] || node.Disabled {
+			if !attached[node.ID] || node.Disabled {
 				continue
 			}
 			switch definition := definitions[node.ID]; {

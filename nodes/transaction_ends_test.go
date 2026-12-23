@@ -62,7 +62,7 @@ func TestATransactionThatIsInterruptedSavesNothing(t *testing.T) {
 		// A stopped run is stopped, whatever the transaction's On Error says.
 		ctx, cancel := context.WithCancel(context.Background())
 		act = func(context.Context, engine.Request) error { cancel(); return nil }
-		if err := run(ctx, map[string]any{"onError": "continueRegularOutput"}); !errors.Is(err, context.Canceled) {
+		if err := run(ctx, map[string]any{"onError": "continueErrorOutput"}); !errors.Is(err, context.Canceled) {
 			t.Errorf("a cancelled run: error = %v", err)
 		}
 
@@ -75,7 +75,7 @@ func TestATransactionThatIsInterruptedSavesNothing(t *testing.T) {
 		if err := run(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "wants to pause the run") {
 			t.Errorf("a step that pauses: error = %v", err)
 		}
-		if err := run(context.Background(), map[string]any{"onError": "continueRegularOutput"}); err != nil {
+		if err := run(context.Background(), map[string]any{"onError": "continueErrorOutput"}); err != nil {
 			t.Errorf("a step that pauses, handled: error = %v", err)
 		}
 	})

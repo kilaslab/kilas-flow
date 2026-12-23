@@ -824,6 +824,9 @@ type preparedGraph struct {
 	// steps maps each transaction to the nodes that run in it
 	// (workflow.TransactionSteps).
 	steps map[string]map[string]bool
+	// attached is steps with the models and tools they use, which may start
+	// while the transaction is open.
+	attached map[string]map[string]bool
 }
 
 // prepareGraph builds the scheduling shape Run and Resume share from a
@@ -915,7 +918,14 @@ func prepareGraph(ir workflow.IR, triggerNodeID string, partial *Partial) (prepa
 			return a.Target.NodeID < b.Target.NodeID
 		})
 	}
-	return preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}, nil
+	graph := preparedGraph{nodes: nodes, incoming: incoming, outgoing: outgoing, listed: listed, polls: workflow.PollGroups(ir), repeats: workflow.RepeatGroups(ir), bodies: workflow.LoopBodies(ir), steps: workflow.TransactionSteps(ir)}
+	if len(graph.steps) > 0 {
+		graph.attached = make(map[string]map[string]bool, len(graph.steps))
+		for nodeID, steps := range graph.steps {
+			graph.attached[nodeID] = workflow.WithAttachments(ir, steps)
+		}
+	}
+	return graph, nil
 }
 
 // Run executes every node of one compiled graph exactly once.
@@ -1094,7 +1104,7 @@ func annotation(node workflow.IRNode) bool {
 // can run at all — and it only ever picks a node that has never run, so a
 // branch the stack is holding is never overtaken.
 func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error) {
-	steps := graph.steps[state.transaction]
+	steps := graph.attached[state.transaction]
 	for index := len(state.pending) - 1; index >= 0; index-- {
 		candidate := state.pending[index]
 		// An open transaction runs to its end first: what is left of it, and
@@ -1122,7 +1132,7 @@ func (state *runState) next(graph preparedGraph) (pendingInvocation, bool, error
 		}
 		// A step runs in its transaction or not at all: what one that failed
 		// left undone is not caught up with after it.
-		if (state.transaction != "" || stepOfAny(graph.steps, nodeID)) && !steps[nodeID] {
+		if state.transaction != "" && !steps[nodeID] || state.transaction == "" && stepOfAny(graph.steps, nodeID) {
 			continue
 		}
 		if graph.nodes[nodeID].Disabled || annotation(graph.nodes[nodeID]) {
@@ -1405,7 +1415,7 @@ func (state *runState) push(graph preparedGraph, node workflow.IRNode, output wo
 func (state *runState) recordSkips(graph preparedGraph, request *Request) {
 	skipped := make([]string, 0, len(graph.nodes))
 	for nodeID, node := range graph.nodes {
-		if _, done := state.completed[nodeID]; done || annotation(node) {
+		if _, done := state.completed[nodeID]; done || annotation(node) || state.executions[nodeID] > 0 {
 			continue
 		}
 		skipped = append(skipped, nodeID)
@@ -1863,6 +1873,10 @@ func (runner *Runner) runNode(ctx context.Context, graph preparedGraph, request 
 		}, request)
 		return nil, nil
 	}
+	if state.transaction == "" && stepOfAny(graph.steps, node.ID) {
+		// What it writes would be saved on its own.
+		return nil, fmt.Errorf("node %q is a step of a transaction, and none is open", node.Name)
+	}
 	if _, found := runner.executors.Lookup(node.Definition.ExecutorID); !found {
 		return nil, fmt.Errorf("node %q executor %q is not registered", node.ID, node.Definition.ExecutorID)
 	}
@@ -2230,7 +2244,7 @@ func (state *runState) skip(graph preparedGraph, invocation pendingInvocation, r
 	// as the node's output would hand a Merge after the loop an empty input
 	// in place of the node's last real one, and the run would report success
 	// having dropped it. The skipped pass is still a row in the trace.
-	if state.executions[node.ID] > 0 {
+	if _, done := state.completed[node.ID]; done && state.executions[node.ID] > 0 {
 		return
 	}
 	state.completed[node.ID] = empty
@@ -2525,6 +2539,14 @@ func (state *runState) countPass(graph preparedGraph, node workflow.IRNode, invo
 			if body[member] {
 				delete(state.passes, member)
 			}
+		}
+		for transaction := range graph.steps {
+			if transaction != node.ID && body[transaction] {
+				delete(state.passes, transaction)
+			}
+		}
+		if node.Definition.Transaction {
+			return state.countTransaction(node, invocation, request)
 		}
 		return nil
 	}
@@ -3901,6 +3923,15 @@ func narrowToDestination(ir workflow.IR, active map[string]struct{}, partial Par
 				continue
 			}
 			pending = append(pending, edge.Source.NodeID)
+		}
+		// One that goes past the transaction runs all of it, a step that does
+		// not lead back included: it is saved as a whole or not at all.
+		if steps := transactions[current]; !steps[destination] {
+			for step := range steps {
+				if _, live := active[step]; live {
+					pending = append(pending, step)
+				}
+			}
 		}
 	}
 	return needed, replayed, nil

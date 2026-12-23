@@ -37,9 +37,9 @@ confirmed that everything is stored.
 ## When a step fails
 
 The transaction is rolled back and the node fails, with the name of the step and
-what it said. Its **On Error** setting decides what happens next. With *Continue
-(using error output)* the items the transaction was given leave on **Error**, so
-you can answer with a 409 instead of a failed run.
+what it said. Its **On Error** setting decides what happens next: the workflow
+stops, or the items the transaction was given leave on **Error**, so you can
+answer with a 409 instead of a failed run.
 
 The transaction is also rolled back when
 
@@ -47,14 +47,21 @@ The transaction is also rolled back when
 - the steps end without coming back to the node. A `SELECT` that finds nothing
   hands nothing on, so the next step does not run. Turn on **Always Output Data**
   on that step if no rows is fine;
-- the run is cancelled, or the server stops. The run starts again from the
-  beginning after a restart, and finds nothing of the first try in the database.
+- the run is cancelled, or the server stops while the steps run. The run starts
+  again from the beginning after a restart, and finds nothing of the first try in
+  the database.
+
+A server that stops right after the transaction was saved, before the run ended,
+also starts the run again, and then the changes are already there. A unique key,
+such as the order number, makes the second try fail in place of saving the order
+twice.
 
 To take everything back on purpose, connect a **Stop and Error** node: "sold
 out" is a reason like any other.
 
 A step whose own On Error lets the run go on takes back only what it did itself,
-and the other steps are still saved.
+and the other steps are still saved. The exception is a statement that runs out
+of time on PostgreSQL or MySQL: it ends the connection, and nothing is saved.
 
 ## Two callers at the same time
 
@@ -77,7 +84,10 @@ when nothing is left.
 With the **isolation level** *Repeatable read* or *Serializable*, the database
 may refuse a transaction that got in the way of another. Two transactions that
 wait for each other are refused too. The database's code is in the error item,
-such as `40001` or `40P01` on PostgreSQL. Run it again when you see one.
+such as `40001` or `40P01` on PostgreSQL. To try again, connect **Error** to an
+If that looks at the code, and the If back to the transaction. A transaction runs
+at most 100 times in one execution, not counting the batches of a Loop Over Items,
+so one that fails for good ends the run.
 
 ## What it does not cover
 
@@ -94,13 +104,21 @@ among its steps. It also refuses a node that answers the caller, because the
 answer would go out before anything is saved, and a second transaction inside the
 first. MySQL saves everything so far as soon as a table is created or changed, so
 `CREATE`, `ALTER`, `DROP` and `TRUNCATE` are refused inside a transaction there.
+Its tables have to use InnoDB, the default. A MyISAM table keeps every change.
 
 ## Keep it short
 
 While the steps run, others wait for the rows they changed, and the transaction
 holds one connection to the database. Fetch what you need before it, and keep
-slow requests and AI steps outside.
+slow requests and AI steps outside. MySQL finishes the statement it is working on
+even when the time limit is over, and keeps its locks until then.
 
 Every step works on all of the items before the next one starts, so ten orders
 that arrive together are saved together. To save each on its own, put the
 transaction in a **Loop Over Items** with a batch size of 1.
+
+## Try it in the editor
+
+*Execute step* on one of the steps runs the steps before it as well, shows what
+each returned, and saves nothing. On a node after **Saved** it runs the whole
+transaction and saves it.

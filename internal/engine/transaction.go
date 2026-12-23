@@ -59,6 +59,7 @@ func (runner *Runner) runTransaction(ctx context.Context, graph preparedGraph, r
 	output = withErrorPort(node, shareOutput(output))
 	state.stampProvenance(node, graph.incoming[node.ID], input, output)
 	steps := graph.steps[node.ID]
+	state.beginSteps(graph, request, steps)
 	state.transaction = node.ID
 	defer func() { state.transaction = "" }()
 	state.complete(graph, node, input, output, NodeRun{NodeID: node.ID, Input: input, Attempt: attempt, StartedAt: started}, request)
@@ -143,9 +144,37 @@ func (state *runState) stopped(step workflow.IRNode) {
 		empty[index] = []workflow.Item{}
 	}
 	state.runs[step.ID] = append(state.runs[step.ID], empty)
-	if state.executions[step.ID] == 0 {
+	if _, done := state.completed[step.ID]; !done {
 		state.completed[step.ID] = empty
 	}
+}
+
+// beginSteps makes the steps new to the run. What an earlier transaction of
+// the same node left in them, the place a loop among them had come to or one
+// side of a Merge, may never have been saved.
+func (state *runState) beginSteps(graph preparedGraph, request *Request, steps map[string]bool) {
+	for nodeID := range steps {
+		// In place: an execution holds the map itself.
+		clear(request.NodeState[nodeID])
+		delete(state.completed, nodeID)
+		delete(state.passes, nodeID)
+	}
+}
+
+// countTransaction caps how often a transaction runs in one execution, as the
+// passes of every other loop without batches are. Connected back to itself, one
+// that fails for good would otherwise try again for as long as the run may
+// take, and one that succeeds would save the same thing over and over.
+func (state *runState) countTransaction(node workflow.IRNode, invocation pendingInvocation, request *Request) error {
+	if state.passes[node.ID] >= maxPollPasses {
+		cause := fmt.Errorf("ran %d times in one execution, the most a transaction may outside a Loop Over Items; "+
+			"check the condition that should end the loop it is in, or process the items with Loop Over Items", maxPollPasses)
+		state.record(NodeRun{NodeID: node.ID, Input: invocation.input, Error: cause, ErrorCode: "node.failed",
+			RunIndex: len(state.runs[node.ID]), StartedAt: request.clock()}, request)
+		return nodeFailure(node, cause)
+	}
+	state.passes[node.ID]++
+	return nil
 }
 
 // leaveTransaction drops what a transaction that failed had left to do.
@@ -173,9 +202,9 @@ func (state *runState) failTransaction(graph preparedGraph, request *Request, no
 	return nil
 }
 
-// withoutSteps is a partial run that replays no step of a transaction. What a
-// step returned in an earlier run may have been taken back with it, and a run
-// that starts at one would work outside of the transaction.
+// withoutSteps is a partial run that replays no transaction and no step of one.
+// What they returned in an earlier run may have been taken back, and a run that
+// starts at a step would work outside of the transaction.
 func (partial *Partial) withoutSteps(transactions map[string]map[string]bool) *Partial {
 	if partial == nil || len(transactions) == 0 || len(partial.Reused) == 0 {
 		return partial
@@ -183,7 +212,7 @@ func (partial *Partial) withoutSteps(transactions map[string]map[string]bool) *P
 	narrowed := *partial
 	narrowed.Reused = make(map[string]workflow.NodeOutput, len(partial.Reused))
 	for nodeID, output := range partial.Reused {
-		if !stepOfAny(transactions, nodeID) {
+		if transactions[nodeID] == nil && !stepOfAny(transactions, nodeID) {
 			narrowed.Reused[nodeID] = output
 		}
 	}
