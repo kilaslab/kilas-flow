@@ -1,188 +1,99 @@
 ---
 title: Variables
-description: "The tenant’s key/value pairs every workflow reads as `$vars.KEY`. Generated from the live OpenAPI document."
+description: "Values that every workflow of a tenant reads as `$vars.KEY`."
 sidebar:
   order: 9
 ---
 
-<!-- Generated from the live OpenAPI document by scripts/generate-api-reference.mjs — do not edit by hand. -->
+<!-- Generated from the OpenAPI document of a real server by scripts/generate-api-reference.mjs. Do not edit by hand. -->
 
-> **Generated reference — KilasFlow `0.1.0-dev`.** Produced from the OpenAPI document a real binary serves at `/api/openapi.json`, not hand-written. [Which reference to trust](/reference/api/).
+## List variables
 
-The tenant’s key/value pairs every workflow reads as `$vars.KEY`.
-
-## List variables (`list-variables`)
-
-`GET /api/v1/variables`
+`GET /api/v1/variables` (`list-variables`)
 
 Returns every variable of the tenant, ordered by key. Every workflow of the tenant reads them as `$vars.KEY`. The list is not paged: a tenant holds at most 500 variables.
 
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `array or null` |
-| `default` | Error | `application/problem+json` |
-
 ```sh
-curl -X GET "$KILASFLOW_HOST/api/v1/variables" \
+curl "$KILASFLOW_HOST/api/v1/variables" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage variables.” Variables are tenant-wide: every workflow of the tenant reads them, so a session confined to one workflow may neither list nor change them.
+**Answers** `200`:
 
-## Create a variable (`create-variable`)
+```json
+[
+  {
+    "createdAt": "2026-01-02T15:04:05Z",
+    "id": "string",
+    "key": "string",
+    "updatedAt": "2026-01-02T15:04:05Z",
+    "value": "string"
+  }
+]
+```
 
-`POST /api/v1/variables`
+| Field | Description |
+| --- | --- |
+| `key` | The name a workflow reads, as $vars.KEY. |
+| `value` | Plain text, stored unencrypted. Never put a secret here: use a credential. |
+
+## Create a variable
+
+`POST /api/v1/variables` (`create-variable`)
 
 Adds a variable. A key the tenant already has answers 409. The next execution that starts reads it.
-
-Request body: `application/json` — `VariableBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `key` | yes | `string` | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
-| `value` | yes | `string` | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `201` | Created | `application/json` — `VariableResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `VariableResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `key` | yes | `string` | The name a workflow reads, as $vars.KEY. |
-| `updatedAt` | yes | `string` | — |
-| `value` | yes | `string` | Plain text, stored unencrypted. Never put a secret here: use a credential. |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "key": "string",
-  "value": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "id": "string",
-  "key": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "value": "string"
-}
-```
 
 ```sh
 curl -X POST "$KILASFLOW_HOST/api/v1/variables" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"key":"string","value":"string"}'
+  -d '{"key":"REGION","value":"jakarta"}'
 ```
 
-Embed: Deny — `403` “This embed session cannot manage variables.” Variables are tenant-wide: every workflow of the tenant reads them, so a session confined to one workflow may neither list nor change them.
+| Body field | Type | Description |
+| --- | --- | --- |
+| `key` | string, required | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
+| `value` | string, required | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
 
-## Update a variable (`update-variable`)
+**Answers** `201` with one object of the list that [List variables](#list-variables) answers.
 
-`PUT /api/v1/variables/{id}`
+## Update a variable
+
+`PUT /api/v1/variables/{id}` (`update-variable`)
 
 Replaces a variable's key and value. Renaming onto a key the tenant already has answers 409. Executions already running keep the value they started with.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Variable identifier |
-
-Request body: `application/json` — `VariableBody` (required)
-
-Request fields:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `key` | yes | `string` | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
-| `value` | yes | `string` | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `200` | OK | `application/json` — `VariableResource` |
-| `default` | Error | `application/problem+json` |
-
-Fields of the `VariableResource` body:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `createdAt` | yes | `string` | — |
-| `id` | yes | `string` | — |
-| `key` | yes | `string` | The name a workflow reads, as $vars.KEY. |
-| `updatedAt` | yes | `string` | — |
-| `value` | yes | `string` | Plain text, stored unencrypted. Never put a secret here: use a credential. |
-
-Request (minimal — required fields only):
-
-```json
-{
-  "key": "string",
-  "value": "string"
-}
-```
-
-Response (skeleton — every field, placeholder values):
-
-```json
-{
-  "createdAt": "2026-01-02T15:04:05Z",
-  "id": "string",
-  "key": "string",
-  "updatedAt": "2026-01-02T15:04:05Z",
-  "value": "string"
-}
-```
 
 ```sh
 curl -X PUT "$KILASFLOW_HOST/api/v1/variables/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY" \
   -H "content-type: application/json" \
-  -d '{"key":"string","value":"string"}'
+  -d '{"key":"REGION","value":"bandung"}'
 ```
 
-Embed: Deny — `403` “This embed session cannot manage variables.” Variables are tenant-wide: every workflow of the tenant reads them, so a session confined to one workflow may neither list nor change them.
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Variable identifier. |
 
-## Delete a variable (`delete-variable`)
+| Body field | Type | Description |
+| --- | --- | --- |
+| `key` | string, required | Letters, digits and underscores, starting with a letter or underscore, so it reads as $vars.KEY. |
+| `value` | string, required | Plain text, at most 4096 bytes. Stored unencrypted: a secret belongs in a credential. |
 
-`DELETE /api/v1/variables/{id}`
+**Answers** `200` with one object of the list that [List variables](#list-variables) answers.
+
+## Delete a variable
+
+`DELETE /api/v1/variables/{id}` (`delete-variable`)
 
 Removes a variable. A workflow that still reads it gets an empty value from the next execution on.
-
-Parameters:
-
-| Name | In | Required | Type | Description |
-| --- | --- | --- | --- | --- |
-| `id` | path | yes | string | Variable identifier |
-
-Responses:
-
-| Status | Description | Body |
-| --- | --- | --- |
-| `204` | No Content |  |
-| `default` | Error | `application/problem+json` |
 
 ```sh
 curl -X DELETE "$KILASFLOW_HOST/api/v1/variables/{id}" \
   -H "Authorization: Bearer $KILASFLOW_API_KEY"
 ```
 
-Embed: Deny — `403` “This embed session cannot manage variables.” Variables are tenant-wide: every workflow of the tenant reads them, so a session confined to one workflow may neither list nor change them.
+| Parameter | In | Type | Description |
+| --- | --- | --- | --- |
+| `id` | path | string, required | Variable identifier. |
+
+**Answers** `204` with no body.
