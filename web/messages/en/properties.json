@@ -177,6 +177,7 @@
 	"properties_unsupported_replace_hint_suggested": "The node picker opens with {name} first; search to pick another. The new node keeps this one's name, position, note and the connections it has a matching port for. Its settings start fresh.",
 	"properties_unsupported_original": "Original n8n settings",
 	"properties_unsupported_original_hint": "Kept as imported and written back on export to n8n. Read-only here: they belong to n8n's node, not to a KilasFlow one.",
+	"properties_node_unavailable": "This node does not run on this server: {reason}",
 	"properties_suggest_root": "value",
 	"properties_suggest_node": "earlier step",
 	"properties_suggest_field": "input field",

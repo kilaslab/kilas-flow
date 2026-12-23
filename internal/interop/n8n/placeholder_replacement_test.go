@@ -52,7 +52,7 @@ func TestAPlaceholderKeepsItsReasonAndReplacement(t *testing.T) {
 			wantType:  "kilasflow.extractFromFile", wantHint: "Extract From File (kilasflow.extractFromFile)",
 		},
 		{
-			name: "a node absent on purpose", nodeType: "n8n-nodes-base.executeCommand", typeVersion: 1, parameters: `{"command":"ls"}`,
+			name: "a node absent on purpose", nodeType: "n8n-nodes-base.ssh", typeVersion: 1, parameters: `{"command":"ls"}`,
 			wantCause: "deliberately does not offer",
 			wantType:  "kilasflow.httpRequest", wantHint: "HTTP Request node (kilasflow.httpRequest)",
 		},
@@ -153,7 +153,7 @@ func TestAPlaceholderWithAReplacementExportsTheOriginalNodeUnchanged(t *testing.
 	     "parameters":{"resource":"sms","operation":"send","from":"+15550000001","to":"+15550000002","message":"hi"},
 	     "credentials":{"twilioApi":{"id":"7","name":"Twilio account"}},
 	     "notes":"texts the on-call","notesInFlow":true,"retryOnFail":true,"maxTries":3,"onError":"continueRegularOutput"},
-	    {"id":"c","name":"Shell","type":"n8n-nodes-base.executeCommand","typeVersion":1,"position":[440,40],"parameters":{"command":"echo hi"}}
+	    {"id":"c","name":"Shell","type":"n8n-nodes-base.ssh","typeVersion":1,"position":[440,40],"parameters":{"command":"echo hi"}}
 	  ],
 	  "connections": {
 	    "Manual": {"main": [[{"node":"Twilio","type":"main","index":0}]]},

@@ -57,6 +57,7 @@ var catalogueAliases = map[string][]string{
 	"kilasflow.loop":             {"loop over items (split in batches)", "split in batches", "loop", "batch", "iterate", "for each", "foreach", "repeat"},
 	"kilasflow.executeWorkflow":  {"execute workflow", "sub-workflow", "subworkflow", "call workflow", "child workflow", "reuse"},
 	"kilasflow.stopAndError":     {"throw", "fail", "abort", "raise", "exception", "stop"},
+	"kilasflow.executeCommand":   {"shell", "bash", "terminal", "command line", "cli", "script", "program", "ffmpeg", "run command"},
 	"kilasflow.executionData":    {"save custom execution data", "custom data", "execution metadata", "tag execution", "label run", "annotate"},
 	"kilasflow.kilasflow":        {"n8n", "n8n api", "workflows", "executions", "list workflows", "activate workflow", "deactivate workflow", "delete execution", "manage workflows", "workspace"},
 	"kilasflow.respondToWebhook": {"response", "reply", "return", "http response"},
@@ -130,7 +131,7 @@ var catalogueAliases = map[string][]string{
 	// AI
 	"kilasflow.agent":                {"tools agent", "assistant", "llm", "chatbot", "gpt", "tools"},
 	"kilasflow.agentSkill":           {"skill", "claude skill", "agent skills", "instructions"},
-	"kilasflow.codingAgent":          {"claude code", "opencode", "coding", "code agent", "repository", "code review", "execute command", "shell"},
+	"kilasflow.codingAgent":          {"claude code", "opencode", "coding", "code agent", "repository", "code review"},
 	"kilasflow.chainLlm":             {"llm", "prompt", "completion", "gpt", "chain"},
 	"kilasflow.informationExtractor": {"extract", "entities", "structured", "json", "parse"},
 	"kilasflow.textClassifier":       {"classify", "categorize", "category", "label", "intent", "route"},

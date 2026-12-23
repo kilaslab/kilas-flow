@@ -141,10 +141,12 @@ func (handler *NodeTypes) List(ctx context.Context, _ *struct{}) (*NodeTypesOutp
 	definitions := handler.registry.ListFor(handler.tenants.Resolve(ctx).ID)
 	// An embed session whose host declared node types sees only those, so
 	// the picker never offers a node a save would then refuse.
-	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded && session.Confinement.RestrictsNodeTypes() {
+	// Nor does it offer any session a node of the server's own workspace, which
+	// no grant gives one.
+	if session, embedded := middleware.EmbedSessionFrom(ctx); embedded {
 		allowed := definitions[:0:0]
 		for _, definition := range definitions {
-			if nodes.EmbedAllowsNodeType(session.Confinement, definition.Type) {
+			if !definition.HomeOnly && nodes.EmbedAllowsNodeType(session.Confinement, definition.Type) {
 				allowed = append(allowed, definition)
 			}
 		}

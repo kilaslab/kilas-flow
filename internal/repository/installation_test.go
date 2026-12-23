@@ -241,8 +241,47 @@ func TestAnAccountMadeByTheOperatorClosesTheSetup(t *testing.T) {
 		if _, err := store.CreateUser(t.Context(), repository.TenantScope{ID: repository.DefaultTenantID}, "bob@example.com", "", "hash"); err != nil {
 			t.Fatal(err)
 		}
+		if state := signInState(t, store); state.SignIn != repository.SignInRequired || !state.Used {
+			t.Errorf("a used server with an owner is %+v, want its use remembered", state)
+		}
 		if _, err := store.ClaimServer(t.Context(), ownerNamed("stranger@example.com")); !errors.Is(err, repository.ErrOwnerExists) {
 			t.Errorf("ClaimServer() after the operator made an account: error = %v, want ErrOwnerExists", err)
 		}
+	})
+}
+
+// A database from before the installation was recorded does not say whether its
+// server always asked for a sign-in. A new one's tenants are no older than it.
+func TestAnUpgradedDatabaseIsToldFromANewOne(t *testing.T) {
+	var opened *database.DB
+	eachInstallationDatabaseOpened(t, func(db *database.DB) { opened = db }, func(t *testing.T, open func() *repository.GORMAuthStore) {
+		store := open()
+		older := func(want bool, when string) {
+			t.Helper()
+			if got, err := store.OlderThanSignIn(t.Context()); got != want || err != nil {
+				t.Errorf("%s: %v, %v, want %v", when, got, err, want)
+			}
+		}
+		older(false, "a new database")
+		made := signInState(t, store).CreatedAt
+		tenant := func(id string, at time.Time) {
+			t.Helper()
+			if err := opened.Exec("UPDATE tenants SET created_at = ? WHERE id = ?", at, id).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := store.EnsureTenant(t.Context(), repository.OperatorTenantID, "operator"); err != nil {
+			t.Fatal(err)
+		}
+		tenant(repository.OperatorTenantID, made.Add(-time.Hour))
+		older(false, "a new server whose clock is behind its database's")
+		tenant(repository.DefaultTenantID, made.Add(-30*time.Second))
+		older(false, "slow first migrations")
+		tenant(repository.DefaultTenantID, made.Add(-time.Hour))
+		older(true, "a database from an hour before")
+		if err := opened.Exec("DELETE FROM tenants WHERE id = ?", repository.DefaultTenantID).Error; err != nil {
+			t.Fatal(err)
+		}
+		older(false, "without the default tenant")
 	})
 }

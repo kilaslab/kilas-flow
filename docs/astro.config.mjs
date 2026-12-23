@@ -75,6 +75,7 @@ const sidebar = [
 			{ label: 'Sign up and log in', slug: 'guides/sign-up-and-log-in' },
 			{ label: 'Chat Trigger', slug: 'concepts/chat-trigger' },
 			{ label: 'Coding Agent', slug: 'guides/coding-agent' },
+			{ label: 'Execute Command', slug: 'guides/execute-command' },
 			{ label: 'Test and debug', slug: 'guides/test-and-debug' },
 			{ label: 'Build with a coding agent', slug: 'guides/build-with-a-coding-agent' },
 			{ label: 'Import from n8n', slug: 'guides/n8n-migration' },

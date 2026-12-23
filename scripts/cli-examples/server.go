@@ -80,6 +80,9 @@ func startServer(ctx context.Context, binary, work string) (*server, error) {
 		"KILASFLOW_AUTH_ENABLED=true",
 		"KILASFLOW_AUTH_SIGNING_KEY=" + signingKey,
 		"KILASFLOW_AUTH_OPERATOR_KEY=" + operatorKey,
+		// The examples use the operator's key, whose workspace is not the server's
+		// own, and the stated catalogue is that one's.
+		"KILASFLOW_NODES_GRANT=kilasflow.executeCommand=operator",
 		"KILASFLOW_ENCRYPTION_KEY=" + encryptionKey,
 		"KILASFLOW_SERVER_HOST=127.0.0.1",
 		"KILASFLOW_SERVER_PORT=" + strconv.Itoa(port),

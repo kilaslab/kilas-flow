@@ -1371,6 +1371,23 @@ refuses the boot, because a tenant's error workflows and sub-workflow
 calls would break from the inside. An entry naming a type that is not a
 registered built-in refuses the boot too, so a typo fails closed.
 
+### nodes.grant
+
+- Type: `string list`
+- Default: `[]`
+- Environment: `KILASFLOW_NODES_GRANT`
+- Required: no
+
+Grant gives a tenant a built-in that is otherwise only in the server's own
+workspace (auth.bootstrap_tenant), as `"<node type>=<tenant id>"` list
+entries. `kilasflow.executeCommand` is the one such type: it runs programs
+on the server's machine, so a tenant made for a customer is without it
+until it is named here or in that tenant's own nodes.grant settings, which
+only the operator writes. nodes.allow does not grant it, and nodes.deny
+takes it away again.
+
+Give every process the same value, as with nodes.deny.
+
 ## google
 
 Google holds the optional platform Google Cloud OAuth client. Tenants can
@@ -2114,3 +2131,110 @@ server and its runner share, at least 32 characters
 - Required: no
 
 RunnerListen is the address `kilasflow agent-runner` listens on.
+
+## commands
+
+Commands configures the Execute Command node, which runs a program on the
+machine, or in the container, that KilasFlow itself runs in.
+
+It is there for the owner of the server: in the server's own workspace
+(auth.bootstrap_tenant), whose commands run as KilasFlow's own user and reach
+what that user reaches. Any other tenant has it only where nodes.grant names
+it, and its commands are then confined by the kernel to that tenant's folder,
+with no network. An embed session and a scoped API key never have it.
+
+The published image holds no shell and no programs, so there is nothing for
+the node to run in it; Dockerfile.commands builds one that has them.
+
+### commands.mode
+
+- Type: `string`
+- Default: `'auto'`
+- Environment: `KILASFLOW_COMMANDS_MODE`
+- Required: no
+
+Mode says whether commands may run: `auto`, `on` or `off`.
+
+`auto` runs them on a server that has asked for a sign-in from its first
+day, once it has its owner. Without a sign-in the server takes everybody who
+reaches its port for its owner, and a page open in the owner's browser
+reaches it too, so each of them would have a shell on this machine. What
+they made then is still there when a sign-in comes later. `on` runs commands
+on such a server as well: choose it where nobody else could reach the port,
+or after you looked over its workflows and API keys. `off` runs none.
+
+### commands.root
+
+- Type: `string`
+- Default: `'./data/commands'`
+- Environment: `KILASFLOW_COMMANDS_ROOT`
+- Required: no
+
+Root holds each tenant's folder that commands start in where files.root is
+not set. With files.root they start in the tenant's folder there, so a
+command and the Read/Write Files from Disk node see the same files. The
+temporary folders of confined commands are always here.
+
+### commands.variables
+
+- Type: `string list`
+- Default: `[]`
+- Environment: `KILASFLOW_COMMANDS_VARIABLES`
+- Required: no
+
+Variables names variables of the server's own environment that commands in its
+own workspace also get. Without it they get PATH, HOME, USER, LOGNAME,
+LANG, LC_ALL, TZ and TMPDIR. A name that starts with KILASFLOW_, or that
+another setting reads a secret from, is refused.
+
+### commands.timeout
+
+- Type: `duration`
+- Default: `30m0s`
+- Environment: `KILASFLOW_COMMANDS_TIMEOUT`
+- Required: no
+
+Timeout ends one command, and everything it started. A node can ask for
+less, and the workflow's own time limit ends it too, which is
+execution.default_timeout, two minutes, unless its settings name another.
+
+### commands.max_output_bytes
+
+- Type: `integer (bytes)`
+- Default: `1048576`
+- Environment: `KILASFLOW_COMMANDS_MAX_OUTPUT_BYTES`
+- Required: no
+
+MaxOutputBytes is how much a command may print. One that prints more to its
+standard output is ended; of its standard error the end is kept.
+
+### commands.max_memory_mb
+
+- Type: `integer`
+- Default: `2048`
+- Environment: `KILASFLOW_COMMANDS_MAX_MEMORY_MB`
+- Required: no
+
+MaxMemoryMB is the memory a command and everything it started may hold
+together, looked at a few times a second. Zero sets no limit.
+
+### commands.max_processes
+
+- Type: `integer`
+- Default: `256`
+- Environment: `KILASFLOW_COMMANDS_MAX_PROCESSES`
+- Required: no
+
+MaxProcesses is how many processes a command may have at once, looked at
+with the memory.
+
+### commands.max_concurrent
+
+- Type: `integer`
+- Default: `4`
+- Environment: `KILASFLOW_COMMANDS_MAX_CONCURRENT`
+- Required: no
+
+MaxConcurrent is how many commands of the server's own workspace run at
+once in this process, and how many of all other tenants together, of which
+one tenant gets half at most. The next one waits.

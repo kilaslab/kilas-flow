@@ -906,9 +906,25 @@ An option of the other operation, which n8n's shared options collection can
 hold without reading it, is dropped and reported. An option the node does not
 have, or an operation other than read or write, imports as the placeholder.
 
+### Execute Command
+
+| n8n node type | KilasFlow node type |
+| --- | --- |
+| `n8n-nodes-base.executeCommand` | [`kilasflow.executeCommand`](/guides/execute-command/) |
+
+Its command and Execute Once carry over. The command runs where KilasFlow runs and starts in
+the workspace's files folder, so the programs it calls and the paths it names
+have to be there; the published image has neither a shell nor programs, and
+`Dockerfile.commands` builds one that does. A command that holds an expression is
+imported as written and reported, because the shell reads whatever the expression
+turns into.
+
+The node is in the server's own workspace. In a workspace made for a customer the
+import says that it cannot run there, until the operator grants the node.
+
 ### Nodes that are absent on purpose
 
-Some n8n nodes are not gaps. Execute Command, Write Binary File, Local File
+Some n8n nodes are not gaps. Write Binary File, Local File
 Trigger, SSH and FTP all work on the machine that hosts the engine, and
 KilasFlow runs workflows from many tenants in one engine, so none of them is
 offered. Each imports as a placeholder whose reason says that the absence is
@@ -918,11 +934,12 @@ HTTP Request node for a service or an API on another machine, a Webhook or
 Google Drive Trigger in place of watching a folder, and a Data table for
 records that need to persist. (Read/Write Files from Disk is the exception,
 above: confined to a folder per tenant, and off unless the operator turns it
-on.)
+on. Execute Command is the other: in the server's own workspace alone, unless the
+operator grants it to another.)
 
 Where Execute Command only started Claude Code, OpenCode or another coding
-agent, the [Coding Agent node](/guides/coding-agent/) does that work, confined
-to a folder and again off unless the operator turns it on.
+agent, the [Coding Agent node](/guides/coding-agent/) does that work without a
+command line, confined to a folder and off unless the operator turns it on.
 
 ### Integrations
 

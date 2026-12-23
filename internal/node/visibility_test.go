@@ -84,7 +84,7 @@ func TestAnUnscopedNodeIsVisibleToEveryTenant(t *testing.T) {
 			t.Errorf("ListFor(%q) = %#v, want exactly List() when nothing is scoped", tenant, got)
 		}
 		listed, all := full.ListFor(tenant), full.List()
-		if len(listed) != len(all) {
+		if len(listed) != len(all)-len(full.HomeOnlyTypes()) {
 			t.Errorf("ListFor(%q) returned %d definitions, want all %d", tenant, len(listed), len(all))
 		}
 		if !full.VisibleTo("pack.shared.ping", tenant) || !full.VisibleTo("kilasflow.set", tenant) {
