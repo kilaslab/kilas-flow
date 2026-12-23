@@ -258,7 +258,7 @@
 		<div class="space-y-4">
 			{#each session.messages as message, index (message.id)}
 				{#if message.role === 'user'}
-					<div class="group/message flex items-end justify-end gap-1" data-role="user">
+					<div class="group/message flex items-end justify-end gap-1" data-role="user" role="group" aria-label={m.editor_chat_you()}>
 						<div class={ACTIONS} role="group" aria-label={m.editor_chat_message_actions()}>
 							<button type="button" class={ACTION} title={m.editor_chat_send_again()} aria-label={m.editor_chat_send_again()} disabled={session.sending || busy} data-testid="workflow-chat-repost" onclick={() => void run(session.repost(message.id))}>
 								<Repeat2 aria-hidden="true" class="size-3.5" />
@@ -275,7 +275,7 @@
 					     meta line, under the last thing it said. -->
 					{@const next = session.messages[index + 1]}
 					{@const runContinues = next !== undefined && next.role !== 'user' && next.execution?.id === message.execution.id}
-					<div class="group/message space-y-2" data-role="assistant">
+					<div class="group/message space-y-2" data-role="assistant" role="group" aria-label={m.editor_chat_answer()}>
 						{#if message.tools.length > 0}
 							{@render toolSteps(message.tools, false)}
 						{/if}

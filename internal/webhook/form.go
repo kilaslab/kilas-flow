@@ -295,7 +295,14 @@ func RenderForm(form Form, action string) []byte {
 // a form in twice.
 func renderForm(language string, form Form, action string, submitted map[string]any, missing []string) []byte {
 	var builder strings.Builder
-	openPage(&builder, language, form.Title, "")
+	// The tab's title is the first thing a screen reader says of a page, and
+	// the only thing about this one that can say at once that it is the form
+	// again: the page's sandbox lets no field take the focus by itself.
+	tab := form.Title
+	if len(missing) > 0 {
+		tab = pageWord(language, "Please check") + ": " + form.Title
+	}
+	openPageAs(&builder, language, tab, form.Title, "")
 	if strings.TrimSpace(form.Description) != "" {
 		builder.WriteString("<p class=\"description\">" + html.EscapeString(form.Description) + "</p>\n")
 	}
